@@ -42,11 +42,15 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::point;
 
 use super::desktop::{SCREEN, as_ada, every_app_stopped, settled};
+use super::desktop_apps::activations;
 use super::kiosk::on_the_screen;
 use super::kiosk_session::OneProgram;
 use super::login::handed_as;
 use super::pooled::as_root;
 use crate::common::fixtures::ROOT_OVER_SSH;
+
+/// The Calculator's identifier, by which a launcher opens it.
+const CALCULATOR_APP: &str = "de.ts13.atomos.Calculator";
 
 /// The Calculator's unit.
 const CALCULATOR: &str = "app-de.ts13.atomos.Calculator.service";
@@ -104,12 +108,39 @@ fn last_argument(line: &str) -> &str {
 /// from the first as they are written, for at most [`STARTED_WITHIN`]
 /// seconds; past it, the script fails with the last of those lines.
 fn first_heard(unit: &str, pattern: &str) -> String {
+    heard_times(unit, pattern, 1)
+}
+
+/// Root's script that waits as [`first_heard`] does until the journal's
+/// lines of `unit` hold `times` lines that `pattern` matches.
+///
+/// What a program heard is read only once its last gesture's line is in
+/// the journal: libwayland's record of a GTK program is many lines a
+/// frame, a test image's journald hands each to the serial console as it
+/// takes it, and the journal can be seconds behind the program -- a
+/// desktop machine's journal, read at once after the harness played, held
+/// the Calculator's lines only to the scroll's middle (testedtools, round
+/// 8 of 2026-12-26).
+fn heard_times(unit: &str, pattern: &str, times: u32) -> String {
     format!(
-        "timeout {STARTED_WITHIN} journalctl --follow --lines=all --output=cat {unit} \
-         | grep --max-count=1 --quiet '{pattern}' \
+        "[ \"$(timeout {STARTED_WITHIN} journalctl --follow --lines=all --output=cat {unit} \
+         | grep --max-count={times} --count '{pattern}')\" = {times} ] \
          || {{ journalctl --output=cat {unit} | tail -n 40; exit 1; }}"
     )
 }
+
+/// What libwayland writes as its client acknowledges a configure of its
+/// window's surface (xdg-shell's `xdg_surface.ack_configure`): the first
+/// is the one before the window's first frame.
+const FIRST_CONFIGURED: &str = "xdg_surface#[0-9]*\\.ack_configure(";
+
+/// What libwayland writes as a hold of the fingers ends: the last gesture
+/// the Calculator hears, the swipes after it being the desktop's.
+const HOLD_ENDED: &str = "zwp_pointer_gesture_hold_v1#[0-9]*\\.end(";
+
+/// What libwayland writes as a swipe ends: the two swipes, of three and
+/// four fingers, are the last gestures a kiosk's program hears.
+const SWIPE_ENDED: &str = "zwp_pointer_gesture_swipe_v1#[0-9]*\\.end(";
 
 /// What libwayland writes as the pointer enters one of the program's
 /// surfaces: the program has the pointer's focus, and hears what the
@@ -249,23 +280,30 @@ pub(crate) fn a_touchpad_s_gestures_reach_the_program_under_the_pointer(
     (key, root): (&Path, &Path),
 ) {
     // The apps the session started stopped, as every app's drawing is
-    // tested, so that the Calculator is alone on the screen; then started
-    // with libwayland's record of what it hears, and waited for until it
-    // made its hold object, the last of the three GTK makes for a pointer,
-    // read from the journal as it is written.
+    // tested, so that the Calculator is alone on the screen; then opened as
+    // a launcher opens it, `org.freedesktop.Application.Activate` on its
+    // name, which the session bus starts its unit for -- the unit runs it as
+    // a `GApplication` service, which, started without a call, shows no
+    // window and ends by itself -- with libwayland's record of what it
+    // hears; and waited for until it made its hold object, the last of the
+    // three GTK makes for a pointer, and until it acknowledged its window's
+    // first configure, after which it draws its window's first frame -- so
+    // that the screen is looked at once the window can be there, never
+    // sooner -- both read from the journal as it is written.
     let _ = every_app_stopped(machine, port, key);
     as_ada(
         port,
         key,
         &format!(
-            "systemctl --user set-environment WAYLAND_DEBUG=client && \
-             systemctl --user start {CALCULATOR}; started=$?; \
-             systemctl --user unset-environment WAYLAND_DEBUG; exit $started"
+            "systemctl --user set-environment WAYLAND_DEBUG=client && {}; opened=$?; \
+             systemctl --user unset-environment WAYLAND_DEBUG; exit $opened",
+            activations(&[CALCULATOR_APP])
         ),
-        "the Calculator could not be started",
+        "the Calculator could not be opened",
     );
     let calculator = format!("_SYSTEMD_USER_UNIT={CALCULATOR}");
     let _ = as_root(port, root, &first_heard(&calculator, "get_hold_gesture"));
+    let _ = as_root(port, root, &first_heard(&calculator, FIRST_CONFIGURED));
     let shown = settled(machine, "the Calculator's window shown");
     assert!(
         shown.share_of(BACKGROUND, 2) < 0.95,
@@ -275,6 +313,9 @@ pub(crate) fn a_touchpad_s_gestures_reach_the_program_under_the_pointer(
     pointed_at_the_centre(machine);
     let _ = as_root(port, root, &first_heard(&calculator, ENTERED));
     let _ = the_harness_played(port, root);
+    // Read once the hold's end is in the journal; a swipe's lines, which
+    // the next assertion refuses, would follow it.
+    let _ = as_root(port, root, &heard_times(&calculator, HOLD_ENDED, 1));
     let journal = as_root(
         port,
         root,
@@ -335,6 +376,7 @@ pub(crate) fn every_gesture_reaches_a_kiosk_s_program(kiosk: &OneProgram) {
     pointed_at_the_centre(&kiosk.machine);
     let _ = kiosk.as_root(&first_heard(&program, ENTERED));
     let _ = the_harness_played(kiosk.port, &kiosk.root);
+    let _ = kiosk.as_root(&heard_times(&program, SWIPE_ENDED, 2));
     let journal = kiosk.as_root(&format!(
         "journalctl --output=cat _SYSTEMD_UNIT={KIOSK_PROGRAM}"
     ));
