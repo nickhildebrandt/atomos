@@ -41,6 +41,16 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The directory a commit's tree was to be laid out in could not be
+    /// made.
+    #[error("the directory {} could not be made", .directory.display())]
+    Unmade {
+        /// The directory.
+        directory: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
     /// Neither `XDG_CACHE_HOME` nor `HOME` names a directory of the
     /// person's own to write the index's files into.
     #[error("no directory of the person's own to write the index's files into")]
@@ -139,12 +149,22 @@ pub(crate) fn asked_of(
     input: Option<Vec<u8>>,
     git: Git<'_>,
 ) -> Result<Vec<u8>, Error> {
-    let (said, asked) = said(directory, arguments, input, git)?;
+    let mut program = git_of(directory, arguments, git);
+    if let Some(input) = input {
+        program = program.input(input);
+    }
+    answered(&program, WITHIN)
+}
+
+/// What Git, started as `program`, answered within `within`: its output
+/// where it ended well.
+fn answered(program: &Program, within: Duration) -> Result<Vec<u8>, Error> {
+    let said = program.output(within)?;
     if said.exit.success() {
         Ok(said.output)
     } else {
         Err(Error::Refused {
-            asked,
+            asked: program.said(),
             said: String::from_utf8_lossy(&said.errors).trim().to_owned(),
         })
     }
@@ -747,17 +767,7 @@ pub fn batch(answer: &[u8]) -> Result<Vec<Vec<u8>>, Malformed> {
 /// and after its first commit `HEAD~1` none -- nor in a shallow clone.
 #[must_use]
 pub fn resolves(root: &Path, revision: &str) -> bool {
-    asked(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("{revision}^{{commit}}"),
-        ],
-        None,
-    )
-    .is_ok()
+    named_commit(root, revision).is_some()
 }
 
 /// Whether the repository at `root` has no history before its `HEAD`: no
@@ -888,12 +898,82 @@ pub fn commits(root: &Path, after: Option<&str>, places: &[&str]) -> Result<Vec<
 ///
 /// Git could not be asked, refused, or answered out of its form.
 pub fn commit(root: &Path, revision: &str, places: &[&str]) -> Result<Option<Tree>, Error> {
-    let named = format!("{revision}^{{commit}}");
-    let Ok(object) = asked(root, &["rev-parse", "--verify", "--quiet", &named], None) else {
+    let Some(object) = named_commit(root, revision) else {
         return Ok(None);
     };
-    let object = String::from_utf8_lossy(&object).trim().to_owned();
     committed(root, &object, places).map(Some)
+}
+
+/// The commit `revision` names in the repository at `root`, by its object
+/// name; none where it names no commit.
+#[must_use]
+pub fn named_commit(root: &Path, revision: &str) -> Option<String> {
+    let named = format!("{revision}^{{commit}}");
+    asked(root, &["rev-parse", "--verify", "--quiet", &named], None)
+        .ok()
+        .map(|object| String::from_utf8_lossy(&object).trim().to_owned())
+        .filter(|object| !object.is_empty())
+}
+
+/// The paths, from the root, of the files a change since the commit `base`
+/// holds in the repository at `root`: every file the working tree changes
+/// against it, staged or not, and every file not tracked yet that Git does
+/// not ignore -- the one reading of what a change is, which the flakes
+/// stage's scope and the judging's evidence of what a change reaches both
+/// take ([`crate::flakes::scope`], [`crate::verdict::base`]).
+///
+/// # Errors
+///
+/// Git could not be asked, or refused.
+pub fn changed(root: &Path, base: &str) -> Result<Vec<String>, Error> {
+    let lines = |said: Vec<u8>| {
+        String::from_utf8_lossy(&said)
+            .lines()
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    // A file moved is a change of both its paths.
+    let mut paths = lines(asked(
+        root,
+        &["diff", "--name-only", "--no-renames", base, "--"],
+        None,
+    )?);
+    paths.extend(lines(asked(
+        root,
+        &["ls-files", "--others", "--exclude-standard"],
+        None,
+    )?));
+    Ok(paths)
+}
+
+/// The tree of the commit `commit` of the repository at `root` laid out in
+/// the directory `tree`, as a checkout lays it, Git's record of what it
+/// laid kept in `index`, a file of the caller's own: so that a second
+/// laying writes again only the files that differ, and a build of the
+/// tree is built again only where they do (`git read-tree --reset -u`),
+/// within `within`. The repository's own index, its references and its
+/// working tree are not touched. The directory is made where it is
+/// missing.
+///
+/// # Errors
+///
+/// The directory could not be made; Git could not be asked, refused, or
+/// ran past `within`.
+pub fn laid(
+    root: &Path,
+    commit: &str,
+    (tree, index): (&Path, &Path),
+    within: Duration,
+) -> Result<(), Error> {
+    std::fs::create_dir_all(tree).map_err(|source| Error::Unmade {
+        directory: tree.to_owned(),
+        source,
+    })?;
+    let program = git_of(root, &[], Git::Alone(Some(index)))
+        .arg("--work-tree")
+        .arg(tree)
+        .args(["read-tree", "--reset", "-u", commit]);
+    answered(&program, within).map(drop)
 }
 
 #[cfg(test)]
@@ -996,6 +1076,149 @@ mod tests {
             b"100644 aaa 0\tdocs/\xff x.md\x00120000 bbb 0\tlink\0"
         );
         assert_eq!(staged_form(b""), b"");
+    }
+
+    /// Verifies: REQ-CI-800. Technique: equivalence partitioning of a
+    /// change's files -- changed and committed, changed in the tree, moved,
+    /// not tracked, ignored -- and of a base Git does not know. Oracle:
+    /// Git's own record of the two trees: every path a change touches,
+    /// both of a file it moved.
+    #[test]
+    fn a_change_is_every_path_it_touches_both_of_a_file_moved() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        for (path, text) in [
+            ("crates/a/src/lib.rs", "pub fn a() {}\n"),
+            ("crates/b/src/lib.rs", "pub fn b() {}\n"),
+            ("docs/old.md", "# A page long enough to be seen as moved\n"),
+            (".gitignore", "/target\n"),
+        ] {
+            std::fs::create_dir_all(root.join(path).parent().expect("a parent")).expect("made");
+            std::fs::write(root.join(path), text).expect("written");
+        }
+        git(root, &["init", "-q"]);
+        git(root, &["add", "-A"]);
+        git(
+            root,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=",
+                "commit",
+                "-q",
+                "-m",
+                "base",
+            ],
+        );
+        let base = super::named_commit(root, "HEAD").expect("a commit");
+        git(root, &["mv", "docs/old.md", "crates/a/moved.md"]);
+        std::fs::write(root.join("crates/b/src/lib.rs"), "pub fn c() {}\n").expect("written");
+        std::fs::write(root.join("new.txt"), "").expect("written");
+        std::fs::create_dir_all(root.join("target")).expect("made");
+        std::fs::write(root.join("target/ignored"), "").expect("written");
+        let mut changed = super::changed(root, &base).expect("said");
+        changed.sort();
+        assert_eq!(
+            changed,
+            [
+                "crates/a/moved.md",
+                "crates/b/src/lib.rs",
+                "docs/old.md",
+                "new.txt"
+            ]
+        );
+        assert_eq!(super::named_commit(root, "no-such-branch"), None);
+        assert!(super::changed(root, "no-such-branch").is_err());
+    }
+
+    /// Verifies: REQ-CI-799. Technique: state transition of a laid-out
+    /// tree -- laid out first, laid out again unchanged, laid out over a
+    /// file changed in it and one left beside it -- and error guessing: a
+    /// directory that cannot be made, a commit Git does not know. Oracle:
+    /// `git read-tree --reset -u`'s contract: the commit's files as it holds
+    /// them, those that agree with the record left as they are, the
+    /// repository's own index untouched.
+    #[test]
+    fn a_commit_s_tree_is_laid_out_and_laid_again_only_where_it_differs() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("repository");
+        std::fs::create_dir_all(root.join("crates")).expect("made");
+        std::fs::write(root.join("crates/kept.rs"), "kept").expect("written");
+        std::fs::write(root.join("crates/edited.rs"), "committed").expect("written");
+        git(&root, &["init", "-q"]);
+        git(&root, &["add", "-A"]);
+        git(
+            &root,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=",
+                "commit",
+                "-q",
+                "-m",
+                "base",
+            ],
+        );
+        let commit = super::named_commit(&root, "HEAD").expect("a commit");
+        std::fs::write(root.join("crates/staged.rs"), "staged").expect("written");
+        git(&root, &["add", "crates/staged.rs"]);
+        let tree = directory.path().join("place/tree");
+        let index = directory.path().join("place/index");
+        let within = super::WITHIN;
+        super::laid(&root, &commit, (&tree, &index), within).expect("laid out");
+        assert_eq!(
+            std::fs::read_to_string(tree.join("crates/edited.rs")).expect("read"),
+            "committed"
+        );
+        assert!(
+            !tree.join("crates/staged.rs").exists(),
+            "the commit's, not the index's"
+        );
+        let written = |file: &str| {
+            std::fs::metadata(tree.join(file))
+                .and_then(|metadata| metadata.modified())
+                .expect("its time")
+        };
+        let before = written("crates/kept.rs");
+        std::fs::write(tree.join("crates/edited.rs"), "edited in the tree").expect("written");
+        std::fs::write(tree.join("crates/beside.rs"), "beside").expect("written");
+        super::laid(&root, &commit, (&tree, &index), within).expect("laid again");
+        assert_eq!(
+            written("crates/kept.rs"),
+            before,
+            "an agreeing file left as it is"
+        );
+        assert_eq!(
+            std::fs::read_to_string(tree.join("crates/edited.rs")).expect("read"),
+            "committed"
+        );
+        assert!(
+            tree.join("crates/beside.rs").exists(),
+            "no file of its own taken away"
+        );
+        // The repository's own index still holds what was staged.
+        let staged = super::index(&root, &["crates/"]).expect("read");
+        assert!(
+            staged
+                .under(&["crates/"])
+                .any(|(path, _)| path == "crates/staged.rs"),
+            "the repository's index untouched"
+        );
+        // A directory that cannot be made, and a commit Git does not know.
+        std::fs::write(directory.path().join("file"), "").expect("written");
+        let unmade = super::laid(
+            &root,
+            &commit,
+            (&directory.path().join("file/tree"), &index),
+            within,
+        )
+        .expect_err("no directory below a file");
+        assert!(matches!(unmade, Error::Unmade { .. }), "{unmade:?}");
+        let unknown = super::laid(&root, &"0".repeat(40), (&tree, &index), within)
+            .expect_err("no such commit");
+        assert!(matches!(unknown, Error::Refused { .. }), "{unknown:?}");
     }
 
     /// Verifies: REQ-DEP-1. Technique: equivalence partitioning over a
