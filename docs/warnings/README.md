@@ -277,6 +277,7 @@ Each held entry's own impact:
 | [`graphics-refused-by-memory-encryption`](graphics-refused-by-memory-encryption.md) | medium |
 | [`supplier-document-unassessed`](supplier-document-unassessed.md) | high |
 | [`scanner-results-open`](scanner-results-open.md) | high |
+| [`device-without-driver`](device-without-driver.md) | medium |
 
 ## Acknowledging a finding
 
@@ -622,6 +623,7 @@ space of the identifiers here.
 | [`processor-vulnerable`](processor-vulnerable.md) | the hardware | The processor has a flaw the kernel leaves unmitigated | held until acknowledged | -- |
 | [`memory-readable-after-reset`](memory-readable-after-reset.md) | the hardware | The memory is not encrypted where the processor can encrypt it | held until acknowledged | -- |
 | [`graphics-refused-by-memory-encryption`](graphics-refused-by-memory-encryption.md) | the hardware | The graphics' driver refuses the GPU while memory is encrypted | held until acknowledged | -- |
+| [`device-without-driver`](device-without-driver.md) | the hardware | The image has no driver for a device the machine uses | held until acknowledged | device, by where it sits -- `0000:02:00.0` on PCI, `1-2` on USB |
 | [`hardware-unread`](hardware-unread.md) | the hardware | A fact of the machine's hardware could not be read | operational | -- |
 | [`hardware-selection-not-detected`](hardware-selection-not-detected.md) | the hardware | The hardware selection was not detected on the machine that installs it | operational | -- |
 | [`not-tested`](not-tested.md) | the test | The image was built and not tested | operational | -- |

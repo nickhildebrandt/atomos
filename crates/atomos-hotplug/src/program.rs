@@ -23,9 +23,9 @@ use std::time::{Duration, Instant};
 use atomos_arguments::Invocation;
 use atomos_dbus::address::{self, Address};
 use atomos_error::said;
+use atomos_hardware::drivers::Families;
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
-use atomos_init::peripherals::drivers::Families;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::field::Field;
 use atomos_journal::message::hotplug::{
