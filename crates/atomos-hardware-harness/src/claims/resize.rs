@@ -1391,6 +1391,7 @@ pub fn removed(machine: &Machine, person: &Person) -> Result<(), Fault> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
@@ -1914,6 +1915,25 @@ mod tests {
         );
     }
 
+    /// A run whose trace does not read counts for nothing: the claim is
+    /// invalid, and says which run.
+    #[test]
+    fn a_trace_that_does_not_read_makes_the_claim_invalid() {
+        let record = asked(
+            Resize::Files,
+            1,
+            &mut Scripted::new(vec!["not a trace\n".to_owned()]),
+        );
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert!(
+            record
+                .evidence
+                .iter()
+                .any(|said| said.starts_with("run 1's trace does not read: ")),
+            "{record:?}"
+        );
+    }
+
     /// The folder never listed: the claim is invalid, saying who was to
     /// open it, and no run is made; the window's keys still close.
     #[test]
@@ -2352,6 +2372,15 @@ mod tests {
             Some(Recorded::blank_us(1) * 1_000)
         );
         assert_eq!(latest_blank(&read(&Recorded::new().text())), None);
+        // What came after the latest blank is passed over.
+        let mut after = Recorded::new();
+        after
+            .blank(1, 50)
+            .mark(Recorded::blank_us(2), "frametrace input motion");
+        assert_eq!(
+            latest_blank(&read(&after.text())),
+            Some(Recorded::blank_us(1) * 1_000)
+        );
         let period = 16_666_944;
         assert_eq!(off_phase(&read(&smooth()), period), None);
         assert_eq!(
@@ -2508,6 +2537,43 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// A folder that cannot be made, or made and not given to the person,
+    /// is said, and nothing of it stays: a home the person may not write
+    /// to; a group the person's files cannot be given to.
+    #[test]
+    fn a_folder_that_cannot_be_made_or_given_leaves_nothing() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = Machine::under(directory.path());
+        let home = machine.path("/home/ada");
+        std::fs::create_dir_all(&home).expect("laid out");
+        let ada = ours(directory.path(), "/home/ada");
+        std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o555)).expect("set");
+        let unwritable = laid_out(&machine, &ada);
+        std::fs::set_permissions(&home, std::fs::Permissions::from_mode(0o755)).expect("set");
+        assert!(
+            matches!(&unwritable, Err(Fault::Folder { what: "made", .. })),
+            "{unwritable:?}"
+        );
+        // A group the test's own user is in none of: the folder is made,
+        // not given, and taken away.
+        let foreign = Person {
+            gid: u32::MAX - 1,
+            ..ada
+        };
+        let ungiven = laid_out(&machine, &foreign);
+        assert!(
+            matches!(
+                &ungiven,
+                Err(Fault::Folder {
+                    what: "given to the person",
+                    ..
+                })
+            ),
+            "{ungiven:?}"
+        );
+        assert!(!machine.path("/home/ada/filesgrid").exists());
     }
 
     /// The person of `root`'s own user, with `home`.
