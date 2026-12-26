@@ -610,6 +610,11 @@ const EVERY_AREA: &[(&str, &str, &str)] = &[
         "networks.network:115:14",
     ),
     (
+        "trust",
+        "reference.atomos.yaml trust:authority_trusted/4721bdb758f3a7b35bf03de336b3c25b9c2646a9ebf85c20f5d332e6ba19708f",
+        "atomos.project.yaml: authorities:90:5",
+    ),
+    (
         "updates",
         "reference.atomos.yaml updates:slot",
         "target:40:9",
