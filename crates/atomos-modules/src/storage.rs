@@ -73,6 +73,17 @@
 //! `systemd-tmpfiles` follows no link a person put in its way to a place
 //! that is not theirs (an "unsafe path transition", refused and said).
 //!
+//! **And each person's home a filesystem other than the image's holds** --
+//! a dataset of a pool or a mount, at the home or above it
+//! ([`Config::held_homes`]): the home the image makes, the person's, is
+//! hidden under it, and the filesystem's top is whoever made it -- root,
+//! for every dataset the pools' units make. So the home is given to its
+//! person, `0700`, at every start once the local filesystems are mounted
+//! ([`HOMES_OWNED`]) -- made there where it is not there yet -- whether
+//! the filesystem was made at the machine's first start, received from a
+//! backup, or declared since: without it the person's session writes
+//! nothing of its own, its secrets and alarms among it.
+//!
 //! **And `mounts`** (Q-114): a filesystem that exists already, found by its
 //! UUID or its label -- a subvolume of it, for btrfs -- mounted the same way, on
 //! every target. It is the one storage a machine without pools has, and it
@@ -87,8 +98,8 @@ use atomos_config::layers::Layer;
 use atomos_config::project::CLUSTER_DATA;
 use atomos_config::schema::mounts::{HOMES_OWNED, escaped_path};
 use atomos_config::schema::storage::{
-    ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, POOL_PROPERTIES, Pool,
-    RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset, import_unit,
+    ARC_UNIT, CHECKER, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION, Key, Owner, POOL_PROPERTIES,
+    Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, create_unit, dataset, import_unit,
     journal_reservation_said, key_unit, reserve_unit,
 };
 use atomos_config::schema::vault::{
@@ -126,6 +137,11 @@ const KEPT: &str = "kept:";
 /// `<pool>\n<dataset>\n<noexec>\n<key>\n<why>`, `noexec` `0` or `1` and
 /// `key` the word of its [`Key`] -- or `plain`.
 const MOUNT: &str = "mount:";
+
+/// The input a person's home a filesystem other than the image's holds is
+/// under: `home:<path>`, saying `<user> <group> <mode>` as [`OWNED`] says
+/// them -- the person's, `0700` ([`Owner::person`]).
+const HELD: &str = "home:";
 
 /// The input a kept place's owner is under (decision 0094): `owned:<path>`,
 /// saying `<user> <group> <mode>`, the mode in octal -- what its unit's
@@ -354,6 +370,7 @@ impl Module for Storage {
         Ok(pools(config)
             .into_iter()
             .chain(found(config))
+            .chain(homes(config))
             .chain(places(config))
             .collect())
     }
@@ -361,6 +378,9 @@ impl Module for Storage {
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         if step.inputs.keys().any(|key| key.starts_with(FOUND)) {
             return mount_what_is_found(step, build);
+        }
+        if step.inputs.keys().any(|key| key.starts_with(HELD)) {
+            return give_the_homes(step, build);
         }
         if step.inputs.keys().any(|key| key.starts_with(PLACE)) {
             return make_the_places(step, build);
@@ -663,34 +683,57 @@ fn found(config: &Config) -> Option<Step> {
                 ),
             );
     }
-    // A person's home a mount holds is theirs at every start.
-    let homes = config.mounted_homes();
-    if !homes.is_empty() {
-        step = step.writes(Place::path(HOMES_OWNED));
-    }
-    for (mount, user) in homes {
+    Some(step)
+}
+
+/// The step that gives each person's home a filesystem other than the
+/// image's holds -- a mount or a pool's dataset, at the home or above it --
+/// to its person at every start ([`HOMES_OWNED`]): one rule for each, from
+/// the one list ([`Config::held_homes`]), whoever made the filesystem and
+/// whenever -- at the machine's first start, from a backup, or declared
+/// since. No program runs.
+fn homes(config: &Config) -> Option<Step> {
+    let held = config.held_homes();
+    let first = held.first()?;
+    let mut step = Step::new(
+        ID,
+        "Give each person's home a mount or a dataset holds to its person at every start",
+        crate::limits::WRITES,
+    )
+    .reads_nothing()
+    .declared("users.name", at(&first.name))
+    .writes(Place::path(HOMES_OWNED));
+    for person in held {
+        let name = &person.name.value;
+        let owner = Owner::person(name);
         step = step.with(
-            format!("{OWNED}{}", mount.path.value),
-            format!("{0} {0} 700", user.name.value),
+            format!("{HELD}{}", home_of(name)),
+            format!("{} {} {:o}", owner.user, owner.group, owner.mode),
         );
     }
     Some(step)
 }
 
-/// Write a mount unit for each filesystem `mounts` names, and the rules that
-/// give a home one holds to its person ([`HOMES_OWNED`]).
-fn mount_what_is_found(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+/// Write the rules of [`HOMES_OWNED`]: each home its person's, made where
+/// it is not there.
+fn give_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     owned(
         step,
+        HELD,
         build.image,
         HOMES_OWNED,
-        "each person's home that a mount holds the person's, whoever made the filesystem \
-         (mounts)",
-    )?;
-    for (key, value) in &step.inputs {
-        let Some(path) = key.strip_prefix(FOUND) else {
-            continue;
-        };
+        "each person's home a mount or a dataset holds the person's, whoever made the \
+         filesystem (users, mounts, pools.datasets)",
+    )
+}
+
+/// Write a mount unit for each filesystem `mounts` names.
+fn mount_what_is_found(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    for (path, value) in step
+        .inputs
+        .iter()
+        .filter_map(|(key, value)| Some((key.strip_prefix(FOUND)?, value)))
+    {
         let (device, subvolume) = value.split_once('\n').unwrap_or((value, ""));
         let (kind, options) = if subvolume.is_empty() {
             (String::new(), Vec::new())
@@ -926,6 +969,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         .map_or(Ok(()), |kept| runtime_vault_mounted(build.image, kept))?;
     owned(
         step,
+        OWNED,
         build.image,
         OWNERS,
         "each place a service keeps state in its owner's, though the service has not started \
@@ -945,13 +989,20 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
 }
 
 /// The rules of `file`, [`OWNERS`] or [`HOMES_OWNED`]: each place the
-/// step says is owned, a directory of its owner, group and mode -- made
-/// where it is not there, and given them where it is, as `tmpfiles.d(5)`
-/// reads `d` -- or nothing where the step says none.
-fn owned(step: &Step, image: &mut Rootfs, file: &str, because: &str) -> Result<(), Error> {
+/// step says is owned under the inputs' `prefix`, [`OWNED`] or [`HELD`], a
+/// directory of its owner, group and mode -- made where it is not there,
+/// and given them where it is, as `tmpfiles.d(5)` reads `d` -- or nothing
+/// where the step says none.
+fn owned(
+    step: &Step,
+    prefix: &str,
+    image: &mut Rootfs,
+    file: &str,
+    because: &str,
+) -> Result<(), Error> {
     let mut rules = String::new();
     for (key, value) in &step.inputs {
-        let Some(path) = key.strip_prefix(OWNED) else {
+        let Some(path) = key.strip_prefix(prefix) else {
             continue;
         };
         let parts: Vec<&str> = value.split(' ').collect();

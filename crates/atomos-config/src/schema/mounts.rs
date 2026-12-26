@@ -24,12 +24,14 @@ use serde::Deserialize;
 use super::at;
 use crate::error::Error;
 
-/// The rules that make a person's home that a mount holds the person's at
-/// every start, as `tmpfiles.d(5)` reads `d` once the local filesystems are
-/// mounted: the filesystem's own top -- made by whoever made it, root as
-/// often as not -- is the person's and closed, `0700`, as the home the
-/// image makes is. One name for the module that writes them and the claim
-/// whose breaker they mend.
+/// The rules that make a person's home that a filesystem other than the
+/// image's holds -- a mount, or a pool's dataset, at the home or above it
+/// ([`super::Config::held_homes`]) -- the person's at every start, as
+/// `tmpfiles.d(5)` reads `d` once the local filesystems are mounted: the
+/// home -- the filesystem's own top, made by whoever made it, root as often
+/// as not, or a directory made in it where it is not there yet -- is the
+/// person's and closed, `0700`, as the home the image makes is. One name
+/// for the module that writes them and the claims whose breakers they mend.
 pub const HOMES_OWNED: &str = "/etc/tmpfiles.d/atomos-homes.conf";
 
 /// One filesystem, and where it is mounted.

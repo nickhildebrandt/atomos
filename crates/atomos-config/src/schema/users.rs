@@ -64,6 +64,12 @@ pub const NOLOGIN: &str = "/usr/sbin/nologin";
 /// person, and none for a service account.
 pub const HOMES: &str = "/home";
 
+/// The mode of a person's home, wherever it is made -- by the build in the
+/// image, or given at every start where a filesystem holds it: the
+/// person's alone, as nobody else reads what a person keeps, and OpenSSH
+/// refuses a wider one anyway.
+pub const HOME_MODE: u32 = 0o700;
+
 /// The home of the person whose account is `name`, under [`HOMES`]: the one
 /// place a home is said, for [`User::home`] and for an account the build
 /// makes by its name alone.
