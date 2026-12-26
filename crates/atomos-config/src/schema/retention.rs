@@ -62,6 +62,7 @@ use serde::Deserialize;
 use super::at;
 use super::units::Duration;
 use crate::error::{Error, Location};
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// The longest a class may keep anything, in days: ten years, past which a
 /// number is a mistake rather than a decision.
@@ -351,6 +352,67 @@ pub struct Retention {
     /// How long anonymous aggregates are kept: whole days.
     #[serde(default)]
     pub anonymous_aggregates: Option<Spanned<Duration>>,
+}
+
+impl Described for Retention {
+    const BLOCK: &'static Block = {
+        let (personal_detail, security_evidence, anonymous_aggregates) = match None::<&Self> {
+            Some(Self {
+                personal_detail,
+                security_evidence,
+                anonymous_aggregates,
+            }) => (
+                Some(personal_detail),
+                Some(security_evidence),
+                Some(anonymous_aggregates),
+            ),
+            None => (None, None, None),
+        };
+        &Block {
+            name: "Retention",
+            help: "How long the project keeps each class of the data its machines hold \
+                   (decision 0160): each class's period, written where it applies.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    personal_detail,
+                    "personal_detail",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: where the project keeps personal detail apart from \
+                         the journal, which nothing it builds does before the resolver's refusal \
+                         lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and \
+                         refused before; 7d is recommended",
+                    ),
+                    "How long personal detail is kept: whole days.",
+                )
+                .recommending(crate::choices::recommended_personal_detail),
+                Field::of(
+                    security_evidence,
+                    "security_evidence",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: in every project, the journal's period among the \
+                         evidence's; 90d is recommended",
+                    ),
+                    "How long security evidence is kept: whole days.",
+                )
+                .recommending(crate::choices::recommended_security_evidence),
+                Field::of(
+                    anonymous_aggregates,
+                    "anonymous_aggregates",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: where the project keeps anonymous aggregates, which \
+                         nothing it builds does before the telemetry stores (roadmap M7.6), and \
+                         refused before; 397d is recommended",
+                    ),
+                    "How long anonymous aggregates are kept: whole days.",
+                )
+                .recommending(crate::choices::recommended_anonymous_aggregates),
+            ],
+        }
+    };
 }
 
 impl Retention {
