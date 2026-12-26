@@ -53,7 +53,7 @@ const ACCOUNT: &str = "atomos-kiosk-screen";
 /// made: what root runs there.
 pub(crate) struct Kiosk {
     /// The machine, kept running while the value lives.
-    machine: Machine,
+    pub(crate) machine: Machine,
     /// The world it goes out to, kept standing while the value lives.
     _world: Machine,
     /// The page it shows, served while the value lives.
@@ -71,7 +71,7 @@ pub(crate) struct Kiosk {
 
 impl Kiosk {
     /// What `script` says, run by root; the test fails where it fails.
-    fn as_root(&self, script: &str) -> String {
+    pub(crate) fn as_root(&self, script: &str) -> String {
         let (ran, said) = logged_in_as("root", self.port, &self.root, script);
         assert!(ran, "root: {script}:\n{said}");
         said
