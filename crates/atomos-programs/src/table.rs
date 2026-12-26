@@ -1050,6 +1050,25 @@ pub const TRIAL_GENERATOR: Program = Program {
     profile: "release",
 };
 
+/// `atomos-unbound-reload`, built by `crates/atomos-unbound-reload`.
+pub const UNBOUND_RELOAD: Program = Program {
+    name: "atomos-unbound-reload",
+    package: "atomos-unbound-reload",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-unbound-reload",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    carried: true,
+    tested_on_machines: false,
+    plane: false,
+    profile: "release",
+};
+
 /// `atomos-update`, built by `crates/atomos-update`.
 pub const UPDATE: Program = Program {
     name: "atomos-update",
@@ -1164,6 +1183,7 @@ pub const PROGRAMS: &[Program] = &[
     TEXT_EDITOR,
     TIME,
     TRIAL_GENERATOR,
+    UNBOUND_RELOAD,
     UPDATE,
     WAKE,
     WEATHER,
