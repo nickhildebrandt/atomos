@@ -15,8 +15,8 @@ use atomos_etcd::answers::Transacted;
 use atomos_etcd::client::{Client, Files, Place};
 use atomos_etcd::quorum::{Standing, looked};
 use atomos_etcd::{Etcd, Expected, Keys, Then};
+use atomos_pki::authority::Root;
 use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
-use atomos_vault::authority::Root;
 
 /// An address nothing on the loopback listens at.
 const REFUSING: &str = "https://127.0.0.1:1";
