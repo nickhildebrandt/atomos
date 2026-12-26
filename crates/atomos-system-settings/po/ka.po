@@ -295,8 +295,38 @@ msgstr "გამოტანა"
 msgid "_Output Device"
 msgstr "გამ_ოტანის მოწყობილობა"
 
+msgid "_Configuration"
+msgstr "_მორგება"
+
 msgid "O_utput Volume"
 msgstr "_ხმის სიძლიერე"
+
+msgid "_Balance"
+msgstr "_ბალანსი"
+
+msgid "Fad_e"
+msgstr "მინავლ_ება"
+
+msgid "_Subwoofer"
+msgstr "_საბვუფერი"
+
+msgid "Balance"
+msgstr "ბალანსი"
+
+msgid "Fade"
+msgstr "მინავლება"
+
+msgid "Subwoofer"
+msgstr "საბვუფერი"
+
+msgid "_Test"
+msgstr "_დატესტვა"
+
+msgid "Test Speakers"
+msgstr "დინამიკების დატესტვა"
+
+msgid "Select a Speaker"
+msgstr "აირჩიეთ დინამიკი"
 
 msgid "Output Device"
 msgstr "გამოტანის მოწყობილობები"
@@ -309,6 +339,9 @@ msgstr "შეყვანა"
 
 msgid "_Input Device"
 msgstr "შეყვან_ის მოწყობილობა"
+
+msgid "Con_figuration"
+msgstr "_მორგება"
 
 msgid "I_nput Volume"
 msgstr "შეყვა_ნის ხმის დონე"
@@ -327,6 +360,51 @@ msgstr "დადუმების გამორთვა"
 
 msgid "Volume"
 msgstr "ხმის სიმაღლე"
+
+msgid "Volume Levels"
+msgstr "ხმის დონეები"
+
+msgid "No Sound Playing"
+msgstr "ხმის დაკვრა არ მიმდინარეობს"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_სახელი"

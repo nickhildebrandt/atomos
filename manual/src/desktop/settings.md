@@ -58,6 +58,26 @@ balance. A device you plug in or remove appears or leaves at once.
 **No Output Devices** or **No Input Devices** says that the sound server
 has none.
 
+Where one device has more than one connection -- a laptop's speakers and
+its headphone socket -- each is an entry of its own in the list, such as
+**Headphones - Built-in Audio**. Where the sound card offers more than one
+way to drive the device, **Configuration** chooses one, for example
+stereo or surround. Each group's title has a level meter: the output's
+shows what is playing, the input's what the microphone hears while the
+page is open. An output with a left and a right channel has a
+**Balance** slider; one with speakers in front and behind, **Fade**; one
+with a subwoofer, **Subwoofer**.
+
+**Test** beside the output's title opens **Test Speakers**: a button for
+each speaker of the output, placed as the speakers stand round you. Press
+one, and that speaker alone plays a second of even noise, so you can
+hear whether it is connected and where it stands.
+
+**Volume Levels** lists each app that plays or records sound, with its
+own volume and mute button. Settings' own sound and the desktop's short
+alert sounds are not listed. **No Sound Playing** says that no app plays
+or records.
+
 Settings talks to PipeWire, the sound server of the desktop, through its
 PulseAudio interface: the same interface the Sound Recorder lists its
 microphones by, so both show the same names.
@@ -99,8 +119,10 @@ Wi-Fi, Bluetooth and Displays are listed where you expect them, and say
 that they are not available yet: their services' interfaces come in later
 versions. Night light is not part of the atomos Desktop.
 
-Sound shows no ports, profiles, balance or level meters yet, and no
-volume beyond 100 percent. Users does not change a picture yet. In this
+Sound offers no volume beyond 100 percent, which the atomos Desktop
+leaves out, and no choice of alert sound yet: the desktop plays no alert
+sounds, and tells so the apps that ask its settings portal, as sandboxed
+apps do. Users does not change a picture yet. In this
 version the desktop does not include accountsservice, so the Users page
 says that its service does not answer.
 
