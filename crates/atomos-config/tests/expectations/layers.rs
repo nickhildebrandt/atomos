@@ -585,19 +585,28 @@ fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
         let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
             panic!("{} asks a command: {:?}", claim.id, claim.check);
         };
-        let [timeout, seconds, shell, flag, script] = argv.as_slice() else {
+        let [timeout, killed, seconds, shell, flag, script] = argv.as_slice() else {
             panic!("{} runs one script under a timeout: {argv:?}", claim.id);
         };
         assert_eq!(
-            (timeout.as_str(), shell.as_str(), flag.as_str()),
-            ("timeout", "bash", "-c"),
+            (
+                timeout.as_str(),
+                killed.as_str(),
+                shell.as_str(),
+                flag.as_str()
+            ),
+            ("timeout", "--kill-after=20", "bash", "-c"),
             "{}",
             claim.id
         );
+        // At most what an attack's claim is given: its attacker's outer
+        // bound on a machine of the most memory its time is sized for, 64
+        // GiB at 128 MiB a second and twenty seconds to start, 532, and
+        // fifty besides to judge the base.
         assert!(
             seconds
                 .parse::<u32>()
-                .is_ok_and(|seconds| (30..=180).contains(&seconds)),
+                .is_ok_and(|seconds| (30..=582).contains(&seconds)),
             "{} is given {seconds} seconds",
             claim.id
         );
@@ -657,7 +666,9 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
     // before the claim saw it meet its bound -- or while the base was judged
     // -- fails the claim for a reason that is not the base's. Each attack's
     // units run at least ten seconds longer than all the claim waits for,
-    // one after the other, at the longest.
+    // one after the other, at the longest: an attack that waits for its
+    // bound while its attacker advances, `$outer` seconds at most, runs its
+    // units `$outer` and more; one that waits a time, that time and more.
     for claim in layered(POOLED)
         .into_iter()
         .filter(|claim| claim.id.starts_with("exhaustion:"))
@@ -667,34 +678,53 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
         };
         let script = argv.last().expect("a script");
         // The seconds after each command `word` -- where it is a command,
-        // not a word of what a failure says -- or, after `attack`, its
-        // second argument.
+        // not a word of what a failure says -- past its `--foreground`; but
+        // for the cleanup's asks of systemd, which run once the attack is
+        // over.
         let after = |word: &str| -> Vec<u32> {
             [format!("; {word} "), format!("{{ {word} ")]
                 .iter()
                 .flat_map(|command| script.split(command.as_str()).skip(1))
-                .filter_map(|rest| rest.split_whitespace().nth(usize::from(word == "attack")))
+                .filter_map(|rest| {
+                    let mut words = rest
+                        .split_whitespace()
+                        .skip_while(|option| *option == "--foreground");
+                    let seconds = words.next()?;
+                    (words.next() != Some("systemctl")).then_some(seconds)
+                })
                 .filter_map(|seconds| seconds.parse().ok())
                 .collect()
         };
-        let runs = after("attack");
-        assert!(!runs.is_empty(), "{} attacks", claim.id);
-        // And each wait for its bound, until its end.
-        let bounded: Vec<u32> = script
-            .split("end=$((SECONDS + ")
+        // Each attack's units' runtime, its second argument: a number of
+        // seconds, or `$outer` and a number besides.
+        let runs: Vec<(bool, u32)> = script
+            .split("; attack ")
             .skip(1)
-            .filter_map(|rest| rest.split_once("))"))
-            .filter_map(|(seconds, _)| seconds.parse().ok())
+            .filter_map(|rest| rest.split_whitespace().nth(1))
+            .filter_map(|runtime| match runtime.strip_prefix("$((outer+") {
+                Some(besides) => besides
+                    .strip_suffix("))")
+                    .and_then(|seconds| seconds.parse().ok())
+                    .map(|seconds| (true, seconds)),
+                None => runtime.parse().ok().map(|seconds| (false, seconds)),
+            })
             .collect();
-        let waited: u32 = [after("within"), after("timeout"), bounded]
-            .concat()
-            .iter()
-            .sum();
-        for runtime in runs {
+        assert!(!runs.is_empty(), "{} attacks", claim.id);
+        let waited: u32 = [after("within"), after("timeout")].concat().iter().sum();
+        for (outer, runtime) in runs {
+            if outer {
+                assert!(
+                    script.contains("until ") && script.contains("-lt \"$outer\""),
+                    "{}: its attackers run $outer and more, and it waits $outer at most",
+                    claim.id
+                );
+            }
             assert!(
                 runtime >= waited + 10,
-                "{}: its attackers run {runtime} seconds, and it waits {waited} at the longest",
-                claim.id
+                "{}: its attackers run {}{runtime} seconds, and it waits {}{waited} at the longest",
+                claim.id,
+                if outer { "$outer and " } else { "" },
+                if outer { "$outer and " } else { "" },
             );
         }
     }
@@ -781,6 +811,169 @@ fn every_claim_cleans_up_however_it_ends() {
                 own.contains(&format!("{name}() {{ cleanup;")),
                 "{}: its end on exit, {name}, cleans up",
                 claim.id
+            );
+        }
+    }
+}
+
+/// What `argv` -- `timeout`, its kill after, its seconds, and bash given
+/// `script` -- did with systemd stood in for in `at` by programs that say
+/// what they were asked, a line each, and of which the one `hanging` names
+/// does not end -- `stop`, `systemctl` asked to stop; `spawn`,
+/// `systemd-run` asked to wait -- how long it took, and what systemd was
+/// asked.
+fn ended_with_systemd_hanging(
+    at: &std::path::Path,
+    argv: [&str; 6],
+    hanging: &str,
+) -> (std::process::ExitStatus, std::time::Duration, String) {
+    for (program, word, named) in [
+        ("systemctl", "stop", "stop"),
+        ("systemd-run", "--wait", "spawn"),
+    ] {
+        atomos_testkit::executable::write(
+            at.join(program),
+            format!(
+                "#!/bin/sh\necho \"{program} $*\" >> \"$LOG\"\n\
+                 case \" $* \" in *\" {word} \"*) [ \"$HANGING\" != {named} ] || exec sleep 60;; esac\n"
+            ),
+            0o755,
+        );
+    }
+    atomos_testkit::executable::write(at.join("systemd-cat"), "#!/bin/sh\ncat >/dev/null\n", 0o755);
+    atomos_testkit::executable::write(at.join("rm"), "#!/bin/sh\n", 0o755);
+    let log = at.join("log");
+    let began = std::time::Instant::now();
+    let [timeout, rest @ ..] = argv;
+    let ran = atomos_testkit::run::command(timeout)
+        .args(rest)
+        .env(
+            "PATH",
+            format!(
+                "{}:{}",
+                at.display(),
+                std::env::var("PATH").unwrap_or_default()
+            ),
+        )
+        .env("LOG", &log)
+        .env("HANGING", hanging)
+        .output()
+        .expect("timeout runs");
+    let took = began.elapsed();
+    (
+        ran.status,
+        took,
+        std::fs::read_to_string(&log).unwrap_or_default(),
+    )
+}
+
+#[test]
+fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
+    // Pairwise v1 of 2026-12-25 on build11: exhaustion:fork_bomb's
+    // `timeout` sent its TERM at about 345 seconds of the boot, its cleanup
+    // began at 368, systemd ended the bombs by SIGKILL at 373 to 379, and
+    // the test daemon gave the claim up while it ran. Requirement (the
+    // coordinator's ruling of 2026-12-26): a claim ends within its timeout
+    // and its kill after it whatever holds it -- its TERM ends a `timeout`
+    // inside it at once rather than after that one's own time, its cleanup
+    // runs once, each of its asks of systemd ends within its bound, a TERM
+    // that comes while it runs does not cut it short, and what outlives the
+    // TERM is killed with the claim's group; and the kill after it is what
+    // the cleanup's asks may take, and more. Partitions: a spawn that does
+    // not end; a stop systemd does not finish, with and without a TERM
+    // meanwhile; a process that ignores the TERM. Technique: a claim's own
+    // argument vector and prelude, with its times made short and systemd
+    // stood in for by programs that hang where they are told to. Oracle:
+    // timeout(1) -- its TERM and its KILL sent to the whole process group
+    // it made, `--foreground` keeping a command in its caller's -- and
+    // bash(1)'s traps.
+    let claims = layered(POOLED);
+    let floor = claims
+        .iter()
+        .find(|claim| claim.id == "layers:floor")
+        .expect("claimed");
+    let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &floor.check else {
+        panic!("{:?}", floor.check);
+    };
+    let [timeout, killed, _, shell, flag, script] = argv.as_slice() else {
+        panic!("one script under a timeout: {argv:?}");
+    };
+    let prelude = script
+        .split_once(PRELUDE_ENDS)
+        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
+        .expect("the prelude's words");
+    // The cleanup's asks of systemd, each under its bound, and the kill
+    // after the TERM longer than all of them.
+    let bounds: Vec<u64> = prelude
+        .split("timeout --foreground ")
+        .skip(1)
+        .filter(|rest| rest.split_whitespace().nth(1) == Some("systemctl"))
+        .filter_map(|rest| rest.split_whitespace().next()?.parse().ok())
+        .collect();
+    assert_eq!(bounds.len(), 3, "stop, reset-failed and thaw: {prelude}");
+    let kill: u64 = killed
+        .strip_prefix("--kill-after=")
+        .and_then(|seconds| seconds.parse().ok())
+        .expect("killed after its timeout");
+    assert!(kill > bounds.iter().sum::<u64>(), "{kill} after {bounds:?}");
+    for (partition, body, hanging, (seconds, after), within) in [
+        // Its own bound, twenty seconds, is not what ends it.
+        (
+            "a spawn that does not end",
+            "spawns",
+            "spawn",
+            ("1", "30"),
+            10,
+        ),
+        // Each ask is given five seconds; the claim is given a hundred.
+        (
+            "a stop systemd does not finish",
+            "fail nothing held",
+            "stop",
+            ("100", "100"),
+            10,
+        ),
+        // The TERM comes a second into the stop's five.
+        (
+            "a stop not finished when the TERM comes",
+            "fail nothing held",
+            "stop",
+            ("1", "100"),
+            10,
+        ),
+        // Its trap waits for the process; the kill does not.
+        (
+            "a process that ignores the TERM",
+            "stand_in; ( trap '' TERM; sleep 60 )",
+            "",
+            ("1", "2"),
+            6,
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let after = format!("--kill-after={after}");
+        let script = format!("{prelude}{body}");
+        let (status, took, asked) = ended_with_systemd_hanging(
+            directory.path(),
+            [timeout, &after, seconds, shell, flag, &script],
+            hanging,
+        );
+        assert!(
+            took < std::time::Duration::from_secs(within),
+            "{partition}: ended after {took:?} ({status:?}): {asked}"
+        );
+        if hanging.is_empty() {
+            // Killed with its group, `timeout` itself among it.
+            assert_eq!(
+                std::os::unix::process::ExitStatusExt::signal(&status),
+                Some(9),
+                "{partition}: killed ({status:?})"
+            );
+        } else {
+            assert!(
+                asked.contains("systemctl thaw workload.slice")
+                    && asked.matches("systemctl stop ").count() == 1,
+                "{partition}: cleaned up once, to its end ({status:?}): {asked}"
             );
         }
     }

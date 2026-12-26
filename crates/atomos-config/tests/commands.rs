@@ -82,9 +82,16 @@ fn every_command_a_claim_asks_names_a_program_the_machine_has() {
             let program = argv.first().map_or("", String::as_str);
             // And what `timeout` bounds, which is a program as much -- one of
             // the claims' own, by its name; an operator's test runs its own
-            // by its path (Q-254).
+            // by its path (Q-254) -- the word after its duration, past the
+            // options before it, which the claims write as `--option=value`.
             let bounded = (program == "timeout")
-                .then(|| argv.get(2).map(String::as_str))
+                .then(|| {
+                    argv.iter()
+                        .skip(1)
+                        .map(String::as_str)
+                        .skip_while(|word| word.starts_with('-'))
+                        .nth(1)
+                })
                 .flatten()
                 .filter(|bounded| !bounded.starts_with('/'));
             // And what `setpriv` runs as another, the first word after its

@@ -19,11 +19,11 @@ use atomos_error::said;
 use crate::claim::Claim;
 use running::{dated, output_of};
 
-pub(crate) use running::{
-    PATIENCE, Ran, Running, output_within, patience_of, ran_once, start, talk_to,
-};
+pub(crate) use patience::patience_of;
+pub(crate) use running::{PATIENCE, Ran, Running, output_within, ran_once, start, talk_to};
 
 mod password;
+mod patience;
 mod running;
 
 /// What came of asking.
@@ -2027,27 +2027,6 @@ mod tests {
             about(&claim("command-succeeds", &["/nonexistent/program"])),
             Answer::Failed(_)
         ));
-    }
-
-    #[test]
-    fn a_command_under_a_timeout_of_its_own_is_given_that_long() {
-        // An operator's test of five minutes was ended after one: the
-        // daemon's own limit came first (Q-186).
-        use std::time::Duration;
-        assert_eq!(
-            super::patience_of(&["timeout", "300", "/bin/bash", "loop.sh"]),
-            Duration::from_secs(310)
-        );
-        assert_eq!(
-            super::patience_of(&["sh", "-c", "\"$@\"", "sh", "timeout", "120", "/bin/false"]),
-            Duration::from_secs(130),
-            "turned round, the timeout inside"
-        );
-        assert_eq!(
-            super::patience_of(&["timeout", "10", "/bin/true"]),
-            super::PATIENCE
-        );
-        assert_eq!(super::patience_of(&["nmcli", "-g", "x"]), super::PATIENCE);
     }
 
     #[test]
