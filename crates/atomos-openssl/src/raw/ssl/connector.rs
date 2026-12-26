@@ -63,22 +63,27 @@ fn context(method: SslMethod) -> Result<SslContextBuilder, ErrorStack> {
 }
 
 /// A client's context for TLS: it verifies the server's certificate
-/// against the system's trusted certificates, and the server's name
-/// against the certificate.
+/// against the roots its caller gives it, and the server's name against
+/// the certificate.
 #[derive(Debug)]
 pub struct SslConnector(SslContext);
 
 impl SslConnector {
-    /// A builder of a connector: the shared settings, the system's trusted
-    /// certificates (`SSL_CTX_set_default_verify_paths`), the connector's
-    /// ciphers, and the peer verified.
+    /// A builder of a connector: the shared settings, the connector's
+    /// ciphers, and the peer verified -- against no root yet: its store is
+    /// empty, and every server is refused until the caller gives it the
+    /// roots it trusts. OpenSSL's own default store
+    /// (`SSL_CTX_set_default_verify_paths`), the bundle where its build
+    /// looks, is never read: every caller trusts roots of its own choosing
+    /// or found by a rule of its own, and parsing the whole bundle for a
+    /// store that is then replaced cost each client milliseconds and
+    /// three quarters of a megabyte.
     ///
     /// # Errors
     ///
     /// OpenSSL's, where it refuses to make the context or one setting.
     pub fn builder(method: SslMethod) -> Result<SslConnectorBuilder, ErrorStack> {
         let mut context = context(method)?;
-        context.set_default_verify_paths()?;
         context.set_cipher_list(CONNECTOR_CIPHERS)?;
         context.set_verify(SslVerifyMode::PEER);
         Ok(SslConnectorBuilder(context))
