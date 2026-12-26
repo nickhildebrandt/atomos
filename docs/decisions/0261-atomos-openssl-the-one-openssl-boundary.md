@@ -605,7 +605,10 @@ could fill the remembered IVs with forged ones and pass every genuine
 resumption over for a full handshake until they expired -- a denial of
 resumption, no key and no session given away. Code nobody runs is no
 place to keep a flaw: `tls::Tickets`, the acceptor's `Option<&Tickets>`
-and its tests went from atomos-cryptography.
+and its tests went from atomos-cryptography; and from atomos-openssl the
+binding of `SSL_CTX_set_tlsext_ticket_key_evp_cb` with its callback,
+`TicketKey`, `TicketAsk`, a context's session timeout and a session's
+getter and setter, with the bindings only they used.
 
 Session tickets for the servers of the edge stay the owner's question
 (tk-1). Their last state is kept as `refs/lanes/foldtrainm-tickets-e329e0a384`:
