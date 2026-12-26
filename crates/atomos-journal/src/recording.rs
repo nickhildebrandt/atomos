@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A journal that keeps what it is told, for a test to read: each entry's
-//! priority, its message of the catalogue, its text, its fields and the line
-//! that said it. A test matches an entry by the message it is an instance
-//! of, never by its prose (decision 0256 §2): `recording.said()` is the
-//! names of the messages said, in order. A program a test runs on another
-//! thread says its entries to a [`Sending`], which hands each, kept as a
-//! [`Recording`] keeps it, to the test as it is said.
+//! priority, its message of the catalogue, its text, its fields, the line
+//! that said it and whether it is an audit record. A test matches an entry
+//! by the message it is an instance of, never by its prose (decision 0256
+//! §2): `recording.said()` is the names of the messages said, in order. A
+//! program a test runs on another thread says its entries to a [`Sending`],
+//! which hands each, kept as a [`Recording`] keeps it, to the test as it is
+//! said.
 
 use std::sync::mpsc;
 
@@ -29,12 +30,15 @@ pub struct Recorded {
     /// The line of the source that said it, where its place names one: a
     /// library's may not ([`crate::entry::Place`]).
     pub line: Option<u32>,
+    /// Whether it is an audit record ([`Entry::audited`]), which no limit
+    /// leaves out.
+    pub audit: bool,
 }
 
 impl From<&Entry<'_>> for Recorded {
     /// `entry`, as a recording keeps it: its priority, its message, its
-    /// text, its fields of its own and its line -- not its file, nor
-    /// whether it is an audit record, which no test reads from a recording.
+    /// text, its fields of its own, its line and whether it is an audit
+    /// record -- not its file.
     fn from(entry: &Entry<'_>) -> Self {
         Self {
             priority: entry.priority,
@@ -46,6 +50,7 @@ impl From<&Entry<'_>> for Recorded {
                 .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
                 .collect(),
             line: entry.place.line(),
+            audit: entry.audit,
         }
     }
 }
@@ -112,9 +117,9 @@ mod tests {
     use crate::system::Journal;
 
     /// Requirement: a test reads what a program said by the messages'
-    /// identities, in order, with each entry's priority, text, fields and
-    /// line kept whole. Technique: equivalence -- an entry of a message,
-    /// one of another and one of none.
+    /// identities, in order, with each entry's priority, text, fields, line
+    /// and audit kept whole. Technique: equivalence -- an entry of a
+    /// message, one of another, one of none, and an audit record.
     #[test]
     #[expect(
         clippy::disallowed_methods,
@@ -128,7 +133,7 @@ mod tests {
         let first = line!() - 1;
         recording.record(&Entry::new(Priority::Info, &HARDWARE_CLAIM, "held"));
         recording.record(&Entry::unidentified(Priority::Error, "free"));
-        recording.record(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "4"));
+        recording.record(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "4").audited());
         assert_eq!(
             recording.said(),
             [
@@ -148,9 +153,11 @@ mod tests {
                 text: "3".to_owned(),
                 fields: vec![("UNIT".to_owned(), "a.service".to_owned())],
                 line: Some(first),
+                audit: false,
             }
         );
         assert_eq!(left_out[1].text, "4");
+        assert!(left_out[1].audit, "an audit record is kept as one");
         assert_eq!(
             recording.of(&HARDWARE_CLAIM)[0].fields,
             Vec::<(String, String)>::new()
@@ -190,6 +197,7 @@ mod tests {
                 text: "5".to_owned(),
                 fields: Vec::new(),
                 line: Some(line),
+                audit: false,
             }))
         );
         drop(heard);

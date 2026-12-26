@@ -100,8 +100,8 @@ fn the_program_serves_the_one_socket_systemd_hands_it_and_refuses_two() {
         .expect("read");
     assert_eq!(status.code(), Some(1), "{said}");
     for line in [
-        "atomos-instance-listener: a connection is refused: the peer has no vsock address\n",
-        "atomos-instance-listener: its socket takes no connection: ",
+        "[instance-connection-refused] a connection is refused: the peer has no vsock address\n",
+        "[instance-socket-failed] its socket takes no connection: ",
     ] {
         assert!(said.contains(line), "{line}: {said}");
     }
@@ -120,8 +120,8 @@ fn the_program_serves_the_one_socket_systemd_hands_it_and_refuses_two() {
     assert_eq!(out.status.code(), Some(1), "{said}");
     assert!(
         said.contains(
-            "atomos-instance-listener: it is started by its one socket alone, and systemd \
-             handed it none or more than one\n"
+            "[instance-listener-not-handed] it is started by its one socket alone, and \
+             systemd handed it none or more than one\n"
         ),
         "{said}"
     );
