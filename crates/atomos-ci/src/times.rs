@@ -695,6 +695,7 @@ mod tests {
             ran: Some((SystemTime::UNIX_EPOCH, Duration::from_secs_f64(wall))),
             processor: Some(Duration::from_secs_f64(processor)),
             work: None,
+            foreign: Vec::new(),
         }
     }
 
@@ -1535,6 +1536,7 @@ mod tests {
                 ran: None,
                 processor: None,
                 work: None,
+                foreign: Vec::new(),
             })
             .collect();
         let other = directory.path().join("other");
