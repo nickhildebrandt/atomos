@@ -32,6 +32,10 @@ atomos-event-loop = { workspace = true }
 # The pixels: EGL, GLES and GBM behind a safe interface, the graphics
 # exception of CONTRIBUTING section 3 (decision 0113).
 atomos-graphics = { workspace = true }
+# What holds the GPU the frames are drawn on and the processors back, read
+# by the one reader of the hardware's throttling as a frame-rate drop
+# begins (roadmap M7.83).
+atomos-hardware = { workspace = true }
 # A failure said whole, with every cause under it (section 5d rule 39).
 atomos-journal = { workspace = true }
 # A kiosk's administrator's chord and the longest its screen stays lit, in

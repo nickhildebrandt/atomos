@@ -139,6 +139,14 @@ pub trait Screen: Debug {
     /// too ([`Session::capture`]).
     fn renderer(&mut self) -> &mut Renderer;
 
+    /// Where the hardware it draws on says what holds it back, which the
+    /// frame record asks as a drop begins
+    /// ([`crate::frame_record::Hardware`]): a DRM device's machine and
+    /// card; none for a screen of no hardware.
+    fn hardware(&self) -> Option<crate::frame_record::Hardware> {
+        None
+    }
+
     /// Draws what of `desktop` changed on `view` -- the head's area of the
     /// logical space at its scale -- since the
     /// frame the buffer of the head at `head` holds, whose refresh lasts

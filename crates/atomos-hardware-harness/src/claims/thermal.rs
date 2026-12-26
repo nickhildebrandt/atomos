@@ -62,6 +62,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use atomos_hardware::throttling;
+
 use crate::command::Settings;
 use crate::energy::{self, Reading};
 use crate::machine::Machine;
@@ -302,56 +304,64 @@ struct Throttling {
 }
 
 /// Each physical core's throttling and each package's, once each, by the
-/// processors the kernel lists as it.
+/// processors the kernel lists as it; and what of them could not be read.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Throttles {
     /// The physical cores', by `topology/core_cpus_list`.
     cores: BTreeMap<String, Throttling>,
     /// The packages', by `topology/package_cpus_list`.
     packages: BTreeMap<String, Throttling>,
+    /// What could not be read, each said with its file.
+    unread: Vec<String>,
 }
 
-/// The throttling every core and package of the machine has counted. A
-/// processor whose topology cannot be read is a core and a package by
-/// itself; a count that cannot be read is none.
+/// The throttling for heat every core and package of the machine has
+/// counted, as atomos-hardware's one reader of the hardware's throttling
+/// takes it once per core and per package
+/// ([`atomos_hardware::throttling`]): a processor whose topology says
+/// nothing is a core and a package by itself, and a file that does not say
+/// what the kernel writes is said, with its processor's counts left out.
 fn throttles(machine: &Machine) -> Throttles {
+    let read = throttling::Throttling::of(machine.root(), throttling::Gpus::Unasked);
     let mut throttles = Throttles::default();
-    for name in machine.names(PROCESSORS) {
-        let Some(number) = name.strip_prefix("cpu").filter(|number| {
-            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
-        }) else {
-            continue;
+    let counts = read
+        .counts
+        .iter()
+        .filter(|count| count.reason == throttling::Reason::PROCESSOR_THERMAL)
+        .filter_map(|count| Some((count.part.processors()?, count)));
+    for (processors, count) in counts {
+        let counted = if matches!(count.part, throttling::Part::Core(_)) {
+            &mut throttles.cores
+        } else {
+            &mut throttles.packages
         };
-        let directory = format!("{PROCESSORS}/{name}");
-        for (counted, list, prefix) in [
-            (&mut throttles.cores, "core_cpus_list", "core"),
-            (&mut throttles.packages, "package_cpus_list", "package"),
-        ] {
-            let read = |file: &str| {
-                machine
-                    .integer(&format!("{directory}/thermal_throttle/{prefix}_{file}"))
-                    .unwrap_or(0)
-            };
-            let held = machine
-                .text(&format!("{directory}/topology/{list}"))
-                .map_or_else(|_| number.to_owned(), |list| list.trim().to_owned());
-            // Each processor of a core counts the core's events itself, on
-            // its own thermal interrupt, and each of a package the
-            // package's: the same events once on each, so the largest of
-            // their counts is the core's or the package's, taken once.
-            let throttling = counted.entry(held).or_default();
-            throttling.events = throttling.events.max(read("throttle_count"));
-            throttling.milliseconds = throttling.milliseconds.max(read("throttle_total_time_ms"));
+        let kept = counted.entry(processors.to_owned()).or_default();
+        let value = i64::try_from(count.value).unwrap_or(i64::MAX);
+        if count.measure == throttling::Measure::Events {
+            kept.events = value;
+        } else {
+            kept.milliseconds = value;
         }
     }
+    throttles.unread = read
+        .unsaid
+        .iter()
+        .filter(|unsaid| matches!(unsaid.silence, throttling::Silence::Unread(_)))
+        .map(ToString::to_string)
+        .collect();
     throttles
 }
 
 /// What `after` counted since `before`: the cores' and the packages'
 /// throttling together, and a sentence for each core and package that
-/// throttled.
+/// throttled and for each file that could not be read.
 fn counted(before: &Throttles, after: &Throttles) -> (Throttling, Throttling, Vec<String>) {
-    let mut said = Vec::new();
+    let mut said: Vec<String> = before.unread.clone();
+    for unread in &after.unread {
+        if !said.contains(unread) {
+            said.push(unread.clone());
+        }
+    }
     let mut since = |what: &str,
                      before: &BTreeMap<String, Throttling>,
                      after: &BTreeMap<String, Throttling>| {
@@ -912,6 +922,40 @@ mod tests {
             .find(|measure| measure.name == "core-throttle-time")
             .map(|measure| measure.unit);
         assert_eq!(time, Some(Unit::Milliseconds));
+    }
+
+    /// Requirement: M22.33, M7.83 -- a count that does not say what the
+    /// kernel writes is said once, with its file, and its processor's
+    /// counts are left out, never taken as none. Technique: a malformed
+    /// count before and after the load. Oracle: `therm_throt.c`'s `%lu\n`.
+    #[test]
+    fn a_count_that_does_not_read_is_said_once_and_its_processor_left_out() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(directory.path(), "110050\n");
+        let file = format!("{PROCESSORS}/cpu2/thermal_throttle/core_throttle_count");
+        machine.write(&file, "many\n").expect("written");
+        let mut load = Throttled {
+            machine: machine.clone(),
+            counts: vec![("cpu0/thermal_throttle/core_throttle_count", "3\n")],
+        };
+        let record = measured(
+            &machine,
+            &settings(10),
+            &mut Heating::on(&machine),
+            &mut load,
+        );
+        let said = format!(
+            "processors: {} says \"many\\n\", which is not what the kernel writes there",
+            machine.path(&file).display()
+        );
+        let times = record
+            .evidence
+            .iter()
+            .filter(|sentence| **sentence == said)
+            .count();
+        assert_eq!(times, 1, "{:?}", record.evidence);
+        // The core of processors 0-1 counted on; that of 2-3, unread, not.
+        assert_eq!(value(&record, "core-throttles"), Some(1));
     }
 
     #[test]

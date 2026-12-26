@@ -60,7 +60,12 @@
 //!
 //! **The cause** is the first row of a decision table that holds
 //! ([`cause_of`]): the GPU failed a frame of the second; a mode or refresh
-//! was set anew in it; the frames are drawn in software; frames begun in
+//! was set anew in it; the frames are drawn in software; the GPU drawn on
+//! or a processor was held back for heat or power -- a reason the hardware
+//! holds as the drop begins, or one it counted within the few seconds
+//! since it was last asked, as the last drop began or the session came
+//! back to the front ([`COUNTED_WITHIN_US`]; [`Hardware`]; the files are
+//! read then and as each period begins, never per frame); frames begun in
 //! time took longer than their chance allowed, mostly on the GPU or mostly
 //! on the processor -- a frame on its way longer than a refresh counts as
 //! the GPU's --; frames were begun too late to reach their chance, the
@@ -81,17 +86,27 @@
 //! off, nothing is judged, and a frame drawn before it came back is not
 //! counted.
 //!
-//! **What waits for others:** thermal and power limits as a cause need the
-//! hardware's throttling read at the same moment, which no program of a
-//! machine reads yet; direct scan-out lost, a cause once scan-out exists
-//! (roadmap M22.9, M22.70); and the ring of the last frames written around
+//! A `frame-rate-fell` entry names what held the hardware back in a field
+//! of its own, `ATOMOS_THROTTLE_REASONS`, whatever its cause, and says the
+//! parts that said nothing of it: a processor's count says only that it
+//! throttled since it was last asked -- the text says how long before --,
+//! while a GPU's reasons are its state as the drop began. A count compared
+//! with a reading older than a few seconds is named beside the drop's
+//! cause, never as it: the files are not read per second to place it
+//! closer.
+//!
+//! **What waits for others:** direct scan-out lost, a cause once scan-out
+//! exists (roadmap M22.9, M22.70); and the ring of the last frames written around
 //! a drop at debug detail, once the machine's switch for detail exists
 //! (M7.73; M7.78 carries it). Variable refresh is not ported to the frame
 //! clock, so every output says a fixed refresh.
 
 use std::collections::VecDeque;
+use std::fmt::Write as _;
 use std::panic::Location;
+use std::path::PathBuf;
 
+use atomos_hardware::throttling::{Found, Gpus, Silence, Throttling, Unsaid};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED, Message};
 use atomos_journal::{Journal, Priority};
@@ -115,6 +130,17 @@ pub const SPAN_US: i64 = WINDOW_US / 4;
 /// How often a rate that fell is judged again while nothing is shown, in
 /// microseconds.
 pub const RECHECK_US: i64 = WINDOW_US / 4;
+
+/// How old the reading a processor's or a GPU's count is compared with may
+/// be for a count that moved to decide a drop's cause, in microseconds:
+/// five seconds -- a drop of this or another output just before, or the
+/// session come back to the front. A count compared with an older reading,
+/// the period's start up to ten minutes before, moved somewhen within it:
+/// it is named beside the cause, never the cause; a reason held now always
+/// decides (the coordinator's ruling on throttlefacts' review, 1 (d)).
+/// Stage 3 measures how often the test laptop's counts move, which says
+/// whether they should decide more often.
+pub const COUNTED_WITHIN_US: i64 = 5 * WINDOW_US;
 
 /// The spans of commits an output keeps: the second judged, the second
 /// before, and the span under way.
@@ -147,6 +173,39 @@ impl Renderer {
     }
 }
 
+/// Where the hardware a session draws on says its throttling, which the
+/// record asks as a period and a drop begin ([`atomos_hardware::throttling`],
+/// the one reader of it): the machine's root -- `/` on a machine, a test's
+/// directory in a test -- and the card the frames are drawn on, whose GPU
+/// alone is asked; the processors are asked whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hardware {
+    /// The root its files are under.
+    pub root: PathBuf,
+    /// The card drawn on, by its name in `/sys/class/drm`: `card0`.
+    pub card: String,
+}
+
+/// What the record found of the hardware as a drop began: what held it
+/// back since it was last asked, `over_us` before, and the parts that said
+/// nothing -- but a GPU asleep, which draws nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Throttled {
+    found: Vec<Found>,
+    unsaid: Vec<Unsaid>,
+    over_us: i64,
+}
+
+/// When the record last asked the hardware, and what it said; and what the
+/// last drop found, and when, which a drop of another output within the
+/// second shares, though the hardware was asked again between.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Asked {
+    at_us: i64,
+    reading: Throttling,
+    found: Option<(i64, Throttled)>,
+}
+
 /// Why an output's rate fell: the rows of [`cause_of`]'s table, in its
 /// order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -158,6 +217,8 @@ pub enum Cause {
     ModeChange,
     /// The processor draws the frames.
     SoftwareRendering,
+    /// The GPU drawn on or a processor was held back for heat or power.
+    ThermalOrPower,
     /// Frames begun in time took longer than their chance allowed, mostly
     /// on the GPU.
     GpuDrawing,
@@ -175,10 +236,11 @@ pub enum Cause {
 
 impl Cause {
     /// Every cause, in the table's order.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 9] = [
         Self::GpuReset,
         Self::ModeChange,
         Self::SoftwareRendering,
+        Self::ThermalOrPower,
         Self::GpuDrawing,
         Self::ProcessorDrawing,
         Self::LateStart,
@@ -193,6 +255,7 @@ impl Cause {
             Self::GpuReset => "gpu-reset",
             Self::ModeChange => "mode-change",
             Self::SoftwareRendering => "software-rendering",
+            Self::ThermalOrPower => "thermal-or-power",
             Self::GpuDrawing => "gpu-drawing",
             Self::ProcessorDrawing => "processor-drawing",
             Self::LateStart => "late-start",
@@ -210,6 +273,9 @@ impl Cause {
             Self::ModeChange => "a monitor's mode or refresh was set anew",
             Self::SoftwareRendering => {
                 "the processor draws the frames, for want of a graphics unit"
+            }
+            Self::ThermalOrPower => {
+                "the hardware held the GPU or the processors back for heat or power"
             }
             Self::GpuDrawing => {
                 "the compositor's frames took longer than their chance allowed, mostly on the GPU"
@@ -237,9 +303,9 @@ impl Cause {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "four independent facts of a second, no state machine: whether something waited, \
-              a frame failed, a mode was set and the processor draws -- the table's inputs, each \
-              a row of its own"
+    reason = "five independent facts of a second, no state machine: whether something waited, \
+              a frame failed, a mode was set, the processor draws and the hardware held itself \
+              back -- the table's inputs, each a row of its own"
 )]
 pub struct Evidence {
     /// Whether something waited at half the refreshes or more: the
@@ -251,6 +317,10 @@ pub struct Evidence {
     pub mode_changed: bool,
     /// Whether the processor draws.
     pub software: bool,
+    /// Whether the GPU drawn on or a processor was held back for heat or
+    /// power: a reason of either held as the drop began, or counted since
+    /// the hardware was last asked ([`Hardware`]).
+    pub throttled: bool,
     /// Of the frames begun in time that missed their chance, the time the
     /// processor took, in microseconds.
     pub over_processor_us: i64,
@@ -267,10 +337,12 @@ pub struct Evidence {
 }
 
 /// The cause of a drop, by the first row that holds: a window's where
-/// nothing waited; else the GPU's failure, a mode set, software, frames
-/// over their chance -- the GPU's where its share is at least the
-/// processor's --, frames begun late where they are at least as many as
-/// those shown late, and the display where none of them holds.
+/// nothing waited; else the GPU's failure, a mode set, software, the
+/// hardware held back for heat or power -- a throttled machine draws
+/// slowly because it is throttled, so it comes before how the frames were
+/// late --, frames over their chance -- the GPU's where its share is at
+/// least the processor's --, frames begun late where they are at least as
+/// many as those shown late, and the display where none of them holds.
 #[must_use]
 pub const fn cause_of(evidence: &Evidence) -> Cause {
     if !evidence.content_waited {
@@ -281,6 +353,8 @@ pub const fn cause_of(evidence: &Evidence) -> Cause {
         Cause::ModeChange
     } else if evidence.software {
         Cause::SoftwareRendering
+    } else if evidence.throttled {
+        Cause::ThermalOrPower
     } else if evidence.over_gpu_us > 0 && evidence.over_gpu_us >= evidence.over_processor_us {
         Cause::GpuDrawing
     } else if evidence.over_processor_us > 0 {
@@ -718,6 +792,7 @@ enum Said {
         refresh_millihertz: u32,
         cause: Cause,
         judged: Judged,
+        throttled: Throttled,
     },
     Period {
         output: String,
@@ -788,6 +863,7 @@ const PRESENT_P99: FieldName = FieldName::new("ATOMOS_PRESENT_P99_US");
 const RENDERER: FieldName = FieldName::new("ATOMOS_RENDERER");
 const DROPS: FieldName = FieldName::new("ATOMOS_DROPS");
 const DROPPED: FieldName = FieldName::new("ATOMOS_DROPPED_US");
+const THROTTLE_REASONS: FieldName = FieldName::new("ATOMOS_THROTTLE_REASONS");
 
 /// `millihertz` as hertz to two places.
 fn hertz(millihertz: u32) -> String {
@@ -810,20 +886,85 @@ pub struct FrameRecord {
     /// a rate judged.
     active: bool,
     said: Vec<Said>,
+    /// Where the hardware drawn on says its throttling, where the screen
+    /// has hardware.
+    hardware: Option<Hardware>,
+    /// What it said when it was last asked: as the period began, or a
+    /// drop.
+    asked: Option<Asked>,
 }
 
 impl FrameRecord {
     /// The record of `heads` from `now_us`, drawn by `renderer`, in the
-    /// order of the session's heads.
+    /// order of the session's heads; its throttling asked of `hardware`
+    /// as each period and each drop begins, where the screen has hardware.
     #[must_use]
-    pub fn new(heads: &[Head], renderer: Renderer, now_us: i64) -> Self {
-        Self {
+    pub fn new(
+        heads: &[Head],
+        renderer: Renderer,
+        hardware: Option<Hardware>,
+        now_us: i64,
+    ) -> Self {
+        let mut record = Self {
             outputs: heads.iter().map(|head| Output::of(head, now_us)).collect(),
             renderer,
             period_ends_us: now_us.saturating_add(PERIOD_US),
             active: true,
             said: Vec::new(),
+            hardware,
+            asked: None,
+        };
+        record.ask(now_us);
+        record
+    }
+
+    /// Asks the hardware at `now_us` what holds it back, where the screen
+    /// has hardware; what held it back since it was last asked.
+    fn ask(&mut self, now_us: i64) -> Throttled {
+        let Some(hardware) = &self.hardware else {
+            return Throttled::default();
+        };
+        let reading = Throttling::of(&hardware.root, Gpus::Card(&hardware.card));
+        let (earlier, earlier_us, kept) = self.asked.take().map_or_else(
+            || (Throttling::default(), now_us, None),
+            |asked| (asked.reading, asked.at_us, asked.found),
+        );
+        let found = Throttled {
+            found: reading.since(&earlier),
+            unsaid: reading
+                .unsaid
+                .iter()
+                .filter(|unsaid| unsaid.silence != Silence::Asleep)
+                .cloned()
+                .collect(),
+            over_us: now_us.saturating_sub(earlier_us),
+        };
+        self.asked = Some(Asked {
+            at_us: now_us,
+            reading,
+            found: kept,
+        });
+        found
+    }
+
+    /// What held the hardware back as a drop begins at `now_us`: asked once
+    /// a drop -- the hardware's files are read once per drop and once per
+    /// period, never per frame --, and what a drop of another output found
+    /// within the second before, which asking again would not find moved.
+    fn throttled(&mut self, now_us: i64) -> Throttled {
+        if let Some(Asked {
+            found: Some((found_us, found)),
+            ..
+        }) = &self.asked
+            && now_us - found_us < WINDOW_US
+        {
+            return found.clone();
         }
+        let found = self.ask(now_us);
+        if let Some(asked) = &mut self.asked {
+            asked.found = Some((now_us, found.clone()));
+        }
+        found
     }
 
     /// Whether the session is in front with its monitors on, as the record
@@ -870,6 +1011,12 @@ impl FrameRecord {
             return;
         }
         self.active = active;
+        if active {
+            // What the processors counted while nothing was judged is no
+            // drop's: the next drop is judged against what the hardware
+            // says as the session comes back.
+            self.ask(now_us);
+        }
         for output in &mut self.outputs {
             output.end_episode(now_us);
             output.frames.clear();
@@ -1019,6 +1166,9 @@ impl FrameRecord {
             while self.period_ends_us <= now_us {
                 self.period_ends_us = self.period_ends_us.saturating_add(PERIOD_US);
             }
+            // The next period's drops are judged against what the
+            // hardware says as it begins.
+            self.ask(now_us);
         }
     }
 
@@ -1038,7 +1188,15 @@ impl FrameRecord {
                     refresh_millihertz,
                     cause,
                     judged,
-                } => fell(&output, refresh_millihertz, cause, judged, &app_id),
+                    throttled,
+                } => fell(
+                    &output,
+                    refresh_millihertz,
+                    cause,
+                    judged,
+                    &throttled,
+                    &app_id,
+                ),
                 Said::Period {
                     output,
                     length_us,
@@ -1054,9 +1212,19 @@ impl FrameRecord {
     /// episode begins, said with its cause, goes on, or ends after a
     /// second of recovery; its next check.
     fn follow(&mut self, index: usize, judged: Option<(Evidence, Judged)>, now_us: i64) {
+        let begins = self.outputs[index].episode_us.is_none() && judged.is_some();
+        let throttled = if begins {
+            self.throttled(now_us)
+        } else {
+            Throttled::default()
+        };
         let output = &mut self.outputs[index];
         match (output.episode_us, judged) {
-            (None, Some((evidence, judged))) => {
+            (None, Some((mut evidence, judged))) => {
+                evidence.throttled = throttled.found.iter().any(|found| {
+                    found.reason.limit().is_some()
+                        && (found.moved.is_empty() || throttled.over_us <= COUNTED_WITHIN_US)
+                });
                 let cause = cause_of(&evidence);
                 output.episode_us = Some(now_us - WINDOW_US);
                 output.episode_window = judged.fallen;
@@ -1066,6 +1234,7 @@ impl FrameRecord {
                     refresh_millihertz: output.refresh(),
                     cause,
                     judged,
+                    throttled,
                 });
             }
             (Some(_), None) => {
@@ -1115,16 +1284,19 @@ fn said_period(output: &Output, renderer: Renderer, now_us: i64) -> Said {
     }
 }
 
-/// The `frame-rate-fell` record of `output`.
+/// The `frame-rate-fell` record of `output`: what held the hardware back
+/// named, whatever the cause -- a GPU that failed a frame while it was hot
+/// is both -- and the parts that said nothing of it.
 fn fell(
     output: &str,
     refresh_millihertz: u32,
     cause: Cause,
     judged: Judged,
+    throttled: &Throttled,
     app_id: &impl Fn(WindowNumber) -> Option<String>,
 ) -> Record {
     let application = judged.fallen.and_then(|(window, _)| app_id(window));
-    let why = match (judged.fallen, application.as_deref()) {
+    let mut why = match (judged.fallen, application.as_deref()) {
         (Some((_, before)), Some(app)) => format!(
             "{}: the window of {app}, after {} the second before",
             cause.said(),
@@ -1137,6 +1309,25 @@ fn fell(
         ),
         (None, _) => cause.said().to_owned(),
     };
+    let found: Vec<String> = throttled.found.iter().map(ToString::to_string).collect();
+    if !found.is_empty() {
+        let held = if cause == Cause::ThermalOrPower {
+            ""
+        } else {
+            "; held back besides"
+        };
+        let _ = write!(why, "{held}: {}", found.join(", "));
+        if throttled.found.iter().any(|found| !found.moved.is_empty()) {
+            let _ = write!(
+                why,
+                ", counted over the {} s before",
+                throttled.over_us.div_euclid(1_000_000)
+            );
+        }
+    }
+    for unsaid in &throttled.unsaid {
+        let _ = write!(why, "; {unsaid}");
+    }
     let mut fields = vec![
         (OUTPUT, output.to_owned()),
         (CAUSE, cause.word().to_owned()),
@@ -1146,6 +1337,10 @@ fn fell(
     ];
     if let Some(app) = application {
         fields.push((APP_ID, app));
+    }
+    if !throttled.found.is_empty() {
+        let words: Vec<String> = throttled.found.iter().map(Found::word).collect();
+        fields.push((THROTTLE_REASONS, words.join(" ")));
     }
     Record {
         priority: Priority::Notice,
@@ -1282,7 +1477,7 @@ mod tests {
 
     /// A record of one 60 Hz monitor, `eDP-1`, drawn by `renderer`.
     fn record(renderer: Renderer) -> FrameRecord {
-        FrameRecord::new(&[head("eDP-1", 1, 60_000)], renderer, T0)
+        FrameRecord::new(&[head("eDP-1", 1, 60_000)], renderer, None, T0)
     }
 
     /// One frame of the first output, drawn from `started_us` -- the
@@ -1355,6 +1550,17 @@ mod tests {
     /// refreshes from `from_us` for `seconds`, drawn as `drawing` says: each
     /// shown frame asks for the next as it is drawn. Returns the last blank.
     fn slow(record: &mut FrameRecord, from_us: i64, seconds: i64, drawing: Drawing) -> i64 {
+        slow_on(record, 0, from_us, seconds, drawing)
+    }
+
+    /// [`slow`] on the output at `index`.
+    fn slow_on(
+        record: &mut FrameRecord,
+        index: usize,
+        from_us: i64,
+        seconds: i64,
+        drawing: Drawing,
+    ) -> i64 {
         let Drawing {
             late_us,
             processor_us,
@@ -1363,15 +1569,15 @@ mod tests {
         } = drawing;
         let mut at = from_us;
         for frame in 0..seconds * 10 {
-            record.changed(0, at, ESTIMATE);
+            record.changed(index, at, ESTIMATE);
             let started = at + late_us;
-            let mut drawn = record.drawn(0, started, started + processor_us);
+            let mut drawn = record.drawn(index, started, started + processor_us);
             drawn.failed = failed && frame == 0;
             // The animation asks for its next frame as this one is drawn.
-            record.changed(0, started, ESTIMATE);
+            record.changed(index, started, ESTIMATE);
             at += 6 * I;
             record.presented(
-                0,
+                index,
                 &Shown {
                     drawn,
                     at_us: at,
@@ -1544,6 +1750,7 @@ mod tests {
                 "gpu-reset",
                 "mode-change",
                 "software-rendering",
+                "thermal-or-power",
                 "gpu-drawing",
                 "processor-drawing",
                 "late-start",
@@ -1595,6 +1802,7 @@ mod tests {
                 ("ATOMOS_DROPS_GPU_RESET", "0"),
                 ("ATOMOS_DROPS_MODE_CHANGE", "0"),
                 ("ATOMOS_DROPS_SOFTWARE_RENDERING", "0"),
+                ("ATOMOS_DROPS_THERMAL_OR_POWER", "0"),
                 ("ATOMOS_DROPS_GPU_DRAWING", "0"),
                 ("ATOMOS_DROPS_PROCESSOR_DRAWING", "0"),
                 ("ATOMOS_DROPS_LATE_START", "0"),
@@ -1944,6 +2152,7 @@ mod tests {
         let mut record = FrameRecord::new(
             &[head("eDP-1", 1, 60_000), head("DP-1", 2, 144_000)],
             Renderer::Gpu,
+            None,
             T0,
         );
         steady(&mut record, T0, 30, None);
@@ -2153,6 +2362,7 @@ mod tests {
         let mut broken = FrameRecord::new(
             &[head("eDP-1", 1, 60_000)],
             Renderer::Gpu,
+            None,
             boundary - PERIOD_US,
         );
         let split = run(&mut broken);
@@ -2191,6 +2401,447 @@ mod tests {
             record.advance(last + 3 * WINDOW_US);
             let records = said(&mut record);
             prop_assert!(fell(&records).is_empty(), "{:?}", records);
+        }
+    }
+
+    /// The hardware asked as a drop begins (roadmap M7.83), its files laid
+    /// out under a test's root as i915 and `therm_throt.c` write them.
+    mod throttling {
+        use std::path::Path;
+
+        use super::{
+            Cause, Evidence, FrameRecord, GPU_SLOW, I, PERIOD_US, Renderer, T0, WINDOW_US,
+            cause_of, fell, head, periods, said, slow, slow_on, steady,
+        };
+        use crate::frame_record::Hardware;
+
+        /// Requirement: M7.83 -- the hardware held back is the cause after
+        /// software drawing and before how the frames were late. Technique:
+        /// decision table, its row and the rows beside it. Oracle: the
+        /// brief's order: a throttled machine draws slowly because it is
+        /// throttled.
+        #[test]
+        fn thermal_or_power_comes_after_software_and_before_how_frames_were_late() {
+            let waited = Evidence {
+                content_waited: true,
+                ..Evidence::default()
+            };
+            for (evidence, cause) in [
+                (
+                    Evidence {
+                        software: true,
+                        throttled: true,
+                        ..waited
+                    },
+                    Cause::SoftwareRendering,
+                ),
+                (
+                    Evidence {
+                        throttled: true,
+                        over_gpu_us: 5,
+                        over_processor_us: 5,
+                        late_starts: 3,
+                        ..waited
+                    },
+                    Cause::ThermalOrPower,
+                ),
+                // Breaker: throttled where nothing waited is a window's.
+                (
+                    Evidence {
+                        throttled: true,
+                        ..Evidence::default()
+                    },
+                    Cause::Client,
+                ),
+            ] {
+                assert_eq!(cause_of(&evidence), cause, "{evidence:?}");
+            }
+        }
+
+        /// Writes `contents` at `path` under `root`, its directories made.
+        fn put(root: &Path, path: &str, contents: &str) {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a parent")).expect("directories");
+            std::fs::write(at, contents).expect("written");
+        }
+
+        /// A laptop whose i915 GPU, `card0`, is held back by its PL1
+        /// where `pl1`, and whose one core of two threads counted
+        /// `events` throttles for heat over `ms` milliseconds; another
+        /// GPU, `card1`, always held back by heat, which the record of
+        /// `card0` never asks.
+        fn laptop(root: &Path, pl1: bool, (events, ms): (u64, u64)) {
+            for (card, held) in [("card0", pl1), ("card1", true)] {
+                let gt = format!("sys/class/drm/{card}/gt/gt0");
+                let reason = if card == "card0" { "pl1" } else { "thermal" };
+                put(
+                    root,
+                    &format!("{gt}/throttle_reason_status"),
+                    &format!("{}\n", u8::from(held)),
+                );
+                put(
+                    root,
+                    &format!("{gt}/throttle_reason_{reason}"),
+                    &format!("{}\n", u8::from(held)),
+                );
+            }
+            for cpu in ["cpu0", "cpu1"] {
+                let at = format!("sys/devices/system/cpu/{cpu}");
+                put(root, &format!("{at}/topology/core_cpus_list"), "0-1\n");
+                put(root, &format!("{at}/topology/package_cpus_list"), "0-1\n");
+                put(
+                    root,
+                    &format!("{at}/thermal_throttle/core_throttle_count"),
+                    &format!("{events}\n"),
+                );
+                put(
+                    root,
+                    &format!("{at}/thermal_throttle/core_throttle_total_time_ms"),
+                    &format!("{ms}\n"),
+                );
+            }
+        }
+
+        /// A record of one 60 Hz monitor drawn on the GPU of `card0` under
+        /// `root`, by `renderer`.
+        fn on(root: &Path, renderer: Renderer) -> FrameRecord {
+            FrameRecord::new(
+                &[head("eDP-1", 1, 60_000)],
+                renderer,
+                Some(Hardware {
+                    root: root.to_path_buf(),
+                    card: "card0".to_owned(),
+                }),
+                T0,
+            )
+        }
+
+        /// Requirement: M7.83, M7.75 -- a drop while the GPU drawn on is
+        /// held back for power is `thermal-or-power`, its reason named in
+        /// its field, ahead of how the frames were late; a GPU not drawn
+        /// on is not asked. Technique: decision table, with its breakers:
+        /// the same frames unthrottled are the GPU's drawing, and
+        /// throttled frames shown on time are no drop. Oracle: the table's
+        /// order (brief throttlefacts) and i915's files.
+        #[test]
+        fn a_drop_while_the_gpu_is_held_back_is_thermal_or_power_with_its_reasons() {
+            let root = tempfile::tempdir().expect("a directory");
+            laptop(root.path(), true, (0, 0));
+            let mut record = on(root.path(), Renderer::Gpu);
+            let at = steady(&mut record, T0, 120, None);
+            slow(&mut record, at, 3, GPU_SLOW);
+            let records = said(&mut record);
+            assert_eq!(fell(&records), ["thermal-or-power"]);
+            assert_eq!(
+                records[0].field("ATOMOS_THROTTLE_REASONS"),
+                Some("card0/gt0:pl1")
+            );
+            assert!(
+                records[0].text.ends_with(
+                    "refreshes: the hardware held the GPU or the processors back for heat or \
+                     power: card0/gt0 pl1 (power) now"
+                ),
+                "{}",
+                records[0].text
+            );
+            record.finish(at + 4 * WINDOW_US);
+            let records = said(&mut record);
+            assert_eq!(
+                periods(&records)[0].field("ATOMOS_DROPS_THERMAL_OR_POWER"),
+                Some("1")
+            );
+            // Breaker: the same frames, the GPU not held back.
+            laptop(root.path(), false, (0, 0));
+            let mut record = on(root.path(), Renderer::Gpu);
+            let at = steady(&mut record, T0, 120, None);
+            slow(&mut record, at, 3, GPU_SLOW);
+            let records = said(&mut record);
+            assert_eq!(fell(&records), ["gpu-drawing"]);
+            assert_eq!(records[0].field("ATOMOS_THROTTLE_REASONS"), None);
+            // Breaker: held back, and every frame on time -- no drop.
+            laptop(root.path(), true, (0, 0));
+            let mut record = on(root.path(), Renderer::Gpu);
+            steady(&mut record, T0, 300, None);
+            assert_eq!(said(&mut record), []);
+        }
+
+        /// Requirement: M7.83 -- a processor's count tells throttling
+        /// only by moving since the hardware was last asked: as the record
+        /// began, a period began, or another drop did. Technique: counts
+        /// moved before and after a period's start. Oracle:
+        /// `therm_throt.c`'s counts, once per core.
+        #[test]
+        fn a_processor_counts_its_throttling_since_the_hardware_was_last_asked() {
+            let root = tempfile::tempdir().expect("a directory");
+            laptop(root.path(), false, (10, 4));
+            let mut record = on(root.path(), Renderer::Gpu);
+            laptop(root.path(), false, (13, 12));
+            let at = steady(&mut record, T0, 120, None);
+            slow(&mut record, at, 3, GPU_SLOW);
+            let records = said(&mut record);
+            assert_eq!(fell(&records), ["thermal-or-power"]);
+            assert_eq!(
+                records[0].field("ATOMOS_THROTTLE_REASONS"),
+                Some("core/0-1:thermal")
+            );
+            let (_, over) = records[0]
+                .text
+                .split_once(
+                    "heat or power: core/0-1 thermal (thermal) 3 events, 8 ms, counted over the ",
+                )
+                .expect("the counts and how long they were counted over");
+            let seconds: i64 = over
+                .strip_suffix(" s before")
+                .and_then(|seconds| seconds.parse().ok())
+                .expect("whole seconds");
+            assert!((2..=4).contains(&seconds), "{}", records[0].text);
+            // Moved before the period began: the next period's drop is the
+            // GPU's drawing.
+            let mut record = on(root.path(), Renderer::Gpu);
+            laptop(root.path(), false, (20, 30));
+            record.advance(T0 + PERIOD_US);
+            said(&mut record);
+            let at = steady(&mut record, T0 + PERIOD_US, 120, None);
+            slow(&mut record, at, 3, GPU_SLOW);
+            assert_eq!(fell(&said(&mut record)), ["gpu-drawing"]);
+        }
+
+        /// Requirement: M7.83, the coordinator's ruling 1 (d) -- a count
+        /// compared with a reading older than a few seconds is named beside
+        /// the cause, never as it; compared with the reading of a drop just
+        /// before, it decides. Technique: boundary of the reading's age,
+        /// with the breaker on each side. Oracle: `COUNTED_WITHIN_US`.
+        #[test]
+        fn a_count_moved_since_long_before_is_named_beside_the_cause_and_decides_after_a_drop_just_before()
+         {
+            let root = tempfile::tempdir().expect("a directory");
+            laptop(root.path(), false, (10, 4));
+            let mut record = FrameRecord::new(
+                &[head("eDP-1", 1, 60_000), head("DP-1", 2, 60_000)],
+                Renderer::Gpu,
+                Some(Hardware {
+                    root: root.path().to_path_buf(),
+                    card: "card0".to_owned(),
+                }),
+                T0,
+            );
+            laptop(root.path(), false, (13, 12));
+            let from = T0 + 20 * WINDOW_US;
+            slow_on(&mut record, 0, from, 3, GPU_SLOW);
+            let records = said(&mut record);
+            assert_eq!(fell(&records), ["gpu-drawing"]);
+            assert_eq!(
+                records[0].field("ATOMOS_THROTTLE_REASONS"),
+                Some("core/0-1:thermal")
+            );
+            assert!(
+                records[0].text.contains(
+                    "; held back besides: core/0-1 thermal (thermal) 3 events, 8 ms, counted \
+                     over the 2"
+                ),
+                "{}",
+                records[0].text
+            );
+            // The other monitor falls two seconds on, the count moved again
+            // since the first drop's reading: it decides.
+            laptop(root.path(), false, (14, 20));
+            slow_on(&mut record, 1, from + 2 * WINDOW_US + 7 * I, 3, GPU_SLOW);
+            let records = said(&mut record);
+            assert_eq!(fell(&records), ["thermal-or-power"]);
+            assert!(
+                records[0].text.contains(
+                    ": core/0-1 thermal (thermal) 1 event, 8 ms, counted over the 2 s before"
+                ),
+                "{}",
+                records[0].text
+            );
+        }
+
+        /// Requirement: M7.83, the coordinator's ruling 2 (b) -- AMD's own
+        /// firmware bits set are the cause, a limit of heat or power its
+        /// chip does not say which; Intel's status set with no reason known
+        /// is named, never the cause. Technique: decision table, one row's
+        /// evidence per driver, with the breaker of bits all clear. Oracle:
+        /// `SMU_THROTTLER_*`, each bit a limit of temperature, current or
+        /// power.
+        #[test]
+        fn amd_s_own_bits_are_the_cause_and_intel_s_unnamed_status_is_not() {
+            let renoir = |status: u32| {
+                let mut table = vec![0xff_u8; 120];
+                table[..4].copy_from_slice(&[120, 0, 2, 1]);
+                table[108..112].copy_from_slice(&status.to_le_bytes());
+                table
+            };
+            let drop_on = |files: &[(&str, Vec<u8>)]| {
+                let root = tempfile::tempdir().expect("a directory");
+                for (path, contents) in files {
+                    let at = root.path().join(path);
+                    std::fs::create_dir_all(at.parent().expect("a parent")).expect("directories");
+                    std::fs::write(at, contents).expect("written");
+                }
+                let mut record = on(root.path(), Renderer::Gpu);
+                let at = steady(&mut record, T0, 120, None);
+                slow(&mut record, at, 3, GPU_SLOW);
+                let records = said(&mut record);
+                (
+                    fell(&records),
+                    records[0]
+                        .field("ATOMOS_THROTTLE_REASONS")
+                        .map(str::to_owned),
+                )
+            };
+            let metrics = "sys/class/drm/card0/device/gpu_metrics";
+            assert_eq!(
+                drop_on(&[(metrics, renoir(4))]),
+                (
+                    vec!["thermal-or-power".to_owned()],
+                    Some("card0:firmware".to_owned())
+                )
+            );
+            // Breaker: the same chip, its bits all clear.
+            assert_eq!(
+                drop_on(&[(metrics, renoir(0))]),
+                (vec!["gpu-drawing".to_owned()], None)
+            );
+            // Intel's status set, no reason of it known: named, not the cause.
+            assert_eq!(
+                drop_on(&[(
+                    "sys/class/drm/card0/gt/gt0/throttle_reason_status",
+                    b"1\n".to_vec()
+                )]),
+                (
+                    vec!["gpu-drawing".to_owned()],
+                    Some("card0/gt0:unnamed".to_owned())
+                )
+            );
+        }
+
+        /// Requirement: M7.83 -- what a processor counted while the session
+        /// was away from the front is no drop's, and a drop's finding is
+        /// shared within its second though a period began between.
+        /// Technique: state transitions: away and back; a period's end
+        /// within a drop's second, with the breaker a second later.
+        /// Oracle: the counts written, and when the hardware was asked.
+        #[test]
+        fn the_hardware_is_asked_anew_as_the_session_comes_back_and_a_drop_s_finding_outlives_a_period()
+         {
+            let root = tempfile::tempdir().expect("a directory");
+            laptop(root.path(), false, (10, 4));
+            let mut record = on(root.path(), Renderer::Gpu);
+            record.set_active(false, T0 + WINDOW_US);
+            laptop(root.path(), false, (13, 12));
+            record.set_active(true, T0 + 60 * WINDOW_US);
+            let found = record.throttled(T0 + 61 * WINDOW_US);
+            assert_eq!(found.found, []);
+            assert_eq!(found.over_us, WINDOW_US);
+            // Breaker: a session that stays in front finds the count moved.
+            let mut record = on(root.path(), Renderer::Gpu);
+            laptop(root.path(), false, (14, 13));
+            record.set_active(true, T0 + 60 * WINDOW_US);
+            let found = record.throttled(T0 + 61 * WINDOW_US);
+            let words: Vec<String> = found
+                .found
+                .iter()
+                .map(atomos_hardware::throttling::Found::word)
+                .collect();
+            assert_eq!(words, ["core/0-1:thermal"]);
+            assert_eq!(found.over_us, 61 * WINDOW_US);
+            // A period begins within the drop's second: the drop of another
+            // output shares its finding; a second on, nothing moved since
+            // the period began.
+            let mut record = on(root.path(), Renderer::Gpu);
+            laptop(root.path(), false, (15, 14));
+            let first = record.throttled(T0 + PERIOD_US - WINDOW_US / 2);
+            record.advance(T0 + PERIOD_US);
+            said(&mut record);
+            assert_eq!(record.throttled(T0 + PERIOD_US + WINDOW_US / 4), first);
+            assert_eq!(first.found.len(), 1);
+            let later = record.throttled(T0 + PERIOD_US + WINDOW_US / 2);
+            assert_eq!(later.found, []);
+        }
+
+        /// Requirement: M7.83 -- two monitors whose rates fall in the same
+        /// second share what the hardware was found to do: asking again
+        /// would find no count moved. Technique: two outputs, one count
+        /// moved. Oracle: the first drop's reasons.
+        #[test]
+        fn two_monitors_falling_in_one_second_share_what_was_found() {
+            let root = tempfile::tempdir().expect("a directory");
+            laptop(root.path(), false, (1, 1));
+            let mut record = FrameRecord::new(
+                &[head("eDP-1", 1, 60_000), head("DP-1", 2, 60_000)],
+                Renderer::Gpu,
+                Some(Hardware {
+                    root: root.path().to_path_buf(),
+                    card: "card0".to_owned(),
+                }),
+                T0,
+            );
+            laptop(root.path(), false, (2, 3));
+            let from = T0 + 2 * WINDOW_US;
+            slow_on(&mut record, 0, from, 3, GPU_SLOW);
+            slow_on(&mut record, 1, from, 3, GPU_SLOW);
+            let records = said(&mut record);
+            assert_eq!(fell(&records), ["thermal-or-power", "thermal-or-power"]);
+            let outputs: Vec<Option<&str>> = records
+                .iter()
+                .map(|record| record.field("ATOMOS_OUTPUT"))
+                .collect();
+            assert_eq!(outputs, [Some("eDP-1"), Some("DP-1")]);
+            // A second later, a drop of a third kind finds nothing moved.
+            let mut record = FrameRecord::new(
+                &[head("eDP-1", 1, 60_000), head("DP-1", 2, 60_000)],
+                Renderer::Gpu,
+                Some(Hardware {
+                    root: root.path().to_path_buf(),
+                    card: "card0".to_owned(),
+                }),
+                T0,
+            );
+            laptop(root.path(), false, (3, 4));
+            slow_on(&mut record, 0, from, 3, GPU_SLOW);
+            slow_on(&mut record, 1, from + 2 * WINDOW_US + 7 * I, 3, GPU_SLOW);
+            assert_eq!(
+                fell(&said(&mut record)),
+                ["thermal-or-power", "gpu-drawing"]
+            );
+        }
+
+        /// Requirement: M7.83 -- what held the hardware back is named
+        /// whatever the cause, and a part that said nothing is said:
+        /// software drawing comes first, and AMD's processors count
+        /// nothing. Technique: a higher row with throttling. Oracle: the
+        /// table's order.
+        #[test]
+        fn what_held_the_hardware_back_is_named_beside_a_higher_cause() {
+            let root = tempfile::tempdir().expect("a directory");
+            put(
+                root.path(),
+                "sys/class/drm/card0/gt/gt0/throttle_reason_status",
+                "1\n",
+            );
+            put(
+                root.path(),
+                "sys/class/drm/card0/gt/gt0/throttle_reason_prochot",
+                "1\n",
+            );
+            let mut record = on(root.path(), Renderer::Software);
+            let at = steady(&mut record, T0, 120, None);
+            slow(&mut record, at, 3, GPU_SLOW);
+            let records = said(&mut record);
+            assert_eq!(fell(&records), ["software-rendering"]);
+            assert_eq!(
+                records[0].field("ATOMOS_THROTTLE_REASONS"),
+                Some("card0/gt0:prochot")
+            );
+            assert!(
+                records[0].text.ends_with(
+                    "for want of a graphics unit; held back besides: card0/gt0 prochot (thermal) \
+                     now; processors: nothing said of its throttling"
+                ),
+                "{}",
+                records[0].text
+            );
         }
     }
 }

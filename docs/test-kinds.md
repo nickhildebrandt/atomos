@@ -111,7 +111,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-graphics | yes | yes | yes | yes |
 | atomos-multiprecision | yes | yes | yes | yes |
 | atomos-giac | yes | yes | yes | yes |
-| atomos-hardware | yes | no -- three readers and one comparison, held by their unit tests and by the installer's, the updater's and `atomos doctor`'s tests on a machine's kernel files laid out under a root | yes | yes |
+| atomos-hardware | yes | yes | yes | yes |
 | atomos-https | yes | yes | yes | yes |
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |

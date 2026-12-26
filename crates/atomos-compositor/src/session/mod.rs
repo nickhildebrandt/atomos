@@ -426,7 +426,7 @@ impl<S: Screen> Session<S> {
         let shown = screen.heads();
         let (heads, outputs, untold) = laid_out(&shown);
         let renderer = frame_record::Renderer::of(screen.renderer().is_software());
-        let frames = FrameRecord::new(&shown, renderer, screen.now_us()?);
+        let frames = FrameRecord::new(&shown, renderer, screen.hardware(), screen.now_us()?);
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
         let desktop = Desktop::new(&display.handle(), outputs, keymap, cursor::load());
         let mut session = Self {

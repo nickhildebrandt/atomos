@@ -2013,6 +2013,10 @@ name = "read_hardware_parts"
 path = "targets/read_hardware_parts.rs"
 
 [[bin]]
+name = "read_gpu_metrics"
+path = "targets/read_gpu_metrics.rs"
+
+[[bin]]
 name = "read_backup_request"
 path = "targets/read_backup_request.rs"
 

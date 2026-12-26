@@ -105,7 +105,7 @@ use std::collections::HashMap;
 use std::fs::File;
 use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
@@ -782,6 +782,11 @@ pub struct Kms<C: Card = File, S: Surface = GbmTarget> {
     /// The pointer's image for the cursor planes, and its moves measured.
     pointer: cursor::Pointer,
     number: DeviceNumber,
+    /// The card's name, as its node and `/sys/class/drm` name it: `card0`
+    /// -- the node's name is its class device's, or logind's
+    /// [`DeviceNumber::of`](crate::logind::DeviceNumber::of) would have
+    /// found no numbers for it.
+    name: String,
     uevents: OwnedFd,
     card: C,
 }
@@ -845,6 +850,9 @@ impl Kms {
             said,
             pointer: cursor::Pointer::new(cursor_width, cursor_height),
             number,
+            name: path
+                .file_name()
+                .map_or_else(String::new, |name| name.to_string_lossy().into_owned()),
             uevents,
             card,
         };
@@ -1469,6 +1477,15 @@ impl Screen for Kms {
             .iter()
             .map(|running| running.head.clone())
             .collect()
+    }
+
+    /// This machine's, and the card's whose node logind handed over: its
+    /// GPU draws the frames, or the processor does on its open.
+    fn hardware(&self) -> Option<crate::frame_record::Hardware> {
+        Some(crate::frame_record::Hardware {
+            root: PathBuf::from("/"),
+            card: self.name.clone(),
+        })
     }
 
     fn renderer(&mut self) -> &mut Renderer {
@@ -2479,6 +2496,7 @@ mod tests {
                     major: 226,
                     minor: 0,
                 },
+                name: String::from("card0"),
                 uevents: File::open("/dev/null").expect("the null device").into(),
                 card: Scripted(Rc::clone(&script)),
             };

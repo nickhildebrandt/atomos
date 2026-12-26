@@ -1060,6 +1060,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/capability.rs | major | Q-343 | the processor's and platform's capabilities named as an image asks |
 | crates/atomos-hardware/src/cpuid.rs | major | Q-343 | the processor's capabilities read by CPUID |
 | crates/atomos-hardware/src/cpulist.rs | major | Q-318 | the kernel's list of processors read |
+| crates/atomos-hardware/src/gpu_metrics.rs | major | M7.83 | an AMD GPU's binary metrics, read from outside the trust boundary by each revision's layout; a misread names a wrong cause of a slow screen, and a revision not known is said |
 | crates/atomos-hardware/src/inventory.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-149 | the hardware a machine has, from the kernel and processor |
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |
@@ -1070,6 +1071,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/signatures.rs | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | the Secure Boot signature databases as the firmware keeps them, read from outside the trust boundary; a misread is said |
 | crates/atomos-hardware/src/smbios.rs | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | a memory module as the firmware describes it in SMBIOS, read from outside the trust boundary |
 | crates/atomos-hardware/src/sysfs.rs | major | Q-318 | one reader for each kind of the kernel's sysfs files |
+| crates/atomos-hardware/src/throttling.rs | major | M7.83; [0263](../decisions/0263-the-hardware-test-harness.md) | what holds the GPUs and processors back, the one reader the compositor's cause and the harness's `thermal` claim read; a misread misleads the diagnosis of a slow screen or a hot machine, and a part that says nothing is said |
 | crates/atomos-hardware/src/transport.rs | critical | Q-370 | whether a disk is fixed or removable, which the pools' check of their members and the installer read; a stick taken for a fixed disk is made a pool member and its data lost |
 | crates/atomos-hotplug/ | major | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md); M4.98 | the service that decides which interface of a USB device gets its driver on the running machine |
 | crates/atomos-hotplug/src/kernel.rs | critical | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md); REQ-PERIPHERAL-1; REQ-PERIPHERAL-3 | the kernel's announcements of its devices, read only for whether a round is due; a missed announcement leaves a device undecided |

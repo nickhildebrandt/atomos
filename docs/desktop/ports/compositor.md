@@ -221,18 +221,28 @@ Every **F** has a test that pins it, in the crate named.
     monitor that keeps up missing nothing and saying its frames every ten
     minutes -- also when nothing was drawn --, every cause found by the
     decision table from what the slow second held (a GPU's failure, a mode
-    set anew, software, the GPU's or the processor's drawing past a frame's
-    first chance, frames begun late, frames late to the screen, a window
-    whose rate fell, named by its application's id), a frame that never reaches the screen found by
-    the record's own deadline, a film at 24 frames a second, a blinking
+    set anew, software, the hardware held back for heat or power (roadmap
+    M7.83: a GPU's reason held -- AMD's own firmware bits too, Intel's
+    status with no reason known named only --, a processor's count moved
+    since the hardware was last asked -- anew as the session comes back to
+    the front --, deciding only against a reading of a few seconds before
+    and named beside the cause against an older one, two monitors falling
+    in one second sharing the finding even across a period's start, and
+    throttled frames shown on time no drop), the GPU's or the processor's
+    drawing past a frame's first chance, frames begun late, frames late to
+    the screen, a window whose rate fell, named by its application's id), a
+    frame that never reaches the screen found by the record's own deadline,
+    a film at 24 frames a second, a blinking
     cursor, a window that stops and one beside it that never drew fast being
     no drop, a frame drawn before the session left the front not counted as
     it comes back, a period's end moving no drop time, and content shown at
     its first chance being none whatever its rate (property test); in the
     session, a GPU slower than two refreshes making the rate fall, said
     once with its cause -- the GPU's failure where its flips say so --,
-    where one within a refresh makes none, and the loop waiting for the
-    record's deadline (`tests/fences.rs`); a game's window slowing from the
+    where one within a refresh makes none, the GPU drawn on asked under the
+    screen's root as the rate falls and its reasons named, none where it is
+    held back by nothing or the screen has no hardware, and the loop
+    waiting for the record's deadline (`tests/fences.rs`); a game's window slowing from the
     refresh to 20 frames a second named by its application's id
     (`tests/windows.rs`); the record judging nothing while the session is
     away or its monitors are off (`tests/input.rs`, `tests/kiosk.rs`); the program's last lines its statistics and then

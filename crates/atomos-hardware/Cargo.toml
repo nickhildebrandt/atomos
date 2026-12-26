@@ -6,9 +6,12 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308)"
+description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83)"
 
 [dependencies]
+# A file of the hardware's throttling that does not read, said with every
+# cause under it (§5d rule 39).
+atomos-error = { workspace = true }
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).
 hex = { workspace = true }
@@ -23,8 +26,6 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # A machine's hardware bill held to CycloneDX's own schema (decision 0119).
 atomos-cyclonedx = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # A block device renamed in a test's tree, by the one move (§5d rule 52).
 atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept

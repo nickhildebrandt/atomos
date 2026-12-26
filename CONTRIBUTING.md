@@ -1248,7 +1248,7 @@ can test.
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the CI's driver and the recipes read with |
@@ -1543,7 +1543,9 @@ inherited from the workspace, each by the crate it is:
   hands over (decision 0219); on `atomos-motion`, whose duration and
   curves its overview and a capture's flash move by, as the apps do
   (decision 0257); and on `atomos-palette`, whose colours it draws where
-  no stylesheet reaches.
+  no stylesheet reaches; and on `atomos-hardware`, whose one reader of the
+  hardware's throttling says what holds the GPU it draws on and the
+  processors back as a frame-rate drop begins (roadmap M7.83).
 - `atomos-modules` reads the compositor's bounds on what its clients have
   it hold from `atomos-wayland`'s `quota` -- constants, no process -- so
   that the descriptor limit the desktop's unit gives the compositor is
@@ -2004,7 +2006,9 @@ inherited from the workspace, each by the crate it is:
   which is no atomos machine, and an operator's error message -- a list
   that only shrinks.
   The product holds it, and the harness uses it (§5d rule 3).
-- `atomos-hardware` depends on nothing of this project, and is handed the
+- `atomos-hardware` depends on nothing of this project but `atomos-error`,
+  the leaf every crate may reach, by which a file of the hardware's
+  throttling that does not read is said whole (§5d rule 39), and is handed the
   one cryptography library's SHA-256 by the program that reads a machine's
   parts (decision 0308) rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
@@ -2409,6 +2413,8 @@ inherited from the workspace, each by the crate it is:
   0095) -- its `renderer` claim reads the compositor's lines with (decision
   0263, amended 2026-12-23), on `atomos-statistics`, whose confidence
   sequence its latency claims measure until their samples decide, on
+  `atomos-hardware`, whose one reader of the hardware's throttling its
+  `thermal` claim counts the processors' throttling by (roadmap M7.83), on
   `atomos-syscall-process`, `atomos-version`
   and `atomos-error`, as every program does; nothing depends on it but its
   fuzz targets and its media program. It is a program of its own, not a task of `atomos-ci`,
