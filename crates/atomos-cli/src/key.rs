@@ -302,7 +302,7 @@ pub(crate) fn chosen(
     let mut found: BTreeMap<derived::Key, BTreeSet<String>> = BTreeMap::new();
     for (machine, config) in reading::every_machine(project)? {
         for key in derived::needed(&config) {
-            if key.kind() == Some(kind) {
+            if key.rotated() == Some(kind) {
                 found.entry(key).or_default().insert(machine.clone());
             }
         }
