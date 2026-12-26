@@ -293,39 +293,17 @@ fn the_base_module_contributes_nothing_on_its_own() {
 // --- what is refused ---------------------------------------------------
 
 #[test]
-fn the_base_module_says_so_if_a_step_ever_reaches_it() {
-    // Nothing produces one. A step arriving here would mean the plan and the
-    // module disagree about what the module does, and doing nothing quietly
-    // would leave that undiscovered (§6a).
+fn the_base_module_has_no_legacy_part() {
+    // Nothing produces a step of its own: modules write their files through
+    // `systemfile::install`. It has no legacy part, so a step naming it
+    // reaches no module: the build refuses it rather than do nothing quietly,
+    // which would leave a plan and a module that disagree undiscovered (§6a).
     use atomos_modulekit::module::Module as _;
-    use atomos_modulekit::step::Step;
 
-    let mut workspace = Tree::new();
-    let module = atomos_modules::systemfile::SystemFileModule;
-    let Err(error) = module.run(
-        &Step::new(
-            atomos_modules::systemfile::ID,
-            "write something",
-            atomos_modulekit::limit::Limit::minutes(1),
-        ),
-        &mut Build {
-            image: workspace.rootfs(),
-            sources: &common::nothing_to_read(),
-            sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::written::Written::default(),
-        },
-    ) else {
-        panic!("a step for a module with no steps should be refused");
-    };
     assert!(
-        error.to_string().contains("contributes none"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert!(
-        error.to_string().contains("systemfile::install"),
-        "{}",
-        atomos_error::said(&error)
+        atomos_modules::systemfile::SystemFileModule
+            .legacy()
+            .is_none()
     );
 }
 
@@ -442,7 +420,7 @@ fn a_link_the_tree_refuses_says_which_link() {
 
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut workspace = Tree::new();
@@ -471,7 +449,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
 /// What `module` makes of `step` alone, in `image`.
 fn run_alone(
-    module: &dyn atomos_modulekit::module::Module,
+    module: &dyn atomos_modulekit::module::Legacy,
     step: &atomos_modulekit::step::Step,
     image: &mut Rootfs,
 ) -> Result<(), atomos_modulekit::module::Error> {
@@ -490,7 +468,7 @@ fn run_alone(
 fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     use atomos_modulekit::step::Step;
 
-    let modules: Vec<(&str, Box<dyn atomos_modulekit::module::Module>)> = vec![
+    let modules: Vec<(&str, Box<dyn atomos_modulekit::module::Legacy>)> = vec![
         ("files", Box::new(atomos_modules::files::Files)),
         ("backup", Box::new(atomos_modules::backup::Backup)),
         ("identity", Box::new(atomos_modules::identity::Identity)),
@@ -541,7 +519,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
     };
     for (module, step, missing) in [
         (
-            &atomos_modules::identity::Identity as &dyn atomos_modulekit::module::Module,
+            &atomos_modules::identity::Identity as &dyn atomos_modulekit::module::Legacy,
             partly("identity")
                 .with("name", "gw")
                 .with("version", "0.1.0"),
@@ -615,7 +593,7 @@ fn a_step_installs_what_it_declared_and_nothing_where_it_declared_nothing() {
     // `apt::Request::declared`, and no input that says it again: the
     // keyring's step, which reads nothing else, hands dpkg what it
     // declared, and nothing where it declared nothing.
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let keyring = || {
@@ -938,7 +916,7 @@ fn two_users_are_two_accounts_with_two_ids() {
 
 #[test]
 fn a_user_step_without_what_it_needs_is_refused() {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut workspace = Tree::new();
@@ -1029,7 +1007,7 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
     // the keyring's table that gives the receiver its key would go is
     // taken by a directory, and the step stops there rather than leave a
     // receiver with no key.
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     // On the network it provides, which the receiver answers on, its vault
     // opened at boot: the receiver's key is what it opens for once the

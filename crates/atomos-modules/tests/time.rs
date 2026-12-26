@@ -269,7 +269,7 @@ fn a_step_that_names_no_names_to_serve_nts_under_serves_plain_ntp_alone() {
     // no NTS are still answered (Q-263) -- where GATEWAY's step, with its
     // names, has all three.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let sandbox = Recording::default();
@@ -925,7 +925,7 @@ fn a_file_the_time_service_would_refuse_is_refused_by_the_build() {
     // What the program would refuse at its start, the build refuses first:
     // a name no server has, which the configuration's check lets by.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let sandbox = Recording::default();
@@ -961,7 +961,7 @@ fn a_file_the_time_service_would_refuse_is_refused_by_the_build() {
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let sandbox = Recording::default();
@@ -1017,7 +1017,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 #[test]
 fn a_clock_that_cannot_be_installed_is_not_a_clock() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::sandbox::Refusing;
     use atomos_modulekit::step::Step;
 

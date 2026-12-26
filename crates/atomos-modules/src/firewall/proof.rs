@@ -421,7 +421,7 @@ mod tests {
 
     use atomos_config::schema::Config;
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::Module;
+    use atomos_modulekit::module::Legacy;
     use atomos_modulekit::step::Step;
     use atomos_ruleset::proof::Carried;
     use atomos_ruleset::rules::Interval;

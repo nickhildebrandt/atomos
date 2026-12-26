@@ -88,7 +88,7 @@ use atomos_debian::status;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::packages::{Built, Chosen, Packages, Variant};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sandbox::{Dpkg, Refusal};
@@ -1495,6 +1495,12 @@ impl Module for Apt {
         })
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Apt {
     /// The root (Q-375): for every configuration, because every image
     /// starts from nothing.
     ///

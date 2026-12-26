@@ -159,7 +159,7 @@ mod tests {
     use atomos_config::schema::Config;
     use atomos_modulekit::build::Build;
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::{Error, Module, ModuleId};
+    use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
     use atomos_modulekit::registry::Registry;
     use atomos_modulekit::step::Step;
     use atomos_output::Summary;
@@ -183,12 +183,6 @@ mod tests {
         fn in_project(&self) -> &'static [ModuleId] {
             self.2
         }
-        fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-            Ok(Vec::new())
-        }
-        fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), Error> {
-            Ok(())
-        }
     }
 
     /// A module that plans one step on the machine `on`, and on no other,
@@ -202,6 +196,13 @@ mod tests {
         fn in_project(&self) -> &'static [ModuleId] {
             self.2
         }
+
+        fn legacy(&self) -> Option<&dyn Legacy> {
+            Some(self)
+        }
+    }
+
+    impl Legacy for Planning {
         fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
             Ok(if config.name.value == self.1 {
                 vec![Step::new(
@@ -213,6 +214,7 @@ mod tests {
                 Vec::new()
             })
         }
+
         fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), Error> {
             Ok(())
         }
@@ -225,6 +227,13 @@ mod tests {
         fn id(&self) -> ModuleId {
             STORE
         }
+
+        fn legacy(&self) -> Option<&dyn Legacy> {
+            Some(self)
+        }
+    }
+
+    impl Legacy for Refusing {
         fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
             if config.name.value == self.0 {
                 return Err(Error::Unsupported {
@@ -234,6 +243,7 @@ mod tests {
             }
             Ok(Vec::new())
         }
+
         fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), Error> {
             Ok(())
         }

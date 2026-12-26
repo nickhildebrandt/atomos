@@ -21,7 +21,7 @@ use atomos_engine::store::Cache;
 use atomos_engine::{build, material};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error as ModuleError, Module};
+use atomos_modulekit::module::{Error as ModuleError, Legacy, Module};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
@@ -39,6 +39,12 @@ impl Module for Sentinel {
         atomos_modulekit::module::ModuleId::new("sentinel")
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Sentinel {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new(
@@ -79,6 +85,12 @@ impl Module for Laying {
         atomos_modulekit::module::ModuleId::new("laying")
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Laying {
     fn steps(&self, _config: &Config, _generated: &Generated) -> Result<Vec<Step>, ModuleError> {
         Ok(vec![
             Step::new(

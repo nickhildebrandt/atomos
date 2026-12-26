@@ -26,7 +26,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::limit::Limit;
-use atomos_modulekit::module::{Error as ModuleError, Module};
+use atomos_modulekit::module::{Error as ModuleError, Legacy, Module};
 use atomos_modulekit::step::Step;
 use atomos_testkit::published::{Document, Published};
 use atomos_testkit::timeout::Timeout;
@@ -46,6 +46,12 @@ impl Module for Geography {
         atomos_modulekit::module::ModuleId::new("geography")
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Geography {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,
@@ -1071,6 +1077,12 @@ impl Module for Wanting {
         atomos_modulekit::module::ModuleId::new("geography")
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Wanting {
     fn steps(
         &self,
         _: &atomos_config::schema::Config,

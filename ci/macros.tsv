@@ -15,6 +15,7 @@ crates/atomos-composition/src/name.rs	1	repetition: text() and Display for each 
 crates/atomos-composition/src/record_term.rs	1	repetition: a record's term, its kind's word and its fields in order, for each parameter type of the resource kinds and effects
 crates/atomos-composition/src/resource.rs	1	repetition: the term of each fieldless enumeration, its word
 crates/atomos-composition/src/term.rs	1	repetition: the term of each type written by its own text, an atom read by its own read
+crates/atomos-config/src/block.rs	1	repetition: each block of a machine's configuration, one type each with its key, its module and the seal, written once as a table
 crates/atomos-config/src/expectations/asks.rs	1	repetition: the TLS groups as one literal, which concat! joins into several scripts and takes from a macro alone
 crates/atomos-config/src/project/cluster.rs	1	repetition: k3s's release as one literal, which concat! joins into its download's address and takes from a macro alone
 crates/atomos-config/src/schema/brake.rs	1	repetition: the same written() for each block of per-class rates

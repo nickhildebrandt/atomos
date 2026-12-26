@@ -480,7 +480,7 @@ fn the_unit_is_claimed_confined_and_running() {
 #[test]
 fn a_step_without_what_it_names_is_refused() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
     let sandbox = Recording::default();
     let mut image = common::image();

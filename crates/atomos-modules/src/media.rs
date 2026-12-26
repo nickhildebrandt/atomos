@@ -42,7 +42,7 @@ use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::AddressFamily;
 
@@ -184,6 +184,12 @@ impl Module for Media {
         &[crate::memory::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Media {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // The line that brings it: the desktop session, or the sound card.
         let Some(brought) = atomos_config::media::sound(config) else {

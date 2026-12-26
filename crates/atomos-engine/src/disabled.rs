@@ -219,11 +219,8 @@ fn brought_by<'a>(
 
 #[cfg(test)]
 mod tests {
-    use atomos_config::schema::Config;
-    use atomos_modulekit::build::Build;
     use atomos_modulekit::limit::Limit;
-    use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::{Error, Module, ModuleId};
+    use atomos_modulekit::module::{Module, ModuleId};
     use atomos_modulekit::registry::Registry;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::step::Step;
@@ -474,14 +471,6 @@ mod tests {
 
         fn package_units(&self) -> &'static [&'static str] {
             self.1
-        }
-
-        fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
-            Ok(Vec::new())
-        }
-
-        fn run(&self, _: &Step, _: &mut Build<'_>) -> Result<(), Error> {
-            Ok(())
         }
     }
 

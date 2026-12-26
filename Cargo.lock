@@ -2050,6 +2050,7 @@ name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-composition",
  "atomos-config",
  "atomos-error",
  "atomos-graph",
@@ -2072,6 +2073,7 @@ dependencies = [
  "atomos-archive-read",
  "atomos-brake",
  "atomos-catalogue",
+ "atomos-composition",
  "atomos-config",
  "atomos-connection-table",
  "atomos-cryptography",

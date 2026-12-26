@@ -525,7 +525,7 @@ fn a_served_network_s_step_without_the_domain_is_refused_rather_than_guessed_at(
     // The instance's domain, and the machine's whole name under it, which a
     // served network always has (Q-278).
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -564,7 +564,7 @@ fn a_pooled_network_s_step_without_its_subdomain_is_refused_rather_than_named_un
     // which a network with a pool always has -- never the instance's domain,
     // where a client's name could be a public one.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -598,7 +598,7 @@ fn a_pooled_network_s_step_without_its_subdomain_is_refused_rather_than_named_un
 #[test]
 fn a_neighbour_without_its_card_s_field_is_refused_rather_than_named_for_anybody() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -638,7 +638,7 @@ fn a_neighbour_without_its_card_s_field_is_refused_rather_than_named_for_anybody
 #[test]
 fn a_served_network_without_a_fixed_address_is_refused_rather_than_served_at_none() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -677,7 +677,7 @@ fn a_served_network_without_a_fixed_address_is_refused_rather_than_served_at_non
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -779,47 +779,15 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 }
 
 #[test]
-fn the_base_module_says_so_if_a_step_ever_reaches_it() {
-    use atomos_modulekit::build::Build;
-    use atomos_modulekit::step::Step;
+fn the_base_modules_have_no_legacy_part() {
+    // Nothing produces a step of their own: a served network's names are
+    // asked for through `unbound::serve`, its addresses through
+    // `kea::hand_out` and `kea::pool`. They have no legacy part, so a step
+    // naming one reaches no module: the build refuses it.
+    use atomos_modulekit::module::Module as _;
 
-    let mut image = common::image();
-    let mut build = Build {
-        image: &mut image,
-        sources: &Sources::new("/nonexistent"),
-        sandbox: &common::sandboxes::Nothing,
-        written: &atomos_modulekit::written::Written::default(),
-    };
-
-    for (module, id, named) in [
-        (
-            &atomos_modules::unbound::Unbound as &dyn atomos_modulekit::module::Module,
-            "unbound",
-            "unbound::serve",
-        ),
-        (&atomos_modules::kea::Kea, "kea", "kea::pool"),
-    ] {
-        let Err(error) = module.run(
-            &Step::new(
-                atomos_modulekit::module::ModuleId::new(id),
-                "serve something",
-                atomos_modulekit::limit::Limit::minutes(1),
-            ),
-            &mut build,
-        ) else {
-            panic!("a step for {id}, a module with no steps, should be refused");
-        };
-        assert!(
-            error.to_string().contains("contributes none"),
-            "{}",
-            atomos_error::said(&error)
-        );
-        assert!(
-            error.to_string().contains(named),
-            "{}",
-            atomos_error::said(&error)
-        );
-    }
+    assert!(atomos_modules::unbound::Unbound.legacy().is_none());
+    assert!(atomos_modules::kea::Kea.legacy().is_none());
 }
 
 // --- where it asks about the rest --------------------------------------
@@ -2749,7 +2717,7 @@ fn an_image_for_no_machine_in_particular_binds_nothing() {
 #[test]
 fn a_binding_step_the_planner_did_not_make_is_refused_naming_the_file() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
     let run = |key: &str, value: &str| {
         let mut image = common::image();

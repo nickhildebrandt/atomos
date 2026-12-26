@@ -10,7 +10,6 @@
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modulekit::sources::Sources;
 
 use common::sandboxes::Recording;
 
@@ -276,31 +275,17 @@ fn the_settings_win_over_what_the_distribution_shipped() {
 }
 
 #[test]
-fn a_step_that_is_not_ours_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::build::Build;
+fn the_base_module_has_no_legacy_part() {
+    // Nothing produces a step of its own: the backend is asked for through
+    // `networkmanager::own_the_interfaces`. It has no legacy part, so a step
+    // naming it reaches no module: the build refuses it rather than guess at
+    // it.
     use atomos_modulekit::module::Module as _;
-    use atomos_modulekit::step::Step;
 
-    let mut image = common::image();
-    let Err(error) = atomos_modules::networkmanager::NetworkManager.run(
-        &Step::new(
-            atomos_modules::networkmanager::ID,
-            "bring up something",
-            atomos_modulekit::limit::Limit::minutes(1),
-        ),
-        &mut Build {
-            image: &mut image,
-            sources: &Sources::new("/nonexistent"),
-            sandbox: &common::sandboxes::Nothing,
-            written: &atomos_modulekit::written::Written::default(),
-        },
-    ) else {
-        panic!("this module contributes no steps, so a step arriving is a defect");
-    };
     assert!(
-        error.to_string().contains("own_the_interfaces"),
-        "{}",
-        atomos_error::said(&error)
+        atomos_modules::networkmanager::NetworkManager
+            .legacy()
+            .is_none()
     );
 }
 

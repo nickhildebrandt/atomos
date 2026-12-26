@@ -94,7 +94,7 @@ use atomos_config::seat::SeatSession;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
     Device, Exception, GroupAccess, Kind, Network, Pids, ProgramManifest, Recovery, Restart,
@@ -242,6 +242,12 @@ impl Module for Kiosk {
         &[crate::memory::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Kiosk {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let Some(block) = &config.kiosk else {
             return Ok(Vec::new());

@@ -591,7 +591,7 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
 
 #[test]
 fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();
@@ -643,7 +643,7 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
 
 #[test]
 fn a_tree_that_refuses_the_write_says_which_file() {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut blocked = Rootfs::new();
@@ -675,7 +675,7 @@ fn a_tree_that_refuses_the_write_says_which_file() {
 
 #[test]
 fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     // Where the mask of systemd's ssh generator goes, a directory: the step

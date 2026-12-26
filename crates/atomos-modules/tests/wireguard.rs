@@ -82,7 +82,7 @@ fn a_machine_with_no_access_has_none_of_it() {
 #[test]
 fn a_step_that_does_not_say_the_wires_it_answers_on_is_refused() {
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();

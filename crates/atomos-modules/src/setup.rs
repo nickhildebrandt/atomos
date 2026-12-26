@@ -29,7 +29,7 @@ use atomos_config::schema::SETUP_TARGET;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::systemd::{self, Target};
@@ -61,6 +61,12 @@ impl Module for Setup {
         &[systemfile::ID, systemd::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Setup {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         Ok(vec![
             Step::new(

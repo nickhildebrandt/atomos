@@ -18,7 +18,7 @@
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -42,6 +42,12 @@ impl Module for Nss {
         &[apt::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Nss {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // Not a field (§11b): an account nothing can name is one nothing can
         // say who it is.

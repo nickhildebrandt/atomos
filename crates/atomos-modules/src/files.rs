@@ -34,7 +34,7 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
 use atomos_modulekit::sources::{self, Kind, Need, Source};
 use atomos_modulekit::step::Step;
@@ -54,6 +54,12 @@ impl Module for Files {
         ID
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Files {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         Ok(config
             .files

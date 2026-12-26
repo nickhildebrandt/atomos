@@ -1,0 +1,753 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a module declares, and the one input it declares from (decision
+//! 0275 points 3, 4, 6, 7 and 9; roadmap M3.137).
+//!
+//! A module states the state it wants as typed resources of the closed set
+//! (`atomos_composition::Resource`); the engine derives the steps, their
+//! footprints and their order from those, never from a list a module
+//! writes. [`Module::declare`] is that statement, and two types carry it:
+//!
+//! - [`Input`], **the one way a module sees anything** (the
+//!   modulearchitecture study §5.1): its own block of the configuration
+//!   ([`Input::block`], never the whole configuration, so that a module
+//!   cannot branch on another module's block -- D-20261223-0652-5 by
+//!   construction: a block is a type of `atomos_config::block`, sealed,
+//!   each naming its key and its module), the modules it needs on its machine ([`Input::needs`]),
+//!   why it is on the machine ([`Input::presence`]), and the facts the
+//!   engine holds before it plans ([`Facts`]: 0013's generated material,
+//!   the project's file digests, the lock's download pins and the
+//!   resolution's identities). Every fact read is recorded ([`Fact`]); one
+//!   the lock lacks is refused as needing `atomos lock`, at the line that
+//!   needs it. No answer comes from a program or the network
+//!   (D-20261223-0641-2).
+//! - [`Declarations`], where a module puts its resources, the expectations
+//!   only it can state ([`Declarations::expect`]), and the work of the
+//!   modules it uses ([`Declarations::module`], [`Declarations::within`]).
+//!   Every declaration carries its provenance by construction: the frames
+//!   of the module instances it passed through, the outermost the
+//!   composer's ([`compose`]), never one a module names for itself
+//!   (the primitivesplan review's finding B3). An inner frame is a module
+//!   the registry holds, asked by a need its user declares, or a base
+//!   module framing what its constructor declares by its [`Framing`] -- a
+//!   value only the base module holds, registered with it ([`Base`]).
+//!
+//! [`compose`] is the host's entry: it holds the registry, asks each module
+//! of a machine, and [`Finished`] holds the result in one canonical order,
+//! equal declarations merged into one resource with every provenance chain,
+//! equal expectations into one with every chain.
+//!
+//! [`Module::declare`]: crate::module::Module::declare
+
+use std::cell::RefCell;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+
+use atomos_composition::{
+    Catalogue, Declared, Footprint, Frame, Name, PackageName, ProjectPath, Provenance, Resource,
+};
+use atomos_config::block::Block;
+use atomos_config::error::Location;
+use atomos_config::expectations::{Expectation, wire};
+use atomos_config::schema::Config;
+
+use crate::download::Pin;
+use crate::instances::{Instances, Presence};
+use crate::material::Generated;
+use crate::module::{Asked, Error, Module, ModuleId, RefusedValue};
+use crate::registry::Registry;
+
+/// The value that frames what a base module declares for its caller (§5a:
+/// the standard lives in the base module): one a base module, a `static`
+/// of the base module's own source that no other code names, registered
+/// with the registry as the module's [`Base`].
+///
+/// Anybody can make one; only the registered one frames
+/// ([`Declarations::within`]), so that no module declares in another's
+/// frame -- what `validate --explain` credits to a base module is what its
+/// own constructor declared.
+#[derive(Debug)]
+pub struct Framing {
+    /// The base module it frames as.
+    module: ModuleId,
+}
+
+impl Framing {
+    /// The framing of the base module `module`.
+    #[must_use]
+    pub const fn new(module: ModuleId) -> Self {
+        Self { module }
+    }
+
+    /// The base module it frames as.
+    #[must_use]
+    pub fn module(&self) -> ModuleId {
+        self.module
+    }
+}
+
+/// A base module's [`Framing`] as the registry is handed it
+/// ([`Registry::with_bases`]): the registry compares what frames with it,
+/// and no code reads it back out.
+#[derive(Debug, Clone, Copy)]
+pub struct Base {
+    /// The framing registered.
+    framing: &'static Framing,
+}
+
+impl Base {
+    /// The base whose framing is `framing`.
+    #[must_use]
+    pub const fn new(framing: &'static Framing) -> Self {
+        Self { framing }
+    }
+
+    /// The framing registered, for the registry alone.
+    pub(crate) fn framing(self) -> &'static Framing {
+        self.framing
+    }
+}
+
+/// One fact a module read through its [`Input`]: what its declarations
+/// were made from beside its block, whose digest enters the key of what it
+/// declares (decision 0275 point 7).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Fact {
+    /// Whether the build generated its material, or validates.
+    Generating,
+    /// A public half the build generated, by its name (decision 0013).
+    Generated(String),
+    /// A file of the project, by its path there.
+    Project(ProjectPath),
+    /// The lock's pin of a download, by the download's name.
+    Pin(String),
+    /// The resolution's identity of a package, by its name.
+    Identity(PackageName),
+}
+
+/// What the engine knows before it plans, which a module may read through
+/// its [`Input`] and nothing else.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Facts {
+    /// The public halves the build generated (decision 0013).
+    generated: Generated,
+    /// Each file of the project a module may read, with its SHA-256.
+    project: BTreeMap<ProjectPath, [u8; 32]>,
+    /// The lock's pins, by the download's name.
+    pins: BTreeMap<String, Pin>,
+    /// The resolution's identities, by the package's name.
+    identities: BTreeMap<PackageName, String>,
+}
+
+impl Facts {
+    /// The facts of a build that generated `generated`, nothing else known
+    /// yet.
+    #[must_use]
+    pub fn new(generated: Generated) -> Self {
+        Self {
+            generated,
+            ..Self::default()
+        }
+    }
+
+    /// The same facts with the project's file at `path`, of `digest`.
+    #[must_use]
+    pub fn with_project(mut self, path: ProjectPath, digest: [u8; 32]) -> Self {
+        self.project.insert(path, digest);
+        self
+    }
+
+    /// The same facts with the lock's pin of the download `name`.
+    #[must_use]
+    pub fn with_pin(mut self, name: impl Into<String>, pin: Pin) -> Self {
+        self.pins.insert(name.into(), pin);
+        self
+    }
+
+    /// The same facts with the resolution's identity of `package`.
+    #[must_use]
+    pub fn with_identity(mut self, package: PackageName, identity: impl Into<String>) -> Self {
+        self.identities.insert(package, identity.into());
+        self
+    }
+}
+
+/// The one input of one module's declaration: its block, its needs, why it
+/// is on its machine, and the facts it reads, each read recorded.
+///
+/// Made only by the composer ([`compose`]) and by [`Declarations::module`]
+/// for a module another uses: a module never makes one, so what it reads is
+/// what the composer handed it.
+pub struct Input<'a> {
+    /// The module it is the input of.
+    module: ModuleId,
+    /// The configuration, which only [`Input::block`] reads.
+    config: &'a Config,
+    /// Why the module is on its machine.
+    presence: Presence,
+    /// The modules it needs on its machine.
+    needs: &'static [ModuleId],
+    /// What the engine knows.
+    facts: &'a Facts,
+    /// Every fact read, each once.
+    read: RefCell<BTreeSet<Fact>>,
+}
+
+impl fmt::Debug for Input<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // Never the configuration: the input shows what the module is
+        // handed, and the configuration is reached only through a block.
+        formatter
+            .debug_struct("Input")
+            .field("module", &self.module)
+            .field("presence", &self.presence)
+            .field("needs", &self.needs)
+            .field("read", &self.read.borrow())
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'a> Input<'a> {
+    /// The input of `module`, on its machine because of `presence`.
+    fn new(module: &dyn Module, config: &'a Config, presence: Presence, facts: &'a Facts) -> Self {
+        Self {
+            module: module.id(),
+            config,
+            presence,
+            needs: module.same_machine(),
+            facts,
+            read: RefCell::new(BTreeSet::new()),
+        }
+    }
+
+    /// The module whose input it is.
+    #[must_use]
+    pub fn module(&self) -> ModuleId {
+        self.module
+    }
+
+    /// Why the module is on its machine: its configuration selects it, or a
+    /// module that is there needs it -- then it declares its work with its
+    /// recommended values where the configuration has no block for it
+    /// (roadmap M3.60, "configured automatically").
+    #[must_use]
+    pub fn presence(&self) -> &Presence {
+        &self.presence
+    }
+
+    /// The modules it needs on its machine (its
+    /// [`Module::same_machine`]): the ones it may use through
+    /// [`Declarations::module`].
+    #[must_use]
+    pub fn needs(&self) -> &'static [ModuleId] {
+        self.needs
+    }
+
+    /// Its block of the configuration, or none where the configuration
+    /// has none.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Foreign`] where `B` is another module's block: a module
+    /// reads its own block alone (D-20261223-0652-5).
+    pub fn block<B: Block<'a>>(&self) -> Result<Option<B>, Error> {
+        // A block's module is a module's name, kebab-case, or the build
+        // does not compile.
+        let owner = const { ModuleId::new(B::MODULE) };
+        if owner != self.module {
+            return Err(Error::Foreign {
+                module: self.module,
+                owner,
+            });
+        }
+        Ok(B::of(self.config))
+    }
+
+    /// A public half the build generated, by the name it is stored under
+    /// (decision 0013), or none: none always while validating, which
+    /// generates nothing ([`Generated::unknown`]).
+    #[must_use]
+    pub fn generated(&self, name: &str) -> Option<&'a str> {
+        self.read
+            .borrow_mut()
+            .insert(Fact::Generated(name.to_owned()));
+        self.facts.generated.public(name)
+    }
+
+    /// Whether the build generated its material: false while validating.
+    #[must_use]
+    pub fn generating(&self) -> bool {
+        self.read.borrow_mut().insert(Fact::Generating);
+        self.facts.generated.produced()
+    }
+
+    /// The SHA-256 of the project's file at `path`, or none where the
+    /// project has no such file.
+    #[must_use]
+    pub fn project(&self, path: &ProjectPath) -> Option<[u8; 32]> {
+        self.read.borrow_mut().insert(Fact::Project(path.clone()));
+        self.facts.project.get(path).copied()
+    }
+
+    /// The lock's pin of the download `name`, which the configuration asks
+    /// for at `at`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unlocked`], naming the download and the line, where the
+    /// lock has no pin for it.
+    pub fn pin(&self, name: &str, at: Option<Location>) -> Result<&'a Pin, Error> {
+        self.read.borrow_mut().insert(Fact::Pin(name.to_owned()));
+        self.facts
+            .pins
+            .get(name)
+            .ok_or_else(|| self.unlocked(format!("the download {name}"), at))
+    }
+
+    /// The resolution's identity of `package`, which the configuration asks
+    /// for at `at`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unlocked`], naming the package and the line, where the lock
+    /// has not resolved it.
+    pub fn identity(&self, package: &PackageName, at: Option<Location>) -> Result<&'a str, Error> {
+        self.read
+            .borrow_mut()
+            .insert(Fact::Identity(package.clone()));
+        self.facts
+            .identities
+            .get(package)
+            .map(String::as_str)
+            .ok_or_else(|| self.unlocked(format!("the package {package}"), at))
+    }
+
+    /// The refusal of the value at the configuration path `path`, written
+    /// at `at`: what the module cannot serve, said with where it is.
+    #[must_use]
+    pub fn refused(
+        &self,
+        path: impl Into<String>,
+        at: Option<Location>,
+        problem: impl Into<String>,
+    ) -> Error {
+        Error::Refused {
+            module: self.module,
+            value: Box::new(RefusedValue {
+                path: path.into(),
+                at,
+                problem: problem.into(),
+            }),
+        }
+    }
+
+    /// The refusal of `what`, which the lock does not hold, asked for at
+    /// `at`.
+    fn unlocked(&self, what: String, at: Option<Location>) -> Error {
+        Error::Unlocked {
+            module: self.module,
+            fact: Box::new(Asked { what, at }),
+        }
+    }
+
+    /// The input of `module`, which this input's module uses: the same
+    /// configuration and facts, its own needs, and on the machine because
+    /// this one needs it.
+    fn of(&self, module: &dyn Module) -> Self {
+        let mut chain = match &self.presence {
+            Presence::Selected => vec![self.module],
+            Presence::Needed { chain } => chain.clone(),
+        };
+        chain.push(module.id());
+        Self::new(module, self.config, Presence::Needed { chain }, self.facts)
+    }
+}
+
+/// One frame of a declaration's provenance as it is gathered: a module,
+/// and its instance -- the module itself where it serves the one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Gathered {
+    /// The module.
+    module: ModuleId,
+    /// Its instance, or none for the module's one.
+    instance: Option<Name>,
+}
+
+/// The frames a declaration passes through: the outermost, the composer's,
+/// and those inside it, the outermost first.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Chain {
+    /// The composer's frame: the module it asked.
+    outermost: ModuleId,
+    /// The frames inside it.
+    inner: Vec<Gathered>,
+}
+
+impl Chain {
+    /// The module whose frame is innermost: the one declaring now.
+    fn innermost(&self) -> ModuleId {
+        self.inner
+            .last()
+            .map_or(self.outermost, |gathered| gathered.module)
+    }
+
+    /// The provenance the chain is.
+    fn provenance(&self) -> Result<Provenance, Error> {
+        let mut provenance = Provenance::new(frame(self.outermost, None)?);
+        for gathered in &self.inner {
+            provenance = provenance.through(frame(gathered.module, gathered.instance.clone())?);
+        }
+        Ok(provenance)
+    }
+}
+
+/// The frame of `module`'s `instance`, or of its one.
+fn frame(module: ModuleId, instance: Option<Name>) -> Result<Frame, Error> {
+    // A module's name is kebab-case (`ModuleId::new`), which a name of the
+    // vocabulary always takes.
+    let module = Name::read(module.word()).map_err(Error::vocabulary(module, "its name"))?;
+    Ok(Frame {
+        instance: instance.unwrap_or_else(|| module.clone()),
+        module,
+    })
+}
+
+/// What a module and the modules it uses declare, gathered with where each
+/// declaration came from.
+///
+/// Made by the composer alone ([`compose`]), with the outermost frame of
+/// every declaration its own: what a module holds is always inside one.
+pub struct Declarations<'r> {
+    /// The registry the machine is composed with: where a used module is
+    /// found, and the framings it holds.
+    registry: &'r Registry,
+    /// The frames the declarations made now pass through.
+    chain: Chain,
+    /// Every resource declared, with its frames.
+    resources: Vec<(Resource, Chain)>,
+    /// Every expectation stated, with its frames.
+    expectations: Vec<(Expectation, Chain)>,
+    /// What each module read through its input.
+    read: BTreeMap<ModuleId, BTreeSet<Fact>>,
+}
+
+impl fmt::Debug for Declarations<'_> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // The registry is the composer's, and printed by it.
+        formatter
+            .debug_struct("Declarations")
+            .field("chain", &self.chain)
+            .field("resources", &self.resources)
+            .field("expectations", &self.expectations)
+            .field("read", &self.read)
+            .finish_non_exhaustive()
+    }
+}
+
+impl<'r> Declarations<'r> {
+    /// Declarations made inside the composer's frame of `module`, with
+    /// `registry`.
+    fn new(registry: &'r Registry, module: ModuleId) -> Self {
+        Self {
+            registry,
+            chain: Chain {
+                outermost: module,
+                inner: Vec::new(),
+            },
+            resources: Vec::new(),
+            expectations: Vec::new(),
+            read: BTreeMap::new(),
+        }
+    }
+
+    /// Run `body` as the instance `instance` -- the module's one, for none
+    /// -- of the base module `framing` frames: what it declares passes
+    /// through that frame, inside the frames it is called in. What a base
+    /// module's constructor declares for its caller passes through the
+    /// base module's frame so.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unframed`] where the registry does not hold `framing` as a
+    /// base module's: only a base module frames, by its own; and `body`'s
+    /// own error.
+    pub fn within<T>(
+        &mut self,
+        framing: &'static Framing,
+        instance: Option<Name>,
+        body: impl FnOnce(&mut Self) -> Result<T, Error>,
+    ) -> Result<T, Error> {
+        if !self.registry.frames(framing) {
+            return Err(Error::Unframed {
+                module: self.chain.innermost(),
+                framing: framing.module,
+            });
+        }
+        self.chain.inner.push(Gathered {
+            module: framing.module,
+            instance,
+        });
+        let result = body(self);
+        self.chain.inner.pop();
+        result
+    }
+
+    /// Declare `resource`, its provenance the frames it is declared in.
+    pub fn declare(&mut self, resource: Resource) {
+        self.resources.push((resource, self.chain.clone()));
+    }
+
+    /// State `expectation`, a claim only this module can make beside the
+    /// ones its resources derive (decision 0275 point 9), its provenance
+    /// the frames it is stated in.
+    pub fn expect(&mut self, expectation: Expectation) {
+        self.expectations.push((expectation, self.chain.clone()));
+    }
+
+    /// Declare what the module `id` declares for the module whose input is
+    /// `input`, which needs it on its machine: the registry's module, inside
+    /// its frame, from an input of its own.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unneeded`] where `input`'s module does not need `id` on its
+    /// machine -- one module uses another only by a need it declares, which
+    /// the order and the closure read (Q-464), and the registry holds every
+    /// module a need names; and the used module's own error.
+    pub fn module(&mut self, id: ModuleId, input: &Input<'_>) -> Result<(), Error> {
+        let registry = self.registry;
+        let Some(module) = registry.get(id).filter(|_| input.needs.contains(&id)) else {
+            return Err(Error::Unneeded {
+                module: input.module,
+                used: id,
+            });
+        };
+        let inner = input.of(module);
+        self.chain.inner.push(Gathered {
+            module: module.id(),
+            instance: None,
+        });
+        let declared = module.declare(&inner, self);
+        self.chain.inner.pop();
+        self.recorded(module.id(), inner);
+        declared
+    }
+
+    /// Keep what `module` read through `input`, where it read anything.
+    fn recorded(&mut self, module: ModuleId, input: Input<'_>) {
+        let read = input.read.into_inner();
+        if !read.is_empty() {
+            self.read.entry(module).or_default().extend(read);
+        }
+    }
+}
+
+/// Everything the modules of `gathered` declared, merged: see [`Finished`].
+fn finish(gathered: Vec<Declarations<'_>>) -> Result<Finished, Error> {
+    let mut resources: BTreeMap<Resource, BTreeSet<Provenance>> = BTreeMap::new();
+    let mut expectations: BTreeMap<String, (Expectation, BTreeSet<Provenance>)> = BTreeMap::new();
+    let mut read: BTreeMap<ModuleId, BTreeSet<Fact>> = BTreeMap::new();
+    for declarations in gathered {
+        for (resource, chain) in declarations.resources {
+            resources
+                .entry(resource)
+                .or_default()
+                .insert(chain.provenance()?);
+        }
+        for (expectation, chain) in declarations.expectations {
+            let provenance = chain.provenance()?;
+            match expectations.entry(expectation.id.clone()) {
+                Entry::Vacant(vacant) => {
+                    vacant.insert((expectation, BTreeSet::from([provenance])));
+                }
+                Entry::Occupied(mut occupied) if occupied.get().0 == expectation => {
+                    occupied.get_mut().1.insert(provenance);
+                }
+                Entry::Occupied(_) => {
+                    return Err(Error::Ambiguous { id: expectation.id });
+                }
+            }
+        }
+        for (module, facts) in declarations.read {
+            read.entry(module).or_default().extend(facts);
+        }
+    }
+    Ok(Finished {
+        resources: resources
+            .into_iter()
+            .map(|(resource, provenances)| Composed {
+                resource,
+                provenances: provenances.into_iter().collect(),
+            })
+            .collect(),
+        expectations: expectations
+            .into_values()
+            .map(|(expectation, provenances)| Stated {
+                expectation,
+                provenances: provenances.into_iter().collect(),
+            })
+            .collect(),
+        read,
+    })
+}
+
+/// One resource of a machine, with every chain of module instances that
+/// declared it: equal declarations are one resource (decision 0275 point
+/// 6).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Composed {
+    /// The resource.
+    pub resource: Resource,
+    /// Who declared it, each chain once, in order: never none.
+    pub provenances: Vec<Provenance>,
+}
+
+/// An expectation the modules stated, with every chain that stated it:
+/// equal expectations are one, as equal resources are.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Stated {
+    /// The expectation.
+    pub expectation: Expectation,
+    /// Who stated it, each chain once, in order: never none.
+    pub provenances: Vec<Provenance>,
+}
+
+impl Stated {
+    /// The claim's one text: its line as the daemon that answers it reads
+    /// it, and its breaker's (`-` for one its kind breaks), tab-separated.
+    fn claim(&self) -> String {
+        let claim = wire::write(std::slice::from_ref(&self.expectation));
+        let breaker = wire::breakers(std::slice::from_ref(&self.expectation));
+        let breaker = breaker.trim_end_matches('\n');
+        format!(
+            "{}\t{}",
+            claim.trim_end_matches('\n'),
+            if breaker.is_empty() { "-" } else { breaker }
+        )
+    }
+}
+
+/// A machine's declarations, finished: its resources in one canonical
+/// order, each once with every provenance chain; the expectations its
+/// modules stated, in the order of their ids, each once with every chain;
+/// and what each module read.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Finished {
+    /// The resources, in the resources' order.
+    resources: Vec<Composed>,
+    /// The expectations stated, in the order of their ids.
+    expectations: Vec<Stated>,
+    /// What each module read through its input.
+    read: BTreeMap<ModuleId, BTreeSet<Fact>>,
+}
+
+impl Finished {
+    /// The resources, in the resources' order, each once.
+    #[must_use]
+    pub fn resources(&self) -> &[Composed] {
+        &self.resources
+    }
+
+    /// The expectations the modules stated, in the order of their ids.
+    #[must_use]
+    pub fn expectations(&self) -> &[Stated] {
+        &self.expectations
+    }
+
+    /// The facts `module` read through its input, or none where it read
+    /// none.
+    #[must_use]
+    pub fn read(&self, module: ModuleId) -> Option<&BTreeSet<Fact>> {
+        self.read.get(&module)
+    }
+
+    /// The machine's catalogue: every declaration with its provenance, one
+    /// line each, in the catalogue's order.
+    #[must_use]
+    pub fn catalogue(&self) -> Catalogue {
+        Catalogue::new(self.resources.iter().flat_map(|composed| {
+            composed.provenances.iter().map(|provenance| Declared {
+                resource: composed.resource.clone(),
+                provenance: provenance.clone(),
+            })
+        }))
+    }
+
+    /// The machine's one text: its catalogue, then a line for each chain
+    /// of each expectation -- the claim, its breaker and the chain --
+    /// headed by their number: the same declarations and expectations,
+    /// the same bytes, whatever order they were made in.
+    #[must_use]
+    pub fn canonical(&self) -> String {
+        let mut text = self.catalogue().canonical();
+        let lines: Vec<String> = self
+            .expectations
+            .iter()
+            .flat_map(|stated| {
+                let claim = stated.claim();
+                stated
+                    .provenances
+                    .iter()
+                    .map(move |provenance| format!("{claim}\t{}", provenance.canonical()))
+            })
+            .collect();
+        text.push_str("expectations ");
+        text.push_str(&lines.len().to_string());
+        text.push('\n');
+        for line in lines {
+            text.push_str(&line);
+            text.push('\n');
+        }
+        text
+    }
+
+    /// The footprint of the step that realises the resources: the union of
+    /// theirs, derived and never written (decision 0275 point 3).
+    #[must_use]
+    pub fn footprint(&self) -> Footprint {
+        let mut union = Footprint::default();
+        for composed in &self.resources {
+            let footprint = composed.resource.footprint();
+            union.claims.extend(footprint.claims);
+            union.reads.extend(footprint.reads);
+            union.needs.extend(footprint.needs);
+        }
+        union
+    }
+}
+
+/// Ask each of a machine's modules -- `instances`, with why each is there,
+/// of `registry` -- what `config` asks of it, each from an input of its own
+/// over `facts`, and finish what they declare.
+///
+/// The composer's entry: each module's declarations pass through the
+/// outermost frame it assigns, the module's own; the registry is where a
+/// used module is found and what holds the base modules' framings. A
+/// module that is on the machine and that another module uses through
+/// [`Declarations::module`] declares twice, merged: its resources carry
+/// both chains, its own and its user's, which is what `validate --explain`
+/// says of them.
+///
+/// # Errors
+///
+/// [`Error::Unregistered`] for a module of `instances` the registry does
+/// not hold; the first module's [`Error`], in the order of the modules'
+/// names; and [`Error::Ambiguous`] for two different claims under one id.
+pub fn compose(
+    registry: &Registry,
+    instances: &Instances,
+    config: &Config,
+    facts: &Facts,
+) -> Result<Finished, Error> {
+    let mut gathered = Vec::new();
+    for (id, presence) in instances.iter() {
+        let module = registry.get(id).ok_or(Error::Unregistered { module: id })?;
+        let input = Input::new(module, config, presence.clone(), facts);
+        let mut out = Declarations::new(registry, module.id());
+        module.declare(&input, &mut out)?;
+        out.recorded(module.id(), input);
+        gathered.push(out);
+    }
+    finish(gathered)
+}

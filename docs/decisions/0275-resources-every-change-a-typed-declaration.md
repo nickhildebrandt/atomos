@@ -17,7 +17,9 @@ an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md
 `network` grant for a command (point 8 and F2);
 [0276](0276-conflicts-one-judgement-over-claimed-objects.md) (2026-12-22) --
 its table of namespaces refined by 0276 point 1 (`listen:` and `dbus:`
-scoped, `control:` added; the table's edit 02-conflictdocs's) · builds on 0010, 0022, 0049, 0056, 0091,
+scoped, `control:` added; the table's edit 02-conflictdocs's); the
+coordinator's ruling of 2026-12-26 on the review of M3.137 (finding 3) --
+the realisers in a crate without input or output (below) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
 
 **Narrowed 2026-12-23** (the owner, 08:03; [decision
@@ -342,3 +344,26 @@ decided.
   detected, no function written twice, and F1 (a) -- a person's own
   resources declared in the project's YAML at the same depth as a
   module's.
+
+## Amended 2026-12-26: where the realisers live
+
+The coordinator, 2026-12-26, ruling (a) on the review of M3.137 (finding
+3): **every realiser lives in `atomos-composition`, the workspace's crate
+without input or output**, beside the interface they are written against
+(`atomos_composition::realise`: `Realiser`, `Realisers`, `View`,
+`Recording`). A realiser reads the composition through its view alone --
+every read recorded and held to its resource's footprint, refused on every
+build where it read beyond it -- and has no second way to read: no file of
+the build host, no clock, no environment, which a crate that does input
+and output could not promise. A realiser written in a base module of
+`atomos-modules` moves there with the block that writes it.
+
+- **Dependency direction:** `atomos-composition` depends on no crate that
+  does input or output and on none of the modules; `atomos-modulekit`,
+  `atomos-modules` and `atomos-engine` depend on it, and the engine asks
+  `Realisers::realise` and lays the patch it gets (M15.79).
+- What a base module decides -- the standard a constructor declares (§5a)
+  -- stays in the base module; how a declared resource becomes bytes in
+  the tree is the realiser's, in the pure crate.
+- Every row of wave 2 (M3.138-M3.144) inherits this; the rest of the
+  record stands unchanged.

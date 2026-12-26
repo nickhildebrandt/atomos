@@ -153,7 +153,7 @@ fn the_ruleset_declares_one_table_the_one_the_base_is_judged_by() {
 /// M22.130), for the module writes it only there.
 mod browsing {
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
 
     use super::super::{Browse, Firewall, browse, rendered};
 

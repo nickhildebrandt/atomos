@@ -32,7 +32,7 @@
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -64,6 +64,12 @@ impl Module for Manuals {
         &[apt::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Manuals {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // Not a field, and not conditional: §11b. A machine where the
         // documentation cannot be read is not a machine this project builds,

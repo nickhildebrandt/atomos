@@ -86,7 +86,7 @@ use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::{Component, Migrations};
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::step::Step;
 
@@ -305,6 +305,12 @@ impl Module for Zfs {
         &[crate::kernel::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for Zfs {
     /// One step, on a machine with a pool (decision 0054: an image that
     /// needs no local pool gets no ZFS).
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
@@ -754,7 +760,7 @@ mod tests {
     use atomos_modulekit::build::Build;
     use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned, Recipe, Source};
     use atomos_modulekit::material::Generated;
-    use atomos_modulekit::module::{Error, Module, ModuleId};
+    use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
     use atomos_modulekit::packages::{Built, Chosen, Packages};
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_modulekit::sandbox::{Grant, Holder, Refusal, Sandbox, Wanted};

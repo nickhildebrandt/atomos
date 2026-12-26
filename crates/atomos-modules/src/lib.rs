@@ -146,7 +146,8 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(reflect::Reflect),
         ],
         derived,
-    )
+    )?
+    .with_bases([account::base(), systemfile::base()])
 }
 
 /// What the generated table says of the module named `id`: its epoch,

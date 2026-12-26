@@ -144,7 +144,7 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
     // did not come from the planner. Refused rather than treated as a person,
     // which would be six decisions taken by a fallback.
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::module::Legacy as _;
     use atomos_modulekit::step::Step;
 
     let mut image = common::image();

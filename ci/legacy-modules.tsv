@@ -1,0 +1,54 @@
+# kind: exceptions
+# The modules that still plan legacy steps -- the trait Legacy, its steps and
+# run implemented whole, reached by Module::legacy -- rather than declaring
+# resources by Module::declare (decision 0275; roadmap M3.137; the
+# primitivesplan study §7): each a breach of decision 0275 point 3, which has
+# a module state resources and the engine derive its steps, kept as a debt
+# until the conversion its row names. atomos-modules' tests/legacy.rs holds
+# the list to the code: its rows are exactly the registry's modules that
+# implement the trait. The list only shrinks: a module converted leaves it in
+# the change that converts it, and C-LISTS-2 refuses a row its base has not.
+# The trait is deleted when the list is empty (M3.218).
+# columns:	module	why
+apt	until: 2027-02-28	row: M24.29	plans the Debian packages' installation by legacy steps; removed with the rest of the Debian path, never converted (debianexit item 6)
+backup	until: 2027-02-28	row: M3.214	plans legacy steps; converted to declared resources by its wave-3 block
+bus	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
+desktop	until: 2027-02-28	row: M3.215	plans legacy steps; converted to declared resources by its wave-3 block
+drivers	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
+dyndns	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
+files	until: 2027-02-28	row: M3.211	plans legacy steps; converted to declared resources by its wave-3 block
+firewall	until: 2027-02-28	row: M3.213	plans legacy steps; converted to declared resources by its wave-3 block
+hardening	until: 2027-02-28	row: M3.211	plans legacy steps; converted to declared resources by its wave-3 block
+health	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
+hostname	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
+identity	until: 2027-02-28	row: M3.211	plans legacy steps; converted to declared resources by its wave-3 block
+ingress	until: 2027-02-28	row: M3.216	plans legacy steps; converted to declared resources by its wave-3 block
+journal	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
+k3s	until: 2027-02-28	row: M3.297	plans legacy steps; converted to declared resources by its wave-3 block
+kernel	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
+keyboard	until: 2027-02-28	row: M3.211	plans legacy steps; converted to declared resources by its wave-3 block
+keyring	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
+kiosk	until: 2027-02-28	row: M3.212	plans legacy steps; converted to declared resources by its wave-3 block
+layers	until: 2027-02-28	row: M3.297	plans legacy steps; converted to declared resources by its wave-3 block
+locale	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
+manuals	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
+media	until: 2027-02-28	row: M3.215	plans legacy steps; converted to declared resources by its wave-3 block
+memory	until: 2027-02-28	row: M3.211	plans legacy steps; converted to declared resources by its wave-3 block
+networks	until: 2027-02-28	row: M3.213	plans legacy steps; converted to declared resources by its wave-3 block
+nss	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
+packages	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
+reflect	until: 2027-02-28	row: M3.297	plans legacy steps; converted to declared resources by its wave-3 block
+services	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
+setup	until: 2027-02-28	row: M3.215	plans legacy steps; converted to declared resources by its wave-3 block
+sleep	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
+ssh	until: 2027-02-28	row: M3.212	plans legacy steps; converted to declared resources by its wave-3 block
+storage	until: 2027-02-28	row: M3.214	plans legacy steps; converted to declared resources by its wave-3 block
+telemetry	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
+threats	until: 2027-02-28	row: M3.216	plans legacy steps; converted to declared resources by its wave-3 block
+time	until: 2027-02-28	row: M3.212	plans legacy steps; converted to declared resources by its wave-3 block
+timezone	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
+trust	until: 2027-02-28	row: M3.210	plans legacy steps where a machine has a trust block, which no example, fixture or pairwise variant writes yet; converted to declared resources by its wave-3 block
+updates	until: 2027-02-28	row: M3.212	plans legacy steps; converted to declared resources by its wave-3 block
+users	until: 2027-02-28	row: M3.211	plans legacy steps; converted to declared resources by its wave-3 block
+wireguard	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared resources by its wave-3 block
+zfs	until: 2027-02-28	row: M3.212	plans legacy steps; converted to declared resources by its wave-3 block

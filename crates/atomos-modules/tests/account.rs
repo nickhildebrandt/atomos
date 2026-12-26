@@ -11,10 +11,8 @@
 mod common;
 
 use atomos_accounts::{Malformed, passwd};
-use atomos_modulekit::build::Build;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
-use atomos_modulekit::sandbox::Refusing;
 use atomos_modules::account::{self, Account, Ids};
 
 use common::files::{line, text};
@@ -725,38 +723,14 @@ fn a_tree_that_refuses_the_write_says_which_file() {
 }
 
 #[test]
-fn the_base_module_says_so_if_a_step_ever_reaches_it() {
-    // Nothing produces one: the users block asks for accounts, and that module
-    // calls this one (§5a).
+fn the_base_module_has_no_legacy_part() {
+    // Nothing produces a step of its own: the users block asks for accounts,
+    // and that module calls this one through `account::install` (§5a). It has
+    // no legacy part, so a step naming it reaches no module: the build
+    // refuses it.
     use atomos_modulekit::module::Module as _;
-    use atomos_modulekit::step::Step;
 
-    let mut rootfs = common::image();
-    let Err(error) = account::AccountModule.run(
-        &Step::new(
-            atomos_modules::account::ID,
-            "create somebody",
-            atomos_modulekit::limit::Limit::minutes(1),
-        ),
-        &mut Build {
-            image: &mut rootfs,
-            sources: &common::nothing_to_read(),
-            sandbox: &Refusing,
-            written: &atomos_modulekit::written::Written::default(),
-        },
-    ) else {
-        panic!("a step for a module with no steps should be refused");
-    };
-    assert!(
-        error.to_string().contains("contributes none"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert!(
-        error.to_string().contains("account::install"),
-        "{}",
-        atomos_error::said(&error)
-    );
+    assert!(account::AccountModule.legacy().is_none());
 }
 
 // --- over the base laid from the recipes (REQ-PERM-1 as amended 2026-12-24)

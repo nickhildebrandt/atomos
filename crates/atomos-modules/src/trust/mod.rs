@@ -26,7 +26,7 @@ use atomos_cryptography::tls::trust::{Hashed, Unhashable, looked_up_by};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::step::Step;
 
@@ -53,6 +53,12 @@ impl Module for TrustModule {
         &[apt::ID]
     }
 
+    fn legacy(&self) -> Option<&dyn Legacy> {
+        Some(self)
+    }
+}
+
+impl Legacy for TrustModule {
     fn steps(&self, config: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
         // A root not made is a warning of the configuration's, and nothing to
         // put in.
