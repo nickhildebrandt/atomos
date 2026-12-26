@@ -117,13 +117,10 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
 /// folder's window, making its folder there; and the Settings, started in
 /// the shell's environment, finding their schema and listing their pages.
 ///
-/// Started by the bus, the Console shows a window of her home first, from
-/// its command line, and the folder's window after it, from the `Open` the
-/// bus hands it (decision 0239, whose open item `--gapplication-service`
-/// ends the first): the folder's window, shown last, takes the keyboard,
-/// and the step asks nothing of the home's -- it holds whether the Console
-/// shows one window or two. Keys that reach the home's shell instead make
-/// `~/shell`, which the step names when it fails.
+/// Started by the bus as a service (`--gapplication-service`, decision
+/// 0239), the Console shows only the folder's window, from the `Open` the
+/// bus hands it, and that window takes the keyboard. Keys that reach a shell
+/// in her home instead make `~/shell`, which the step names when it fails.
 fn the_console_s_shell_runs_in_the_folder(
     machine: &Machine,
     port: u16,

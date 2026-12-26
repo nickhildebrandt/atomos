@@ -21,7 +21,8 @@ use atomos_testkit::wire;
 use atomos_wayland::{clients, quota};
 
 use super::booted::tail;
-use super::desktop::{SERVING, first_screen_that, until_logged_in};
+use super::desktop::{SERVING, first_screen_that};
+use super::desktop_apps::{apps_running, every_app_opened};
 
 /// A client of the compositor in `ada`'s session, spoken to from the test:
 /// `socat` joins the standard input and output of a login of hers, carried
@@ -187,10 +188,14 @@ impl Hostile {
 /// it passed, and those two are the only clients ended -- the second,
 /// which made the compositor allocate while the session's memory was at
 /// its bound, by its objects and not by the processor time the machine
-/// took; the compositor serving when they came serves on, the screen
-/// still showing the session's apps, kept as `survived.ppm` in `at`.
+/// took; the compositor serving when they came serves on, every app of
+/// the kit still running and the screen still showing the session's apps,
+/// kept as `survived.ppm` in `at`. Every app of the kit is opened first,
+/// each by its name on the session bus as a launcher opens it
+/// ([`every_app_opened`]): the session opens none by itself.
 pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path, at: &Path) {
-    until_logged_in(machine, port, key);
+    let mut opened = every_app_opened(machine, port, key);
+    opened.sort();
     let console = plain(&machine.said());
     let served = console
         .lines()
@@ -249,6 +254,12 @@ pub(crate) fn hostile_clients_end_alone(machine: &Machine, port: u16, key: &Path
         served,
         "the compositor started again\n{}",
         tail(&console)
+    );
+    // Every app of the kit opened still runs, the exact set.
+    assert_eq!(
+        apps_running(port, key),
+        opened,
+        "the apps open as the hostile clients came are not all running after them"
     );
     // Waited for, not waited to settle: every app of the kit is open, and
     // the System Monitor's graphs, where no wider window lies above it,

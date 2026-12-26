@@ -18,8 +18,8 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_metadata::Orientation;
 use atomos_image_viewer_model::view::folder::Step;
+use atomos_metadata::Orientation;
 use gtk::gdk;
 
 use crate::messages::{self, translated};

@@ -197,7 +197,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             .collect();
     out.extend(desktop.value.users.iter().take(1).flat_map(|person| {
         apps.iter()
-            .filter_map(move |(app, origin)| app_runs(&person.value, app, origin.clone()))
+            .filter_map(move |(app, origin)| app_openable(&person.value, app, origin.clone()))
     }));
     out.push(session_runs(origin()));
     out.push(Expectation {
@@ -243,22 +243,26 @@ fn session_runs(origin: Origin) -> Expectation {
     }
 }
 
-/// `app`, which the session carries, is an active unit of `person`'s
-/// service manager, asked of it as systemd's manual has root ask a person's
-/// manager (`--user --machine=<person>@.host`). Broken by masking the unit
-/// for as long as the machine runs and stopping it, so that nothing starts
-/// it again; mended by taking the mask away and starting it. None for a
-/// program with no identifier, which no app is.
-fn app_runs(person: &str, app: &atomos_programs::Program, origin: Origin) -> Option<Expectation> {
+/// `app`, which the session carries, is a unit of `person`'s service
+/// manager that loads: there to be started by the session bus when it is
+/// opened, as no app runs before it is used (rulebook R22.63), asked of the
+/// manager as systemd's manual has root ask a person's
+/// (`--user --machine=<person>@.host`). Not whether it runs: the person may
+/// have opened it or not. Broken by masking the unit for as long as the
+/// machine runs, stopping it where it runs, so that it cannot be opened;
+/// mended by taking the mask away, nothing started. None for a program with
+/// no identifier, which no app is.
+fn app_openable(
+    person: &str,
+    app: &atomos_programs::Program,
+    origin: Origin,
+) -> Option<Expectation> {
     let unit = format!("app-{}.service", app.identifier?);
     let manager = format!("--machine={person}@.host");
     Some(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("systemctl --user {manager} mask --runtime --now {unit}"),
-            mends: format!(
-                "systemctl --user {manager} unmask --runtime {unit} && systemctl --user \
-                 {manager} start {unit}"
-            ),
+            mends: format!("systemctl --user {manager} unmask --runtime {unit}"),
         },
         id: format!("desktop:app/{}", crate::schema::desktop::name(app)),
         level: Level::Three,
@@ -269,12 +273,12 @@ fn app_runs(person: &str, app: &atomos_programs::Program, origin: Origin) -> Opt
                 "--user",
                 manager.as_str(),
                 "show",
-                "--property=ActiveState",
+                "--property=LoadState",
                 unit.as_str(),
             ]
             .map(str::to_owned)
             .to_vec(),
-            needle: "ActiveState=active".to_owned(),
+            needle: "LoadState=loaded".to_owned(),
         },
     })
 }

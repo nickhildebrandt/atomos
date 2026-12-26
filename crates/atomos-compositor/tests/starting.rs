@@ -260,7 +260,8 @@ fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_e
         (
             Priority::Error,
             String::from(
-                "the person's graphical session could not be started, and none of its apps runs: \
+                "the person's graphical session could not be started, and \
+                 none of its services runs: \
                  atomos-desktop.target was not started: the person's service manager did not \
                  come onto the session's bus within 2 s"
             )
@@ -287,9 +288,10 @@ fn a_start_the_manager_refuses_is_said_at_error_with_its_word() {
         [(
             Priority::Error,
             String::from(
-                "the person's graphical session could not be started, and none of its apps runs: \
-                 atomos-desktop.target was not started: the person's service manager refused \
-                 it: systemd's manager has no such unit: Unit atomos-desktop.target not found."
+                "the person's graphical session could not be started, and none of its services \
+                 runs: atomos-desktop.target was not started: the person's service manager \
+                 refused it: systemd's manager has no such unit: Unit atomos-desktop.target not \
+                 found."
             )
         )]
     );
@@ -302,7 +304,8 @@ fn a_bus_that_cannot_be_reached_is_said_at_error() {
     assert_eq!(said[0].0, Priority::Error, "{said:?}");
     assert!(
         said[0].1.starts_with(
-            "the person's graphical session could not be started, and none of its apps runs: \
+            "the person's graphical session could not be started, and \
+             none of its services runs: \
              atomos-desktop.target was not started: the session's bus failed: "
         ),
         "{said:?}"
@@ -342,7 +345,7 @@ fn its_session_s_display_server_begins_the_start_on_a_thread_of_its_own() {
 /// Verifies: M0.203, M22.109. Technique: state-transition. Oracle:
 /// specification -- a desktop that comes back to a session left locked
 /// starts the session's target as one that comes back unlocked does, and
-/// its lock stays up: the apps start behind the lock screen.
+/// its lock stays up: the session starts behind the lock screen.
 #[test]
 fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked() {
     let system = system_bus();

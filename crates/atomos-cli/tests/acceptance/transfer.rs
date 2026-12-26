@@ -18,6 +18,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{PARKED, SCREEN, as_ada, settled};
+use super::desktop_apps::activations;
 
 /// What the Calculator shows as [`super::desktop_overview::the_overview_and_the_switcher`]
 /// leaves it: 6 x 7 worked out.
@@ -28,6 +29,10 @@ const ANSWER: &str = "42";
 /// (its text and caret span rows 323 to 347; the point 16 rows higher, set
 /// before the bar took its room, lay above them).
 const THE_ANSWER: (u32, u32) = (862, 336);
+
+/// The Text Editor's application identifier: its name on the session bus,
+/// which opens it.
+const EDITOR: &str = "de.ts13.atomos.TextEditor";
 
 /// The Text Editor's unit.
 const TEXT_EDITOR: &str = "app-de.ts13.atomos.TextEditor.service";
@@ -65,7 +70,8 @@ const STEPS: u32 = 16;
 /// The answer passes from the Calculator to the Text Editor three ways,
 /// each read back from the Text Editor's draft: copied by Control+C, which
 /// the Calculator has the keyboard for, and pasted by Control+V in the
-/// Text Editor, started after; selected by a double click in the
+/// Text Editor, opened after by its name on the session bus as a launcher
+/// opens it; selected by a double click in the
 /// Calculator and pasted by a click of the middle button in the Text
 /// Editor's text; and dragged from the Calculator, where it is still
 /// selected, and dropped in the Text Editor's text. The Text Editor is
@@ -78,8 +84,8 @@ pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &P
     as_ada(
         port,
         key,
-        &format!("{KEEP_STATE} && systemctl --user start {TEXT_EDITOR}"),
-        "the Text Editor could not be started",
+        &format!("{KEEP_STATE} && {}", activations(&[EDITOR])),
+        "the Text Editor could not be opened",
     );
     let deadline = Instant::now() + Timeout::Boot.duration();
     loop {

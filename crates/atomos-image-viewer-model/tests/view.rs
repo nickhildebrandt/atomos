@@ -7,11 +7,11 @@
 //! cases worked out by hand from Loupe's arithmetic, and properties that
 //! hold for every picture, area and zoom.
 
-use atomos_metadata::Orientation;
 use atomos_image_viewer_model::view::viewport::{
     BUTTON_FACTOR, DOUBLE_TAP_FACTOR, LARGEST_ZOOM, Placement, Point, SURFACE_FACTOR, Scroll,
     ScrollUnit, Viewport, WHEEL_FACTOR,
 };
+use atomos_metadata::Orientation;
 use atomos_testkit::floats;
 use proptest::prelude::*;
 

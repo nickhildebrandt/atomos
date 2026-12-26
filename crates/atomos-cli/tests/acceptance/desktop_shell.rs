@@ -392,7 +392,7 @@ fn differing_in(
 /// it: a frame the bar committed whole, whatever the apps below it redraw.
 /// Each screen looked at as [`super::desktop::first_screen_that`] looks;
 /// within [`Timeout::Answer`].
-fn bar_drawn(machine: &Machine, what: &str) -> Picture {
+pub(crate) fn bar_drawn(machine: &Machine, what: &str) -> Picture {
     let deadline = Instant::now() + Timeout::Answer.duration();
     super::desktop::first_screen_that(machine, what, |now| {
         assert!(Instant::now() < deadline, "{what}: the bar was not drawn");

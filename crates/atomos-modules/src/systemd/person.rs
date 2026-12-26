@@ -22,8 +22,9 @@
 //!
 //! - [`Unit::App`]: an app of the person's graphical session, a D-Bus
 //!   service of its identifier, which the session bus starts for a
-//!   launcher by D-Bus activation (decision 0239), and which lays on itself
-//!   all an unprivileged process may lay on itself;
+//!   launcher by D-Bus activation (decision 0239) and nothing starts at
+//!   login, and which lays on itself all an unprivileged process may lay on
+//!   itself;
 //! - [`Unit::Infrastructure`]: a service of the session's infrastructure,
 //!   a D-Bus service started with the graphical session and by its name --
 //!   the Clocks' alarm service (decision 0138), the Secret Service
@@ -35,16 +36,25 @@
 //!   service (DQ-23, roadmap M22.24) -- a D-Bus service started by its
 //!   name alone, which lays on itself all an unprivileged process may and
 //!   a system-call allow list besides ([`HOST_SPAWN_CONFINEMENT`]);
-//! - [`Unit::Session`]: a desktop's session target, the apps it starts and
-//!   the graphical session bound to it, as `systemd.special(7)` has one,
-//!   started by the session's display server once it serves (roadmap
-//!   M0.203), never by a file watched for.
+//! - [`Unit::Session`]: a desktop's session target and the graphical
+//!   session bound to it, as `systemd.special(7)` has one, started by the
+//!   session's display server once it serves (roadmap M0.203), never by a
+//!   file watched for.
+//!
+//! What a session starts by itself is said by each unit's kind alone, as
+//! [`written_by`] writes its link: a service of the session's infrastructure,
+//! with the graphical session; an app and a host-spawn service, by no target
+//! at all. The session's target names no unit it wants, so that no list a
+//! builder fills can start an app at login: an app starts when it is used --
+//! by a launcher, a file opened in it, or another program's activation --
+//! and an app the person closed stays closed.
 
 use std::fmt::Write as _;
 
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_peer::unit::APP_SERVICE_OPTION;
 
 use crate::systemfile::SystemFile;
 
@@ -144,6 +154,13 @@ pub const HOST_SPAWN_CONFINEMENT: &[(&str, &str)] = &[
     ("KeyringMode", "private"),
 ];
 
+/// Why an app unit is never started again once it ended: a comment line
+/// each, above its `Restart=`.
+const APP_ENDS: &[&str] = &[
+    "Never started again once it ended: an app the person closed stays",
+    "closed, and an end by a fault is said in the journal by its manager.",
+];
+
 /// A unit of a person's service manager.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unit {
@@ -153,19 +170,25 @@ pub enum Unit {
     /// unit reads the name back with (`atomos_peer::unit::app_unit`): a D-Bus
     /// service that owns its identifier on the session bus (`Type=dbus`),
     /// which the bus starts by the unit for a launcher's call (decision
-    /// 0239); stopped with the graphical session, and started again
-    /// `restarted_after` once it ended, however it ended.
+    /// 0239), and nothing else starts. Its program runs as a `GApplication`
+    /// service (`--gapplication-service`, decision 0239's consequence once
+    /// the session no longer starts every app): started by the bus, it
+    /// shows the window its first call asks -- `Activate` its window,
+    /// `Open` the file's -- and no other. Stopped with the graphical
+    /// session, and never started again once it ended, however it ended:
+    /// an app the person closed stays closed, and an end by a fault is the
+    /// journal's to say, as its service manager says it (decision
+    /// D-20261223-0423-2: detect and warn). What follows a crash is the one
+    /// restart form of the session's, which the owner has not yet decided.
     App {
         /// The app's identifier: its unit's name's, and its name on the
         /// session bus.
         identifier: String,
         /// What it is, for whoever lists the units.
         description: String,
-        /// Its program, by its absolute path.
+        /// Its program, by its absolute path, with no arguments: the unit
+        /// runs it as a `GApplication` service.
         program: String,
-        /// How long after it ended it is started again, as systemd writes
-        /// a time span: `2s`.
-        restarted_after: String,
     },
     /// A service of the session's infrastructure, `<name>.service` in
     /// `session.slice`, where `systemd.special(7)` has the session's
@@ -215,18 +238,15 @@ pub enum Unit {
         /// Its program, by its absolute path, with no arguments.
         program: String,
     },
-    /// A desktop's session target: `wants`, and the graphical session bound
-    /// to it. No order to the graphical session: a target is ordered after
-    /// what it wants, and an app is part of the graphical session, so an
-    /// order on either side makes a cycle, which systemd breaks by dropping
-    /// the apps.
+    /// A desktop's session target, with the graphical session bound to it:
+    /// started, it starts the graphical session, and with it each service
+    /// of the session's infrastructure; it wants no unit of its own, so
+    /// that no app is started with it.
     Session {
         /// Its name, without `.target`.
         name: String,
         /// What it is.
         description: String,
-        /// The units it starts.
-        wants: Vec<String>,
     },
 }
 
@@ -244,7 +264,8 @@ impl Unit {
     }
 
     /// The target that starts it, where one does: a service of the
-    /// session's infrastructure, with the graphical session.
+    /// session's infrastructure, with the graphical session. An app is
+    /// started by no target: by its use alone, through the bus.
     fn started_with(&self) -> Option<&'static str> {
         match self {
             Self::Infrastructure { .. } => Some(GRAPHICAL),
@@ -260,7 +281,6 @@ impl Unit {
                 identifier,
                 description,
                 program,
-                restarted_after,
             } => {
                 described(&mut out, description, person);
                 let _ = writeln!(out, "PartOf={GRAPHICAL}");
@@ -270,11 +290,13 @@ impl Unit {
                 let _ = writeln!(
                     out,
                     "ExecStart={}",
-                    super::command_line(std::slice::from_ref(program))
+                    super::command_line(&[program.clone(), APP_SERVICE_OPTION.to_owned()])
                 );
                 let _ = writeln!(out, "Slice=app.slice");
-                let _ = writeln!(out, "Restart=always");
-                let _ = writeln!(out, "RestartSec={restarted_after}");
+                for line in APP_ENDS {
+                    let _ = writeln!(out, "# {line}");
+                }
+                let _ = writeln!(out, "Restart=no");
                 for (directive, value) in UNPRIVILEGED_BASELINE {
                     let _ = writeln!(out, "{directive}={value}");
                 }
@@ -343,12 +365,9 @@ impl Unit {
                     let _ = writeln!(out, "{directive}={value}");
                 }
             }
-            Self::Session {
-                description, wants, ..
-            } => {
+            Self::Session { description, .. } => {
                 described(&mut out, description, person);
                 let _ = writeln!(out, "BindsTo={GRAPHICAL}");
-                let _ = writeln!(out, "Wants={}", wants.join(" "));
             }
         }
         if let Some(target) = self.started_with() {
@@ -431,30 +450,41 @@ mod tests {
     use super::{Exception, Unit, written_by};
 
     /// Requirement: each unit of a person's says what it is for and nothing
-    /// else (decisions 0138, 0205, 0239). Technique: one case per kind, a
-    /// service of the session's infrastructure with no words after its
-    /// program and of no case (one with words and a case is the next
-    /// test's). Oracle: systemd.unit(5)'s `%%` for a percent sign, and
-    /// systemd.special(7)'s `session.slice` and `graphical-session.target`.
+    /// else (decisions 0138, 0205, 0239; rulebook R22.46, R22.63).
+    /// Technique: one case per kind, a service of the session's
+    /// infrastructure with no words after its program and of no case (one
+    /// with words and a case is the next test's). Oracle: systemd.unit(5)'s
+    /// `%%` for a percent sign, systemd.service(5), and systemd.special(7)'s
+    /// `session.slice` and `graphical-session.target`.
     #[test]
     fn each_unit_of_a_person_s_is_written_as_what_it_is_for() {
+        // An app: a service of the bus, run as a GApplication service, in
+        // no target's wants, and never started again once it ended.
         let app = Unit::App {
             identifier: "de.ts13.atomos.Clocks".to_owned(),
             description: "Clocks, 100%".to_owned(),
             program: "/usr/bin/atomos-clocks".to_owned(),
-            restarted_after: "2s".to_owned(),
         };
         assert_eq!(app.file(), "app-de.ts13.atomos.Clocks.service");
         assert_eq!(
             app.render("ada"),
             "[Unit]\nDescription=Clocks, 100%%\nConditionUser=ada\nPartOf=graphical-session.target\n\n\
              [Service]\nType=dbus\nBusName=de.ts13.atomos.Clocks\n\
-             ExecStart=/usr/bin/atomos-clocks\nSlice=app.slice\nRestart=always\nRestartSec=2s\n\
+             ExecStart=/usr/bin/atomos-clocks --gapplication-service\nSlice=app.slice\n\
+             # Never started again once it ended: an app the person closed stays\n\
+             # closed, and an end by a fault is said in the journal by its manager.\n\
+             Restart=no\n\
              NoNewPrivileges=yes\nLockPersonality=yes\nRestrictRealtime=yes\n\
              RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
              UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n"
         );
-        assert_eq!(written_by(&app).len(), 1);
+        assert_eq!(app.started_with(), None);
+        assert_eq!(
+            written_by(&app),
+            [Place::path(
+                "/usr/lib/systemd/user/app-de.ts13.atomos.Clocks.service"
+            )]
+        );
         let infrastructure = Unit::Infrastructure {
             name: "alarms".to_owned(),
             description: "Alarms, 100%".to_owned(),
@@ -476,6 +506,10 @@ mod tests {
              RestrictSUIDSGID=yes\nSystemCallArchitectures=native\n\
              UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\n\
              [Install]\nWantedBy=graphical-session.target\n"
+        );
+        assert_eq!(
+            infrastructure.started_with(),
+            Some("graphical-session.target")
         );
         assert_eq!(
             written_by(&infrastructure),
@@ -508,17 +542,18 @@ mod tests {
             written_by(&spawn),
             [Place::path("/usr/lib/systemd/user/spawn.service")]
         );
+        // The session's target: the graphical session bound, and no unit
+        // of its own wanted.
         let session = Unit::Session {
             name: "desk".to_owned(),
             description: "a desk".to_owned(),
-            wants: vec!["a.service".to_owned(), "b.service".to_owned()],
         };
         assert_eq!(
             session.render("ada"),
-            "[Unit]\nDescription=a desk\nConditionUser=ada\nBindsTo=graphical-session.target\n\
-             Wants=a.service b.service\n"
+            "[Unit]\nDescription=a desk\nConditionUser=ada\nBindsTo=graphical-session.target\n"
         );
         assert_eq!(session.file(), "desk.target");
+        assert_eq!(session.started_with(), None);
         assert_eq!(
             written_by(&session),
             [Place::path("/usr/lib/systemd/user/desk.target")]
@@ -583,7 +618,6 @@ mod tests {
             identifier: "de.ts13.atomos.Test".to_owned(),
             description: "A test".to_owned(),
             program: program.to_owned(),
-            restarted_after: "2s".to_owned(),
         };
         for program in ["atomos-clocks", "+/usr/bin/atomos-clocks", ""] {
             let mut rootfs = Rootfs::new();
@@ -597,22 +631,25 @@ mod tests {
             assert!(rootfs.entries().is_empty(), "{refused}");
         }
         for (program, line) in [
-            ("/usr/bin/atomos-clocks", "ExecStart=/usr/bin/atomos-clocks"),
+            (
+                "/usr/bin/atomos-clocks",
+                "ExecStart=/usr/bin/atomos-clocks --gapplication-service",
+            ),
             (
                 "/usr/lib/atomos/100%clocks",
-                "ExecStart=/usr/lib/atomos/100%%clocks",
+                "ExecStart=/usr/lib/atomos/100%%clocks --gapplication-service",
             ),
             (
                 "/usr/lib/atomos/$clocks",
-                "ExecStart=/usr/lib/atomos/$$clocks",
+                "ExecStart=/usr/lib/atomos/$$clocks --gapplication-service",
             ),
             (
                 "/usr/lib/atomos/the clocks",
-                "ExecStart=\"/usr/lib/atomos/the clocks\"",
+                "ExecStart=\"/usr/lib/atomos/the clocks\" --gapplication-service",
             ),
             (
                 "/usr/lib/atomos/clocks\n",
-                "ExecStart=/usr/lib/atomos/clocks\\x0a",
+                "ExecStart=/usr/lib/atomos/clocks\\x0a --gapplication-service",
             ),
         ] {
             let mut rootfs = Rootfs::new();

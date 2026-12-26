@@ -201,7 +201,8 @@ pub(crate) mod messages {
     /// About's name.
     pub(crate) const ABOUT: Message = Message::new("About");
     /// About's description, the line under its row on System: upstream's.
-    pub(crate) const ABOUT_COMMENT: Message = Message::new("Hardware details and software versions");
+    pub(crate) const ABOUT_COMMENT: Message =
+        Message::new("Hardware details and software versions");
     /// About's keywords: upstream's, whose translations every shipped
     /// language holds.
     pub(crate) const ABOUT_KEYWORDS: Message = Message::new(

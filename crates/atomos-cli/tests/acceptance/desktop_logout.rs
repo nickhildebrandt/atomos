@@ -3,14 +3,17 @@
 //! A desktop machine's person logs out and back in (roadmap M0.200): the
 //! session ended as logind ends every session, by its own person's word
 //! (logind's `TerminateSession` for her own session, which logind grants
-//! the session's own account), with every app of the kit open; the
-//! compositor, the session's leader, ended with status 0 after every step
-//! of its end, each bounded in itself, the session's scope left without a
-//! process, no error said anywhere on the machine; and
-//! the person logged in again -- the session's unit starts it anew, the
-//! automatic login's stand-in for the greeter (M22.16) -- the compositor
-//! serving on the screen once more, which it does only as the card's DRM
-//! master, and every app of the kit running and drawing there again.
+//! the session's own account), with every app of the kit open, each opened
+//! by its name on the session bus as a launcher opens it; the compositor,
+//! the session's leader, ended with status 0 after every step of its end,
+//! each bounded in itself, every app stopped by the person's service
+//! manager, the session's scope left without a process, no error said
+//! anywhere on the machine; and the person logged in again -- the session's
+//! unit starts it anew, the automatic login's stand-in for the greeter
+//! (M22.16) -- the compositor serving on the screen once more, which it
+//! does only as the card's DRM master, the apps closed with the session
+//! still closed -- none runs in the new session until it is opened -- and
+//! every app of the kit, opened again, running and drawing there.
 //!
 //! What only a session's end runs -- the compositor's screen given back,
 //! its GBM surfaces and device dropped, EGL terminated -- is counted in a
@@ -31,8 +34,10 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{
-    PASSAGE, SERVING, app_units, as_ada, first_screen_that, quoted, the_session_s_apps_run,
+use super::desktop::{PASSAGE, SERVING, app_units, as_ada, first_screen_that, unit_property};
+use super::desktop_apps::{
+    apps_failed_once_none_runs, every_app_opened, no_app_ran_for_the_compositor,
+    no_app_ran_once_the_session_started,
 };
 use super::pooled::as_root;
 
@@ -105,14 +110,6 @@ struct Session {
     invocation: String,
 }
 
-/// The value of `key=` in the lines of `said`.
-fn value<'a>(said: &'a str, key: &str) -> Option<&'a str> {
-    said.lines()
-        .find_map(|line| line.strip_prefix(key)?.strip_prefix('='))
-        .map(str::trim)
-        .filter(|value| !value.is_empty())
-}
-
 /// The session in front on the seat, its leader and scope, and the run of
 /// the session's unit, as root reads them; `None` while the seat has no
 /// session in front or the unit no run.
@@ -127,11 +124,11 @@ fn in_front(port: u16, root: &Path) -> Option<Session> {
         ),
     );
     Some(Session {
-        id: value(&said, "Id")?.to_owned(),
-        leader: value(&said, "Leader")?.parse().ok()?,
-        scope: value(&said, "Scope")?.to_owned(),
-        uid: value(&said, "User")?.parse().ok()?,
-        invocation: value(&said, "Invocation")?.to_owned(),
+        id: unit_property(&said, "Id")?.to_owned(),
+        leader: unit_property(&said, "Leader")?.parse().ok()?,
+        scope: unit_property(&said, "Scope")?.to_owned(),
+        uid: unit_property(&said, "User")?.parse().ok()?,
+        invocation: unit_property(&said, "Invocation")?.to_owned(),
     })
 }
 
@@ -167,8 +164,14 @@ fn silences(said: &str, micros: u64) -> Vec<(&str, &str)> {
         .collect()
 }
 
-/// `ada`, with every app of the kit open, logs out of her session on the
-/// machine's screen, and is logged in again: what the module says.
+/// `ada` opens every app of the kit and logs out of her session on the
+/// machine's screen with them open, and is logged in again: what the
+/// module says. The Camera, opened, says once in its run that the session
+/// bus has no Camera portal ([`the_camera_warned_once_a_run`]). In each
+/// session logged in to again the apps closed with the one before stay
+/// closed, none running ([`the_apps_stayed_closed`]), until she opens
+/// every app again -- each then running for the new compositor -- so that
+/// each logout is with her work open.
 pub(crate) fn the_person_logs_out_and_back_in(
     machine: &Machine,
     port: u16,
@@ -176,26 +179,14 @@ pub(crate) fn the_person_logs_out_and_back_in(
     at: &Path,
 ) {
     // Every app of the kit open, as a person logs out with her work open.
-    let units = app_units();
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user start {}", quoted(&units)),
-        "the apps could not be started",
-    );
-    the_session_s_apps_run(machine, port, key);
-    the_camera_warned_once_a_login(machine, port, root);
+    every_app_opened(machine, port, key);
+    the_camera_warned_once_a_run(machine, port, root);
     let revealed = plain(&machine.said()).matches(PASSAGE).count();
     let logout = logged_out_and_in(machine, port, (key, root));
     let said = Readout::read(port, root, &logout, at);
     the_session_ended_cleanly(&logout, &said);
-    // The second login: every app of the kit runs again and is drawn.
-    the_session_s_apps_run(machine, port, key);
-    the_apps_followed_the_compositor(port, root, &logout.cursor);
-    // The second compositor revealed its content through the handover
-    // frame, and an app is shown: its window covers some of the
-    // background. Not waited still -- the System Monitor, on top where it
-    // started last, redraws its graphs each second.
+    // The second login: the second compositor revealed its content through
+    // the handover frame.
     let said = plain(&machine.waiting_for(
         &format!("{PASSAGE:?} more than {revealed} times"),
         Timeout::Boot.duration(),
@@ -206,20 +197,28 @@ pub(crate) fn the_person_logs_out_and_back_in(
         "the session logged in to again revealed nothing\n{}",
         tail(&said)
     );
+    the_apps_stayed_closed(port, (key, root), &logout.cursor);
+    // Every app opened again runs for the second compositor, and an app is
+    // shown: its window covers some of the background. Not waited still --
+    // the System Monitor, on top where it was opened last, redraws its
+    // graphs each second. The Camera, opened anew, warns once in its new
+    // run.
+    every_app_opened(machine, port, key);
     first_screen_that(
         machine,
-        "an app of the session logged in to again",
+        "an app opened in the session logged in to again",
         |screen| screen.share_of(BACKGROUND, 2) < 0.95,
     );
-    the_camera_warned_once_a_login(machine, port, root);
+    the_camera_warned_once_a_run(machine, port, root);
     // Logged out and in again, a round each: each time a compositor of a
-    // runtime directory made anew, and every app of the kit runs again for
+    // runtime directory made anew, the apps closed with the session before
+    // it still closed, and every app of the kit opened again running for
     // it (M0.203: the second login's apps never started while a watch of
     // the socket's directory missed the new one, measurement 0364).
     for _ in 0..MORE_LOGOUTS {
         let logout = logged_out_and_in(machine, port, (key, root));
-        the_session_s_apps_run(machine, port, key);
-        the_apps_followed_the_compositor(port, root, &logout.cursor);
+        the_apps_stayed_closed(port, (key, root), &logout.cursor);
+        every_app_opened(machine, port, key);
     }
 }
 
@@ -227,23 +226,49 @@ pub(crate) fn the_person_logs_out_and_back_in(
 /// judged by its apps alone.
 const MORE_LOGOUTS: usize = 2;
 
-/// The compositor killed without a word, as a fault or the kernel's
-/// out-of-memory killer ends it: the graphical session it never ended is
-/// still active in ada's manager, and each app loses its display. The
-/// session's unit starts the compositor again, which serves and asks for
-/// the session's start, and every app of the kit runs again, for it. The
-/// machine's last step: an app started again before the new compositor
-/// serves fails to start, said, which no later step is to read as the
-/// machine's failure.
+/// The apps closed with the session logged out of after `cursor` stay
+/// closed in the one logged in to: once its target came up for the
+/// compositor that serves now, no app of the kit ran for that compositor,
+/// held as the exact set, none ([`no_app_ran_once_the_session_started`]):
+/// read by each app unit's last leaving `inactive` against the
+/// compositor's start, whether `ada`'s service manager outlived the logout
+/// or is a new one -- the logout ends her graphical session, and her
+/// manager ends only once her last login did, which the test's own SSH
+/// logins and the new session's quick start may keep from it. A session
+/// that starts apps at login, even one that ended again unused, names them
+/// in the failure. And that compositor asked her manager to start the
+/// session ([`the_session_followed_the_compositor`]).
+fn the_apps_stayed_closed(port: u16, (key, root): (&Path, &Path), cursor: &str) {
+    no_app_ran_once_the_session_started(
+        port,
+        (key, root),
+        "an app closed with the session logged out of ran in the one logged in to",
+    );
+    the_session_followed_the_compositor(port, root, cursor);
+}
+
+/// The compositor killed without a word, every app of the kit open, as a
+/// fault or the kernel's out-of-memory killer ends it: the graphical
+/// session it never ended is still active in ada's manager, and each app
+/// loses its display and ends with it -- never started again, each end
+/// said a failure by her manager, as an app of the kit that ended is never
+/// started again: detected and warned, not repaired. The session's unit
+/// starts the compositor again, which serves and asks for the session's
+/// start, and still no app runs; every app of the kit, opened again, runs
+/// for it. The machine's last step: each app's failed end, said, is no
+/// later step's to read as the machine's failure.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-pub(crate) fn the_compositor_killed_comes_back_with_every_app(
+pub(crate) fn a_killed_compositor_s_apps_stay_closed_until_opened_again(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
 ) {
+    // Every app of the kit open as the compositor is killed.
+    let mut units = every_app_opened(machine, port, key);
+    units.sort();
     let cursor = as_root(port, root, "journalctl -n 0 --show-cursor --quiet");
     let cursor = cursor
         .lines()
@@ -251,34 +276,54 @@ pub(crate) fn the_compositor_killed_comes_back_with_every_app(
         .unwrap_or_else(|| panic!("the journal named no cursor: {cursor}"))
         .trim()
         .to_owned();
-    let served = plain(&machine.said()).matches(SERVING).count();
+    let count = |said: &str, what: &str| plain(said).matches(what).count();
+    let before = machine.said();
+    let (served, asked) = (count(&before, SERVING), count(&before, STARTS));
     as_root(
         port,
         root,
         &format!("systemctl kill --signal=SIGKILL {UNIT}"),
     );
-    let said = plain(&machine.waiting_for(
-        &format!("{SERVING:?} more than {served} times"),
+    // Another compositor serves, and asked for the session's start: its
+    // word on the console, which the journal forwards it to.
+    let said = machine.waiting_for(
+        &format!("{SERVING:?} more than {served} times, and {STARTS:?} more than {asked}"),
         Timeout::Boot.duration(),
-        |said| plain(said).matches(SERVING).count() > served,
-    ));
+        |said| count(said, SERVING) > served && count(said, STARTS) > asked,
+    );
     assert!(
-        said.matches(SERVING).count() > served,
-        "no compositor served again after the one killed\n{}",
-        tail(&said)
+        count(&said, SERVING) > served && count(&said, STARTS) > asked,
+        "no compositor served and asked for the session again after the one killed\n{}",
+        tail(&plain(&said))
     );
     println!("{READ} the compositor killed: another serves");
-    the_session_s_apps_run(machine, port, key);
-    the_apps_followed_the_compositor(port, root, &cursor);
+    // Each app ended with its display, its end said a failure, and none
+    // started again: the exact set of the kit's apps, failed.
+    assert_eq!(
+        apps_failed_once_none_runs(port, key),
+        units,
+        "the apps open as the compositor was killed did not each end failed with their display"
+    );
+    // The new compositor asked for the session's start, and no app ran for
+    // it -- none started again, unopened; opened again, every app runs for
+    // it.
+    the_session_followed_the_compositor(port, root, &cursor);
+    no_app_ran_for_the_compositor(
+        port,
+        root,
+        "an app ended with the compositor killed ran again unopened",
+    );
+    every_app_opened(machine, port, key);
 }
 
 /// What the Camera says where the session bus has no Camera portal, as no
 /// image has one yet (M22.44): the start of its one line.
 const UNSERVED: &str = "the camera is shown once the system has a camera portal: ";
 
-/// The journal's mark of a unit's run started, said by its service manager
-/// once the run's start job is done (systemd's `SD_MESSAGE_UNIT_STARTED`).
-const STARTED: &str = "MESSAGE_ID=39f53479d3a045ac8e11786248231fbf";
+/// The journal's mark of a unit's run beginning, said by its service
+/// manager as the run's start job begins, before the unit's program runs
+/// (systemd's `SD_MESSAGE_UNIT_STARTING`): so before anything the run says.
+const STARTING: &str = "MESSAGE_ID=7d4958e842da4a758f6c1cdc7b36dcc5";
 
 /// The journal's mark of a unit's run ended, however it ended -- stopped,
 /// failed or killed with its slice -- said by its service manager as the
@@ -293,11 +338,10 @@ const ENDED: &str = "MESSAGE_ID=ae8f7b866b0347b9af31fe1c80b127c0";
 /// them -- moves ([`monotonic`]).
 #[derive(Debug, Default)]
 struct Warnings {
-    /// Each start of the person's graphical session: a run of the
-    /// session's unit ([`UNIT`]), by the system's service manager -- the
-    /// automatic login's, the one after a logout, and the one after the
-    /// workload was killed and started again (`layers:lower_layers_serve`).
-    sessions: Vec<u64>,
+    /// Each start of a run of the Camera's unit, by the person's manager:
+    /// each time the Camera was opened, as no session starts it -- the bus
+    /// starts its unit for the call that opens it.
+    runs: Vec<u64>,
     /// Each end of a run of the Camera's unit, by the person's manager.
     ended: Vec<u64>,
     /// Each warning of the Camera's that the session bus has no portal.
@@ -326,7 +370,7 @@ impl Warnings {
             .map(str::to_owned)
             .collect();
         let record = Self {
-            sessions: stamps(&journal(&format!("{STARTED} UNIT={UNIT}"))),
+            runs: stamps(&journal(&format!("{STARTING} USER_UNIT={camera}"))),
             ended: stamps(&journal(&format!("{ENDED} USER_UNIT={camera}"))),
             warned: lines.iter().filter_map(|line| monotonic(line)).collect(),
         };
@@ -336,55 +380,49 @@ impl Warnings {
 
 /// The time a `short-monotonic` line of the journal starts with, in
 /// microseconds since the boot: `[    12.345678] ...`.
-fn monotonic(line: &str) -> Option<u64> {
+pub(crate) fn monotonic(line: &str) -> Option<u64> {
     let (time, _) = line.strip_prefix('[')?.split_once(']')?;
     let (seconds, micros) = time.trim().split_once('.')?;
     Some(seconds.parse::<u64>().ok()? * 1_000_000 + micros.parse::<u64>().ok()?)
 }
 
-/// The Camera said that the session bus has no Camera portal once a login
-/// (`record`): at most once in each of the person's graphical sessions,
-/// exactly once in the last, the one the test looks at; an earlier session
-/// where it said nothing only where its Camera's run ended in it -- as the
-/// workload killed with the session ends it -- before it spoke. `Ok` names
-/// each such session; `Err` says the session that breaks it.
-fn once_a_login(record: &Warnings) -> Result<Vec<String>, String> {
-    let mut sessions = record.sessions.clone();
-    sessions.sort_unstable();
-    let Some(&last) = sessions.last() else {
-        return Err("the journal names no start of the person's session".to_owned());
+/// The Camera said that the session bus has no Camera portal once a run
+/// (`record`): it says so as it shows its window, so once each time it is
+/// opened, and no session starts it -- at most once in each run of its
+/// unit, exactly once in the last, the one open, which the test looks at;
+/// an earlier run where it said nothing only where that run ended before
+/// it spoke. `Ok` names each such run; `Err` says the run that breaks it.
+fn once_a_run(record: &Warnings) -> Result<Vec<String>, String> {
+    let mut runs = record.runs.clone();
+    runs.sort_unstable();
+    let Some(&last) = runs.last() else {
+        return Err("the journal names no start of the Camera's unit".to_owned());
     };
     let mut silent = Vec::new();
-    for (index, &from) in sessions.iter().enumerate() {
-        let to = sessions.get(index + 1).copied().unwrap_or(u64::MAX);
+    for (index, &from) in runs.iter().enumerate() {
+        let to = runs.get(index + 1).copied().unwrap_or(u64::MAX);
         let within = |at: &&u64| (from..to).contains(*at);
-        let session = format!(
-            "session {} of {}, from {from} us",
-            index + 1,
-            sessions.len()
-        );
+        let run = format!("run {} of {}, from {from} us", index + 1, runs.len());
         match record.warned.iter().filter(within).count() {
             1 => {}
             0 if from == last => {
-                return Err(format!(
-                    "{session}: the Camera did not say the missing portal"
-                ));
+                return Err(format!("{run}: the Camera did not say the missing portal"));
             }
             0 => match record.ended.iter().find(within) {
                 Some(ended) => silent.push(format!(
-                    "{session}: the Camera's run ended at {ended} us, before it said the \
-                     missing portal"
+                    "{run}: the Camera's run ended at {ended} us, before it said the missing \
+                     portal"
                 )),
                 None => {
                     return Err(format!(
-                        "{session}: the Camera did not say the missing portal, and its run did \
-                         not end in it"
+                        "{run}: the Camera did not say the missing portal, and its run did not \
+                         end before the next began"
                     ));
                 }
             },
             more => {
                 return Err(format!(
-                    "{session}: the Camera said the missing portal {more} times"
+                    "{run}: the Camera said the missing portal {more} times"
                 ));
             }
         }
@@ -392,18 +430,18 @@ fn once_a_login(record: &Warnings) -> Result<Vec<String>, String> {
     Ok(silent)
 }
 
-/// The Camera said, once a login and at warning, that the session bus has
-/// no Camera portal, naming the portal's bus name ([`once_a_login`]): the
-/// last session's line waited for on the console, where the journal
-/// forwards it, after the lines of the sessions before it; the record read
-/// from the journal by root, and the console's lines held to it.
+/// The Camera, open, said once a run and at warning that the session bus
+/// has no Camera portal, naming the portal's bus name ([`once_a_run`]): the
+/// last run's line waited for on the console, where the journal forwards
+/// it, after the lines of the runs before it; the record read from the
+/// journal by root, and the console's lines held to it.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path) {
+fn the_camera_warned_once_a_run(machine: &Machine, port: u16, root: &Path) {
     let (before, _) = Warnings::read(port, root);
-    let last = before.sessions.iter().max().copied().unwrap_or_default();
+    let last = before.runs.iter().max().copied().unwrap_or_default();
     let earlier = before.warned.iter().filter(|at| **at < last).count();
     let said = plain(&machine.waiting_for(
         &format!("{UNSERVED:?} {} times", earlier + 1),
@@ -416,17 +454,17 @@ fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path) {
         lines.join("\n")
     );
     assert_eq!(
-        record.sessions, before.sessions,
-        "a session of the person began while the Camera's warnings were read"
+        record.runs, before.runs,
+        "a run of the Camera began while its warnings were read"
     );
-    match once_a_login(&record) {
+    match once_a_run(&record) {
         Ok(silent) => {
-            for session in silent {
-                println!("{READ} {session}");
+            for run in silent {
+                println!("{READ} {run}");
             }
         }
         Err(why) => panic!(
-            "the Camera did not say the missing portal once a login: {why}\n{}",
+            "the Camera did not say the missing portal once a run: {why}\n{}",
             tail(&said)
         ),
     }
@@ -449,24 +487,22 @@ const STARTS: &str =
     "the person's graphical session starts: atomos-desktop.target starts in their service manager";
 
 /// The compositor that served after `cursor` asked ada's manager to start
-/// her session (M0.203), and how long after it served her manager started
-/// the first app and had them all, printed: the start is the compositor's
-/// own word once it serves and its first frame is shown, where a path unit
-/// that watched for its socket
-/// had started the apps 4.3 and 5.5 s late in two of six runs of
-/// 2026-12-22, and never in two of 2026-12-24 (measurement 0364).
+/// her session (M0.203), and how long after it served it asked and her
+/// manager reached the session's target, printed: the start is the
+/// compositor's own word once it serves and its first frame is shown,
+/// where a path unit that watched for its socket had started the session
+/// 4.3 and 5.5 s late in two of six runs of 2026-12-22, and never in two of
+/// 2026-12-24 (measurement 0364). The session starts no app: each starts
+/// when it is opened.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn the_apps_followed_the_compositor(port: u16, root: &Path, cursor: &str) {
+fn the_session_followed_the_compositor(port: u16, root: &Path, cursor: &str) {
     let said = journal(port, root, cursor, "");
     // The journal after the cursor holds this login's alone.
     let served = said.lines().find(|line| line.contains(SERVING));
     let asked = said.lines().find(|line| line.contains(STARTS));
-    let first = said
-        .lines()
-        .find(|line| line.contains("Starting app-") || line.contains("Started app-"));
     let reached = said
         .lines()
         .rfind(|line| line.contains("Reached target atomos-desktop.target"));
@@ -477,11 +513,9 @@ fn the_apps_followed_the_compositor(port: u16, root: &Path, cursor: &str) {
             .map(|(served, then)| then.saturating_sub(served))
     };
     println!(
-        "{READ} the apps after the compositor served: the start asked after {:?} us, the first \
-         app's start after {:?} us, the session's target reached after {:?} us\n{served:?}\n\
-         {asked:?}\n{first:?}\n{reached:?}",
+        "{READ} the session after the compositor served: its start asked after {:?} us, its \
+         target reached after {:?} us\n{served:?}\n{asked:?}\n{reached:?}",
         after(asked),
-        after(first),
         after(reached)
     );
     assert!(
@@ -578,8 +612,12 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
                     waiting_for(&compositor)
                 )
             };
+            // Who stopped the session's unit rather than let it start
+            // again: each stop job the service manager queued, and each
+            // stop asked of it on its bus, with the unit it was queued for.
+            let stops = journal(port, root, &cursor, "_PID=1 --grep='/stop|member=StopUnit'");
             panic!(
-                "ada was not logged in again: {stage}\n{compositor}\n{unit}\n{}",
+                "ada was not logged in again: {stage}\n{compositor}\n{unit}\n{stops}\n{}",
                 tail(&plain(&machine.said()))
             );
         }
@@ -882,9 +920,9 @@ fn it_left_nothing(first: &Session, said: &Readout) {
     } = said;
     assert_eq!(
         (
-            value(scope, "ActiveState"),
-            value(scope, "SubState"),
-            value(scope, "Leader")
+            unit_property(scope, "ActiveState"),
+            unit_property(scope, "SubState"),
+            unit_property(scope, "Leader")
         ),
         (Some("inactive"), Some("dead"), Some("gone")),
         "the session logged out of left a process:\n{scope}"
@@ -986,37 +1024,37 @@ fn the_judgments_of_the_concealing_are_those_after_the_stop_was_asked() {
 }
 
 #[test]
-fn the_camera_s_warnings_are_judged_once_a_login_by_the_sessions_they_fall_in() {
-    // Requirement: the Camera says the missing portal once a login (M22.44),
-    // a login being a start of the person's graphical session. Technique:
-    // decision table over written records of two sessions, the first ended
-    // at 50 us. Oracle: the verdict, and the session it names.
+fn the_camera_s_warnings_are_judged_once_a_run_by_the_runs_they_fall_in() {
+    // Requirement: the Camera says the missing portal once each time it is
+    // opened (M22.44), an opening being a run of its unit, which no session
+    // starts. Technique: decision table over written records of two runs,
+    // begun at 10 and 50 us. Oracle: the verdict, and the run it names.
     let record = |ended: &[u64], warned: &[u64]| Warnings {
-        sessions: vec![50, 10],
+        runs: vec![50, 10],
         ended: ended.to_vec(),
         warned: warned.to_vec(),
     };
     // Once in each: nothing to name.
-    assert_eq!(once_a_login(&record(&[], &[20, 60])), Ok(Vec::new()));
-    // Twice in one login: red, whatever the other says.
-    let why = once_a_login(&record(&[], &[20, 30, 60])).expect_err("twice in one");
-    assert!(why.starts_with("session 1 of 2, from 10 us: "), "{why}");
+    assert_eq!(once_a_run(&record(&[40], &[20, 60])), Ok(Vec::new()));
+    // Twice in one run: red, whatever the other says.
+    let why = once_a_run(&record(&[40], &[20, 30, 60])).expect_err("twice in one");
+    assert!(why.starts_with("run 1 of 2, from 10 us: "), "{why}");
     assert!(why.ends_with("2 times"), "{why}");
-    // None in the first, its Camera's run ended in it: passes, named.
-    let silent = once_a_login(&record(&[40], &[60])).expect("ended before it spoke");
+    // None in the first, which ended before it spoke: passes, named.
+    let silent = once_a_run(&record(&[40], &[60])).expect("ended before it spoke");
     assert_eq!(silent.len(), 1, "{silent:?}");
     assert!(
-        silent[0].starts_with("session 1 of 2, from 10 us: "),
+        silent[0].starts_with("run 1 of 2, from 10 us: "),
         "{silent:?}"
     );
-    // None in the first, its Camera alive -- no end of its run in it: red.
-    let why = once_a_login(&record(&[55], &[60])).expect_err("none, the Camera alive");
-    assert!(why.ends_with("its run did not end in it"), "{why}");
-    // None in the last, the one looked at: red, ended or not.
-    let why = once_a_login(&record(&[55], &[20])).expect_err("none in the last");
-    assert!(why.starts_with("session 2 of 2, from 50 us: "), "{why}");
-    // No session at all: red.
-    assert!(once_a_login(&Warnings::default()).is_err());
+    // None in the first, and no end of it before the next began: red.
+    let why = once_a_run(&record(&[55], &[60])).expect_err("none, the run not ended");
+    assert!(why.ends_with("did not end before the next began"), "{why}");
+    // None in the last, the one open: red, ended or not.
+    let why = once_a_run(&record(&[40, 55], &[20])).expect_err("none in the last");
+    assert!(why.starts_with("run 2 of 2, from 50 us: "), "{why}");
+    // No run at all: red.
+    assert!(once_a_run(&Warnings::default()).is_err());
 }
 
 #[test]

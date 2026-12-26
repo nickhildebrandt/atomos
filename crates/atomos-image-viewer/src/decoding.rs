@@ -20,8 +20,8 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use atomos_confinement::launch;
-use atomos_metadata::Orientation;
 use atomos_image_viewer_model::picture::LONGEST_SIDE;
+use atomos_metadata::Orientation;
 use atomos_picture::client::{self, Frame, Loader};
 use atomos_picture::protocol::{Colour, Header, MemoryFormat, Refusal, Request, Space};
 use gtk::gdk;

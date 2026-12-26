@@ -240,3 +240,27 @@ window of the person's home before the folder's that `Open` asks for; the
 acceptance asks only for the folder's shell and types into the folder's
 window, shown last, naming keys that reach the home's shell instead, so it
 holds unchanged when the open item ends the home's window.
+
+## Amendment (2026-12-25, block appsondemand): no app starts at login
+
+The session's stand-in for the dock ends (roadmap M22.430, rulebook
+R22.63). The session's target, `atomos-desktop.target`, wants no unit: it
+binds the graphical session, which starts the session's infrastructure --
+the Clocks' alarm service, the Secret Service -- and no app. What a target
+starts is said by a unit's kind alone, so that no list a builder fills
+can start an app at login. An app's unit is started by the session bus
+for a launcher's call, a file opened in the app, or another program's
+activation, and runs the program with `--gapplication-service`, as the
+Consequences above planned: started by the bus, an app shows the window
+its call asks and no other -- the Archive Manager and the Console no
+longer show an empty first window beside it, and Files no longer takes a
+folder asked within a launcher's wait into the home window an activation
+made, a heuristic that goes with it. `Restart=always` and its two seconds
+go: an app the person closed stays closed, and one that ended by a fault
+is said in the journal by its service manager and not started again
+(D-20261223-0423-2: detect and warn), until the session's one restart
+form is decided (an open question of the owner's). The Camera, no longer
+started at every login, keeps no camera on that the person once allowed
+it, which M22.92 waited for. Measured on the test laptop before this
+change (QA's idle-lit records of 2026-12-24): the empty session idles at
+298 mW median, the session with the ten apps it started at 498-507 mW.
