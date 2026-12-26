@@ -878,3 +878,10 @@ crates/atomos-etcd/src/turn.rs	Duration::from_mins(30)	the claim: the turn's lea
 crates/atomos-update/src/quorum.rs	Duration::from_secs(1)	a standing's age before the reason left after it, set as its modification time; and the idle time of a context the test hands the code, which reads none of it
 crates/atomos-ci/src/programs/schedule.rs	Duration::from_secs(1)	the subject: the floor of the shortest a step is given, a setting the plan is judged under, never a wait
 crates/atomos-engine/src/moment.rs	Duration::from_secs(1)	the subject: a moment one second before the epoch, which the writer writes as the epoch, never a wait
+crates/atomos-cli/src/doctor.rs	Duration::from_nanos(1)	the change times' unit a machine's probe found, which the doctor says
+crates/atomos-engine/src/host.rs	Duration::from_nanos(1)	the change times' unit a probe found, which the sandbox's row says
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_millis(10)	the change times' unit at the guard's bound, fine enough
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_millis(100)	the change times' unit past the guard's bound, too coarse
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_nanos(1)	the change times' unit of a file system that keeps the kernel's clock
+crates/atomos-engine/src/sandbox/probe.rs	Duration::from_secs(1)	the change times' unit of a file system that keeps whole seconds
+crates/atomos-engine/src/sandbox/steps.rs	Duration::from_nanos(1)	the least past the guard's bound a unit of change times can be

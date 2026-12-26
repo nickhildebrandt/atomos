@@ -24,6 +24,7 @@ mod handing;
 mod impairment;
 mod leaving;
 pub(crate) mod measuring;
+mod needed;
 mod plan;
 mod pulling;
 mod qemu;
@@ -60,6 +61,9 @@ use crate::build::Afterwards;
 use crate::command_line::arguments::{Borrowed, LeftOut, Report, Unbroken};
 use crate::program::{Inputs, Wanted, Where, cache_root};
 
+/// What this machine is as a test machine, which `atomos doctor`'s test
+/// role judges as `atomos test` does.
+pub(crate) use self::needed::host;
 /// The kept runs of failed tests that expired, taken away at the end of a
 /// build ([`building::expired`]).
 pub(crate) use building::expired;
@@ -548,7 +552,7 @@ pub(crate) fn test(
     if let (crate::reading::Place::File(image), true) = (place, asked.coverage) {
         bail!(measuring::unmeasurable(&image.display().to_string()));
     }
-    let missing = qemu::missing();
+    let missing = needed::missing();
     if !missing.is_empty() {
         bail!(
             "this machine cannot start the machines a test needs:\n  {}",
@@ -795,7 +799,7 @@ pub(crate) fn project(
     asked: &Asked<'_>,
     output: &Output,
 ) -> Result<(), Error> {
-    let missing = qemu::missing();
+    let missing = needed::missing();
     if !missing.is_empty() {
         bail!(
             "this machine cannot start the machines a test needs:\n  {}",
@@ -874,7 +878,7 @@ pub(crate) fn after_a_build(
     // before anything is started, so that a file that is not there is said
     // wherever the build runs.
     let carried = requests::carried(placed, beside)?;
-    match testable(placed, &qemu::missing()) {
+    match testable(placed, &needed::missing()) {
         Ok(path) => tested(
             (path, &path.display().to_string()),
             &carried,
