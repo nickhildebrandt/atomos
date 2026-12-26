@@ -721,6 +721,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/cryptography/ | critical | CONTRIBUTING §4; REQ-CI-39 | the cryptography audit's rules; a false pass lets a choice below the standard through |
 | crates/atomos-conformance/src/data_places.rs | critical | CONTRIBUTING §5d; REQ-CI-50 | the rule of where a crate's files lie; a false pass lets the gate pass a file out of its place |
 | crates/atomos-conformance/src/day.rs | critical | CONTRIBUTING §10 | the day a debt's expiry is judged by; a wrong day passes an expired debt |
+| crates/atomos-conformance/src/delegation.rs | critical | CONTRIBUTING §5d | the rule of the compositor's one delegation; a false pass lets an interface reach its handlers without the account, and a clean-up be charged to a client again |
 | crates/atomos-conformance/src/dependencies/ | critical | CONTRIBUTING §4; REQ-DEP-19; REQ-DEP-20 | the dependency tables: every direct dependency judged, its page written from the list and the locks; a false pass lets a dependency in unjudged |
 | crates/atomos-conformance/src/desktop.rs | critical | CONTRIBUTING §5d; REQ-CI-48 | the desktop's rules over the index; a false pass lets the gate pass an app without its parts |
 | crates/atomos-conformance/src/digests.rs | critical | CONTRIBUTING §13; REQ-CI-55 | the rule of one framing of a name; a false pass lets two framings of one name through |
