@@ -77,14 +77,19 @@ fn test_kinds(root: &Path) {
     let kinds = root.join("docs/test-kinds.md");
     let mut table = std::fs::read_to_string(&kinds).expect("the tree's table of test kinds");
     table.push_str(
-        &["atomos-alpha", "atomos-cli", "atomos-epoch"]
-            .map(|name| {
-                format!(
-                    "| {name} | no -- a fixture | no -- a fixture | no -- a fixture | no -- a \
+        &[
+            "atomos-alpha",
+            "atomos-cli",
+            "atomos-epoch",
+            "atomos-wayland",
+        ]
+        .map(|name| {
+            format!(
+                "| {name} | no -- a fixture | no -- a fixture | no -- a fixture | no -- a \
                      fixture |\n"
-                )
-            })
-            .concat(),
+            )
+        })
+        .concat(),
     );
     std::fs::write(&kinds, table).expect("written");
 }
@@ -107,11 +112,11 @@ pub(crate) fn workspace(root: &Path) {
         ("deny.toml", &deny()),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-secret` | The secrets. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-secret` | The secrets. |\n| `atomos-wayland` | The protocol. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n",
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-secret\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -139,6 +144,21 @@ pub(crate) fn workspace(root: &Path) {
             "crates/atomos-secret/src/lib.rs",
             "// SPDX-License-Identifier: Apache-2.0\n\n//! The secrets.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n",
         ),
+        // The crate the clippy stage holds to no panic a client may reach
+        // (`atomos_ci::plan::WAYLAND_PANICS`), which names it.
+        (
+            "crates/atomos-wayland/Cargo.toml",
+            &member(
+                "atomos-wayland",
+                "desktop/session/compositor",
+                "The protocol.",
+                "",
+            ),
+        ),
+        (
+            "crates/atomos-wayland/src/lib.rs",
+            "// SPDX-License-Identifier: Apache-2.0\n\n//! The protocol.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n",
+        ),
         (
             "crates/atomos-cli/src/main.rs",
             "// SPDX-License-Identifier: Apache-2.0\n\n//! The program.\n\n#![forbid(unsafe_code)]\n\nfn main() {}\n",
@@ -159,7 +179,8 @@ pub(crate) fn workspace(root: &Path) {
             "ci/dependency-direction.tsv",
             "# The fixture's crates, none depending on another.\n# kind: data\n\
              # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\n\
-             atomos-epoch\ta leaf\natomos-secret\ta leaf\natomos-xtask\ta leaf\n",
+             atomos-epoch\ta leaf\natomos-secret\ta leaf\natomos-wayland\ta leaf\n\
+             atomos-xtask\ta leaf\n",
         ),
         // No crate links the program's library (\u{a7}5d rule 4): the list of
         // older edges, its header alone.
@@ -175,6 +196,14 @@ pub(crate) fn workspace(root: &Path) {
     }
     test_kinds(root);
     locked(root);
+    features(root);
+    cited(root);
+    judged(root);
+}
+
+/// The resolved features of the workspace at `root`, written by the
+/// driver.
+fn features(root: &Path) {
     std::fs::create_dir_all(root.join("crates/atomos-epoch/data")).expect("made");
     let said = Run::new(PROGRAM)
         .args(["features", "regenerate"])
@@ -183,8 +212,6 @@ pub(crate) fn workspace(root: &Path) {
         .output()
         .expect("the driver ran");
     assert!(said.status.success(), "the resolved features: {said:?}");
-    cited(root);
-    judged(root);
 }
 
 /// The judgements of the workspace at `root` (C-DEPS-1): a list with no

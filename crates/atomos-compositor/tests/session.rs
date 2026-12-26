@@ -6,13 +6,19 @@
 mod common;
 
 use atomos_compositor::desktop::{HELD_CALLBACKS, Suspension};
+use atomos_compositor::headless::Headless;
 use atomos_compositor::scene::Painted;
-use atomos_compositor::session::Screen as _;
+use atomos_compositor::session::{Screen as _, Session};
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
-use wayland_client::protocol::wl_compositor;
+use atomos_wayland_protocols::role::ShellRole;
+use wayland_client::protocol::{wl_compositor, wl_surface};
 
 use common::desktop::{held, server_id};
-use common::world::{HEIGHT, WIDTH, World, background, drawn, frames, location, near, passed};
+use common::keyboard::us;
+use common::world::{
+    Feedback, Guest, HEIGHT, WIDTH, Window, World, background, drawn, frames, location, near,
+    passed, pixel, stepped_headless,
+};
 
 #[test]
 fn a_window_is_configured_with_the_output_as_its_bounds() {
@@ -1231,4 +1237,272 @@ fn frame_times_of_small_changes_on_the_headless_renderer() {
             assert!(drawn <= most, "{drawn} pixels drawn");
         }
     }
+}
+
+/// The count of `feedback` told shown.
+fn presented(feedback: &[Feedback]) -> usize {
+    feedback
+        .iter()
+        .filter(|told| matches!(told, Feedback::Presented { .. }))
+        .count()
+}
+
+/// `surface` given a buffer of 3840x2160 pixels -- the whole of a frame's
+/// reads of one holder -- shown at a sixteenth of its size so that every
+/// one is seen, with its presentation feedback asked for, and committed.
+fn commit_heavy(world: &World<Headless>, surface: &wl_surface::WlSurface) {
+    let _feedback = world.feedback(surface);
+    let buffer = world.buffer(3840, 2160, 0xff11_2233);
+    surface.set_buffer_scale(16);
+    surface.attach(Some(&buffer), 0, 0);
+    surface.damage_buffer(0, 0, 3840, 2160);
+    surface.commit();
+}
+
+/// `count` windows of the world's client, each committed heavy
+/// ([`commit_heavy`]) once all are made, so that the commits come in one
+/// flush.
+fn heavy_windows(world: &mut World<Headless>, count: usize) -> Vec<Window> {
+    let windows: Vec<Window> = (0..count).map(|_| world.window()).collect();
+    for window in &windows {
+        commit_heavy(world, &window.surface);
+    }
+    windows
+}
+
+/// Verifies: desktop-quality ST-7. Technique: boundary, load -- sixteen
+/// buffers each a frame's reads, beside a client of another holder.
+/// Oracle: specification (`desktop::READ_BYTES`, a holder's share) and
+/// ST-7's presentation spacing: the other client's commits are each shown
+/// at the refresh after the one before, one refresh interval apart.
+#[test]
+fn a_client_that_commits_more_than_a_frame_reads_waits_alone_and_another_keeps_its_pace() {
+    const HEAVY: usize = 16;
+    let (screen, clock) = stepped_headless(1280, 1024, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    // Another holder: the tests' clients are all of this one process, and
+    // a process's connections share one holder's reads; a role of the
+    // shell's is a holder of its own.
+    let mut innocent = world.shell(ShellRole::Launcher);
+    let small = world.as_guest(&mut innocent, World::window);
+    let before = frames(&world.session);
+    let _heavy = heavy_windows(&mut world, HEAVY);
+    world.pump();
+    // Every frame the innocent client commits anew, and every frame it is
+    // read, answered and shown; the heavy client's reads stop at its own
+    // share, one window a frame, the rest waiting with their damage.
+    for frame in 1..=HEAVY {
+        world.as_guest(&mut innocent, |world| {
+            let pixel = 0xff00_0000 | (u32::try_from(frame).expect("a frame") * 0x10);
+            let buffer = world.buffer(40, 40, pixel);
+            let _feedback = world.feedback(&small.surface);
+            small.surface.attach(Some(&buffer), 0, 0);
+            small.surface.damage_buffer(0, 0, 40, 40);
+            let _frame = small.surface.frame(&world.handle(), ());
+            small.surface.commit();
+            world.until(
+                |told| told.done.len() == frame && presented(&told.feedback) == frame,
+                "the innocent client's frame shown",
+            );
+        });
+        world.pump();
+        let drawn = usize::try_from(frames(&world.session) - before).expect("a count");
+        assert!(
+            drawn >= frame,
+            "{drawn} frames for {frame} of the innocent client's"
+        );
+        assert_eq!(
+            world.told.released,
+            drawn.min(HEAVY),
+            "the heavy client's windows read, one a frame, in {drawn} frames"
+        );
+        // A window whose buffer waits is not told it was shown, and none
+        // is told it was discarded: its feedback waits with its buffer.
+        let shown = presented(&world.told.feedback);
+        assert!(
+            shown <= world.told.released,
+            "{shown} told shown of {} read",
+            world.told.released
+        );
+        assert!(
+            !world.told.feedback.contains(&Feedback::Discarded),
+            "{:?}",
+            world.told.feedback
+        );
+    }
+    // The innocent client's commits were shown a refresh apart, each at
+    // the refresh after the one before: none waited for the heavy reads.
+    let interval_us =
+        u64::try_from(world.session.clock().refresh_interval_us()).expect("an interval");
+    let times: Vec<u64> = world
+        .as_guest(&mut innocent, |world| world.told.feedback.clone())
+        .iter()
+        .filter_map(|told| match told {
+            Feedback::Presented { time_us, .. } => Some(*time_us),
+            Feedback::Discarded => None,
+        })
+        .collect();
+    assert_eq!(times.len(), HEAVY);
+    for pair in times.windows(2) {
+        assert_eq!(pair[1] - pair[0], interval_us, "shown at {times:?}");
+    }
+    // Once all are read, every heavy window is told it was shown.
+    world.until(
+        |told| presented(&told.feedback) == HEAVY,
+        "every heavy window told shown",
+    );
+}
+
+/// Verifies: desktop-quality ST-7, a buffer left waiting is read. The
+/// review's first finding: a frame that read a holder's share set nothing
+/// changed, and with nothing else committed the waiting buffers were never
+/// read. Technique: state transition -- read, waiting, read. Oracle:
+/// specification (`Desktop::is_damaged`: a buffer waiting is a change for
+/// the next frame) and the presentation protocol (each commit's feedback
+/// told once, shown).
+#[test]
+fn a_client_alone_whose_reads_wait_has_every_buffer_read_and_shown() {
+    const HEAVY: usize = 3;
+    let (screen, clock) = stepped_headless(1280, 1024, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    let _heavy = heavy_windows(&mut world, HEAVY);
+    // Nothing else is committed: the frames the waiting reads ask for
+    // read them, one a frame.
+    world.until(
+        |told| told.released == HEAVY && presented(&told.feedback) == HEAVY,
+        "every buffer read and shown",
+    );
+    assert!(
+        !world.told.feedback.contains(&Feedback::Discarded),
+        "{:?}",
+        world.told.feedback
+    );
+    world.until_session(
+        |session| !session.desktop().wants_frame(),
+        "the session at rest once all are read",
+    );
+}
+
+/// Verifies: desktop-quality ST-7, a holder's share over all its
+/// connections. Technique: partition -- two connections of one process,
+/// one heavy buffer each. Oracle: specification (`desktop::READ_BYTES`, a
+/// holder a process, `clients::connections::Holder`): a frame reads one of
+/// the two, the next the other, as it would of one connection's two.
+#[test]
+fn two_connections_of_one_process_share_one_frame_s_reads() {
+    let (screen, clock) = stepped_headless(1280, 1024, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    let mut second = world.guest();
+    let first = world.window();
+    let other = world.as_guest(&mut second, World::window);
+    commit_heavy(&world, &first.surface);
+    // Both commits are with the compositor before its next frame.
+    world.as_guest(&mut second, |world| {
+        commit_heavy(world, &other.surface);
+        world
+            .connection
+            .flush()
+            .expect("the second connection flushed");
+    });
+    let released = |world: &mut World<Headless>, second: &mut Guest| {
+        world.pump();
+        let first = world.told.released;
+        let other = world.as_guest(second, |world| {
+            world.pump();
+            world.told.released
+        });
+        first + other
+    };
+    let before = frames(&world.session);
+    world.until_session(|session| frames(session) > before, "a frame");
+    assert_eq!(
+        frames(&world.session),
+        before + 1,
+        "one frame passed, which read"
+    );
+    assert_eq!(released(&mut world, &mut second), 1, "one read a frame");
+    world.until_session(|session| frames(session) > before + 1, "a second frame");
+    assert_eq!(released(&mut world, &mut second), 2, "the other read next");
+}
+
+/// Verifies: desktop-quality ST-7, a buffer left waiting is read when the
+/// frame that left it changed nothing seen. Technique: state transition --
+/// a covered window's buffer read first and taking the holder's share, the
+/// window above it left waiting, the frame finding nothing new to draw.
+/// Oracle: specification (`Desktop::is_damaged`: a buffer waiting is a
+/// change; `Session::advance` asks at each turn for the frames a change
+/// wants, and the frame that drew nothing is presented at a turn of its
+/// own) and the screen read back: the window above shows its new pixels.
+#[test]
+fn a_buffer_left_waiting_by_a_frame_that_drew_nothing_is_read_at_the_next() {
+    let (screen, clock) = stepped_headless(1280, 1024, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    let handle = world.handle();
+    // Beneath: a window whose every buffer is a whole share.
+    let beneath = world.window();
+    commit_heavy(&world, &beneath.surface);
+    world.until(|told| presented(&told.feedback) == 1, "beneath shown");
+    // Above: an opaque window over the whole screen.
+    let cover = world.window();
+    let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", COMPOSITOR_VERSION);
+    let region = compositor.create_region(&handle, ());
+    region.add(0, 0, 1280, 1024);
+    cover.surface.set_opaque_region(Some(&region));
+    world.show(&cover.surface, 1280, 1024, 0xff00_ff00);
+    assert_eq!(location(&world, &cover), Some((0, 0)));
+    // In one flush: the covered window's buffer, read first, takes the
+    // share; the cover's new pixels wait. That frame shows nothing new.
+    commit_heavy(&world, &beneath.surface);
+    let blue = world.buffer(1280, 1024, 0xff00_00ff);
+    cover.surface.attach(Some(&blue), 0, 0);
+    cover.surface.damage_buffer(0, 0, 1280, 1024);
+    cover.surface.commit();
+    // The commits taken in. From here on only the clock moves the session,
+    // as on a machine where no client says anything more: every taking-in
+    // of a client's requests asks for the frames anything wants, which
+    // would hide a frame that asks for none.
+    world.pump();
+    let unchanged = world.session.statistics().unchanged();
+    for _ in 0..8 {
+        if !world.session.desktop().wants_frame() {
+            break;
+        }
+        world.rest();
+        let now_us = world.now_us();
+        world.session.advance(now_us).expect("the session's frame");
+    }
+    assert!(
+        world.session.statistics().unchanged() > unchanged,
+        "a frame read the covered window alone and drew nothing"
+    );
+    assert!(!world.session.desktop().wants_frame(), "every buffer read");
+    let shown = world.session.screen().read().expect("the screen read back");
+    assert_eq!(pixel(&shown, 1280, 640, 512), [0, 0, 0xff, 0xff]);
+}
+
+/// Verifies: desktop-quality ST-7 with the subsurface protocol's atomic
+/// commit. Technique: boundary -- a window and its synchronised subsurface,
+/// each buffer a whole share, committed as one. Oracle: specification
+/// (`Desktop::upload_surfaces`: a tree is read whole or waits whole) and
+/// `wl_subsurface`'s text: a synchronised child's state applies with its
+/// parent's, so both are shown by the same frame.
+#[test]
+fn a_window_and_its_synchronised_subsurface_committed_as_one_are_read_by_one_frame() {
+    let (screen, clock) = stepped_headless(1280, 1024, 60_000);
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    let window = world.window();
+    let (child, subsurface) = world.subsurface(&window.surface, 0, 0);
+    subsurface.set_sync();
+    commit_heavy(&world, &child);
+    commit_heavy(&world, &window.surface);
+    let before = frames(&world.session);
+    world.until_session(|session| frames(session) > before, "a frame");
+    world.pump();
+    assert_eq!(world.told.released, 2, "the tree read by one frame");
+    world.until(|told| presented(&told.feedback) == 2, "both told shown");
 }

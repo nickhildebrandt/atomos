@@ -26,6 +26,7 @@ use crate::compositor::{
 use crate::geometry::{Point, Rectangle, Size};
 use crate::locking::locked;
 use crate::quota;
+use crate::retained::{RetainedHandler, hold};
 
 /// What a `wl_surface` of this crate carries: its state and its place in
 /// the subsurface tree.
@@ -72,6 +73,7 @@ where
         + Dispatch<WlSurface, SurfaceData>
         + Dispatch<WlRegion, RegionData>
         + CompositorHandler
+        + RetainedHandler
         + 'static,
 {
     fn request(
@@ -124,7 +126,11 @@ where
 
 impl<D> Dispatch<WlSurface, SurfaceData, D> for CompositorState
 where
-    D: Dispatch<WlSurface, SurfaceData> + Dispatch<WlCallback, ()> + CompositorHandler + 'static,
+    D: Dispatch<WlSurface, SurfaceData>
+        + Dispatch<WlCallback, ()>
+        + CompositorHandler
+        + RetainedHandler
+        + 'static,
 {
     fn request(
         state: &mut D,
@@ -158,21 +164,27 @@ where
                 y,
                 width,
                 height,
-            } => damaged(
-                data,
-                Rectangle::new(Point::new(x, y), Size::new(width, height)),
-                Damage::Surface,
-            ),
+            } => {
+                damaged(
+                    data,
+                    Rectangle::new(Point::new(x, y), Size::new(width, height)),
+                    Damage::Surface,
+                );
+                recount(state, client, handle, data);
+            }
             wl_surface::Request::DamageBuffer {
                 x,
                 y,
                 width,
                 height,
-            } => damaged(
-                data,
-                Rectangle::new(Point::new(x, y), Size::new(width, height)),
-                Damage::Buffer,
-            ),
+            } => {
+                damaged(
+                    data,
+                    Rectangle::new(Point::new(x, y), Size::new(width, height)),
+                    Damage::Buffer,
+                );
+                recount(state, client, handle, data);
+            }
             wl_surface::Request::Frame { callback } => {
                 asked_frame(data, client, handle, data_init, callback);
             }
@@ -180,11 +192,13 @@ where
                 let region =
                     region.and_then(|region| region.data::<RegionData>().map(RegionData::snapshot));
                 locked(&data.inner).pending.opaque_region = region;
+                recount(state, client, handle, data);
             }
             wl_surface::Request::SetInputRegion { region } => {
                 let region =
                     region.and_then(|region| region.data::<RegionData>().map(RegionData::snapshot));
                 locked(&data.inner).pending.input_region = region;
+                recount(state, client, handle, data);
             }
             wl_surface::Request::SetBufferTransform { transform } => match transform {
                 WEnum::Value(transform) => {
@@ -223,6 +237,7 @@ where
                 // lock's, a viewport's -- ends the client with its error.
                 if crate::compositor::pre_commit(surface) {
                     commit(surface, |applied| state.commit(applied));
+                    recount(state, client, handle, data);
                 }
             }
             // Its work is the resource's destructor's.
@@ -245,6 +260,7 @@ where
                 cached.state.finish();
             }
             inner.current.finish();
+            inner.retained = None;
             let mut layers = std::mem::take(&mut inner.pending_stack);
             layers.append(&mut inner.current_stack);
             let children: Vec<WlSurface> = layers
@@ -270,6 +286,24 @@ where
         }
         state.destroyed(surface);
     }
+}
+
+/// What `data`'s surface holds of its client's counted again
+/// ([`Inner::retained_bytes`]): past [`quota::RETAINED_BYTES`], the client
+/// is ended with `wl_display.no_memory`. The count is taken with the
+/// surface's lock let go, as ending a client takes others.
+fn recount<D: RetainedHandler>(
+    state: &D,
+    client: &Client,
+    handle: &DisplayHandle,
+    data: &SurfaceData,
+) {
+    let (bytes, mut charge) = {
+        let mut inner = locked(&data.inner);
+        (inner.retained_bytes(), inner.retained.take())
+    };
+    let _held = hold(state.retained(), &mut charge, client, handle, bytes);
+    locked(&data.inner).retained = charge;
 }
 
 /// `rectangle`, as `kind` says it, added to the surface's pending damage;
