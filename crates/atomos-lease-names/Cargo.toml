@@ -49,8 +49,9 @@ atomos-cryptography = { workspace = true }
 # The one paused accept, atomos-serving's, by which the stand-in for
 # Unbound accepts each connection as every listener does (decision 0381).
 atomos-serving = { workspace = true }
-# What the program is linked against (tests/linked.rs, decision 0039), and
-# the program run as its unit runs it.
+# What the program is linked against (tests/linked.rs, decision 0039), the
+# program run as its unit runs it, and Unbound's reload program built from
+# this checkout for the oracle (tests/resolver.rs, decision 0313).
 atomos-testkit = { workspace = true }
 # The policy, the source's changes and the reader of what the program told
 # held to any input (§7); the afl target of the last is
