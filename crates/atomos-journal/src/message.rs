@@ -77,21 +77,31 @@ pub static FRAME_RATE_FELL: Message = Message {
                   its driver reset the GPU or cancelled the work), \
                   mode-change (a monitor's mode or \
                   refresh was set anew), software-rendering (frames are drawn \
-                  by the processor, for want of a graphics unit), gpu-drawing \
+                  by the processor, for want of a graphics unit), \
+                  thermal-or-power (the GPU drawn on or a processor was held \
+                  back for heat or for a limit of power: a reason the \
+                  hardware held as the drop began, or one it counted since \
+                  it was last asked), gpu-drawing \
                   or processor-drawing (frames begun in time took longer than \
                   their chance allowed, mostly on the GPU or on the \
                   processor), late-start (the compositor began its frames too \
                   late, its loop busy elsewhere or not given the processor), \
                   display (frames drawn in time reached the screen late), or \
                   client (the window named by ATOMOS_APP_ID gave its frames \
-                  slower while the compositor kept up). The entry is \
+                  slower while the compositor kept up). Whatever the cause, \
+                  ATOMOS_THROTTLE_REASONS names what held the hardware back, \
+                  each part and the driver's reason, as card0/gt0:pl1 or \
+                  core/0-1:thermal. The entry is \
                   said once an episode begins; each output's frames-presented \
                   entry counts the episodes by cause and their time.",
     remedy: "Read the entries of the compositor and of the machine around \
              it. For gpu-reset, the kernel's lines name the GPU's fault; for \
              software-rendering, give the machine a graphics unit its image \
-             supports; for gpu-drawing, processor-drawing and late-start, \
-             see whether the machine was hot or busy at the time; for client, the \
+             supports; for thermal-or-power, the reasons named say whether \
+             heat or a limit of power held it back: let the machine breathe, \
+             clean its fans, or give it its power supply; for gpu-drawing, \
+             processor-drawing and late-start, \
+             see whether the machine was busy at the time; for client, the \
              application named is the one to look at.",
 };
 

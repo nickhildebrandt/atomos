@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::frame_clock::{MARGIN_CONSTANT_US, extrapolate_next_interval_boundary};
+use atomos_compositor::frame_record::Hardware;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::paint::View;
 use atomos_compositor::session::{
@@ -46,11 +47,18 @@ struct SlowGpu {
     /// When the frame in flight finishes drawing, where one is.
     drawing: Option<i64>,
     flips: Vec<Flip>,
+    /// The hardware it draws on, laid out under a test's directory, where
+    /// it has some.
+    hardware: Option<Hardware>,
 }
 
 impl Screen for SlowGpu {
     fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
         self.inner.now_us()
+    }
+
+    fn hardware(&self) -> Option<Hardware> {
+        self.hardware.clone()
     }
 
     fn heads(&self) -> Vec<Head> {
@@ -109,6 +117,7 @@ fn slow_gpu(start: i64, gpu_us: i64, commit_us: i64) -> SlowGpu {
         commit_us,
         drawing: None,
         flips: Vec::new(),
+        hardware: None,
     }
 }
 
@@ -123,8 +132,19 @@ fn animate(gpu_us: i64, frames: usize) -> Vec<i64> {
 /// [`animate`]'s session, after its last frame, and the times its frames
 /// were shown; each flip saying the GPU failed the frame where `failing`.
 fn animated(gpu_us: i64, frames: usize, failing: bool) -> (Session<SlowGpu>, Vec<i64>) {
+    animated_on(gpu_us, frames, failing, None)
+}
+
+/// [`animated`], on the GPU of `hardware` where it names one.
+fn animated_on(
+    gpu_us: i64,
+    frames: usize,
+    failing: bool,
+    hardware: Option<Hardware>,
+) -> (Session<SlowGpu>, Vec<i64>) {
     let grid = START_US;
-    let screen = slow_gpu(grid, gpu_us, 0);
+    let mut screen = slow_gpu(grid, gpu_us, 0);
+    screen.hardware = hardware;
     let clock = screen.clock.clone();
     let mut session = Session::new(screen, us(), None).expect("a session");
     let interval = session.clock().refresh_interval_us();
@@ -217,6 +237,67 @@ fn a_gpu_slower_than_two_refreshes_makes_the_rate_fall_said_once_with_its_cause(
     // first in the table.
     let (mut session, _) = animated(3 * 16_667 + 2_000, 45, true);
     assert_eq!(fallen(&mut session), ["gpu-reset"]);
+}
+
+/// Requirement: M7.83 -- the session's frame record asks the hardware the
+/// screen draws on, under the root it names, as the rate falls, and the
+/// `frame-rate-fell` entry names what holds it back; the headless screen
+/// draws with Mesa's software rasteriser, which the table names first, so
+/// the reasons stand beside that cause here (the cause itself is the frame
+/// record's unit tests'). Technique: an i915 GPU's files laid out under
+/// the test's directory, with its breaker, the same GPU held back by
+/// nothing. Oracle: `intel_gt_sysfs_pm.c`'s `throttle_reason_*`.
+#[test]
+fn the_gpu_drawn_on_is_asked_under_the_screen_s_root_as_the_rate_falls() {
+    let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let gt = root.path().join("sys/class/drm/card0/gt/gt0");
+    std::fs::create_dir_all(&gt).expect("laid out");
+    let held = |held: &str| {
+        for file in [
+            "throttle_reason_status",
+            "throttle_reason_pl1",
+            "throttle_reason_thermal",
+        ] {
+            std::fs::write(gt.join(file), held).expect("written");
+        }
+    };
+    let hardware = Hardware {
+        root: root.path().to_path_buf(),
+        card: String::from("card0"),
+    };
+    let reasons_said = |hardware: Option<Hardware>| {
+        let (mut session, _) = animated_on(3 * 16_667 + 2_000, 45, false, hardware);
+        session
+            .take_records()
+            .into_iter()
+            .filter(|record| record.message == &FRAME_RATE_FELL)
+            .map(|record| {
+                (
+                    record.field("ATOMOS_CAUSE").unwrap_or("none").to_owned(),
+                    record.field("ATOMOS_THROTTLE_REASONS").map(str::to_owned),
+                )
+            })
+            .collect::<Vec<_>>()
+    };
+    held("1\n");
+    assert_eq!(
+        reasons_said(Some(hardware.clone())),
+        [(
+            String::from("software-rendering"),
+            Some(String::from("card0/gt0:pl1 card0/gt0:thermal"))
+        )]
+    );
+    // Breaker: held back by nothing.
+    held("0\n");
+    assert_eq!(
+        reasons_said(Some(hardware)),
+        [(String::from("software-rendering"), None)]
+    );
+    // A screen of no hardware asks none.
+    assert_eq!(
+        reasons_said(None),
+        [(String::from("software-rendering"), None)]
+    );
 }
 
 #[test]
