@@ -865,8 +865,16 @@ fn a_stranger_s_flood_during_the_registration_is_let_go_and_the_bus_asked_again(
         secret(&answer.expect("answered"), "pppoe", "password"),
         "the ISP's password"
     );
-    // What was let go is asked again of the bus, and said, counted.
+    // What was let go is asked again of the bus, and said, counted; and the
+    // keyring goes on past the question: a secret asked after it is
+    // answered, which its one loop does only once it has taken the bus's
+    // answer.
     watching.asked(NETWORK_MANAGER);
+    let again = ask(&mut nm.connection, &agent_name, EXTERNAL, "pppoe");
+    assert_eq!(
+        secret(&again.expect("answered after"), "pppoe", "password"),
+        "the ISP's password"
+    );
     let said = Recording {
         entries: heard.try_iter().collect(),
     };
