@@ -14,7 +14,7 @@ use std::sync::Arc;
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
-use atomos_wayland::clients::connections::{Holder, Refusal, Refused, Unsaid};
+use atomos_wayland::clients::connections::{Bound, Holder, Refused, Unsaid};
 use atomos_wayland::clients::{Clients, Unserved};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::role::ShellRole;
@@ -100,7 +100,7 @@ fn a_process_at_its_bound_is_refused_while_another_process_is_served() {
         [(
             quota::CONNECTIONS_PER_PROCESS,
             Refused {
-                refusal: Refusal::Holder(Holder::Process(Some(second))),
+                bound: Bound::Holder(Holder::Process(Some(second))),
                 said: true,
                 unsaid: Unsaid::default(),
             }
@@ -163,7 +163,7 @@ fn the_apps_stop_short_of_the_roles_reserve_and_a_role_is_served_up_to_the_total
         matches!(
             &refused,
             Unserved::Refused(Refused {
-                refusal: Refusal::Shared(Holder::Process(Some(pid))),
+                bound: Bound::Shared(Holder::Process(Some(pid))),
                 said: true,
                 unsaid: Unsaid { holder: 0, shared: 0, full: 0 },
             }) if *pid == own
@@ -197,7 +197,7 @@ fn the_apps_stop_short_of_the_roles_reserve_and_a_role_is_served_up_to_the_total
         matches!(
             refused,
             Unserved::Refused(Refused {
-                refusal: Refusal::Full(Holder::Role(ShellRole::Lock)),
+                bound: Bound::Full(Holder::Role(ShellRole::Lock)),
                 said: true,
                 unsaid: Unsaid {
                     holder: 0,

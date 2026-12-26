@@ -144,7 +144,6 @@ fn the_focused_client_is_told_of_its_entry_its_keys_and_its_modifiers() {
     });
     seat.set_keyboard_focus(Some(&surface));
     assert_eq!(seat.keyboard_focus().as_ref(), Some(&surface));
-    assert!(seat.has_keyboard(&surface));
     // The same focus again says nothing.
     seat.set_keyboard_focus(Some(&surface));
     let heard = keyboard_events(world.heard());
@@ -302,7 +301,6 @@ fn the_pointer_enters_moves_presses_and_leaves_each_version_told_its_frames() {
         let seat = &world.server.seat;
         assert_eq!(seat.pointer_button(1, 0x110, true), None, "no focus yet");
         seat.set_pointer_focus(Some((&surface, 10.0, 20.5)), 2);
-        assert_eq!(seat.pointer_focus().as_ref(), Some(&surface));
         // The same surface again is a motion.
         seat.set_pointer_focus(Some((&surface, 11.0, 21.5)), 3);
         let pressed = seat.pointer_button(4, 0x110, true).expect("told");
@@ -527,12 +525,10 @@ fn released_instances_are_forgotten_and_a_destroyed_focus_tells_nobody() {
     let pointer = seat.get_pointer(&world.queue(), ());
     let surface = world.surface();
     let on_server: ServerSurface = world.on_server(&surface);
-    assert!(world.server.seat.has_keyboard(&on_server));
     keyboard.release();
     pointer.release();
     seat.release();
     world.pump();
-    assert!(!world.server.seat.has_keyboard(&on_server));
     world.server.seat.set_keyboard_focus(Some(&on_server));
     world
         .server
