@@ -9,8 +9,9 @@ use std::convert::Infallible;
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::session_manager::SESSION_MANAGER_ENDED;
 use atomos_journal::notify::{Supervisor as _, Systemd};
-use atomos_session_manager::program::{Error, Places, Service, say};
+use atomos_session_manager::program::{Error, Places, Service};
 
 /// Why the service ended: it ends no other way.
 #[derive(Debug, thiserror::Error)]
@@ -29,9 +30,8 @@ fn main() -> std::process::ExitCode {
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return std::process::ExitCode::from(status);
     }
-    let journal = &mut atomos_journal::Process;
-    let Err(ended) = served(journal);
-    say(journal, Priority::Error, said(&ended));
+    let Err(ended) = served(&mut atomos_journal::Process);
+    atomos_journal::say(Priority::Error, &SESSION_MANAGER_ENDED, said(&ended));
     std::process::ExitCode::FAILURE
 }
 

@@ -408,7 +408,7 @@ pub fn run(resize: Resize, machine: &Machine, settings: &Settings) -> Record {
         Ok(read) => read
             .lines
             .into_iter()
-            .map(|(_, line)| line)
+            .map(|said| said.text)
             .collect::<Vec<_>>(),
         Err(why) => return failed(Verdict::Invalid, atomos_error::said(&why)),
     };

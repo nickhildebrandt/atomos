@@ -1463,6 +1463,76 @@ fn a_package_s_service_a_timer_socket_or_path_starts_is_asked_as_well() {
     );
 }
 
+/// Verifies: REQ-IMAGE-345, M0.472 (one reader of what a timer or socket
+/// starts). Technique: fault injection -- what a package's timer or socket
+/// starts said by a drop-in of the machine's, or with spaces around its
+/// `=`, as systemd reads it; the package's service it then starts lacks its
+/// program. Oracle: systemd.unit(5) (drop-ins, and the machine's directory
+/// before the package's) and systemd.syntax(7) (spaces around `=`).
+#[test]
+fn what_a_package_s_timer_or_socket_starts_is_read_as_systemd_loads_it() {
+    let started = |trigger: &str, says: &str, drop_in: Option<&str>, service: &str| {
+        let mut tree = starting(&[]);
+        for (path, text) in [
+            (format!("{SHIPPED}/{trigger}"), says.to_owned()),
+            (
+                format!("{SHIPPED}/{service}"),
+                "[Service]\nExecStart=/usr/sbin/gone\n".to_owned(),
+            ),
+        ] {
+            tree.put(&path, Entry::file(text, 0o644)).expect("shipped");
+        }
+        if let Some(text) = drop_in {
+            tree.put(
+                &format!("{WRITTEN}/{trigger}.d/50-machine.conf"),
+                Entry::file(text, 0o644),
+            )
+            .expect("written");
+        }
+        tree.put(
+            &format!("{WRITTEN}/x.target.wants"),
+            Entry::directory(0o755),
+        )
+        .expect("made");
+        tree.link(
+            &format!("{WRITTEN}/x.target.wants/{trigger}"),
+            &format!("{SHIPPED}/{trigger}"),
+        )
+        .expect("linked");
+        match audit::fit_to_ship(&tree) {
+            Err(audit::Carries::Unstartable { unit, .. }) => Some(unit),
+            Ok(()) => None,
+            Err(other) => panic!("refused for something else: {}", atomos_error::said(&other)),
+        }
+    };
+    for (trigger, says, drop_in, service) in [
+        (
+            "each.socket",
+            "[Socket]\nListenStream=2\n",
+            Some("[Socket]\nAccept=yes\n"),
+            "each@.service",
+        ),
+        (
+            "tick.timer",
+            "[Timer]\nOnCalendar=daily\n",
+            Some("[Timer]\nUnit=work.service\n"),
+            "work.service",
+        ),
+        (
+            "tock.timer",
+            "[Timer]\nOnCalendar=daily\nUnit = labour.service\n",
+            None,
+            "labour.service",
+        ),
+    ] {
+        assert_eq!(
+            started(trigger, says, drop_in, service),
+            Some(format!("{SHIPPED}/{service}")),
+            "{trigger}"
+        );
+    }
+}
+
 /// A tree whose accounts are root and `messagebus` (100, group 101), with
 /// `entry` at `path`.
 #[expect(
@@ -2696,3 +2766,6 @@ fn a_part_of_sshd_s_configuration_atomos_did_not_write_is_refused() {
 /// declared console, and no text login.
 #[path = "audit/consoles.rs"]
 mod consoles;
+
+#[path = "audit/ending.rs"]
+mod ending;
