@@ -963,12 +963,12 @@ fn without_a_rescue_shell(work: &Path) {
 
 fn archive_unreachable(work: &Path) {
     let (cache, lock) = empty_cache(work);
-    let served = Served::start(&fixtures());
+    let mut served = Served::start(&fixtures());
     let root = served.root();
     let first = a_whole_build(work, &cache, Building::of(root.clone(), lock.clone()));
     let first = finished(&first);
-    // Nothing answers there any more.
-    drop(served);
+    // Nothing answers there any more, and no other server is given its port.
+    served.away();
 
     let outcome = a_whole_build(work, &cache, Building::of(root, lock));
     let built = finished(&outcome);
@@ -1162,8 +1162,10 @@ fn walk(root: &Path) -> Vec<PathBuf> {
 fn archive_never_answered(work: &Path) {
     let (cache, lock) = empty_cache(work);
     // An archive that was there, and is not: nothing answers at its address,
-    // and this cache never heard it.
-    let root = Served::start(&fixtures()).root();
+    // which no other server is given, and this cache never heard it.
+    let mut served = Served::start(&fixtures());
+    served.away();
+    let root = served.root();
     let refused = a_whole_build(work, &cache, Building::of(root.clone(), lock));
     let Err(error) = refused.built else {
         panic!("a build installed from an archive nobody heard");

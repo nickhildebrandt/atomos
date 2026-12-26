@@ -31,6 +31,7 @@
 use std::time::Instant;
 
 use atomos_cryptography::tls::Fingerprint;
+use atomos_device_simulator::port::Kept;
 use atomos_device_simulator::{Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request};
 
 use crate::timeout::Timeout;
@@ -258,6 +259,19 @@ impl Printer {
         self.served
             .presenting_another()
             .expect("another certificate for the printer's name");
+    }
+
+    /// The printer gone from its network, as one switched off: stopped,
+    /// its port kept so that nobody answers where it was -- the kernel
+    /// refuses a connection there -- and no other server is given it, for
+    /// as long as what is returned is held
+    /// (`atomos_device_simulator::port`).
+    ///
+    /// # Panics
+    ///
+    /// If its port could not be kept.
+    pub fn gone(self) -> Kept {
+        self.served.gone().expect("the printer's port kept")
     }
 
     /// The code of every operation asked so far, in the order it was.
@@ -1086,6 +1100,28 @@ mod tests {
     /// The IPP status of `answer`.
     fn status(answer: &[u8]) -> u16 {
         u16::from_be_bytes([answer[2], answer[3]])
+    }
+
+    /// Verifies: M0.454 (a printer that stops answering is answered by nobody
+    /// at its address while a test asks (M12.72)). Technique: state transition
+    /// -- answering, gone. Oracle: tcp(7): a port bound and listened on by
+    /// nobody is answered with a reset (`ECONNREFUSED`), and the port kept is
+    /// the printer's, as its URI names it.
+    #[test]
+    fn a_printer_gone_is_refused_where_it_was_while_its_port_is_kept() {
+        let printer = Printer::start(Device::office(), Faults::default());
+        let uri = printer.uri();
+        let kept = printer.gone();
+        assert_eq!(
+            uri,
+            format!("ipp://localhost:{}/ipp/print", kept.address().port())
+        );
+        assert_eq!(
+            TcpStream::connect(kept.address())
+                .map(drop)
+                .map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::ConnectionRefused)
+        );
     }
 
     #[test]

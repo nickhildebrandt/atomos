@@ -118,16 +118,21 @@ impl Received {
     }
 
     /// Gone: nothing listens on its port until [`Received::back`], and a
-    /// connection it held is ended.
+    /// connection it held is ended; the port it keeps meanwhile, refusing,
+    /// so that no other server is given it ([`http::Server::away`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`http::Server::away`].
     pub fn away(&mut self) {
         self.server.away();
     }
 
-    /// Back on the port it had.
+    /// Back on the port it had, which it kept.
     ///
     /// # Panics
     ///
-    /// Where the port was taken meanwhile.
+    /// As [`http::Server::back`].
     pub fn back(&mut self) {
         self.server.back();
     }

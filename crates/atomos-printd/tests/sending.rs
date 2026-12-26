@@ -148,7 +148,8 @@ fn a_waiting_job_whose_printer_stopped_answering_is_aborted_in_time() {
     let served = Served::office(&simulated, patience);
     let id = job_id(&served.ask(&alice(), &print_job("office", PAGE)));
     waiting(&served, id);
-    drop(simulated);
+    // Its port is kept, so that no other test's printer answers there.
+    let _kept = simulated.gone();
     let why = aborted(&served, id);
     assert!(
         why.starts_with("its printer could not take it for as long as the service waits: "),
