@@ -1249,6 +1249,7 @@ dependencies = [
  "atomos-qemu",
  "atomos-qr",
  "atomos-quic",
+ "atomos-radius",
  "atomos-realtime",
  "atomos-recipe",
  "atomos-recovery",
@@ -2592,6 +2593,13 @@ dependencies = [
  "slab",
  "thiserror",
  "tinyvec",
+]
+
+[[package]]
+name = "atomos-radius"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
 ]
 
 [[package]]
