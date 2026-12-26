@@ -810,6 +810,8 @@ fn idle_passes_without_a_flip_and_asks_again_where_events_were_lost() {
     }
 }
 
+/// Verifies: FL-15. Technique: scenario. Oracle: specification -- the
+/// trace the scene wrote, which the records are held to.
 #[test]
 fn the_compositor_s_records_are_held_to_the_trace() {
     let directory = place("records");
@@ -826,6 +828,7 @@ fn the_compositor_s_records_are_held_to_the_trace() {
         cpu_us: 700,
         gpu_us: Some(1_100),
         submit_us: Some(time_us - 4_000),
+        drawn_us: None,
         presented: Some(Presented {
             sequence: FIRST + index,
             time_us,
@@ -835,6 +838,7 @@ fn the_compositor_s_records_are_held_to_the_trace() {
         missed: Some(false),
         planes: Some(vec![31]),
         rejected: Some(Vec::new()),
+        profile: None,
     };
     let lines = |records: &[Record]| -> String {
         records.iter().map(|record| record.json() + "\n").collect()

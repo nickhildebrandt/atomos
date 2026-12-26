@@ -646,7 +646,8 @@ pub fn flipped(waiting: &[Option<u64>], number: u64) -> Option<usize> {
 /// name, what it is for a person -- `Built-in display` for a panel, its
 /// EDID's name otherwise --, its maker and model by the EDID -- the
 /// product's number where it names none, the connector's name and
-/// `Unknown` without one --, its size, mode and scale.
+/// `Unknown` without one --, its size, mode and scale; the device that
+/// draws it the screen's to say.
 #[must_use]
 pub fn describe(
     connector: &Connector,
@@ -679,6 +680,8 @@ pub fn describe(
         vblank_duration_us: timing.vblank_duration_us(),
         scale: planned.scale,
         serial,
+        crtc: u32::try_from(planned.crtc).unwrap_or(u32::MAX),
+        device: None,
     }
 }
 
@@ -1403,6 +1406,7 @@ mod tests {
         assert_eq!((described.size.width, described.size.height), (1920, 1080));
         assert_eq!(described.refresh_millihertz, 60_000);
         assert_eq!(described.serial, 5);
+        assert_eq!(described.device, None);
         assert_eq!(
             introduction(&described, true),
             "eDP-1: built-in display, Unknown eDP-1, 1920x1080 at 60.000 Hz, scale 1"

@@ -522,12 +522,17 @@ fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
 }
 
 #[test]
-fn sigusr2_switches_the_diagnosis_of_ends_and_frames_on_and_off_again() {
+fn the_log_level_s_signals_switch_the_debug_detail_on_and_off_again() {
+    // systemd(1)'s SIGRTMIN+22 (debug) and SIGRTMIN+23 (the level
+    // configured), the one means for the compositor's debug detail.
     let mut program = started();
     let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
-    for now in ["on", "off"] {
-        kill_process(pid, Signal::USR2).expect("SIGUSR2 sent");
-        let wanted = format!("<5>the diagnosis of clients' ends and of each frame is {now}");
+    for (signal, now) in [
+        (Signal::realtime(22), "said at debug priority"),
+        (Signal::realtime(23), "no longer said"),
+    ] {
+        kill_process(pid, signal).expect("the log level's signal sent");
+        let wanted = format!("<5>each frame's record and each client's end are {now}");
         assert_eq!(line_after(&mut program.lines, &wanted), wanted);
     }
     let (succeeded, said, _runtime) = stopped(program);

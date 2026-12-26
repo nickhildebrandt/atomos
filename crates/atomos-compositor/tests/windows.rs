@@ -62,6 +62,9 @@ const TILED_RIGHT: u32 = 6;
 const TILED_TOP: u32 = 7;
 const TILED_BOTTOM: u32 = 8;
 
+#[path = "windows/records.rs"]
+mod records;
+
 /// The windows' colours, ARGB, and as the screen reads them back, RGBA.
 const RED: u32 = 0xffff_0000;
 const GREEN: u32 = 0xff00_ff00;
@@ -1808,6 +1811,76 @@ fn the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session(
     assert_eq!(progress(&leaving), passage(1.0, 0.0));
 }
 
+/// Verifies: FL-15, M22.401. Technique: scenario on the test's clock, the
+/// records read back by the fluidity harness's reader. Oracle: the frames
+/// the passage drew, by their predicted presentations.
+///
+/// The GNOME comparison night (2026-12-25) opened the overview over ten
+/// windows: what the compositor's frame records say of such a passage.
+#[test]
+fn with_ten_windows_each_frame_of_the_overview_s_passage_is_recorded_and_said() {
+    let (mut world, _seat) = with_seat();
+    let _windows: Vec<Window> = (0..10_u32)
+        .map(|index| {
+            let grow = i32::try_from(index).expect("small") * 6;
+            world.shown(60 + grow, 40 + grow, 0xff00_0000 | (index * 0x0019_1919))
+        })
+        .collect();
+    settled(&mut world);
+    world.session.set_debug_detail(true);
+    let _ = world.session.take_said();
+    super_alone(&mut world);
+    let opening = passage_alone(&mut world, 1.0, None);
+    // Below the bound, the passage is said as the records are switched
+    // off: one line.
+    world.session.set_debug_detail(false);
+    let said: Vec<(atomos_journal::Priority, String)> = world
+        .session
+        .take_said()
+        .into_iter()
+        .filter(|(priority, line)| {
+            // The frame records, not the diagnosis said beside them.
+            *priority == atomos_journal::Priority::Debug && line.starts_with('{')
+        })
+        .collect();
+    println!("the overview opening: {opening:?}, said: {said:?}");
+    assert_eq!(said.len(), 1, "{said:?}");
+    let records = atomos_frametrace::compositor::read(&said[0].1).expect("FL-15's records");
+    // A record for every frame the passage drew, each aimed at the
+    // presentation the passage was drawn for, its count the next.
+    assert_eq!(
+        records
+            .iter()
+            .map(|record| record.target_us)
+            .collect::<Vec<_>>(),
+        opening
+            .iter()
+            .map(|frame| Some(frame.at_us))
+            .collect::<Vec<_>>(),
+        "{records:?}"
+    );
+    assert!(
+        records
+            .windows(2)
+            .all(|pair| pair[1].frame == pair[0].frame + 1),
+        "{records:?}"
+    );
+    // Its first frame shows its start, which the screen shows already:
+    // nothing changed and nothing was committed. Every later frame, to
+    // the passage's end, changed the screen and was committed: no frame
+    // within it moved the windows by less than shows.
+    let (first, moving) = records.split_first().expect("frames");
+    assert_eq!(
+        (first.submit_us, first.presented),
+        (None, None),
+        "{first:?}"
+    );
+    assert!(
+        moving.iter().all(|record| record.submit_us.is_some()),
+        "{records:?}"
+    );
+}
+
 /// A headless screen on a stepped clock whose drawing of a frame takes the
 /// time `costs` names, frame by frame -- none once they are used up --,
 /// as a GPU slower than a refresh draws: each frame is presented at the
@@ -2825,131 +2898,4 @@ fn an_application_s_window_suspended_in_the_dark_returns_as_it_was() {
     let record = held(&world, &window);
     assert_eq!(record.suspension, Suspension::Active);
     assert_eq!(record.shown_again, ShownAgain::AsItWas);
-}
-
-/// The causes, and the application named, of the `frame-rate-fell`
-/// records `world`'s session said.
-fn rates_fallen(world: &mut World) -> Vec<(String, Option<String>)> {
-    world
-        .session
-        .take_records()
-        .into_iter()
-        .filter(|record| record.message == &atomos_journal::message::FRAME_RATE_FELL)
-        .map(|record| {
-            (
-                record.field("ATOMOS_CAUSE").unwrap_or("none").to_owned(),
-                record.field("ATOMOS_APP_ID").map(str::to_owned),
-            )
-        })
-        .collect()
-}
-
-#[test]
-fn a_window_that_gives_its_frames_slower_is_named_by_its_application_as_the_rate_s_fall() {
-    // A game's window draws at the refresh for two seconds: each frame
-    // committed as the one before is shown. That is no drop -- the breaker
-    // of what follows.
-    let mut world = World::new(60_000);
-    let game = world.window();
-    game.toplevel.set_app_id(common::wire("org.example.Game"));
-    let start = world.now_us();
-    let mut frame = 0_u32;
-    while world.now_us() < start + 2_000_000 {
-        world.show(
-            &game.surface,
-            64,
-            48,
-            if frame % 2 == 0 { RED } else { GREEN },
-        );
-        frame += 1;
-    }
-    assert!(frame > 100, "{frame} frames drawn");
-    assert_eq!(rates_fallen(&mut world), []);
-    // Then a frame every 50 ms: 20 a second, while the compositor shows
-    // each at its first blank.
-    let slowed = world.now_us();
-    let mut said = Vec::new();
-    while said.is_empty() && world.now_us() < slowed + 2_000_000 {
-        world.reach(world.now_us() + 50_000);
-        world.show(
-            &game.surface,
-            64,
-            48,
-            if frame % 2 == 0 { RED } else { GREEN },
-        );
-        frame += 1;
-        said = rates_fallen(&mut world);
-    }
-    assert_eq!(
-        said,
-        [(
-            String::from("client"),
-            Some(String::from("org.example.Game"))
-        )]
-    );
-    // Found within the second the rate fell in.
-    assert!(
-        world.now_us() - slowed <= 1_100_000,
-        "{} us",
-        world.now_us() - slowed
-    );
-}
-
-/// Verifies: M7.75. Technique: state-transition. Oracle: specification --
-/// the coordinator's ruling of 2026-12-26: what the frame record keeps of
-/// a window lives as long as the window, and of a client as long as the
-/// client.
-///
-/// A window destroyed, and a client gone with its window alive as one that
-/// crashed, leave the frame record in the dispatch that ends them.
-#[test]
-fn a_window_destroyed_or_gone_with_its_client_leaves_the_frame_record_at_once() {
-    let mut world = World::new(60_000);
-    let ours = world.shown(64, 48, RED);
-    world.show(&ours.surface, 64, 48, GREEN);
-    let our_number = held(&world, &ours).number;
-    let mut guest = world.guest();
-    let theirs = world.as_guest(&mut guest, |world| {
-        let theirs = world.shown(48, 32, GREEN);
-        world.show(&theirs.surface, 48, 32, RED);
-        theirs
-    });
-    let numbers = |world: &World| -> Vec<WindowNumber> {
-        let mut numbers: Vec<WindowNumber> = world
-            .session
-            .desktop()
-            .windows()
-            .iter()
-            .map(|window| window.number)
-            .collect();
-        numbers.sort_unstable();
-        numbers
-    };
-    let both = numbers(&world);
-    assert_eq!(both.len(), 2, "{both:?}");
-    assert!(both.contains(&our_number), "{both:?}");
-    assert_eq!(world.session.frame_record().windows_held(), both);
-    // Ours destroyed by its client: the record holds the guest's alone.
-    ours.toplevel.destroy();
-    ours.xdg_surface.destroy();
-    ours.surface.destroy();
-    world.until_session(
-        |session| session.desktop().windows().len() == 1,
-        "our window destroyed",
-    );
-    let theirs_number: Vec<WindowNumber> = both
-        .iter()
-        .copied()
-        .filter(|number| *number != our_number)
-        .collect();
-    assert_eq!(numbers(&world), theirs_number);
-    assert_eq!(world.session.frame_record().windows_held(), theirs_number);
-    // The guest's client goes with its window alive.
-    drop(theirs);
-    drop(guest);
-    world.until_session(
-        |session| session.desktop().windows().is_empty(),
-        "the guest's window gone with its client",
-    );
-    assert_eq!(world.session.frame_record().windows_held(), []);
 }
