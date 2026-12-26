@@ -1021,25 +1021,3 @@ msgstr "Side"
 
 msgid "Current clock panel."
 msgstr "Hvilken side som vises."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Vindusbredde"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Bredden på vinduet uten maksimering da det sist ble lukket; -1 lar vinduet bestemme selv."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Vindushøyde"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "Høyden på vinduet uten maksimering da det sist ble lukket; -1 lar vinduet bestemme selv."
-
-msgid "Window maximized"
-msgstr "Maksimering"
-
-msgid "Whether the window is maximized."
-msgstr "Hvis denne innstillingen er på, vil vinduet maksimeres."

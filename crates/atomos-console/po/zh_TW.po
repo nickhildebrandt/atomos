@@ -552,27 +552,3 @@ msgstr "軟體流量控制"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "Ctrl+S 與 Ctrl+Q 是否停止與恢復終端機的輸出 (XON/XOFF)，而非傳送給其中執行的程式。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "視窗寬度"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "最後一個視窗關閉時的寬度（非最大化狀態）；-1 表示尚未關閉過任何視窗。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "視窗高度"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "最後一個視窗關閉時的高度（非最大化狀態）；-1 表示尚未關閉過任何視窗。"
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "視窗最大化"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "最後一個視窗關閉時是否為最大化狀態。"

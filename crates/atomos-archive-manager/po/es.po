@@ -924,30 +924,6 @@ msgstr "Anchura de la columna «nombre»"
 msgid "The default width of the name column in the file list."
 msgstr "La anchura predeterminada de la columna «nombre» en la lista de archivos."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Anchura de la ventana"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "La anchura que tenía la ventana principal cuando se cerró por última vez, sin maximizar; -1 deja a la ventana su propia anchura."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Altura de la ventana"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "La altura que tenía la ventana principal cuando se cerró por última vez, sin maximizar; -1 deja a la ventana su propia altura."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Ventana maximizada"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "Indica si la ventana principal estaba maximizada cuando se cerró por última vez."
-
 msgid "View the sidebar"
 msgstr "Ver la barra lateral"
 

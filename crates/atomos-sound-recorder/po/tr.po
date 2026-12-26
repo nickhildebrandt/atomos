@@ -550,27 +550,3 @@ msgstr "Kayıtlar klasörü"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
 msgstr "Kayıtların tutulduğu klasörün URI’si; müzik dizinindeki Recordings klasörü için boş."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Pencere genişliği"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Ana pencerenin son kapatıldığında, ekranı kaplamadığı durumdaki genişliği; hiç kapatılmadıysa -1."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Pencere yüksekliği"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Ana pencerenin son kapatıldığında, ekranı kaplamadığı durumdaki yüksekliği; hiç kapatılmadıysa -1."
-
-# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
-msgid "Window maximized"
-msgstr "Pencere ekranı kapladı"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Ana pencerenin son kapatıldığında ekranı kaplayıp kaplamadığı."

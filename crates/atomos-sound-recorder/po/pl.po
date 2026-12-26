@@ -567,27 +567,3 @@ msgstr "Katalog nagrań"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
 msgstr "Adres URI katalogu, w którym przechowywane są nagrania; pusty oznacza katalog Recordings w katalogu muzyki."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Szerokość okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Szerokość głównego okna podczas jego ostatniego zamknięcia, gdy nie było zmaksymalizowane; -1, jeśli nigdy nie zostało zamknięte."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Wysokość okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Wysokość głównego okna podczas jego ostatniego zamknięcia, gdy nie było zmaksymalizowane; -1, jeśli nigdy nie zostało zamknięte."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Maksymalizacja okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Określa, czy główne okno było zmaksymalizowane podczas jego ostatniego zamknięcia."

@@ -757,23 +757,3 @@ msgstr "Zobrazenie predpovede"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "Naposledy zobrazená predpoveď, hodinová alebo denná."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Šírka okna"
-
-msgid "The width of the main window."
-msgstr "Šírka hlavného okna."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Výška okna"
-
-msgid "The height of the main window."
-msgstr "Výška hlavného okna."
-
-msgid "Window maximized"
-msgstr "Maximalizované okno"
-
-msgid "Whether or not the window is maximized."
-msgstr "Či je alebo nie je okno maximalizované."

@@ -747,23 +747,3 @@ msgstr "Viodude des previsions"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "La ultime prevision mostrade, pe ore o pe zornade."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largjece dal barcon"
-
-msgid "The width of the main window."
-msgstr "La largjece dal barcon principâl."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Altece dal barcon"
-
-msgid "The height of the main window."
-msgstr "La altece dal barcon principâl."
-
-msgid "Window maximized"
-msgstr "Barcon slargjât"
-
-msgid "Whether or not the window is maximized."
-msgstr "Indiche se il barcon al è slargjât o mancul."

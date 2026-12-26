@@ -737,23 +737,3 @@ msgstr "มุมมองการพยากรณ์"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "การพยากรณ์ที่แสดงล่าสุด รายชั่วโมงหรือรายวัน"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ความกว้างหน้าต่าง"
-
-msgid "The width of the main window."
-msgstr "ความกว้างของหน้าต่างหลัก"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ความสูงหน้าต่าง"
-
-msgid "The height of the main window."
-msgstr "ความสูงของหน้าต่างหลัก"
-
-msgid "Window maximized"
-msgstr "หน้าต่างขยายแผ่อยู่"
-
-msgid "Whether or not the window is maximized."
-msgstr "จะขยายแผ่หน้าต่างหรือไม่"

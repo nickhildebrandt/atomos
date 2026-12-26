@@ -1075,25 +1075,3 @@ msgstr "Az oldalsáv megjelenítése"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Ha igaz, akkor az oldalsáv megjelenik az új ablakokban."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ablakszélesség"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "A főablak szélessége, bezáráskor megőrizve."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Ablakmagasság"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "A főablak magassága, bezáráskor megőrizve."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "A navigációs ablak teljes méretű legyen-e"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "A navigációs ablak alapértelmezésben teljes méretű legyen-e."

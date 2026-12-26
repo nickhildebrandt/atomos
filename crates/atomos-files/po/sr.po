@@ -1112,25 +1112,3 @@ msgstr "Прикажи бочну површ"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Ако је постављено на „true“, бочна површ се приказује у новим прозорима."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ширина прозора"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Ширина главног прозора, сачувана при његовом затварању."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Висина прозора"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Висина главног прозора, сачувана при његовом затварању."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Да ли навигациони прозор треба да буде увећан"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Да ли навигациони прозор треба да буде подразумевано увећан."

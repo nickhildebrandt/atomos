@@ -754,23 +754,3 @@ msgstr "Προβολή πρόγνωσης"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "Η πρόγνωση που εμφανίστηκε τελευταία, hourly (ωριαία) ή daily (ημερήσια)."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Πλάτος παραθύρου"
-
-msgid "The width of the main window."
-msgstr "Το πλάτος του κύριου παραθύρου."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Ύψος παραθύρου"
-
-msgid "The height of the main window."
-msgstr "Το ύψος του κύριου παραθύρου."
-
-msgid "Window maximized"
-msgstr "Παράθυρο μεγιστοποιημένο"
-
-msgid "Whether or not the window is maximized."
-msgstr "Εάν το παράθυρο έχει μεγιστοποιηθεί ή όχι."

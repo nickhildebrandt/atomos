@@ -655,27 +655,3 @@ msgstr ""
 
 msgid "The quality step a video's sound is recorded at, or automatic for the recommended one."
 msgstr ""
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ширина вікна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Ширина головного вікна, коли його востаннє закрили не розгорнутим; -1, якщо його ще жодного разу не закривали."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Висота вікна"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Висота головного вікна, коли його востаннє закрили не розгорнутим; -1, якщо його ще жодного разу не закривали."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Вікно розгорнуто"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Чи було головне вікно розгорнуто, коли його востаннє закрили."

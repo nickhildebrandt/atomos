@@ -568,27 +568,3 @@ msgstr "Mapa snimaka"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
 msgstr "URI mape u kojoj se čuvaju snimke; prazno za mapu Recordings u mapi glazbe."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Širina prozora"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Širina glavnog prozora pri posljednjem zatvaranju, kada nije bio uvećan; -1 ako nikada nije bio zatvoren."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Visina prozora"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Visina glavnog prozora pri posljednjem zatvaranju, kada nije bio uvećan; -1 ako nikada nije bio zatvoren."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Prozor uvećan"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Je li glavni prozor bio uvećan pri posljednjem zatvaranju."

@@ -736,23 +736,3 @@ msgstr "Болжам көрінісі"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "Соңғы көрсетілген болжам, сағаттық немесе тәуліктік."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Терезе ені"
-
-msgid "The width of the main window."
-msgstr "Басты терезенің ені."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Терезе биіктігі"
-
-msgid "The height of the main window."
-msgstr "Басты терезенің биіктігі."
-
-msgid "Window maximized"
-msgstr "Терезе максималды етілген"
-
-msgid "Whether or not the window is maximized."
-msgstr "Терезе максималды етілген бе, жоқ па."

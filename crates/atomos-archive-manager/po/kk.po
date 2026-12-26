@@ -912,30 +912,6 @@ msgstr "Атау бағанның ені"
 msgid "The default width of the name column in the file list."
 msgstr "Файлдар тізімінде атау бағанының бастапқы ені."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Терезе ені"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "Басты терезенің соңғы рет жабылған кездегі ені (максималды етілмеген); -1 терезенің өз өлшемін қалдырады."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Терезе биіктігі"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "Басты терезенің соңғы рет жабылған кездегі биіктігі (максималды етілмеген); -1 терезенің өз өлшемін қалдырады."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Терезе максималды етілген"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "Басты терезе соңғы рет жабылған кезде максималды етілген бе."
-
 msgid "View the sidebar"
 msgstr "Бүйір панелін көрсету"
 

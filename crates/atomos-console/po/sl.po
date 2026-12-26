@@ -566,27 +566,3 @@ msgstr "Programski nadzor pretoka"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "Ali Ctrl+S in Ctrl+Q ustavita in nadaljujeta izpis terminala (XON/XOFF), namesto da ju prejmejo programi v njem."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Širina okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Širina zadnjega okna ob zaprtju, ko ni bilo razpeto; -1, če ni bilo zaprto še nobeno okno."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Višina okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Višina zadnjega okna ob zaprtju, ko ni bilo razpeto; -1, če ni bilo zaprto še nobeno okno."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Razpeto okno"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "Ali je bilo zadnje okno ob zaprtju razpeto."

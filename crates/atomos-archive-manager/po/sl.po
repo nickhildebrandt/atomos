@@ -934,30 +934,6 @@ msgstr "Širina stolpca z imenom"
 msgid "The default width of the name column in the file list."
 msgstr "Privzeta širina stolpca imena v seznamu datotek."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Širina okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "Širina glavnega okna ob zadnjem zaprtju, ko ni bilo razpeto; vrednost -1 oknu pusti njegovo lastno širino."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Višina okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "Višina glavnega okna ob zadnjem zaprtju, ko ni bilo razpeto; vrednost -1 oknu pusti njegovo lastno višino."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Razpeto okno"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "Ali je bilo glavno okno ob zadnjem zaprtju razpeto."
-
 msgid "View the sidebar"
 msgstr "Pokaži stransko vrstico"
 

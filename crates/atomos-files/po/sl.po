@@ -1112,25 +1112,3 @@ msgstr "Pokaži stransko vrstico"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "If set to true, the sidebar is shown in new windows."
 msgstr "Izbrana možnost določa, da je stranska vrstica prikazana v novih oknih."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Širina okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window, kept when it closes."
-msgstr "Širina glavnega okna, shranjena ob njegovem zaprtju."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Višina okna"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window, kept when it closes."
-msgstr "Višina glavnega okna, shranjena ob njegovem zaprtju."
-
-msgid "Whether the navigation window should be maximized"
-msgstr "Ali naj bo okno krmarjenja razpeto"
-
-msgid "Whether the navigation window should be maximized by default."
-msgstr "Ali naj bo okno krmarjenja privzeto odprto razpeto."

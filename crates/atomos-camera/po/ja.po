@@ -645,27 +645,3 @@ msgstr ""
 
 msgid "The quality step a video's sound is recorded at, or automatic for the recommended one."
 msgstr ""
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ウィンドウの幅"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "メインウィンドウを最後に閉じたときの、最大化されていない状態での幅です。一度も閉じていない場合は -1 です。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ウィンドウの高さ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "メインウィンドウを最後に閉じたときの、最大化されていない状態での高さです。一度も閉じていない場合は -1 です。"
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "ウィンドウ最大化"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "メインウィンドウを最後に閉じたときに最大化されていたかどうか。"

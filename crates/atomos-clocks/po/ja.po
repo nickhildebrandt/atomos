@@ -1013,25 +1013,3 @@ msgstr "パネルの状態"
 
 msgid "Current clock panel."
 msgstr "現在のパネルの状態です。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "ウィンドウの幅"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "ウィンドウを最後に閉じたときの、最大化されていない状態での幅です。-1 の場合はウィンドウ自身の幅になります。"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "ウィンドウの高さ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the window, not maximized, when it was last closed; -1 for the window's own."
-msgstr "ウィンドウを最後に閉じたときの、最大化されていない状態での高さです。-1 の場合はウィンドウ自身の高さになります。"
-
-msgid "Window maximized"
-msgstr "ウィンドウの最大化"
-
-msgid "Whether the window is maximized."
-msgstr "ウィンドウが最大化されているかどうかです。"

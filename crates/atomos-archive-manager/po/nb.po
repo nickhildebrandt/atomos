@@ -921,30 +921,6 @@ msgstr "Bredde på navnekolonne"
 msgid "The default width of the name column in the file list."
 msgstr "Forvalgt bredde på navnekolonne i filliste."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Vindusbredde"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "Bredden hovedvinduet hadde da det sist ble lukket, uten maksimering; -1 lar vinduet bestemme selv."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Vindushøyde"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "Høyden hovedvinduet hadde da det sist ble lukket, uten maksimering; -1 lar vinduet bestemme selv."
-
-# Taken from GNOME's gnome-calculator catalogue (main, d534812b06ba).
-msgid "Window maximized"
-msgstr "Vindu maksimert"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "Om hovedvinduet var maksimert da det sist ble lukket."
-
 msgid "View the sidebar"
 msgstr "Vis sidelinje"
 

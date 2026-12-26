@@ -8,7 +8,7 @@
 use std::sync::OnceLock;
 
 use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_LOCALE_CONVENTIONS_UNREAD;
+use atomos_journal::message::desktop::APP_CONVENTIONS_NOT_READ;
 use atomos_textdomain::{Conventions, Unread};
 
 /// The conventions, once read.
@@ -24,7 +24,7 @@ fn held(read: Result<Conventions, Unread>) -> Conventions {
     read.unwrap_or_else(|error| {
         atomos_journal::say(
             Priority::Warning,
-            &APP_LOCALE_CONVENTIONS_UNREAD,
+            &APP_CONVENTIONS_NOT_READ,
             format_args!(
                 "the locale's conventions could not be read, and the C locale's are used: {}",
                 atomos_error::said(&error)

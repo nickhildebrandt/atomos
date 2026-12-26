@@ -551,27 +551,3 @@ msgstr "Thư mục bản thu"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The URI of the folder recordings are kept in; empty for the folder Recordings in the music directory."
 msgstr "URI của thư mục lưu các bản thu; để trống để dùng thư mục Recordings trong thư mục nhạc."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Độ rộng cửa sổ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Độ rộng của cửa sổ chính khi được đóng lần cuối, không ở trạng thái phóng to; -1 nếu chưa từng được đóng."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Chiều cao cửa sổ"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "Chiều cao của cửa sổ chính khi được đóng lần cuối, không ở trạng thái phóng to; -1 nếu chưa từng được đóng."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Cửa sổ phóng to"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Cửa sổ chính có ở trạng thái phóng to khi được đóng lần cuối hay không."

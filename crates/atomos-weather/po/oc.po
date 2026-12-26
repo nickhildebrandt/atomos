@@ -748,23 +748,3 @@ msgstr "Vista de las previsions"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "La darrièra prevision afichada, orària o del jorn."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largor de la fenèstra"
-
-msgid "The width of the main window."
-msgstr "La largor de la fenèstra principala."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Nautor de la fenèstra"
-
-msgid "The height of the main window."
-msgstr "La nautor de la fenèstra principala."
-
-msgid "Window maximized"
-msgstr "Fenèstra maximizada"
-
-msgid "Whether or not the window is maximized."
-msgstr "Indica se la fenèstra es maximizada o pas."

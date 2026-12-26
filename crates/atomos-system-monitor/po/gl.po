@@ -960,30 +960,6 @@ msgstr "Cor predeterminada da gráfica de escritura de disco"
 msgid "The colour of the line of what the disks wrote, as CSS writes a colour."
 msgstr "A cor da liña do que escribiron os discos, tal como CSS escribe unha cor."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Ancho da xanela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "O ancho da xanela principal cando se pechou por última vez, sen maximizar; -1 se nunca se pechou."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Alto da xanela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the main window when it was last closed, not maximised; -1 where it was never closed."
-msgstr "O alto da xanela principal cando se pechou por última vez, sen maximizar; -1 se nunca se pechou."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Xanela maximizada"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximised when it was last closed."
-msgstr "Indica se a xanela principal estaba maximizada cando se pechou por última vez."
-
 msgid "Process view columns order"
 msgstr "Orde das columnas da visualización dos procesos"
 

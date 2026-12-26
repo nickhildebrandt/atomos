@@ -737,23 +737,3 @@ msgstr "Kiểu xem dự báo"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "Dự báo được hiển thị lần cuối, hằng giờ hoặc hằng ngày."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Độ rộng cửa sổ"
-
-msgid "The width of the main window."
-msgstr "Độ rộng của cửa sổ chính"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Chiều cao cửa sổ"
-
-msgid "The height of the main window."
-msgstr "Chiều cao của cửa sổ chính"
-
-msgid "Window maximized"
-msgstr "Cửa sổ đã được thu lại"
-
-msgid "Whether or not the window is maximized."
-msgstr "Có nên để cửa số ở kích thước tối đa hay không."

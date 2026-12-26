@@ -554,27 +554,3 @@ msgstr "Kendali aliran perangkat lunak"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Whether Ctrl+S and Ctrl+Q stop and resume a terminal's output (XON/XOFF), rather than reaching the programs in it."
 msgstr "Apakah Ctrl+S dan Ctrl+Q menghentikan dan melanjutkan keluaran terminal (XON/XOFF), alih-alih diteruskan ke program di dalamnya."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Lebar jendela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Lebar jendela terakhir saat ditutup, tidak dalam keadaan dimaksimalkan; -1 jika belum ada yang ditutup."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Tinggi jendela"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height of the last window when it was closed, not maximised; -1 where none was closed."
-msgstr "Tinggi jendela terakhir saat ditutup, tidak dalam keadaan dimaksimalkan; -1 jika belum ada yang ditutup."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Jendela dimaksimalkan"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the last window was maximised when it was closed."
-msgstr "Apakah jendela terakhir dimaksimalkan saat ditutup."

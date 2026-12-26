@@ -756,23 +756,3 @@ msgstr "Prognozės rodinys"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "Paskutinė rodyta prognozė: kasvalandinė arba kasdienė."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Lango plotis"
-
-msgid "The width of the main window."
-msgstr "Pagrindinio lango plotis."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Lango aukštis"
-
-msgid "The height of the main window."
-msgstr "Pagrindinio lango aukštis."
-
-msgid "Window maximized"
-msgstr "Langas išdidintas"
-
-msgid "Whether or not the window is maximized."
-msgstr "Ar langas yra išdidintas."

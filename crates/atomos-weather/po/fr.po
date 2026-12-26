@@ -751,23 +751,3 @@ msgstr "Vue des prévisions"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The forecast shown last, hourly or daily."
 msgstr "Les dernières prévisions affichées, par heure ou par jour."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largeur de la fenêtre"
-
-msgid "The width of the main window."
-msgstr "Largeur de la fenêtre principale."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Hauteur de la fenêtre"
-
-msgid "The height of the main window."
-msgstr "Hauteur de la fenêtre principale."
-
-msgid "Window maximized"
-msgstr "Fenêtre maximisée"
-
-msgid "Whether or not the window is maximized."
-msgstr "Indique si la fenêtre est maximisée."

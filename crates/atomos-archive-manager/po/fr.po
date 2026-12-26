@@ -930,30 +930,6 @@ msgstr "Largeur de la colonne des noms"
 msgid "The default width of the name column in the file list."
 msgstr "La largeur par défaut de la colonne du nom dans la liste des fichiers."
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window width"
-msgstr "Largeur de la fenêtre"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "La largeur de la fenêtre principale, non maximisée, lors de sa dernière fermeture ; -1 laisse à la fenêtre sa propre largeur."
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Window height"
-msgstr "Hauteur de la fenêtre"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
-msgstr "La hauteur de la fenêtre principale, non maximisée, lors de sa dernière fermeture ; -1 laisse à la fenêtre sa propre hauteur."
-
-# Taken from GNOME's gnome-boxes catalogue (main, 47570fdb97e5).
-msgid "Window maximized"
-msgstr "Fenêtre maximisée"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether the main window was maximized when it was last closed."
-msgstr "Indique si la fenêtre principale était maximisée lors de sa dernière fermeture."
-
 msgid "View the sidebar"
 msgstr "Affiche le panneau latéral"
 
