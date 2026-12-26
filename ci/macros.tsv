@@ -50,8 +50,6 @@ crates/atomos-json/tests/number.rs	1	repetition: a number read as each primitive
 crates/atomos-json/tests/value.rs	1	repetition: a value compared with a number of each primitive type both ways round, one body for every numeric type
 crates/atomos-json/tests/value_model.rs	2	repetition: a value and a map key read as each primitive type, owned and borrowed, by atomos-json and serde_json, one body for every numeric type
 crates/atomos-journal/src/message/declaration.rs	1	repetition: each message of the journal's catalogue declared once, as its static and its place in its program's list, which the catalogue and its page are written from
-crates/atomos-keyring/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
-crates/atomos-login/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-metrics/src/name.rs	2	repetition: a family's and a field's name checked as the program is compiled, the same const block for every constant name, which concat! joins with its interface as a macro alone can
 crates/atomos-multiprecision/src/integer.rs	1	repetition: the four forms of each binary operator of integers
 crates/atomos-multiprecision/src/rational.rs	1	repetition: the four forms of each binary operator of rationals

@@ -18,8 +18,6 @@
 
 #![forbid(unsafe_code)]
 
-use atomos_journal::Priority;
-
 /// Where the image carries the vault: the file beside the configuration, as
 /// it was written, every entry sealed.
 pub const VAULT: &str = "/usr/lib/atomos/vault";
@@ -40,10 +38,6 @@ pub const LINKED: [&str; 4] = [
     "libssl.so.3",
 ];
 
-/// What begins every line the keyring says: its name, as journald's
-/// console and a person reading a stream see it.
-pub(crate) const SAID_BY: &str = "atomos-keyring: ";
-
 pub mod configuration;
 pub mod credentials;
 pub mod device_vault;
@@ -56,50 +50,3 @@ pub mod periods;
 pub mod sealed;
 pub mod secrets;
 pub mod watch;
-
-/// Says `text` to the journal at `priority`, through the process's
-/// journal (decision 0256), from the line that calls it: the one place the
-/// keyring writes a line (§5d rule 27).
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(priority: Priority, text: impl std::fmt::Display) {
-    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("{SAID_BY}{text}"),
-    ));
-}
-
-/// Says `record` at info as an audit record (decision 0256 §3), from the
-/// line that calls it: a credential given or kept, said whole however many
-/// a unit asks for, never left out for its number.
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn audit(record: impl std::fmt::Display) {
-    atomos_journal::record(
-        &atomos_journal::entry::Entry::unidentified(Priority::Info, &format!("{SAID_BY}{record}"))
-            .audited(),
-    );
-}
-
-/// Says at the keyring's start which periods it keeps (Q-266): the
-/// catalogue's `keyring-periods`, from the line that calls it
-/// ([`periods::Periods::said`]).
-#[track_caller]
-pub fn say_periods(periods: periods::Periods) {
-    periods.said(atomos_journal::record);
-}
-
-/// [`say()`], the words written as `format!` takes them:
-/// `say!(Priority::Info, "{entry} is kept")`.
-#[macro_export]
-macro_rules! say {
-    ($priority:expr, $($words:tt)+) => {
-        $crate::say($priority, ::std::format_args!($($words)+))
-    };
-}

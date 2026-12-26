@@ -54,6 +54,7 @@ pub mod ingress;
 pub mod journal;
 pub mod keyring;
 pub mod location;
+pub mod login;
 pub mod microphones;
 pub mod node;
 pub mod notifications;
@@ -65,6 +66,7 @@ pub mod realtime;
 pub mod reflect;
 pub mod search;
 pub mod search_feed;
+pub mod secret_service;
 pub mod session_manager;
 pub mod settingsd;
 pub mod shell;
@@ -207,6 +209,10 @@ pub static PROGRAMS: &[Program] = &[
         messages: location::MESSAGES,
     },
     Program {
+        name: "atomos-login",
+        messages: login::MESSAGES,
+    },
+    Program {
         name: "atomos-node",
         messages: node::MESSAGES,
     },
@@ -245,6 +251,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-search-feed",
         messages: search_feed::MESSAGES,
+    },
+    Program {
+        name: "atomos-secret-service",
+        messages: secret_service::MESSAGES,
     },
     Program {
         name: "atomos-session-manager",
