@@ -66,6 +66,7 @@ pub mod store;
 pub(crate) mod supply;
 pub mod tooling;
 mod tree;
+mod udev;
 mod units;
 mod unprivileged;
 pub mod upstream;
