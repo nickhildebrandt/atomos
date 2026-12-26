@@ -56,6 +56,7 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<ThreatProtection>(),
     Refusal::of::<ProjectFirewall>(),
     Refusal::of::<ServicePorts>(),
+    Refusal::of::<OwnAccess>(),
 ];
 
 /// A removal, as a value: what [`REMOVALS`] lists of each.
@@ -319,4 +320,20 @@ impl Removal for ServicePorts {
          1.0 (decision 0082). Write `speaks`";
     const BESIDE: &'static [&'static str] = &["speaks"];
     const PATHS: &'static [(&'static str, &'static str)] = &[("machine", "services.ports")];
+}
+
+/// A workload's `own_access`, whether it keeps access rules of its own
+/// inside its application: refused on 2026-12-26 (the coordinator's ruling
+/// on block schemaregistry3, rules.md S-CLASS-14) until the per-service
+/// restore reads it (roadmap M10.30, M10.31), as nothing acted on it -- a
+/// key read and ignored says what atomos does not do.
+#[derive(Debug, Clone, Copy)]
+pub enum OwnAccess {}
+
+impl Removal for OwnAccess {
+    const KEY: &'static str = "own_access";
+    const WHY: &'static str = "a workload's own_access is no key yet: nothing reads it before \
+         the per-service restore (roadmap M10.30, M10.31), and a key read and ignored is refused \
+         (rules.md, S-CLASS-14). Take it out";
+    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "workloads.own_access")];
 }

@@ -78,13 +78,39 @@ pub fn assembled(
 }
 
 /// [`assembled`], of the project `project` already read from
-/// `project_source`.
+/// `project_source`. The choices only every machine assembled can ask -- a
+/// site's cluster's `advertised_on`, among the networks its members share
+/// (`crate::project::cluster`) -- are filled as the rest are, and the
+/// project assembled once more.
 fn assembled_in(
     mut project: crate::project::Project,
     project_path: &str,
     project_source: &str,
     machines: &[(&str, &str, &str)],
 ) -> Result<Vec<Config>, Error> {
+    let mut files = read(&project, project_path, project_source, machines)?;
+    fill(&mut project, project_path, &mut files)?;
+    match every_assembled(&project, project_path, files) {
+        Err(Error::Unwritten(unwritten)) => {
+            let mut files = read(&project, project_path, project_source, machines)?;
+            fill(&mut project, project_path, &mut files)?;
+            for missing in unwritten.missing {
+                written(&mut project, &mut files, missing.fill);
+            }
+            every_assembled(&project, project_path, files)
+        }
+        assembled => assembled,
+    }
+}
+
+/// The machines `machines` names, each read from its text, with its entry's
+/// index in `project` and its file's path.
+fn read(
+    project: &Project,
+    project_path: &str,
+    project_source: &str,
+    machines: &[(&str, &str, &str)],
+) -> Result<Vec<(usize, String, MachineFile)>, Error> {
     let mut files = Vec::with_capacity(machines.len());
     for (name, path, text) in machines {
         let Some(index) = project
@@ -100,17 +126,24 @@ fn assembled_in(
             crate::project::machine(path, text)?,
         ));
     }
-    fill(&mut project, project_path, &mut files)?;
+    Ok(files)
+}
+
+/// Every machine of `files` assembled with the others, as
+/// [`crate::project::assemble_every`] does.
+fn every_assembled(
+    project: &Project,
+    project_path: &str,
+    files: Vec<(usize, String, MachineFile)>,
+) -> Result<Vec<Config>, Error> {
     let read = files
         .into_iter()
         .map(|(index, path, file)| (&project.machines[index], path, file))
         .collect();
-    Ok(
-        crate::project::assemble_every(&project, project_path, read)?
-            .into_iter()
-            .map(|(_, _, config)| config)
-            .collect(),
-    )
+    Ok(crate::project::assemble_every(project, project_path, read)?
+        .into_iter()
+        .map(|(_, _, config)| config)
+        .collect())
 }
 
 /// A value written at no line of a file: line 0.
@@ -253,6 +286,14 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
             }
         }
         Fill::Plane(machine) => project.plane = Some(nowhere(machine)),
+        // Asked of a site's cluster alone: the block is there.
+        Fill::ClusterNetwork(site, network) => {
+            let cluster = &mut project.sites[site].cluster;
+            *cluster = cluster.take().map(|mut block| {
+                block.value.advertised_on = Some(nowhere(network));
+                block
+            });
+        }
         Fill::Tunnel(network, peer, tunnel) => {
             if let Some(tunnelled) = project.networks[network].wireguard.as_mut() {
                 tunnelled.value.peers.value[peer].tunnel = Some(nowhere(tunnel));

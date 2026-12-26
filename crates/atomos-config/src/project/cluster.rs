@@ -39,7 +39,13 @@
 //!   authorities and its token.
 //! - **The network the members speak on**: the one network every member is
 //!   on at a fixed address -- a consequence, printed as a decision; where
-//!   they share several, which is a choice, `network:` written.
+//!   they share several, a choice two operators may rightly answer apart
+//!   (decision 0100), `advertised_on:` written -- Kubernetes's advertise
+//!   address, the one the members know each other by -- and refused as
+//!   `choice-not-written` with nothing recommended. Which networks they
+//!   share at fixed addresses is known only once every machine is
+//!   assembled, so this choice is asked after the project's others
+//!   (`choices::settle`), never with them.
 //! - **The founder**: the first machine the block names. It founds the
 //!   cluster where its own data is empty and no other member answers; any
 //!   other joins a member that answers (`atomos-node cluster-join`).
@@ -52,11 +58,17 @@ use serde::Deserialize;
 use super::{Entry, Instances, Project, refused};
 use crate::error::{Error, Location};
 use crate::schema::networks::{mask, parse_cidr};
+use crate::schema::registry;
 use crate::schema::{Config, at};
 
 /// The addresses k3s gives its pods: its own default, said once, and
 /// refused where a network of the project is within them.
 pub const POD_RANGE: &str = "10.42.0.0/16";
+
+/// What a site's missing `advertised_on` is proposed with: no network, as
+/// nothing is recommended, but a placeholder that reads as none until the
+/// file writes its own (as [`crate::choices::COUNT`] is).
+const NETWORK: &str = "<network>";
 
 /// What the name of each pod's interface on a member begins with: the host's
 /// end of the pod's link, which flannel's bridge plugin names `veth` and
@@ -200,14 +212,58 @@ pub fn added_nothing(count: usize) -> Option<String> {
 /// A site's cluster, as the project file writes it.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Block {
+pub struct SiteCluster {
     /// The machines that run it, each a server of its control plane: the
     /// first named founds it.
     pub machines: Vec<Spanned<String>>,
-    /// The network its members speak on, where they share several at
-    /// fixed addresses: a choice there, and a consequence elsewhere.
+    /// The network its members know each other by, where they share
+    /// several at fixed addresses: a choice there, refused written where
+    /// they share one, which is a consequence.
     #[serde(default)]
-    pub network: Option<Spanned<String>>,
+    pub advertised_on: Option<Spanned<String>>,
+}
+
+impl registry::Described for SiteCluster {
+    const BLOCK: &'static registry::Block = {
+        let (machines, advertised_on) = match None::<&Self> {
+            Some(Self {
+                machines,
+                advertised_on,
+            }) => (Some(machines), Some(advertised_on)),
+            None => (None, None),
+        };
+        &registry::Block {
+            name: "SiteCluster",
+            help: "The machines of a site that run its Kubernetes cluster together.",
+            closed: true,
+            fields: &[
+                registry::Field::of(
+                    machines,
+                    "machines",
+                    registry::Kind::Fact,
+                    registry::Absence::Refused(
+                        "which machines run the site's cluster, each a server and a voter of its \
+                            etcd; nothing else says which machines are its servers",
+                    ),
+                    "The machines that run it, each a server of its control plane; the first \
+                        named starts it.",
+                ),
+                registry::Field::of(
+                    advertised_on,
+                    "advertised_on",
+                    registry::Kind::Choice,
+                    registry::Absence::Unwritten(
+                        "choice-not-written: where the members share several networks at fixed \
+                            addresses, the one they know each other by; nothing is recommended, \
+                            as only the operator knows which carries the cluster's traffic; \
+                            refused written where they share one, which is the cluster's",
+                    ),
+                    "The network the members know each other by, where they share several at \
+                        fixed addresses.",
+                ),
+            ],
+        }
+    };
 }
 
 /// A member of a cluster, as the others know it.
@@ -384,7 +440,7 @@ fn at_its_site(
 /// One voter, or three to [`MOST_VOTERS`]: never two, which lose their
 /// quorum with either (roadmap M5.14), and never more than seven, until
 /// agents are built (roadmap M16.5).
-fn voters(path: &str, block: &Spanned<Block>) -> Result<(), Error> {
+fn voters(path: &str, block: &Spanned<SiteCluster>) -> Result<(), Error> {
     let count = block.value.machines.len();
     if runs(count) {
         return Ok(());
@@ -422,16 +478,18 @@ fn voters(path: &str, block: &Spanned<Block>) -> Result<(), Error> {
 /// # Errors
 ///
 /// [`Error::Invalid`] at the block in the project file `path`: a member not
-/// read with the others, one that has no pool, members that share no network at fixed addresses,
-/// or several where the block names none, a network written that is one
-/// consequence or none of theirs, or a network within the pods' or the
-/// services' addresses.
+/// read with the others, one that has no pool, members that share no network
+/// at fixed addresses, a network written that is one consequence or none of
+/// theirs, or a network within the pods' or the services' addresses;
+/// [`crate::choices::Unwritten`] naming every site whose members share
+/// several networks and whose block names none.
 pub(super) fn clustered(
     project: &Project,
     path: &str,
     machines: &mut [(&Entry, String, Config)],
 ) -> Result<(), Error> {
-    for site in &project.sites {
+    let mut missing = Vec::new();
+    for (index, site) in project.sites.iter().enumerate() {
         let Some(block) = &site.cluster else {
             continue;
         };
@@ -458,7 +516,10 @@ pub(super) fn clustered(
             kept(path, named, config)?;
             members.push((named, config));
         }
-        let (network, written) = network(path, block, &members)?;
+        let Some((network, written)) = network(path, (index, site), block, &members, &mut missing)?
+        else {
+            continue;
+        };
         outside_the_pods(project, path, block)?;
         let addresses: Vec<Member> = members
             .iter()
@@ -486,7 +547,11 @@ pub(super) fn clustered(
             });
         }
     }
-    Ok(())
+    if missing.is_empty() {
+        Ok(())
+    } else {
+        Err(crate::choices::Unwritten { missing }.at())
+    }
 }
 
 /// What a member keeps: a pool for etcd's data. Its vault, which the
@@ -547,12 +612,16 @@ fn shared<'c>(members: &[(&Spanned<String>, &'c Config)]) -> Vec<&'c str> {
 }
 
 /// The network the members speak on, and whether the block writes it: the
-/// one they share at fixed addresses, or the one written among several.
+/// one they share at fixed addresses, or the one written among several --
+/// none where they share several and the block names none, which is added
+/// to `missing`, the choice of the site at its index in the project's.
 fn network<'c>(
     path: &str,
-    block: &Spanned<Block>,
+    (index, site): (usize, &super::Site),
+    block: &Spanned<SiteCluster>,
     members: &[(&Spanned<String>, &'c Config)],
-) -> Result<(&'c str, bool), Error> {
+    missing: &mut Vec<crate::choices::Missing>,
+) -> Result<Option<(&'c str, bool)>, Error> {
     let shared = shared(members);
     let listed = || {
         shared
@@ -561,7 +630,7 @@ fn network<'c>(
             .collect::<Vec<_>>()
             .join(", ")
     };
-    match (&block.value.network, shared.as_slice()) {
+    match (&block.value.advertised_on, shared.as_slice()) {
         (_, []) => Err(refused(
             path,
             at(block),
@@ -575,40 +644,66 @@ fn network<'c>(
              lease could move: put every member on one network, each at an address written \
              or derived from its name",
         )),
-        (None, [one]) => Ok((one, false)),
-        (None, _) => Err(refused(
-            path,
-            at(block),
-            "sites.cluster.network",
-            (
-                "a cluster whose members share several networks, and none named",
-                "`network:`, the one they speak on",
-            ),
-            listed(),
-            "which network carries the cluster is a choice where there are several: write \
-             `network:` in the block",
-        )),
+        (None, [one]) => Ok(Some((one, false))),
+        (None, several @ [first, ..]) => {
+            let after = block
+                .value
+                .machines
+                .iter()
+                .map(|named| named.defined.line())
+                .chain([block.defined.line()])
+                .max()
+                .unwrap_or_default();
+            let indent = " ".repeat(
+                usize::try_from(block.defined.column().saturating_sub(1)).unwrap_or_default(),
+            );
+            missing.push(crate::choices::Missing {
+                path: path.to_owned(),
+                field: "sites.cluster.advertised_on".to_owned(),
+                after,
+                text: format!(
+                    "{indent}advertised_on: {NETWORK}  # one of {}: the network the members know \
+                     each other by",
+                    several.join(", ")
+                ),
+                recommended: None,
+                why: format!(
+                    "the members of {}'s cluster share several networks at fixed addresses -- \
+                     {} -- and which one etcd and the API servers speak on, and the pods' \
+                     tunnels cross, is the operator's to choose: two may rightly choose apart, \
+                     by what each network carries and how fast it is (decision 0100)",
+                    site.name.value,
+                    listed()
+                ),
+                command: format!(
+                    "atomos site set {} cluster.advertised_on={NETWORK}",
+                    site.name.value
+                ),
+                fill: crate::choices::Fill::ClusterNetwork(index, (*first).to_owned()),
+            });
+            Ok(None)
+        }
         (Some(written), [one]) => Err(refused(
             path,
             at(written),
-            "sites.cluster.network",
+            "sites.cluster.advertised_on",
             (
-                "a network written where it follows from the members",
-                "no `network:`: the one network they share is it",
+                "a choice written where it does not apply: the members share one network",
+                "no `advertised_on:`: the one network they share is the cluster's",
             ),
             format!("{:?}, where {one:?} is the only one", written.value),
             "the members share one network at fixed addresses, and that is the cluster's: take \
-             `network:` out",
+             `advertised_on:` out",
         )),
         (Some(written), several) => several
             .iter()
             .find(|network| **network == written.value)
-            .map(|network| (*network, true))
+            .map(|network| Some((*network, true)))
             .ok_or_else(|| {
                 refused(
                     path,
                     at(written),
-                    "sites.cluster.network",
+                    "sites.cluster.advertised_on",
                     (
                         "a network not every member is on at a fixed address",
                         "one of the networks they share",
@@ -629,7 +724,11 @@ fn overlap((first, first_length): ([u8; 4], u8), (second, second_length): ([u8; 
 
 /// No network of the project within the pods' or the services' addresses,
 /// which every member routes to itself or its peers.
-fn outside_the_pods(project: &Project, path: &str, block: &Spanned<Block>) -> Result<(), Error> {
+fn outside_the_pods(
+    project: &Project,
+    path: &str,
+    block: &Spanned<SiteCluster>,
+) -> Result<(), Error> {
     for declared in &project.networks {
         let Some(range) = declared
             .range

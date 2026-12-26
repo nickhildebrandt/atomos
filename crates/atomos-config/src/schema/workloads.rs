@@ -39,6 +39,7 @@ use serde::Deserialize;
 use super::units::{NAME, Program, Size, named};
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Shaped, Value, Word};
 
 /// One workload.
 #[derive(Debug, Deserialize)]
@@ -82,9 +83,175 @@ pub struct Workload {
     #[serde(default)]
     pub uses: Vec<WorkloadUse>,
     /// Whether it keeps access rules of its own (per-service restore
-    /// §5.2.5): a fact; absent, assumed that it does.
+    /// §5.2.5): refused wherever it is written until the per-service restore
+    /// reads it ([`super::removed::OwnAccess`]).
     #[serde(default)]
-    pub own_access: Option<Spanned<bool>>,
+    pub own_access: super::removed::Removed<super::removed::OwnAccess>,
+}
+
+impl Described for Workload {
+    const BLOCK: &'static Block = {
+        let (
+            name,
+            image,
+            command,
+            replicas,
+            memory,
+            database,
+            migrations,
+            key_value_stores,
+            buckets,
+            mounts,
+            uses,
+            own_access,
+        ) = match None::<&Self> {
+            Some(Self {
+                name,
+                image,
+                command,
+                replicas,
+                memory,
+                database,
+                migrations,
+                key_value_stores,
+                buckets,
+                mounts,
+                uses,
+                own_access,
+            }) => (
+                Some(name),
+                Some(image),
+                Some(command),
+                Some(replicas),
+                Some(memory),
+                Some(database),
+                Some(migrations),
+                Some(key_value_stores),
+                Some(buckets),
+                Some(mounts),
+                Some(uses),
+                Some(own_access),
+            ),
+            None => (
+                None, None, None, None, None, None, None, None, None, None, None, None,
+            ),
+        };
+        &Block {
+            name: "Workload",
+            help: "An application the project runs in its cluster.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused(
+                        "the workload's name, <name>.<domain> and its identity's last part",
+                    ),
+                    "Its name, which it is known by and reached at, `<name>.<domain>`.",
+                ),
+                Field::of(
+                    image,
+                    "image",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "the image it runs, pinned by its digest; nothing else says which program \
+                            it is",
+                    ),
+                    "The image it runs, named with its digest so that it is always the same \
+                        image.",
+                ),
+                Field::of(
+                    command,
+                    "command",
+                    Kind::Fact,
+                    Absence::Derived("the image's own program"),
+                    "The program it runs, where not the image's own entry point.",
+                ),
+                Field::of(
+                    replicas,
+                    "replicas",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: on a workload that mounts no volume, how many copies \
+                            run; 2 is recommended; refused written beside a mount, which makes it \
+                            one",
+                    ),
+                    "How many copies of it run, where it mounts no volume.",
+                )
+                .recommending(crate::workload::choices::recommended_replicas),
+                Field::of(
+                    memory,
+                    "memory",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: on every workload, the memory one copy is granted; \
+                            nothing is recommended, as only the application's load says",
+                    ),
+                    "The memory one copy of it may use, guaranteed and at most.",
+                ),
+                Field::of(
+                    database,
+                    "database",
+                    Kind::Fact,
+                    Absence::Nothing("none: no database"),
+                    "The database it uses, by name, which no other workload uses.",
+                ),
+                Field::of(
+                    migrations,
+                    "migrations",
+                    Kind::Feature,
+                    Absence::Nothing(
+                        "none, where the workload has no database; beside `database` refused \
+                            absent: how its schema changes is a fact only the image's maker knows \
+                            (the platform-services research, \u{a7}4.3), which its `command` \
+                            writes -- a block holds others, so the fact is its leaves' kind",
+                    ),
+                    "How it changes its database's tables when a new version comes.",
+                ),
+                Field::of(
+                    key_value_stores,
+                    "key_value_stores",
+                    Kind::Fact,
+                    Absence::Nothing("none: no key-value store"),
+                    "The key-value stores it uses, by name, which no other workload uses.",
+                ),
+                Field::of(
+                    buckets,
+                    "buckets",
+                    Kind::Fact,
+                    Absence::Nothing("none: no bucket"),
+                    "The buckets it uses, by name, which no other workload uses.",
+                ),
+                Field::of(
+                    mounts,
+                    "mounts",
+                    Kind::List,
+                    Absence::Nothing(
+                        "none: no volume, and the workload is spread by the scheduler",
+                    ),
+                    "The volumes it mounts, each at the path the image expects.",
+                ),
+                Field::of(
+                    uses,
+                    "uses",
+                    Kind::List,
+                    Absence::Nothing("none"),
+                    "The other workloads it calls.",
+                ),
+                Field::of(
+                    own_access,
+                    "own_access",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written, as nothing reads it before the \
+                            per-service restore (roadmap M10.30, M10.31)",
+                    ),
+                    "Whether it keeps access rules of its own: refused until atomos reads it.",
+                ),
+            ],
+        }
+    };
 }
 
 /// How a workload writes its database's schema: exactly one source
@@ -102,6 +269,47 @@ pub struct Migrations {
     pub at_start: Option<Spanned<bool>>,
 }
 
+impl Described for Migrations {
+    const BLOCK: &'static Block = {
+        let (command, at_start) = match None::<&Self> {
+            Some(Self { command, at_start }) => (Some(command), Some(at_start)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Migrations",
+            help: "How a workload changes its database's tables when a new version comes.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    command,
+                    "command",
+                    Kind::Fact,
+                    Absence::Nothing(
+                        "none, where `at_start` is written; beside `database` otherwise refused \
+                            absent: the program of the image that migrates its schema, a fact only \
+                            the image's maker knows (the platform-services research, \u{a7}4.3)",
+                    ),
+                    "A program of the image that changes the tables, run once before the new \
+                        version starts.",
+                ),
+                Field::of(
+                    at_start,
+                    "at_start",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "the migrator's command, the standard; written `true` where the \
+                            application migrates itself when it starts -- the warning \
+                            `database-migrates-at-start`; `false`, which does nothing, is turned \
+                            away",
+                    ),
+                    "That the application changes the tables itself whenever it starts, which \
+                        the build warns of.",
+                ),
+            ],
+        }
+    };
+}
+
 /// A volume a workload mounts.
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -110,6 +318,38 @@ pub struct VolumeMount {
     pub volume: Spanned<String>,
     /// Where the image expects it, a path in the image's own tree.
     pub path: Spanned<String>,
+}
+
+impl Described for VolumeMount {
+    const BLOCK: &'static Block = {
+        let (volume, path) = match None::<&Self> {
+            Some(Self { volume, path }) => (Some(volume), Some(path)),
+            None => (None, None),
+        };
+        &Block {
+            name: "VolumeMount",
+            help: "A volume a workload mounts.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    volume,
+                    "volume",
+                    Kind::Fact,
+                    Absence::Refused("the volume mounted, by its name"),
+                    "The volume, by name.",
+                ),
+                Field::of(
+                    path,
+                    "path",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "where the volume appears in the container, an absolute path, once",
+                    ),
+                    "Where the image expects it, a path in the image's own tree.",
+                ),
+            ],
+        }
+    };
 }
 
 /// Another workload a workload calls.
@@ -124,6 +364,42 @@ pub struct WorkloadUse {
     pub restore: Option<Spanned<Restore>>,
 }
 
+impl Described for WorkloadUse {
+    const BLOCK: &'static Block = {
+        let (workload, restore) = match None::<&Self> {
+            Some(Self { workload, restore }) => (Some(workload), Some(restore)),
+            None => (None, None),
+        };
+        &Block {
+            name: "WorkloadUse",
+            help: "Another workload a workload calls.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    workload,
+                    "workload",
+                    Kind::Fact,
+                    Absence::Refused("the workload it calls, by its name"),
+                    "The workload, by name.",
+                ),
+                Field::of(
+                    restore,
+                    "restore",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: where both workloads keep data that is backed up, \
+                            whether they come back to one instant; `together` is recommended; \
+                            refused written elsewhere",
+                    ),
+                    "Whether the two come back from a backup to the same moment, where both \
+                        keep data that is backed up.",
+                )
+                .recommending(crate::workload::choices::recommended_restore),
+            ],
+        }
+    };
+}
+
 /// Whether two workloads are restored as one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -134,10 +410,26 @@ pub enum Restore {
     Apart,
 }
 
+impl Shaped for Restore {
+    const SHAPE: Shape = {
+        let (Some(Self::Together | Self::Apart) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Together.word(),
+                help: "To one instant, as one consistency group.",
+            },
+            Word {
+                word: Self::Apart.word(),
+                help: "Each to its own.",
+            },
+        ]))
+    };
+}
+
 impl Restore {
     /// As the file writes it.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Together => "together",
             Self::Apart => "apart",
