@@ -23,6 +23,9 @@ containment 5 10 10 20
 # Written by atomos: the receiver is given the key the project made for
 # this machine, which its vault holds (decision 0098).
 give	atomos-update-receive@.service	receiver.key	receiver_gw
+== /etc/atomos/entries  file, 0644, 0:0
+# Written by atomos: updates: the entries that keep the workloads' data, each one a newer version no longer keeps a deletion the velocity brake counts.
+# Changes here are replaced on the next build; change the configuration instead.
 == /etc/atomos/recovery  file, 0644, 0:0
 # Written by atomos: updates: the project's recovery key, the one signature that admits a second administrator and releases what the velocity brake blocks on its own.
 # Changes here are replaced on the next build; change the configuration instead.

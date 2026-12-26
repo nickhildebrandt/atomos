@@ -683,6 +683,20 @@ fn a_manifest_declaring_other_than_its_image_carries_proves_nothing() {
         );
     });
     assert!(said.contains("deletions 1 1 20 40"), "{said}");
+    // An entry the image does not carry: the next update would count its
+    // removal from what the image keeps, and so not at all.
+    let said = refused(&|manifest| {
+        manifest.declared.entries = atomos_brake::kept::Kept::of([atomos_brake::kept::Entry {
+            kind: atomos_brake::kept::Kind::Volume,
+            name: "search-index".to_owned(),
+        }]);
+    });
+    assert!(
+        said.contains(
+            "declares the entries \"volume search-index\", and the image carries the entries \"\""
+        ),
+        "{said}"
+    );
     // As the image carries them: proven again.
     kept(&machine, |_| {});
     assert_eq!(proof(&machine), "nick");

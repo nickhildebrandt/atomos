@@ -22,6 +22,7 @@ pub mod plane;
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -30,7 +31,7 @@ use crate::schema::acknowledge::Acknowledgement;
 use crate::schema::networks::{
     Addressing, Dhcp, Fixed, Internet, Isolation, Network, Pppoe, Role, Wifi,
 };
-use crate::schema::units::{self, NAME, NETWORK_NAME};
+use crate::schema::units::{self, NETWORK_NAME};
 use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
 use crate::substitution::Scope;
@@ -1632,6 +1633,9 @@ fn published(project: &Project, project_path: &str) -> Option<crate::schema::upd
         // read was refused there.
         brake: crate::schema::brake::limits(project_path, project.brake.as_ref())
             .unwrap_or_default(),
+        // A member of the cluster that runs the workloads is told them as
+        // the cluster is (`cluster::clustered`).
+        entries: atomos_brake::kept::Kept::default(),
     })
 }
 

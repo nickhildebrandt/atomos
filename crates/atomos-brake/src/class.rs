@@ -48,7 +48,10 @@ pub enum Class {
     SecretReads,
     /// A secret of the vault replaced, rotated or removed (T1485).
     SecretChanges,
-    /// A dataset, a pool or a virtual machine's disk removed (T1485).
+    /// A dataset, a pool or a virtual machine's disk removed, or an entry
+    /// that keeps a workload's data -- a database cluster, a database, a
+    /// key-value store, a bucket, a volume -- taken out of the version a
+    /// machine runs (T1485).
     Deletions,
     /// What takes away the way back: a backup deleted outside its keeping,
     /// its keeping cut, a backup's target removed, a deletion's lock lifted
@@ -127,7 +130,10 @@ impl Class {
             Self::ShellAccess => "a shell certificate issued for a machine",
             Self::SecretReads => "a secret of the vault read through a service",
             Self::SecretChanges => "a secret of the vault replaced, rotated or removed",
-            Self::Deletions => "a dataset, a pool or a virtual machine's disk removed",
+            Self::Deletions => {
+                "a dataset, a pool or a virtual machine's disk removed, or an entry that keeps a \
+                 workload's data"
+            }
             Self::BackupReductions => {
                 "a backup deleted outside its keeping, its keeping cut, a target removed or a \
                  deletion's lock lifted"
@@ -186,7 +192,8 @@ impl Class {
             | Self::CertificateRevocations
             | Self::ShellAccess => &[Executor::CertificateAuthority],
             Self::SecretReads | Self::SecretChanges => &[Executor::ManagementServer],
-            Self::Deletions | Self::BackupReductions => &[Executor::BackupHub],
+            Self::Deletions => &[Executor::Machine, Executor::BackupHub],
+            Self::BackupReductions => &[Executor::BackupHub],
             Self::IdentityChanges => &[Executor::Identity],
             Self::Containment => &[Executor::Containment],
         }
@@ -239,7 +246,8 @@ pub struct Unknown {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Executor {
     /// Every machine that takes its updates (`atomos-update`): what a
-    /// publish does to the administrators it trusts.
+    /// publish does to the administrators it trusts, and to the entries
+    /// that keep its workloads' data.
     Machine,
     /// The certificate authority's hosts (Q-345).
     CertificateAuthority,
@@ -368,10 +376,18 @@ mod tests {
                 Class::AdministratorGrants,
                 Class::AdministratorRemovals,
                 Class::Publications,
+                // An entry that keeps a workload's data taken out of the
+                // version a machine runs (roadmap M5.87); a dataset a backup
+                // hub removes waits for the hub.
+                Class::Deletions,
                 // A limit of the brake raised, on the machine; a warning
                 // acknowledged waits for the Management Server.
                 Class::Weakenings,
             ]
+        );
+        assert_eq!(
+            Class::Deletions.counted_by(),
+            [Executor::Machine, Executor::BackupHub].as_slice()
         );
         // Every executor counts some class, and only the machine is built.
         for executor in Executor::ALL {

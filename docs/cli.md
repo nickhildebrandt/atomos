@@ -793,6 +793,12 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
 │ workload wiki             runs                   2 copies (line 148)                             │
+│ workload wiki             cluster                none: no site writes one (sites.cluster), and   │
+│                                                  nothing runs it (line 146)                      │
+│ workload wiki             objects                Namespace workload-wiki, Deployment             │
+│                                                  workload-wiki/wiki; its image by its digest,    │
+│                                                  never pulled; its memory its request and its    │
+│                                                  limit (line 146)                                │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
 │                                                  146)                                            │
@@ -804,13 +810,14 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ the scheduler             memory                 1GiB spread over the machines that may run it:  │
 │                                                  wiki                                            │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once the cluster is built (M5.87)
+warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
 ```
 
 The project's workloads and the entries that keep their data are said once,
 after its machines, as none of them is a machine's ([the
 workloads](schema/README.md#a-workload-keeps-its-data-in-entries-of-their-own)):
-for each workload how many copies run and where, its identity, and for each
+for each workload how many copies run and where, the cluster that runs it
+and the objects it is given there, its identity, and for each
 of its references the instance and the objects it needs, the credential,
 the network path that opens, what appears in its container, what is
 measured and what is backed up; for each entry its placement, protection,

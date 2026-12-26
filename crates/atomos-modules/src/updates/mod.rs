@@ -53,7 +53,7 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, BRAKE, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVE_ACCOUNT, RECEIVER,
+    ADMINISTRATORS, BRAKE, ENTRIES, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVE_ACCOUNT, RECEIVER,
     RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_LINKS, SLOT_RULES,
     TRIAL_GENERATOR, TRIAL_WINDOW,
 };
@@ -172,9 +172,11 @@ impl Module for Updates {
                 .with("settings", settings(config, published))
                 .with("administrators", administrators(published))
                 .with("brake", published.brake.text())
+                .with("entries", published.entries.text())
                 .writes(Place::path(SETTINGS))
                 .writes(Place::path(ADMINISTRATORS))
-                .writes(Place::path(BRAKE));
+                .writes(Place::path(BRAKE))
+                .writes(Place::path(ENTRIES));
             if let Some(recovery) = &published.recovery {
                 step = step
                     .with("recovery", format!("{}\n", recovery.key))
@@ -205,10 +207,11 @@ impl Module for Updates {
         // Decided here, as its unit asks: required by `boot-complete.target`.
         systemd::presets::enable(build.image, ID, CHECK)?;
         systemd::boot_critical(build.image, ID, CHECK, Failed::declared(step)?)?;
-        let (Some(settings), Some(administrators), Some(brake)) = (
+        let (Some(settings), Some(administrators), Some(brake), Some(entries)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
             step.inputs.get("brake"),
+            step.inputs.get("entries"),
         ) else {
             return Ok(());
         };
@@ -232,6 +235,12 @@ impl Module for Updates {
                 brake,
                 "how many acts of each class one administrator and the project may make \
                  before the velocity brake blocks the next",
+            ),
+            (
+                ENTRIES,
+                entries,
+                "the entries that keep the workloads' data, each one a newer version no \
+                 longer keeps a deletion the velocity brake counts",
             ),
         ];
         if let Some(entry) = step.inputs.get("receiver") {

@@ -430,6 +430,7 @@ fn founding() -> atomos_modulekit::step::Step {
     .with("address", "10.9.1.11")
     .with("founder", "true")
     .with("others", "10.9.1.12 10.9.1.13")
+    .with("objects", "")
 }
 
 /// A sandbox that runs nothing and gives a step no download.
@@ -474,7 +475,9 @@ fn a_step_short_of_an_input_or_of_its_download_or_its_places_is_refused() {
     use atomos_modulekit::rootfs::{Entry, Rootfs};
 
     // Each input the planner writes, missing.
-    for missing in ["name", "site", "network", "address", "founder", "others"] {
+    for missing in [
+        "name", "site", "network", "address", "founder", "others", "objects",
+    ] {
         let mut step = founding();
         step.inputs.remove(missing);
         let refused = run_on(&mut Rootfs::new(), &step, true).expect_err("refused");

@@ -859,7 +859,7 @@ fn one(path: &str, test: &Test) -> Result<(), Error> {
         path,
         "tests.name",
         &test.name,
-        super::units::NAME,
+        atomos_brake::kept::NAME,
         "is its claim's, tests:<name>, in every report the test is in",
     )?;
     let written = test.kinds().into_iter().flatten().count();

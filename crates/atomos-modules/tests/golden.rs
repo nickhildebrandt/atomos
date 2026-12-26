@@ -221,6 +221,7 @@ fn pushed_to() -> atomos_config::schema::Config {
             },
         }),
         brake: atomos_brake::limits::Limits::default(),
+        entries: atomos_brake::kept::Kept::default(),
     });
     // The network versions are pushed from, as the machine's file writes it.
     config.updates =
@@ -271,6 +272,29 @@ fn updates_writes_the_brake_s_limits_and_the_recovery_key_where_there_is_one() {
         .expect("read")
         .to_string(),
         RECOVERY
+    );
+}
+
+/// Requirement: decision 0097 as amended 2026-12-25 and roadmap M5.87 --
+/// the image of a member of the cluster carries the entries its version
+/// keeps, so that the updater counts each one a newer version no longer
+/// keeps. Technique: golden comparison, and the file read back by the
+/// updater's own reader. Oracle: the entries the configuration publishes.
+#[test]
+fn updates_writes_the_entries_a_member_keeps() {
+    let mut config = pushed_to();
+    let kept = atomos_brake::kept::Kept::read(
+        "database_cluster shop-db\ndatabase shop-db/shop\nbucket shop-media\nvolume search-index\n",
+    )
+    .expect("entries");
+    if let Some(published) = &mut config.published {
+        published.entries = kept.clone();
+    }
+    let built = built_assembled(config);
+    built.golden("updates", "updates/keeps-entries");
+    assert_eq!(
+        atomos_brake::kept::Kept::read(&built.text(atomos_brake::kept::IN_IMAGE)),
+        Ok(kept)
     );
 }
 

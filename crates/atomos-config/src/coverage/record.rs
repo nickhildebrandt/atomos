@@ -154,7 +154,7 @@ impl Record {
 /// Whether `value` is a name by the configuration's grammar (rules.md,
 /// "Names").
 fn named(value: &str) -> bool {
-    crate::schema::units::is_name(value, crate::schema::units::NAME)
+    atomos_brake::kept::is_name(value, atomos_brake::kept::NAME)
 }
 
 /// A port, serialised as the configuration writes it: `tcp/8080`.

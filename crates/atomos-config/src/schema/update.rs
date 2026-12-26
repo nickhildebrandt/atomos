@@ -62,6 +62,10 @@ pub const ADMINISTRATORS: &str = "/etc/atomos/administrators";
 /// update by (decision 0097).
 pub const BRAKE: &str = atomos_brake::limits::IN_IMAGE;
 
+/// Where the build writes the entries that keep the workloads' data the
+/// version keeps (roadmap M5.87, decision 0097).
+pub const ENTRIES: &str = atomos_brake::kept::IN_IMAGE;
+
 /// Where the build writes the public half of the project's recovery key,
 /// where it has one (decision 0097).
 pub const RECOVERY: &str = "/etc/atomos/recovery";
@@ -311,6 +315,11 @@ pub struct Published {
     /// (decision 0097): the project's `brake` block, over atomos's
     /// defaults.
     pub brake: atomos_brake::limits::Limits,
+    /// The entries that keep the workloads' data the version keeps, where
+    /// the machine is a member of the cluster that runs them (roadmap
+    /// M5.87): each one a newer version no longer keeps is a deletion the
+    /// machine counts before it writes that version (decision 0097).
+    pub entries: atomos_brake::kept::Kept,
 }
 
 /// The public half of the project's recovery key, and where the project

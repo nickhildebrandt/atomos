@@ -176,6 +176,13 @@ pub enum Error {
         atomos_brake::limits::IN_IMAGE
     )]
     Limits(#[from] atomos_brake::limits::Error),
+    /// The entries the image carries, which keep its workloads' data, do
+    /// not read.
+    #[error(
+        "the entries the image carries, which keep its workloads' data, {}",
+        atomos_brake::kept::IN_IMAGE
+    )]
+    Entries(#[from] atomos_brake::kept::Error),
     /// The TPM refused to read the velocity brake's ledger anchor.
     #[error(
         "the TPM refused the velocity brake's ledger anchor, as the brake's clock unit read it \
@@ -457,19 +464,23 @@ impl Machine {
 
     /// What the image carries that decides whom the machine trusts and how
     /// it brakes ([`crate::manifest::Declared`]): its administrators, the
-    /// recovery key and the velocity brake's limits
-    /// ([`atomos_brake::limits::IN_IMAGE`]) -- what a publish's acts are
-    /// counted from and held to (decision 0097).
+    /// recovery key, the velocity brake's limits
+    /// ([`atomos_brake::limits::IN_IMAGE`]) and the entries it keeps its
+    /// workloads' data in ([`atomos_brake::kept::IN_IMAGE`]) -- what a
+    /// publish's acts are counted from and held to (decision 0097).
     ///
     /// # Errors
     ///
-    /// [`Error::Read`], [`Error::Administrators`] or [`Error::Limits`].
+    /// [`Error::Read`], [`Error::Administrators`], [`Error::Limits`] or
+    /// [`Error::Entries`].
     pub fn declared(&self) -> Result<crate::manifest::Declared, Error> {
         let limits = self.text(atomos_brake::limits::IN_IMAGE.trim_start_matches('/'))?;
+        let entries = self.text(atomos_brake::kept::IN_IMAGE.trim_start_matches('/'))?;
         Ok(crate::manifest::Declared {
             administrators: self.administrators()?,
             recovery: self.recovery()?,
             limits: atomos_brake::limits::Limits::read(&limits)?,
+            entries: atomos_brake::kept::Kept::read(&entries)?,
         })
     }
 

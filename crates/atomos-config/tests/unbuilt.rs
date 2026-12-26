@@ -236,6 +236,7 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
             administrators: Vec::new(),
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
+            entries: atomos_brake::kept::Kept::default(),
         });
         // Its network bound to no socket is said too, of every machine
         // whose installer would say it: not what is asked here.

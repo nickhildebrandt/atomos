@@ -282,7 +282,7 @@ fn a_project_with_workloads_writes_its_domain() {
 /// plane's or the project's are refused alike.
 #[test]
 fn the_plane_and_the_project_never_share_an_entry() {
-    let project = taken_as_valid(&project_of_machines(1, ""));
+    let project = taken_as_valid(&format!("{}plane: alpha\n", project_of_machines(1, "")));
     let context = Context::of(&project, &[]);
     // Read together, so that each part is one the rules take; declared
     // apart below, the bucket by a module and the workload by the project.
@@ -455,7 +455,7 @@ fn a_workload_with_a_database_is_named_short_enough_for_its_derived_names() {
 /// and the names its services answer, which a project's may not.
 #[test]
 fn the_plane_takes_the_names_reserved_for_it() {
-    let project = taken_as_valid(&project_of_machines(1, ""));
+    let project = taken_as_valid(&format!("{}plane: alpha\n", project_of_machines(1, "")));
     let context = Context::of(&project, &[]);
     for name in ["atomos-mail-relay", "id"] {
         let mut renamed = taken_as_valid(&project_of_machines(
@@ -574,7 +574,7 @@ fn a_use_joins_its_two_workloads_whichever_writes_it() {
 /// its line, naming the class of the workload used.
 #[test]
 fn a_workload_uses_no_workload_of_the_other_trust_class() {
-    let project = taken_as_valid(&project_of_machines(1, ""));
+    let project = taken_as_valid(&format!("{}plane: alpha\n", project_of_machines(1, "")));
     let context = Context::of(&project, &[]);
     let both = taken_as_valid(&project_of_machines(
         1,

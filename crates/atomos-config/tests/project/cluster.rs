@@ -600,3 +600,123 @@ fn a_member_read_without_the_others_is_refused() {
         ("sites.cluster.machines", "a member read without the others")
     );
 }
+
+/// Requirement: roadmap M5.87 and decision 0148 as amended 2026-12-25 --
+/// the objects of the project's workloads are one file every member is
+/// given alike, the file with no object where none is declared; and the
+/// workloads run in one site's cluster, a second refused at its block until
+/// the primary site (M5.30) says which. Technique: equivalence
+/// partitioning of the projects -- no workload, a workload and one cluster,
+/// a workload and two. Oracle: the decision's amendment.
+#[test]
+fn a_project_s_workloads_are_given_to_every_member_alike_in_one_cluster() {
+    let image = "registry.example.org/shop@sha256:\
+                 4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011";
+    let project = format!(
+        "{}workloads:\n  - name: shop\n    image: {image}\n    replicas: 2\n    memory: 64MiB\n",
+        LAB.replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:")
+    );
+    let files = members();
+    let machines = cluster_lab(&project, three(&files)).expect("the lab assembles");
+    let given: Vec<&str> = machines
+        .iter()
+        .filter_map(|config| config.cluster.as_ref())
+        .map(|cluster| cluster.objects.as_str())
+        .collect();
+    assert_eq!(given.len(), 3);
+    assert!(given.iter().all(|objects| *objects == given[0]));
+    assert!(
+        given[0].contains("\"namespace\": \"workload-shop\""),
+        "{}",
+        given[0]
+    );
+    let none = cluster_lab(LAB, three(&files)).expect("the lab assembles");
+    assert!(
+        none.iter()
+            .filter_map(|config| config.cluster.as_ref())
+            .all(|cluster| cluster.objects.is_empty())
+    );
+    // node3 alone at `away` and its cluster there, node2 a machine of the
+    // lab's with nothing of k3s's to keep: the lab's cluster of one and
+    // away's, where the project declares workloads, refused at the second.
+    let two = project
+        .replace(
+            "sites:\n  - name: lab\n",
+            "sites:\n  - name: away\n    timezone: UTC\n    cluster:\n      machines: [node3]\n  \
+             - name: lab\n",
+        )
+        .replace("[node1, node2, node3]", "[node1]")
+        .replace("instances: one\n", "instances: one\n    site: lab\n")
+        .replace(
+            "  - name: node3\n    instances: one\n    site: lab\n",
+            "  - name: node3\n    instances: one\n    site: away\n",
+        );
+    let plain = DESK.replace(".50", ".12");
+    let refusal = refused(cluster_lab(&two, [&files[0], &plain, &files[2]]));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        (
+            "sites.cluster",
+            "a second cluster in a project that declares workloads or entries"
+        )
+    );
+    assert_eq!(refusal.found, "\"lab\" beside \"away\"");
+    // A project of an entry and no workload: its entry runs in one cluster
+    // as a workload does, and the refusal says so.
+    let entry_alone = two.replace(
+        &format!(
+            "workloads:\n  - name: shop\n    image: {image}\n    replicas: 2\n    memory: 64MiB\n"
+        ),
+        "buckets:\n  - name: shop-media\n",
+    );
+    assert!(entry_alone.contains("buckets:"), "{entry_alone}");
+    let refusal = refused(cluster_lab(&entry_alone, [&files[0], &plain, &files[2]]));
+    assert_eq!(
+        (refusal.field.as_str(), refusal.problem.as_str()),
+        (
+            "sites.cluster",
+            "a second cluster in a project that declares workloads or entries"
+        )
+    );
+}
+
+/// Requirement: decision 0097 as amended 2026-12-25 and roadmap M5.87 --
+/// every member of the cluster that runs the project's workloads publishes
+/// the entries the version keeps, a database by its cluster's name and its
+/// own, so that its updater counts each one a newer version takes out; a
+/// machine that is no member publishes none. Technique: equivalence
+/// partitioning of the machines -- members, a machine outside the cluster.
+/// Oracle: the entries the project writes.
+#[test]
+fn every_member_publishes_the_entries_the_version_keeps_and_no_other_machine() {
+    let image = "registry.example.org/shop@sha256:\
+                 4f1c0e5b0d6a2f3e4c5b6a7d8e9f00112233445566778899aabbccddeeff0011";
+    let project = crate::common::administrators::admitted(&format!(
+        "{}database_clusters:\n  - name: shop-db\n    memory: 1GiB\n    machines: [desk]\n    \
+         databases:\n      - name: shop\nbuckets:\n  - name: shop-media\nworkloads:\n  - name: \
+         shop\n    image: {image}\n    replicas: 2\n    memory: 64MiB\n    database: shop\n    \
+         migrations: {{ command: [/app/migrate] }}\n    buckets: [shop-media]\n",
+        LAB.replace("name: lab\nsites:", "name: lab\ndomain: home.arpa\nsites:")
+    ));
+    let files = members();
+    let machines = cluster_lab(&project, three(&files))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let entries = |name: &str| {
+        machines
+            .iter()
+            .find(|config| config.name.value == name)
+            .and_then(|config| config.published.as_ref())
+            .map_or_else(
+                || panic!("{name} takes updates"),
+                |published| published.entries.text(),
+            )
+    };
+    for member in ["node1", "node2", "node3"] {
+        assert_eq!(
+            entries(member),
+            "database_cluster shop-db\ndatabase shop-db/shop\nbucket shop-media\n",
+            "{member}"
+        );
+    }
+    assert_eq!(entries("desk"), "");
+}

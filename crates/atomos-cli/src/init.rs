@@ -214,7 +214,7 @@ fn named(directory: &Path) -> Result<String, Error> {
         .take(63)
         .collect();
     let name = name.trim_end_matches('-').to_owned();
-    if !atomos_config::schema::units::is_name(&name, atomos_config::schema::units::NAME) {
+    if !atomos_brake::kept::is_name(&name, atomos_brake::kept::NAME) {
         anyhow::bail!(
             "{} gives no name a project can have -- letters, digits and hyphens, a letter \
              first: run init in a directory named for the project",
@@ -237,7 +237,7 @@ fn administrator_named(given: Option<&str>, login: Option<String>) -> Result<Str
             .collect(),
     };
     anyhow::ensure!(
-        atomos_config::schema::units::is_name(&name, atomos_config::schema::units::NAME),
+        atomos_brake::kept::is_name(&name, atomos_brake::kept::NAME),
         "{name:?} is no name an administrator can have -- letters, digits and hyphens, a letter \
          first: say yours with --administrator"
     );

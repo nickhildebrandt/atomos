@@ -382,7 +382,8 @@ mod tests {
         }
         for line in [
             "atomos_brake_enforced{class=\"publications\"} 1\n",
-            "atomos_brake_enforced{class=\"deletions\"} 0\n",
+            "atomos_brake_enforced{class=\"deletions\"} 1\n",
+            "atomos_brake_enforced{class=\"backup_reductions\"} 0\n",
             "atomos_brake_limit{class=\"backup_reductions\",scope=\"actor\",window=\"day\"} 3\n",
             "atomos_brake_limit{class=\"backup_reductions\",scope=\"project\",window=\"day\"} 6\n",
             "atomos_brake_ledger_entries 0\n",
