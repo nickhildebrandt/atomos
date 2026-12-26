@@ -129,7 +129,8 @@ impl Resolver for Recorded {
         let answer = match command {
             Command::LocalDatas(records) => format!("added {} datas\n", records.len()),
             Command::LocalDatasRemove(names) => format!("removed {} datas\n", names.len()),
-            Command::AuthZoneReload(_) => "ok\n".to_owned(),
+            // Any other, as Unbound answers what it did with nothing to say.
+            _ => "ok\n".to_owned(),
         };
         let reply = atomos_unbound_control::reply::read(answer.as_bytes())
             .unwrap_or_else(|error| panic!("{answer:?}: {}", atomos_error::said(&error)));
