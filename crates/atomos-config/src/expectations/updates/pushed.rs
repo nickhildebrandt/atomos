@@ -527,11 +527,15 @@ fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
 /// (`atomos_image::floor::RAISE_CLOCK_PATIENCE`): on a machine whose
 /// servers do not answer, that wait held the claim for 114 s of a round's
 /// 600 (foldtrain4's starts, 2026-12-26) to learn nothing more.
+/// What the wait said is kept and said after the claim's own sentence, the
+/// cause after what happened: a report keeps a failure's first 240
+/// characters, and the wait's line, said first, took 170 of them and cut
+/// the claim's own words (made_up's run on foldtrainb, 2026-12-26).
 fn clock_set_first() -> String {
     format!(
-        "{} || {{ echo 'the time service does not say that the clock is synchronised, so the \
-         writer, which starts after the raise of the minimum that waits for it, would not hear \
-         it either: it is not started to be asked' >&2; exit 1; }}",
+        "said=$({} 2>&1) || {{ printf '%s\\n' 'the time service does not say that the clock is \
+         synchronised, so the writer, which starts after the raise of the minimum that waits for \
+         it, would not hear it either: it is not started to be asked' \"$said\" >&2; exit 1; }}",
         crate::schema::time::waited(0)
     )
 }
@@ -1137,14 +1141,16 @@ mod tests {
         // its three answers. Oracle: roadmap M9.95, as the coordinator
         // asked it on 2026-12-26 -- a clock the time service does not say
         // synchronised (3), or one it would not say (1), fails the claim at
-        // once, said, as the writer would hear it; a clock synchronised (0)
-        // asks the writer as before.
+        // once, said, as the writer would hear it, and what the time
+        // service's command said after it, so that a report's bound keeps
+        // the claim's own words; a clock synchronised (0) asks the writer as
+        // before.
         let asked = |status: u8| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
             let program = at.path().join("atomos-time");
             atomos_testkit::executable::write(
                 &program,
-                format!("#!/bin/sh\nexit {status}\n"),
+                format!("#!/bin/sh\necho 'atomos-time: ended {status}' >&2\nexit {status}\n"),
                 0o755,
             );
             let out = atomos_testkit::run::pinned("bash")
@@ -1171,10 +1177,12 @@ mod tests {
                 (
                     Some(1),
                     String::new(),
-                    "the time service does not say that the clock is synchronised, so the \
-                     writer, which starts after the raise of the minimum that waits for it, \
-                     would not hear it either: it is not started to be asked\n"
-                        .to_owned()
+                    format!(
+                        "the time service does not say that the clock is synchronised, so the \
+                         writer, which starts after the raise of the minimum that waits for it, \
+                         would not hear it either: it is not started to be asked\n\
+                         atomos-time: ended {status}\n"
+                    )
                 ),
                 "{status}"
             );

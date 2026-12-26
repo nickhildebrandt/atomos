@@ -13,7 +13,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::shared_with_every_test;
 use super::record::{
-    every_file_is_the_one_the_record_names, the_build_said_what_it_built,
+    Steps, every_file_is_the_one_the_record_names, the_build_said_what_it_built,
     the_record_is_of_this_build, the_rescue_shell_runs, the_sbom_is_the_records,
 };
 use crate::common::released;
@@ -450,7 +450,16 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     let record = std::fs::read_to_string(at.join("image.manifest.json"))
         .expect("the record is beside the image");
     every_file_is_the_one_the_record_names(&record, at, &said);
-    the_record_is_of_this_build(&record, &said);
+    // A cache of the build's own runs every step; the cache an earlier build
+    // of the same system left, linked in where this one's would be, gives
+    // every step ([`atomos_build`]).
+    let warm = std::fs::symlink_metadata(at.join("cache"))
+        .is_ok_and(|cache| cache.file_type().is_symlink());
+    the_record_is_of_this_build(
+        &record,
+        &said,
+        if warm { Steps::Cached } else { Steps::Run },
+    );
     let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record, at);
@@ -1041,8 +1050,11 @@ fn laid_around(
 ///
 /// Into a cache of its own, so every step runs and the root is laid again:
 /// a build from nothing but its downloads, rather than from whatever the
-/// last one left behind. The downloads are shared across runs and tests,
-/// under `target/` -- Debian's packages (Q-081), linked into that cache.
+/// last one left behind -- unless the test linked the cache of an earlier
+/// build of the same system in at `cache` first, which gives this one every
+/// step ([`super::slots::Updated::published_again`]). The downloads are
+/// shared across runs and tests, under `target/` -- Debian's packages
+/// (Q-081), linked into that cache.
 /// Nothing in it can be stale -- a package is checked against the signed
 /// index -- and fetching them is proved by the network tests of the package
 /// module, not here.

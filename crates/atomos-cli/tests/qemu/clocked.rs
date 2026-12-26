@@ -1849,6 +1849,11 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
         "the minimum, raised to {built}:\n{}",
         tail(&raised)
     );
+    // The image's own claims answered first: its claim
+    // `updates:clock_wait_unprivileged` starts the raise again by design
+    // (`docs/modules/updates.md`), a start of the raise that is no start of
+    // the target's, and one that would fall between two counts.
+    reported_at(&machine, 0, Timeout::Scenario);
     outstanding_only_before_the_raise(port, &root);
     let invoked = reached_once(port, &root);
     // A holdover: the cable pulled again and the time service started
@@ -1925,9 +1930,11 @@ fn outstanding_only_before_the_raise(port: u16, root: &Path) {
 /// of the machine behind `port`, as root by `root`'s key reads it: one
 /// "Reached target" line in its journal, the target active, its waiter
 /// ended well and never started again (`NRestarts` 0), no job queued for
-/// the target or the raise, and the raise run once -- its journal's one
-/// [`RAISE_RAN`]. The waiter's and the raise's invocations, which a later
-/// call compares: a unit started again is a new one.
+/// the target or the raise, and the raise run -- its journal's
+/// [`RAISE_RAN`], once by the target and once more where the image's claim
+/// `updates:clock_wait_unprivileged` started it again. How often it ran,
+/// and the waiter's and the raise's invocations, which a later call
+/// compares: a unit started again is a new one, and a run more counted.
 fn reached_once(port: u16, root: &Path) -> String {
     let said = as_root(
         port,
@@ -1947,10 +1954,10 @@ fn reached_once(port: u16, root: &Path) -> String {
         1,
         "the target of the clock synchronised reached other than once:\n{said}"
     );
-    assert_eq!(
-        said.matches(RAISE_RAN).count(),
-        1,
-        "the raise of the minimum ran other than once:\n{said}"
+    let ran = said.matches(RAISE_RAN).count();
+    assert!(
+        (1..=2).contains(&ran),
+        "the raise of the minimum ran other than once, or once and by the claim:\n{said}"
     );
     let lines: Vec<&str> = said.lines().map(str::trim_end).collect();
     for stands in [
@@ -1966,12 +1973,13 @@ fn reached_once(port: u16, root: &Path) -> String {
             "{stands:?} not so:\n{said}"
         );
     }
-    lines
+    let invocations = lines
         .iter()
         .filter(|line| line.starts_with("InvocationID "))
         .copied()
         .collect::<Vec<_>>()
-        .join("\n")
+        .join("\n");
+    format!("ran {ran}\n{invocations}")
 }
 
 /// The machine whose clock the world's time servers alone set: on one
