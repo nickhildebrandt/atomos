@@ -17,10 +17,10 @@ use std::time::SystemTime;
 use atomos_cryptography::tls::{self, Server, Uninterrupted};
 use atomos_https::policy;
 use atomos_kubernetes::{Client, Error, MOST_ANSWERED};
+use atomos_pki::authority::{Cluster, ClusterFile, Issued, Root};
 use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::waited;
-use atomos_vault::authority::{Cluster, ClusterFile, Issued, Root};
 
 /// A request as the test's server heard it: its head and its body.
 #[derive(Debug)]
@@ -51,8 +51,8 @@ fn authorities() -> Authorities {
     Authorities {
         servers: root.certificate().expect("its certificate"),
         server: root
-            .servers(now)
-            .and_then(|servers| servers.server(&["localhost"], now))
+            .issuing(now)
+            .and_then(|issuing| issuing.server(&["localhost"], now, i64::MAX))
             .expect("the server's"),
         clients,
         client: certified(&cluster),
