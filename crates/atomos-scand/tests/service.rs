@@ -47,12 +47,18 @@ impl Discovery for Standing {
 /// The instance `scanner` is found as, its device's UUID `uuid`.
 fn instance(scanner: &Scanner, uuid: &str) -> Instance {
     let base = scanner.base();
-    let secure = base.starts_with("https");
     let port: u16 = base
         .rsplit_once(':')
         .and_then(|(_, rest)| rest.split('/').next())
         .and_then(|port| port.parse().ok())
         .expect("a port");
+    instance_at(port, base.starts_with("https"), uuid)
+}
+
+/// The instance a browse finds at `port` of the loopback -- of the service
+/// over TLS where `secure`, of the one over plain HTTP elsewhere -- its
+/// device's UUID `uuid`.
+fn instance_at(port: u16, secure: bool, uuid: &str) -> Instance {
     let service = Name::from_str(if secure {
         "_uscans._tcp.local"
     } else {
@@ -760,12 +766,10 @@ fn a_scanner_that_moved_is_found_again_by_a_browse_before_its_call_is_refused() 
     // the scanner at the new address answers each call -- its key confirmed
     // against what it shows, its page read -- with no ListScanners between,
     // and the journal says where it was found; gone from the network, the
-    // call is refused as unreachable.
-    let before = {
-        let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost")
-            .expect("a scanner");
-        instance(&tls, SECURE)
-    };
+    // call is refused as unreachable. Where it was, nobody answers: a port
+    // held, refusing, which no other test's scanner is given.
+    let (_left, before) = atomos_testkit::listening::refusing();
+    let before = instance_at(before.port(), true, SECURE);
     let page = b"a page scanned where the scanner is now".to_vec();
     let after = Scanner::start_tls(
         Device::lide_400().with_pages(1, &page, "image/jpeg"),
@@ -816,9 +820,10 @@ fn a_scanner_that_moved_is_found_again_by_a_browse_before_its_call_is_refused() 
     assert_eq!(answer.reply.parameters["pages"], json!(1));
 
     // Gone from the network altogether: refused, once a browse no longer
-    // finds it.
+    // finds it. Its port is kept, so that no other test's scanner answers
+    // there.
     found.lock().expect("the instances").clear();
-    drop(after);
+    let _kept = after.gone().expect("its port kept");
     let answer = ask(
         &mut client,
         "GetCapabilities",
@@ -893,13 +898,12 @@ fn a_scanner_not_found_or_gone_is_said_so() {
         answer.reply.error.as_deref(),
         Some("de.ts13.atomos.Scanner.NoSuchScanner")
     );
-    // Found, then gone: nobody answers at its address.
-    let gone = {
-        let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost")
-            .expect("a scanner");
-        instance(&tls, SECURE)
-    };
-    let served = service_of(vec![gone]);
+    // Found, then gone: nobody answers at its address. The port is held,
+    // refusing, for as long as the test asks: a scanner's port given back
+    // could be given to another test's scanner meanwhile, which answers
+    // with a key nobody confirmed (5 of 735 runs, 2026-12-26).
+    let (_held, gone) = atomos_testkit::listening::refusing();
+    let served = service_of(vec![instance_at(gone.port(), true, SECURE)]);
     let mut client = served.connect();
     let answer = ask(
         &mut client,
@@ -1615,11 +1619,10 @@ impl Discovery for Counted {
 // one for each call.
 #[test]
 fn a_scanner_a_call_s_own_browse_found_is_not_browsed_for_again() {
-    let gone = {
-        let tls = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost")
-            .expect("a scanner");
-        instance(&tls, SECURE)
-    };
+    // Where the browse finds it, nobody answers: a port held, refusing,
+    // which no other test's scanner is given.
+    let (_held, gone) = atomos_testkit::listening::refusing();
+    let gone = instance_at(gone.port(), true, SECURE);
     let browses = Arc::new(AtomicUsize::new(0));
     let served = service_with(
         Counted {

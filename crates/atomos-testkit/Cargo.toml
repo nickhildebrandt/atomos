@@ -46,7 +46,9 @@ atomos-cryptography = { workspace = true }
 # greeted, by atomos's own client.
 atomos-dbus = { workspace = true }
 # The one server of a simulated device of the local network, which the IPP
-# printer a test stands up answers through, as the eSCL scanner does (ipp).
+# printer a test stands up answers through, as the eSCL scanner does (ipp);
+# and its port module, the one way a server's port is kept while the
+# server is away (http).
 atomos-device-simulator = { workspace = true }
 # DNS's wire format (decision 0271): the queries the stand-in resolvers of
 # a network of a test's own read, and their answers (network_namespace).
