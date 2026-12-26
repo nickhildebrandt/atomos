@@ -80,6 +80,7 @@ pub mod system_settings;
 pub mod test_setup;
 pub mod text_editor;
 pub mod time;
+pub mod unbound_reload;
 pub mod update;
 pub mod weather;
 
@@ -312,6 +313,10 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-time",
         messages: time::MESSAGES,
+    },
+    Program {
+        name: "atomos-unbound-reload",
+        messages: unbound_reload::MESSAGES,
     },
     Program {
         name: "atomos-update",
