@@ -19,9 +19,8 @@
 //! client offers (`SSL_select_next_proto`) -- a client that offers none
 //! agrees none, and one that offers only others is refused with the fatal
 //! alert RFC 7301 section 3.2 names. It issues no session ticket and
-//! resumes no session unless it is given [`Tickets`], as a server of the
-//! edge is (decision 0261, amended 2026-12-25); it asks no client for a
-//! certificate. A client's session is made by [`Client::session`], as
+//! resumes no session (decision 0261, as amended on 2026-12-26); it asks
+//! no client for a certificate. A client's session is made by [`Client::session`], as
 //! every client of atomos's is ([`crate::policy::TLS_CLIENT`]), offering
 //! the protocols it is given by ALPN. Every buffer
 //! OpenSSL holds for a connection is let go while it is idle
@@ -35,7 +34,7 @@
 //! use atomos_cryptography::tls::Client;
 //! use atomos_cryptography::tls::nonblocking::{Acceptor, Step};
 //!
-//! let acceptor = Acceptor::self_certified("example.test", &[b"h2", b"http/1.1"], None)?;
+//! let acceptor = Acceptor::self_certified("example.test", &[b"h2", b"http/1.1"])?;
 //! let client = Client::trusting_only(acceptor.certificate().as_bytes())?;
 //! let (theirs, ours) = UnixStream::pair()?;
 //! theirs.set_nonblocking(true)?;
@@ -58,18 +57,17 @@
 
 use std::fmt;
 use std::io::{Read, Write};
-use std::time::Instant;
 
 use atomos_openssl::ec::{EcGroup, EcKey};
 use atomos_openssl::error::ErrorStack;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
 use atomos_openssl::ssl::{
-    self, Ssl, SslAcceptor, SslAcceptorBuilder, SslOptions, SslStream, Unagreed, select_next_proto,
+    self, Ssl, SslAcceptor, SslAcceptorBuilder, SslStream, Unagreed, select_next_proto,
 };
 use atomos_openssl::x509::X509;
 
-use super::{Client, Tickets, alpn_list, server};
+use super::{Client, alpn_list, server};
 
 /// What a step of a [`Session`] came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -150,20 +148,14 @@ impl fmt::Debug for Acceptor {
 impl Acceptor {
     /// A server showing `certificate` -- PEM, its own first and any of
     /// the chain above it after -- under `key`, PEM, agreeing the first of
-    /// `protocols` a client offers by ALPN, and resuming sessions by
-    /// tickets sealed under `tickets` where it is given them.
+    /// `protocols` a client offers by ALPN.
     ///
     /// # Errors
     ///
     /// [`Error::Unmade`] where OpenSSL read no certificate or key, or the
     /// key is not the certificate's, or a protocol's name is empty or
     /// longer than 255 bytes.
-    pub fn presenting(
-        certificate: &[u8],
-        key: &[u8],
-        protocols: &[&[u8]],
-        tickets: Option<&Tickets>,
-    ) -> Result<Self, Error> {
+    pub fn presenting(certificate: &[u8], key: &[u8], protocols: &[&[u8]]) -> Result<Self, Error> {
         let made = (|| -> Result<_, ErrorStack> {
             let own = X509::from_pem(certificate)?;
             let key = PKey::private_key_from_pem(key)?;
@@ -174,13 +166,13 @@ impl Acceptor {
             Ok((acceptor, own))
         })();
         let (acceptor, own) = made.map_err(unmade)?;
-        Self::of(acceptor, protocols, &own, tickets)
+        Self::of(acceptor, protocols, &own)
     }
 
     /// A server for `name`, under a certificate its own key signs, valid
     /// for a day from now, as [`super::Server::self_certified`] makes one:
     /// for a world a test stands up itself, whose client is handed
-    /// [`Acceptor::certificate`] to trust; `protocols` and `tickets` as
+    /// [`Acceptor::certificate`] to trust; `protocols` as
     /// [`Acceptor::presenting`] takes them.
     ///
     /// # Errors
@@ -188,11 +180,7 @@ impl Acceptor {
     /// [`Error::Unmade`] where OpenSSL would not make the key, the
     /// certificate or the server, or a protocol's name is empty or longer
     /// than 255 bytes.
-    pub fn self_certified(
-        name: &str,
-        protocols: &[&[u8]],
-        tickets: Option<&Tickets>,
-    ) -> Result<Self, Error> {
+    pub fn self_certified(name: &str, protocols: &[&[u8]]) -> Result<Self, Error> {
         let made = (|| -> Result<_, ErrorStack> {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
             let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
@@ -200,17 +188,15 @@ impl Acceptor {
             Ok((server::acceptor(&own, &key)?, own))
         })();
         let (acceptor, own) = made.map_err(unmade)?;
-        Self::of(acceptor, protocols, &own, tickets)
+        Self::of(acceptor, protocols, &own)
     }
 
     /// The server `acceptor` makes, showing `own`: agreeing the first of
-    /// `protocols` a client offers, and resuming sessions by tickets
-    /// sealed under `tickets` where it is given them.
+    /// `protocols` a client offers.
     fn of(
         mut acceptor: SslAcceptorBuilder,
         protocols: &[&[u8]],
         own: &X509,
-        tickets: Option<&Tickets>,
     ) -> Result<Self, Error> {
         let list = alpn_list(protocols).map_err(|why| Error::Unmade { why })?;
         let made = (|| -> Result<_, ErrorStack> {
@@ -218,9 +204,6 @@ impl Acceptor {
                 acceptor.set_alpn_select_callback(move |_, offered| {
                     select_next_proto(&list, offered).ok_or(Unagreed::ALERT_FATAL)
                 });
-            }
-            if let Some(tickets) = tickets {
-                resuming(&mut acceptor, tickets)?;
             }
             Ok(Self {
                 acceptor: acceptor.build(),
@@ -256,21 +239,6 @@ impl Acceptor {
 /// Why OpenSSL would not make a server, a configuration or a session.
 fn unmade(why: ErrorStack) -> Error {
     Error::Unmade { why: why.into() }
-}
-
-/// `acceptor` issuing a ticket at each handshake and resuming a session
-/// by a ticket a client offers, for the lifetime of `tickets`, the ticket
-/// sealed and opened under their keys. TLS 1.3's tickets alone are
-/// issued, resumed by `psk_dhe_ke` (`SSL_OP_ALLOW_NO_DHE_KEX` stays
-/// unset), and no early data is accepted (`SSL_CTX_set_max_early_data`
-/// stays 0). No session is cached: a ticket holds its session.
-fn resuming(acceptor: &mut SslAcceptorBuilder, tickets: &Tickets) -> Result<(), ErrorStack> {
-    acceptor.clear_options(SslOptions::NO_TICKET);
-    acceptor.set_num_tickets(1)?;
-    let seconds = u32::try_from(tickets.lifetime().as_secs()).unwrap_or(u32::MAX);
-    acceptor.set_session_timeout(seconds);
-    let tickets = tickets.clone();
-    acceptor.set_ticket_keys(move |asked| tickets.answer(asked, Instant::now()))
 }
 
 impl Client {
@@ -496,18 +464,15 @@ fn unmet<S>(stream: &SslStream<S>, error: &ssl::Error) -> String {
 
 #[cfg(test)]
 mod tests {
-    use std::net::TcpListener;
     use std::os::unix::net::UnixStream;
-    use std::thread::JoinHandle;
 
     use atomos_openssl::ec::{EcGroup, EcKey};
     use atomos_openssl::nid::Nid;
     use atomos_openssl::pkey::PKey;
     use atomos_openssl::ssl::{self, SslSession, SslStream};
-    use atomos_testkit::timeout::Timeout;
 
     use super::{Acceptor, Error, Session, Side, Step, Want, stepped};
-    use crate::tls::{Client, LONGEST, Tickets, Uninterrupted, server};
+    use crate::tls::{Client, server};
 
     /// A server's session from `acceptor` and a client's from `client` to
     /// `host` offering `protocols`, over a pair of sockets that do not
@@ -547,7 +512,7 @@ mod tests {
     /// not wait, each stepped until both are established: how many steps
     /// that took, at most a hundred.
     fn established() -> (Session<UnixStream>, Session<UnixStream>, usize) {
-        let acceptor = Acceptor::self_certified("pair.test", &[b"h2"], None).expect("an acceptor");
+        let acceptor = Acceptor::self_certified("pair.test", &[b"h2"]).expect("an acceptor");
         let client = Client::trusting_only(acceptor.certificate().as_bytes()).expect("a client");
         let (mut server, mut client) = paired(&acceptor, &client, "pair.test", &[]);
         for steps in 1..=100 {
@@ -608,7 +573,7 @@ mod tests {
     fn a_step_is_done_only_with_its_result_and_neither_side_shows_its_keys() {
         assert!(Step::Done(3).is_done());
         assert!(!Step::<()>::Wants(Want::Write).is_done());
-        let acceptor = Acceptor::self_certified("shown.test", &[], None).expect("an acceptor");
+        let acceptor = Acceptor::self_certified("shown.test", &[]).expect("an acceptor");
         assert_eq!(format!("{acceptor:?}"), "Acceptor { .. }");
         let client = Client::trusting_only(acceptor.certificate().as_bytes()).expect("a client");
         let (server, _) = paired(&acceptor, &client, "shown.test", &[]);
@@ -627,25 +592,25 @@ mod tests {
         let key = key.private_key_to_pem_pkcs8().expect("the key's PEM");
         // The certificate again stands for the chain above it.
         let chain = [pem.as_slice(), pem.as_slice()].concat();
-        let acceptor = Acceptor::presenting(&chain, &key, &[b"h2"], None).expect("a server");
+        let acceptor = Acceptor::presenting(&chain, &key, &[b"h2"]).expect("a server");
         assert_eq!(acceptor.certificate().as_bytes(), pem);
         let client = Client::trusting_only(&pem).expect("a client");
         let (mut server, mut client) = paired(&acceptor, &client, "presented.test", &[]);
         handshaken(&mut server, &mut client).expect("established");
         assert!(matches!(
-            Acceptor::presenting(b"no certificate", &key, &[], None),
+            Acceptor::presenting(b"no certificate", &key, &[]),
             Err(Error::Unmade { .. })
         ));
         assert!(matches!(
-            Acceptor::presenting(&chain, &key, &[b""], None),
+            Acceptor::presenting(&chain, &key, &[b""]),
             Err(Error::Unmade { .. })
         ));
     }
 
     #[test]
     fn alpn_agrees_the_server_s_first_protocol_the_client_offers_and_refuses_a_client_of_others() {
-        let acceptor = Acceptor::self_certified("alpn.test", &[b"http/1.1", b"h2"], None)
-            .expect("an acceptor");
+        let acceptor =
+            Acceptor::self_certified("alpn.test", &[b"http/1.1", b"h2"]).expect("an acceptor");
         let client = Client::trusting_only(acceptor.certificate().as_bytes()).expect("a client");
         let (mut server, mut connecting) =
             paired(&acceptor, &client, "alpn.test", &[b"h2", b"http/1.1"]);
@@ -664,15 +629,15 @@ mod tests {
         for unnamed in [&b""[..], &long] {
             let refused = client.session("alpn.test", &ours, &[b"h2", unnamed]);
             assert!(matches!(refused, Err(Error::Unmade { .. })), "{refused:?}");
-            let refused = Acceptor::self_certified("alpn.test", &[unnamed], None);
+            let refused = Acceptor::self_certified("alpn.test", &[unnamed]);
             assert!(matches!(refused, Err(Error::Unmade { .. })), "{refused:?}");
         }
     }
 
     #[test]
     fn a_client_refuses_a_server_whose_certificate_it_does_not_trust() {
-        let acceptor = Acceptor::self_certified("trusted.test", &[], None).expect("an acceptor");
-        let stranger = Acceptor::self_certified("trusted.test", &[], None).expect("another");
+        let acceptor = Acceptor::self_certified("trusted.test", &[]).expect("an acceptor");
+        let stranger = Acceptor::self_certified("trusted.test", &[]).expect("another");
         let client = Client::trusting_only(stranger.certificate().as_bytes()).expect("a client");
         let (mut server, mut client) = paired(&acceptor, &client, "trusted.test", &[]);
         let refused = handshaken(&mut server, &mut client);
@@ -756,72 +721,15 @@ mod tests {
         (server.resumed(), client.stream.ssl().session())
     }
 
+    /// An acceptor issues no ticket and resumes no session (decision 0261,
+    /// as amended on 2026-12-26): a client that keeps what it was given
+    /// and offers it again is given a full handshake.
     #[test]
-    fn a_server_given_tickets_resumes_a_session_once_by_each_ticket_and_issues_another_in_its_place()
-     {
-        let tickets = Tickets::new(LONGEST).expect("tickets");
-        let acceptor =
-            Acceptor::self_certified("kept.test", &[], Some(&tickets)).expect("an acceptor");
-        let (resumed, first) = kept(&acceptor, None);
+    fn an_acceptor_resumes_no_session_a_client_offers_again() {
+        let acceptor = Acceptor::self_certified("kept.test", &[]).expect("an acceptor");
+        let (resumed, session) = kept(&acceptor, None);
         assert!(!resumed);
-        let first = first.expect("a session");
-        let (resumed, second) = kept(&acceptor, Some(&first));
-        assert!(resumed);
-        // Its ticket was opened once: offered again, it is passed over.
-        assert!(!kept(&acceptor, Some(&first)).0);
-        // The resumed session was issued a ticket of its own.
-        assert!(kept(&acceptor, second.as_ref()).0);
-        // A server not given them resumes nothing.
-        let without = Acceptor::self_certified("kept.test", &[], None).expect("an acceptor");
-        let (_, session) = kept(&without, None);
-        assert!(!kept(&without, session.as_ref()).0);
-    }
-
-    /// An acceptor of `localhost` given `tickets`, on a port of the
-    /// loopback's taking `connections` connections in turn over sockets
-    /// that wait at most [`Timeout::Answer`]: each read once and answered
-    /// with a page, then closed as TLS closes. The port, and whether each
-    /// was resumed.
-    fn serving(tickets: &Tickets, connections: usize) -> (u16, JoinHandle<Vec<bool>>) {
-        let acceptor =
-            Acceptor::self_certified("localhost", &[], Some(tickets)).expect("an acceptor");
-        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
-        let port = listener.local_addr().expect("its address").port();
-        let serving = std::thread::spawn(move || {
-            (0..connections)
-                .map(|_| {
-                    let (accepted, _) = listener.accept().expect("a connection");
-                    let bounded = Uninterrupted::new(accepted, Timeout::Answer.duration());
-                    let mut session = acceptor.session(bounded).expect("a session");
-                    // A socket that waits: each step is done, or timed out.
-                    assert_eq!(session.handshake().expect("a handshake"), Step::Done(()));
-                    assert!(session.read(&mut [0; 64]).expect("asked").is_done());
-                    let answer = b"HTTP/1.0 200 ok\r\n\r\n";
-                    assert_eq!(session.write(answer).expect("answered"), Step::Done(19));
-                    assert_eq!(session.close().expect("closed"), Step::Done(()));
-                    session.resumed()
-                })
-                .collect()
-        });
-        (port, serving)
-    }
-
-    /// OpenSSL's own client keeps the session a server given tickets
-    /// issued it, and resumes it once by the ticket: offered again, the
-    /// ticket is passed over for a full handshake.
-    #[test]
-    fn openssl_s_client_resumes_a_session_once_by_a_ticket_of_a_server_given_tickets() {
-        let directory = super::super::tests::directory("ticketed");
-        let at = directory.path().join("session.pem");
-        let tickets = Tickets::new(LONGEST / 24).expect("tickets");
-        let (port, served) = serving(&tickets, 3);
-        assert!(!super::super::tests::s_client(port, "-sess_out", &at));
-        assert!(super::super::tests::s_client(port, "-sess_in", &at));
-        assert!(!super::super::tests::s_client(port, "-sess_in", &at));
-        assert_eq!(
-            served.join().expect("the server's thread"),
-            [false, true, false]
-        );
+        assert!(!kept(&acceptor, session.as_ref()).0);
     }
 
     /// A client offers the protocols it is given to OpenSSL's own server,
