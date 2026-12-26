@@ -11,7 +11,9 @@ use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, pl
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{claim_held, it_handed_over, reported, tail};
-use crate::acceptance::building::{enrolled_firmware, its_raw_disk, on_its_floor, started_from};
+use crate::acceptance::building::{
+    enrolled_firmware, its_raw_disk, on_what_it_needs, started_from,
+};
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, its_provider, named, vaulted, vaulted_built, vaulted_card, vaulted_office,
 };
@@ -55,7 +57,7 @@ fn the_vaulted_machine_booted(
         ..described(&here)
     };
     let described = if floored {
-        on_its_floor(at, described)
+        on_what_it_needs(at, described)
     } else {
         described
     };
@@ -84,8 +86,8 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
     // read to lack what the version it runs needs -- 16 GiB and a local NVMe
     // disk of 256 GB -- and its hardware reader says so at the highest
     // priority, each of its claims failing. The breaker is the same build
-    // on the same overlay, given its floor and nothing else: every one of
-    // them holds.
+    // on the same overlay, given what its record and its floor ask and
+    // nothing else: every one of them holds.
     let at = workspace();
     let configuration = vaulted(&at, |fixture| fixture);
     let own = vaulted_built(&at, &configuration);

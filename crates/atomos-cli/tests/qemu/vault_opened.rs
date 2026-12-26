@@ -16,7 +16,9 @@ use crate::acceptance::atomos_test::{declined_for, provider_saw};
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
-use crate::acceptance::building::{enrolled_firmware, its_raw_disk, on_its_floor, started_from};
+use crate::acceptance::building::{
+    enrolled_firmware, its_raw_disk, on_what_it_needs, started_from,
+};
 use crate::acceptance::kept::said_times;
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, VAULTED_CLAIMS, its_provider, named,
@@ -116,7 +118,7 @@ fn runs_on_without_its_secrets(at: &Path) {
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &wrong),
         &wrong,
-        &on_its_floor(
+        &on_what_it_needs(
             at,
             machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(2048),
@@ -357,7 +359,7 @@ const FAILED_SAID: &str = "\ntests:\n  - name: the-session-failed-on-the-line\n 
 /// The vaulted machine on its floor, on its provider's wire and the
 /// office's, handed `credentials`: the one machine both tests start first.
 fn behind(at: &Path, provider: &Concentrator, credentials: Vec<Credential>) -> machine::Machine {
-    on_its_floor(
+    on_what_it_needs(
         at,
         machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),

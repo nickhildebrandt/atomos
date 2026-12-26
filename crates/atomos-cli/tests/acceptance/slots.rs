@@ -50,8 +50,8 @@ use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
     Starting, around, around_in, built_as, db_certificate, enrolled_firmware, every_machine_keyed,
-    every_program, installer_written, machine_keys, on_its_floor, output, plane_written, shipped,
-    signed_as_built, signing_keys, the_keys_of,
+    every_program, installer_written, listed_on, machine_keys, on_what_it_needs, output,
+    plane_written, shipped, signed_as_built, signing_keys, the_keys_of,
 };
 use super::kept::vault_secret;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
@@ -60,9 +60,76 @@ use crate::common::administrator::atomos_typed_as;
 use crate::common::copied;
 use crate::common::fixtures;
 
+/// A machine whose slots a test writes: its fixture, and what a build of it
+/// that takes pushed versions carries beside the fixture's own lines.
+#[derive(Clone, Copy)]
+pub(crate) struct Slotted {
+    /// Its machine's file, below the crate.
+    file: &'static str,
+    /// Its project's name and its own, as its project names them: what a
+    /// manifest is signed for.
+    named: (&'static str, &'static str),
+    /// Its machine's file as a build of it made as `fitted` says carries it.
+    carried: fn(String, Fitted) -> String,
+    /// Its project's file as a build of it that takes pushed versions
+    /// carries it.
+    wired: fn(&str) -> String,
+}
+
+impl Slotted {
+    /// The machine's name.
+    pub(crate) fn machine(&self) -> &'static str {
+        self.named.1
+    }
+
+    /// Its machine's file's name, as a build's directory holds it.
+    fn file_name(&self) -> String {
+        format!("{}.atomos.yaml", self.machine())
+    }
+}
+
 /// A virtual machine of nothing else, written as a disk and as its UKI,
 /// whose system a test puts into a slot as it chooses.
-const SLOTTED: &str = "data/machines/flipped/flipped.atomos.yaml";
+pub(crate) const FLIPPED: Slotted = Slotted {
+    file: "data/machines/flipped/flipped.atomos.yaml",
+    named: ("flipped", "flipped"),
+    carried: flipped_carried,
+    wired: fixtures::flipped_project_wired,
+};
+
+/// The one member of its site's cluster (decision 0148): etcd's data on the
+/// pool whose partition the installer lays on its disk, at the address
+/// QEMU's network forwards the receiver's port to, its version keeping
+/// twelve buckets ([`fixtures::member_s_bucket`]). Its files carry its
+/// network, its vault and its receiver themselves.
+pub(crate) const MEMBER: Slotted = Slotted {
+    file: "data/machines/member/member.atomos.yaml",
+    named: ("member", "member"),
+    carried: member_carried,
+    wired: str::to_owned,
+};
+
+/// The member's file as a build of it carries it: as it is, as it carries
+/// its network, its receiver and the vault its hypervisor opens itself --
+/// never one its TPM opens, which it is not built with.
+fn member_carried(fixture: String, fitted: Fitted) -> String {
+    assert!(
+        fitted.pushed && !fitted.sealed,
+        "the member is built to take pushed versions, its vault the one its hypervisor opens"
+    );
+    fixture
+}
+
+/// The flipped machine's file as a build made as `fitted` says carries it:
+/// on its network with the vault and the receiver of a machine that takes
+/// pushed versions, its TPM's vault where it is sealed.
+fn flipped_carried(fixture: String, fitted: Fitted) -> String {
+    match (fitted.pushed, fitted.sealed) {
+        (true, false) => fixtures::flipped_pushed(&fixture),
+        (true, true) => fixtures::flipped_sealed(&fixture),
+        (false, _) => fixture,
+    }
+}
 
 /// A machine with no pool, installed beside another system.
 const BESIDE: &str = "data/machines/beside/beside.atomos.yaml";
@@ -117,6 +184,8 @@ pub(crate) struct Updated {
     pub(crate) after: String,
     /// The logical sector the disk is laid out in, and presented in.
     pub(crate) sector: Size,
+    /// The machine.
+    pub(crate) slotted: Slotted,
 }
 
 /// A machine started, and the port of the loopback QEMU forwards to its
@@ -131,7 +200,7 @@ pub(crate) struct Started {
 impl Updated {
     /// The machine started from its disk in `at`, its one card on QEMU's
     /// network with a port of the loopback forwarded to its receiver, in
-    /// the slot its network names ([`fixtures::flipped_pushed`]), by firmware that enrols the project's db
+    /// the slot its network names, by firmware that enrols the project's db
     /// key.
     pub(crate) fn started(&self, at: &Path) -> Started {
         self.started_failing(at, &[])
@@ -147,14 +216,14 @@ impl Updated {
     /// boots, its real-time clock starting at `clock`, where one is given,
     /// and at the host's moment otherwise.
     fn started_as(&self, at: &Path, failing: &[&str], clock: Option<&machine::Moment>) -> Started {
-        let own = its_vault_s_passphrase(at);
+        let own = its_vault_s_passphrase(at, &self.slotted);
         let (machine, port) = with_the_receiver_forwarded(|network| {
             Machine::start(
                 &enrolled_firmware(&at.join("first/keys"), at),
                 at,
                 // On the floor of the version laid: a plane's, where its
                 // project is managed.
-                &on_its_floor(
+                &on_what_it_needs(
                     &at.join("first"),
                     machine::Machine {
                         clock: clock.cloned(),
@@ -177,7 +246,11 @@ impl Updated {
     /// `atomos publish` of [`Updated::image`] to the machine behind `port`,
     /// run beside it: what it ended with, once it ends.
     pub(crate) fn publishing(&self, port: u16) -> Publishing {
-        Publishing::of(&self.second.join("flipped.atomos.yaml"), &self.image, port)
+        Publishing::of(
+            &self.second.join(self.slotted.file_name()),
+            &self.image,
+            port,
+        )
     }
 
     /// `atomos publish` of [`Updated::image`] as a version of another
@@ -188,11 +261,14 @@ impl Updated {
     pub(crate) fn publishing_elsewhere(&self, port: u16) -> Publishing {
         let file = self.second.join(atomos_config::project::FILE);
         let declared = std::fs::read_to_string(&file).expect("the project");
-        let one = "machines:\n  - name: flipped\n    instances: one\n";
+        let one = format!(
+            "machines:\n  - name: {}\n    instances: one\n",
+            self.slotted.machine()
+        );
         let both = format!("{one}  - name: elsewhere\n    instances: one\n");
-        std::fs::write(&file, fixtures::edited(&declared, one, &both)).expect("the project");
+        std::fs::write(&file, fixtures::edited(&declared, &one, &both)).expect("the project");
         let elsewhere = self.second.join("elsewhere.atomos.yaml");
-        std::fs::copy(self.second.join("flipped.atomos.yaml"), &elsewhere)
+        std::fs::copy(self.second.join(self.slotted.file_name()), &elsewhere)
             .expect("the other machine's file");
         atomos_typed(
             &[
@@ -214,7 +290,7 @@ impl Updated {
     pub(crate) fn publishing_elsewhere_unpinned(&self, port: u16) -> Publishing {
         let keys = self.second.join("atomos.project.keys");
         std::fs::copy(
-            keys.join("receiver-flipped.pem"),
+            keys.join(format!("receiver-{}.pem", self.slotted.machine())),
             keys.join("receiver-elsewhere.pem"),
         )
         .expect("this machine's receiver's key, as the other's");
@@ -253,8 +329,11 @@ impl Updated {
         let (published, publication) = self.publishing(started.port).ended(Timeout::Scenario);
         assert!(!published, "{publication}");
         assert!(
-            publication.contains(&format!("flipped refused {}: ", self.after))
-                && publication.contains("built before"),
+            publication.contains(&format!(
+                "{} refused {}: ",
+                self.slotted.machine(),
+                self.after
+            )) && publication.contains("built before"),
             "{publication}"
         );
         let refused = plain(&machine.until(
@@ -411,10 +490,13 @@ pub(crate) enum Update {
     Spoiled,
 }
 
-/// What the hypervisor hands the machine of the project in `at`'s `first`
+/// What the hypervisor hands `slotted`, of the project in `at`'s `first`,
 /// to open its vault: its own passphrase, which the project's vault keeps.
-fn its_vault_s_passphrase(at: &Path) -> String {
-    vault_secret(&at.join("first"), "passphrase_flipped")
+fn its_vault_s_passphrase(at: &Path, slotted: &Slotted) -> String {
+    vault_secret(
+        &at.join("first"),
+        &format!("passphrase_{}", slotted.machine()),
+    )
 }
 
 /// The project of the build in `first` handed to the build in `later`, as
@@ -438,7 +520,7 @@ fn one_project(first: &Path, later: &Path) {
 /// How a test build is made: whether its machine takes pushed versions,
 /// and whether its daemon breaks each claim once it asked them all.
 #[derive(Clone, Copy)]
-struct Fitted {
+pub(crate) struct Fitted {
     /// Whether the project admits an administrator, who pushes versions.
     pushed: bool,
     /// Whether the claims are broken after they are asked (Q-230).
@@ -448,40 +530,44 @@ struct Fitted {
     sealed: bool,
 }
 
-/// The test image of [`SLOTTED`] with `added` after it, built into `at`
+/// The test image of [`FLIPPED`] with `added` after it, built into `at`
 /// -- on its network, with its vault and receiver
 /// ([`fixtures::flipped_pushed`]), of a project that admits an
 /// administrator, where `fitted` says so: the first build's project, where
 /// [`one_project`] handed it to `at` -- signed with the build's db key, and
 /// the version its record names.
 fn version_built(at: &Path, added: &str, fitted: Fitted, version: &str) -> (Vec<u8>, String) {
-    version_built_braked(at, added, (fitted, version), &Braking::default())
+    version_built_braked(
+        (&FLIPPED, at),
+        added,
+        (fitted, version),
+        &Braking::default(),
+    )
 }
 
-/// [`version_built`], its project saying what `braking` says before it is
-/// built (decision 0097): its `brake` block and the co-signer, where it is
-/// not handed over -- the first build's -- and the administrators it grants
-/// more either way. The image carries them, and the manifest its build
-/// signs declares them.
+/// [`version_built`] of `slotted`, its project saying what `braking` says
+/// before it is built (decision 0097): its `brake` block and the co-signer,
+/// where it is not handed over -- the first build's -- and the
+/// administrators it grants more and the entries it takes out either way.
+/// The image carries them, and the manifest its build signs declares them.
 fn version_built_braked(
-    at: &Path,
+    (slotted, at): (&Slotted, &Path),
     added: &str,
     (fitted, version): (Fitted, &str),
     braking: &Braking<'_>,
 ) -> (Vec<u8>, String) {
     let file = at.join(atomos_config::project::FILE);
     let handed = std::fs::read_to_string(&file).ok();
-    let project = changed_in_its_project(at, SLOTTED, |fixture| {
-        let carried = match (fitted.pushed, fitted.sealed) {
-            (true, false) => fixtures::flipped_pushed(&fixture),
-            (true, true) => fixtures::flipped_sealed(&fixture),
-            (false, _) => fixture,
-        };
-        format!("{carried}{added}")
+    let project = changed_in_its_project(at, slotted.file, |fixture| {
+        format!("{}{added}", (slotted.carried)(fixture, fitted))
     });
     if fitted.pushed {
         if let Some(declared) = handed {
-            std::fs::write(&file, declared).expect("the project handed over");
+            std::fs::write(
+                &file,
+                fixtures::member_taking_out(&declared, braking.taken_out),
+            )
+            .expect("the project handed over");
             admitting(
                 at,
                 &Braking {
@@ -492,17 +578,13 @@ fn version_built_braked(
             // The machine's file is the fixture's again: its plane's
             // machine, handed over with the project, sleeps no more.
             if braking.co_signer.is_some() {
-                plane_written(at, "flipped");
+                plane_written(at, slotted.machine());
             }
         } else {
             let declared = std::fs::read_to_string(&file).expect("the project");
             std::fs::write(
                 &file,
-                format!(
-                    "{}{}",
-                    fixtures::flipped_project_wired(&declared),
-                    braking.brake
-                ),
+                format!("{}{}", (slotted.wired)(&declared), braking.brake),
             )
             .expect("the project, wired and braked");
             admitted(at.as_os_str());
@@ -510,7 +592,7 @@ fn version_built_braked(
             // With the co-signer, the project has two administrators: it is
             // managed, and its plane runs on its one machine.
             if braking.co_signer.is_some() {
-                plane_written(at, "flipped");
+                plane_written(at, slotted.machine());
             }
         }
     }
@@ -549,15 +631,16 @@ fn version_built_braked(
     let version = atomos_engine::manifest::version(&record)
         .unwrap_or_else(|| panic!("a record that names its version: {record}"));
     if fitted.pushed {
-        built_proven(at, &version);
+        built_proven(at, &version, slotted);
     }
     (image, version)
 }
 
-/// That the build in `at`, of `version`, wrote beside its UKI the manifest
-/// that proves it, signed by the acceptance tests' administrator: what an
-/// installation copies onto every disk (decision 0078).
-fn built_proven(at: &Path, version: &str) {
+/// That the build in `at` of `slotted`, of `version`, wrote beside its UKI
+/// the manifest that proves it, signed by the acceptance tests'
+/// administrator: what an installation copies onto every disk (decision
+/// 0078).
+fn built_proven(at: &Path, version: &str, slotted: &Slotted) {
     let proof = std::fs::read(output(at, "update-manifest")).expect("the build's manifest");
     let uki = std::fs::read(output(at, "efi")).expect("the UKI");
     let tester = atomos_vault::administrator::Administrator {
@@ -573,7 +656,7 @@ fn built_proven(at: &Path, version: &str) {
         &atomos_update::verifier::Ed25519 {
             administrators: &[tester],
         },
-        SIGNED_FOR,
+        slotted.named,
     )
     .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
     assert_eq!(signer, "tester");
@@ -593,7 +676,7 @@ fn versions() -> [String; 3] {
     [minutes_ago(3), minutes_ago(2), minutes_ago(1)]
 }
 
-/// The test image of [`SLOTTED`], built into `at`, and a disk around it
+/// The test image of [`FLIPPED`], built into `at`, and a disk around it
 /// whose slot A holds the system as built. The disk.
 pub(crate) fn in_its_slot(at: &Path) -> PathBuf {
     let unpushed = Fitted {
@@ -607,7 +690,7 @@ pub(crate) fn in_its_slot(at: &Path) -> PathBuf {
     disk
 }
 
-/// The test image of [`SLOTTED`], built into `at`, and a disk around it
+/// The test image of [`FLIPPED`], built into `at`, and a disk around it
 /// whose slot A holds the system with `spoiled` done to it: the UKI's
 /// command line, signed as it shipped, names the system as built.
 pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) -> PathBuf {
@@ -696,10 +779,7 @@ fn updated_from(
         (earlier, later.as_str()),
         "the versions asked for"
     );
-    let disk = match laying {
-        Laying::ByTheTest => laid(at, &first, (&fitted, &before), sector),
-        Laying::ByTheInstaller => installed(at, &first, (&fitted, &before), sector),
-    };
+    let disk = laid_by(laying, (at, (&FLIPPED, &first)), (&fitted, &before), sector);
     let image = publishable(&second, &tested, None);
     if update == Update::Spoiled {
         spoiled_past_its_parity(&image);
@@ -711,6 +791,7 @@ fn updated_from(
         before,
         after,
         sector,
+        slotted: FLIPPED,
     }
 }
 
@@ -756,7 +837,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
         [&earliest, &earlier, &later],
         "the versions asked for"
     );
-    let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
+    let disk = laid(at, (&FLIPPED, &first), (&fitted, &before), Size::Bytes512);
     let barrier_at = publishable(&second, &barrier_image, None);
     kept_as_published(&third.join("keys"), &barrier_at, &barrier);
     let image = publishable(&third, &tested, Some("the next"));
@@ -768,6 +849,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
             before,
             after,
             sector: Size::Bytes512,
+            slotted: FLIPPED,
         },
         barrier,
     )
@@ -863,16 +945,12 @@ fn administrator_key() -> atomos_vault::administrator::PrivateKey {
     .expect("opened")
 }
 
-/// The project [`SLOTTED`] is the machine of, and the machine, as the
-/// fixture's project names them: what a manifest is signed for.
-const SIGNED_FOR: (&str, &str) = ("flipped", "flipped");
-
 /// The manifest the acceptance tests' administrator signs for `version` of
-/// the build in `at`, whose UKI as the machine starts it is `fitted` -- as
-/// the build signs one for the UKI it built, which a test's daemon was
-/// fitted into since: what proves the version a UKI is, beside it on the
-/// ESP (decision 0078).
-fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
+/// the build in `at` of `slotted`, whose UKI as the machine starts it is
+/// `fitted` -- as the build signs one for the UKI it built, which a test's
+/// daemon was fitted into since: what proves the version a UKI is, beside
+/// it on the ESP (decision 0078).
+fn signed_for((slotted, at): (&Slotted, &Path), version: &str, fitted: &[u8]) -> String {
     use atomos_update::manifest::Held;
     let held_of = |ending: &str| {
         let mut file = std::fs::File::open(output(at, ending)).expect("the part");
@@ -892,7 +970,7 @@ fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
         .and_then(|hash| hex::decode(hash).ok()?.try_into().ok())
         .expect("the record names the root hash");
     let manifest = atomos_update::proof::of_a_build(
-        SIGNED_FOR,
+        slotted.named,
         version,
         root_hash,
         (
@@ -989,6 +1067,7 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
         before: lowered,
         after,
         sector: Size::Bytes512,
+        slotted: FLIPPED,
     }
 }
 
@@ -1004,7 +1083,22 @@ fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
     let (fitted, built) = version_built(&first, "", pushed, version);
     assert_eq!(built, version, "the version asked for");
     one_project(&first, &second);
-    laid(at, &first, (&fitted, version), Size::Bytes512)
+    laid(at, (&FLIPPED, &first), (&fitted, version), Size::Bytes512)
+}
+
+/// The disk of `at` the build in `first` of `slotted` is started from, of
+/// `version`, its UKI `fitted`, laid out in `sector` sectors as `laying`
+/// says: by the test ([`laid`]) or by the installer ([`installed`]).
+fn laid_by(
+    laying: Laying,
+    (at, (slotted, first)): (&Path, (&Slotted, &Path)),
+    built: (&[u8], &str),
+    sector: Size,
+) -> PathBuf {
+    match laying {
+        Laying::ByTheTest => laid(at, (slotted, first), built, sector),
+        Laying::ByTheInstaller => installed(at, (slotted, first), built, sector),
+    }
 }
 
 /// The disk of `at` the build in `first` is started from, its UKI `fitted`
@@ -1012,7 +1106,12 @@ fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
 /// in slot A, and beside the UKI on the ESP the manifest that proves its
 /// version, signed for that UKI, as every disk a build lays carries one
 /// (decision 0078). The disk.
-fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size) -> PathBuf {
+fn laid(
+    at: &Path,
+    (slotted, first): (&Slotted, &Path),
+    (fitted, version): (&[u8], &str),
+    sector: Size,
+) -> PathBuf {
     let disk = at.join("disk.qcow2");
     around_in(
         (&disk, sector),
@@ -1021,7 +1120,7 @@ fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size)
         Starting::Built(&output(first, "efi")),
     );
     let kept = at.join("kept.manifest");
-    std::fs::write(&kept, signed_for(first, version, fitted)).expect("the manifest");
+    std::fs::write(&kept, signed_for((slotted, first), version, fitted)).expect("the manifest");
     on_the_esp(
         &disk,
         &[(
@@ -1036,20 +1135,29 @@ fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size)
     disk
 }
 
-/// The disk of the build in `first`, of `version`, as `atomos installer
-/// write` writes the virtual machine's into `at/installed.img`, laid out
-/// in `sector` sectors (decision 0141) -- and over it, as `atomos test`
-/// starts a disk, its ESP again with the test image `fitted` in place of
-/// the build's UKI, proven by a manifest signed for it in place of the
-/// build's: what a machine there starts from, as one disk.
-fn installed(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size) -> PathBuf {
+/// The disk of the build in `first` of `slotted`, of `version`, as `atomos
+/// installer write` writes the virtual machine's into `at/installed.img` --
+/// a partition for each of its pools after its slots -- laid out in
+/// `sector` sectors (decision 0141), and over it, as `atomos test` starts a
+/// disk, its ESP again with the test image `fitted` in place of the build's
+/// UKI, proven by a manifest signed for it in place of the build's: what a
+/// machine there starts from, as one disk.
+fn installed(
+    at: &Path,
+    (slotted, first): (&Slotted, &Path),
+    (fitted, version): (&[u8], &str),
+    sector: Size,
+) -> PathBuf {
     let written = at.join("installed.img");
     let said = installer_written(
         first,
-        (&first.join("flipped.atomos.yaml"), "flipped"),
+        (&first.join(slotted.file_name()), slotted.machine()),
         (&written, sector),
     );
-    assert!(said.contains(&format!("flipped {version}")), "{said}");
+    assert!(
+        said.contains(&format!("{} {version}", slotted.machine())),
+        "{said}"
+    );
     assert_eq!(
         atomos_image::read::esp(&written)
             .expect("the ESP of the disk written")
@@ -1058,9 +1166,16 @@ fn installed(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: 
         "the sectors the disk is laid out in"
     );
     let disk = at.join("disk.qcow2");
-    around(&disk, fitted, b"", Starting::Disk(&written));
+    // The partitions it may create its pools on, as the installer listed
+    // them on the ESP the overlay holds again (Q-370).
+    around(
+        &disk,
+        fitted,
+        &listed_on(&written),
+        Starting::Disk(&written),
+    );
     let kept = at.join("kept.manifest");
-    std::fs::write(&kept, signed_for(first, version, fitted)).expect("the manifest");
+    std::fs::write(&kept, signed_for((slotted, first), version, fitted)).expect("the manifest");
     on_the_esp(
         &disk,
         &[(
@@ -1351,8 +1466,9 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) 
     let disk = on_a_disk_as(at, &lowered);
     let read = |file: &str| std::fs::read(output(&first, file)).expect("the build's output");
     let genuine = read("efi");
-    let signed = atomos_update::manifest::read(signed_for(&first, &today, &genuine).as_bytes())
-        .expect("the manifest");
+    let signed =
+        atomos_update::manifest::read(signed_for((&FLIPPED, &first), &today, &genuine).as_bytes())
+            .expect("the manifest");
     let mut manifest = signed.manifest;
     manifest.root_hash[0] ^= 0xff;
     let kept = at.join("today.manifest");
@@ -1402,7 +1518,7 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) 
         std::fs::remove_file(copied).expect("the copy removed");
     }
     minimum_kept(at, &today);
-    let own = its_vault_s_passphrase(at);
+    let own = its_vault_s_passphrase(at, &FLIPPED);
     let machine = Machine::start(
         &enrolled_firmware(&first.join("keys"), at),
         at,
@@ -1500,7 +1616,7 @@ fn started_on_trial_held(
     let disk = on_a_disk_as(at, built);
     counted(&disk, built, named, beside);
     held();
-    let own = its_vault_s_passphrase(at);
+    let own = its_vault_s_passphrase(at, &FLIPPED);
     Machine::start(
         &enrolled_firmware(&at.join("first/keys"), at),
         at,
@@ -1848,8 +1964,15 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
     let (published, publication) = update.publishing(started.port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
-        publication.contains(&format!("flipped refused {}", update.after))
-            || publication.contains(&format!("flipped could not write {}", update.after)),
+        publication.contains(&format!(
+            "{} refused {}",
+            update.slotted.machine(),
+            update.after
+        )) || publication.contains(&format!(
+            "{} could not write {}",
+            update.slotted.machine(),
+            update.after
+        )),
         "{publication}"
     );
     let said = plain(&machine.waiting_for(
@@ -2022,8 +2145,13 @@ fn recorded_by_a_start(at: &Path, version: &str) {
     };
     let (fitted, made) = version_built(&build, "", quiet, version);
     assert_eq!(made, version, "the version asked for");
-    let disk = laid(&recording, &build, (&fitted, version), Size::Bytes512);
-    let own = its_vault_s_passphrase(at);
+    let disk = laid(
+        &recording,
+        (&FLIPPED, &build),
+        (&fitted, version),
+        Size::Bytes512,
+    );
+    let own = its_vault_s_passphrase(at, &FLIPPED);
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("first/keys"), at),
         at,
@@ -2359,7 +2487,8 @@ pub(crate) fn read_at(disk: &Path, at: u64, like: &[u8]) -> Vec<u8> {
 
 /// What a project of a test of the velocity brake (decision 0097) says
 /// beside the fixture's: the administrators it admits more than the
-/// acceptance tests' own, and its `brake` block.
+/// acceptance tests' own, its `brake` block, and the entries the version
+/// pushed takes out.
 #[derive(Debug, Clone, Copy, Default)]
 pub(crate) struct Braking<'a> {
     /// How many administrators more, each of a key nobody holds: what a
@@ -2370,6 +2499,11 @@ pub(crate) struct Braking<'a> {
     pub(crate) co_signer: Option<&'a Path>,
     /// The project's `brake` block, where it sets one.
     pub(crate) brake: &'a str,
+    /// How many of the entries [`MEMBER`]'s version installed keeps its
+    /// workloads' data in -- its buckets, the first of them -- the version
+    /// pushed takes out ([`fixtures::member_taking_out`]): each a deletion a
+    /// publish of it makes. None of another machine's.
+    pub(crate) taken_out: usize,
 }
 
 /// The administrators the build in `at` declared in the manifest it signed
@@ -2457,12 +2591,17 @@ pub(crate) fn co_signer_key(workspace: &Path) -> PathBuf {
     workspace.join("co-signer/id_atomos")
 }
 
-/// Two builds of one machine in `at`, as [`updated`] makes them, each of a
-/// project that says what `braking` says -- the co-signer admitted from the
-/// version installed on -- the second admitting its `granted`
-/// administrators more: grants the machine's velocity brake counts
+/// Two builds of `slotted` in `at`, as [`updated`] makes them, the first
+/// on a disk laid out as `laying` says, each of a project that says what
+/// `braking` says -- the co-signer admitted from the version installed on
+/// -- the second admitting its `granted` administrators more and taking out
+/// its `taken_out` entries: acts the machine's velocity brake counts
 /// (decision 0097) as the second is pushed.
-pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
+pub(crate) fn updated_braked(
+    at: &Path,
+    (slotted, laying): (&Slotted, Laying),
+    braking: &Braking<'_>,
+) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, earlier, later] = versions();
     let quiet = Fitted {
@@ -2472,12 +2611,19 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
     };
     let installed = Braking {
         granted: 0,
+        taken_out: 0,
         ..*braking
     };
-    let (fitted, before) = version_built_braked(&first, "", (quiet, &earlier), &installed);
+    let (fitted, before) =
+        version_built_braked((slotted, &first), "", (quiet, &earlier), &installed);
     one_project(&first, &second);
-    let (tested, after) = version_built_braked(&second, AFTER, (quiet, &later), braking);
-    let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
+    let (tested, after) = version_built_braked((slotted, &second), AFTER, (quiet, &later), braking);
+    let disk = laid_by(
+        laying,
+        (at, (slotted, &first)),
+        (&fitted, &before),
+        Size::Bytes512,
+    );
     let image = publishable(&second, &tested, None);
     Updated {
         disk,
@@ -2486,6 +2632,7 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
         before,
         after,
         sector: Size::Bytes512,
+        slotted: *slotted,
     }
 }
 
@@ -2501,7 +2648,7 @@ impl Updated {
     /// 0097).
     pub(crate) fn publishing_planned(&self, port: u16) -> Publishing {
         Publishing::of_asking(
-            &self.second.join("flipped.atomos.yaml"),
+            &self.second.join(self.slotted.file_name()),
             &self.image,
             (port, &["--planned"]),
         )
@@ -2546,7 +2693,7 @@ impl Updated {
                 "--config".as_ref(),
                 self.second.as_os_str(),
                 "--machine".as_ref(),
-                "flipped".as_ref(),
+                self.slotted.machine().as_ref(),
                 "--keys".as_ref(),
                 keys.as_os_str(),
                 "--against".as_ref(),
@@ -2614,7 +2761,7 @@ impl Updated {
     /// `atomos publish` of the finished build at `image` to the machine
     /// behind `port`.
     pub(crate) fn publishing_of(&self, image: &Path, port: u16) -> Publishing {
-        Publishing::of(&self.second.join("flipped.atomos.yaml"), image, port)
+        Publishing::of(&self.second.join(self.slotted.file_name()), image, port)
     }
 }
 
@@ -2705,7 +2852,8 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
     );
     assert!(
         publication.contains(&format!(
-            "flipped runs {}, proven and marked good",
+            "{} runs {}, proven and marked good",
+            update.slotted.machine(),
             update.after
         )),
         "{publication}"
@@ -2765,7 +2913,7 @@ pub(crate) fn sealed_by_its_tpm(at: &Path) -> Sealed {
         [&earliest, &earlier, &later],
         "the versions asked for"
     );
-    let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
+    let disk = laid(at, (&FLIPPED, &first), (&fitted, &before), Size::Bytes512);
     let image = publishable(&second, &pushed, None);
     let broken = publishable(&third, &spoiled, None);
     spoiled_past_its_parity(&broken);
@@ -2792,7 +2940,7 @@ impl Sealed {
     /// takes it -- and nothing else: no credential the keyring opens the
     /// vault by, and nothing typed.
     pub(crate) fn started(&self, at: &Path, firmware: &qemu::Firmware) -> Started {
-        let own = its_vault_s_passphrase(at);
+        let own = its_vault_s_passphrase(at, &FLIPPED);
         let (machine, port) = with_the_receiver_forwarded(|network| {
             Machine::start(
                 firmware,
@@ -2814,7 +2962,7 @@ impl Sealed {
     /// `atomos publish` of `version` to the machine behind `port`.
     pub(crate) fn publishing(version: &Published, port: u16) -> Publishing {
         Publishing::of(
-            &version.build.join("flipped.atomos.yaml"),
+            &version.build.join(FLIPPED.file_name()),
             &version.image,
             port,
         )

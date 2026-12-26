@@ -568,8 +568,10 @@ fn bytes_in(value: &str) -> u64 {
         .unwrap_or_else(|| panic!("no size in bytes in {value:?}"))
 }
 
-/// What the report says about the file is the file.
-pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
+/// What the report says about the file is the file, of a build of a
+/// member of its site's cluster where `member` says so, as its
+/// configuration does.
+pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8], member: bool) {
     assert_eq!(
         bytes_in(&report_line(said, "Boot image")),
         image.len() as u64,
@@ -588,10 +590,22 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
             .any(|word| word.starts_with("roothash=")),
         "the command line names its slot: {cmdline}"
     );
+    // A member of a site's cluster runs k3s beside the system: its memory
+    // and two processors at the least, twice each recommended (decision
+    // 0148, measurement 0136).
+    let (cluster, processors) = if member {
+        (
+            atomos_config::requirements::CLUSTER_MEMORY,
+            "2; 4 recommended",
+        )
+    } else {
+        (0, "1")
+    };
     // The memory it needs (Q-289): the image three times and a gibibyte, in
-    // quarters of a gibibyte -- what this very test boots it in -- raised to
-    // the floor its world carries, where it is held to one (Q-513).
-    let needed = image.len() as u64 * 3 + (1 << 30);
+    // quarters of a gibibyte -- what this very test boots it in -- and a
+    // member's k3s beside it, raised to the floor its world carries, where
+    // it is held to one (Q-513).
+    let needed = (image.len() as u64 * 3 + (1 << 30)).div_ceil(256 << 20) * (256 << 20) + cluster;
     let world =
         atomos_image::uki::carried(image, atomos_image::uki::Section::World).expect("a world");
     let floor = atomos_config::expectations::wire::world_read(
@@ -607,8 +621,9 @@ pub(crate) fn the_build_said_what_it_built(said: &str, image: &[u8]) {
         report_line(said, "Memory")
     );
     // And the rest of what it needs of a machine, the floor of every one
-    // (Q-343): one processor at the least, and the platform's capabilities.
-    assert_eq!(report_line(said, "Processors"), "1");
+    // (Q-343): one processor at the least -- a member's two -- and the
+    // platform's capabilities.
+    assert_eq!(report_line(said, "Processors"), processors);
     let capabilities = report_line(said, "Capabilities");
     for floor in ["x86-64-v3", "TPM 2.0", "UEFI", "Secure Boot"] {
         assert!(capabilities.contains(floor), "{capabilities}");

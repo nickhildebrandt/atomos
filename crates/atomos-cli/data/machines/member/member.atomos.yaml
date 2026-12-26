@@ -1,0 +1,39 @@
+# A virtual machine that is its site's cluster alone (decision 0148) and
+# takes the versions an administrator pushes into its two slots (decision
+# 0098): etcd's data on the pool whose partition the installer lays on its
+# one disk (decision 0141), the cluster's authorities and token given by the
+# keyring from a vault its hypervisor opens, at the address QEMU's user
+# network forwards the receiver's port to.
+
+target: vm
+
+networks:
+  - network: lan
+    address: 10.0.2.15
+    socket: pci-0000:00:10.0
+    tagged: false
+
+pools:
+  - name: data
+    capacity: 8GiB
+    disks: 1
+    mirrored: false
+    encrypted: true
+
+vault:
+  unlock: hypervisor
+
+# Versions an administrator pushes reach it from the network it is
+# administered on: nobody's network here is the project's own, so none
+# is derived (decision 0098).
+updates:
+  reachable_from: [lan]
+
+acknowledge:
+  - warning: data-without-backup
+    because: a test's member, whose disk is thrown away with the test
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+sleep: never  # the cluster's one member works through the night
+file_cache: 25%  # of the memory left once what the machine runs has its share
