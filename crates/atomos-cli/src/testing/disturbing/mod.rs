@@ -1,0 +1,1339 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The disturbed world (Q-148, Q-187): what is done to a machine once every
+//! claim about it held -- every wired segment it is on delayed, and then lossy,
+//! every claim of both machines asked while it is and again once it is
+//! clear, beside each other (M3.175, M3.197), its cables pulled out and
+//! plugged back, its
+//! provider hanging up on a line gone dead, the access points of its WLANs
+//! off the air, DHCP and the world's resolvers gone for a while, its
+//! writable layer and each pool filled until a write is refused and emptied
+//! again (Q-265), its reset button pressed, a clean reboot -- each
+//! followed by a round of every claim on both machines, which has to hold
+//! again as it held before. Every disturbance by default where the machine
+//! depends on what it disturbs; an option leaves out one, or all of them.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
+
+use anyhow::Error;
+use atomos_output::{Output, Summary};
+use atomos_provider_simulator::Concentrator;
+use atomos_test_world::answer::Speaker;
+use atomos_test_world::endurance;
+
+use super::failing_over;
+use super::impairment::{Conditions, Impairment};
+use super::plan::World;
+use super::qemu::{self, Asked, Running};
+use super::{DISTURBED, report};
+use crate::command_line::arguments::LeftOut;
+
+/// One thing done to a machine, in the order they are done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Disturbance {
+    /// The long run (Q-266): left alone for [`LIVED`] of the host's on the
+    /// virtual clock, which a machine's own time races ahead on while it
+    /// idles -- some eight hours of its own (measurement 0108), every short
+    /// period of it run several times.
+    Time,
+    /// Every link of every wired segment it is on degraded by a profile
+    /// (M3.175) -- each frame held a while, [`Impairment::DELAY`], or lost
+    /// with a chance of one in a hundred, [`Impairment::LOSS`]: every claim
+    /// asked meanwhile, and again once the link is clear.
+    Degraded(Impairment),
+    /// Every cable pulled out, and plugged back after
+    /// [`PULLED`](failing_over::PULLED).
+    Cables,
+    /// Every provider it dials hanging up, its line dead for [`DEAD`] and
+    /// back: noticed by the machine, which dials again.
+    Provider,
+    /// The access point of every WLAN it joins off the air for
+    /// [`SILENT`], and on it again: noticed by the machine, which joins
+    /// again.
+    Air,
+    /// The first of several ways out (Q-272) gone, its cable pulled out:
+    /// the machine's traffic leaves by the next within
+    /// [`FAILING_OVER`](failing_over::FAILING_OVER); and plugged back, by the
+    /// first again within [`FAILING_BACK`](failing_over::FAILING_BACK).
+    Uplink,
+    /// The DHCP server of every network it joins by DHCP gone for
+    /// [`LEASELESS`], longer than a lease, and back.
+    Dhcp,
+    /// The world's resolvers, and every one a network names, gone for
+    /// [`UNANSWERED`] and back.
+    Dns,
+    /// Its writable layer and each pool filled in turn until a write is
+    /// refused, held a moment and emptied (Q-265): what it is to come back
+    /// from once a place it writes to was full.
+    Disk,
+    /// The reset button: started again at once, nothing shut down -- a
+    /// machine that lost its power for a moment.
+    Reset,
+    /// Started again cleanly, as an operator restarts it.
+    Reboot,
+    /// Another member of its cluster booted beside it gone for [`GONE`] --
+    /// stopped where it is, its cards answering nothing -- every claim
+    /// asked while it is, and back (decision 0148): a cluster of three
+    /// keeps its quorum with two.
+    Member,
+}
+
+impl Disturbance {
+    /// Every disturbance, in the order they are done: what the world does to
+    /// the machine before what is done to the machine itself, whose boot
+    /// asks once more whether it came back from them.
+    const ALL: [Self; 13] = [
+        Self::Time,
+        Self::Degraded(Impairment::DELAY),
+        Self::Degraded(Impairment::LOSS),
+        Self::Cables,
+        Self::Provider,
+        Self::Air,
+        Self::Uplink,
+        Self::Dhcp,
+        Self::Dns,
+        Self::Disk,
+        Self::Member,
+        Self::Reset,
+        Self::Reboot,
+    ];
+
+    /// Those a run does: every one there is anything to do for, given what
+    /// of the world the machine depends on, and that it was not told to
+    /// leave out.
+    pub(crate) fn chosen(left_out: &[LeftOut], world: World) -> Vec<Self> {
+        if left_out.contains(&LeftOut::Disturbing) {
+            return Vec::new();
+        }
+        Self::ALL
+            .into_iter()
+            .filter(|disturbance| disturbance.applies(world))
+            .filter(|disturbance| !left_out.contains(&disturbance.left_out_by()))
+            .collect()
+    }
+
+    /// Of `chosen`, those a run does, and those it leaves out: in a coverage
+    /// run, `measuring`, each that starts the machine again -- the reset
+    /// button, a reboot -- which ends every process without the exit its
+    /// runtime writes its coverage at, and takes what was written with the
+    /// memory it lies in (the coordinator's ruling of 2026-12-25): a
+    /// coverage run measures the whole of what the claims ran, or nothing
+    /// of a service. In any other run, none.
+    pub(crate) fn measurable(chosen: Vec<Self>, measuring: bool) -> (Vec<Self>, Vec<Self>) {
+        chosen
+            .into_iter()
+            .partition(|disturbance| !measuring || !disturbance.restarts())
+    }
+
+    /// Whether it starts the machine again.
+    const fn restarts(self) -> bool {
+        matches!(self, Self::Reset | Self::Reboot)
+    }
+
+    /// The word `--leave-out` names it by.
+    pub(crate) fn word(self) -> &'static str {
+        self.left_out_by().word().unwrap_or_default()
+    }
+
+    /// The one its `--leave-out` word names -- as a test's step names it
+    /// (`disturb: <word>`, decision 0277 §3) -- where the word is one.
+    pub(crate) fn named(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|disturbance| disturbance.left_out_by().word() == Some(word))
+    }
+
+    /// Whether there is anything to do for it on a machine that depends on
+    /// `world`.
+    pub(crate) fn applies(self, world: World) -> bool {
+        match self {
+            // Only where its time races: on the real clock, an hour is an
+            // hour, and nothing of a year in it.
+            Self::Time => qemu::Clock::under_test() == qemu::Clock::Virtual,
+            Self::Cables | Self::Disk | Self::Reset | Self::Reboot => true,
+            // Only where it is on a wire: a machine of no wire has no link
+            // to degrade, and a WLAN's air runs through no switch (M3.187).
+            Self::Degraded(_) => world.wired,
+            Self::Provider => world.dials,
+            Self::Air => world.aired,
+            Self::Uplink => world.ways_out,
+            Self::Dhcp => world.leases,
+            Self::Dns => world.resolves,
+            Self::Member => world.member,
+        }
+    }
+
+    /// The word that leaves it out.
+    fn left_out_by(self) -> LeftOut {
+        match self {
+            Self::Time => LeftOut::Time,
+            Self::Degraded(Impairment::Delay { .. }) => LeftOut::Delay,
+            Self::Degraded(Impairment::Loss { .. }) => LeftOut::Loss,
+            Self::Cables => LeftOut::Cables,
+            Self::Provider => LeftOut::Provider,
+            Self::Air => LeftOut::Air,
+            Self::Uplink => LeftOut::Uplink,
+            Self::Dhcp => LeftOut::Dhcp,
+            Self::Dns => LeftOut::Dns,
+            Self::Disk => LeftOut::Disk,
+            Self::Reset => LeftOut::Reset,
+            Self::Reboot => LeftOut::Reboot,
+            Self::Member => LeftOut::Member,
+        }
+    }
+
+    /// Its step, as the route names it.
+    fn step(self) -> &'static str {
+        match self {
+            Self::Time => "Leave it some eight hours of its own, and ask every claim again",
+            Self::Degraded(Impairment::Delay { .. }) => {
+                "Delay every frame on its wired segments, ask every claim meanwhile, clear the \
+                 delay, and ask every claim again"
+            }
+            Self::Degraded(Impairment::Loss { .. }) => {
+                "Lose a frame in a hundred on its wired segments, ask every claim meanwhile, clear \
+                 the loss, and ask every claim again"
+            }
+            Self::Cables => "Pull every cable out and plug it back, and ask every claim again",
+            Self::Provider => {
+                "Hang its provider up, leave the line dead a while, and ask every claim again"
+            }
+            Self::Air => "Take its access points off the air a while, and ask every claim again",
+            Self::Uplink => {
+                "Pull the cable of its first way out, see it go out by the next, plug it back, \
+                 see it come back, and ask every claim again"
+            }
+            Self::Dhcp => "Take DHCP away for longer than a lease, and ask every claim again",
+            Self::Dns => "Take the world's resolvers away a while, and ask every claim again",
+            Self::Disk => {
+                "Fill its writable layer and each pool, empty them, and ask every claim again"
+            }
+            Self::Reset => "Press its reset button, and ask every claim again",
+            Self::Reboot => "Reboot it, and ask every claim again",
+            Self::Member => {
+                "Stop another member of its cluster where it is for a minute, and ask every claim \
+                 again"
+            }
+        }
+    }
+
+    /// What was done, as the summary says it.
+    fn done(self) -> String {
+        match self {
+            Self::Degraded(impairment) => impairment.to_string(),
+            Self::Time => "some eight hours of its own passed".to_owned(),
+            Self::Cables => "every cable pulled out and plugged back".to_owned(),
+            Self::Provider => "its provider hung up, its line dead".to_owned(),
+            Self::Air => "its access points off the air".to_owned(),
+            Self::Uplink => "its first way out gone and back".to_owned(),
+            Self::Dhcp => "DHCP gone for longer than a lease".to_owned(),
+            Self::Dns => "the world's resolvers gone".to_owned(),
+            Self::Disk => "its writable layer and each pool filled and emptied".to_owned(),
+            Self::Reset => "its reset button pressed".to_owned(),
+            Self::Reboot => "rebooted".to_owned(),
+            Self::Member => "a member of its cluster gone".to_owned(),
+        }
+    }
+}
+
+/// How long a machine is given to answer every claim again after it was
+/// disturbed: it may be starting again, and its claims settling.
+const RECOVERING: Duration = Duration::from_mins(5);
+
+/// How long the long run leaves a machine to itself (Q-266): three
+/// quarters of the hour it is given, the rest its boot and its answers. On
+/// the virtual clock a machine's hour of idling passes in about two minutes
+/// (measurement 0061), but the router of the long run, never idle for long,
+/// lives some ten of its seconds to one of the host's: eight to nine of its
+/// hours (measurement 0108).
+const LIVED: Duration = Duration::from_mins(45);
+
+/// How long the machine's daemon is given to say it samples its
+/// resources, and to judge each by its slope once told the long run is
+/// over (roadmap M0.138): a few hundred series of a few hundred samples,
+/// on a processor emulated on the virtual clock.
+const JUDGED: Duration = Duration::from_mins(5);
+
+/// How long an operator's own test is given, asked once more.
+const A_TEST: Duration = Duration::from_mins(2);
+
+/// How long a provider's line stays dead: longer than the machine takes to
+/// notice -- its keepalive asks every ten seconds and gives up after three
+/// unanswered.
+const DEAD: Duration = Duration::from_secs(45);
+
+/// How long the access points stay off the air: as long as one takes to
+/// start again, and long enough that the machine has given up on it and
+/// looks for it anew.
+const SILENT: Duration = Duration::from_mins(1);
+
+/// How long DHCP stays gone: the prober's lease, a minute, and half a minute
+/// more, so that the machine's runs out without a server to renew it.
+const LEASELESS: Duration = Duration::from_secs(90);
+
+/// How long a member of the cluster stays gone before every claim is asked
+/// again: longer than etcd's election and the API server's notice that a
+/// member does not answer (a few seconds each), and than the kubelet's
+/// lease of the node gone (forty seconds), so that what is asked is the
+/// cluster that lost one, settled.
+const GONE: Duration = Duration::from_mins(1);
+
+/// How long the world's resolvers stay gone.
+const UNANSWERED: Duration = Duration::from_secs(30);
+
+/// How long the machine is given to fill each place it writes to and empty
+/// it again: its daemon gives one five minutes, and a machine has its
+/// writable layer and a pool or two.
+const FILLED: Duration = Duration::from_mins(15);
+
+/// What came of one disturbance: the claims that held before it and do not
+/// again, each with where it was written.
+#[derive(Debug)]
+pub(crate) struct Disturbed {
+    what: Disturbance,
+    lost: Vec<(String, String)>,
+    /// Of a degraded link: what did not hold while it was degraded. None for
+    /// any other disturbance, which is asked after it alone.
+    meanwhile: Option<Meanwhile>,
+    /// What was measured of it, where something was: how long the machine
+    /// took to go out by the next way out, and by the first again; what the
+    /// degraded link did to the frames it was handed; or, of the disk, each
+    /// place filled.
+    took: Option<String>,
+    /// What both machines said while it held, where they were asked then,
+    /// and in the round after it: each claim's answer again, which the
+    /// run's record reads.
+    said: String,
+    /// Of the long run: its resources judged by their slope.
+    endured: Option<Endurance>,
+}
+
+/// The long run's resources, each judged by its slope (roadmap M0.138).
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Endurance {
+    /// How many of its judgements came to each verdict, as the daemon
+    /// counted them.
+    counted: endurance::Summary,
+    /// What did not show that the machine lasts, each by the resource and
+    /// whose, and why.
+    unproven: Vec<(String, String)>,
+}
+
+impl Endurance {
+    /// What the daemon said of its resources, `endured`, and its summary:
+    /// every judgement it counted read, or the lines lost said too.
+    fn of(endured: &[endurance::Endured], summary: endurance::Summary) -> Self {
+        let mut unproven = endurance::unproven(endured);
+        let said = summary.total();
+        if said != Some(endured.len()) {
+            let said =
+                said.map_or_else(|| "more than can be counted".to_owned(), |n| n.to_string());
+            unproven.push((
+                "its judgements".to_owned(),
+                format!(
+                    "{said} said, {} read: the console lost the rest",
+                    endured.len()
+                ),
+            ));
+        }
+        Self {
+            counted: summary,
+            unproven,
+        }
+    }
+}
+
+impl Disturbed {
+    /// Whether every claim held meanwhile, where it was asked, and again.
+    pub(crate) fn recovered(&self) -> bool {
+        self.lost.is_empty()
+            && self
+                .meanwhile
+                .as_ref()
+                .is_none_or(|meanwhile| meanwhile.lost.is_empty())
+            && self
+                .endured
+                .as_ref()
+                .is_none_or(|endured| endured.unproven.is_empty())
+    }
+
+    /// The `--leave-out` word of what was done, which the record names the
+    /// phase after it by.
+    pub(crate) fn word(&self) -> &'static str {
+        self.what.left_out_by().word().unwrap_or_default()
+    }
+
+    /// The ids of the claims that did not hold again, or meanwhile where
+    /// they were asked while it held -- but for those excused by their
+    /// nature.
+    pub(crate) fn lost_ids(&self) -> std::collections::BTreeSet<String> {
+        self.lost
+            .iter()
+            .chain(self.meanwhile.iter().flat_map(|meanwhile| &meanwhile.lost))
+            .map(|(id, _)| id.clone())
+            .collect()
+    }
+
+    /// What both machines said in the round after it, and while it held
+    /// where it was asked then.
+    pub(crate) fn said(&self) -> &str {
+        &self.said
+    }
+}
+
+/// What came of every claim asked while a link was degraded.
+#[derive(Debug)]
+pub(crate) struct Meanwhile {
+    /// The claims that held before and not while the link was degraded, each
+    /// with where it was written.
+    lost: Vec<(String, String)>,
+    /// And those of them that cannot hold while it is by their nature, each
+    /// with where it was written and why
+    /// ([`super::impairment::beyond_the_link`]): said, never failed.
+    beyond: Vec<(String, String, String)>,
+}
+
+/// What held in the first round: what a disturbance's rounds hold the
+/// machine to.
+#[derive(Debug)]
+pub(crate) struct Held {
+    /// Every claim that held, by its id, with where it was written: the
+    /// image's daemon's and the prober's.
+    every: BTreeMap<String, String>,
+    /// The operator's tests the prober asks once each, by their ids: asked
+    /// of it while the image's daemon is still answering its round.
+    tests: Vec<String>,
+    /// The attacks among the image's claims, by their ids: what a round on
+    /// the daemon's line does not ask (decision 0152).
+    attacks: BTreeSet<String>,
+}
+
+impl Held {
+    /// What held of `image`'s first round -- what its daemon said -- and of
+    /// the prober's, `probed`, with the attacks among the image's claims,
+    /// `claims`.
+    pub(crate) fn of(image: &str, probed: &str, claims: &str) -> Self {
+        let mut every = report::held(image, Speaker::Machine);
+        every.extend(report::held(probed, Speaker::Prober));
+        Self {
+            every,
+            tests: report::left_to_the_prober(image),
+            attacks: report::attacks(claims),
+        }
+    }
+
+    /// The claims either machine said held in `said`, the round after a
+    /// disturbance -- and each attack that held before which the image's
+    /// daemon said there is the attack round's: a round on its line makes
+    /// no attack, and leaves none it made at the start lost (decision
+    /// 0152). An attack said elsewhere for any other reason, and any other
+    /// claim said so for this one, is not held again.
+    fn again(&self, said: &str) -> BTreeMap<String, String> {
+        let mut again = held_in(said);
+        for id in report::left_to_the_attack_round(said) {
+            if let Some(origin) = self.every.get(&id).filter(|_| self.attacks.contains(&id)) {
+                again.insert(id, origin.clone());
+            }
+        }
+        again
+    }
+}
+
+impl Held {
+    /// What held of the claims derived from the configuration -- the
+    /// operator's own tests left out -- of `image`'s first round and the
+    /// prober's, `probed`: what a test's step asks to hold again after an
+    /// act (decision 0277 §3, F2 (b)). As [`Held::of`] reads them: of the
+    /// prober's lines only what it probed of the image, never what its own
+    /// daemon said of the prober itself, which no round of the image's
+    /// asks again. The attacks among the image's `claims` held as
+    /// [`Held::of`] holds them: a round on the daemon's line leaves none lost.
+    pub(crate) fn derived(image: &str, probed: &str, claims: &str) -> Self {
+        let Self {
+            mut every, attacks, ..
+        } = Self::of(image, probed, claims);
+        every.retain(|id, _| !report::operators(id));
+        Self {
+            every,
+            tests: Vec::new(),
+            attacks,
+        }
+    }
+}
+
+/// How long a machine is given to settle after a test's act: every derived
+/// claim that held before it asked again, round after round, until each
+/// holds again (decision 0277 §3, F2 (b)).
+pub(crate) const SETTLING: Duration = Duration::from_mins(5);
+
+/// The first round of a settling after a test's act.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FirstRound {
+    /// A round after a disturbance: waited for [`RECOVERING`], and within
+    /// the settling's time.
+    Again,
+    /// The machines' first round of the boot -- a world held to the main
+    /// world's record asked none as it started --: waited for a first
+    /// round's time ([`super::PROBING`]), as the main world's is, and the
+    /// settling's time begins where it ends (decision 0277 §3, by the
+    /// coordinator's ruling of 2026-12-26).
+    OfTheBoot,
+}
+
+/// Every claim of `held` asked of both machines again -- the image's and
+/// the prober, where there is one, across the networks `dialled` -- round
+/// after round, until each holds again or `within` is over: each round as
+/// long as the machines take to answer it, the daemons' own settling within
+/// it, the first as `first` says and every later one waited for
+/// [`RECOVERING`]. Those that did not hold in the last round, each with
+/// where it was written; none where the machine settled.
+///
+/// # Errors
+///
+/// A machine that does not answer a round in time.
+pub(crate) fn settled(
+    machines: (&mut dyn Asked, Option<&mut dyn Asked>),
+    dialled: &[(&str, &Concentrator)],
+    held: &Held,
+    timing: (FirstRound, Duration),
+) -> Result<Vec<(String, String)>, Error> {
+    let origin = std::time::Instant::now();
+    settled_by(machines, dialled, held, timing, &mut || origin.elapsed())
+}
+
+/// [`settled`], its time read by `now`: how long since an origin of its
+/// own.
+fn settled_by(
+    (image, mut prober): (&mut dyn Asked, Option<&mut dyn Asked>),
+    dialled: &[(&str, &Concentrator)],
+    held: &Held,
+    (first, within): (FirstRound, Duration),
+    now: &mut dyn FnMut() -> Duration,
+) -> Result<Vec<(String, String)>, Error> {
+    let mut started = now();
+    let mut round = Some(first);
+    loop {
+        let boot = round.take() == Some(FirstRound::OfTheBoot);
+        let patience = if boot { super::PROBING } else { RECOVERING };
+        let again = asked_beside(
+            &mut *image,
+            prober
+                .as_mut()
+                .map(|prober| &mut **prober as &mut dyn Asked),
+            (dialled, &held.tests),
+            ("again", patience),
+        )?;
+        let at = now();
+        if boot {
+            started = at;
+        }
+        let lost = lost(held, &again);
+        if lost.is_empty() || at.saturating_sub(started) >= within {
+            return Ok(lost);
+        }
+    }
+}
+
+/// The claims either machine said held in `said`, each with where it was
+/// written.
+fn held_in(said: &str) -> BTreeMap<String, String> {
+    let mut held = report::held(said, Speaker::Machine);
+    held.extend(report::held(said, Speaker::Prober));
+    held
+}
+
+/// The claims of `held` -- each that held before, with where it was
+/// written -- that neither machine said held again in `said`, the round
+/// after a disturbance ([`Held::again`]).
+fn lost(held: &Held, said: &str) -> Vec<(String, String)> {
+    let again = held.again(said);
+    held.every
+        .iter()
+        .filter(|(id, _)| !again.contains_key(*id))
+        .map(|(id, origin)| (id.clone(), origin.clone()))
+        .collect()
+}
+
+/// The record's entries of the rounds after each of `disturbed`, about
+/// `subject`: each claim that held in the first round, `first`, held again
+/// or not.
+pub(crate) fn after_each(
+    disturbed: &[Disturbed],
+    subject: &super::record::Subject,
+    first: &[super::record::Entry],
+) -> Vec<super::record::Entry> {
+    disturbed
+        .iter()
+        .flat_map(|done| subject.after(done.word(), first, (&done.lost_ids(), done.said())))
+        .collect()
+}
+
+/// What a disturbance does to the machine besides asking its daemon and
+/// pulling its cables ([`failing_over::Wire`]): its reset button pressed,
+/// and a reboot it asks for made to start it again in place -- what its
+/// hypervisor does to one under QEMU, and a test's scripted machine keeps.
+pub(crate) trait Hypervised: failing_over::Wire {
+    /// Press its reset button: started again at once, nothing shut down.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be.
+    fn reset(&mut self) -> Result<(), Error>;
+
+    /// Have a reboot it asks for start it again in place, or end it.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be told.
+    fn reboots_in_place(&mut self, in_place: bool) -> Result<(), Error>;
+}
+
+/// The machines as they run, how many cards the image has, and the
+/// providers it dials, each with the network it is in front of.
+pub(crate) struct Machines<'a> {
+    pub(crate) image: &'a mut dyn Hypervised,
+    pub(crate) cards: usize,
+    pub(crate) prober: Option<&'a mut dyn Asked>,
+    pub(crate) dialled: &'a [(&'a str, &'a Concentrator)],
+    /// A member of its cluster booted beside it, where one is, which is
+    /// taken away a while.
+    pub(crate) member: Option<&'a Running>,
+    /// What is failed of several ways out, where it has them (Q-272).
+    pub(crate) failover: Option<super::plan::Failover>,
+    /// The links of every wired segment the image is on, which a delay or a loss
+    /// degrades.
+    pub(crate) links: &'a Conditions,
+    /// The image's claims, as the claims file says them: what a degraded
+    /// link lets hold is read from their kinds.
+    pub(crate) claims: &'a str,
+}
+
+/// The machines of a test's world, as its steps ask and disturb them
+/// (decision 0277 §3).
+impl super::steps::Pair for Machines<'_> {
+    fn lines(&mut self) -> super::steps::Lines<'_> {
+        super::steps::Lines {
+            image: &mut *self.image,
+            prober: probing(&mut self.prober),
+            dialled: self.dialled,
+        }
+    }
+
+    /// Whether every claim held again in the round after it -- what held
+    /// while a link was degraded aside: a test's step asks only that the
+    /// machine came back.
+    fn disturbed(&mut self, what: Disturbance, held: &Held) -> Result<bool, Error> {
+        once(what, self, held).map(|done| done.lost.is_empty())
+    }
+}
+
+/// Do each of `chosen` to the machine, one after the other, each followed by
+/// its round: what held in the first round, `held`, has to hold again.
+///
+/// # Errors
+///
+/// A machine that cannot be disturbed or that does not answer again in time.
+pub(crate) fn disturbed(
+    output: &Output,
+    display: &str,
+    machines: &mut Machines<'_>,
+    held: &Held,
+    chosen: &[Disturbance],
+) -> Result<Vec<Disturbed>, Error> {
+    let route = output.route_timed(format!("Disturb {display}"), DISTURBED);
+    let steps: Vec<usize> = chosen.iter().map(|what| route.add(what.step())).collect();
+    route.plan();
+    let mut out = Vec::with_capacity(chosen.len());
+    for (what, step) in chosen.iter().zip(steps) {
+        out.push(route.run(step, || once(*what, machines, held))?);
+    }
+    Ok(out)
+}
+
+/// The long run: `image` left to itself for `how_long` -- [`LIVED`] -- its
+/// resources sampled meanwhile by its daemon and judged by their slope once
+/// it is over (roadmap M0.138), and then asked every claim again -- the
+/// world keeping its clock all along, as the prober keeps the machine's
+/// time on the virtual clock (decision 0132).
+///
+/// # Errors
+///
+/// The daemon did not sample, or did not judge what it sampled in time.
+fn lived(image: &mut dyn Asked, how_long: Duration) -> Result<Endurance, Error> {
+    let begun = image.told("sample", JUDGED, &|line| line.contains("TESTD sampling"))?;
+    if !begun.contains("TESTD sampling every ") {
+        anyhow::bail!("the machine's resources are not sampled: {begun}");
+    }
+    image.pause(how_long);
+    let from = image.said()?.len();
+    image.tell("endured")?;
+    let judged = |said: &str| said.get(from..).and_then(endurance::read);
+    let said = image.until("each resource judged by its slope", JUDGED, &|said| {
+        judged(said).is_some()
+    })?;
+    let (endured, summary) =
+        judged(&said).ok_or_else(|| anyhow::anyhow!("the daemon's judgements were not said"))?;
+    image.tell("ask")?;
+    Ok(Endurance::of(&endured, summary))
+}
+
+/// Another member of its cluster, `member`, stopped where it is and gone
+/// [`GONE`] as `image` counts it, every claim asked after: brought back once
+/// they were answered ([`once`]).
+fn member_stopped(member: Option<&Running>, image: &mut dyn Asked) -> Result<(), Error> {
+    let member =
+        member.ok_or_else(|| anyhow::anyhow!("no member of its cluster is booted beside it"))?;
+    member.paused(true)?;
+    image.pause(GONE);
+    Ok(())
+}
+
+/// The member [`member_stopped`] stopped, for `what` stopped it, going on
+/// where it was -- and `image` asked to say its cluster's quorum is whole
+/// again ([`whole_again`]) before anything else is done to it.
+fn member_back(
+    what: Disturbance,
+    member: Option<&Running>,
+    image: &mut dyn Asked,
+) -> Result<(), Error> {
+    match (what, member) {
+        (Disturbance::Member, Some(member)) => {
+            member.paused(false).and_then(|()| whole_again(image))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// How long `image`'s daemon is given to say its cluster's quorum is whole
+/// again: as long as it waits for it at most, and half a minute for its
+/// line.
+const WHOLE_AGAIN: Duration =
+    atomos_test_world::answer::VOTER_WAITED.saturating_add(Duration::from_secs(30));
+
+/// `image`'s daemon asked whether the other voters of its cluster keep the
+/// quorum without it (`quorum`, decision 0148, amended 2026-12-26): once a
+/// member that was stopped goes on, its voter is healthy again before the
+/// next disturbance takes this one's -- a reboot, which stops k3s, with
+/// the founder not yet back would leave one voter of three (the cluster's
+/// QEMU run of 2026-12-26, its founder's k3s exiting as its leader election
+/// was lost).
+///
+/// # Errors
+///
+/// Where the daemon says it is not, or says nothing in time.
+fn whole_again(image: &mut dyn Asked) -> Result<(), Error> {
+    let answer = image.told("quorum", WHOLE_AGAIN, &|line| {
+        report::done(line, "quorum", "whole").is_some()
+    })?;
+    match report::done(&answer, "quorum", "whole") {
+        Some(Err(why)) => {
+            anyhow::bail!("its cluster's quorum was not whole again once the member went on: {why}")
+        }
+        _ => Ok(()),
+    }
+}
+
+/// One disturbance, and the rounds after it -- what both machines said in
+/// them, a degraded link's rounds first, which the run's record reads.
+fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed, Error> {
+    let image = &mut *machines.image;
+    let from = image.said()?.len();
+    // Where each session is now, which one dialled again after the
+    // disturbance is not.
+    let before: Vec<_> = machines
+        .dialled
+        .iter()
+        .map(|(_, provider)| provider.machine_at())
+        .collect();
+    let mut took = None;
+    let mut endured = None;
+    match what {
+        // A degraded link: every claim of both machines asked while it is,
+        // and again once it is clear.
+        Disturbance::Degraded(impairment) => {
+            let (links, claims, dialled) = (machines.links, machines.claims, machines.dialled);
+            return degraded(
+                impairment,
+                (image, probing(&mut machines.prober)),
+                dialled,
+                (links, claims),
+                held,
+            )
+            .map(|came| came.of(what));
+        }
+        Disturbance::Time => endured = Some(lived(image, LIVED)?),
+        Disturbance::Uplink => {
+            took = Some(failing_over::failed_over(
+                image,
+                machines.failover.as_ref(),
+                &held.every,
+            )?);
+        }
+        Disturbance::Cables => failing_over::unplugged(image, machines.cards)?,
+        Disturbance::Provider => {
+            hung_up(image, machines.dialled);
+            image.tell("ask")?;
+        }
+        Disturbance::Air => {
+            aired(image, false)?;
+            image.pause(SILENT);
+            aired(image, true)?;
+            image.tell("ask")?;
+        }
+        Disturbance::Dhcp | Disturbance::Dns => {
+            served_away(what, probing(&mut machines.prober))?;
+            image.tell("ask")?;
+        }
+        Disturbance::Disk => {
+            took = Some(filled(image, from, &held.every)?);
+            image.tell("ask")?;
+        }
+        // Each started again in place -- QEMU, told a machine ends when it
+        // reboots, ends it at a reset too -- and told so again after: a
+        // machine that reboots when nobody asked it to still ends its test.
+        Disturbance::Reset => {
+            image.reboots_in_place(true)?;
+            image.reset()?;
+        }
+        Disturbance::Reboot => {
+            image.reboots_in_place(true)?;
+            image.tell("reboot")?;
+        }
+        Disturbance::Member => {
+            member_stopped(machines.member, image)?;
+            image.tell("ask")?;
+        }
+    }
+    told_early(
+        what,
+        (image, probing(&mut machines.prober)),
+        machines.dialled,
+        &before,
+    )?;
+    // Its round: asked for after the cables, and the first round of a boot
+    // after a reset or a reboot -- each ending in its summary.
+    let said = image.until("every claim answered again", RECOVERING, &|said| {
+        said.get(from..)
+            .is_some_and(|since| report::summed_up(since, "TESTD "))
+    })?;
+    if what != Disturbance::Cables {
+        image.reboots_in_place(false)?;
+    }
+    member_back(what, machines.member, image)?;
+    let round = said.get(from..).unwrap_or_default();
+    let again = asked_again(
+        round,
+        (image, probing(&mut machines.prober)),
+        (machines.dialled, machines.claims),
+    )?;
+    Ok(Disturbed {
+        what,
+        lost: lost(held, &again),
+        meanwhile: None,
+        took,
+        said: again,
+        endured,
+    })
+}
+
+/// The prober, where there is one, as a round asks it: borrowed for the
+/// round alone.
+fn probing<'m>(prober: &'m mut Option<&mut dyn Asked>) -> Option<&'m mut dyn Asked> {
+    prober.as_deref_mut().map(|prober| prober as &mut dyn Asked)
+}
+
+/// What both machines said of a round after a disturbance: the image's
+/// `round` -- what it said of it, to its summary -- and the prober's round
+/// after it, asked now, with the operator's own tests the prober asks, once
+/// each again; and then each lease's name the prober's client keeps, of the
+/// image's `claims`, asked of the image after it reloaded its resolver
+/// ([`super::reloading::checked`]): after a reset its leases may be gone,
+/// and the prober's round has its client ask anew first.
+fn asked_again(
+    round: &str,
+    (image, prober): (&mut dyn Asked, Option<&mut dyn Asked>),
+    (dialled, claims): (&[(&str, &Concentrator)], &str),
+) -> Result<String, Error> {
+    let mut said = round.to_owned();
+    said.push_str(&asked_across(
+        prober,
+        dialled,
+        &report::left_to_the_prober(round),
+        ("again", RECOVERING),
+    )?);
+    super::reloading::checked(image, claims, said)
+}
+
+/// What the prober said of its round, asked now across the machine's
+/// networks -- once it is told where the machine is on each it dials -- and
+/// of the operator's `tests` it asks, once each: nothing where there is no
+/// prober. `when` the round is, as a wait that ends without it says --
+/// `meanwhile` or `again` -- and how long it is waited for, `patience`.
+fn asked_across(
+    prober: Option<&mut dyn Asked>,
+    dialled: &[(&str, &Concentrator)],
+    tests: &[String],
+    (when, patience): (&str, Duration),
+) -> Result<String, Error> {
+    let Some(prober) = prober else {
+        return Ok(String::new());
+    };
+    told_where(prober, dialled)?;
+    let from = prober.said()?.len();
+    prober.tell("ask")?;
+    let said = prober.until(&format!("the prober's round {when}"), patience, &|said| {
+        said.get(from..)
+            .is_some_and(|since| report::summed_up(since, "TESTD probed "))
+    })?;
+    let mut round = said.get(from..).unwrap_or_default().to_owned();
+    for id in tests {
+        let line = prober.told(&format!("ask {id}"), A_TEST, &|line| {
+            report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == *id)
+        })?;
+        round.push_str(&line);
+        round.push('\n');
+    }
+    Ok(round)
+}
+
+/// What came of a degraded link: what did not hold while it was degraded,
+/// what did not hold again once it was clear, what the links did to the
+/// frames they were handed, and what both machines said meanwhile and
+/// again.
+#[derive(Debug)]
+struct Degraded {
+    meanwhile: Meanwhile,
+    lost: Vec<(String, String)>,
+    counted: String,
+    said: String,
+}
+
+impl Degraded {
+    /// What came of `what`, the disturbance that degraded the link.
+    fn of(self, what: Disturbance) -> Disturbed {
+        Disturbed {
+            what,
+            lost: self.lost,
+            meanwhile: Some(self.meanwhile),
+            took: Some(self.counted),
+            said: self.said,
+            endured: None,
+        }
+    }
+}
+
+/// Every segment the image is on degraded by `impairment`, every claim of
+/// both `machines` -- the image's and the prober, where there is one --
+/// asked meanwhile, the links cleared whether the round ended or not, and
+/// every claim asked again.
+fn degraded(
+    impairment: Impairment,
+    machines: (&mut dyn Asked, Option<&mut dyn Asked>),
+    dialled: &[(&str, &Concentrator)],
+    (links, claims): (&Conditions, &str),
+    held: &Held,
+) -> Result<Degraded, Error> {
+    let (image, mut prober) = machines;
+    links.impose(impairment);
+    let meanwhile = asked_beside(
+        image,
+        prober
+            .as_mut()
+            .map(|prober| &mut **prober as &mut dyn Asked),
+        (dialled, &held.tests),
+        ("meanwhile", RECOVERING),
+    );
+    let counted = links.clear();
+    let mut said = meanwhile?;
+    let (failed, beyond) = judged(
+        &held.every,
+        &held.again(&said),
+        &super::impairment::beyond_the_link(claims, impairment),
+    );
+    let again = asked_beside(image, prober, (dialled, &held.tests), ("again", RECOVERING))?;
+    let lost = lost(held, &again);
+    said.push_str(&again);
+    Ok(Degraded {
+        meanwhile: Meanwhile {
+            lost: failed,
+            beyond,
+        },
+        lost,
+        counted: counted.said(impairment),
+        said,
+    })
+}
+
+/// Every claim of both machines asked beside each other, as the first round
+/// asks them: the image told on its line, and while its daemon answers what
+/// it reads of the machine itself, the prober's round and the operator's
+/// `tests` it asks; then the image's round, to its summary. What both said,
+/// the image's round first. `when` the round is -- `meanwhile` or `again`
+/// -- and how long each machine's round is waited for, `patience`.
+fn asked_beside(
+    image: &mut dyn Asked,
+    prober: Option<&mut dyn Asked>,
+    (dialled, tests): (&[(&str, &Concentrator)], &[String]),
+    (when, patience): (&str, Duration),
+) -> Result<String, Error> {
+    let from = image.said()?.len();
+    image.tell("ask")?;
+    let across = asked_across(prober, dialled, tests, (when, patience))?;
+    let said = image.until(&format!("every claim answered {when}"), patience, &|said| {
+        said.get(from..)
+            .is_some_and(|since| report::summed_up(since, "TESTD "))
+    })?;
+    let mut both = said.get(from..).unwrap_or_default().to_owned();
+    both.push_str(&across);
+    Ok(both)
+}
+
+/// The claims of `held` that did not hold `meanwhile`, each with where it
+/// was written: those `natural` says cannot on the link apart, each with
+/// why.
+#[expect(
+    clippy::type_complexity,
+    reason = "the claims that failed and those excused, each named where it is taken apart"
+)]
+fn judged(
+    held: &BTreeMap<String, String>,
+    meanwhile: &BTreeMap<String, String>,
+    natural: &BTreeMap<String, String>,
+) -> (Vec<(String, String)>, Vec<(String, String, String)>) {
+    let (mut lost, mut beyond) = (Vec::new(), Vec::new());
+    for (id, origin) in held.iter().filter(|(id, _)| !meanwhile.contains_key(*id)) {
+        match natural.get(id) {
+            Some(why) => beyond.push((id.clone(), origin.clone(), why.clone())),
+            None => lost.push((id.clone(), origin.clone())),
+        }
+    }
+    (lost, beyond)
+}
+
+/// Each place the machine writes to filled and emptied by its daemon
+/// (Q-265) -- what it said since `from` of each, as the summary says it ([`each_filled`]), of
+/// every pool whose room claim held before.
+fn filled(
+    image: &mut dyn Asked,
+    from: usize,
+    held: &BTreeMap<String, String>,
+) -> Result<String, Error> {
+    let line = image.told("full", FILLED, &|line| line.contains("TESTD full done"))?;
+    let said = image.said()?;
+    each_filled(said.get(from..).unwrap_or(&line), &pools_of(held))
+}
+
+/// The pools of the claims that held, `held`, by name: each whose room is
+/// claimed.
+fn pools_of(held: &BTreeMap<String, String>) -> Vec<&str> {
+    held.keys()
+        .filter_map(|id| id.strip_prefix(ROOM_CLAIM))
+        .collect()
+}
+
+/// The claim of each pool's room, before the pool's name: the configuration
+/// declares a pool, and its room is claimed (atomos-config's expectations).
+const ROOM_CLAIM: &str = "storage:room/";
+
+/// The places the daemon said in `since` it filled, `filled: upper, pool
+/// data at /srv` -- or, where it could not fill one, or a pool's watch did
+/// not say it was full, why, after the place: each it could not says so
+/// after a tab. And each of `pools` among them: a pool the daemon said
+/// nothing of was never full.
+fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
+    let said: Vec<&str> = since
+        .lines()
+        .filter_map(|line| line.split_once("TESTD full ").map(|(_, after)| after))
+        .filter(|after| *after != "done")
+        .collect();
+    let unfilled: Vec<&str> = said
+        .iter()
+        .copied()
+        .filter(|after| after.contains('\t'))
+        .collect();
+    if !unfilled.is_empty() {
+        anyhow::bail!(
+            "a place it writes to was not filled, or not seen full: {}",
+            unfilled.join("; ").replace('\t', ": ")
+        );
+    }
+    // Each once, though the console may carry a line twice: as the daemon
+    // said it, and as the journal gives it back.
+    let mut places: Vec<&str> = Vec::new();
+    for place in said
+        .iter()
+        .filter_map(|after| after.rsplit_once(' ').map(|(place, _)| place))
+    {
+        if !places.contains(&place) {
+            places.push(place);
+        }
+    }
+    let unsaid: Vec<&str> = pools
+        .iter()
+        .copied()
+        .filter(|pool| {
+            !places.iter().any(|place| {
+                place
+                    .strip_prefix("pool ")
+                    .and_then(|of| of.split_once(' '))
+                    .is_some_and(|(name, _)| name == *pool)
+            })
+        })
+        .collect();
+    if !unsaid.is_empty() {
+        anyhow::bail!(
+            "a pool it has was never filled, the daemon saying nothing of it: {}",
+            unsaid.join(", ")
+        );
+    }
+    Ok(format!("filled: {}", places.join(", ")))
+}
+
+/// The world's DHCP taken away by `prober` for longer than a lease, or its
+/// resolvers for a while, as `what` says, and given back.
+fn served_away(what: Disturbance, prober: Option<&mut dyn Asked>) -> Result<(), Error> {
+    let (service, gone) = match what {
+        Disturbance::Dhcp => ("dhcp", LEASELESS),
+        _ => ("dns", UNANSWERED),
+    };
+    let prober =
+        prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
+    served(prober, "gone", service)?;
+    prober.pause(gone);
+    served(prober, "back", service)
+}
+
+/// What the prober serves of the world taken away, or given back: `word`
+/// is `gone` or `back`, `service` `dhcp` or `dns`.
+fn served(prober: &mut dyn Asked, word: &str, service: &str) -> Result<(), Error> {
+    let told = format!("TESTD probed {word} {service}");
+    let line = prober.told(&format!("{word} {service}"), A_TEST, &|line| {
+        line.contains(&told)
+    })?;
+    if let Some((_, why)) = line.split_once('\t') {
+        anyhow::bail!("the prober could not do {word} {service}: {why}");
+    }
+    Ok(())
+}
+
+/// The access points the machine's own daemon stands for taken off the air,
+/// or put back on it.
+fn aired(image: &mut dyn Asked, on: bool) -> Result<(), Error> {
+    let word = if on { "on" } else { "off" };
+    let told = format!("TESTD air {word}");
+    // Where the console has it, after the journal's stamp: the whole of it,
+    // or with why after a tab.
+    let after = |line: &str| {
+        line.split_once(&told)
+            .map(|(_, after)| after.to_owned())
+            .filter(|after| after.is_empty() || after.starts_with('\t'))
+    };
+    let line = image.told(&format!("air {word}"), A_TEST, &|line| {
+        after(line).is_some()
+    })?;
+    if let Some(why) = after(&line)
+        .as_deref()
+        .and_then(|after| after.strip_prefix('\t'))
+    {
+        anyhow::bail!("its access points could not be put {word} the air: {why}");
+    }
+    Ok(())
+}
+
+/// Every provider `image` dials hung up, its line dead a while -- the
+/// machine left [`DEAD`] -- and back, until the machine has dialled again:
+/// its round once it has, as a session that takes the round's whole
+/// settling to come up would have its claims asked before it.
+fn hung_up(image: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) {
+    for (_, provider) in dialled {
+        provider.hang_up();
+        provider.go_silent();
+    }
+    image.pause(DEAD);
+    for (_, provider) in dialled {
+        provider.speak_again();
+    }
+    let started = std::time::Instant::now();
+    while dialled
+        .iter()
+        .any(|(_, provider)| provider.machine_at().is_none())
+        && started.elapsed() < RECOVERING
+    {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/polls.tsv): a poll of each concentrator's session; the event would be the concentrator's \
+                      word that a session came up, a condition variable beside its state"
+        )]
+        std::thread::sleep(Duration::from_secs(1));
+    }
+}
+
+/// The prober told where the machine is as soon as a session dialled again
+/// after `what` is up, rather than after the machine's round: what the
+/// machine asks itself may need the world to have found it there -- the
+/// record its domain is kept as, which the world's provider holds to the
+/// address the session brought. Waited for as its console is, every session at another address than
+/// `before`: a vault that asks for its passphrase there is answered while it
+/// is waited for. One that does not come up is told after the round.
+fn told_early(
+    what: Disturbance,
+    (image, prober): (&mut dyn Asked, Option<&mut dyn Asked>),
+    dialled: &[(&str, &Concentrator)],
+    before: &[Option<std::net::Ipv4Addr>],
+) -> Result<(), Error> {
+    let Some(prober) = prober else {
+        return Ok(());
+    };
+    let redials = matches!(
+        what,
+        Disturbance::Provider | Disturbance::Reset | Disturbance::Reboot
+    );
+    let up_again = |_: &str| {
+        dialled
+            .iter()
+            .zip(before)
+            .all(|((_, provider), was)| provider.machine_at().is_some_and(|at| Some(at) != *was))
+    };
+    if redials
+        && image
+            .until("its sessions dialed again", RECOVERING, &up_again)
+            .is_ok()
+    {
+        told_where(prober, dialled)?;
+    }
+    Ok(())
+}
+
+/// The prober told where the machine is on each network it dials: a session
+/// dialled again after a disturbance is handed the next address, as a
+/// provider's are, and the world asks the machine there. A session that is
+/// not up is waited for; one that does not come up is left as it was, and
+/// what the world asks of the machine there fails.
+fn told_where(prober: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) -> Result<(), Error> {
+    for (network, provider) in dialled {
+        let started = std::time::Instant::now();
+        let at = loop {
+            match provider.machine_at() {
+                Some(at) => break Some(at),
+                None if started.elapsed() < A_TEST => {
+                    #[expect(
+                        clippy::disallowed_methods,
+                        reason = "debt (ci/polls.tsv): a poll of the concentrator's session; the event would be its \
+                                  word that the session came up, a condition variable beside its \
+                                  state"
+                    )]
+                    std::thread::sleep(Duration::from_secs(1));
+                }
+                None => break None,
+            }
+        };
+        let Some(at) = at else { continue };
+        let told = format!("TESTD probed at {network} {at}");
+        let line = prober.told(&format!("at {network} {at}"), A_TEST, &|line| {
+            line.contains(&told)
+        })?;
+        if let Some((_, why)) = line.split_once('\t') {
+            anyhow::bail!("the prober could not follow the machine to {at} on {network}: {why}");
+        }
+    }
+    Ok(())
+}
+
+/// The summary of what was done to `display`, and what did not hold while
+/// it was done or again after it -- and, apart, what cannot hold on a
+/// degraded link by its nature, which fails nothing.
+pub(crate) fn summary(display: &str, disturbed: &[Disturbed]) -> Summary {
+    let recovered = disturbed.iter().all(Disturbed::recovered);
+    let mut summary = Summary::new(if recovered {
+        "Disturbing passed"
+    } else {
+        "Disturbing FAILED"
+    });
+    summary.row(["Image", display]);
+    for done in disturbed {
+        let mut came: Vec<String> = done.took.iter().cloned().collect();
+        if let Some(endured) = &done.endured {
+            let counted = endured.counted;
+            came.push(format!(
+                "{} resources last thirty days by their slope, {} exhaust, {} lived too short to \
+                 judge",
+                counted.lasting, counted.exhausting, counted.unjudged
+            ));
+        }
+        if let Some(meanwhile) = &done.meanwhile {
+            came.push(if meanwhile.lost.is_empty() {
+                "every claim held meanwhile".to_owned()
+            } else {
+                format!("{} did not hold meanwhile", meanwhile.lost.len())
+            });
+            if !meanwhile.beyond.is_empty() {
+                came.push(format!("{} cannot on such a link", meanwhile.beyond.len()));
+            }
+        }
+        came.push(if done.lost.is_empty() {
+            "every claim held again".to_owned()
+        } else {
+            format!("{} did not hold again", done.lost.len())
+        });
+        summary.row([done.what.done(), came.join("; ")]);
+    }
+    let mut section = |title: &str, rows: &dyn Fn(&Disturbed) -> Vec<[String; 3]>| {
+        let rows: Vec<[String; 3]> = disturbed.iter().flat_map(rows).collect();
+        if !rows.is_empty() {
+            summary.section(title);
+            for row in rows {
+                summary.row(row);
+            }
+        }
+    };
+    section("Not held meanwhile", &|done| {
+        done.meanwhile
+            .iter()
+            .flat_map(|meanwhile| &meanwhile.lost)
+            .map(|(id, origin)| [id.clone(), origin.clone(), done.what.done()])
+            .collect()
+    });
+    section("Not held again", &|done| {
+        done.lost
+            .iter()
+            .map(|(id, origin)| [id.clone(), origin.clone(), done.what.done()])
+            .collect()
+    });
+    section("Not shown to last thirty days", &|done| {
+        done.endured
+            .iter()
+            .flat_map(|endured| &endured.unproven)
+            .map(|(what, why)| [what.clone(), why.clone(), done.what.done()])
+            .collect()
+    });
+    section("Not to hold on a degraded link", &|done| {
+        done.meanwhile
+            .iter()
+            .flat_map(|meanwhile| &meanwhile.beyond)
+            .map(|(id, origin, why)| [id.clone(), origin.clone(), why.clone()])
+            .collect()
+    });
+    summary
+}
+
+/// A machine under QEMU, as a disturbance of its ways out asks it.
+impl failing_over::Wire for Running {
+    fn cable(&mut self, card: usize, plugged: bool) -> Result<(), Error> {
+        Running::cable(self, card, plugged)
+    }
+}
+
+/// A machine under QEMU, its hypervisor asked.
+impl Hypervised for Running {
+    fn reset(&mut self) -> Result<(), Error> {
+        Running::reset(self)
+    }
+
+    fn reboots_in_place(&mut self, in_place: bool) -> Result<(), Error> {
+        Running::reboots_in_place(self, in_place)
+    }
+}
+
+#[cfg(test)]
+pub(super) mod tests;
