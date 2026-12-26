@@ -23,23 +23,30 @@
 //!   [`signatures`]' Secure Boot databases;
 //! - [`memory`]: a share of the memory the machine has, which the kernel's
 //!   tables an image sizes by it -- the ARC, the connection table -- are
-//!   given at every start.
+//!   given at every start;
+//! - [`throttling`]: what holds the machine's GPUs and processors back now,
+//!   and what they counted of it -- the one reader of the hardware's
+//!   throttling, with the binary metrics of an AMD GPU [`gpu_metrics`]
+//!   reads (M7.83).
 //!
 //! ## Why it is a crate of its own
 //!
 //! The build side derives requirements and the target side holds an update
 //! to them, and §5 lets neither reach the other: no crate both may reach
 //! held the responsibility (§5d rule 28). It depends on nothing of this
-//! project, and on nothing that reaches a process or the network: what it
-//! reads, it reads under a root it is handed, and the processor's answer to
-//! CPUID; the one cryptography library's SHA-256, which [`parts`] takes a
-//! digest with, it is handed by its caller.
+//! project but `atomos-error`, the leaf every crate may reach, by which a
+//! file of the hardware's throttling that does not read is said with every
+//! cause under it (§5d rule 39), and on nothing that reaches a process or
+//! the network: what it reads, it reads under a root it is handed, and the
+//! processor's answer to CPUID; the one cryptography library's SHA-256,
+//! which [`parts`] takes a digest with, it is handed by its caller.
 
 #![forbid(unsafe_code)]
 
 pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
+pub mod gpu_metrics;
 pub mod inventory;
 pub mod judged;
 pub mod level;
@@ -49,4 +56,5 @@ pub mod requirements;
 pub mod signatures;
 pub mod smbios;
 pub mod sysfs;
+pub mod throttling;
 pub mod transport;
