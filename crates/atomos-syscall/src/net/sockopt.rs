@@ -13,7 +13,7 @@ use std::time::Duration;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
-use super::{AddressFamily, SocketType};
+use super::{AddressFamily, Protocol, SocketType};
 use crate::process::{Gid, Uid};
 use crate::raw;
 
@@ -668,6 +668,19 @@ pub fn socket_type(socket: impl AsFd) -> Result<SocketType, Errno> {
 pub fn socket_error(socket: impl AsFd) -> Result<Option<Errno>, Errno> {
     let held: libc::c_int = raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_ERROR)?;
     Ok((held != 0).then(|| Errno::new(held).unwrap_or(Errno::IO)))
+}
+
+/// `getsockopt(SO_PROTOCOL)`: the socket's protocol -- [`super::ipproto::TCP`]
+/// for a TCP socket, where a stream socket of IP may be SCTP's too -- or
+/// none where it is its family's own, nought.
+///
+/// # Errors
+///
+/// What the kernel answered: `ENOTSOCK` for a descriptor of no socket.
+pub fn socket_protocol(socket: impl AsFd) -> Result<Option<Protocol>, Errno> {
+    let protocol: libc::c_int =
+        raw::net::getsockopt(socket.as_fd(), libc::SOL_SOCKET, libc::SO_PROTOCOL)?;
+    Ok((protocol != 0).then(|| Protocol::of(protocol)))
 }
 
 /// `getsockopt(SO_ACCEPTCONN)`: whether the socket listens for
@@ -1444,6 +1457,7 @@ mod tests {
         assert_eq!(super::socket_type(&pipe), Err(not_a_socket));
         assert_eq!(super::socket_is_listening(&pipe), Err(not_a_socket));
         assert_eq!(super::socket_error(&pipe), Err(not_a_socket));
+        assert_eq!(super::socket_protocol(&pipe), Err(not_a_socket));
     }
 
     #[test]
@@ -1478,5 +1492,19 @@ mod tests {
         let listener = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
         let made = begun(listener.local_addr().expect("its address"));
         assert_eq!(super::socket_error(&made), Ok(None));
+    }
+
+    /// Verifies: socket(7)'s `SO_PROTOCOL` (a TCP socket says TCP, a local
+    /// one its family's own). Technique: partition of sockets.
+    #[test]
+    fn a_socket_says_its_protocol_or_its_family_s_own() {
+        let tcp = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a TCP socket");
+        assert_eq!(
+            super::socket_protocol(&tcp),
+            Ok(Some(super::super::ipproto::TCP))
+        );
+        let local =
+            super::super::socket(AddressFamily::UNIX, SocketType::STREAM, None).expect("made");
+        assert_eq!(super::socket_protocol(&local), Ok(None));
     }
 }
