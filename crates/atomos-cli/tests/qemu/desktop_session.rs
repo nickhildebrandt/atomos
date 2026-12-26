@@ -18,16 +18,17 @@
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); a secret an app keeps that no monitor of the
 //! session bus reads (decision 0242); the pointer on a virtio GPU's
-//! cursor plane, moved without a frame (decision 0289); the scan
-//! service finding ten scanners behind the machine, scanning, cancelling
-//! and outliving a lost network (decision 0224, roadmap M22.96); and an app's
-//! unsaved work holding the session's end (decision 0209); and an app on a
-//! monitor whose density asks for a scale of 1.5, drawn at it on the KMS
-//! path and clicked where it is drawn (roadmap M22.9). And a file made
-//! in the person's home found by the shell's search provider (decision
-//! 0205, roadmap M22.48). In the person's session, a change of the
-//! machine's zone followed by the Clocks and their alarm service (decision
-//! 0331).
+//! cursor plane, moved without a frame (decision 0289); a touchpad's
+//! gestures through libinput to the program under the pointer (roadmap
+//! M22.425); the scan service finding ten scanners behind the machine,
+//! scanning, cancelling and outliving a lost network (decision 0224, roadmap
+//! M22.96); and an app's unsaved work holding the session's end (decision
+//! 0209); and an app on a monitor whose density asks for a scale of 1.5,
+//! drawn at it on the KMS path and clicked where it is drawn (roadmap
+//! M22.9). And a file made in the person's home found by the shell's search
+//! provider (decision 0205, roadmap M22.48). In the person's session, a
+//! change of the machine's zone followed by the Clocks and their alarm
+//! service (decision 0331).
 
 use std::path::Path;
 use std::time::Duration;
@@ -805,6 +806,32 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
     println!("{}", the_compositor_chose_the_scale(&machine));
     an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn(&mut machine, port, &key);
     nothing_failed_to_start(&plain(&machine.said()));
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+#[test]
+fn a_touchpad_s_gestures_reach_the_program_under_the_pointer_through_libinput() {
+    // Roadmap M22.425: the hardware harness's touchpad of up to four
+    // fingers, made through the machine's uinput and read by the
+    // compositor through libinput, plays scrolling, a pinch, a hold and
+    // swipes of three and four fingers; the Calculator under the pointer
+    // hears the scroll, the pinch and the hold, and none of the swipes,
+    // which are the desktop's (acceptance::gestures says how it is read).
+    let at = workspace();
+    let (mut machine, port, key) = a_desktop_machine(&at);
+    let _ = served(&machine);
+    // The claims the machine runs at boot told first, as a kiosk's test
+    // waits for them (`touched`): the layers' claims freeze, kill and stop
+    // the workload's slice, and the person's session with it, which starts
+    // anew -- a Calculator started before would hear nothing.
+    let _ = acceptance::booted::the_claims_told(&machine);
+    acceptance::gestures::a_touchpad_s_gestures_reach_the_program_under_the_pointer(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

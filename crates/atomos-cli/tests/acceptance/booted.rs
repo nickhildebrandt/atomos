@@ -4,6 +4,75 @@
 //! over, that the system came up, every claim it makes about itself, and
 //! nothing that failed to start.
 
+/// What a machine says once the claims it runs at boot are all answered:
+/// the daemon's summary.
+const CLAIMS_TOLD: &str = "TESTD summary";
+
+/// What the machine said by the time the claims it runs at boot were all
+/// answered ([`CLAIMS_TOLD`]), waited for within a boot's time: what a test
+/// waits for before it acts on the machine's session, since one of those
+/// claims, `layers:lower_layers_serve`, freezes, kills and stops the
+/// workload's slice -- the person's session and its apps among it -- and
+/// the session starts anew.
+///
+/// # Panics
+///
+/// Where the summary is not said within a boot's time, naming that claim:
+/// a test that went on would act on a session about to go, and fail as if
+/// the session or its program were at fault.
+#[track_caller]
+pub(crate) fn the_claims_told(machine: &atomos_testkit::qemu::Machine) -> String {
+    claims_told(
+        machine.try_waiting_for(atomos_testkit::timeout::Timeout::Boot.duration(), |said| {
+            atomos_testkit::qemu::plain(said).contains(CLAIMS_TOLD)
+        }),
+    )
+}
+
+/// [`the_claims_told`]'s verdict on its wait, `waited`: what the machine
+/// said, or a failure that names the claim that restarts the session.
+#[track_caller]
+fn claims_told(waited: Result<String, atomos_testkit::qemu::Unheard>) -> String {
+    waited.unwrap_or_else(|unheard| {
+        panic!(
+            "{}",
+            unheard.told(&format!(
+                "{CLAIMS_TOLD:?}, the end of the claims it runs at boot -- among them \
+                 layers:lower_layers_serve, which stops the person's session and starts it \
+                 anew, so that a test acting on the session now would race it"
+            ))
+        )
+    })
+}
+
+#[test]
+fn a_test_acts_on_the_session_only_once_the_claims_are_told_or_fails_naming_the_layers_claim() {
+    // Requirement: a desktop or kiosk test acts on the session only after
+    // the claims that restart it, and fails by name where they never end
+    // (review of testedtools, finding 1; roadmap M0.447). Technique:
+    // equivalence classes -- the summary said, the wait cut. Oracle: the
+    // daemon's summary line and the layers claim's id.
+    let said = "TESTD ok layers:lower_layers_serve\nTESTD summary 1 answered\n".to_owned();
+    assert_eq!(claims_told(Ok(said.clone())), said);
+    let cut = std::panic::catch_unwind(|| {
+        claims_told(Err(atomos_testkit::qemu::Unheard {
+            cut: atomos_testkit::qemu::Cut::Patience(
+                atomos_testkit::timeout::Timeout::Boot.duration(),
+            ),
+            said: "TESTD ok layers:lower_layers_serve\n".to_owned(),
+        }))
+    })
+    .expect_err("a wait cut before the summary fails");
+    let told = cut.downcast_ref::<String>().expect("the failure's words");
+    assert!(
+        told.starts_with(
+            "the machine did not say \"TESTD summary\", the end of the claims it runs at boot \
+             -- among them layers:lower_layers_serve, which stops the person's session"
+        ),
+        "{told}"
+    );
+}
+
 /// The handover, which is `atomos-init`'s whole job -- started by the
 /// kernel, or in a measured run by the measurement's first program, which
 /// the kernel starts, which mounts the machine's share and which becomes

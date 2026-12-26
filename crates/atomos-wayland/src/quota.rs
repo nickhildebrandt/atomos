@@ -89,9 +89,10 @@ pub const MIME_TYPES: usize = 64;
 /// `wl_display.invalid_method`, a malformed request.
 pub const MIME_TYPE_BYTES: usize = 255;
 
-/// Seats, keyboards and pointers one client may bind or make, together:
-/// each is told of every key and motion its client is, so the bound is one
-/// of the work a single event makes. GTK makes one of each.
+/// Seats, keyboards, pointers and their swipe, pinch and hold objects one
+/// client may bind or make, together: each is told of every key, motion
+/// and gesture its client is, so the bound is one of the work a single
+/// event makes. GTK makes one of each.
 pub const SEAT_OBJECTS: usize = 64;
 
 /// Bytes of a keymap the compositor hands its clients, its NUL among them.
