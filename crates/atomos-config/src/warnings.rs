@@ -1083,6 +1083,7 @@ entries! {
         atomos_catalogue::fitness::PROCESSOR_VULNERABLE,
         atomos_catalogue::fitness::MEMORY_READABLE_AFTER_RESET,
         atomos_catalogue::fitness::GRAPHICS_REFUSED_BY_MEMORY_ENCRYPTION,
+        atomos_catalogue::fitness::DEVICE_WITHOUT_DRIVER,
     ];
 }
 

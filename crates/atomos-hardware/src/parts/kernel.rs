@@ -13,7 +13,7 @@ use atomos_uefi_variables::{Variable, Variables};
 use super::{Field, Kind, LARGEST, Parts, SYSTEM};
 use crate::cpuid::Identity;
 use crate::inventory::{
-    BLOCKS, TPMS, Unread, bytes, entries, escaped, malformed, parsed, said, text, trimmed,
+    BLOCKS, TPMS, Unread, bytes, entries, escaped, linked, malformed, parsed, said, text, trimmed,
     unescaped,
 };
 use crate::smbios::{self, Size};
@@ -720,21 +720,6 @@ fn settings(root: &Path, found: &mut Found) -> Result<(), Unread> {
         }
     }
     Ok(())
-}
-
-/// The name of what the link at `path` points to -- a driver's, a bus
-/// device's; none where there is no link.
-fn linked(path: &Path) -> Result<Option<Vec<u8>>, Unread> {
-    match std::fs::read_link(path) {
-        Ok(target) => Ok(target
-            .file_name()
-            .map(|name| name.as_encoded_bytes().to_vec())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(Unread::File {
-            path: path.to_path_buf(),
-            source,
-        }),
-    }
 }
 
 #[cfg(test)]

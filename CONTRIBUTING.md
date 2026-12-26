@@ -2795,7 +2795,7 @@ can test.
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-plugin-registries` | The plugin registries of the libraries an image ships, each read by one pure reader for both sides of the workspace: PAM's stacks, the name service switch, glibc's converters, EGL's vendors, Vulkan's drivers and layers, GIO's modules and gdk-pixbuf's loaders as their caches list them, p11-kit's modules, and PipeWire's and WirePlumber's configuration in SPA's JSON -- each entry with the plugin it names and whether the program that reads it bears its absence |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin; and the release key the tree's programs trust, its one file docs/release-key.pem read as the program is compiled (decision 0429) |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); and what a display says it is, read from its EDID by the one reader the monitors' decisions and the hardware test harness share |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); what a display says it is, read from its EDID by the one reader the monitors' decisions and the hardware test harness share; and which drivers of an image's tables would take a device, and the devices a machine uses that it has no driver for (decision 0310, M8.46) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the refusals of every enforcer -- the kernel's audit record with AppArmor's, a system-call filter's and Landlock's in it --, the long run's resources judged by their slope with the line each judgement is said in, and the record of what each copied file was copied from: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-test-handed` | What a test hands a machine through QEMU's firmware configuration, packed by Zstandard on the host and unpacked in the machine within its bounds: the packed file's name and the bounds both sides read from one place |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- and the root hash's word on the kernel's command line with its one reading, PID 1's, each written once, for the build, atomos-init, the test fitting and the test daemon alike |
@@ -3960,7 +3960,9 @@ inherited from the workspace, each by the crate it is:
   interface of a USB device gets its driver and whose reading and writing
   of the kernel's switches PID 1 makes too, so that one decision holds
   before and after the root is entered (decision 0310) -- as
-  `atomos-pools` and `atomos-update` take its readers; on `atomos-dbus`,
+  `atomos-pools` and `atomos-update` take its readers; on
+  `atomos-hardware`, whose one matcher of an image's driver tables both
+  decide by (M8.46); on `atomos-dbus`,
   over which it hears logind; on `atomos-journal`, `atomos-error` and
   `atomos-version`; on `atomos-syscall` and `atomos-syscall-process`,
   whose netlink socket of the kernel's announcements and `poll(2)` it
@@ -5011,13 +5013,17 @@ inherited from the workspace, each by the crate it is:
   a machine's hardware bill is written in (roadmap M4.242),
   `atomos-syscall-process`, whose one readers of `/proc/meminfo` and of a
   control group's bound and what it holds say the memory a machine has
-  free (roadmap M0.146), `atomos-hexadecimal`, a leaf in which its
-  record writes identifiers and digests, and `atomos-uefi-variables`, the
-  one reader of the firmware's variables, by which it reads Secure Boot's
-  state and the signature databases (roadmap M8.67) -- `atomos-syscall`
-  beneath it -- and is handed the one cryptography library's SHA-256 by
-  the program that reads a machine's parts (decision 0308) rather than
-  reach it. The build derives
+  free (roadmap M0.146), `atomos-hexadecimal`, a leaf in which its record
+  writes identifiers and digests, `atomos-uefi-variables`, the one reader
+  of the firmware's variables, by which it reads Secure Boot's state and
+  the signature databases (roadmap M8.67) -- `atomos-syscall` beneath it
+  --, and `atomos-kernel-modules`, pure as it is, whose tables of an
+  image's drivers it matches a device's `modalias` against: the one
+  matcher, which PID 1 and `atomos-hotplug` decide by which interface of a
+  USB device gets its driver (decision 0310) and the judgement of a device
+  a machine uses without a driver reads (M8.46). It is handed the one
+  cryptography library's SHA-256 by the program that reads a machine's
+  parts (decision 0308) rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
   and the updater on the target judge a machine with it (`atomos-cli`,
   `atomos-update`), the installer and the pools tell by it what carries a

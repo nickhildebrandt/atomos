@@ -2162,6 +2162,8 @@ pub(crate) mod tests {
         let configuration = atomos_hardware::fitness::Configuration {
             microcode: true,
             desktop: true,
+            uses: atomos_hardware::fitness::Uses::ALL,
+            sockets: Vec::new(),
         };
         let record = atomos_json::json!({
             "requirements": requirements,
