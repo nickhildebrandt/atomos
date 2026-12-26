@@ -298,6 +298,16 @@ fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
             "{}/usr/lib/atomos/atomos-testd",
             deliver::TEST_LAYER
         )));
+        // No getty on the serial line the daemon answers on: its start
+        // would throw away what the console has not yet sent.
+        assert!(after.contains(&format!(
+            "{}/etc/systemd/system/serial-getty@.service.d/95-atomos-test.conf",
+            deliver::TEST_LAYER
+        )));
+        assert!(
+            after.contains("[Unit]\nConditionPathExists=!/usr/lib/atomos/atomos-testd\n"),
+            "the serial line's getty starts on no machine the daemon answers on"
+        );
         // With what the shipped image says of itself, for the daemon to ask.
         assert!(after.contains("the claims\n"), "{after}");
         assert!(after.contains("TRAILER!!!"));
