@@ -191,7 +191,8 @@ fn every_name_is_told_at_the_start_and_again_after_a_reload_and_a_refusal_said_o
         .map(|command| match command {
             Command::LocalDatas(records) => ("add", records.len()),
             Command::LocalDatasRemove(names) => ("remove", names.len()),
-            Command::AuthZoneReload(_) => ("zone", 0),
+            // None the program gives.
+            _ => ("other", 0),
         })
         .collect();
     assert_eq!(told, [("add", 5), ("add", 5), ("remove", 2)]);
@@ -494,15 +495,18 @@ fn a_network_is_named_as_an_interface_is() {
 
 /// Unbound's control socket at `socket`, as a test's: `connections`
 /// commands answered as Unbound answers one whose every record it took,
-/// each request kept.
+/// each request kept. Each connection is accepted as every listener of
+/// atomos's accepts one, by atomos-serving (decision 0381).
 fn unbound(socket: &std::path::Path, connections: usize) -> std::thread::JoinHandle<Vec<String>> {
     use std::io::{Read as _, Write as _};
+
+    use atomos_serving::accepting::Listener as _;
     let listener = std::os::unix::net::UnixListener::bind(socket)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::thread::spawn(move || {
         let mut told = Vec::new();
         for _ in 0..connections {
-            let Ok((mut stream, _)) = listener.accept() else {
+            let Ok(Some(mut stream)) = listener.accept_stream() else {
                 break;
             };
             let mut request = Vec::new();
