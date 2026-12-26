@@ -87,6 +87,33 @@ impl Service {
     }
 }
 
+/// What the daemon prints for `asked` where its answer is one call that
+/// needs nothing of the round -- how full the connection table is -- each
+/// line ended. Nothing for every command the daemon answers itself -- a
+/// round, a claim broken, mended or asked, the machine rebooted, filled or
+/// taken off the air, a way out asked -- or the prober's alone.
+pub(crate) fn answered(asked: &Command) -> String {
+    match asked {
+        Command::Tracked => {
+            let said = crate::tracked::said(crate::tracked::read(crate::tracked::NETFILTER));
+            format!("{said}\n")
+        }
+        Command::Round
+        | Command::Breaking
+        | Command::Break(_)
+        | Command::Mend(_)
+        | Command::Ask(_)
+        | Command::Beyond(_)
+        | Command::Reboot
+        | Command::At(..)
+        | Command::Gone(_)
+        | Command::Back(_)
+        | Command::Full
+        | Command::Aired(_)
+        | Command::Way(_) => String::new(),
+    }
+}
+
 /// What `line` asks for, if anything: a word, and an id after it where the
 /// word takes one.
 pub(crate) fn command(line: &str) -> Option<Command> {
@@ -232,6 +259,28 @@ mod tests {
                 Some(Command::Tracked),
             ]
         );
+    }
+
+    #[test]
+    fn of_the_lines_the_specification_shows_the_table_s_fill_alone_is_answered_by_one_call() {
+        // Technique: partition of the commands, every line the
+        // specification shows. Oracle: docs/boot/testd.md -- `tracked` is
+        // answered with one line, the table's two counts or why the kernel
+        // does not say them; every other line is the daemon's own to answer,
+        // and nothing is printed for it here.
+        for line in documented() {
+            let asked = command(line).expect("a command");
+            let said = super::answered(&asked);
+            if line == "tracked" {
+                assert!(
+                    said.starts_with("TESTD tracked ") && said.lines().count() == 1,
+                    "{said:?}"
+                );
+                assert!(said.ends_with('\n'), "{said:?}");
+            } else {
+                assert_eq!(said, "", "{line}");
+            }
+        }
     }
 
     #[test]

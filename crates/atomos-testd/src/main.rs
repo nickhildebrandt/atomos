@@ -124,9 +124,6 @@ const ATTACKING: &str = "/run/credentials/@system/atomos.attacks";
 /// is all it does before it returns.
 const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Where the kernel says how full its connection table is, and how large.
-const TRACKED: &str = "/proc/sys/net/netfilter";
-
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -238,17 +235,13 @@ fn main() -> ExitCode {
         asked::Command::Full => full::fill_each(),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address),
-        // How full the connection table is, around a flood (measurement
-        // 0097).
-        asked::Command::Tracked => println!("{}", tracked::said(tracked::read(TRACKED))),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),
-        asked::Command::Breaking
-        | asked::Command::Beyond(_)
-        | asked::Command::At(..)
-        | asked::Command::Gone(_)
-        | asked::Command::Back(_) => {}
+        // What one call answers -- how full the connection table is, around
+        // a flood (measurement 0097) -- said; the prober's commands, and the
+        // breaking run on a boot that asks for none, nothing.
+        asked => print!("{}", asked::answered(&asked)),
     });
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
