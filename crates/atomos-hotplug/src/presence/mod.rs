@@ -359,7 +359,7 @@ mod tests {
     /// Verifies: REQ-PERIPHERAL-17. Technique: state-transition. Oracle: specification.
     /// Sleep and a signal lost; the owner's rule, item 4: sleep counts as
     /// locked -- also once the machine woke, until the lock it went to sleep
-    /// with is taken away.
+    /// with is taken away; going to sleep is the latch's until it woke.
     #[test]
     fn a_machine_that_slept_is_absent_until_its_lock_is_taken_away() {
         for latched in [Heard::Sleep(true), Heard::Lost(NonZeroU64::MIN)] {
@@ -367,8 +367,14 @@ mod tests {
             let unlocked = session(SESSION, false);
             assert!(latch.present(Some(&unlocked)));
             latch.hear(&latched);
+            assert_eq!(
+                latch.sleeping(),
+                latched == Heard::Sleep(true),
+                "{latched:?}"
+            );
             assert!(!latch.present(Some(&unlocked)), "{latched:?}");
             latch.hear(&Heard::Sleep(false));
+            assert!(!latch.sleeping(), "woke");
             assert!(!latch.present(Some(&unlocked)), "woke, not unlocked");
             assert!(!latch.present(Some(&session(SESSION, true))));
             assert!(latch.present(Some(&unlocked)), "unlocked");
