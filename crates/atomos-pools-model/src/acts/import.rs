@@ -8,7 +8,10 @@
 //! A pool there of its name with another GUID is never imported, and said;
 //! one imported already with another fails the unit. A pool whose GUID is
 //! kept is never created again: one that is not there stays not there,
-//! loudly.
+//! loudly. A search of its members that fails is a look that saw nothing,
+//! and is asked again within the same patience, as each look is -- a disk
+//! that is half there as it comes fails one -- the last one's reason said
+//! with the refusal where the patience ends.
 
 use std::time::{Duration, Instant};
 
@@ -46,6 +49,8 @@ pub struct Watch {
     started: Instant,
     /// When the pool was first seen with a disk missing.
     seen: Option<Instant>,
+    /// Why the last search of its members failed, where it did.
+    failed: Option<String>,
 }
 
 impl Watch {
@@ -58,7 +63,19 @@ impl Watch {
             guid,
             started,
             seen: None,
+            failed: None,
         }
+    }
+
+    /// What a search of the pool's members found, `searched`: a search that
+    /// failed found nothing this time, its reason kept for the refusal
+    /// should the patience end on it; one that answered forgets it.
+    pub fn searched<T, E: std::error::Error>(&mut self, searched: Result<Vec<T>, E>) -> Vec<T> {
+        self.failed = match &searched {
+            Ok(_) => None,
+            Err(why) => Some(atomos_error::said(why)),
+        };
+        searched.unwrap_or_default()
     }
 
     /// What to do, `found` the pools ZFS sees on the pool's members at
@@ -95,6 +112,11 @@ impl Watch {
             "the pool {pool}, {guid}, is on no disk this machine has: nothing kept on it is \
              mounted, and it is never created again"
         ));
+        why.extend(
+            self.failed
+                .as_ref()
+                .map(|failed| format!("the last search of its disks failed: {failed}")),
+        );
         Next::Refused(why)
     }
 }
@@ -240,6 +262,55 @@ mod tests {
             namesake[0],
             "a pool named data is on this machine's disks with another GUID than 7, the one it \
              created: it is never imported"
+        );
+    }
+
+    /// Verifies: REQ-ZFS-10. Technique: state transition of the searches
+    /// of a pool's members -- one failed, asked again within the patience,
+    /// then one that answers, then one that fails as the patience ends.
+    /// Oracle: specification, the base's import, which looked again each
+    /// second whatever a look answered.
+    #[test]
+    fn a_failed_search_is_asked_again_within_the_patience_and_said_where_it_ends() {
+        let start = Instant::now();
+        let mut watch = Watch::new("data", 7, start);
+        let end = start + UNSEEN_PATIENCE;
+        let failed = || {
+            Err::<Vec<PoolState>, _>(std::io::Error::other(
+                "looking for the pool 0 on its devices: No such device (LPC_BADPATH)",
+            ))
+        };
+        // Failed: nothing seen, and waited for as any look that saw none.
+        let none = watch.searched(failed());
+        assert_eq!(watch.next(&none, start), Next::Wait(end));
+        // Asked again, it answers: the pool imported.
+        let found = watch.searched(Ok::<_, std::io::Error>(vec![pool(
+            "data",
+            7,
+            Health::Online,
+        )]));
+        assert_eq!(watch.next(&found, start + MOMENT), Next::Import(0));
+        // An answer forgets a failure before it: refused for want of the
+        // pool alone.
+        let mut quiet = Watch::new("data", 7, start);
+        quiet.searched(failed());
+        let empty = quiet.searched(Ok::<Vec<PoolState>, std::io::Error>(Vec::new()));
+        let Next::Refused(alone) = quiet.next(&empty, end) else {
+            panic!("not refused");
+        };
+        assert_eq!(alone.len(), 1, "{alone:?}");
+        // Failed as the patience ends: refused, the failure's reason said.
+        let mut late = Watch::new("data", 7, start);
+        let none = late.searched(failed());
+        let Next::Refused(why) = late.next(&none, end) else {
+            panic!("not refused");
+        };
+        assert_eq!(
+            why.last().map(String::as_str),
+            Some(
+                "the last search of its disks failed: looking for the pool 0 on its devices: \
+                 No such device (LPC_BADPATH)"
+            )
         );
     }
 
