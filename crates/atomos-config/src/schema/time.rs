@@ -86,6 +86,15 @@ pub const STEERER_UNIT: &str = "atomos-time-steer.service";
 /// the kernel says the clock is set.
 pub const WAITER_UNIT: &str = "atomos-time-wait.service";
 
+/// The target reached once the time service marks the clock synchronised
+/// on a start -- from sources that met its quorum, or the hypervisor's
+/// clock -- and never before, however long that takes: what is to happen
+/// once the clock is set, whenever it is set, is wanted by it. Unlike
+/// `time-sync.target`, which [`WAITER_UNIT`] lets be reached once its
+/// wait runs out, so that the calendar's timers start with the clock as it
+/// is. Its path unit starts it as the marker appears, once a start.
+pub const SYNCHRONISED_TARGET: &str = "atomos-time-synchronised.target";
+
 /// The account the time service's server runs as, `atomos-time serve`
 /// (roadmap M5.155): a service account of its own, as it holds the key its
 /// certificate is for and the keys its cookies are sealed with, which the

@@ -96,7 +96,9 @@ pub use sealing::{
 pub use serving::Serving;
 pub use sockets::{Framing, Listening};
 pub use targets::{Target, target};
-pub use timers::{Deadline, First, Timer, Watch, deadline, timer, watch, written_by_deadline};
+pub use timers::{
+    Deadline, First, Marked, Timer, Watch, deadline, marked, timer, watch, written_by_deadline,
+};
 pub use user::run_as;
 pub use user_daemon::{UserDaemon, harden_user};
 
@@ -150,6 +152,12 @@ pub struct Service {
     pub upholds: Vec<String>,
     /// Units it cannot run without.
     pub requires: Vec<String>,
+    /// Units it cannot run without and never starts itself (`Requisite=`):
+    /// its start fails at once where one is not active -- failed among the
+    /// ways, which a start by [`Service::requires`] would run again -- and,
+    /// ordered after one started in the same transaction, waits for it as
+    /// a requirement does, and fails where it fails.
+    pub requisite: Vec<String>,
     /// Units it runs while they run, and no longer (`BindsTo=`): stopped
     /// when one stops for whatever reason -- a crash among them -- where
     /// [`Service::requires`] follows a stop that was asked for alone.
@@ -258,6 +266,7 @@ impl Service {
             wants: Vec::new(),
             upholds: Vec::new(),
             requires: Vec::new(),
+            requisite: Vec::new(),
             bound_to: Vec::new(),
             part_of: Vec::new(),
             reloaded_with: Vec::new(),
@@ -361,6 +370,7 @@ fn what_it_is(out: &mut String, service: &Service) {
     let before: Vec<String> = service.before.iter().chain(&shutdown).cloned().collect();
     for (directive, units) in [
         ("Requires", &service.requires),
+        ("Requisite", &service.requisite),
         ("Conflicts", &shutdown),
         ("BindsTo", &service.bound_to),
         ("PartOf", &service.part_of),

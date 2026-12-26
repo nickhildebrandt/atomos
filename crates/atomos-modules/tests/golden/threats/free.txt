@@ -384,6 +384,7 @@ enable atomos-feeds.timer
 enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
 enable atomos-time-wait.service
 enable atomos-time.service
 

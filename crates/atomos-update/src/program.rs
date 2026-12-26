@@ -193,6 +193,11 @@ pub const MODES: &[Mode] = &[
         run: |machine, context, _, _, output| floor_raise(machine, context.today, output),
     },
     Mode {
+        words: &["floor", "outstanding", "<clock>"],
+        starter: Starter::Unit,
+        run: |machine, context, given, _, _| floor_outstanding(machine, context, given[0]),
+    },
+    Mode {
         words: &["hardware"],
         starter: Starter::Unit,
         run: |machine, _, _, _, _| hardware(machine),
@@ -472,20 +477,29 @@ fn trial(machine: &Machine) -> u8 {
 /// which fails the raise's unit rather than skip it: a minimum never raised
 /// and nobody told would be no minimum.
 fn marked_good(machine: &Machine) -> u8 {
-    let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
-    let read = machine
-        .counted()
-        .map_err(|error| atomos_error::said(&error))
-        .and_then(|counted| {
-            esp.trial(counted.as_ref())
-                .map(|trial| (trial, counted))
-                .map_err(|error| atomos_error::said(&error))
-        });
-    let (status, said) = marked_good_judged(read);
+    let (status, said) = marked_good_read(machine);
     if let Some((priority, line)) = said {
         say(priority, line);
     }
     status
+}
+
+/// The boot's state on trial, as the Boot Loader Interface's assessment
+/// says it, and the file this boot was counted in, read and judged
+/// ([`marked_good_judged`]): what [`marked_good`] ends with and says, and
+/// what [`floor_outstanding`] asks without saying it.
+fn marked_good_read(machine: &Machine) -> (u8, Option<(Priority, String)>) {
+    let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
+    marked_good_judged(
+        machine
+            .counted()
+            .map_err(|error| atomos_error::said(&error))
+            .and_then(|counted| {
+                esp.trial(counted.as_ref())
+                    .map(|trial| (trial, counted))
+                    .map_err(|error| atomos_error::said(&error))
+            }),
+    )
 }
 
 /// What [`marked_good`] ends with where the boot's state on trial read as
@@ -1020,6 +1034,68 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
     0
 }
 
+/// `floor outstanding <clock>`: after every pass of the raise's unit,
+/// however it ended -- skipped by its condition among them, which systemd
+/// follows with the unit's `ExecStopPost=` too -- the raise said as
+/// outstanding, a warning ([`crate::floor::Outstanding`]) naming what makes
+/// it happen -- the clock as it comes where `clock` is
+/// [`atomos_image::floor::SETTABLE`], a time source in the configuration
+/// where it is [`atomos_image::floor::UNSETTABLE`], as the module writes
+/// the unit from the configuration -- where the kernel says the clock
+/// is not set, the version that runs is marked good, as the raise's
+/// condition judges it ([`marked_good_judged`]), and the minimum the TPM
+/// holds, as the minimum's units last read it, is of an earlier day than
+/// the version. Judged from that state alone, so that it is said for as
+/// long as it holds and no longer: not once the clock is set, which starts
+/// the raise again, nor once the minimum is raised. Nothing said where the
+/// version is on trial, which raises nothing, nor where anything was not
+/// read, which the raise's own steps said. Ends well whatever it finds: it
+/// changes nothing, and fails no unit -- but for a `clock` it does not know,
+/// 2, said: a unit that would warn with the wrong remedy.
+fn floor_outstanding(machine: &Machine, context: &Context, clock: &str) -> u8 {
+    let settable = match clock {
+        atomos_image::floor::SETTABLE => true,
+        atomos_image::floor::UNSETTABLE => false,
+        _ => {
+            say(
+                Priority::Error,
+                format_args!(
+                    "asked whether the raise of the minimum is outstanding on a clock {clock:?}: \
+                     it is `{}` or `{}`, as the module writes the unit",
+                    atomos_image::floor::SETTABLE,
+                    atomos_image::floor::UNSETTABLE
+                ),
+            );
+            return 2;
+        }
+    };
+    let marked_good = || marked_good_read(machine).0 == 0;
+    let held = || machine.floor().ok().zip(machine.version().ok());
+    if let Some(outstanding) = outstanding_judged(clock_of(context), settable, marked_good, held) {
+        say(Priority::Warning, outstanding);
+    }
+    0
+}
+
+/// What [`floor_outstanding`] says, where the clock stands as `clock` --
+/// something able to set it where `settable` --, `marked_good` says whether the version that runs is marked good, and
+/// `held` reads the minimum and the version that runs -- none where either
+/// was not read: the raise outstanding where the clock is not set and the
+/// version, marked good, is of a later day than the minimum. Each read only
+/// where the one before it leaves the raise possibly outstanding.
+fn outstanding_judged(
+    clock: Clock,
+    settable: bool,
+    marked_good: impl FnOnce() -> bool,
+    held: impl FnOnce() -> Option<(atomos_image::floor::Floor, String)>,
+) -> Option<crate::floor::Outstanding> {
+    if matches!(clock, Clock::Synchronised(_)) || !marked_good() {
+        return None;
+    }
+    let (floor, running) = held()?;
+    crate::floor::outstanding(floor, &running, settable)
+}
+
 /// `floor raise`: the count the TPM's counter is raised to so that the
 /// minimum version is the day of the version that runs, marked good --
 /// said on `output`, for the unit's commands to count it up to.
@@ -1335,8 +1411,8 @@ mod tests {
     use atomos_journal::Priority;
 
     use super::{
-        MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, passed_said, started_by,
-        unconnected,
+        MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, outstanding_judged,
+        passed_said, started_by, unconnected,
     };
     use crate::braked::{Blocked, Kept, Passed};
 
@@ -1586,6 +1662,77 @@ mod tests {
             )
         );
         assert_eq!(Priority::Alert.to_string(), "<1>");
+    }
+
+    /// Requirement: the brief raiseunsaid -- a raise of the minimum the
+    /// clock holds back is said after the raise's pass, and only while it
+    /// is outstanding: never with the clock set, never on trial, never once
+    /// the minimum is of the version's day, and never where the minimum or
+    /// the version was not read. Technique: decision table over the clock,
+    /// the boot's assessment and the minimum's day against the version's.
+    /// Oracle: decision 0078 -- the minimum raised to the day of the version
+    /// marked good, by a clock its keeper set.
+    #[test]
+    fn a_raise_held_back_by_the_clock_is_said_while_it_is_outstanding_and_only_then() {
+        use crate::floor::{Clock, Outstanding};
+        let today: atomos_vault::administrator::Day = "2026-12-26".parse().expect("a day");
+        let first = atomos_image::floor::Floor { count: 1 };
+        let raised = atomos_image::floor::Floor {
+            count: atomos_image::floor::count(today.number()),
+        };
+        let running = "20261226T0800Z";
+        let held = |floor| move || Some((floor, running.to_owned()));
+        let floor: atomos_vault::administrator::Day = "2026-01-01".parse().expect("a day");
+        // No clock, marked good, the minimum below the version: said --
+        // the clock's to raise where something can set it, a time source's
+        // in the configuration where nothing can.
+        assert_eq!(
+            outstanding_judged(Clock::Unsynchronised, true, || true, held(first)),
+            Some(Outstanding::Unsynchronised {
+                version: running.to_owned(),
+                floor,
+                built: today,
+            })
+        );
+        assert_eq!(
+            outstanding_judged(Clock::Unsynchronised, false, || true, held(first)),
+            Some(Outstanding::Unsettable {
+                version: running.to_owned(),
+                floor,
+                built: today,
+            })
+        );
+        // The clock set: the raise runs, nothing outstanding to say -- and
+        // nothing more is read.
+        assert_eq!(
+            outstanding_judged(
+                Clock::Synchronised(today),
+                true,
+                || unreachable!("the clock decides first"),
+                || unreachable!("the clock decides first"),
+            ),
+            None
+        );
+        // On trial: no raise is due, whatever the clock.
+        assert_eq!(
+            outstanding_judged(
+                Clock::Unsynchronised,
+                true,
+                || false,
+                || { unreachable!("on trial decides first") }
+            ),
+            None
+        );
+        // Raised already, on an earlier start of the version: nothing.
+        assert_eq!(
+            outstanding_judged(Clock::Unsynchronised, true, || true, held(raised)),
+            None
+        );
+        // The minimum or the version not read: the raise's own steps said so.
+        assert_eq!(
+            outstanding_judged(Clock::Unsynchronised, false, || true, || None),
+            None
+        );
     }
 
     #[test]
