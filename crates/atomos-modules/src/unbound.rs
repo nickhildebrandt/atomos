@@ -76,12 +76,12 @@ pub const ID: ModuleId = ModuleId::new("unbound");
 /// beside them cannot take back and a static anchor cannot sit beside -- so
 /// the file is configuration, and §12a makes it ours to rewrite (Debian's
 /// two fragments stay, and nothing reads them).
-pub const CONFIGURATION: &str = "/etc/unbound/unbound.conf";
+pub const CONFIGURATION: &str = atomos_unbound_control::CONFIGURATION;
 
 /// The directory of fragments the configuration reads last: a served
 /// network's file, and on a test image the world's key and a breaker's
-/// moment.
-pub const FRAGMENTS: &str = "/etc/unbound/atomos.d";
+/// moment -- where the client and the reload find it too.
+pub const FRAGMENTS: &str = atomos_unbound_control::FRAGMENTS;
 
 /// The root's keys, as Debian's `dns-root-data` ships them.
 const ROOT_KEYS: &str = "/usr/share/dns/root.key";
@@ -125,13 +125,6 @@ const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     passed: None,
 };
 
-/// Its control program, Debian's: what its unit's reload asks it through,
-/// as the names of DHCP's leases still reach it -- until 04-leasenames moves
-/// both onto atomos's own client, which the threat feeds' loader speaks
-/// already, and takes the program out of the image (decision 0313's
-/// departure, ending no later than 2027-01-15).
-const CONTROL_PROGRAM: &str = "/usr/sbin/unbound-control";
-
 /// The account it runs as, its package's, and the group whose members
 /// reach its control socket: the names of the leases' and the threat feeds'
 /// loader's units name it as theirs, and the firewall its questions by.
@@ -160,19 +153,21 @@ const RECOVERY: Recovery = Recovery {
 ///   never given up ([`Restart::Recovering`]): a passing fault
 ///   must not leave the networks it serves unanswered for good, nor a
 ///   version on trial fall back for it.
-/// - **Reloaded through its control program** (`unbound-control reload`, as
-///   its own account): Unbound closes the program's connection and then
-///   says it is reloading, and systemd waits for it to say it is ready
-///   again -- measured, a reload returned once the configuration had been
-///   read 30 times of 30; an order Unbound has won, not one it promises, so
-///   what is told it after its configuration is told it again after every
-///   reload (the names of the leases are). A configuration that does not
-///   parse is refused before Unbound is told, which answers on with the one
-///   it has (measurement 0225:
+/// - **Reloaded by atomos's own program** (`atomos-unbound-reload`, as its
+///   own account, decision 0313): it tells Unbound `reload` over the
+///   control socket, which Unbound answers before it reads anything, and
+///   then asks its status, which only the loop that runs with the
+///   configuration read again answers -- so the reload is done once Unbound
+///   said `RELOADING=1` and `READY=1` and serves the new configuration, by
+///   Unbound's code and not a race. What is told it after its
+///   configuration is told it again after every reload all the same (the
+///   names of the leases are), since a reload forgets it. A configuration
+///   Unbound cannot read ends it at the reload, as a signal did, and the
+///   reload fails; it is started again as after any failure, and comes up
+///   once the configuration is mended (measurement 0225:
 ///   `Type=notify-reload` is never told the reload it waits for, as Unbound
 ///   says `RELOADING=1` without the time systemd matches it by; a signal
-///   returns before the configuration is read, and one Unbound cannot read
-///   stops it).
+///   returns before the configuration is read).
 /// - **Its control socket its group's** (`RuntimeDirectory=unbound`, mode
 ///   0750): Unbound makes the socket its own and its group's to write
 ///   (0660), whatever the umask, and the names of the leases and the feeds'
@@ -201,7 +196,7 @@ pub fn unit() -> systemd::Service {
         private_devices: true,
         netlink: true,
         restart: Restart::Recovering(RECOVERY),
-        reload: [CONTROL_PROGRAM, "reload"].map(str::to_owned).to_vec(),
+        reload: vec![atomos_programs::UNBOUND_RELOAD.path.to_owned()],
         directories: Directories {
             runtime: vec![ACCOUNT.to_owned()],
             group_access: GroupAccess::Connect,
