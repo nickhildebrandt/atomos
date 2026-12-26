@@ -47,10 +47,14 @@ const SESSION_MANAGER: &str = r#"<node>
     </method>
     <method name="Shutdown"/>
     <method name="Reboot"/>
+    <method name="Suspend"/>
     <method name="CanShutdown">
       <arg type="u" direction="out"/>
     </method>
     <method name="CanReboot">
+      <arg type="u" direction="out"/>
+    </method>
+    <method name="CanSuspend">
       <arg type="u" direction="out"/>
     </method>
   </interface>
@@ -123,15 +127,24 @@ pub enum Ending {
     /// refuses it.
     #[default]
     Unserved,
-    /// It serves gnome-session's methods, answering `CanReboot` with
-    /// `reboot` and `CanShutdown` with `shutdown` (gnome-session's
-    /// `ActionAvailability`), and taking `Logout`, `Reboot` and `Shutdown`.
+    /// It serves gnome-session main's methods, answering `CanSuspend` with
+    /// `suspend`, `CanReboot` with `reboot` and `CanShutdown` with
+    /// `shutdown` (gnome-session's `ActionAvailability`), and taking
+    /// `Suspend`, `Logout`, `Reboot` and `Shutdown`.
     Served {
+        /// What `CanSuspend` answers.
+        suspend: u32,
         /// What `CanReboot` answers.
         reboot: u32,
         /// What `CanShutdown` answers.
         shutdown: u32,
     },
+    /// It serves them, and logind refuses it every question whether an
+    /// action may be taken, as logind refuses a caller other than root
+    /// where no authority answers for it: `CanSuspend`, `CanReboot`,
+    /// `CanShutdown` and `Suspend` refused with logind's `AccessDenied`,
+    /// passed on as atomos's session manager passes it on; the rest taken.
+    Refused,
 }
 
 /// The session manager's name, which the fakes own while it is there.
@@ -490,7 +503,11 @@ fn served(
                     asked.uninhibit(cookie);
                     invocation.return_value(None);
                 }
-                (_, "Logout" | "Shutdown" | "Reboot" | "CanShutdown" | "CanReboot") => {
+                (
+                    _,
+                    "Logout" | "Shutdown" | "Reboot" | "Suspend" | "CanShutdown" | "CanReboot"
+                    | "CanSuspend",
+                ) => {
                     ending(&mut asked, method, &parameters, invocation);
                 }
                 _ => {
@@ -529,13 +546,21 @@ fn ending(
             gio::DBusError::UnknownMethod,
             "the session manager serves the inhibitions alone",
         )),
+        (Ending::Refused, "CanSuspend" | "CanReboot" | "CanShutdown" | "Suspend") => invocation
+            .return_dbus_error(
+                "org.freedesktop.DBus.Error.AccessDenied",
+                "Permission denied",
+            ),
+        (Ending::Served { suspend, .. }, "CanSuspend") => {
+            invocation.return_value(Some(&(suspend,).to_variant()));
+        }
         (Ending::Served { reboot, .. }, "CanReboot") => {
             invocation.return_value(Some(&(reboot,).to_variant()));
         }
         (Ending::Served { shutdown, .. }, "CanShutdown") => {
             invocation.return_value(Some(&(shutdown,).to_variant()));
         }
-        (Ending::Served { .. }, _) => invocation.return_value(None),
+        (Ending::Served { .. } | Ending::Refused, _) => invocation.return_value(None),
     }
 }
 
