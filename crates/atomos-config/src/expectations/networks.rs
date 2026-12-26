@@ -16,7 +16,8 @@
 //! machine's but by its card, or one another lease holds.
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted, unreachable,
+    Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted,
+    taking_the_voter, unreachable,
 };
 use crate::schema::Config;
 use crate::schema::networks::{Addressing, Fixed, Network, Role, mask, pppoe_port, pppoe_vlan};
@@ -100,6 +101,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(pppoe(config, network));
         out.extend(secret_from_vault(config, network));
         out.extend(dials_with_its_password(config, network));
+        // A claim about the network a member's cluster speaks on: what a
+        // module's commands break there -- the link taken down, its profile
+        // taken away or changed, its address or its way out -- can cut this
+        // server's voter off from the others as surely as k3s stopped. The
+        // daemon's own breakers change a file and keep the link.
         if speaks_the_cluster(config, network) {
             for claim in &mut out[first..] {
                 claim.breaker = taking_the_voter(claim.breaker.clone());
@@ -118,24 +124,6 @@ fn speaks_the_cluster(config: &Config, network: &Network) -> bool {
         .cluster
         .as_ref()
         .is_some_and(|cluster| cluster.network == network.name.value)
-}
-
-/// `breaker`, of a claim about the network a member's cluster speaks on
-/// (decision 0148, amended 2026-12-26): what a module's commands break there
-/// -- the link taken down, its profile taken away or changed, its address or
-/// its way out -- can cut this server's voter off from the others as surely as
-/// k3s stopped, so it is broken only while they keep the quorum without it.
-/// Units held stopped -- NetworkManager, a network's Kea -- take it as
-/// surely. The daemon's own breakers change a file and keep the link; a
-/// claim left unbroken stays so.
-fn taking_the_voter(breaker: Breaker) -> Breaker {
-    match breaker {
-        Breaker::Commands { breaks, mends } => {
-            Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends })
-        }
-        Breaker::Stopped(stopped) => Breaker::TakesAVoter(super::Guarded::Stopped(stopped)),
-        other => other,
-    }
 }
 
 /// What a member of a router pair claims of the pair (decision 0128): that
