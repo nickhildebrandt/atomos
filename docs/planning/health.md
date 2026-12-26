@@ -25,13 +25,15 @@ module writes its own, per pool (decision 0054, M19.4):
   is made up once at the next boot -- from systemd's record of the last
   start, which the pool keeps (the state model's place of the timers'
   records, roadmap M24.61; [Q-293](../QUESTIONS.md#settled));
-  its service runs `zpool scrub -w`, which ZFS runs in the kernel at the
+  its service runs `atomos-pools scrub`, which starts the scrub through
+  libzfs and waits for it; ZFS runs it in the kernel at the
   pace it gives a scrub, and waits for its end; what it found and repaired
   `zed` says in the journal.
-- **`atomos-device-errors-<pool>.timer`**, daily: `zpool status -x`, which
-  says a pool is healthy or what is wrong -- a device's read, write or
-  checksum errors, a device missing, data lost -- and the check fails on
-  anything but healthy, each line said at the error level.
+- **`atomos-device-errors-<pool>.timer`**, daily: `atomos-pools health`,
+  which reads the pool's state through libzfs and says it healthy or what is
+  wrong -- a device's read, write or checksum errors, a device missing, data
+  lost, ZFS's status -- and the check fails on anything but healthy, each
+  trouble said at the error level.
 
 Each service is atomos's own unit under the baseline, as a dynamic user with
 no network and `/dev/zfs` alone of the devices: the scrub holds
@@ -102,7 +104,7 @@ half-empty ones. What took its place is the pool's room watched every day
 
 No defragmentation (it breaks the sharing between snapshots, and buys an SSD
 nothing). **Trim, built** ([`storage`](../modules/storage.md)):
-`atomos-trim-<pool>`, `zpool trim -w` every Sunday, a week from the scrub --
+`atomos-trim-<pool>`, `atomos-pools trim` every Sunday, a week from the scrub --
 claimed, its timer active (`storage:trimmed_weekly/<pool>`) and a trim run to
 its end under its confinement (`storage:trims/<pool>`); a pool no disk of
 which takes a discard has nothing to trim, and says so.

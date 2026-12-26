@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A pool created at the machine's first start (Q-370), before its import,
+//! on the members [`atomos_pools_model::creation`] decides -- nothing where
+//! its GUID is kept, whether or not its disks are there: a pool whose GUID
+//! is kept is never created again -- with the pool's properties the unit
+//! gives, laid out as [`atomos_pools_model::layout`] lays it out, and its
+//! GUID kept on the ESP before it is imported ([`atomos_pools_model::kept`]).
+//! Never forced: a member that holds anything but this machine's own pool
+//! is never written over, and [`atomos_pools_model::creation`] refuses it.
+//! Nothing of the pool is mounted; its root dataset's properties are the
+//! import's to set, at every start, before any dataset of it is made.
+//!
+//! A start cut short at any change is finished by the next: labels a
+//! creation wrote and never committed are cleared and the pool created
+//! again, and a pool committed whose GUID was not kept is this machine's
+//! (`made`) and kept then: a kill at any instant is such a cut, and so
+//! finished (`a_creation_killed_between_any_two_of_its_steps_is_finished_by_the_next_start`).
+//! A stop is held off where systemd waits for it. The program is the first
+//! process of a PID namespace of its own (`PrivatePIDs=yes`), which takes
+//! no `SIGTERM` it does not ask for, so the act holds it off from its start
+//! and asks for it itself: while a member is waited for -- which member it
+//! is said at the notice level as the wait begins, and whenever that
+//! changes -- once a round, the act then ending with nothing written, said
+//! at the journal's info level;
+//! and once the pool is created and its GUID kept, said there too -- never
+//! between, while labels are cleared or the pool is created. A stop thus
+//! waits a fraction of a second, bounded by systemd's stop timeout of the
+//! unit, its default of 90 seconds, after which systemd kills it and fails
+//! the unit at the error level: a creation that hangs, on a dying disk, is
+//! said as an error, as every creation that fails is. systemd 257 does not
+//! always wait: it takes the namespace's first process for none of its own
+//! children where it reads the process's number before the executor that
+//! forked it has ended (`service_set_main_pidref()`; each of 20 starts by
+//! hand on an idle machine, measured), and of a program alone in its unit,
+//! as this one is, it then sends `SIGKILL` right after `SIGTERM`
+//! (`unit_kill_context_one()`, `unit_kill_context()`): the stop is a kill
+//! at any instant, which the next start finishes -- until systemd 263,
+//! which hands the process over as its own child (roadmap M24.79).
+
+use std::os::fd::OwnedFd;
+use std::time::Instant;
+
+use atomos_error::said;
+use atomos_journal::Priority;
+use atomos_pools_model::acts::Told;
+use atomos_pools_model::{Creation, Machine, Noticed, PATIENCE, Pool};
+use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
+use atomos_syscall_process::process::Signal;
+use atomos_zfs::Zfs;
+use atomos_zfs::pool::{BUSY_WHOLE, napped};
+use atomos_zfs_model::vdev;
+
+/// The pool `pool` created where the machine did not create it before,
+/// each of `properties` -- a name and its value -- one of the pool's own,
+/// its block shift its members' disks' ([`atomos_pools_model::ashift`]),
+/// and its GUID kept.
+///
+/// # Errors
+///
+/// What is said at the journal's error level, the unit failed with it.
+pub(super) fn created(
+    zfs: &Zfs,
+    held: &Held,
+    machine: &Machine,
+    (pool, properties): (&Pool, &[(String, String)]),
+    told: &mut Told,
+) -> Result<(), String> {
+    let name = &pool.name;
+    let mut noticed = Noticed::default();
+    // The members waited for, said at the notice level as the wait begins
+    // and again whenever they change: a start that takes its time says
+    // what it waits for, and the disk to put in.
+    let mut said_last: Vec<u32> = Vec::new();
+    let mut waiting = |missing: &[u32]| {
+        if missing != said_last.as_slice() {
+            told.say(
+                Priority::Notice,
+                atomos_pools_model::waits_for(name, missing),
+            );
+            said_last = missing.to_vec();
+        }
+        held.asked()
+    };
+    let creation = atomos_pools_model::creation(
+        pool,
+        machine,
+        (Instant::now() + PATIENCE, &mut waiting),
+        &mut noticed,
+    );
+    told.noticed(&noticed);
+    let tree = match creation.map_err(|why| said(&why))? {
+        Creation::Recorded(..) => return Ok(()),
+        Creation::Stopped => {
+            told.say(
+                Priority::Info,
+                format!(
+                    "the pool {name} is not created yet: the unit was stopped while a member \
+                     was waited for, nothing is written, and the next start creates it"
+                ),
+            );
+            return Ok(());
+        }
+        Creation::Made(guid) => {
+            told.say(
+                Priority::Notice,
+                format!(
+                    "the pool {name}, {guid}, was created at a start that ended before its GUID \
+                     was kept: it is kept now, as this machine's"
+                ),
+            );
+            return Ok(());
+        }
+        Creation::Create(tree) => tree,
+    };
+    let ashift = atomos_pools_model::ashift(machine, &tree)
+        .map_err(|why| said(&why))?
+        .to_string();
+    told.say(
+        Priority::Info,
+        format!("creating the pool {name} on {}", tree.words().join(" ")),
+    );
+    let properties: Vec<(&str, &str)> = properties
+        .iter()
+        .map(|(property, value)| (property.as_str(), value.as_str()))
+        .chain([(vdev::ASHIFT, ashift.as_str())])
+        .collect();
+    zfs.create(name, &tree, &properties, &[]).map_err(|why| {
+        format!(
+            "the pool {name} is not created: nothing kept on it is mounted ({})",
+            said(&why)
+        )
+    })?;
+    let made = zfs.pool(name).map_err(|why| said(&why))?;
+    // Committed -- `zpool_create()` returns once the pool's first sync is
+    // on its disks -- so the members' markers go before the GUID is kept.
+    let guid = || made.state().map(|state| state.guid);
+    if let Err(error) = atomos_pools_model::committed(machine, name, &tree, guid) {
+        // The pool just created may be held a moment by zed, which looks
+        // at it after its events: asked again, the first refusal said.
+        let mut asked = atomos_pools_model::AskedAgain::in_(told);
+        let let_go = made.export_waiting(BUSY_WHOLE, |step, why| asked.waited(step, why, napped));
+        return Err(atomos_pools_model::uncommitted(name, &error, let_go));
+    }
+    if held.asked() {
+        told.say(
+            Priority::Info,
+            format!(
+                "the pool {name} is created and its GUID kept: the stop asked while it was \
+                 created waited for it"
+            ),
+        );
+    }
+    Ok(())
+}
+
+/// A stop held off: SIGTERM, what systemd sends a unit it stops, blocked
+/// and read off a signalfd of its own, asked for where the act may end --
+/// so that a stop systemd waits for never cuts a clearing or a creation,
+/// and is said. The process ends after the act, the stop with it. A stop
+/// systemd 257 follows with `SIGKILL` at once cuts it anywhere, as a power
+/// lost does, which the next start finishes (roadmap M24.79).
+pub(super) struct Held {
+    /// Where a stop asked meanwhile is read.
+    stops: OwnedFd,
+}
+
+impl Held {
+    /// A stop held off from now on.
+    ///
+    /// # Errors
+    ///
+    /// Where the kernel refuses the signalfd -- the process has as many
+    /// descriptors as it may -- before anything is looked at.
+    pub(super) fn off() -> Result<Self, String> {
+        let refused = |why: atomos_syscall_process::Errno| {
+            format!(
+                "the pool is not created: a stop could not be held off while it would be ({})",
+                said(&why)
+            )
+        };
+        let set = SignalSet::empty().with(Signal::TERM).map_err(refused)?;
+        signal::pthread_sigmask(Masking::Block, set).map_err(refused)?;
+        let stops = signal::signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)
+            .map_err(refused)?;
+        Ok(Self { stops })
+    }
+
+    /// Whether a stop was asked while it was held off.
+    fn asked(&self) -> bool {
+        signal::signalfd_read(&self.stops).is_ok()
+    }
+}

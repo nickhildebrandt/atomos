@@ -513,13 +513,26 @@ const ROWS: &[Row] = &[
         oracle: Tests(&["systemd_verifies_every_mount_under_the_name_it_insists_on"]),
         scenario: Tests(&["a_virtual_machine_boots_from_the_disk_the_installer_wrote"]),
         // Its power lost with the pool mounted -- the reset button -- and
-        // every claim of the pool's asked again; a reboot asked while the
-        // pool is created, the start after importing it; and a mirror
-        // started with a member absent, then with it back, and filled.
+        // every claim of the pool's asked again; its power cut with the pool
+        // imported and never exported, and the pool imported again as its
+        // own (M19.51); and that pool started as another host's, refused and
+        // nothing of it mounted (M19.52); a reboot asked while the pool is
+        // created, waiting for it and failing nothing, the start after
+        // importing it (M19.58); a pool whose GUID could not be kept let go
+        // and kept at the next start (M0.358); a mirror started with a member
+        // absent, then with it back, and filled; a RAIDZ2 a disk short at
+        // its creation, two absent, all absent, and back (M0.358); and an
+        // encrypted pool's key unit given a key that is no longer a
+        // dataset's, and no room to make one (M0.358).
         faults: Tests(&[
             "atomos_test_opens_a_copy_of_the_vault_and_never_the_operator_s",
-            "a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start",
+            "an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after",
+            "a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force",
+            "a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted",
+            "a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it",
+            "a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it",
             "a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back",
+            "a_raidz_is_refused_short_of_a_disk_imported_without_two_refused_without_all_and_heals",
         ]),
     },
     Row {

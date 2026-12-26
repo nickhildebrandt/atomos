@@ -69,7 +69,7 @@ const SPANNED: &str = "how many disks the pool spans, which only a disk taken ou
 /// version after it.
 const ZED_STARTED: &str = "ZFS Event Daemon";
 
-/// Per pool: imported, its disks, its integrity, its encryption, its key
+/// Per pool: imported, its disks, its integrity, its alignment, its encryption, its key
 /// written nowhere where it has one, and eight of its health; per dataset it
 /// declares, two -- each where it is mounted; per dataset atomos makes, its
 /// root's owner and mode; and once, its host ID, its ARC and `zed`.
@@ -203,8 +203,64 @@ fn integrity(pool: &Pool) -> Option<Expectation> {
     })
 }
 
+/// That the pool `pool` writes no block smaller than a disk of it writes
+/// whole: the block shift of each of its top-level devices -- `ashift`,
+/// OpenZFS's own vdev property (vdevprops(7)), of each device `zpool list
+/// -v` shows one level below the pool, a mirror, a RAIDZ or a partition on
+/// its own -- at least 12, 4 KiB, and at least the largest physical block
+/// sysfs says of the disk of any of its leaves, at least one leaf read; as
+/// the creating act makes it. Broken by what sysfs says of the disk of its
+/// first leaf: a block of 64 KiB, more than any block shift a pool is made
+/// with here, read from a file bound over the disk's own for a moment --
+/// the pool is not touched -- and mended by taking the file away.
+fn aligned(pool: &Pool) -> Expectation {
+    let name = quoted(&pool.name.value);
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "leaf=$(zpool list -H -v -P -o name {name} | \
+                 sed -n 's|^[[:space:]]*\\(/dev/[^[:space:]]*\\).*$|\\1|p' | head -n 1) && \
+                 node=$(readlink -f \"$leaf\") && block=/sys/class/block/${{node#/dev/}} && \
+                 {{ [ ! -e \"$block/partition\" ] || block=$block/..; }} && \
+                 physical=\"$(readlink -f \"$block\")/queue/physical_block_size\" && \
+                 printf '65536\\n' > /run/atomos-broken-physical && \
+                 printf %s \"$physical\" > /run/atomos-broken-physical-at && \
+                 mount --bind /run/atomos-broken-physical \"$physical\""
+            ),
+            mends: "umount \"$(cat /run/atomos-broken-physical-at)\" && \
+                    rm /run/atomos-broken-physical /run/atomos-broken-physical-at"
+                .to_owned(),
+        },
+        id: format!("storage:aligned/{}", pool.name.value),
+        level: Level::Three,
+        origin: Origin::declared("pools.name", pool.name.defined.line()),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "need=4096; leaves=0; \
+                     for leaf in $(zpool list -H -v -P -o name {name} | \
+                     sed -n 's|^[[:space:]]*\\(/dev/[^[:space:]]*\\).*$|\\1|p'); do \
+                     node=$(readlink -f \"$leaf\") && block=/sys/class/block/${{node#/dev/}} && \
+                     {{ [ ! -e \"$block/partition\" ] || block=$(readlink -f \"$block/..\"); }} && \
+                     physical=$(cat \"$block/queue/physical_block_size\") || exit 1; \
+                     [ \"$physical\" -le \"$need\" ] || need=$physical; leaves=$((leaves + 1)); \
+                     done; [ \"$leaves\" -gt 0 ] || exit 1; \
+                     tops=\" $(zpool list -v -o name {name} | sed -n 's/^  \\([^ ][^ ]*\\).*/\\1/p' | \
+                     tr '\\n' ' ')\"; \
+                     zpool get -H -p -o name,value ashift {name} all-vdevs | {{ checked=0; \
+                     while read -r vdev shift; do case \"$tops\" in *\" $vdev \"*) \
+                     [ $((1 << shift)) -ge \"$need\" ] || exit 1; checked=$((checked + 1)) ;; esac; \
+                     done; [ \"$checked\" -gt 0 ]; }}"
+                ),
+            ],
+        },
+    }
+}
+
 /// Whether the pool's members are on the disks its configuration allows
-/// (Q-370): `atomos-pools`, asked as the import asks it -- `internal`, or
+/// (Q-370): `atomos-pools recorded`, asked as the import asks it -- `internal`, or
 /// `external` where the pool says so -- answers that the pool kept is the
 /// machine's, which it refuses where a member of a pool that does not say
 /// `external` is on a disk anybody can take out, or a member's GUID is on
@@ -228,7 +284,7 @@ fn carried(pool: &Pool) -> Expectation {
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "case \"$({CHECKER} {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
+                    "case \"$({CHECKER} recorded {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
                     quoted(name),
                     if pool.is_external() {
                         "external"
@@ -257,7 +313,7 @@ fn imported(name: &str) -> Check {
     }
 }
 
-/// A pool's own claims: imported, its disks, its integrity and, where atomos
+/// A pool's own claims: imported, its disks, its integrity, its alignment and, where atomos
 /// mounts a dataset of it, its encryption -- in `datasets`, as ZFS names
 /// them, each with whether it is encrypted.
 fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
@@ -296,6 +352,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
         },
     ];
     out.extend(integrity(pool));
+    out.push(aligned(pool));
     out.push(carried(pool));
     if datasets.is_empty() {
         return out;

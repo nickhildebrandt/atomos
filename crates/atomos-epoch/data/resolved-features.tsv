@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	0afd26119372ae36
+inputs	5f7ea488495716de
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -155,6 +155,7 @@ workspace	atomos-polkit-agent 0.1.0	-
 workspace	atomos-polkit-agent-model 0.1.0	-
 workspace	atomos-pooler 0.1.0	-
 workspace	atomos-pools 0.1.0	-
+workspace	atomos-pools-model 0.1.0	-
 workspace	atomos-portal 0.1.0	-
 workspace	atomos-power 0.1.0	-
 workspace	atomos-pppoe 0.1.0	-
@@ -236,6 +237,8 @@ workspace	atomos-weather-model 0.1.0	-
 workspace	atomos-xml 0.1.0	-
 workspace	atomos-xtask 0.1.0	-
 workspace	atomos-yaml 0.1.0	-
+workspace	atomos-zfs 0.1.0	-
+workspace	atomos-zfs-model 0.1.0	-
 workspace	autocfg 1.5.1	-
 workspace	aya 0.16.0	-
 workspace	aya-obj 0.6.0	-
@@ -677,6 +680,7 @@ workspace-tests	atomos-polkit-agent 0.1.0	-
 workspace-tests	atomos-polkit-agent-model 0.1.0	-
 workspace-tests	atomos-pooler 0.1.0	-
 workspace-tests	atomos-pools 0.1.0	-
+workspace-tests	atomos-pools-model 0.1.0	-
 workspace-tests	atomos-portal 0.1.0	-
 workspace-tests	atomos-power 0.1.0	-
 workspace-tests	atomos-pppoe 0.1.0	-
@@ -758,6 +762,8 @@ workspace-tests	atomos-weather-model 0.1.0	-
 workspace-tests	atomos-xml 0.1.0	-
 workspace-tests	atomos-xtask 0.1.0	-
 workspace-tests	atomos-yaml 0.1.0	-
+workspace-tests	atomos-zfs 0.1.0	-
+workspace-tests	atomos-zfs-model 0.1.0	-
 workspace-tests	autocfg 1.5.1	-
 workspace-tests	aya 0.16.0	-
 workspace-tests	aya-obj 0.6.0	-
@@ -1110,7 +1116,7 @@ atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
-atomos-cli	atomos-pools 0.1.0	-
+atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
 atomos-cli	atomos-program-manifest 0.1.0	-
@@ -1151,6 +1157,7 @@ atomos-cli	atomos-version 0.1.0	-
 atomos-cli	atomos-wake 0.1.0	-
 atomos-cli	atomos-xml 0.1.0	-
 atomos-cli	atomos-yaml 0.1.0	-
+atomos-cli	atomos-zfs-model 0.1.0	-
 atomos-cli	aya 0.16.0	-
 atomos-cli	aya-obj 0.6.0	-
 atomos-cli	base64 0.23.1	alloc,std
@@ -1289,7 +1296,7 @@ atomos-manual-build	atomos-output 0.1.0	-
 atomos-manual-build	atomos-password-policy 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
-atomos-manual-build	atomos-pools 0.1.0	-
+atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
 atomos-manual-build	atomos-program-manifest 0.1.0	-
@@ -1333,6 +1340,7 @@ atomos-manual-build	atomos-wake 0.1.0	-
 atomos-manual-build	atomos-wayland-scanner 0.1.0	-
 atomos-manual-build	atomos-xml 0.1.0	-
 atomos-manual-build	atomos-yaml 0.1.0	-
+atomos-manual-build	atomos-zfs-model 0.1.0	-
 atomos-manual-build	aya 0.16.0	-
 atomos-manual-build	aya-obj 0.6.0	-
 atomos-manual-build	base64 0.23.1	alloc,std
