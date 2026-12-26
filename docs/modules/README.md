@@ -46,7 +46,7 @@ them.
 | [`identity`](identity.md) | What the image says it is, to somebody who has only the image | `name`, `description` |
 | [`timezone`](timezone.md) | One link, to the zone the C library reads | `timezone` |
 | [`keyboard`](keyboard.md) | One layout, written for the console and for everything else | `keyboard` |
-| [`sleep`](sleep.md) | Whether the machine may sleep: lid, keys and idling ignored, every kind of sleep refused | `sleep` |
+| [`sleep`](sleep.md) | How a machine's power is managed: the power service, `atomos-power`, on every machine whatever its image -- the power profiles, the low battery's hold of power-saver and the empty battery's power-off, each where the hardware has it, on a socket systemd holds for it (decision 0202, Q-631) -- and whether the machine may sleep: lid, keys and idling ignored, every kind of sleep refused | `sleep` |
 | [`locale`](locale.md) | One file under two names, because systemd and PAM look in different places | `locale` |
 | [`updates`](updates.md) | A new version written into the other slot, its boots counted, the one before started again where it never completes a boot | Nothing — every machine on a disk |
 | [`users`](users.md) | An account from a name, its groups and its keys | `users` |

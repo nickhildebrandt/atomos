@@ -1,8 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `sleep` -- whether the machine may sleep (`sleep`).
+//! `sleep` -- how a machine's power is managed: the power service on every
+//! machine, and whether the machine may sleep (`sleep`).
 //!
-//! A machine that works through the night -- a laptop running tests with its
+//! **The power service** ([`power`]; decision 0202, roadmap M12.104) runs
+//! on every machine, whatever its image: the power profiles, the low
+//! battery's hold of power-saver and the empty battery's power-off, each
+//! where the hardware has it. Its step is the module's first, on every
+//! machine, and no field turns it off.
+//!
+//! **Whether the machine may sleep.** A machine that works through the night -- a laptop running tests with its
 //! lid shut, a kiosk nobody touches, a box under a desk -- must not suspend
 //! because its lid closed, a key was pressed or nothing happened for a while.
 //! Two programs decide that, and each is told in its own drop-in, the place
@@ -25,10 +32,13 @@ use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
+use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 
+use crate::systemd;
 use crate::systemfile::{self, SystemFile};
+
+pub mod power;
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("sleep");
@@ -65,7 +75,22 @@ impl Module for SleepModule {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID]
+        // The conventions it writes the power service's units and the
+        // sleep files through.
+        &[systemd::ID, systemfile::ID]
+    }
+
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::POWER,
+            mode: 0o755,
+        }]
+    }
+
+    /// For every machine (Q-631, roadmap M12.104): what the power service
+    /// writes is the hardware's to decide, never the configuration's.
+    fn runs(&self, _: &Config, _: &atomos_programs::Program) -> bool {
+        true
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -75,10 +100,11 @@ impl Module for SleepModule {
 
 impl Legacy for SleepModule {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
+        let mut steps = vec![power::step()];
         if config.may_sleep() {
-            return Ok(Vec::new());
+            return Ok(steps);
         }
-        Ok(vec![
+        steps.push(
             Step::new(
                 ID,
                 "Never sleep: lid, keys and idling ignored",
@@ -87,10 +113,14 @@ impl Legacy for SleepModule {
             .writes(Place::path(SLEEP_LOGIND))
             .writes(Place::path(SLEEP_CONFIGURATION))
             .declared("sleep", config.sleep.as_ref().map(at)),
-        ])
+        );
+        Ok(steps)
     }
 
-    fn run(&self, _step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+    fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if power::is_its(step) {
+            return power::laid(build);
+        }
         systemfile::install(
             build.image,
             &SystemFile {

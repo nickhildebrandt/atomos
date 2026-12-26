@@ -546,6 +546,10 @@ enable unbound.service
 # The units the setup module runs:
 enable atomos-setup.service
 
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
 # The units the ssh module runs:
 # ssh.service starts because an administrator reaches the machine over the network through it, at every start
 enable ssh.service
