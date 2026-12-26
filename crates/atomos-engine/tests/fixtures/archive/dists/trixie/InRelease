@@ -8,17 +8,17 @@ Codename: trixie
 Date: Thu, 01 Oct 2026 00:00:00 UTC
 Acquire-By-Hash: yes
 Architectures: amd64
-Components: main rescue
+Components: main extra
 Description: a Debian archive of a test of its own
 SHA256:
- d812395175710364fa2b46fe1021728193a9002a5036254abdf820ff9327d59e             2520 main/binary-amd64/Packages
- 879c6ec6c8fe1fe9b3fb0ab7a75a2f57f9b87403ee8763d3b5f98f7177e114ac              820 main/binary-amd64/Packages.xz
- a625d69f5d906a1e126742d0961a230095c0df079090c54ed67565340a41cb99              398 rescue/binary-amd64/Packages
- 8aee69e1d4ac611729f8804cbb4feb0415f12dd553fd73bee685e3cd66709b3d              368 rescue/binary-amd64/Packages.xz
+ db5a077e0d89ccf3251f5f671ea23d57aad5ea2f87f6a75d19655207581bc961             2520 main/binary-amd64/Packages
+ 35fba19c2ae36cc5ff75d7c8f2f85a80ed28f07eea5a52db00b31c01eb1763d2              824 main/binary-amd64/Packages.xz
+ fca7c726157c24c87c04621b5d4728b14f08439d7665e8d501b7ff3ac170b123              353 extra/binary-amd64/Packages
+ ff1985f64e9a170ea8efdd0c5b6dd504c375ec031c53e20ae851f60d1d146433              356 extra/binary-amd64/Packages.xz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYIAB0WIQRgs8tSNi4QtDGi2Io1gQYdatjaVAUCar2igAAKCRA1gQYdatja
-VAzOAP0Z5j+bcMbpBMBVC6RZtaXCtq5zHBCzKIpKYDTZLbZvKwD+JN+qiLimXTpi
-bXhxFseQBrDlcZ10pn7XNrM2JloH5wA=
-=ov0G
+iHUEARYIAB0WIQSk/NPud+D23nvWBj30576AJRUU8AUCar2igAAKCRD0576AJRUU
+8PB+AP9OBMVrT3BtZNoODJQZB3Aoprg8BGCvmu/cX0ZzZ3HHsAD/aMZLxgben90N
+6PZxEjGpI/ro+mozU691vjXo5tF04wg=
+=7VFz
 -----END PGP SIGNATURE-----

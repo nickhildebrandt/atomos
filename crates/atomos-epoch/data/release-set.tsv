@@ -35,7 +35,10 @@ atomos-compositor	atomos-compositor	desktop	release-compositor	-	usr/lib/atomos
 atomos-console	atomos-console	desktop	release	schema	usr/bin
 atomos-files	atomos-files	desktop	release	schema	usr/bin
 atomos-files-thumbnailer	atomos-files-thumbnailer	desktop	release	-	usr/libexec/atomos
+atomos-picture-loader	atomos-picture-loader	desktop	release	-	usr/libexec/atomos
 atomos-realtime	atomos-realtime	desktop	release	-	usr/lib/atomos
+atomos-search	atomos-search	desktop	release	-	usr/lib/atomos
+atomos-search-feed	atomos-search-feed	desktop	release	-	usr/lib/atomos
 atomos-secret-service	atomos-secret-service	desktop	release	-	usr/lib/atomos
 atomos-session-manager	atomos-session-manager	desktop	release	-	usr/lib/atomos
 atomos-shell	atomos-shell	desktop	release	schema	usr/lib/atomos
