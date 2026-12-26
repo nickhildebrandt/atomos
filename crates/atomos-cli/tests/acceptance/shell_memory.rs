@@ -77,11 +77,10 @@ const ENTRY: [usize; 4] = [480, 36, 800, 90];
 /// The dconf key that shows the clock's seconds.
 const SECONDS: &str = "/org/gnome/desktop/interface/clock-show-seconds";
 
-/// The apps whose memory is read beside the shell's, by their units.
-const APPS: [&str; 2] = [
-    "app-de.ts13.atomos.Calculator.service",
-    "app-de.ts13.atomos.Files.service",
-];
+/// The apps whose memory is read beside the shell's, by their application
+/// identifiers: their names on the session bus, which opens them, and
+/// their units' (`atomos_peer::unit::app_unit`).
+const APPS: [&str; 2] = ["de.ts13.atomos.Calculator", "de.ts13.atomos.Files"];
 
 /// What the shell and the apps are drawn with for one run.
 pub(crate) struct Drawing {
@@ -99,7 +98,7 @@ pub(crate) struct Drawing {
     pub(crate) executable: bool,
     /// Whether the compositor is set to draw so too -- its variables and
     /// its memory -- and the session started again with it, the apps
-    /// started again after it.
+    /// opened again after it.
     pub(crate) compositor: bool,
     /// The kernel's transparent huge pages for the run, where not as the
     /// image sets them (`/sys/kernel/mm/transparent_hugepage/enabled`):
@@ -227,7 +226,7 @@ MESA_LOADER_DRIVER_OVERRIDE)=' | tr '\\n' ' ')\"; \
 }
 
 /// The processes read: each part of the shell by its unit, the
-/// compositor's, and each of [`APPS`] by its unit's group in the person's
+/// compositor's, and each of [`APPS`] by its unit, and its unit's group in the person's
 /// service manager, `uid` the person's id -- each a name and a shell
 /// expression for its process.
 fn measured_processes(parts: &[String], uid: &str) -> Vec<(String, String)> {
@@ -239,14 +238,13 @@ fn measured_processes(parts: &[String], uid: &str) -> Vec<(String, String)> {
             "atomos-desktop.service".to_owned(),
             main("atomos-desktop.service"),
         )])
-        .chain(APPS.iter().map(|unit| {
-            (
-                (*unit).to_owned(),
-                format!(
-                    "$(head -n 1 /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/\
-                     app.slice/{unit}/cgroup.procs 2>/dev/null)"
-                ),
-            )
+        .chain(APPS.iter().map(|app| {
+            let unit = atomos_peer::unit::app_unit(app);
+            let pid = format!(
+                "$(head -n 1 /sys/fs/cgroup/user.slice/user-{uid}.slice/user@{uid}.service/\
+                 app.slice/{unit}/cgroup.procs 2>/dev/null)"
+            );
+            (unit, pid)
         }))
         .collect()
 }
@@ -353,7 +351,7 @@ fn drawn_as(
                 key,
                 &format!(
                     "systemctl --user stop {}",
-                    super::desktop::app_units().join(" ")
+                    super::desktop::quoted(&super::desktop::app_units())
                 ),
                 "the apps could not be closed",
             );
@@ -376,16 +374,13 @@ fn drawn_as(
                     .join(" ")
             ),
         );
+        // Her apps opened again once the session started again for the
+        // new compositor, each by its name on the session bus: an app
+        // opened before that compositor serves would end, finding no
+        // display, and stay closed.
         if drawing.compositor {
-            as_ada(
-                port,
-                key,
-                &format!(
-                    "systemctl --user start {}",
-                    super::desktop::app_units().join(" ")
-                ),
-                "the apps could not be started again",
-            );
+            super::desktop_apps::the_session_started(port, key);
+            super::desktop_apps::opened(port, key, &super::desktop::app_identifiers());
         }
     }
     if !drawing.apps.is_empty() {
@@ -394,22 +389,29 @@ fn drawn_as(
             .iter()
             .map(|(variable, value)| format!("{variable}={value}"))
             .collect();
+        // Closed, and opened again by their names on the session bus, so
+        // that each starts in the environment set.
+        let units: Vec<String> = APPS
+            .iter()
+            .map(|app| atomos_peer::unit::app_unit(app))
+            .collect();
         as_ada(
             port,
             key,
             &format!(
-                "systemctl --user set-environment {} && systemctl --user restart {}",
+                "systemctl --user set-environment {} && systemctl --user stop {} && {}",
                 set.join(" "),
-                APPS.join(" ")
+                super::desktop::quoted(&units),
+                super::desktop_apps::activations(&APPS)
             ),
             "the apps could not be set to draw otherwise",
         );
     }
-    // Each app running, and the session's windows drawn again over its
-    // background: waited for, not waited to settle, as every app of the
-    // kit is open and the System Monitor's graphs, where no wider window
-    // lies above it, show, redrawn each second.
-    super::desktop::the_session_s_apps_run(machine, port, key);
+    // Every app of the kit opened and running, and the session's windows
+    // drawn again over its background: waited for, not waited to settle,
+    // as every app of the kit is open and the System Monitor's graphs,
+    // where no wider window lies above it, show, redrawn each second.
+    super::desktop_apps::every_app_opened(machine, port, key);
     super::desktop::first_screen_that(machine, "the session's apps drawn again", |picture| {
         picture.share_of(BACKGROUND, 2) < 0.95
     });
@@ -453,15 +455,16 @@ fn screen(machine: &Machine) -> Picture {
 }
 
 /// The shell's memory measured through the idle session and each action
-/// repeated, with the session's apps running, the shell and the apps
-/// drawn as `drawing` says ([`drawn_as`]).
+/// repeated, with every app of the kit opened and running -- each by its
+/// name on the session bus, as a launcher opens it -- the shell and the
+/// apps drawn as `drawing` says ([`drawn_as`]).
 pub(crate) fn the_shell_s_memory_measured(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
     drawing: &Drawing,
 ) {
-    super::desktop::the_session_s_apps_run(machine, port, key);
+    super::desktop_apps::every_app_opened(machine, port, key);
     let parts: Vec<String> = atomos_programs::SHELL_PARTS
         .iter()
         .map(|part| atomos_peer::unit::session_part(atomos_programs::SHELL.name, part))
@@ -586,16 +589,18 @@ fn the_openings(
     });
 }
 
-/// The Calculator started, drawn and closed `drawing.repeats` times, its
-/// own memory read drawn every [`APP_READ_EVERY`] starts, `processes` the
-/// processes read.
+/// The Calculator opened by its name on the session bus, as a launcher
+/// opens it, drawn and closed `drawing.repeats` times, its own memory read
+/// drawn every [`APP_READ_EVERY`] starts, `processes` the processes read.
 fn an_app_again_and_again(
     port: u16,
     (key, root): (&Path, &Path),
     sampler: &mut Sampler<'_>,
     (drawing, processes): (&Drawing, &[(String, String)]),
 ) {
-    let [app, _] = APPS;
+    let [identifier, _] = APPS;
+    let unit = atomos_peer::unit::app_unit(identifier);
+    let app = unit.as_str();
     let app_process = processes
         .iter()
         .find(|(name, _)| name == app)
@@ -607,7 +612,8 @@ fn an_app_again_and_again(
             port,
             key,
             &format!(
-                "systemctl --user start {app} && sleep {}",
+                "{} && sleep {}",
+                super::desktop_apps::activations(&[identifier]),
                 APP_RUNS.as_secs()
             ),
             "the Calculator could not be started",

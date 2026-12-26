@@ -63,8 +63,9 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::desktop::{
     BAR_HEIGHT, CLOCK, PARKED, SLACK, as_ada, every_app_stopped_below,
-    her_settings_for_the_pictures, settled, the_session_s_apps_run,
+    her_settings_for_the_pictures, settled,
 };
+use super::desktop_apps::the_session_started;
 use super::transfer::monitor;
 
 /// A monitor on a desk whose density asks for a scale of 1.5.
@@ -266,7 +267,7 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
     port: u16,
     key: &Path,
 ) {
-    let _apps = the_session_s_apps_run(machine, port, key);
+    the_session_started(port, key);
     the_monitor_s_edid_says_it(port, key);
     her_settings_for_the_pictures(machine, port, key);
     let empty = every_app_stopped_below(machine, port, key, scaled(BAR_HEIGHT));
