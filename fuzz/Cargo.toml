@@ -395,6 +395,10 @@ atomos-time-interface = { path = "../crates/atomos-time-interface" }
 # (`read_recipe`), and the recipes a fuzzed toolchain is held to
 # (`read_toolchain`).
 atomos-base-line = { path = "../crates/atomos-base-line" }
+# RADIUS/1.1's packets and the stream they arrive on, as the RADIUS
+# server reads them (`read_radius_packet`, `read_radius_stream`, decision
+# 0390).
+atomos-radius = { path = "../crates/atomos-radius" }
 # A recipe of the base line, read, planned and keyed (`read_recipe`,
 # roadmap M24.2), and the records of the switches its build took
 # (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
@@ -2775,3 +2779,9 @@ path = "targets/check_tsv_table.rs"
 [[bin]]
 name = "read_user_directories"
 path = "targets/read_user_directories.rs"
+name = "read_radius_packet"
+path = "targets/read_radius_packet.rs"
+
+[[bin]]
+name = "read_radius_stream"
+path = "targets/read_radius_stream.rs"

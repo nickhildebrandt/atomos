@@ -1100,6 +1100,7 @@ dependencies = [
  "atomos-pulseaudio",
  "atomos-qemu",
  "atomos-qr",
+ "atomos-radius",
  "atomos-realtime",
  "atomos-recipe",
  "atomos-recovery",
@@ -2160,6 +2161,13 @@ dependencies = [
 
 [[package]]
 name = "atomos-qr"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-radius"
 version = "0.1.0"
 dependencies = [
  "thiserror",
