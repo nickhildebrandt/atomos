@@ -19,9 +19,10 @@ Window AtomosWeatherWindow [named]
                           Button GtkMenuButton
                             ToggleButton GtkToggleButton
                               Generic GtkBox
-                                Label GtkLabel "Nach einer Stadt oder einem Land suchen" [named]
+                                Group GtkGizmo
+                                  Label GtkLabel "Nach einer Stadt oder einem Land suchen" [named]
                                 Generic GtkBuiltinIcon
-                          Button GtkButton "Wetter f\u{fc}r Oslo, Norway anzeigen" [named]
+                          Button GtkButton [named]
                             Label GtkLabel "Wetter f\u{fc}r Oslo, Norway anzeigen" [named]
               TabPanel AdwViewStackPage
               TabPanel AdwViewStackPage
