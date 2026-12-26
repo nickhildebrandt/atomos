@@ -307,10 +307,10 @@ pub struct Image {
 /// one does, so that the machine boots as it would from this one.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Started {
-    /// The version, as the UKI's name says it: `20261209T0130Z`.
+    /// The version, as the UKI's name says it: `20261209t0130z`.
     pub version: String,
     /// The UKI's name under `EFI/Linux/`, its boot counter with it where it
-    /// has one -- `atomos_20261209T0130Z+2-1.efi` -- as systemd-boot reads
+    /// has one -- `atomos_20261209t0130z+2-1.efi` -- as systemd-boot reads
     /// and renames it.
     pub name: String,
     /// The boot loader the firmware starts it by: systemd-boot under
@@ -1372,12 +1372,13 @@ struct Entry {
 }
 
 impl Entry {
-    /// The version a UKI named `name` is; nothing for a name of anybody
-    /// else's. A counter that is no number is no counter, as systemd-boot
-    /// reads one ([`atomos_init::esp::boot_count::read`]): the name is then
-    /// no version's.
+    /// The version a UKI named `name` is, in any case, as FAT holds its
+    /// names; nothing for a name of anybody else's. A counter that is no
+    /// number is no counter, as systemd-boot reads one
+    /// ([`atomos_init::esp::boot_count::read`]): the name is then no
+    /// version's.
     fn named(name: &str) -> Option<Self> {
-        let named = atomos_init::esp::boot_count::read(name).ok()?;
+        let named = atomos_init::esp::boot_count::read(&name.to_ascii_lowercase()).ok()?;
         Some(Self {
             version: crate::disk::version_of(named.stem())?.to_owned(),
             name: name.to_owned(),
@@ -1531,17 +1532,24 @@ mod tests {
     #[test]
     fn a_version_s_uki_is_named_and_ranked_as_systemd_boot_reads_it() {
         let named = |name: &str| Entry::named(name).map(|entry| entry.counted);
-        assert_eq!(named("atomos_20261209T0130Z.efi"), Some(None));
-        assert_eq!(named("atomos_20261209T0130Z.EFI"), Some(None));
-        assert_eq!(named("atomos_20261209T0130Z+3.efi"), Some(Some((3, 0))));
-        assert_eq!(named("atomos_20261209T0130Z+2-1.efi"), Some(Some((2, 1))));
+        assert_eq!(named("atomos_20261209t0130z.efi"), Some(None));
+        assert_eq!(named("atomos_20261209t0130z.EFI"), Some(None));
+        assert_eq!(named("atomos_20261209t0130z+3.efi"), Some(Some((3, 0))));
+        assert_eq!(named("atomos_20261209t0130z+2-1.efi"), Some(Some((2, 1))));
+        // A file renamed in capitals, the same file on FAT: the same
+        // version, in small letters.
+        assert_eq!(
+            Entry::named("ATOMOS_20261209T0130Z+2-1.EFI")
+                .map(|entry| (entry.version, entry.counted)),
+            Some(("20261209t0130z".to_owned(), Some((2, 1))))
+        );
         // No version of atomos's, or a counter that is no number.
         for other in [
             "efi",
-            "atomos_20261209T0130Z.img",
+            "atomos_20261209t0130z.img",
             "another.efi",
-            "atomos_20261209T0130Z+x.efi",
-            "atomos_20261209T0130Z+1-y.efi",
+            "atomos_20261209t0130z+x.efi",
+            "atomos_20261209t0130z+1-y.efi",
         ] {
             assert_eq!(named(other), None, "{other}");
         }
@@ -1555,20 +1563,20 @@ mod tests {
             one.rank().cmp(&other.rank())
         };
         for lower in [
-            ["atomos_20261210T0800Z+0-3.efi", "atomos_20261209T0130Z.efi"],
-            ["atomos_20261210T0800Z+3-0.efi", "atomos_20261209T0130Z.efi"],
+            ["atomos_20261210t0800z+0-3.efi", "atomos_20261209t0130z.efi"],
+            ["atomos_20261210t0800z+3-0.efi", "atomos_20261209t0130z.efi"],
             [
-                "atomos_20261209T0130Z+3.efi",
-                "atomos_20261210T0800Z+3-0.efi",
+                "atomos_20261209t0130z+3.efi",
+                "atomos_20261210t0800z+3-0.efi",
             ],
-            ["atomos_20261209T0130Z.efi", "atomos_20261210T0800Z.efi"],
+            ["atomos_20261209t0130z.efi", "atomos_20261210t0800z.efi"],
             [
-                "atomos_20261209T0130Z+1-2.efi",
-                "atomos_20261209T0130Z+2-1.efi",
+                "atomos_20261209t0130z+1-2.efi",
+                "atomos_20261209t0130z+2-1.efi",
             ],
             [
-                "atomos_20261209T0130Z+2-2.efi",
-                "atomos_20261209T0130Z+2-1.efi",
+                "atomos_20261209t0130z+2-2.efi",
+                "atomos_20261209t0130z+2-1.efi",
             ],
         ] {
             assert_eq!(rank(lower), std::cmp::Ordering::Less, "{lower:?}");

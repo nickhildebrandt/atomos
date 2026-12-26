@@ -925,7 +925,7 @@ fn without_a_rescue_shell(work: &Path) {
         Building {
             components: &["main"],
             // A version asked for, rather than the moment of the inputs.
-            version: Some("20261214T0900Z"),
+            version: Some("20261214t0900z"),
             ..Building::of(served.root(), lock)
         },
     );
@@ -935,7 +935,7 @@ fn without_a_rescue_shell(work: &Path) {
             built.manifest.version.as_str(),
             built.system.version.as_str()
         ),
-        ("20261214T0900Z", "20261214T0900Z")
+        ("20261214t0900z", "20261214t0900z")
     );
     assert_eq!(said_ids(built), ["no-rescue-shell"]);
     let none = &built.warnings[0].warning.text;

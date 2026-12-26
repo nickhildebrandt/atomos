@@ -25,11 +25,8 @@ use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, plain, wor
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
-use crate::acceptance::building::{
-    SIGNED_CONFIGURATION, around_with, built, enrolled_firmware, output, shipped, signed_as_built,
-};
+use crate::acceptance::building::{around_with, enrolled_firmware, output, signed_test_image};
 use crate::acceptance::slots::after_the_last;
-use crate::acceptance::vm::changed_in_its_project;
 
 /// The entry the harness writes, its placeholders unfilled: the harness's
 /// own file, never a copy of it.
@@ -140,25 +137,14 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     counted_off_on(&disk, &entry);
 }
 
-/// The test image of [`SIGNED_CONFIGURATION`], built into `at`, on a disk
+/// The test image ([`signed_test_image`]), built into `at`, on a disk
 /// around it in `at` with the trial armed on its ESP: the disk, and the
 /// entry, its placeholders filled as the harness fills them -- the sort key
 /// systemd-boot gives the UKI, its os-release's `IMAGE_ID`, else its `ID`;
 /// the UKI's path on the ESP as systemd-boot names it; and the image's own
 /// command line.
 fn armed(at: &Path) -> (PathBuf, String) {
-    let configuration = changed_in_its_project(at, SIGNED_CONFIGURATION, |fixture| fixture);
-    built(at, &configuration.display().to_string(), false, None);
-    let fitted = signed_as_built(
-        at,
-        &atomos_test_image::tested(
-            &std::fs::read(output(at, "efi")).expect("the UKI"),
-            &atomos_test_image::fitting::TestFitting::alone(
-                &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-            ),
-        )
-        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
-    );
+    let fitted = signed_test_image(at);
     let carried = |section: atomos_image::uki::Section| {
         String::from_utf8_lossy(
             atomos_image::uki::carried(&fitted, section)

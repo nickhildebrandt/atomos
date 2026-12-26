@@ -758,9 +758,9 @@ mod tests {
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let first = super::Hop {
-            version: "20240101T0000Z".to_owned(),
+            version: "20240101t0000z".to_owned(),
             requires: None,
-            target: "20240101T0000Z".to_owned(),
+            target: "20240101t0000z".to_owned(),
         };
         let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
         let declared = declaring(today);
@@ -809,7 +809,7 @@ mod tests {
         };
         let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
         let declared = declaring(today);
-        let first = hop("20240101T0000Z");
+        let first = hop("20240101t0000z");
         let uki = store.part(&first.version, atomos_update::manifest::Part::Uki);
         let kept = at.join(&first.version);
         let described = |hop: &super::Hop, release: &str, recorded| {
@@ -834,14 +834,14 @@ mod tests {
         // One that names another version than the one kept.
         let why = described(
             &first,
-            &released(Some("20231201T0000Z"), Some(&declared)),
+            &released(Some("20231201t0000z"), Some(&declared)),
             &declared,
         )
         .expect_err("another version");
         assert_eq!(
             why,
             format!(
-                "{} says it is 20231201T0000Z, and the version kept is 20240101T0000Z: take {} \
+                "{} says it is 20231201t0000z, and the version kept is 20240101t0000z: take {} \
                  away and publish a build of the version again",
                 uki.display(),
                 kept.display()
@@ -892,7 +892,7 @@ mod tests {
         .expect("described");
         assert_eq!(manifest.declared, declared);
         assert_eq!(manifest.version, first.version);
-        let second = hop("20240201T0000Z");
+        let second = hop("20240201t0000z");
         let manifest = described(
             &second,
             &released(Some(&second.version), Some(&another)),
@@ -911,7 +911,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
-        let version = "20240101T0000Z";
+        let version = "20240101t0000z";
         let uki = store.part(version, atomos_update::manifest::Part::Uki);
         let runs = |root_hash: &[u8; 32]| {
             store
@@ -954,9 +954,9 @@ mod tests {
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let hop = super::Hop {
-            version: "20240101T0000Z".to_owned(),
+            version: "20240101t0000z".to_owned(),
             requires: None,
-            target: "20240101T0000Z".to_owned(),
+            target: "20240101t0000z".to_owned(),
         };
         let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
         let declared = declaring(today);
@@ -1001,9 +1001,9 @@ mod tests {
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
         let mut hop = super::Hop {
-            version: "20240101T0000Z".to_owned(),
+            version: "20240101t0000z".to_owned(),
             requires: None,
-            target: "20240101T0000Z".to_owned(),
+            target: "20240101t0000z".to_owned(),
         };
         let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
         let declared = declaring(today);
@@ -1065,7 +1065,7 @@ mod tests {
         assert_eq!(manifest.declared, declared);
         assert_eq!(
             (manifest.version.as_str(), manifest.system.bytes),
-            ("20240101T0000Z", system.len() as u64)
+            ("20240101t0000z", system.len() as u64)
         );
         assert_eq!(
             (
@@ -1077,7 +1077,7 @@ mod tests {
         // A barrier on the way to a version that needs more: held to what
         // that version needs as well, so that a machine that cannot carry
         // it refuses the barrier and is never left on it.
-        hop.target = "20250101T0000Z".to_owned();
+        hop.target = "20250101t0000z".to_owned();
         let why = {
             let hop = hop.clone();
             store
@@ -1085,7 +1085,7 @@ mod tests {
                 .map_err(|error| atomos_error::said(error.as_ref()))
                 .expect_err("no target kept")
         };
-        assert!(why.contains("20250101T0000Z"), "{why}");
+        assert!(why.contains("20250101t0000z"), "{why}");
         needing(&at.join(&hop.target), (2 << 30, 1), &declared);
         let manifest = store
             .described(("office", "gw"), &hop, today)
@@ -1112,15 +1112,15 @@ mod tests {
         // Passed over: a directory with no record, one whose record names
         // no release, and one whose record is of another version.
         for (name, written) in [
-            ("20240101T0000Z.new", None),
-            ("20240201T0000Z", Some(record("20240201T0000Z", None))),
+            ("20240101t0000z.new", None),
+            ("20240201t0000z", Some(record("20240201t0000z", None))),
             (
-                "20240301T0000Z",
-                Some(record("20240401T0000Z", Some("trixie"))),
+                "20240301t0000z",
+                Some(record("20240401t0000z", Some("trixie"))),
             ),
             (
-                "20240501T0000Z",
-                Some(record("20240501T0000Z", Some("trixie"))),
+                "20240501t0000z",
+                Some(record("20240501t0000z", Some("trixie"))),
             ),
         ] {
             let version = at.join("published").join(name);
@@ -1132,7 +1132,7 @@ mod tests {
         assert_eq!(
             store.kept().expect("listed"),
             [super::Kept {
-                version: "20240501T0000Z".to_owned(),
+                version: "20240501t0000z".to_owned(),
                 release: "trixie".to_owned()
             }]
         );
@@ -1149,7 +1149,7 @@ mod tests {
         refused("names no version");
         std::fs::write(
             uki.with_extension("manifest.json"),
-            record("20240601T0000Z", None),
+            record("20240601t0000z", None),
         )
         .expect("written");
         refused("names no Debian release");
@@ -1157,22 +1157,22 @@ mod tests {
         // taken away the next time.
         std::fs::write(
             uki.with_extension("manifest.json"),
-            record("20240601T0000Z", Some("trixie")),
+            record("20240601t0000z", Some("trixie")),
         )
         .expect("written");
         refused("copying ");
-        assert!(at.join("published/20240601T0000Z.new").is_dir());
+        assert!(at.join("published/20240601t0000z.new").is_dir());
         for ending in ["root.raw", "root-verity.raw", "efi"] {
             std::fs::write(uki.with_extension(ending), ending).expect("written");
         }
         // Where the version's own name is taken by something else, it is
         // not put in place over it.
-        let taken = at.join("published/20240601T0000Z");
+        let taken = at.join("published/20240601t0000z");
         std::fs::create_dir_all(taken.join("something")).expect("made");
         refused("putting ");
         std::fs::remove_dir_all(&taken).expect("taken away");
         // What was staged and cannot be taken away is said.
-        let staged = at.join("published/20240601T0000Z.new");
+        let staged = at.join("published/20240601t0000z.new");
         let locked = staged.join("locked");
         std::fs::create_dir_all(&locked).expect("made");
         std::fs::write(locked.join("held"), "").expect("written");
@@ -1181,7 +1181,7 @@ mod tests {
         std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o700))
             .expect("unlocked");
         let kept = store.keep(&uki).expect("kept");
-        assert_eq!(kept.version, "20240601T0000Z");
+        assert_eq!(kept.version, "20240601t0000z");
         // The same build kept again: kept as it is. Another image of the
         // same inputs' moment -- the configuration changed and built again
         // from the same lock -- is refused, never passed over for the one
@@ -1192,13 +1192,13 @@ mod tests {
         assert_eq!(
             twin,
             format!(
-                "{} is another image of the version 20240601T0000Z kept already, {}: two images \
+                "{} is another image of the version 20240601t0000z kept already, {}: two images \
                  of the same inputs' moment are told apart by nothing a machine orders by, so \
                  every machine refuses the second -- lock the inputs again (`atomos lock update`) \
                  once the archive moved on, for a version of its own; a configuration changed \
                  alone gets one once it is a locked input (roadmap M9.78)",
                 uki.display(),
-                at.join("published/20240601T0000Z/20240601T0000Z.efi")
+                at.join("published/20240601t0000z/20240601t0000z.efi")
                     .display()
             )
         );
@@ -1247,10 +1247,10 @@ mod tests {
             std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).expect("set");
         };
         let (barrier, between, newest, next) = (
-            "20240501T0000Z",
-            "20240601T0000Z",
-            "20240701T0000Z",
-            "20240801T0000Z",
+            "20240501t0000z",
+            "20240601t0000z",
+            "20240701t0000z",
+            "20240801t0000z",
         );
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
@@ -1319,7 +1319,7 @@ mod tests {
         assert!(store.pruned(next).is_empty());
         assert_eq!(entries(&at), [barrier, next, super::LOCK]);
         // A version that cannot be renamed is said, and stays whole.
-        let last = "20240901T0000Z";
+        let last = "20240901t0000z";
         recorded(last);
         mode(&at, 0o500);
         let unmoved = said_each(&store.pruned(last));
@@ -1336,15 +1336,15 @@ mod tests {
     fn what_a_prune_could_not_do_is_warned_of_saying_that_the_push_succeeded() {
         let refused =
             anyhow::Error::from(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
-                .context("taking away /keys/published/20240601T0000Z.gone");
-        let warning = super::unpruned("gw", "20240701T0000Z", refused.as_ref());
+                .context("taking away /keys/published/20240601t0000z.gone");
+        let warning = super::unpruned("gw", "20240701t0000z", refused.as_ref());
         assert_eq!(
             (warning.id(), warning.text.as_str()),
             (
                 "not-pruned",
-                "gw runs 20240701T0000Z, pushed and marked good -- the push succeeded \
+                "gw runs 20240701t0000z, pushed and marked good -- the push succeeded \
                  -- and the store could not be pruned of what it no longer keeps: taking away \
-                 /keys/published/20240601T0000Z.gone: permission denied; every later \
+                 /keys/published/20240601t0000z.gone: permission denied; every later \
                  publication tries again"
             )
         );
@@ -1437,12 +1437,12 @@ mod tests {
     /// Three generations, each barrier the first of its release, and a
     /// version after each.
     const STORE: &[(&str, &str)] = &[
-        ("20260101T0000Z", "trixie"),
-        ("20260201T0000Z", "trixie"),
-        ("20270101T0000Z", "forky"),
-        ("20270201T0000Z", "forky"),
-        ("20290101T0000Z", "duke"),
-        ("20290201T0000Z", "duke"),
+        ("20260101t0000z", "trixie"),
+        ("20260201t0000z", "trixie"),
+        ("20270101t0000z", "forky"),
+        ("20270201t0000z", "forky"),
+        ("20290101t0000z", "duke"),
+        ("20290201t0000z", "duke"),
     ];
 
     #[test]
@@ -1451,24 +1451,24 @@ mod tests {
         // Within a generation: required, the barrier before -- none for
         // the first.
         assert_eq!(
-            chain(&kept, "20260115T0000Z", "20260201T0000Z").expect("a chain"),
-            [hop("20260201T0000Z", None, "20260201T0000Z")]
+            chain(&kept, "20260115t0000z", "20260201t0000z").expect("a chain"),
+            [hop("20260201t0000z", None, "20260201t0000z")]
         );
         // The next generation, from anywhere in the one before.
         assert_eq!(
-            chain(&kept, "20260115T0000Z", "20270201T0000Z").expect("a chain"),
+            chain(&kept, "20260115t0000z", "20270201t0000z").expect("a chain"),
             [hop(
-                "20270201T0000Z",
-                Some("20260101T0000Z"),
-                "20270201T0000Z"
+                "20270201t0000z",
+                Some("20260101t0000z"),
+                "20270201t0000z"
             )]
         );
         assert_eq!(
-            chain(&kept, "20270115T0000Z", "20290201T0000Z").expect("a chain"),
+            chain(&kept, "20270115t0000z", "20290201t0000z").expect("a chain"),
             [hop(
-                "20290201T0000Z",
-                Some("20270101T0000Z"),
-                "20290201T0000Z"
+                "20290201t0000z",
+                Some("20270101t0000z"),
+                "20290201t0000z"
             )]
         );
     }
@@ -1478,46 +1478,46 @@ mod tests {
     fn a_machine_generations_behind_is_pushed_each_barrier_in_turn() {
         let kept = kept(STORE);
         assert_eq!(
-            chain(&kept, "20260115T0000Z", "20290201T0000Z").expect("a chain"),
+            chain(&kept, "20260115t0000z", "20290201t0000z").expect("a chain"),
             [
-                hop("20270101T0000Z", Some("20260101T0000Z"), "20290201T0000Z"),
-                hop("20290201T0000Z", Some("20270101T0000Z"), "20290201T0000Z"),
+                hop("20270101t0000z", Some("20260101t0000z"), "20290201t0000z"),
+                hop("20290201t0000z", Some("20270101t0000z"), "20290201t0000z"),
             ]
         );
         // The barrier asked for itself: no hop twice.
         assert_eq!(
-            chain(&kept, "20260115T0000Z", "20290101T0000Z").expect("a chain"),
+            chain(&kept, "20260115t0000z", "20290101t0000z").expect("a chain"),
             [
-                hop("20270101T0000Z", Some("20260101T0000Z"), "20290101T0000Z"),
-                hop("20290101T0000Z", Some("20270101T0000Z"), "20290101T0000Z"),
+                hop("20270101t0000z", Some("20260101t0000z"), "20290101t0000z"),
+                hop("20290101t0000z", Some("20270101t0000z"), "20290101t0000z"),
             ]
         );
         // A machine installed from a build older than every version kept:
         // the first generation's barrier first, which the next requires.
         assert_eq!(
-            chain(&kept, "20250101T0000Z", "20270201T0000Z").expect("a chain"),
+            chain(&kept, "20250101t0000z", "20270201t0000z").expect("a chain"),
             [
-                hop("20260101T0000Z", None, "20270201T0000Z"),
-                hop("20270201T0000Z", Some("20260101T0000Z"), "20270201T0000Z"),
+                hop("20260101t0000z", None, "20270201t0000z"),
+                hop("20270201t0000z", Some("20260101t0000z"), "20270201t0000z"),
             ]
         );
         assert_eq!(
-            chain(&kept, "20250101T0000Z", "20260201T0000Z").expect("a chain"),
-            [hop("20260201T0000Z", None, "20260201T0000Z")]
+            chain(&kept, "20250101t0000z", "20260201t0000z").expect("a chain"),
+            [hop("20260201t0000z", None, "20260201t0000z")]
         );
     }
 
     #[test]
     fn a_version_not_kept_or_not_newer_is_no_chain() {
         let kept = kept(STORE);
-        let refused = chain(&kept, "20260115T0000Z", "20280101T0000Z").expect_err("not kept");
+        let refused = chain(&kept, "20260115t0000z", "20280101t0000z").expect_err("not kept");
         let said = atomos_error::said(refused.as_ref());
         assert!(said.contains("is no version kept"), "{said}");
-        for running in ["20270201T0000Z", "20280101T0000Z"] {
-            let refused = chain(&kept, running, "20270201T0000Z").expect_err("not newer");
+        for running in ["20270201t0000z", "20280101t0000z"] {
+            let refused = chain(&kept, running, "20270201t0000z").expect_err("not newer");
             let said = atomos_error::said(refused.as_ref());
             assert!(
-                said.contains("which is not older than 20270201T0000Z"),
+                said.contains("which is not older than 20270201t0000z"),
                 "{said}"
             );
         }
@@ -1526,9 +1526,9 @@ mod tests {
     #[test]
     fn barriers_are_the_oldest_of_each_release_and_kept_when_the_rest_goes() {
         let barriers = kept(&[
-            ("20260101T0000Z", "trixie"),
-            ("20270101T0000Z", "forky"),
-            ("20290101T0000Z", "duke"),
+            ("20260101t0000z", "trixie"),
+            ("20270101t0000z", "forky"),
+            ("20290101t0000z", "duke"),
         ]);
         assert_eq!(super::barriers(&kept(STORE)), barriers);
         // Newest first, as no listing gives them and as one may: the same.
@@ -1536,8 +1536,8 @@ mod tests {
         reversed.reverse();
         assert_eq!(super::barriers(&reversed), barriers);
         assert_eq!(
-            super::pruning(&reversed, "20290201T0000Z"),
-            ["20260201T0000Z", "20270201T0000Z"]
+            super::pruning(&reversed, "20290201t0000z"),
+            ["20260201t0000z", "20270201t0000z"]
         );
         assert_eq!(super::barriers(&[]), Vec::new());
     }

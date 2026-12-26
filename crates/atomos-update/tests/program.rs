@@ -253,7 +253,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     // amended 2026-12-23): its UKI renamed on the ESP to a newer
     // version's name, counted or not, changes nothing -- held, and raised
     // to its own day.
-    let renamed = "20261212T0000Z";
+    let renamed = "20261212t0000z";
     for name in [
         disk::boot_image(renamed),
         format!("EFI/Linux/atomos_{renamed}+2-1.efi"),
@@ -290,7 +290,7 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     machine.counted_in(None);
     // A version from after tomorrow is not raised to; an image that says
     // no version, or none written as one is, is neither held nor raised.
-    let ahead = "20261215T0000Z";
+    let ahead = "20261215t0000z";
     runs_as(&machine, ahead);
     assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
     for unversioned in ["NAME=atomos\n", "IMAGE_VERSION=TODAY\n"] {

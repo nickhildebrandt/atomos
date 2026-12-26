@@ -34,7 +34,7 @@ fn carried<'a>(
     Carried {
         machine,
         uki,
-        version: "20261220T0900Z",
+        version: "20261220t0900z",
         loader: b"MZ, systemd-boot",
         image: image.len() as u64,
         verity: written.partition.len() as u64,
@@ -143,10 +143,10 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
     assert_eq!(
         menu.entries,
         [
-            "title gw\nsort-key atomos-001\nversion 20261220T0900Z\nefi \
-             /EFI/atomos/gw/atomos_20261220T0900Z.efi\n",
-            "title desk\nsort-key atomos-002\nversion 20261220T0900Z\nefi \
-             /EFI/atomos/desk/atomos_20261220T0900Z.efi\n",
+            "title gw\nsort-key atomos-001\nversion 20261220t0900z\nefi \
+             /EFI/atomos/gw/atomos_20261220t0900z.efi\n",
+            "title desk\nsort-key atomos-002\nversion 20261220t0900z\nefi \
+             /EFI/atomos/desk/atomos_20261220t0900z.efi\n",
         ]
     );
     let directory = tempfile::tempdir().expect("a directory");
@@ -196,11 +196,11 @@ fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() 
             Some(menu.entries[1].as_bytes())
         );
         assert_eq!(
-            file(&installer::boot_image("gw", "20261220T0900Z")),
+            file(&installer::boot_image("gw", "20261220t0900z")),
             Some(&b"MZ, the gateway's UKI"[..])
         );
         assert_eq!(
-            file(&installer::boot_image("desk", "20261220T0900Z")),
+            file(&installer::boot_image("desk", "20261220t0900z")),
             Some(&b"MZ, the desk's UKI"[..])
         );
         assert_eq!(

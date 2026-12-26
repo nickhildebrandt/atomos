@@ -25,7 +25,7 @@ use common::{guid, qemu_img};
 /// the newer update beside it, which counts its tries -- systemd-boot 257
 /// ranks an entry that counts none above one that does, whatever their
 /// versions (decision 0078).
-const VERSION_NAME: &str = "atomos_20261209T0130Z.efi";
+const VERSION_NAME: &str = "atomos_20261209t0130z.efi";
 
 /// The test's UKI: what a PE file begins with, and enough after it to
 /// cross clusters.
@@ -59,7 +59,7 @@ fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
     let held = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
     let beside = [
         atomos_image::fat::File {
-            path: "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
+            path: "EFI/Linux/atomos_20261214t0900z+3-0.efi",
             contents: b"MZ, the update's UKI",
         },
         atomos_image::fat::File {
@@ -77,7 +77,7 @@ fn a_machine_s_disk_in(at: &Path, format: Format, sector: Size) -> PathBuf {
             image: &image,
             verity: &held.partition,
             held: held.verity,
-            version: "20261209T0130Z",
+            version: "20261209t0130z",
             loader: b"MZ, systemd-boot",
         }),
         data: vec![Data {
@@ -198,11 +198,11 @@ fn every_file_on_an_esp_is_read_with_its_path_and_where_it_lies() {
             ("EFI/ATOMOS/MEMBERS.ID", b"data:1 own\n".as_slice()),
             ("EFI/BOOT/BOOTX64.EFI", b"MZ, systemd-boot".as_slice()),
             (
-                "EFI/Linux/atomos_20261209T0130Z.efi",
+                "EFI/Linux/atomos_20261209t0130z.efi",
                 b"MZ, the UKI the build wrote".as_slice()
             ),
             (
-                "EFI/Linux/atomos_20261214T0900Z+3-0.efi",
+                "EFI/Linux/atomos_20261214t0900z+3-0.efi",
                 b"MZ, the update's UKI".as_slice()
             ),
         ]

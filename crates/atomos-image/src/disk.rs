@@ -23,7 +23,7 @@
 //! update wrote (decision 0061).
 //!
 //! **A version is its build's moment** (Q-325), UTC to the minute, written
-//! `20261209T0130Z`: the name of its UKI carries it, never the bytes of the
+//! `20261209t0130z`: the name of its UKI carries it, never the bytes of the
 //! system or the UKI, which stay the same for the same inputs (§13).
 //!
 //! The types are the Discoverable Partitions Specification's. Each slot's
@@ -114,7 +114,7 @@ pub const SLOT_NAMES: [&str; 4] = ["atomos-a", "atomos-a-verity", "atomos-b", "a
 /// What every name of a version's UKI begins with.
 const NAMED: &str = "atomos_";
 
-/// What `version` is called where it is named: `atomos_20261209T0130Z`,
+/// What `version` is called where it is named: `atomos_20261209t0130z`,
 /// the stem of its UKI's name on the ESP.
 #[must_use]
 pub fn version_name(version: &str) -> String {
@@ -123,7 +123,7 @@ pub fn version_name(version: &str) -> String {
 
 /// Where on the ESP the UKI of `version` lies, as the Boot Loader
 /// Specification's second type of entry, which systemd-boot finds by itself:
-/// `EFI/Linux/atomos_20261209T0130Z.efi`. One an update writes carries its
+/// `EFI/Linux/atomos_20261209t0130z.efi`. One an update writes carries its
 /// boots to count as well (`+3-0`), until `systemd-bless-boot` takes them
 /// off.
 #[must_use]
@@ -135,13 +135,12 @@ pub fn boot_image(version: &str) -> String {
 pub const BOOT_IMAGES: &str = "EFI/Linux";
 
 /// The version `name` names: what follows [`version_name`]'s beginning,
-/// letters and digits as a moment is written. Nothing for a name of anybody
-/// else's.
+/// a version as a build writes one ([`atomos_init::esp::is_version`]).
+/// Nothing for a name of anybody else's.
 #[must_use]
 pub fn version_of(name: &str) -> Option<&str> {
-    name.strip_prefix(NAMED).filter(|version| {
-        !version.is_empty() && version.bytes().all(|byte| byte.is_ascii_alphanumeric())
-    })
+    name.strip_prefix(NAMED)
+        .filter(|version| atomos_init::esp::is_version(version))
 }
 
 /// A disk too small to be a boot disk with a pool on it (Q-070): what it
@@ -343,7 +342,7 @@ pub struct System<'a> {
     /// the UKI's command line names and `atomos-init` finds the slot by.
     pub held: Verity,
     /// The version, the moment of its build's inputs (Q-325, amended
-    /// 2026-12-23): `20261209T0130Z`, as its UKI's `.osrel` says it.
+    /// 2026-12-23): `20261209t0130z`, as its UKI's `.osrel` says it.
     pub version: &'a str,
     /// systemd-boot, signed as the UKI is, which the firmware starts at
     /// [`BOOT_FILE`] and which counts the boots of an updated version.

@@ -774,20 +774,20 @@ mod tests {
         let esp = Esp::at(directory.path());
         let mut ledger = Ledger::default();
         ledger
-            .append(at(0), published("20261201T0000Z", 1))
+            .append(at(0), published("20261201t0000z", 1))
             .expect("appended");
         ledger
-            .append(at(1), published("20261202T0000Z", 2))
+            .append(at(1), published("20261202t0000z", 2))
             .expect("appended");
         for n in 0..u64::try_from(KEPT).expect("small") {
             ledger
-                .append(at(2 + n), published("20261203T0000Z", 3))
+                .append(at(2 + n), published("20261203t0000z", 3))
                 .expect("appended");
         }
         let now = at(2 * DAY);
         let read = ledger.length();
         ledger
-            .append(now, published("20261204T0000Z", 4))
+            .append(now, published("20261204t0000z", 4))
             .expect("appended");
         let keeping = |anchor| Keeping {
             esp: &esp,
@@ -809,9 +809,9 @@ mod tests {
                 _ => None,
             })
             .collect();
-        assert_eq!(published.last(), Some(&"20261204T0000Z"));
+        assert_eq!(published.last(), Some(&"20261204t0000z"));
         assert!(
-            published.iter().all(|version| *version >= "20261203T0000Z"),
+            published.iter().all(|version| *version >= "20261203t0000z"),
             "{published:?}"
         );
         assert!(kept.entries().len() <= KEPT + 2, "{}", kept.entries().len());

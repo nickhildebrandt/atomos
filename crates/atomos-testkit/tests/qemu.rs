@@ -848,7 +848,7 @@ fn uki_of(parts: &Parts, archive: &Initramfs, os_release: &[u8], cmdline: &[u8])
 }
 
 /// The version the system in a disk's slot A is named for (Q-325).
-const VERSION: &str = "20261213T0000Z";
+const VERSION: &str = "20261213t0000z";
 
 /// `system` padded to whole verity blocks and held by its verity partition,
 /// as a build holds the system it packs (decision 0061): what goes into a

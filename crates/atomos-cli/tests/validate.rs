@@ -756,7 +756,7 @@ fn a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_wor
     // calendar's first year, which aborted the build.
     let out = atomos()
         .args(["build", "../../examples/ci/runner.atomos.yaml"])
-        .env("ATOMOS_BUILD_VERSION", "00000101T0000Z")
+        .env("ATOMOS_BUILD_VERSION", "00000101t0000z")
         .output()
         .expect("run");
     let stderr = String::from_utf8_lossy(&out.stderr);
@@ -764,8 +764,8 @@ fn a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_wor
     assert_eq!(
         stderr.lines().last(),
         Some(
-            "error: ATOMOS_BUILD_VERSION=00000101T0000Z: a version is a moment to the minute, \
-             written as 20261214T0517Z"
+            "error: ATOMOS_BUILD_VERSION=00000101t0000z: a version is a moment to the minute, \
+             written as 20261214t0517z"
         ),
         "{stderr}"
     );

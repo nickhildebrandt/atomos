@@ -23,7 +23,7 @@ use atomos_init::slot::{VERSION, field};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Stated {
     /// Its version, `IMAGE_VERSION`, where it names one written as a
-    /// version is (`20261209T0130Z`, [`crate::manifest::is_version`]).
+    /// version is (`20261209t0130z`, [`atomos_init::esp::is_version`]).
     pub version: Option<String>,
     /// The SHA-256 of its declaration, where it carries one in lowercase
     /// hexadecimal ([`atomos_brake::declaration::FIELD`]).
@@ -37,7 +37,7 @@ impl Stated {
     pub fn read(text: &str) -> Self {
         Self {
             version: field(text, VERSION)
-                .filter(|version| crate::manifest::is_version(version))
+                .filter(|version| atomos_init::esp::is_version(version))
                 .map(str::to_owned),
             declaration: field(text, atomos_brake::declaration::FIELD)
                 .and_then(crate::manifest::sha256),
@@ -78,13 +78,13 @@ mod tests {
         let digest = [7u8; 32];
         let text = format!(
             "PRETTY_NAME=\"atomos\"\n# a comment\n\nIMAGE_ID=office\nIMAGE_VERSION=\
-             20261223T0640Z\nATOMOS_DECLARATION_SHA256={}\n",
+             20261223t0640z\nATOMOS_DECLARATION_SHA256={}\n",
             hex::encode(digest)
         );
         assert_eq!(
             Stated::read(&text),
             Stated {
-                version: Some("20261223T0640Z".to_owned()),
+                version: Some("20261223t0640z".to_owned()),
                 declaration: Some(digest),
             }
         );
@@ -93,11 +93,11 @@ mod tests {
 
     #[test]
     fn a_quoted_value_is_read_without_its_quotes_and_the_last_assignment_holds() {
-        let text = "IMAGE_VERSION=20261101T0000Z\nIMAGE_VERSION='20261223T0640Z'\n";
-        assert_eq!(field(text, "IMAGE_VERSION"), Some("20261223T0640Z"));
+        let text = "IMAGE_VERSION=20261101t0000z\nIMAGE_VERSION='20261223t0640z'\n";
+        assert_eq!(field(text, "IMAGE_VERSION"), Some("20261223t0640z"));
         assert_eq!(
-            Stated::read("IMAGE_VERSION=\"20261223T0640Z\"").version,
-            Some("20261223T0640Z".to_owned())
+            Stated::read("IMAGE_VERSION=\"20261223t0640z\"").version,
+            Some("20261223t0640z".to_owned())
         );
     }
 
@@ -109,7 +109,7 @@ mod tests {
             "IMAGE_VERSION=13",
             "IMAGE_VERSION=20261223t0640Z",
             "IMAGE_VERSION=20261223T0640",
-            "VERSION_ID=20261223T0640Z",
+            "VERSION_ID=20261223t0640z",
         ] {
             assert_eq!(Stated::read(text).version, None, "{text:?}");
         }
@@ -139,7 +139,7 @@ mod tests {
             (year, month, day, hour, minute) in (2026u32..2100, 1u32..=12, 1u32..=28, 0u32..24, 0u32..60),
             before in "[A-Z_]{1,12}=[a-z0-9 ]{0,12}",
         ) {
-            let version = format!("{year:04}{month:02}{day:02}T{hour:02}{minute:02}Z");
+            let version = format!("{year:04}{month:02}{day:02}t{hour:02}{minute:02}z");
             let text = format!("{before}\nIMAGE_VERSION={version}\n{before}\n");
             prop_assert_eq!(Stated::read(&text).version, Some(version));
         }
@@ -149,7 +149,7 @@ mod tests {
         fn any_text_reads(text in ".{0,200}") {
             let stated = Stated::read(&text);
             if let Some(version) = stated.version {
-                prop_assert!(crate::manifest::is_version(&version));
+                prop_assert!(atomos_init::esp::is_version(&version));
             }
         }
     }

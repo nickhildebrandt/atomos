@@ -39,7 +39,7 @@ const DAY: u64 = 24 * HOUR;
 
 /// The `n`th version after [`NEWER`], a minute apart.
 fn version(n: u32) -> String {
-    format!("20261213T12{:02}Z", n + 1)
+    format!("20261213t12{:02}z", n + 1)
 }
 
 /// The files the push hands over for `update` signed with `key`, and

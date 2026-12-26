@@ -40,9 +40,8 @@ pub struct Manifest {
     /// The build's moment, RFC 3339 in UTC: when its system was packed.
     pub built: String,
     /// The version: the moment of the build's inputs, to the minute, as the
-    /// image's `os-release`, its UKI's `.osrel` and the names of a slot and
-    /// of a UKI carry it (Q-325 and decision 0078, amended 2026-12-23):
-    /// `20261209T0130Z`.
+    /// image's `os-release`, its UKI's `.osrel` and its UKI's name carry it
+    /// (Q-325 and decision 0078, amended 2026-12-23): `20261209t0130z`.
     pub version: String,
     /// What the image declares of whom its machine trusts and how it brakes
     /// -- the administrators, the recovery key and the brake's limits, as
@@ -509,10 +508,10 @@ pub(crate) fn needed(
     )
 }
 
-/// The version the record `record` names (Q-325), as the names of a slot
-/// and of a UKI carry it: what `atomos install` and `atomos test` name the
-/// system they write into slot A with. Nothing where the text is no record,
-/// or names no version a slot's name can carry.
+/// The version the record `record` names (Q-325), as the name of its UKI
+/// carries it: what `atomos install` and `atomos test` name the system they
+/// write into slot A with. Nothing where the text is no record, or names no
+/// version ([`atomos_init::esp::is_version`]).
 #[must_use]
 pub fn version(record: &str) -> Option<String> {
     let record: serde_json::Value = serde_json::from_str(record).ok()?;
@@ -864,7 +863,7 @@ pub(crate) mod tests {
         let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         let held = atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32], [2; 16])
             .expect("held");
-        let version = "20261209T0130Z";
+        let version = "20261209t0130z";
         let moment = crate::moment::of_version(version).expect("a version");
         super::Manifest::of(
             &config,
@@ -946,10 +945,10 @@ pub(crate) mod tests {
         let moment = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_796_779_859);
         assert_eq!(crate::moment::recorded(moment), "2026-12-09T01:30:59Z");
         // Q-325: the version is the same moment to the minute.
-        assert_eq!(crate::moment::versioned(moment), "20261209T0130Z");
+        assert_eq!(crate::moment::versioned(moment), "20261209t0130z");
         assert_eq!(
-            super::version(r#"{"version": "20261209T0130Z"}"#).as_deref(),
-            Some("20261209T0130Z")
+            super::version(r#"{"version": "20261209t0130z"}"#).as_deref(),
+            Some("20261209t0130z")
         );
         for unversioned in [
             "{}",
@@ -1013,7 +1012,7 @@ pub(crate) mod tests {
         };
         let begun = super::Manifest::of(
             &config,
-            (moment, "20261209T0130Z"),
+            (moment, "20261209t0130z"),
             (&uki, &held.verity),
             vec![root.clone()],
         );
@@ -1045,7 +1044,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             (begun.configuration.as_str(), begun.version.as_str()),
-            ("gw", "20261209T0130Z")
+            ("gw", "20261209t0130z")
         );
         assert_eq!(begun.built, "2026-12-09T01:30:59Z");
         assert_eq!(begun.atomos, env!("CARGO_PKG_VERSION"));
@@ -1065,7 +1064,7 @@ pub(crate) mod tests {
         assert!(written.ends_with("}\n"), "{written}");
         assert_eq!(super::requirements(&written), Some(needs));
         assert_eq!(super::acknowledged(&written), Some(begun.hardware_warnings));
-        assert_eq!(super::version(&written).as_deref(), Some("20261209T0130Z"));
+        assert_eq!(super::version(&written).as_deref(), Some("20261209t0130z"));
         // A machine that takes no updates declares nothing.
         assert_eq!(begun.declaration, "");
         assert_eq!(super::declaration(&written), None);
@@ -1107,7 +1106,7 @@ pub(crate) mod tests {
         let held = atomos_image::verity::write(&system, [1; 32], [2; 16]).expect("held");
         let begun = super::Manifest::of(
             &config,
-            (std::time::UNIX_EPOCH, "20261209T0130Z"),
+            (std::time::UNIX_EPOCH, "20261209t0130z"),
             (b"MZ", &held.verity),
             Vec::new(),
         );

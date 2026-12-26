@@ -1081,7 +1081,7 @@ mod tests {
         }];
         let said = |sector, pools: &[atomos_image::disk::Data]| {
             super::written(
-                ("runner", "20261220T1200Z"),
+                ("runner", "20261220t1200z"),
                 (Path::new("runner.img"), Path::new("runner.vmdk"), sector),
                 (21 << 30, 300 << 20, pools),
                 std::time::Duration::ZERO,
@@ -1089,7 +1089,7 @@ mod tests {
         };
         let expected = |laid: &str, pools: &str| {
             let mut summary = atomos_output::Summary::new("Virtual machine's disk written");
-            summary.row(["Machine", "runner 20261220T1200Z"]);
+            summary.row(["Machine", "runner 20261220t1200z"]);
             summary.row([
                 "Written to",
                 "runner.img, a sparse raw disk every hypervisor imports",

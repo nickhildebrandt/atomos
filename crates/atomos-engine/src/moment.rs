@@ -137,23 +137,32 @@ pub fn of_release(text: &str) -> Option<SystemTime> {
     at(days, *hour, *minute, *second)
 }
 
-/// As a version is written in the names of its slot and its UKI (Q-325):
-/// the moment to the minute, `20261209T0130Z` -- ISO 8601's basic form,
-/// which sorts as it is written and is a version `atomos-update` and
-/// systemd-boot compare as one.
+/// As a version is written in the name of its UKI (Q-325): the moment to
+/// the minute, `20261209t0130z` -- ISO 8601's basic form, its designators in
+/// small letters as RFC 3339 (5.6) allows them in its profile of it, which
+/// sorts as it is written and is a version `atomos-update` and systemd-boot
+/// compare as one. Small letters because systemd-boot 257 matches what it is
+/// told to start -- `LoaderEntryOneShot`, `LoaderEntryDefault`,
+/// `loader.conf`'s `default` -- folded to small letters against an entry's
+/// name in the case of its file where the file counts its tries
+/// (`boot_entry_parse_tries`): a version on trial with capitals could never
+/// be named to it ([`atomos_init::esp::is_version`], the one reader of the
+/// spelling).
 #[must_use]
 pub fn versioned(moment: SystemTime) -> String {
     let (year, month, day, hour, minute, _) = parts(moment);
-    format!("{year:04}{month:02}{day:02}T{hour:02}{minute:02}Z")
+    format!("{year:04}{month:02}{day:02}t{hour:02}{minute:02}z")
 }
 
-/// A version as [`versioned`] writes one, `20261209T0130Z`: the moment it
-/// names, to the minute. None for anything else -- another length, a minute
-/// the hour does not have.
+/// A version as [`versioned`] writes one, `20261209t0130z`: the moment it
+/// names, to the minute. None for anything else -- another spelling
+/// ([`atomos_init::esp::is_version`]), or a minute the hour does not have.
 #[must_use]
 pub fn of_version(text: &str) -> Option<SystemTime> {
-    let minute = text.strip_suffix('Z').filter(|minute| minute.len() == 13)?;
-    of_stamp(&format!("{minute}00Z"))
+    if !atomos_init::esp::is_version(text) {
+        return None;
+    }
+    of_stamp(&format!("{}T{}00Z", text.get(..8)?, text.get(9..13)?))
 }
 
 /// As snapshot.debian.org names an import of an archive, and the backup a
@@ -291,16 +300,16 @@ mod tests {
 
     #[test]
     fn a_version_is_read_back_as_the_minute_it_names_and_no_other_text_is() {
-        let moment = of_version("20261214T0517Z").expect("a moment");
-        assert_eq!(versioned(moment), "20261214T0517Z");
+        let moment = of_version("20261214t0517z").expect("a moment");
+        assert_eq!(versioned(moment), "20261214t0517z");
         assert_eq!(recorded(moment), "2026-12-14T05:17:00Z");
         for wrong in [
-            "20261214T0517",
-            "20261214T051700Z",
-            "20261214T2417Z",
-            "20261214T0560Z",
-            "2026121xT0517Z",
-            "20261214T0517ZZ",
+            "20261214t0517",
+            "20261214t051700z",
+            "20261214t2417z",
+            "20261214t0560z",
+            "2026121xt0517z",
+            "20261214t0517zZ",
             "",
         ] {
             assert_eq!(of_version(wrong), None, "{wrong}");
@@ -416,7 +425,7 @@ mod tests {
             for (month, name) in [("01", "Jan"), ("02", "Feb"), ("03", "Mar")] {
                 let stamp = format!("{year}{month}01T000000Z");
                 assert_eq!(of_stamp(&stamp), None, "{stamp}");
-                let version = format!("{year}{month}01T0000Z");
+                let version = format!("{year}{month}01t0000z");
                 assert_eq!(of_version(&version), None, "{version}");
                 let record = format!("{year}-{month}-01T00:00:00Z");
                 assert_eq!(of_recorded(&record), None, "{record}");
@@ -550,7 +559,7 @@ mod tests {
             let release = of_release(&format!("{day} {name} {year} {hour}:{minute}:{second} GMT"));
             prop_assert_eq!(stamp, release);
             if second == "00" {
-                prop_assert_eq!(stamp, of_version(&format!("{year}{month}{day}T{hour}{minute}Z")));
+                prop_assert_eq!(stamp, of_version(&format!("{year}{month}{day}t{hour}{minute}z")));
             }
         }
 
@@ -566,6 +575,28 @@ mod tests {
             prop_assert_eq!(of_recorded(&recorded(moment)), Some(moment));
             let minute = UNIX_EPOCH + Duration::from_secs(seconds - seconds % 60);
             prop_assert_eq!(of_version(&versioned(moment)), Some(minute));
+        }
+
+        /// Verifies: REQ-BOOT-45, REQ-BOOT-207. Technique: property. Oracle:
+        /// specification (every moment from 1970 to 9999 is written as a
+        /// version the one reader of the spelling takes, read back as its
+        /// minute, and two versions sort as their minutes do -- the order
+        /// systemd-boot and the update compare them in).
+        #[test]
+        fn every_version_written_is_one_read_back_as_its_minute_and_sorted_as_it(
+            earlier in 0..=LAST,
+            later in 0..=LAST,
+        ) {
+            let (one, other) = (
+                versioned(UNIX_EPOCH + Duration::from_secs(earlier)),
+                versioned(UNIX_EPOCH + Duration::from_secs(later)),
+            );
+            prop_assert!(atomos_init::esp::is_version(&one), "{}", one);
+            prop_assert_eq!(
+                of_version(&one),
+                Some(UNIX_EPOCH + Duration::from_secs(earlier - earlier % 60))
+            );
+            prop_assert_eq!(one.cmp(&other), (earlier / 60).cmp(&(later / 60)));
         }
     }
 }

@@ -954,7 +954,7 @@ mod tests {
             panic!("{:?}", floor.breaker);
         };
         assert!(
-            breaks.contains("IMAGE_VERSION=20251231T0000Z")
+            breaks.contains("IMAGE_VERSION=20251231t0000z")
                 && breaks
                     .contains("mount --bind /run/atomos-broken-os-release /usr/lib/os-release"),
             "{breaks}"
