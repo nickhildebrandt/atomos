@@ -251,7 +251,6 @@ mod tests {
         from_raw_parts_mut, invoke_passphrase_callback, zeroed_slice_from_raw_parts_mut,
     };
     use crate::cipher::{Cipher, CipherRef};
-    use crate::cipher_ctx::CipherCtx;
     use crate::error::{ErrorStack, Refusal};
     use crate::raw::foreign::{ForeignType, ForeignTypeRef};
 
@@ -390,21 +389,20 @@ mod tests {
     #[test]
     fn a_null_pointer_is_no_owner_and_no_borrowed_form() {
         // SAFETY: OS-4: null, which the functions check for.
-        assert!(unsafe { CipherCtx::from_ptr_opt(ptr::null_mut()) }.is_none());
+        assert!(unsafe { Cipher::from_ptr_opt(ptr::null_mut()) }.is_none());
         // SAFETY: OS-4: null, which the functions check for.
         assert!(unsafe { CipherRef::from_const_ptr_opt(ptr::null()) }.is_none());
     }
 
     #[test]
     fn a_pointer_that_is_not_null_is_owned_or_borrowed() {
-        let context = CipherCtx::new().expect("a cipher context");
-        let pointer = context.as_ptr();
-        std::mem::forget(context);
+        let fetched = Cipher::fetch(c"AES-256-GCM").expect("AES-256-GCM");
+        let pointer = fetched.as_ptr();
+        std::mem::forget(fetched);
         // SAFETY: OS-4, OS-5: the forgotten owner's one reference is handed
         // to the new owner, which frees it.
-        let owner = unsafe { CipherCtx::from_ptr_opt(pointer) }.expect("an owner");
-        assert_eq!(owner.as_ptr(), pointer);
-        let cipher = Cipher::fetch(c"AES-256-GCM").expect("AES-256-GCM");
+        let cipher = unsafe { Cipher::from_ptr_opt(pointer) }.expect("an owner");
+        assert_eq!(cipher.as_ptr(), pointer);
         // SAFETY: OS-3: the cipher lives to the end of the test.
         let borrowed = unsafe { CipherRef::from_const_ptr_opt(cipher.as_ptr().cast_const()) };
         assert_eq!(borrowed.map(ForeignTypeRef::as_ptr), Some(cipher.as_ptr()));
