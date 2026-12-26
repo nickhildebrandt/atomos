@@ -38,10 +38,19 @@
 //!
 //! A call that is not one of them, or whose arguments are not of its
 //! signature, is answered with the bus's error for it, and nothing else
-//! happens. Who sent a notification is what its call says: the sender's
-//! identity, verified by the broker from its unit, comes with atomos's own
-//! broker (the owner's Q-629 b). Until then any process of the person's may
-//! own [`SHELL`] before the shell does; the broker refusing a confined app
+//! happens.
+//!
+//! **The app a notification is of is its sender's.** Before a `Notify` or
+//! an `AddNotification` is taken, the bus and the kernel are asked who sent
+//! it ([`crate::caller`]): a process of an app's own unit notifies as that
+//! app alone -- its `desktop-entry` hint and its `app_id` may name that app
+//! or nothing, and a call that names another is refused with
+//! `org.freedesktop.DBus.Error.AccessDenied` and changes nothing --, a
+//! process of the person's outside every app's unit as the app it names,
+//! and a sender that cannot be told is refused the same way. The shell is
+//! still told by the name it owns: any process of the person's may own
+//! [`SHELL`] before the shell does, until the shell's parts are told by
+//! their place too (roadmap M22.385); the broker refusing a confined app
 //! the names of `de.ts13.atomos` closes that for the apps.
 
 use atomos_dbus::connection::{BUS, BUS_PATH};
@@ -51,6 +60,7 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
 
+use crate::caller::Caller;
 use crate::store::{Change, Notification, Origin, Reason, Store, Urgency};
 
 /// The shell's interface.
@@ -104,6 +114,11 @@ enum Refusal {
     /// A call of the shell's interface from a connection that is not the
     /// shell's.
     AccessDenied,
+    /// A notification whose sender could not be told.
+    Untold,
+    /// A notification that names another app than the one its sender runs
+    /// as.
+    AnotherApp,
 }
 
 impl Refusal {
@@ -112,7 +127,9 @@ impl Refusal {
         match self {
             Self::UnknownMethod => "org.freedesktop.DBus.Error.UnknownMethod",
             Self::InvalidArgs => "org.freedesktop.DBus.Error.InvalidArgs",
-            Self::AccessDenied => "org.freedesktop.DBus.Error.AccessDenied",
+            Self::AccessDenied | Self::Untold | Self::AnotherApp => {
+                "org.freedesktop.DBus.Error.AccessDenied"
+            }
         }
     }
 
@@ -123,6 +140,12 @@ impl Refusal {
             Self::InvalidArgs => format!("{method} is not answered with these arguments"),
             Self::AccessDenied => {
                 format!("{method} is answered to the owner of {SHELL} alone")
+            }
+            Self::Untold => {
+                format!("{method} is taken from a sender the bus and the kernel tell alone")
+            }
+            Self::AnotherApp => {
+                format!("{method} may name the app its sender runs as, and no other")
             }
         }
     }
@@ -143,11 +166,14 @@ pub struct Answer {
 
 /// `call` answered on `store` at `time_us`, with `version` as the
 /// server's; `shell` the connection that owns [`SHELL`], where one does.
+/// Who sent it, `told`, is asked only of a notification's call: `None`
+/// where the sender could not be told ([`crate::caller`]).
 #[must_use]
 pub fn answer(
     store: &mut Store,
     call: &Message,
     shell: Option<&str>,
+    told: impl FnOnce() -> Option<Caller>,
     time_us: i64,
     version: &str,
 ) -> Answer {
@@ -161,7 +187,7 @@ pub fn answer(
         .map_or_default(|sender| sender.as_ref().to_owned());
     let outcome = match (interface, member) {
         (INTERFACE, _) if shell != Some(sender.as_str()) => Err(Refusal::AccessDenied),
-        (FREEDESKTOP, "Notify") => notify(store, arguments, &sender, time_us),
+        (FREEDESKTOP, "Notify") => notify(store, arguments, &sender, told, time_us),
         (FREEDESKTOP, "CloseNotification") => close_notification(store, arguments, &sender),
         (FREEDESKTOP, "GetCapabilities") => Ok((
             vec![
@@ -182,7 +208,7 @@ pub fn answer(
             ],
             Vec::new(),
         )),
-        (GTK, "AddNotification") => add_notification(store, arguments, &sender, time_us),
+        (GTK, "AddNotification") => add_notification(store, arguments, &sender, told, time_us),
         (GTK, "RemoveNotification") => remove_notification(store, arguments, &sender),
         (INTERFACE, "List") => Ok((
             vec![listed(
@@ -233,10 +259,28 @@ pub fn answer(
 /// The body of a reply, and the changes that follow; or the bus's error.
 type Outcome = Result<(Vec<Value>, Vec<Change>), Refusal>;
 
+/// The app a notification is of, which names `named` and was sent by the
+/// caller `told` says: an app's own, which names that app or none; the
+/// host's, which names any.
+fn appointed(told: Option<Caller>, named: &str) -> Result<String, Refusal> {
+    match told {
+        Some(Caller::App(app)) if named.is_empty() || named == app.as_str() => Ok(app.to_string()),
+        Some(Caller::App(_)) => Err(Refusal::AnotherApp),
+        Some(Caller::Host) => Ok(named.to_owned()),
+        None => Err(Refusal::Untold),
+    }
+}
+
 /// `Notify(app_name, replaces_id, app_icon, summary, body, actions, hints,
-/// expire_timeout)`. The timeout is the shell's to decide, as GNOME
-/// decides it.
-fn notify(store: &mut Store, arguments: &[Value], sender: &str, time_us: i64) -> Outcome {
+/// expire_timeout)`, sent by the caller `told` says. The timeout is the
+/// shell's to decide, as GNOME decides it.
+fn notify(
+    store: &mut Store,
+    arguments: &[Value],
+    sender: &str,
+    told: impl FnOnce() -> Option<Caller>,
+    time_us: i64,
+) -> Outcome {
     let [
         Value::String(app_name),
         Value::Uint32(replaces),
@@ -277,12 +321,11 @@ fn notify(store: &mut Store, arguments: &[Value], sender: &str, time_us: i64) ->
         Some(Value::Byte(byte)) => Urgency::of(*byte),
         _ => Urgency::Normal,
     };
+    let app_id = appointed(told(), text("desktop-entry").trim_end_matches(".desktop"))?;
     let notification = Notification {
         id: 0,
         app_name: app_name.clone(),
-        app_id: text("desktop-entry")
-            .trim_end_matches(".desktop")
-            .to_owned(),
+        app_id,
         summary: summary.clone(),
         body: body.clone(),
         icon,
@@ -323,8 +366,14 @@ fn close_notification(store: &mut Store, arguments: &[Value], sender: &str) -> O
 /// buttons; an action's string target kept in GIO's detailed form. It
 /// replaces the one of the same names only where `sender` sent that one,
 /// as `Notify` does: another's of the same names stays, and this is added
-/// beside it.
-fn add_notification(store: &mut Store, arguments: &[Value], sender: &str, time_us: i64) -> Outcome {
+/// beside it. Sent by the caller `told` says.
+fn add_notification(
+    store: &mut Store,
+    arguments: &[Value],
+    sender: &str,
+    told: impl FnOnce() -> Option<Caller>,
+    time_us: i64,
+) -> Outcome {
     let [
         Value::String(app_id),
         Value::String(gtk_id),
@@ -365,11 +414,12 @@ fn add_notification(store: &mut Store, arguments: &[Value], sender: &str, time_u
         "urgent" => Urgency::Critical,
         _ => Urgency::Normal,
     };
-    let replaces = store.gtk(sender, app_id, gtk_id).unwrap_or(0);
+    let app_id = appointed(told(), app_id)?;
+    let replaces = store.gtk(sender, &app_id, gtk_id).unwrap_or(0);
     let notification = Notification {
         id: 0,
         app_name: String::new(),
-        app_id: app_id.clone(),
+        app_id,
         summary: text("title"),
         body: text("body"),
         icon: field("icon").map_or_default(icon),

@@ -60,6 +60,9 @@ name = "motion"
 
 [dependencies]
 adw = { workspace = true }
+# Who sent a message on the bus: the bus's answer read into the one type
+# every program judges a caller by, GLib's or not (rulebook R22.35).
+atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # The one message type of the desktop, which a key table and the kit's own
 # messages are named by, and its printf filler (decision 0105).

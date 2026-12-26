@@ -476,3 +476,92 @@ fn a_bus_that_goes_away_ends_the_connection_and_a_call_waits_its_time() {
     };
     assert!(matches!(ended, Err(Error::Closed)), "{ended:?}");
 }
+
+/// The variable that makes this test binary a client that calls the
+/// test's service on the bus its value names, and ends once it is
+/// answered: a caller that ends after a service asked who it is.
+const CHILD: &str = "ATOMOS_DBUS_BUS_CHILD";
+
+/// The test that is the child's part.
+const CALLING: &str = "a_calling_child_calls_and_ends_once_answered_when_it_is_one";
+
+/// The child's part: call [`SERVICE`] on the bus its variable names, and
+/// end once answered.
+#[test]
+fn a_calling_child_calls_and_ends_once_answered_when_it_is_one() {
+    if let Some(address) = std::env::var_os(CHILD) {
+        let address = address.to_str().expect("an address in text");
+        let mut connection = Connection::open(address, PATIENCE).expect("connected");
+        connection
+            .call(&call("Wait", Vec::new()), PATIENCE)
+            .expect("answered");
+        std::process::exit(0);
+    }
+}
+
+/// The process a descriptor's information names (`Pid:`), as the kernel
+/// says it: `-1` for a pidfd whose process ended and was waited for.
+fn named_by(descriptor: &OwnedFd) -> String {
+    let information = std::fs::read_to_string(format!(
+        "/proc/self/fdinfo/{}",
+        std::os::fd::AsRawFd::as_raw_fd(descriptor)
+    ))
+    .expect("the descriptor's information");
+    information
+        .lines()
+        .find_map(|line| line.strip_prefix("Pid:\t"))
+        .expect("a pidfd's Pid:")
+        .to_owned()
+}
+
+/// Verifies: R22.35. Technique: state transition -- the caller calling,
+/// then ended and waited for. Oracle: specification -- the D-Bus
+/// Specification's `GetConnectionCredentials` (`UnixUserID`, `ProcessFD`)
+/// and decision 0216: the pidfd names the process that connected, and
+/// once it ended names no process at all, whatever since took its number.
+#[test]
+fn the_bus_names_a_caller_s_user_and_its_process_and_never_another_that_took_its_number() {
+    let bus = Bus::start("dbus");
+    let mut server = service(&bus);
+    let mut child = atomos_testkit::run::test_started(CALLING, CHILD, bus.address())
+        .expect("the child started");
+    let asked = next_call(&mut server);
+    let sender = asked.sender().expect("a sender").to_string();
+    let told = server.credentials(&sender, PATIENCE).expect("told");
+    assert_eq!(told.uid, atomos_syscall::process::getuid().as_raw());
+    assert_eq!(named_by(&told.process), child.id().to_string());
+    assert_eq!(
+        atomos_syscall::process::pidfd_ended(&told.process),
+        Ok(false)
+    );
+    let answered = Message::method_return(&asked).expect("an answer");
+    server.send(&answered, PATIENCE).expect("answered");
+    assert!(
+        atomos_testkit::run::ended(&child, atomos_testkit::timeout::Timeout::Start)
+            .expect("waited for"),
+        "the child ended"
+    );
+    assert!(child.wait().expect("waited for").success());
+    // Its number is free for any other process now: the pidfd says the
+    // caller ended, and names nobody.
+    assert_eq!(
+        atomos_syscall::process::pidfd_ended(&told.process),
+        Ok(true)
+    );
+    assert_eq!(named_by(&told.process), "-1");
+}
+
+/// Verifies: R22.35. Technique: example. Oracle: specification -- the
+/// D-Bus Specification: the bus answers a name nobody holds with
+/// `org.freedesktop.DBus.Error.NameHasNoOwner`.
+#[test]
+fn the_bus_names_nobody_for_a_connection_it_does_not_know() {
+    let bus = Bus::start("dbus");
+    let mut client = connected(&bus);
+    let untold = client.credentials(":1.4096", PATIENCE);
+    assert!(
+        matches!(&untold, Err(Error::Refused { name, .. })
+            if name == atomos_dbus::connection::NAME_HAS_NO_OWNER),
+        "{untold:?}"
+    );
+}

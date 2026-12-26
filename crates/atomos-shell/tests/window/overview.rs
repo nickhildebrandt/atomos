@@ -18,7 +18,7 @@ use atomos_shell::role::Role;
 use atomos_shell::state::{Installed, State};
 use atomos_shell_model::desktop::{Area, Client, Event};
 use atomos_shell_model::dock::App;
-use atomos_shell_model::launcher::Value;
+use atomos_shell_model::launcher::{Heard, Identity, Refused, Value};
 
 use crate::{looks, registered, said, settled, slot, state, test, texts, told, until, window};
 
@@ -133,8 +133,8 @@ fn dock(state: &State) -> Vec<(String, bool)> {
 
 fn windows_captions_and_the_dock() {
     let (state, asked) = state();
-    state
-        .launcher_update(
+    assert_eq!(
+        state.launcher_heard(
             ":1.42",
             "application://test.atomos.Music.desktop",
             &[
@@ -143,8 +143,18 @@ fn windows_captions_and_the_dock() {
                 ("count", Value::Integer(3)),
                 ("count-visible", Value::Boolean(true)),
             ],
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        ),
+        Heard::Ask
+    );
+    assert_eq!(
+        state.launcher_told(":1.42", Identity::App("test.atomos.Music".to_owned())),
+        [Ok("test.atomos.Music.desktop".to_owned())]
+    );
+    // Who a sender is, told where none was asked about, merges nothing.
+    assert_eq!(
+        state.launcher_told(":1.43", Identity::NoApp),
+        Vec::<Result<String, Refused>>::new()
+    );
     let overview = overview(&state);
     assert!(!overview.is_visible());
     let mut client = Client::new();
@@ -357,8 +367,55 @@ fn the_strip_switches_workspaces() {
     overview.destroy();
 }
 
+/// Process files under `directory` that say this process runs in the own
+/// unit of the app `app`: where a launcher entry's sender is read.
+fn running_as(directory: &std::path::Path, app: &str) -> std::path::PathBuf {
+    let uid = atomos_syscall::process::getuid().as_raw();
+    let processes = directory.join("processes");
+    let process = processes.join(std::process::id().to_string());
+    std::fs::create_dir_all(&process).unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    std::fs::write(
+        process.join("cgroup"),
+        format!("0::/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/app-{app}.service\n"),
+    )
+    .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    processes
+}
+
+/// An update of `app`'s entry of `properties`, as an app sends it.
+fn launcher_update(app: &str, properties: &[(&str, glib::Variant)]) -> glib::Variant {
+    let dictionary = glib::VariantDict::new(None);
+    for (key, value) in properties {
+        dictionary.insert_value(key, value);
+    }
+    glib::Variant::tuple_from_iter([
+        format!("application://{app}.desktop").to_variant(),
+        dictionary.end(),
+    ])
+}
+
+/// `connection` sends `update`, as an app does.
+fn sent(connection: &gio::DBusConnection, update: &glib::Variant) {
+    connection
+        .emit_signal(
+            None,
+            "/test",
+            launcher_entry::INTERFACE,
+            launcher_entry::SIGNAL,
+            Some(update),
+        )
+        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+}
+
+/// Verifies: REQ-PERM-97, R22.35. Technique: example, on the test's bus, the
+/// sender's process placed by its pidfd in the files of the test's own.
+/// Oracle: specification -- the owner's Q-629 b: the dock accepts an
+/// update only for the app whose identity is verified, the sender's unit;
+/// an update for another app is ignored.
 fn launcher_entries_arrive_on_the_bus() {
     let (state, _) = state();
+    let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    state.set_processes(running_as(directory.path(), "test.atomos.Games"));
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     let _subscription = launcher_entry::listen(&bus, &state);
@@ -398,18 +455,61 @@ fn launcher_entries_arrive_on_the_bus() {
     assert_eq!(item.count_label(), "7");
     assert!(item.urgent());
     // Neither a wrong signature nor a refused update changes anything.
-    launcher_entry::heard(&state, ":1.42", &"x".to_variant());
-    let refused = glib::VariantDict::new(None);
-    refused.insert_value("progress", &f64::NAN.to_variant());
+    let named = sender
+        .unique_name()
+        .unwrap_or_else(|| panic!("the app's connection has no name"));
+    launcher_entry::heard(&state, &bus, &named, &"x".to_variant());
     launcher_entry::heard(
         &state,
-        ":1.42",
-        &glib::Variant::tuple_from_iter([
-            "application://test.atomos.Games.desktop".to_variant(),
-            refused.end(),
-        ]),
+        &bus,
+        &named,
+        &launcher_update("test.atomos.Games", &[("progress", f64::NAN.to_variant())]),
     );
     assert!(!item.progress_visible());
+    // The app Games sets the entry of the app Music: ignored. Its own next
+    // update, heard after it, shows that it was heard.
+    let music = || {
+        state
+            .dock()
+            .iter::<AppItem>()
+            .filter_map(Result::ok)
+            .find(|item| item.id() == "test.atomos.Music.desktop")
+    };
+    sent(
+        &sender,
+        &launcher_update(
+            "test.atomos.Music",
+            &[
+                ("count", 5_i64.to_variant()),
+                ("count-visible", true.to_variant()),
+            ],
+        ),
+    );
+    sent(
+        &sender,
+        &launcher_update("test.atomos.Games", &[("count", 8_i64.to_variant())]),
+    );
+    until("the Games' next count on the dock", || {
+        item.count_label() == "8"
+    });
+    assert!(music().is_some_and(|item| !item.count_visible()));
+    // A new sender's second update, heard before the bus and the kernel
+    // tell who the first's sender is, waits, and is merged after it.
+    let another = app_connection();
+    let unnamed = another
+        .unique_name()
+        .unwrap_or_else(|| panic!("the app's connection has no name"));
+    for count in [9_i64, 10] {
+        launcher_entry::heard(
+            &state,
+            &bus,
+            &unnamed,
+            &launcher_update("test.atomos.Games", &[("count", count.to_variant())]),
+        );
+    }
+    until("the waiting update merged after the first", || {
+        item.count_label() == "10"
+    });
 }
 
 /// An app's connection to the test's session bus, as an app has one.
@@ -434,6 +534,9 @@ fn launcher_entries_leave_with_their_sender() {
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     atomos_shell::application::listen_on(&state, Ok(bus.clone()));
+    // Each sender is told once, at its first update: as Music, then -- the
+    // files changed between -- as Pictures.
+    let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     let progress = |progress: f64| {
         let dictionary = glib::VariantDict::new(None);
         dictionary.insert_value("progress", &progress.to_variant());
@@ -445,23 +548,6 @@ fn launcher_entries_leave_with_their_sender() {
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     let crashing = app_connection();
     let staying = app_connection();
-    for (sender, app, shown) in [
-        (&crashing, "test.atomos.Music", 0.3),
-        (&staying, "test.atomos.Pictures", 0.6),
-    ] {
-        sender
-            .emit_signal(
-                None,
-                "/test",
-                launcher_entry::INTERFACE,
-                launcher_entry::SIGNAL,
-                Some(&glib::Variant::tuple_from_iter([
-                    format!("application://{app}.desktop").to_variant(),
-                    progress(shown),
-                ])),
-            )
-            .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
-    }
     let shown = || -> Vec<(String, bool)> {
         state
             .dock()
@@ -471,8 +557,29 @@ fn launcher_entries_leave_with_their_sender() {
             .filter(|(name, _)| name == "Music" || name == "Pictures")
             .collect()
     };
+    for (sender, app, at, name) in [
+        (&crashing, "test.atomos.Music", 0.3, "Music"),
+        (&staying, "test.atomos.Pictures", 0.6, "Pictures"),
+    ] {
+        state.set_processes(running_as(directory.path(), app));
+        sender
+            .emit_signal(
+                None,
+                "/test",
+                launcher_entry::INTERFACE,
+                launcher_entry::SIGNAL,
+                Some(&glib::Variant::tuple_from_iter([
+                    format!("application://{app}.desktop").to_variant(),
+                    progress(at),
+                ])),
+            )
+            .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+        until("the progress bar on the dock", || {
+            shown().contains(&(name.to_owned(), true))
+        });
+    }
     let both = [("Music", true), ("Pictures", true)].map(|(name, on)| (name.to_owned(), on));
-    until("both progress bars on the dock", || shown() == both);
+    assert_eq!(shown(), both);
     // A well-known name released, or a unique name that held no entry,
     // leaving changes nothing.
     let held = |name: &str| (name, ":1.999999", "").to_variant();

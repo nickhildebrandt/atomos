@@ -1933,7 +1933,9 @@ own test.
     with `progress` and `progress-visible`, while the indicator shows work
     that knows how far it is, in whole percent and only when the percent
     changes or the progress shows or goes; no `count`. The dock accepts it
-    only from the app the broker identifies (roadmap M12.33).
+    only for the app whose own unit sends it, the sender's process told by
+    the pidfd the bus hands and the unit `atomos-peer` reads (roadmap
+    M12.33, M22.385).
 - **R23.6 Empty, loading and error states.** An empty view is the kit's
   `empty_state::EmptyState` (the owner, 2026-12-22; [decision
   0267](../decisions/0267-one-overview-shape.md)), one shape in every view

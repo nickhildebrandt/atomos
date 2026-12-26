@@ -504,3 +504,34 @@ broker -- a second connection following another's request path receives
 no `Response`, its `Close` and a session's method from it are refused, a
 forged departure ends nothing, a session told as another app is refused --
 and `read_portal_input` fuzzing the call reader and the options' tokens.
+
+## Amended 2026-12-26: the name an app gives, and the host's
+
+*Lane sessionidentity (archreview-r3 R3-3, roadmap M22.385); the
+coordinator's ruling of 2026-12-26.* A service of the person's that is
+handed an app's name by its caller -- the notification daemon's
+`desktop-entry` hint and `AddNotification`'s `app_id`, the dock's
+`LauncherEntry` URI -- judges the caller first, by the pidfd the bus hands
+and the unit it runs in (`atomos_peer::unit::app_of`, the one reader the
+portal and the permission model tell an app by), and then the name:
+
+- **An app is never taken at its word.** A process in an app's own unit
+  is that app, and a name it gives is taken only where it is its own; a
+  notification that names another app is refused (`AccessDenied`), and
+  the dock merges its progress into its own entry alone.
+- **The host's name is no boundary.** A program outside every app's own
+  unit is the host: unconfined, with every right the person has (above),
+  so what a name would let it do it may as well do itself. The
+  notification daemon takes the app such a program names -- the Clocks'
+  alarm service, a unit of the session's, names the Clocks for its
+  notifications' actions. The dock lets such a program set nothing: an
+  entry's progress is shown on an app's icon, and only an app's own unit
+  speaks for it (the owner's Q-629 b).
+- **Another user's process is nobody's.** `app_of` takes the user the bus
+  named and refuses one other than the person's before anything is read:
+  the manager it reads is the person's alone, and would name another
+  user's process the host.
+
+Tests: a caller whose unit is app X posting as app Y, refused; the host
+posting as the app it names; a `LauncherEntry` update for another app,
+ignored; the same process named as another user's, refused by `app_of`.

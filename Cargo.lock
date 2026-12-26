@@ -858,6 +858,7 @@ name = "atomos-desktop-kit"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-dbus",
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-gettext",
@@ -2004,6 +2005,8 @@ dependencies = [
  "atomos-event-loop",
  "atomos-journal",
  "atomos-namespace",
+ "atomos-peer",
+ "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
  "atomos-version",
@@ -2796,6 +2799,7 @@ name = "atomos-shell"
 version = "0.1.0"
 dependencies = [
  "atomos-activation",
+ "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
@@ -2803,6 +2807,7 @@ dependencies = [
  "atomos-journal",
  "atomos-label-colour",
  "atomos-notifications",
+ "atomos-peer",
  "atomos-settingsd",
  "atomos-shell-interface",
  "atomos-shell-model",

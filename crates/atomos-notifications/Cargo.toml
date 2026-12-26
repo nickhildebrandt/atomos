@@ -30,6 +30,12 @@ atomos-journal = { workspace = true }
 # Its names asked of the bus -- the specification's, GLib's and its own,
 # built from atomos's namespace -- each by construction (decision 0319).
 atomos-namespace = { workspace = true }
+# The app a notification's sender runs as, read from the unit its process
+# runs in by its pidfd -- the one reader of an app's name (decisions 0216,
+# 0227 and 0274).
+atomos-peer = { workspace = true }
+# The person's user, whose processes alone may notify.
+atomos-syscall = { workspace = true }
 # The stop signals, by the type the loop hands them in (decision 0200), and
 # the record's content replaced whole, the one way
 # (atomos_syscall_process::replacement::replace).
