@@ -61,8 +61,8 @@ pub struct Reached {
     pub because: String,
 }
 
-/// What every machine of a project trusts of its own (round 15): the internal
-/// CA's root, where a machine of the project serves NTS with a certificate of
+/// What every machine of a project trusts of its own (round 15): the project's
+/// CA root, where a machine of the project serves NTS with a certificate of
 /// it (Q-263).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Trust {
@@ -143,9 +143,12 @@ impl Trust {
     /// `update-ca-certificates` would.
     pub const BUNDLE: &'static str = "/etc/ssl/certs/ca-certificates.crt";
 
-    /// How many days before the root ends `trust:root_lasts` fails: the day
-    /// the issuing machine's keyring begins to say it ends (Q-162), which
-    /// `atomos-keyring`'s tests hold to this.
+    /// How many days before the root ends it is said to: Q-162's sixty --
+    /// the day `trust:root_lasts` fails on every machine that trusts it, and
+    /// `atomos validate` and `atomos build` begin to say `ca-root-ending`
+    /// ([`crate::risk::ending_root`], Q-485: "the CLI warns well before
+    /// expiry"). Its own, apart from how long the machines' intermediates
+    /// last and when they are issued again.
     pub const WARNED_DAYS: i64 = 60;
 }
 
@@ -425,7 +428,7 @@ fn said_twice(
     .at()
 }
 
-/// Every machine told to trust the internal CA's root, where a single machine
+/// Every machine told to trust the project's CA root, where a single machine
 /// of the project serves NTS with a certificate of it (Q-263) -- which every
 /// machine on a network it runs asks first (Q-243): a class among them, whose
 /// devices ask it as every machine does -- or where the project names a

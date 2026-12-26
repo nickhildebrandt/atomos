@@ -11,7 +11,7 @@
 //! Checksums: the SHA-256 of the servers' authority's certificate, its PEM
 //! as the entry holds it, which the token in k3s's secure form names.
 
-use atomos_vault::authority::Cluster;
+use atomos_pki::authority::Cluster;
 
 /// One run: the bytes as the entry.
 fn exercise(data: &[u8]) {
