@@ -472,6 +472,9 @@ pub struct Desktop {
     /// The commits of new pixels since they were last taken
     /// ([`Desktop::take_commits`]).
     commits: Vec<Commit>,
+    /// The numbers of the windows destroyed since they were last taken
+    /// ([`Desktop::take_destroyed`]).
+    destroyed: Vec<WindowNumber>,
     /// The descriptors the clients have the compositor keep -- their
     /// pools' files and their DMA-BUF planes --, counted in one against
     /// each client's bound (`atomos_wayland::descriptors`).
@@ -677,6 +680,7 @@ impl Desktop {
             bar: bar::Room::default(),
             dispatched_us: 0,
             commits: Vec::new(),
+            destroyed: Vec::new(),
             descriptors: Descriptors::new(),
             dmabuf: None,
             imported: HashMap::new(),
@@ -767,6 +771,15 @@ impl Desktop {
     /// the last call, taken.
     pub fn take_commits(&mut self) -> Vec<Commit> {
         mem::take(&mut self.commits)
+    }
+
+    /// The numbers of the windows destroyed since the last call, taken: a
+    /// number is given again only once the 32-bit count of numbers has come
+    /// round, past every number a window holds (`shell::next_number`), so a
+    /// commit taken beside it is never another window's of the same
+    /// number.
+    pub fn take_destroyed(&mut self) -> Vec<WindowNumber> {
+        mem::take(&mut self.destroyed)
     }
 
     /// The application's id of the window numbered `number`, where it is
@@ -2353,6 +2366,7 @@ impl XdgShellHandler for Desktop {
         self.windows.retain_mut(|window| {
             let kept = window.toplevel != toplevel;
             if !kept {
+                self.destroyed.push(window.number);
                 gone.push((window.location.is_some(), focus::Gone::of(window)));
             }
             kept
