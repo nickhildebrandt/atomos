@@ -905,7 +905,10 @@ impl Running {
 }
 
 /// A machine whose daemon is asked on its line, as one under QEMU is
-/// ([`Running`]): what a round, and a disturbance, ask it through.
+/// ([`Running`]): what a round, a disturbance and a breaking run hear from
+/// it and ask of it, and the time it is given -- the one seam between what
+/// the harness decides and the machine it decides it of, which a test's
+/// scripted machine stands in for.
 pub(crate) trait Asked {
     /// Everything it said so far.
     ///
@@ -947,6 +950,12 @@ pub(crate) trait Asked {
         patience: Duration,
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, Error>;
+
+    /// The time now, by which what it takes is measured.
+    fn now(&self) -> Instant;
+
+    /// Leave it `how_long` before asking again.
+    fn pause(&mut self, how_long: Duration);
 }
 
 /// A machine under QEMU, as a round asks it.
@@ -975,6 +984,20 @@ impl Asked for Running {
         answered: &dyn Fn(&str) -> bool,
     ) -> Result<String, Error> {
         Running::told(self, line, patience, answered)
+    }
+
+    fn now(&self) -> Instant {
+        Instant::now()
+    }
+
+    fn pause(&mut self, how_long: Duration) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the while a scenario lets pass: the cables kept out, the length of a \
+                      disturbance, or the second between two questions to a guest whose state \
+                      changes with no event the host hears"
+        )]
+        std::thread::sleep(how_long);
     }
 }
 
