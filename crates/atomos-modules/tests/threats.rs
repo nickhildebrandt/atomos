@@ -672,6 +672,20 @@ fn published(names: &[&str]) -> String {
     text
 }
 
+/// atomos's own store, which Unbound reads (Q-568), laid from `image`
+/// where the build writes it, in a layer of its own to lay over `/etc`:
+/// [`STORED`] then binds the distribution's roots onto it, as a machine's
+/// holds them.
+fn atomos_s_store(image: &Rootfs) -> tempfile::TempDir {
+    let store = scratch("atomos-store-");
+    laid_out(image, &["etc/atomos/roots.pem"], store.path());
+    store
+}
+
+/// The distribution's roots in atomos's own store, laid by
+/// [`atomos_s_store`].
+const STORED: &str = "mount --bind /etc/ssl/certs/ca-certificates.crt /etc/atomos/roots.pem\n";
+
 /// What the resolver of the club's router answers: a server standing for
 /// the internet on 127.0.0.2, which answers every test name, and the
 /// router's own Unbound on what the build wrote, the feeds' zones as the
@@ -790,8 +804,10 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
     laid_out(&image, &["etc/unbound/"], at);
     stood_in(at);
     kept_zones(at);
+    let store = atomos_s_store(&image);
     let script = format!(
-        "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/var/lib /var/lib\n\
+        "{STORED}\
+         mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/var/lib /var/lib\n\
          echo checked=$(unbound-checkconf 2>&1 | grep -c ' error: ')\n{ASKED}\
          asked evil.example.net 192.168.10.5 192.168.10.1 evil\n\
          asked c2.example.net 192.168.10.5 192.168.10.1 command\n\
@@ -826,7 +842,7 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
          unbound-control stop >/dev/null",
         at = at.display()
     );
-    let (ran, said) = contained(&[], &script);
+    let (ran, said) = contained(&[store.path()], &script);
     let answers: Vec<&str> = said.lines().filter(|line| line.contains('=')).collect();
     assert!(ran, "{said}");
     assert_eq!(
@@ -957,8 +973,10 @@ fn unbound_asks_nothing_in_the_clear_while_its_resolvers_over_tls_are_out_of_rea
     // Unbound sends there is counted as it leaves, and reaches nobody; its
     // resolvers refuse it at once, as the world's did when they were not
     // listening -- a reset for every connection.
+    let store = atomos_s_store(&image);
     let script = format!(
-        "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/var/lib /var/lib\n\
+        "{STORED}\
+         mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/var/lib /var/lib\n\
          ip link set lo up && ip link add uplink type dummy && ip link set uplink up\n\
          ip address add 198.18.0.10/24 dev uplink && ip route add default via 198.18.0.1\n\
          nft add table inet watched\n\
@@ -993,7 +1011,7 @@ fn unbound_asks_nothing_in_the_clear_while_its_resolvers_over_tls_are_out_of_rea
          echo '-- unbound said:'; cat /run/unbound.log",
         at = at.display()
     );
-    let (ran, said) = contained(&[], &script);
+    let (ran, said) = contained(&[store.path()], &script);
     assert!(ran, "{said}");
     let answers: Vec<&str> = said
         .lines()

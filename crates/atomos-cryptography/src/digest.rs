@@ -115,6 +115,17 @@ impl Framed {
     }
 }
 
+/// `bytes` in upper-case hex, a colon between each two digits: how
+/// browsers and devices write a digest of a certificate.
+#[must_use]
+pub fn colon_hex(bytes: &[u8]) -> String {
+    let digits: Vec<String> = bytes
+        .iter()
+        .map(|byte| hex::encode_upper([*byte]))
+        .collect();
+    digits.join(":")
+}
+
 /// The [`Framed`] digest of `domain` and `fields`, at once.
 #[must_use]
 pub fn framed(domain: &str, fields: &[&[u8]]) -> [u8; SHA256] {
