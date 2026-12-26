@@ -1923,6 +1923,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-time-record",
+ "atomos-unbound-control",
  "atomos-varlink",
  "atomos-version",
  "hex",

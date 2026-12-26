@@ -1670,6 +1670,9 @@ fn atomos_test_boots_a_project_s_machines_beside_each_other() {
         // it, and nothing of Debian's units, their helper or the System V
         // script on the machine built from Debian's archive (Q-091).
         ("hardening:own_unit/unbound.service", 1),
+        // And Debian's control program of it not there: atomos's own
+        // client tells it, its reload included (decision 0313).
+        ("hardening:not_shipped/unbound_control", 1),
     ] {
         assert_eq!(
             held_when_first_told(&said, claim),

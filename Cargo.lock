@@ -3070,6 +3070,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-time",
  "atomos-time-record",
+ "atomos-unbound-control",
  "atomos-varlink",
  "atomos-version",
  "hex",
@@ -3270,6 +3271,20 @@ dependencies = [
  "atomos-error",
  "atomos-testkit",
  "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-unbound-reload"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-journal",
+ "atomos-testkit",
+ "atomos-unbound-control",
+ "atomos-version",
  "tempfile",
  "thiserror",
 ]

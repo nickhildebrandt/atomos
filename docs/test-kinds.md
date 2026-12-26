@@ -177,6 +177,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-pdf-syntax | yes | yes | yes | yes |
 | atomos-unbound-control | yes | yes | yes | yes |
 | atomos-lease-names | yes | yes | yes | yes |
+| atomos-unbound-reload | yes | yes | no -- it reads nothing but Unbound's two answers, read by the client's reader, which the client's property tests hold to any bytes | no -- it parses nothing of its own: the client's reply reader is fuzzed (`read_unbound_control_reply`) |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
 | atomos-network-pppoe | yes | yes | yes | yes |

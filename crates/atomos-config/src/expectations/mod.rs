@@ -75,14 +75,14 @@ pub use hardening::{
     HARDENING_DROP_IN, INGRESS_ATTACH_EXPOSURE, INGRESS_CLIENTS_EXPOSURE, INGRESS_EXPOSURE,
     K3S_AUTHORITIES_EXPOSURE, KERNEL_COMMAND_LINE, KEYRING_EXPOSURE, NAMING, NAMING_EXPOSURE,
     NOTHING_DENIED, PERSON_UNITS, REALTIME_EXPOSURE, REALTIME_UNIT, REFLECT_MDNS_EXPOSURE,
-    REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_EXPOSURE, RESOLVER_NOT_UNPACKED, RESOLVER_UNIT,
-    Researched, SCAN_EXPOSURE, SESSION_MANAGER_EXPOSURE, SESSION_MANAGER_UNIT, SIZING_EXPOSURE,
-    SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE, THREATS_EXPOSURE,
-    THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE, TIME_SERVER_EXPOSURE,
-    TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE, UDF_SIGNATURES,
-    UDISKS_MOUNT_OPTIONS, UNHELD, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, ZED_EXPOSURE,
-    ceilings, graphics_device_rules, holding, pattern_matches, researched, udisks_mount_options,
-    unprofiled_on,
+    REFLECT_SSDP_EXPOSURE, RESEARCHED, RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_EXPOSURE,
+    RESOLVER_NOT_UNPACKED, RESOLVER_UNIT, Researched, SCAN_EXPOSURE, SESSION_MANAGER_EXPOSURE,
+    SESSION_MANAGER_UNIT, SIZING_EXPOSURE, SMART_EXPOSURE, SUPPLICANT_EXPOSURE, TELEMETRY_EXPOSURE,
+    THREATS_EXPOSURE, THREATS_LOADER_EXPOSURE, THREATS_SETS_EXPOSURE, TIME_RETENTION_EXPOSURE,
+    TIME_SERVER_EXPOSURE, TIME_STEERER_EXPOSURE, TIME_SYNCHRONISER_EXPOSURE, TIME_WAITER_EXPOSURE,
+    UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS, UNHELD, UNPROFILED, UNPROFILED_SERVICES, UnitHolding,
+    ZED_EXPOSURE, ceilings, graphics_device_rules, holding, pattern_matches, researched,
+    udisks_mount_options, unprofiled_on,
 };
 pub use health::CRASH_STORE;
 pub use networks::{
@@ -1551,8 +1551,9 @@ const RESOLVER: &str = "unbound.service";
 /// remembered and what it was told of the leases' names, told it again
 /// within seconds by the service that reads Kea's leases. Readable by
 /// all, whatever the breaker's mask: Unbound reads its configuration again as
-/// its own user, and one it cannot read is a reload refused, which leaves
-/// the claim unbroken.
+/// its own user, and one it cannot read ends it at the reload (decision
+/// 0313, its amendment of 2026-12-26) -- every name unanswered until it is
+/// mended, not the one claim the breaker asks of it.
 fn told_the_resolver(lines: &[&str]) -> Breaker {
     let words: Vec<String> = lines.iter().map(|line| quoted(line)).collect();
     Breaker::Commands {
