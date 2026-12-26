@@ -878,6 +878,11 @@ msgstr "새 타이머"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "time;시간;timer;타이머;alarm;알람;알림;world clock;세계 시계;stopwatch;스톱워치;초시계;time zone;시간대;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr ""
+
 msgid "Keep track of time"
 msgstr "현재 시간을 꾸준히 나타냅니다"
 

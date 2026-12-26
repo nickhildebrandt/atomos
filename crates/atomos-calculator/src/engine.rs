@@ -693,6 +693,12 @@ fn write_dms(serialiser: &Serialiser, number: &Number, limits: Limits) -> String
         .unwrap_or_else(|_| serialiser.zero())
 }
 
+/// The locale's radix, which the search's answers are written with
+/// ([`crate::search_provider`]).
+pub(crate) fn radix() -> char {
+    locale().0
+}
+
 /// The locale's radix and digit group separator, as the C library writes
 /// numbers (upstream read them with `nl_langinfo`): read from GLib's
 /// writing of a size, `1.5 kB (1,500 bytes)` in English, which uses the

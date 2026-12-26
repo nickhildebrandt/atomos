@@ -382,11 +382,44 @@ pub fn matches(panel: &Searched, query: &str) -> bool {
     })
 }
 
+/// The panels the shell's search finds for `terms` (decision 0262, as
+/// upstream's `shell/cc-search-provider.c` answers it): every panel of
+/// `searched` that [`matches()`] all of them, in the sidebar's order, as the
+/// window's own search lists them; none where no term is given, which
+/// would otherwise find every panel.
+#[must_use]
+pub fn found(searched: &[Searched], terms: &[String]) -> Vec<Panel> {
+    let query = terms.join(" ");
+    if query.trim().is_empty() {
+        return Vec::new();
+    }
+    searched
+        .iter()
+        .filter(|panel| matches(panel, &query))
+        .map(|panel| panel.panel)
+        .collect()
+}
+
+/// The panels of a wider search's results, `previous` -- each by its
+/// [`Panel::word`] -- that the narrower `terms` still find, in their
+/// order: a narrower query finds nothing the wider did not
+/// (`GetSubsearchResultSet`). A word that names no panel of `searched` is
+/// dropped.
+#[must_use]
+pub fn narrowed(searched: &[Searched], previous: &[String], terms: &[String]) -> Vec<Panel> {
+    let found = found(searched, terms);
+    previous
+        .iter()
+        .filter_map(|word| Panel::named(word))
+        .filter(|panel| found.contains(panel))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
-    use super::{ALL, Availability, Category, Panel, Searched, matches};
+    use super::{ALL, Availability, Category, Panel, Searched, matches, narrowed};
 
     fn english(panel: Panel) -> Searched {
         Searched {
@@ -556,12 +589,87 @@ mod tests {
         assert!(!matches(&german, "schirm"));
     }
 
+    /// Every panel's English texts, the sidebar's order.
+    fn searched() -> Vec<Searched> {
+        ALL.into_iter().map(english).collect()
+    }
+
+    /// The words of `terms`, owned.
+    fn terms(terms: &[&str]) -> Vec<String> {
+        terms.iter().map(|&term| term.to_owned()).collect()
+    }
+
+    /// Verifies: R21.6. Technique: partition (a name, a keyword's start,
+    /// two terms, no match, no term). Oracle: specification (upstream's
+    /// `cc-search-provider.c` over `filter_func`; the panels' entries).
+    #[test]
+    fn the_shell_s_search_finds_the_panels_every_term_matches_in_the_sidebar_s_order() {
+        let searched = searched();
+        assert_eq!(
+            super::found(&searched, &terms(&["sound"])),
+            vec![Panel::Sound]
+        );
+        assert_eq!(
+            super::found(&searched, &terms(&["blue"])),
+            vec![Panel::Network, Panel::Bluetooth, Panel::Sound]
+        );
+        assert_eq!(
+            super::found(&searched, &terms(&["time", "zone"])),
+            vec![Panel::DateTime]
+        );
+        assert_eq!(super::found(&searched, &terms(&["wellbeing"])), vec![]);
+        assert_eq!(super::found(&searched, &[]), vec![]);
+        assert_eq!(super::found(&searched, &terms(&[" "])), vec![]);
+    }
+
+    /// Verifies: R21.6. Technique: state transition (a wider search, then
+    /// a narrower one). Oracle: invariant (a narrower query finds a subset
+    /// of the wider's, in the wider's order).
+    #[test]
+    fn a_narrower_search_keeps_what_still_matches_of_the_wider_in_its_order() {
+        let searched = searched();
+        let previous = vec![
+            "network".to_owned(),
+            "wifi".to_owned(),
+            "nothing".to_owned(),
+            "sound".to_owned(),
+        ];
+        assert_eq!(
+            narrowed(&searched, &previous, &terms(&["wi"])),
+            vec![Panel::Wifi]
+        );
+        // The wider's order, not the sidebar's, where Network comes first.
+        assert_eq!(
+            narrowed(
+                &searched,
+                &["sound".to_owned(), "network".to_owned()],
+                &terms(&["o"])
+            ),
+            vec![Panel::Sound, Panel::Network]
+        );
+        assert_eq!(
+            narrowed(&searched, &previous, &terms(&["sound"])),
+            vec![Panel::Sound]
+        );
+        assert_eq!(narrowed(&searched, &[], &terms(&["sound"])), vec![]);
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_panel_s_own_name_always_finds_it(index in 0..ALL.len()) {
             let panel = ALL[index];
             prop_assert!(found(panel.title().identifier).contains(&panel));
+        }
+
+        /// Verifies: R21.6. Technique: property. Oracle: relation (the
+        /// shell's search is the window's: the same panels for the same
+        /// words).
+        #[test]
+        fn the_shell_s_search_finds_what_the_window_s_lists(query in "[a-z ]{0,24}") {
+            let words: Vec<String> = query.split_whitespace().map(str::to_owned).collect();
+            let expected = if words.is_empty() { Vec::new() } else { found(&query) };
+            prop_assert_eq!(super::found(&searched(), &words), expected);
         }
 
         #[test]

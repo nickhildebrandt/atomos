@@ -308,15 +308,7 @@ impl Window {
             imp.sidebar.append(section);
         }
         let query: Rc<RefCell<String>> = Rc::default();
-        let searched: Vec<Searched> = ALL
-            .into_iter()
-            .map(|panel| Searched {
-                panel,
-                title: messages::translated(panel.title()),
-                description: messages::translated(panel.description()),
-                keywords: messages::translated(panel.keywords()),
-            })
-            .collect();
+        let searched = crate::search_provider::searched();
         let filter = gtk::CustomFilter::new(glib::clone!(
             #[strong]
             query,

@@ -223,3 +223,26 @@ in the crate by the camerafeatures lane from those references, not from
 Files's code or any GNOME source; its test installs entries and a
 `mimeapps.list` under `XDG_DATA_HOME` as the crate's other test of
 installed entries does.
+
+## Amendment (2026-12-26, block appproviders): an app the search starts ends by itself
+
+The shell's search reaches an app as a launcher does: by its name, which
+the bus starts the app's unit for where it does not run (decision 0262).
+Once the unit runs the program with `--gapplication-service` -- block
+appsondemand, which ends the session's stand-in for the dock -- the app
+the bus starts for a search answers it, draws no window, and ends by
+itself: each app that answers the search -- the Calculator, the Clocks,
+Settings -- sets GIO's inactivity timeout where it runs as a service
+(`atomos_desktop_kit::program::ends_idle_as_a_service`), and holds
+itself while it answers each call, so that it ends that idle time after
+the last. The idle time is each upstream's own: the Calculator's search
+provider's ten seconds and the Clocks' ten seconds as a service, which
+each search renews, and Settings' search provider's minute. Without it,
+GIO would end a service as the first call's answer let it go, and the
+bus start it again for the next keystroke. A result activated, or the
+search launched, runs the app's own action, which opens its window. The
+window tests start each of the three as its unit will, `APP_SERVICE_OPTION`
+named once in `atomos_peer::unit`, on a bus of their own: a search there
+shows no window and ends by itself; an activated result shows one. Until
+appsondemand lands, the unit runs the bare program and the session starts
+every app at login, so a search finds the app running and starts nothing.

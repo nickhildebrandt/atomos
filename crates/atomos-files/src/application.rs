@@ -220,15 +220,12 @@ pub fn application(machine: &Machine) -> adw::Application {
         ))
         .build();
     application.add_action_entries([new_window, search]);
-    // The shell's search, served from the start, so that a search asked
-    // of Files while it runs is answered (decision 0262); starting Files
-    // by the bus to ask waits for its bus file (M22.134).
-    application.connect_startup(|application| {
-        let _ = search_provider::registered(
-            application.dbus_connection().as_ref(),
-            application,
-            &glib::home_dir(),
-        );
+    // The shell's search, served as the application registers on the
+    // bus, before its name is asked for, so that a search asked of Files
+    // while it runs, or one the bus starts it for, is answered (decision
+    // 0262, `program::on_registration`).
+    program::on_registration(&application, |application, connection, _| {
+        let _ = search_provider::registered(Some(connection), application, &glib::home_dir());
     });
     application.connect_shutdown(|_| gio::Settings::sync());
     application

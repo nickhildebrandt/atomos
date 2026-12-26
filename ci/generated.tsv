@@ -27,6 +27,7 @@ manual/styles/atomos/Terminology.yml	cargo xtask generate vocabulary	manual/term
 manual/styles/config/vocabularies/atomos/accept.txt	cargo xtask generate vocabulary	manual/terminology.yaml	the terms, as the vocabulary Vale reads (decision 0073)
 
 # Written by a test through `cargo xtask bless`; the test holds the file whenever it is not blessing.
+crates/atomos-calculator-answers/data/system-calls	cargo xtask bless atomos-calculator-answers confined	crates/atomos-calculator-answers/src/	the system calls the confined answers helper makes, from its trace (decision 0139)
 crates/atomos-confinement/tests/golden/probe/system-calls	cargo xtask bless atomos-confinement confinement	crates/atomos-confinement/tests/	the system calls of the probe, from its trace (decision 0139)
 crates/atomos-archive-reader/data/system-calls	cargo xtask bless atomos-archive-reader confined	crates/atomos-archive-reader/src/	the system calls the confined helper makes, from its trace (decision 0139)
 crates/atomos-files-thumbnailer/data/system-calls	cargo xtask bless atomos-files-thumbnailer confined	crates/atomos-files-thumbnailer/src/	the system calls the confined helper makes, from its trace (decision 0139)

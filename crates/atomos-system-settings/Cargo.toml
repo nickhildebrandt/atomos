@@ -43,6 +43,11 @@ atomos-namespace = { workspace = true }
 # The `PulseAudio` native protocol's packets (decision 0241), which the
 # sound server's connection writes and reads on the main loop.
 atomos-pulseaudio = { workspace = true }
+# The search's interface, its calls read and its answers written in the
+# shell's one shape (decision 0262).
+atomos-shell-interface = { workspace = true }
+# A search result's description, as the shell reads it (decision 0262).
+atomos-shell-model = { workspace = true }
 # The person's picture opened without waiting on a pipe and asked what it
 # is once open, so that what is read is what was asked about (decision
 # 0241); and the tests' pipe in its place.
@@ -69,6 +74,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The name and path an app is reached at by D-Bus activation, where its
+# search provider is served (decisions 0239 and 0262).
+atomos-activation = { workspace = true }
 # The test's client of the sound server, its socket read within a bound
 # and never ended sooner by a signal (§5d rule 38).
 atomos-cryptography = { workspace = true }

@@ -70,6 +70,9 @@ jiff = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The name and path an app is reached at by D-Bus activation, where its
+# search provider is served (decisions 0239 and 0262).
+atomos-activation = { workspace = true }
 # The alarm service itself, on a fixed clock in the tests' process, which
 # the window asks over the harness's private bus as it asks the person's
 # (decision 0138; its library is there for the tests that link it, §5d

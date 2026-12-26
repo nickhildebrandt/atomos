@@ -59,7 +59,16 @@ static APART: Program = Program {
     ..PROGRAM
 };
 
+/// A program whose app serves objects of its own on the bus.
+static SERVING: Program = Program {
+    identifier: "de.ts13.atomos.KitTest.Activation.Serving",
+    ..PROGRAM
+};
+
 /// A program registered before it would be made apart.
+/// An application the kit did not make, on the bus.
+const PLAIN: &str = "de.ts13.atomos.KitTest.Plain";
+
 static REGISTERED: Program = Program {
     identifier: "de.ts13.atomos.KitTest.Activation.Registered",
     ..PROGRAM
@@ -75,6 +84,10 @@ fn main() -> ExitCode {
         Test::new(
             "an_app_apart_or_unknown_to_the_bus_is_reached_by_no_launcher",
             unreached,
+        ),
+        Test::new(
+            "what_an_app_serves_is_served_before_its_name_is_taken",
+            served_before_the_name,
         ),
     ];
     Harness::new(tests)
@@ -224,4 +237,68 @@ fn unreached() {
             "{name}: {unknown:?}"
         );
     }
+}
+
+/// Verifies: R21.6. Technique: state transition (served before the
+/// application registers, after it, and never where it does not).
+/// Oracle: observation (the bus's own word whether the application's name
+/// has an owner, asked as the objects are served; decision 0262: a
+/// provider the bus starts for its first call).
+fn served_before_the_name() {
+    let application = program::application(&SERVING, gio::ApplicationFlags::empty());
+    let seen: Rc<RefCell<Vec<(String, bool)>>> = Rc::default();
+    let owned = |connection: &gio::DBusConnection| {
+        connection
+            .call_sync(
+                Some("org.freedesktop.DBus"),
+                "/org/freedesktop/DBus",
+                "org.freedesktop.DBus",
+                "NameHasOwner",
+                Some(&(SERVING.identifier,).to_variant()),
+                None,
+                gio::DBusCallFlags::NONE,
+                -1,
+                gio::Cancellable::NONE,
+            )
+            .ok()
+            .and_then(|answer| answer.get::<(bool,)>())
+            .is_some_and(|(owned,)| owned)
+    };
+    program::on_registration(&application, {
+        let seen = seen.clone();
+        move |_, connection, path| seen.borrow_mut().push((path.to_owned(), owned(connection)))
+    });
+    assert!(
+        seen.borrow().is_empty(),
+        "served before the application registered"
+    );
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("not registered: {}", atomos_error::said(&error)));
+    let path = activation::object_path(SERVING.identifier);
+    assert_eq!(*seen.borrow(), [(path.clone(), false)]);
+    // An application registered already serves at once, its name taken.
+    program::on_registration(&application, {
+        let seen = seen.clone();
+        move |_, connection, path| seen.borrow_mut().push((path.to_owned(), owned(connection)))
+    });
+    assert_eq!(*seen.borrow(), [(path.clone(), false), (path, true)]);
+    // One never registered serves nothing.
+    let unregistered = program::application(&APART, gio::ApplicationFlags::NON_UNIQUE);
+    program::on_registration(&unregistered, |_, _, _| {
+        panic!("an application on no bus served")
+    });
+    // One the kit did not make serves nothing before it is on the bus, and
+    // at once after.
+    let plain = adw::Application::builder().application_id(PLAIN).build();
+    program::on_registration(&plain, |_, _, _| panic!("an application on no bus served"));
+    plain
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("not registered: {}", atomos_error::said(&error)));
+    let plain_served: Rc<RefCell<Vec<String>>> = Rc::default();
+    program::on_registration(&plain, {
+        let plain_served = plain_served.clone();
+        move |_, _, path| plain_served.borrow_mut().push(path.to_owned())
+    });
+    assert_eq!(*plain_served.borrow(), [activation::object_path(PLAIN)]);
 }

@@ -913,6 +913,11 @@ msgstr "Nowy minutnik"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "time;timer;alarm;world clock;stopwatch;time zone;czas;godzina;minutnik;budzik;zegar światowy;stoper;strefa czasowa;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr "w"
+
 msgid "Keep track of time"
 msgstr "Zarządzaj czasem"
 

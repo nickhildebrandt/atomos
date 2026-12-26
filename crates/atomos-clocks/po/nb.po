@@ -897,6 +897,11 @@ msgstr "Ny nedtelling"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "clocks;verdensklokker;ur;nedtelling;alarmer;vekkerklokke;ringetone;påminnelser;stoppeklokke;tidssoner;ta tiden;start nedtelling;tidtaker;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr "i"
+
 msgid "Keep track of time"
 msgstr "Få kontroll på tiden"
 

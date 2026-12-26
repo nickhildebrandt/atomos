@@ -1,0 +1,46 @@
+[package]
+name = "atomos-calculator-answers"
+version.workspace = true
+edition.workspace = true
+license = "GPL-3.0-or-later"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The helper that answers the shell's search for the Calculator: a calculation or a conversion of units evaluated by the Calculator's engine under the search's budget, in a confinement it lays before it reads a question, over one channel it was handed"
+
+[package.metadata.atomos]
+role = "helper"
+
+# The helper's list of system calls, what each layer of its confinement
+# refuses, and the Calculator's side of it -- a helper that hangs, that
+# ends, that answers once -- with this binary as the probe, which must
+# confine itself before libtest starts its threads.
+[[test]]
+harness = false
+name = "confined"
+
+[dependencies]
+# The engine, under the search's budget (decision 0262, research
+# central-search §5).
+atomos-calculator-model = { workspace = true }
+# The layers it lays itself before it reads a question (decision 0139).
+atomos-confinement = { workspace = true }
+# Its channel's datagrams received and sent.
+atomos-syscall = { workspace = true }
+# Which atomos made it, its one argument `--version` (decision 0068).
+atomos-version = { workspace = true }
+
+[dev-dependencies]
+# A probe's failure said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The error numbers a refused call answers.
+atomos-syscall-process = { workspace = true }
+# The bounds of the tests' waits (§5d rule 35) and the bless variable.
+atomos-testkit = { workspace = true }
+# The tests' harness: this binary is the probe, its own main first.
+libtest-mimic = { workspace = true }
+# The folder a probe's write is tried in (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

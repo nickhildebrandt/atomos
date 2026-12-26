@@ -4,6 +4,7 @@
 
 use std::cell::{OnceCell, RefCell};
 
+use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 use crate::operations::Operations;
@@ -20,6 +21,9 @@ pub struct Application {
     /// The session bus connection and the object path GIO exported it at,
     /// once registered there: where the dock is told its progress from.
     pub(super) exported: RefCell<Option<(gio::DBusConnection, String)>>,
+    /// What is served on the bus as the application registers there,
+    /// before its name is asked for ([`crate::program::on_registration`]).
+    pub(super) registrations: RefCell<Vec<super::Registration>>,
 }
 
 #[glib::object_subclass]
@@ -40,6 +44,10 @@ impl ApplicationImpl for Application {
         self.parent_dbus_register(connection, object_path)?;
         self.exported
             .replace(Some((connection.clone(), object_path.to_owned())));
+        let application = self.obj();
+        for serve in self.registrations.borrow().iter() {
+            (serve.0)(application.upcast_ref(), connection, object_path);
+        }
         Ok(())
     }
 }

@@ -17,6 +17,19 @@ use adw::subclass::prelude::*;
 use crate::operations::Operations;
 use crate::program::Program;
 
+/// The serving of an app's objects on the bus: called with the
+/// application, the connection and its object path.
+pub(crate) type Serve = dyn Fn(&adw::Application, &gio::DBusConnection, &str);
+
+/// What an app serves on the bus as its application registers there.
+pub(crate) struct Registration(pub(crate) Box<Serve>);
+
+impl std::fmt::Debug for Registration {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Registration")
+    }
+}
+
 glib::wrapper! {
     /// The application of a [`Program`].
     pub struct Application(ObjectSubclass<imp::Application>)
@@ -53,6 +66,11 @@ impl Application {
     /// process ends, after its last window and its last work.
     pub(crate) fn exported(&self) -> Option<(gio::DBusConnection, String)> {
         self.imp().exported.borrow().clone()
+    }
+
+    /// Keeps `serve` to be run as the application registers on the bus.
+    pub(crate) fn on_registration(&self, serve: Registration) {
+        self.imp().registrations.borrow_mut().push(serve);
     }
 }
 
@@ -110,5 +128,16 @@ impl Watch {
         {
             window.disconnect(handler);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Registration;
+
+    #[test]
+    fn a_registration_is_said_by_its_kind_alone() {
+        let registration = Registration(Box::new(|_, _, _| {}));
+        assert_eq!(format!("{registration:?}"), "Registration");
     }
 }

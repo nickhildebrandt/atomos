@@ -24,7 +24,8 @@
 //!   here, [`span`] the time until an alarm rings, [`weekdays`] the days an
 //!   alarm repeats on;
 //! - [`world`] is what a world clock shows, at a place of
-//!   `atomos-places` and in its sun's light;
+//!   `atomos-places` and in its sun's light, and [`search`] the places the
+//!   shell's search asks the time of;
 //! - [`sound`], [`alarm`] and [`record`] are the alarms, their sounds and
 //!   the records alarms, timers and stopwatches are kept in, with the
 //!   colour a person may give their names (`atomos-label-colour`'s, by its
@@ -49,6 +50,7 @@ pub mod locale;
 pub mod moment;
 pub mod record;
 pub mod schedule;
+pub mod search;
 pub mod sound;
 pub mod span;
 pub mod stopwatch;

@@ -893,6 +893,11 @@ msgstr "Termynador Nowydh"
 msgid "time;timer;alarm;world clock;stopwatch;time zone;"
 msgstr "termyn;termynador;alarm;klock bys;hedheuryer;parth-termyn;"
 
+#. Translators: the word that joins a time to its place in a search of the desktop, as in "time in Berlin"; one word, no spaces.
+msgctxt "search"
+msgid "in"
+msgstr ""
+
 msgid "Keep track of time"
 msgstr "Holya termyn"
 

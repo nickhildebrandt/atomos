@@ -7,10 +7,10 @@
 //!
 //! The application is unique, as upstream: a second launch shows the
 //! window of the first. It is D-Bus-activatable (its desktop entry's
-//! `DBusActivatable`, its `.service` file): the shell starts it with
-//! `--gapplication-service` to ask its search provider and its date-menu
-//! entry, which it serves itself at its own path (decision 0206 point 8,
-//! decision 0262) where upstream ran a second process. A
+//! `DBusActivatable`, its `.service` file): the bus starts it for the
+//! shell's call to its search provider or its date-menu entry, which it
+//! serves itself at its own path (decision 0206 point 8, decision 0262)
+//! where upstream ran a second process; the shell only calls. A
 //! service-only instance holds itself while it answers a call and ends
 //! [`INACTIVITY`] after the last, as `GApplication`'s inactivity timeout
 //! ends it. The settings are opened before anything else, so that a missing
@@ -162,15 +162,17 @@ pub fn application(sources: &Sources) -> adw::Application {
             ControlFlow::Continue(())
         }
     });
-    application.connect_startup({
+    application.connect_startup(|_| started(resources::register()));
+    // Served as the application registers on the bus, before its name is
+    // asked for, so that the shell's first call, which the bus starts
+    // Weather for, finds them (`program::on_registration`).
+    program::on_registration(&application, {
         let sources = sources.clone();
-        move |application| {
-            started(resources::register());
+        move |application, connection, _| {
             // The object is served as long as the connection lasts: nothing
             // unregisters it.
-            let connection = application.dbus_connection();
             let _ = search_provider::registered(
-                connection.as_ref(),
+                Some(connection),
                 application,
                 &sources,
                 search_provider::Places::system(),
@@ -178,7 +180,7 @@ pub fn application(sources: &Sources) -> adw::Application {
             // The entry lives as long as the application: the handlers
             // that work it out again hold it.
             let _ = date_menu::registered(
-                connection.as_ref(),
+                Some(connection),
                 application,
                 &sources,
                 search_provider::Places::system(),

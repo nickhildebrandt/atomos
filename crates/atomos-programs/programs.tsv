@@ -6,6 +6,7 @@
 atomos-archive-manager	atomos-archive-manager	usr/bin	release	desktop
 atomos-archive-reader	atomos-archive-reader	usr/libexec/atomos	release	desktop
 atomos-calculator	atomos-calculator	usr/bin	release	desktop
+atomos-calculator-answers	atomos-calculator-answers	usr/libexec/atomos	release	desktop
 atomos-camera	atomos-camera	usr/bin	release	desktop
 atomos-clocks	atomos-clocks	usr/bin	release	desktop
 atomos-clocks-alarms	atomos-clocks-alarms	usr/lib/atomos	release	desktop

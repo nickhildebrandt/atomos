@@ -128,22 +128,23 @@ impl Provider {
     }
 }
 
-/// Serves the Clocks' lists on `application`'s connection at its object
-/// path, the world clocks read from `settings` and followed, the
-/// stopwatches of every window the application holds followed: the
-/// provider; none where the application is on no bus, as a test's may be,
-/// or the lists could not be served, which the journal says. Without the
+/// Serves the Clocks' lists on `connection` at `path`, the application's
+/// -- what the application serves as it registers on the bus, before its
+/// connection is its own to ask for (`program::on_registration`) -- the
+/// world clocks read from `settings` and followed, the stopwatches of
+/// every window the application holds followed: the provider; none where
+/// the lists could not be served, which the journal says. Without the
 /// settings -- their schema not installed, which the journal says -- the
 /// date menu is told of no world clock.
 #[must_use]
-pub fn provided(
+pub fn provided_on(
     application: &adw::Application,
+    connection: &gio::DBusConnection,
+    path: &str,
     settings: Result<gio::Settings, settings::Error>,
 ) -> Option<Rc<Provider>> {
-    let connection = application.dbus_connection()?;
-    let path = application.dbus_object_path()?;
     let provider = Rc::new(
-        Provider::on(&connection, &path)
+        Provider::on(connection, path)
             .inspect_err(|error| {
                 journal::failed(
                     Priority::Error,
@@ -262,14 +263,9 @@ pub fn world_items<S: AsRef<str>>(identifiers: &[S]) -> Vec<Item> {
         if items.iter().any(|item| item.id == place.identifier) {
             continue;
         }
-        let name = messages::place_name(&place.name);
-        let title = match place.state.as_ref().map(messages::place_name) {
-            Some(state) => format!("{name}, {state}"),
-            None => name,
-        };
         items.push(Item {
             id: place.identifier.to_owned(),
-            title,
+            title: messages::place_title(place),
             icon: Some(WORLD_ICON.to_owned()),
             time: Some(Time::Zone(place.zone.to_owned())),
             ..Item::default()

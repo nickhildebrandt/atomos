@@ -53,6 +53,8 @@ mod interaction;
 mod overview;
 #[path = "window/provider.rs"]
 mod provider;
+#[path = "window/search.rs"]
+mod search;
 #[path = "window/stopwatch.rs"]
 mod stopwatch;
 #[path = "window/timers.rs"]
@@ -69,6 +71,7 @@ fn main() -> ExitCode {
     // Before the stopwatches' and timers' tests, whose windows stay open:
     // these close every window of the application first.
     tests.extend(provider::provider_tests());
+    tests.extend(search::search_tests());
     tests.extend(stopwatch::stopwatch_tests());
     tests.extend(timers::timer_tests());
     tests.extend(overview::overview_tests());

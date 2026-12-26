@@ -285,26 +285,20 @@ fn world() {
 }
 
 /// The Clocks' lists cannot be served a second time at their object, and
-/// say so; an application on no bus serves none; and without their
-/// settings they serve the stopwatches alone, the world clocks said to
-/// the journal as left out.
+/// say so; and without their settings they serve the stopwatches alone,
+/// the world clocks said to the journal as left out.
 fn refused() {
     let application = registered();
+    let (connection, path) = exported(&application);
     assert!(
-        provider::provided(
+        provider::provided_on(
             &application,
+            &connection,
+            &path,
             atomos_desktop_kit::settings::open(atomos_clocks::settings::SCHEMA)
         )
         .is_none(),
         "served already, at startup"
-    );
-    let unregistered = adw::Application::new(
-        Some("de.ts13.atomos.Clocks.Unregistered"),
-        gio::ApplicationFlags::NON_UNIQUE,
-    );
-    assert!(
-        provider::provided(&unregistered, Err(missing())).is_none(),
-        "on no bus"
     );
     let other = adw::Application::new(
         Some("de.ts13.atomos.Clocks.Provided"),
@@ -313,13 +307,25 @@ fn refused() {
     other
         .register(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let served = provider::provided(&other, Err(missing()))
+    let (connection, path) = exported(&other);
+    let served = provider::provided_on(&other, &connection, &path, Err(missing()))
         .unwrap_or_else(|| panic!("served without settings"));
     assert!(served.entries().is_empty(), "no world clock");
     assert!(served.live_items().is_empty(), "no window");
     // Not finalised while it is registered, as a program's application is
     // not either.
     std::mem::forget(other);
+}
+
+/// The connection and the object path of `application`, registered.
+fn exported(application: &adw::Application) -> (gio::DBusConnection, String) {
+    let connection = application
+        .dbus_connection()
+        .unwrap_or_else(|| panic!("the application is on no bus"));
+    let path = application
+        .dbus_object_path()
+        .unwrap_or_else(|| panic!("the application has no object path"));
+    (connection, path.to_string())
 }
 
 /// The settings' schema not installed.
