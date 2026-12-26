@@ -128,6 +128,8 @@ impl Nid {
     pub(crate) const SUBJECT_ALT_NAME: Nid = Nid(ffi::NID_subject_alt_name);
     /// The certificate extension basicConstraints.
     pub(crate) const BASIC_CONSTRAINTS: Nid = Nid(ffi::NID_basic_constraints);
+    /// The certificate extension nameConstraints.
+    pub(crate) const NAME_CONSTRAINTS: Nid = Nid(ffi::NID_name_constraints);
     /// The certificate extension authorityKeyIdentifier.
     pub(crate) const AUTHORITY_KEY_IDENTIFIER: Nid = Nid(ffi::NID_authority_key_identifier);
     /// The certificate extension extendedKeyUsage.

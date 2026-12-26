@@ -647,6 +647,18 @@ impl X509Ref {
         flags & ffi::EXFLAG_CA.cast_unsigned() != 0
     }
 
+    /// `X509_get_key_usage()` (`openssl/x509v3.h`): whether its key may
+    /// sign certificates -- its `keyUsage` says `keyCertSign` (RFC 5280,
+    /// 4.2.1.3), or it has no `keyUsage`, which allows every use.
+    #[doc(alias = "X509_get_key_usage")]
+    #[must_use]
+    pub fn signs_certificates(&self) -> bool {
+        // SAFETY: OS-3: as for `is_authority`.
+        let usages = unsafe { ffi::X509_get_key_usage(self.as_ptr()) };
+        // The extension's absence is `UINT32_MAX`, every bit set.
+        usages & ffi::KU_KEY_CERT_SIGN.cast_unsigned() != 0
+    }
+
     /// `X509_get_extended_key_usage()` (`openssl/x509v3.h`): the TLS
     /// handshakes the certificate's extended key usage extension admits, or
     /// `None` where it has none (OpenSSL says every usage then). An
@@ -661,6 +673,64 @@ impl X509Ref {
         let usages = unsafe { ffi::X509_get_extended_key_usage(self.as_ptr()) };
         // The extension's absence (`UINT32_MAX`, x509v3_cache_extensions).
         (usages != u32::MAX).then(|| X509ExtendedKeyUsage::from_bits_truncate(usages))
+    }
+
+    /// `X509_get_pathlen()` (`openssl/x509.h`): how many authorities its
+    /// `basicConstraints` lets stand below it, or `None` where they say no
+    /// bound (-1 then).
+    #[doc(alias = "X509_get_pathlen")]
+    #[must_use]
+    pub fn path_length(&self) -> Option<u32> {
+        // SAFETY: OS-3: as for `is_authority`.
+        let length = unsafe { ffi::X509_get_pathlen(self.as_ptr()) };
+        u32::try_from(length).ok()
+    }
+
+    /// `X509_get0_subject_key_id()` (`openssl/x509v3.h`): its
+    /// `subjectKeyIdentifier`'s value, the key identifier's bytes, or `None`
+    /// where it has none.
+    #[doc(alias = "X509_get0_subject_key_id")]
+    #[must_use]
+    pub fn subject_key_id(&self) -> Option<&[u8]> {
+        // SAFETY: OS-3: as for `is_authority`. The string belongs to the
+        // certificate's cached extensions and lives as long as it.
+        let identifier = unsafe { ffi::X509_get0_subject_key_id(self.as_ptr()) };
+        if identifier.is_null() {
+            return None;
+        }
+        // SAFETY: OS-4, OS-6: checked for null; an octet string is an
+        // `ASN1_STRING` (asn1.h), borrowed with `self`.
+        let string = unsafe { Asn1StringRef::from_ptr(identifier.cast_mut()) };
+        Some(string.as_slice())
+    }
+
+    /// `X509_get_ext_by_NID()`, `X509_get_ext()` and
+    /// `X509_EXTENSION_get_data()` (`openssl/x509.h`): the value of its
+    /// `nameConstraints` extension, the DER of the `NameConstraints` it
+    /// holds as written, or `None` where it has none -- read as bytes,
+    /// never decoded, to be carried over whole.
+    #[doc(alias = "X509_EXTENSION_get_data")]
+    #[must_use]
+    pub fn name_constraints(&self) -> Option<&[u8]> {
+        let kind = Nid::NAME_CONSTRAINTS.as_raw();
+        // SAFETY: OS-3: the certificate is live for the borrow; -1 asks for
+        // the first extension of the kind.
+        let at = unsafe { ffi::X509_get_ext_by_NID(self.as_ptr(), kind, -1) };
+        if at < 0 {
+            return None;
+        }
+        // SAFETY: OS-3: `at` is an index the certificate answered with; the
+        // extension belongs to the certificate and lives as long as it.
+        let extension = unsafe { ffi::X509_get_ext(self.as_ptr(), at) };
+        // SAFETY: OS-3: its value, the extension's own octet string, lives
+        // with it; `X509_EXTENSION_get_data` answers null for a null
+        // extension.
+        let value = unsafe { ffi::X509_EXTENSION_get_data(extension) };
+        let value = ptr::NonNull::new(value)?;
+        // SAFETY: OS-4, OS-6: not null; an octet string is an
+        // `ASN1_STRING` (asn1.h), borrowed with `self`.
+        let string = unsafe { Asn1StringRef::from_ptr(value.as_ptr().cast()) };
+        Some(string.as_slice())
     }
 
     /// `X509_get_pubkey()` (`openssl/x509.h`): the subject's public key.
@@ -1781,15 +1851,21 @@ mod tests {
     /// A certificate of no field but the extension of `oid`, its value the
     /// DER `value`.
     fn with_extension(oid: &str, value: &[u8]) -> X509 {
-        let extension = X509Extension::new_from_der(
-            &Asn1Object::from_str(oid).expect("an identifier"),
-            false,
-            &Asn1OctetString::new_from_bytes(value).expect("a value"),
-        )
-        .expect("an extension");
+        with_extensions(&[(oid, value)])
+    }
+
+    fn with_extensions(extensions: &[(&str, &[u8])]) -> X509 {
         let key = key();
         let mut builder = X509Builder::new().expect("a builder");
-        builder.append_extension(&extension).expect("added");
+        for (oid, value) in extensions {
+            let extension = X509Extension::new_from_der(
+                &Asn1Object::from_str(oid).expect("an identifier"),
+                false,
+                &Asn1OctetString::new_from_bytes(value).expect("a value"),
+            )
+            .expect("an extension");
+            builder.append_extension(&extension).expect("added");
+        }
         builder.set_pubkey(&key).expect("the key");
         builder.sign(&key, MessageDigest::sha256()).expect("signed");
         builder.build()
@@ -1927,6 +2003,69 @@ mod tests {
             Some(super::X509ExtendedKeyUsage::SSL_SERVER | super::X509ExtendedKeyUsage::SSL_CLIENT)
         );
         assert!(crate::error::ErrorStack::get().errors().is_empty());
+    }
+
+    /// Verifies: an authority's path length and its key's identifier read
+    /// back as built, and a certificate without them reads none.
+    /// Technique: equivalence classes -- an authority bounded to none below
+    /// it, an authority with no bound, a leaf, and a certificate of no
+    /// extension. Oracle: the extensions as built (RFC 5280, 4.2.1.2 and
+    /// 4.2.1.9).
+    #[test]
+    fn an_authority_s_path_length_and_its_key_identifier_read_back_as_built() {
+        let (root, _, leaf, _) = chain();
+        assert_eq!(root.path_length(), Some(0));
+        let identifier = root.subject_key_id().expect("an identifier");
+        assert_eq!(
+            identifier.len(),
+            20,
+            "a SHA-1 of the key, RFC 5280's first way"
+        );
+        assert_eq!(leaf.path_length(), None);
+        // basicConstraints, an authority with no path length: 30 03 01 01 ff.
+        let unbounded = with_extension("2.5.29.19", b"\x30\x03\x01\x01\xff");
+        assert!(unbounded.is_authority());
+        assert_eq!(unbounded.path_length(), None);
+        // subjectKeyIdentifier, the octets 01 02 03: 04 03 01 02 03.
+        let named = with_extension("2.5.29.14", b"\x04\x03\x01\x02\x03");
+        assert_eq!(named.subject_key_id(), Some(&[1, 2, 3][..]));
+        assert!(crate::error::ErrorStack::get().errors().is_empty());
+    }
+
+    /// Verifies: an authority whose `keyUsage` leaves `keyCertSign` out
+    /// signs no certificates, while one whose `keyUsage` says it, or that
+    /// has no `keyUsage`, does. Technique: equivalence classes of the key
+    /// usage. Oracle: RFC 5280, 4.2.1.3.
+    #[test]
+    fn an_authority_signs_certificates_unless_its_key_usage_leaves_it_out() {
+        // basicConstraints, an authority: 30 03 01 01 ff.
+        let authority = ("2.5.29.19", &b"\x30\x03\x01\x01\xff"[..]);
+        // keyUsage, digitalSignature alone (bit 0): 03 02 07 80.
+        let signing = ("2.5.29.15", &b"\x03\x02\x07\x80"[..]);
+        // keyUsage, keyCertSign alone (bit 5): 03 02 02 04.
+        let certifying = ("2.5.29.15", &b"\x03\x02\x02\x04"[..]);
+        let left_out = with_extensions(&[authority, signing]);
+        assert!(left_out.is_authority(), "its basicConstraints say so");
+        assert!(!left_out.signs_certificates());
+        assert!(with_extensions(&[authority, certifying]).signs_certificates());
+        assert!(with_extensions(&[authority]).signs_certificates());
+        let (root, _, _, _) = chain();
+        assert!(root.signs_certificates());
+        assert!(crate::error::ErrorStack::get().errors().is_empty());
+    }
+
+    /// Verifies: a certificate's `nameConstraints` is read back as the
+    /// bytes of its value, and one without has none. Technique:
+    /// specification-based. Oracle: the DER written into the extension.
+    #[test]
+    fn name_constraints_read_back_as_written() {
+        // NameConstraints, permittedSubtrees [0] of one GeneralSubtree, the
+        // dNSName [2] `a.test`: 30 0c a0 0a 30 08 82 06 "a.test".
+        let written = b"\x30\x0c\xa0\x0a\x30\x08\x82\x06a.test";
+        let constrained = with_extension("2.5.29.30", written);
+        assert_eq!(constrained.name_constraints(), Some(&written[..]));
+        let (root, _, _, _) = chain();
+        assert_eq!(root.name_constraints(), None);
     }
 
     /// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-276. Technique: syntax. Oracle: specification.

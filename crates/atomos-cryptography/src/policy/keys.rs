@@ -894,6 +894,29 @@ register! {
         revocation: "the root rotated",
         loss: "issued again at the next start or build",
     },
+    /// The key of the constraint anchor that holds an organisation's
+    /// authority to the project's domain (decision 0391,
+    /// D-20261224-1413-11): made by the first build that needs it, it
+    /// signs the anchor and the authority's cross-certificate, and is
+    /// forgotten once it has -- nothing can sign under the anchor again.
+    ConstraintAnchor = "constraint-anchor" => KeyRow {
+        what: "the key of an organisation's authority's constraint anchor",
+        class: Class::Certification,
+        holder: Holder::Project,
+        home: Home::Memory,
+        kept: &[Place::Memory],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Run,
+        rotation: Rotation::Never(
+            "forgotten once it has signed: the anchor and the cross-certificate are made anew \
+             with another key where their file is taken away",
+        ),
+        revocation: "the anchor's file taken away, and the machines built again",
+        loss: "nothing to lose: forgotten once it has signed",
+    },
     /// A machine's TLS server certificate's key, issued at its start.
     ServerCertificate = "server-certificate" => KeyRow {
         what: "a machine's TLS server certificate's key",

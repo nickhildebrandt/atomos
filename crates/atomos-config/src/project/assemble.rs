@@ -13,8 +13,8 @@ use super::check::{
     the_internet_said_where_nobody_provides,
 };
 use super::{
-    Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, backups,
-    cluster, controls, guests, host_keys, image_with, introduce, links, network_plan,
+    Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, authorities,
+    backups, cluster, controls, guests, host_keys, image_with, introduce, links, network_plan,
     one_provider_each, pair, plane, read, refused,
 };
 use crate::error::{Error, Location};
@@ -168,6 +168,12 @@ fn assemble_one(
     let pair = pair::shared(entry, shared, &networks);
     let wireguard = tunnel_ends(project, &networks);
     let ssh_hosts = project.ssh_hosts(entry, &host_keys::subdomains(&networks));
+    let authorities = authorities::read(
+        project_path,
+        &project.authorities,
+        project.domain.as_ref(),
+        authorities::now(),
+    )?;
     let config = Config {
         name: entry.name.clone(),
         domain: project.domain.clone(),
@@ -211,6 +217,7 @@ fn assemble_one(
         subsystem: crate::machine::Subsystem::NetworkManager,
         from_the_project: Vec::new(),
         trust: None,
+        authorities,
         asks: asked_by(project, entry).cloned().collect(),
         links: links::of(project, entry),
         published: published(project, project_path),

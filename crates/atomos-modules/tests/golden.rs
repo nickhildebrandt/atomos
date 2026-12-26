@@ -887,10 +887,134 @@ fn a_root_without_a_last_line_break_is_written_with_one_and_is_the_bundle_s_memb
     );
 }
 
+/// The organisation's authority of these tests, as the project names it
+/// under `office.example.com`, with the anchor and cross-certificate a build
+/// made for it bound: fixtures the `openssl` command made with the
+/// profiles' extensions -- the anchor's name aside, which the module does
+/// not read -- so that the golden stays one.
+fn organisation() -> atomos_config::project::authorities::Authority {
+    let certificate = include_str!("fixtures/trust/organisation-root.pem");
+    let read = atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
+        .expect("a certificate");
+    let fingerprint =
+        atomos_hexadecimal::encode_upper_separated(read.fingerprint().expect("a fingerprint"), ':');
+    atomos_config::project::authorities::Authority {
+        certificate: certificate.to_owned(),
+        name: "Example Office Root".to_owned(),
+        fingerprint,
+        ends: read.not_after().expect("its end"),
+        domain: "office.example.com".to_owned(),
+        names: vec!["office.example.com".to_owned()],
+        entered: atomos_config::error::Location { line: 4, column: 5 },
+        constrained: Some(include_str!("fixtures/trust/organisation-pair.pem").to_owned()),
+    }
+}
+
+#[test]
+fn a_machine_of_a_project_trusts_the_organisation_s_authority_by_its_anchor() {
+    // A machine of a project that names an organisation's authority, and
+    // has no instance's root: the anchor and the cross-certificate laid
+    // among the machine's own roots, the bundle and its links written with
+    // them, and atomos's own store written beside it of every root but
+    // theirs (Q-568).
+    let mut gw = common::neighbouring_router();
+    gw.trust = None;
+    gw.authorities = vec![organisation()];
+    let built = built_assembled(gw);
+    built.golden("trust", "trust/authorities");
+    let pair = include_str!("fixtures/trust/organisation-pair.pem");
+    let people =
+        String::from_utf8_lossy(built.image.read(Trust::BUNDLE).expect("the bundle")).into_owned();
+    let own = String::from_utf8_lossy(
+        built
+            .image
+            .read(atomos_cryptography::tls::trust::ATOMOS)
+            .expect("atomos's own store"),
+    )
+    .into_owned();
+    let mut without = people.clone();
+    for certificate in pair.split_inclusive("-----END CERTIFICATE-----\n") {
+        assert!(people.contains(certificate), "{certificate}");
+        without = without.replacen(certificate, "", 1);
+    }
+    assert_eq!(own, without);
+    assert!(built.installs("ca-certificates"));
+}
+
+#[test]
+fn an_authority_whose_pair_the_build_did_not_bind_is_planned_and_its_run_refused() {
+    // Planned before the build binds the pair -- what the machines need of
+    // each other, and `validate` -- the step names the authority; run so,
+    // it is refused, saying which, rather than shipping a machine that
+    // trusts nothing of it.
+    let mut gw = common::neighbouring_router();
+    gw.trust = None;
+    let mut authority = organisation();
+    authority.constrained = None;
+    gw.authorities = vec![authority];
+    let refused = common::refused_to_build(&gw);
+    assert!(
+        refused.contains(
+            "the organisation's authority Example Office Root has no anchor to hold it to the \
+             project's domain"
+        ),
+        "{refused}"
+    );
+}
+
+#[test]
+fn a_desktop_s_browser_is_told_the_organisation_s_authority_for_the_domain_alone() {
+    // Chromium reads no bundle of the machine's: its managed policy names
+    // the authority, with the domain the one name it counts for -- the
+    // policy text the claim `trust:browser_told` holds it to.
+    let mut desk = common::on(
+        "domain: office.example.com\n",
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: \
+         [ada]\n",
+    );
+    desk.trust = None;
+    desk.authorities = vec![organisation()];
+    let built = built_assembled(desk);
+    let policy = built
+        .image
+        .read(atomos_config::project::authorities::BROWSER_POLICY)
+        .expect("the browser's policy");
+    assert!(policy.ends_with(b"}\n"));
+    let der = atomos_cryptography::certificate::Certificate::read_pem(
+        include_str!("fixtures/trust/organisation-root.pem").as_bytes(),
+    )
+    .and_then(|certificate| certificate.der())
+    .expect("its DER");
+    let read: atomos_json::Value = atomos_json::from_slice(policy).expect("JSON");
+    assert_eq!(
+        read,
+        atomos_json::json!({
+            "CACertificatesWithConstraints": [{
+                "certificate": atomos_cryptography::base64::encode(&der),
+                "constraints": {
+                    "permitted_dns_names": ["office.example.com"],
+                    "permitted_cidrs": ["0.0.0.0/32", "::/128"],
+                },
+            }],
+        })
+    );
+}
+
 #[test]
 fn a_machine_whose_root_is_not_made_trusts_nothing_of_the_instance_s() {
+    // Nothing of the instance's is laid, and atomos's own store is written
+    // all the same, the bundle's roots: the one store atomos's programs
+    // read on every image (Q-568).
     let built = built_assembled(common::neighbouring_router());
-    assert_eq!(built.written_by("trust"), "");
+    let written = built.written_by("trust");
+    assert!(!written.contains(Trust::FILE), "{written}");
+    assert_eq!(
+        built
+            .image
+            .read(atomos_cryptography::tls::trust::ATOMOS)
+            .expect("atomos's own store"),
+        built.image.read(Trust::BUNDLE).expect("the bundle")
+    );
 }
 
 #[test]

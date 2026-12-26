@@ -277,6 +277,7 @@ pub(super) fn certified(name: &str, key: &PrivateKey) -> Result<Certificate, Ref
             usage: None,
             names: &[AlternativeName::Dns(name)],
             permitted: None,
+            cross: None,
         },
         &key.public()?,
         Issuer::Itself(key),

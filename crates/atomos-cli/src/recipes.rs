@@ -101,6 +101,7 @@ fn made(
     // A recipe's build ships nothing: what is said of the root is the
     // machine's validation's and build's.
     reading::trusting(&mut read.config, &[&given])?;
+    crate::authorities::for_the_run(&mut read.config, NothingShipped(()))?;
     reading::linking(&display, &mut read.config, &[&given], absent)?;
     reading::backing_up(&display, &mut read.config, &[&given], absent)?;
     crate::ssh_hosts::bound(&mut read.config, &[&given], &place.keys())?;

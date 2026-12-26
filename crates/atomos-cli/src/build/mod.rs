@@ -96,6 +96,8 @@ fn built_from(
 /// project's workloads (roadmap M5.37).
 struct ForTheProject {
     derived: Vec<crate::derived::Made>,
+    /// The anchors this build made for the organisation's authorities.
+    held: Vec<PathBuf>,
     generated: Vec<(String, crate::generations::Step)>,
 }
 
@@ -427,6 +429,10 @@ fn ready(
     }
     let binding = binding_of(place, asked, &kept_in, machine.settings());
     let given: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
+    // The anchors that hold the organisation's authorities to the
+    // project's domain, made by the first build that needs them and kept
+    // beside the project (D-20261224-1413-11).
+    let held = crate::authorities::kept(&mut read.config, &place.shared_keys())?;
     reading::linking(&display, &mut read.config, &given, reading::Absent::Refused)?;
     reading::backing_up(&display, &mut read.config, &given, reading::Absent::Refused)?;
     // Bound as `validate` and `protection show` bind it, by the one
@@ -513,7 +519,11 @@ fn ready(
         programs,
         vaulted,
         crates,
-        for_the_project: ForTheProject { derived, generated },
+        for_the_project: ForTheProject {
+            derived,
+            held,
+            generated,
+        },
         named,
         registry,
         cache,
@@ -1148,6 +1158,11 @@ fn tables(done: &Done<'_>, route: &Route) -> Vec<Summary> {
     } = done;
     let mut said = summary(display, named, *read, built, signed_in, route);
     crate::derived::told(&for_the_project.derived, &mut said);
+    crate::authorities::told(
+        &for_the_project.held,
+        !for_the_project.derived.is_empty(),
+        &mut said,
+    );
     crate::generations::told(&for_the_project.generated, &mut said);
     let mut tables = vec![said];
     tables.extend([why, lock].into_iter().flatten().cloned());

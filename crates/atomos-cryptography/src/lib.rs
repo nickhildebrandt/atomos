@@ -59,7 +59,7 @@ pub mod certificate;
 pub mod chap;
 pub mod cms;
 pub mod content_signature;
-mod der;
+pub mod der;
 pub mod derive;
 pub mod digest;
 pub mod hpke;

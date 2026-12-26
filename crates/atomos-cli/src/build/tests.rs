@@ -155,6 +155,7 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
             signed_in: std::path::Path::new("atomos.project.keys"),
             for_the_project: &super::ForTheProject {
                 derived: Vec::new(),
+                held: Vec::new(),
                 generated: Vec::new(),
             },
             written: &[],
