@@ -37,7 +37,7 @@ use std::ops::Range;
 
 use adw::prelude::*;
 use atomos_journal::Priority;
-use atomos_matching::{Candidate, Pattern};
+use atomos_matching::Pattern;
 
 use crate::program::Program;
 use crate::{journal, menu, shortcuts, translation, widgets};
@@ -276,25 +276,15 @@ pub fn found(typed: &str, commands: &[Command]) -> Vec<Found> {
             })
             .collect();
     };
-    let mut matched: Vec<(atomos_matching::Rank, Found)> = commands
-        .iter()
-        .enumerate()
-        .filter_map(|(index, command)| {
-            let found = pattern.fuzzy(&Candidate::new(&command.title))?;
-            Some((
-                found.rank(),
-                Found {
-                    index,
-                    matched: found.ranges().to_vec(),
-                },
-            ))
-        })
-        .collect();
     // The better rank first; the earlier in the window where two rank alike.
-    matched.sort_by(|(rank, first), (other, second)| {
-        other.cmp(rank).then(first.index.cmp(&second.index))
-    });
-    matched.into_iter().map(|(_, found)| found).collect()
+    pattern
+        .fuzzy_ranked(commands.iter().map(|command| command.title.as_str()))
+        .into_iter()
+        .map(|(index, found)| Found {
+            index,
+            matched: found.ranges().to_vec(),
+        })
+        .collect()
 }
 
 /// `title` as Pango markup, the parts `matched` names in bold: what a row of

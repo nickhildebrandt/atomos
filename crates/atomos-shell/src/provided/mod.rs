@@ -25,13 +25,14 @@
 mod imp;
 
 use std::collections::BTreeMap;
+use std::rc::Rc;
 
 use atomos_desktop_kit::{journal, translation};
 use atomos_journal::Priority;
 use atomos_shell_interface::interface::ITEMS_CHANGED;
 use atomos_shell_interface::items;
 use atomos_shell_model::clock::{self, Format};
-use atomos_shell_model::provided::{self, Action, Item, Kind, SHOWN, Time};
+use atomos_shell_model::provided::{self, Action, Item, Kind, Provider, Time};
 use atomos_syscall::time::ClockId;
 use gio::prelude::*;
 use glib::subclass::prelude::*;
@@ -85,15 +86,6 @@ impl Default for Provided {
     fn default() -> Self {
         glib::Object::new()
     }
-}
-
-/// What a search provider was asked last, and answered.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Asked {
-    /// The terms.
-    pub terms: Vec<String>,
-    /// The identifiers it answered.
-    pub results: Vec<String>,
 }
 
 /// The interfaces the shell follows, with the kind each is.
@@ -211,7 +203,8 @@ impl Provided {
             #[weak(rename_to = model)]
             self,
             async move {
-                match providers::items_of(&bus, &provider, kind.interface()).await {
+                let asked = provider.provider(kind);
+                match providers::items_of(&bus, &asked, kind.interface()).await {
                     Ok(items) => model.set_items(kind, &provider.bus_name, items),
                     Err(error) => journal::failed(
                         Priority::Notice,
@@ -235,16 +228,16 @@ impl Provided {
     }
 
     /// `ItemsChanged`'s `parameters`, of `kind`, from the provider named
-    /// `provider`: its items from now on, or said to the journal and passed
-    /// over where they do not read.
-    pub fn told(&self, kind: Kind, provider: &str, parameters: &glib::Variant) {
+    /// `bus_name` on the bus: its items from now on, or said to the journal
+    /// and passed over where they do not read.
+    pub fn told(&self, kind: Kind, bus_name: &str, parameters: &glib::Variant) {
         let read = if parameters.n_children() == 1 {
             items::read(&parameters.child_value(0))
         } else {
             Err(provided::Malformed::Shape)
         };
         match read {
-            Ok(items) => self.set_items(kind, provider, items),
+            Ok(items) => self.set_items(kind, bus_name, items),
             Err(error) => journal::failed(
                 Priority::Notice,
                 "a provider's items were not taken",
@@ -253,25 +246,25 @@ impl Provided {
         }
     }
 
-    /// `items` of `kind` the provider named `provider` holds from now on,
+    /// `items` of `kind` the provider named `bus_name` holds from now on,
     /// and the list shown again; the items it holds already leave the list
     /// as it is. The answer to the first ask can cross the provider's
     /// first `ItemsChanged` and say the same: its rows were made again for
     /// nothing, the ones shown taken from the bar.
-    pub fn set_items(&self, kind: Kind, provider: &str, items: Vec<Item>) {
+    pub fn set_items(&self, kind: Kind, bus_name: &str, items: Vec<Item>) {
         let imp = self.imp();
         let held = match kind {
             Kind::DateMenu => &imp.dated,
             _ => &imp.live,
         };
         let mut held = held.borrow_mut();
-        if held.get(provider).map_or(&[][..], Vec::as_slice) == items.as_slice() {
+        if held.get(bus_name).map_or(&[][..], Vec::as_slice) == items.as_slice() {
             return;
         }
         if items.is_empty() {
-            held.remove(provider);
+            held.remove(bus_name);
         } else {
-            held.insert(provider.to_owned(), items);
+            held.insert(bus_name.to_owned(), items);
         }
         drop(held);
         self.listed(kind);
@@ -358,7 +351,8 @@ impl Provided {
         let action = action.or(held.action.as_ref()).cloned();
         if let (Some(action), Some((bus, provider))) = (action, self.reach(&item.provider())) {
             glib::spawn_future_local(async move {
-                if let Err(error) = providers::activate_action(&bus, &provider, &action).await {
+                let application = provider.application();
+                if let Err(error) = providers::activate_action(&bus, &application, &action).await {
                     journal::failed(Priority::Warning, "a provider's action failed", &error);
                 }
             });
@@ -375,67 +369,61 @@ impl Provided {
         Some((bus, provider))
     }
 
-    /// Searches the search providers for `text`: each asked, its section
-    /// shown as it answers, in the providers' order; the sections of the
-    /// last text go at once, and an answer of it that comes late is passed
-    /// over. An empty text asks nobody.
+    /// Searches the search providers for `text`: each asked
+    /// ([`Search::question`](atomos_shell_model::search::Search::question)),
+    /// its section shown as it answers, in the providers' order; the
+    /// sections of the last text go at once, and an answer of it that comes
+    /// late is passed over. An empty text asks nobody.
     pub fn search(&self, text: &str) {
         let imp = self.imp();
-        let generation = imp.generation.get().wrapping_add(1);
-        imp.generation.set(generation);
+        let query = Rc::new(imp.search.borrow_mut().begin(text));
         imp.sections.remove_all();
-        let terms = provided::terms(text);
-        if terms.is_empty() {
-            imp.previous.borrow_mut().clear();
-        }
         let bus = imp.bus.borrow().clone();
-        let asked = bus.iter().filter(|_| !terms.is_empty()).flat_map(|bus| {
-            self.providers()
-                .into_iter()
-                .filter(|provider| provider.provides(Kind::Search))
-                .map(move |provider| (bus.clone(), provider))
-        });
-        for (bus, provider) in asked {
-            let terms = terms.clone();
+        let Some(bus) = bus.filter(|_| !query.terms().is_empty()) else {
+            return;
+        };
+        let searched: Vec<Declared> = self
+            .providers()
+            .into_iter()
+            .filter(|provider| provider.provides(Kind::Search))
+            .collect();
+        let order: Rc<[Provider]> = searched
+            .iter()
+            .map(|provider| provider.provider(Kind::Search))
+            .collect();
+        for declared in searched {
+            let (bus, query, order) = (bus.clone(), Rc::clone(&query), Rc::clone(&order));
             glib::spawn_future_local(glib::clone!(
                 #[weak(rename_to = model)]
                 self,
                 async move {
-                    let previous = model
-                        .imp()
-                        .previous
-                        .borrow()
-                        .get(&provider.bus_name)
-                        .cloned();
-                    let asked = previous
-                        .as_ref()
-                        .map(|asked| (asked.terms.as_slice(), asked.results.as_slice()));
-                    let found = providers::results(&bus, &provider, asked, &terms).await;
-                    let found = match found {
+                    let provider = declared.provider(Kind::Search);
+                    let question = model.imp().search.borrow().question(&provider, &query);
+                    let found = match providers::results(&bus, &provider, question).await {
                         Ok(found) => found,
                         Err(error) => {
                             journal::failed(Priority::Notice, "a search provider failed", &error);
                             return;
                         }
                     };
-                    if !model.current(generation) {
+                    let answered = model
+                        .imp()
+                        .search
+                        .borrow_mut()
+                        .answered(&query, &provider, found);
+                    let Some(shown) = answered.filter(|shown| !shown.is_empty()) else {
                         return;
-                    }
-                    model.imp().previous.borrow_mut().insert(
-                        provider.bus_name.clone(),
-                        Asked {
-                            terms: terms.clone(),
-                            results: found.clone(),
-                        },
-                    );
-                    let shown: Vec<String> = found.into_iter().take(SHOWN).collect();
-                    if shown.is_empty() {
-                        return;
-                    }
+                    };
                     match providers::metas(&bus, &provider, &shown).await {
                         Ok(metas) => {
-                            if model.current(generation) {
-                                model.add_section(&SearchSection::of(&provider, &terms, &metas));
+                            let section = SearchSection::of(&declared, query.terms(), &metas);
+                            let placed = model
+                                .imp()
+                                .search
+                                .borrow_mut()
+                                .place(&query, &provider, &order);
+                            if let Some(at) = placed {
+                                model.add_section(at, &section);
                             }
                         }
                         Err(error) => {
@@ -447,23 +435,15 @@ impl Provided {
         }
     }
 
-    /// Whether `generation` is the search shown.
-    fn current(&self, generation: u64) -> bool {
-        self.imp().generation.get() == generation
-    }
-
-    /// `section` shown, in its provider's place among those shown. The
-    /// list is replaced whole, so that every row is made again with its
+    /// `section` shown at `at` among the sections, the place the search's
+    /// state gave it ([`Search::place`](atomos_shell_model::search::Search::place)),
+    /// which holds the providers of the sections shown in the list's order:
+    /// both are changed together, with nothing awaited between. The list
+    /// is replaced whole, so that every row is made again with its
     /// section's place: a row's actions name its section by its place.
-    fn add_section(&self, section: &SearchSection) {
-        let order = self.providers();
-        let rank = |name: &str| order.iter().position(|provider| provider.bus_name == name);
+    fn add_section(&self, at: usize, section: &SearchSection) {
         let sections = &self.imp().sections;
         let mut shown: Vec<SearchSection> = sections.iter::<SearchSection>().flatten().collect();
-        let at = shown
-            .iter()
-            .take_while(|shown| rank(&shown.provider()) < rank(&section.provider()))
-            .count();
         shown.insert(at, section.clone());
         sections.splice(0, sections.n_items(), &shown);
     }
@@ -472,7 +452,14 @@ impl Provided {
     /// provider's own search of the section's terms; a failure is said to
     /// the journal.
     pub fn open_result(&self, section: &SearchSection, result: Option<&ProvidedItem>) {
-        if let Some((bus, provider)) = self.reach(&section.provider()) {
+        let imp = self.imp();
+        let bus = imp.bus.borrow().clone();
+        let provider = imp
+            .sections
+            .find(section)
+            .and_then(|at| usize::try_from(at).ok())
+            .and_then(|at| imp.search.borrow().shown(at).cloned());
+        if let (Some(bus), Some(provider)) = (bus, provider) {
             let identifier = result.map(|result| result.item().id);
             let terms = section.terms();
             glib::spawn_future_local(async move {
