@@ -1915,12 +1915,12 @@ mod tests {
             cores: 4,
             capabilities: needs.minimum.capabilities.clone(),
             secure_boot: SecureBoot::On,
-            disks: vec![atomos_hardware::inventory::Disk {
-                name: "sda".to_owned(),
-                bytes: 64_000_000_000,
-                identity: "sda".to_owned(),
-                nvme: false,
-            }],
+            disks: vec![
+                atomos_hardware::disk::Disk::from_line(
+                    "sda 64000000000 sda hdd 512/512 write-back not-reported not-reported no-raid",
+                )
+                .expect("a plain disk's line"),
+            ],
             ports: Vec::new(),
         };
         // Short of memory: refused, whatever is acknowledged.
@@ -2256,7 +2256,8 @@ mod tests {
         // a MiB refused, 16 GiB accepted; an NVMe disk of 255 GB refused,
         // 256 GB accepted; a larger disk not on NVMe beside a small NVMe one
         // refused.
-        use atomos_hardware::inventory::{Disk, Inventory};
+        use atomos_hardware::disk::Disk;
+        use atomos_hardware::inventory::Inventory;
         use atomos_hardware::judged::{held, judged};
         use atomos_hardware::sysfs::SecureBoot;
         let needs = derived(&plane_machine(), &image());
@@ -2268,18 +2269,15 @@ mod tests {
             disks,
             ports: vec!["enp1s0".to_owned()],
         };
-        let nvme = |bytes: u64| Disk {
-            name: "nvme0n1".to_owned(),
-            bytes,
-            identity: "nvme0n1".to_owned(),
-            nvme: true,
+        // A plain disk of a class, as the record writes one.
+        let disk = |name: &str, bytes: u64, class: &str| {
+            Disk::from_line(&format!(
+                "{name} {bytes} {name} {class} 512/512 write-back not-reported not-reported no-raid"
+            ))
+            .expect("a plain disk's line")
         };
-        let sata = |bytes: u64| Disk {
-            name: "sda".to_owned(),
-            bytes,
-            identity: "sda".to_owned(),
-            nvme: false,
-        };
+        let nvme = |bytes: u64| disk("nvme0n1", bytes, "nvme");
+        let sata = |bytes: u64| disk("sda", bytes, "hdd");
         let acknowledged = super::acknowledged_below(&plane_machine());
         let held = |inventory: &Inventory| held(&judged(&needs, inventory), &acknowledged);
         assert_eq!(

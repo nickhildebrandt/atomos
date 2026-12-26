@@ -275,12 +275,12 @@ pub(crate) static HARDWARE: std::sync::LazyLock<atomos_hardware::inventory::Inve
             ]
             .into(),
             secure_boot: atomos_hardware::sysfs::SecureBoot::On,
-            disks: vec![atomos_hardware::inventory::Disk {
-                name: "vda".to_owned(),
-                bytes: 32 << 30,
-                identity: "vda".to_owned(),
-                nvme: false,
-            }],
+            disks: vec![
+                atomos_hardware::disk::Disk::from_line(
+                    "vda 34359738368 [vda] hdd 512/512 write-back not-reported not-reported no-raid",
+                )
+                .expect("a plain disk's line"),
+            ],
             ports: vec!["enp0s2".to_owned(), "enp0s3".to_owned()],
         }
     });

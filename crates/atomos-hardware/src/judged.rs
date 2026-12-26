@@ -369,7 +369,9 @@ mod tests {
 
     use super::{Dimension, Judgement, Shortfall, judged, judged_level};
     use crate::capability::Capability;
-    use crate::inventory::{Disk, Inventory};
+    use crate::disk::Class;
+    use crate::disk::tests::plain;
+    use crate::inventory::Inventory;
     use crate::requirements::{Bound, Level, Requirements};
     use crate::sysfs::SecureBoot;
 
@@ -408,18 +410,8 @@ mod tests {
             .into(),
             secure_boot: SecureBoot::Absent,
             disks: vec![
-                Disk {
-                    name: "sda".to_owned(),
-                    bytes: 20 * GB,
-                    identity: "sda".to_owned(),
-                    nvme: false,
-                },
-                Disk {
-                    name: "sdb".to_owned(),
-                    bytes: 30 * GB,
-                    identity: "sdb".to_owned(),
-                    nvme: false,
-                },
+                plain("sda", 20 * GB, Class::Ssd),
+                plain("sdb", 30 * GB, Class::Ssd),
             ],
             ports: vec!["eno1".to_owned(), "eno2".to_owned()],
         }
@@ -438,12 +430,7 @@ mod tests {
             cores: 1,
             capabilities: [Capability::MicroarchitectureLevel].into(),
             secure_boot: SecureBoot::Absent,
-            disks: vec![Disk {
-                name: "sda".to_owned(),
-                bytes: 40 * GB,
-                identity: "sda".to_owned(),
-                nvme: false,
-            }],
+            disks: vec![plain("sda", 40 * GB, Class::Ssd)],
             ports: vec!["eno1".to_owned()],
         };
         let judgement = judged(&requirements(), &short);
@@ -536,11 +523,12 @@ mod tests {
             disks: disks
                 .iter()
                 .enumerate()
-                .map(|(at, (bytes, nvme))| Disk {
-                    name: format!("disk{at}"),
-                    bytes: *bytes,
-                    identity: format!("disk{at}"),
-                    nvme: *nvme,
+                .map(|(at, (bytes, nvme))| {
+                    plain(
+                        &format!("disk{at}"),
+                        *bytes,
+                        if *nvme { Class::Nvme } else { Class::Ssd },
+                    )
                 })
                 .collect(),
             ..machine()

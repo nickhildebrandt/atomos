@@ -1087,18 +1087,19 @@ impl Machine {
                     atomos_error::said(&source)
                 ),
             })?;
-        let sector = size
-            .trim()
-            .parse::<u64>()
-            .ok()
-            .and_then(|bytes| sector::Size::try_from(bytes).ok())
-            .ok_or_else(|| Error::Slotless {
-                why: format!(
-                    "the kernel says {disk} has sectors of {} bytes, which no disk atomos lays \
-                     out has",
-                    size.trim()
-                ),
-            })?;
+        // Read as the machine's hardware reader reads it: one reader of
+        // the file for every program.
+        let bytes = atomos_hardware::sysfs::sector_size(&size).ok_or_else(|| Error::Slotless {
+            why: format!(
+                "the kernel says the sectors of {disk} are {size:?}, which no kernel writes"
+            ),
+        })?;
+        let sector = sector::Size::try_from(u64::from(bytes)).map_err(|_| Error::Slotless {
+            why: format!(
+                "the kernel says {disk} has sectors of {bytes} bytes, which no disk atomos lays out \
+                 has"
+            ),
+        })?;
         Ok((disk.clone(), number, sector))
     }
 }

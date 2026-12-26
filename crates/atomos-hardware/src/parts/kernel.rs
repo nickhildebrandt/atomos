@@ -471,7 +471,9 @@ fn usb(root: &Path, found: &mut Found) -> Result<(), Unread> {
 }
 
 /// Each disk of the machine's own, as [`crate::inventory`] tells one, by
-/// which disk it is ([`crate::inventory::Disk::identity`]) -- two disks
+/// which disk it is ([`crate::disk::Identity`]: its serial as udev spells
+/// it, an `NVMe` namespace's with its namespace after a `/`, else its
+/// kernel's name) -- two disks
 /// saying one identity each by it and its kernel name, and warned of: its
 /// model, serial and firmware where its transport's driver says them, and
 /// its size. A disk whose identity cannot be read leaves the disks unread
@@ -482,7 +484,13 @@ fn disks(root: &Path, found: &mut Found) -> Result<(), Unread> {
     for name in entries(&blocks, true)? {
         let at = blocks.join(&name);
         if crate::inventory::mine(&at) {
-            let identity = crate::inventory::identity(&at, &name)?;
+            let identity = match crate::disk::Identity::read(&at, &name)? {
+                crate::disk::Identity::Serial(serial) => match crate::serial::namespace(&at)? {
+                    Some(namespace) => format!("{serial}/{namespace}"),
+                    None => serial,
+                },
+                crate::disk::Identity::Name(name) => name,
+            };
             disks.push((name, at, identity));
         }
     }
@@ -511,7 +519,10 @@ fn disks(root: &Path, found: &mut Found) -> Result<(), Unread> {
             };
             Ok(vec![
                 (Field::Model, said(&at.join("device/model"))?),
-                (Field::Serial, crate::inventory::serial(at)?),
+                (
+                    Field::Serial,
+                    crate::serial::of_the_disk(at)?.map(String::into_bytes),
+                ),
                 (Field::Firmware, firmware),
                 (
                     Field::Bytes,
@@ -1149,10 +1160,10 @@ mod tests {
              usb 3-9 class ff\n\
              usb 3-9 model Prometheus\\x20MIS\\x20Touch\\x20Fingerprint\\x20Reader\n\
              usb 3-9 removable fixed\n\
-             disk SN:\\x2000000/1 model MSFT\\x20NVMe\\x20Accelerator\\x20v1.0\n\
-             disk SN:\\x2000000/1 serial SN:\\x2000000\n\
-             disk SN:\\x2000000/1 firmware v1.00000\n\
-             disk SN:\\x2000000/1 bytes 34359738368\n\
+             disk SN:_00000/1 model MSFT\\x20NVMe\\x20Accelerator\\x20v1.0\n\
+             disk SN:_00000/1 serial SN:_00000\n\
+             disk SN:_00000/1 firmware v1.00000\n\
+             disk SN:_00000/1 bytes 34359738368\n\
              disk WD-WCC6Y0000001 model WDC\\x20WD10EZEX-08W\n\
              disk WD-WCC6Y0000001 serial WD-WCC6Y0000001\n\
              disk WD-WCC6Y0000001 firmware 1A01\n\

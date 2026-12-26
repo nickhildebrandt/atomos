@@ -83,6 +83,11 @@ them. Any other entry is refused, nothing written:
    `atomos install` finds a disk by too), and held to the serial the
    kernel shows of it: a disk whose shown serial is another is refused
    (`atomos_installer::serial`), as `atomos install --yes` refuses it.
+   That serial is one string wherever it is shown -- in the machine's
+   hardware record, in Setup's description of a disk and in the settings
+   -- read by one reader and spelled as udev spells it
+   (`atomos_hardware::serial`); a disk with no serial is named by the
+   kernel's name alone, which no settings file names a disk by.
    A disk not there yet is asked for again each time the kernel or udev
    reports a block device (`/dev` and `/dev/disk/by-id`, watched as files
    are), up to 60 seconds, said before the wait; meanwhile Setup's own entry is the

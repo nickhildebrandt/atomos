@@ -90,6 +90,7 @@ fn a_machine(root: &Path, blocks: u32, cores: u32) {
     put(&at("sys/block/vda/device/vendor"), b"0x1af4\n");
     put(&at("sys/block/vda/size"), b"134217728\n");
     put(&at("sys/block/vda/removable"), b"0\n");
+    atomos_testkit::disks::plain_queue(root, "sys/block/vda");
 }
 
 /// What every machine's processor has here.
@@ -253,6 +254,7 @@ fn an_nvme_disk(root: &Path, bytes: u64, transport: &str) {
     );
     put(&disk.join("size"), format!("{}\n", bytes / 512).as_bytes());
     put(&disk.join("removable"), b"0\n");
+    atomos_testkit::disks::plain_queue(&disk, "");
     link(&disk, root.join("sys/block/nvme0n1"));
 }
 
@@ -694,6 +696,29 @@ fn settings_that_do_not_fit_the_image_are_refused_before_a_disk_is_looked_for() 
     );
     let unread = refused(&single, "hostname: [\n");
     assert!(unread.starts_with("/efi/settings.yml:1:"), "{unread}");
+    // A disk named by what udev spells no serial as: a kernel's name the
+    // hardware record shows in brackets for a disk with no serial, and a
+    // serial as its driver gives it with a space in it (the coordinator's
+    // ruling of 2026-12-27, option B), and spaces alone, which udev spells
+    // as nothing.
+    for (named, spelled) in [
+        ("[vdb]", None),
+        ("WD-WCC4 E1", Some("WD-WCC4_E1")),
+        ("   ", None),
+    ] {
+        let unspelled = refused(
+            &single,
+            &format!("hostname: gw\npools:\n  - pool: data\n    disks: [\"{named}\"]\n"),
+        );
+        assert!(
+            unspelled.starts_with(&format!(
+                "/efi/settings.yml: the disk {named:?} of the pool data is named by no serial as \
+                 udev spells one"
+            )) && spelled.is_none_or(|spelled| unspelled.contains(&format!("{spelled:?}")))
+                && !(named.trim().is_empty() && unspelled.contains("udev spells it")),
+            "{unspelled}"
+        );
+    }
     let unnamed = refused(&single, "pools:\n  - pool: data\n    disks: [S1]\n");
     assert!(unnamed.contains("hostname is not written"), "{unnamed}");
     let class = Declared {
