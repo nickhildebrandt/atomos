@@ -15,9 +15,10 @@
 //!   so that its interface says the clock is not synchronised, as at a
 //!   boot before the first answer (decision 0207, D-20261224-1329-4); the
 //!   keeper is not stopped, as its socket would start it again at the
-//!   wait's first question; the raise started -- a oneshot that ran at the
-//!   boot, its version marked good, as `updates:blessed` holds before --
-//!   and its `atomos-time wait` found among its processes. A claim that
+//!   wait's first question; the raise started again -- a oneshot that ran
+//!   at the boot and stays active once it ran, so restarted, its version
+//!   marked good, as `updates:blessed` holds before -- and its
+//!   `atomos-time wait` found among its processes. A claim that
 //!   found no wait says so and holds nothing. The keeper given its sources
 //!   back afterwards, whatever it found -- the two settings' files taken
 //!   away by name -- and started again; where its interface said the clock
@@ -97,7 +98,7 @@ fn cut_files(keeper: &str) -> String {
 /// files taken away by name and the keeper started again, and where the
 /// clock was synchronised, the clock waited for and the raise's end for
 /// [`ENDED`] seconds -- until its interface says the clock is not
-/// synchronised; the raise started; its
+/// synchronised; the raise restarted, as it stays active once it ran; its
 /// wait found among its processes; and then every process of every unit
 /// of the updater's -- its services and its templates' instances -- held
 /// to no capability, each one that holds one said by its unit, its number
@@ -120,7 +121,7 @@ fn script(keeper: &str, cut: &str, patience: u32) -> String {
          {once} >/dev/null 2>&1; said=$?; [ $said = {not_yet} ] || \
          {{ echo \"the time service still says the clock is synchronised, or would not say \
          ($said)\"; exit 1; }}; \
-         systemctl start --no-block {RAISE} || exit 1; \
+         systemctl restart --no-block {RAISE} || exit 1; \
          i=0; waiting=; while [ -z \"$waiting\" ]; do \
          group=$(systemctl show -P ControlGroup {RAISE}); \
          for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\" 2>/dev/null); do \
@@ -295,7 +296,7 @@ mod tests {
                  'set-property --runtime '*) mkdir -p {settings}; : >{denied}; {cut} ;; \
                  'restart atomos-time.service ') [ -e {denied} ] || {{ rm -f {unset}; \
                  : >{kept}; }} ;; \
-                 'start --no-block '*) {laid};; \
+                 'restart --no-block '*) {laid};; \
                  'show -P ControlGroup') [ ! -e {units} ] || \
                  awk -F '\\t' -v unit=\"$4\" '$1 == unit {{ print $2 }}' {units} ;; \
                  'show -P ActiveState') echo \"show $4\" >>{waited} ;; \

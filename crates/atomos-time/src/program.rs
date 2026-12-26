@@ -9,7 +9,8 @@
 //! - `status`: what the synchronising process knows of the clock, asked
 //!   over its interface and printed whole;
 //! - `wait SECONDS`: until the time service says the clock is
-//!   synchronised, or the seconds are up ([`crate::waiting`]);
+//!   synchronised, or the seconds are up; `wait`, with no bound: until it
+//!   is synchronised, however late ([`crate::waiting`]);
 //! - `steer`: the steerer, on the socket systemd hands it;
 //! - `retain-journal DAYS steered|unsettable [-]DIRECTORY...`: the
 //!   journal kept for its days by the clock as the time service set it

@@ -21,14 +21,27 @@
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0, 1 where the connection carried what is no call |
 //! | `atomos-update clock` | a person, or a test, on the machine -- the claim `updates:writer_clock` in the writer's sandbox | says on its standard output whether the kernel says the clock is set, as every judgement of the program reads it: `set` and 0, `not set` and 3; 1 where the kernel would not say, as a sandbox that refuses the reading makes it |
 //! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- reset the record beside it, define and count it once, and write its count into the record ([`atomos_image::floor::first`]) -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
+//!
+//! Every part a unit starts says, as it ends, what its unit held at most
+//! until then -- `<unit> held at most <bytes> bytes`, its group's peak
+//! ([`atomos_peer::peak`]) -- whatever it exits with: each instance of the
+//! receiver, the writer and the report, which are gone once they end, and
+//! the units of a machine that reboots after a push, which nobody can ask
+//! after it (measurement 0240, amended 2026-12-26); where it cannot read
+//! it, or runs in no group of its unit's own, a warning says why. A part
+//! udev or a person starts says none, nor do the brake's metrics, which a
+//! reader asks for every minute.
 
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::UNIT_MEMORY_PEAK;
+use atomos_journal::{Journal, Priority};
 use atomos_ledger::anchor::{self, Anchor as _};
+use atomos_peer::peak::{self, Peak};
 use atomos_vault::administrator::Day;
 
 use crate::braked::Clocks;
@@ -70,6 +83,20 @@ pub struct Context {
     /// How the clocks are read, and whether the kernel says the wall clock
     /// is set: [`Clocks::read`] on a machine.
     pub clocks: fn() -> Result<Clocks, atomos_syscall_process::Errno>,
+    /// How what the unit that runs the program held at most is read, as a
+    /// part a unit starts ends: [`own_peak`] on a machine.
+    pub peak: fn() -> Result<Option<Peak>, peak::Error>,
+}
+
+/// What the unit the process runs in held at most until now, read on the
+/// machine: its group as `/proc` names it, its peak as `/sys/fs/cgroup`
+/// says it ([`Peak::own`]).
+///
+/// # Errors
+///
+/// As [`Peak::own`]'s.
+pub fn own_peak() -> Result<Option<Peak>, peak::Error> {
+    Peak::own(Path::new("/proc"), Path::new("/sys/fs/cgroup"))
 }
 
 /// The name the receiver's key is given under, among its credentials:
@@ -89,6 +116,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         idle: source::IDLE,
         credentials: atomos_secret::credential::directory(),
         clocks: Clocks::read,
+        peak: own_peak,
     };
     run_with(
         arguments,
@@ -118,6 +146,11 @@ pub struct Mode {
     words: &'static [&'static str],
     /// Who starts it.
     starter: Starter,
+    /// Whether it says, as it ends, what its unit held at most
+    /// (measurement 0240, amended 2026-12-26): every mode a unit starts but
+    /// the brake's metrics, which `atomos-node` asks for every minute, a
+    /// line each time for a part no measurement holds to a share.
+    says_held: bool,
     /// What it runs, on the machine, in its context, with the words given,
     /// its standard input and its standard output.
     run: fn(&Machine, &Context, &[&str], &mut dyn BufRead, &mut dyn Write) -> u8,
@@ -162,6 +195,7 @@ pub const MODES: &[Mode] = &[
     Mode {
         words: &["take", "<slot>"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, given, _, _| {
             connection().map_or_else(unconnected, |stream| {
                 take(machine, context, given[0], stream)
@@ -171,66 +205,85 @@ pub const MODES: &[Mode] = &[
     Mode {
         words: &["report"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, _, _, _, output| report(machine, output),
     },
     Mode {
         words: &["receive"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, _, _, _| receive(machine, context),
     },
     Mode {
         words: &["floor", "held"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, _, _, _| floor_held(machine, context),
     },
     Mode {
         words: &["floor", "record"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, _, _, _| floor_record(machine, context.today),
     },
     Mode {
         words: &["floor", "raise"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, _, _, output| floor_raise(machine, context.today, output),
+    },
+    Mode {
+        words: &["floor", "outstanding", "<clock>"],
+        starter: Starter::Unit,
+        says_held: true,
+        run: |machine, context, given, _, _| floor_outstanding(machine, context, given[0]),
     },
     Mode {
         words: &["hardware"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, _, _, _, _| hardware(machine),
     },
     Mode {
         words: &["trial"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, _, _, _, _| trial(machine),
     },
     Mode {
         words: &["marked-good"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, _, _, _, _| marked_good(machine),
     },
     Mode {
         words: &["brake", "anchor"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, _, _, output| brake(machine, context, Shown::Anchor, output),
     },
     Mode {
         words: &["brake", "metrics"],
         starter: Starter::Unit,
+        says_held: false,
         run: |machine, context, _, input, output| provided(machine, context, input, output),
     },
     Mode {
         words: &["slot-of", "<device>"],
         starter: Starter::Udev,
+        says_held: false,
         run: |machine, _, given, _, output| slot_of(machine, given[0], output),
     },
     Mode {
         words: &["brake"],
         starter: Starter::Person,
+        says_held: false,
         run: |machine, context, _, _, output| brake(machine, context, Shown::Plainly, output),
     },
     Mode {
         words: &["clock"],
         starter: Starter::Person,
+        says_held: false,
         run: |_, _, _, _, output| {
             clock(
                 atomos_syscall::time::clock_adjtime(&atomos_syscall::time::Timex::READ)
@@ -259,7 +312,11 @@ pub fn run_with(
             .find_map(|mode| mode.given(words).map(|given| (mode, given)))
     });
     if let Some((mode, given)) = started {
-        return (mode.run)(&machine, context, &given, input, output);
+        let status = (mode.run)(&machine, context, &given, input, output);
+        if mode.says_held {
+            said_held((context.peak)(), &mut atomos_journal::Process);
+        }
+        return status;
     }
     say(
         Priority::Error,
@@ -272,6 +329,47 @@ pub fn run_with(
         ),
     );
     2
+}
+
+/// The field of [`UNIT_MEMORY_PEAK`] that carries the bytes.
+const MEMORY_PEAK: FieldName = FieldName::new("ATOMOS_MEMORY_PEAK");
+
+/// Says in `journal` what a part a unit starts says as it ends of what its
+/// unit held at most, `read` (measurement 0240, amended 2026-12-26): the
+/// catalogue's [`UNIT_MEMORY_PEAK`], its text in the one form a test reads
+/// it in ([`Peak`]'s) and its bytes as [`MEMORY_PEAK`], at the priority a
+/// test image's console shows -- systemd's own line says it only where the
+/// unit used a second of processor time, 64 MiB or a mebibyte of a disk,
+/// and a unit instantiated for one connection, or one whose machine reboots
+/// after it, is gone before anyone can ask --; a warning where it could not
+/// be read, and where the process runs in no unit's own group -- a group
+/// namespace of its own, which shows it its group as the root, or a group
+/// below its unit's --: a part a unit starts runs in its unit's own group,
+/// and one that does not is a unit changed under it, never a reading to
+/// leave out.
+fn said_held(read: Result<Option<Peak>, peak::Error>, journal: &mut dyn Journal) {
+    match read {
+        Ok(None) => journal.record(&Entry::new(
+            Priority::Warning,
+            "atomos-update: what its unit held at most could not be read: it runs in no group \
+             of its unit's own -- a group namespace of its own, or a group below its unit's",
+        )),
+        Ok(Some(peak)) => {
+            let bytes = peak.bytes.to_string();
+            journal.record(
+                &Entry::new(Priority::Info, &format!("atomos-update: {peak}"))
+                    .of(&UNIT_MEMORY_PEAK)
+                    .with(&[(MEMORY_PEAK, &bytes)]),
+            );
+        }
+        Err(error) => journal.record(&Entry::new(
+            Priority::Warning,
+            &format!(
+                "atomos-update: what its unit held at most could not be read: {}",
+                atomos_error::said(&error)
+            ),
+        )),
+    }
 }
 
 /// The modes `starter` starts the program in, said: `` `take <slot>`,
@@ -484,20 +582,29 @@ fn trial(machine: &Machine) -> u8 {
 /// which fails the raise's unit rather than skip it: a minimum never raised
 /// and nobody told would be no minimum.
 fn marked_good(machine: &Machine) -> u8 {
-    let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
-    let read = machine
-        .counted()
-        .map_err(|error| atomos_error::said(&error))
-        .and_then(|counted| {
-            esp.trial(counted.as_ref())
-                .map(|trial| (trial, counted))
-                .map_err(|error| atomos_error::said(&error))
-        });
-    let (status, said) = marked_good_judged(read);
+    let (status, said) = marked_good_read(machine);
     if let Some((priority, line)) = said {
         say(priority, line);
     }
     status
+}
+
+/// The boot's state on trial, as the Boot Loader Interface's assessment
+/// says it, and the file this boot was counted in, read and judged
+/// ([`marked_good_judged`]): what [`marked_good`] ends with and says, and
+/// what [`floor_outstanding`] asks without saying it.
+fn marked_good_read(machine: &Machine) -> (u8, Option<(Priority, String)>) {
+    let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
+    marked_good_judged(
+        machine
+            .counted()
+            .map_err(|error| atomos_error::said(&error))
+            .and_then(|counted| {
+                esp.trial(counted.as_ref())
+                    .map(|trial| (trial, counted))
+                    .map_err(|error| atomos_error::said(&error))
+            }),
+    )
 }
 
 /// What [`marked_good`] ends with where the boot's state on trial read as
@@ -1103,6 +1210,68 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
     0
 }
 
+/// `floor outstanding <clock>`: after every pass of the raise's unit,
+/// however it ended -- skipped by its condition among them, which systemd
+/// follows with the unit's `ExecStopPost=` too -- the raise said as
+/// outstanding, a warning ([`crate::floor::Outstanding`]) naming what makes
+/// it happen -- the clock as it comes where `clock` is
+/// [`atomos_image::floor::SETTABLE`], a time source in the configuration
+/// where it is [`atomos_image::floor::UNSETTABLE`], as the module writes
+/// the unit from the configuration -- where the kernel says the clock
+/// is not set, the version that runs is marked good, as the raise's
+/// condition judges it ([`marked_good_judged`]), and the minimum the TPM
+/// holds, as the minimum's units last read it, is of an earlier day than
+/// the version. Judged from that state alone, so that it is said for as
+/// long as it holds and no longer: not once the clock is set, which starts
+/// the raise again, nor once the minimum is raised. Nothing said where the
+/// version is on trial, which raises nothing, nor where anything was not
+/// read, which the raise's own steps said. Ends well whatever it finds: it
+/// changes nothing, and fails no unit -- but for a `clock` it does not know,
+/// 2, said: a unit that would warn with the wrong remedy.
+fn floor_outstanding(machine: &Machine, context: &Context, clock: &str) -> u8 {
+    let settable = match clock {
+        atomos_image::floor::SETTABLE => true,
+        atomos_image::floor::UNSETTABLE => false,
+        _ => {
+            say(
+                Priority::Error,
+                format_args!(
+                    "asked whether the raise of the minimum is outstanding on a clock {clock:?}: \
+                     it is `{}` or `{}`, as the module writes the unit",
+                    atomos_image::floor::SETTABLE,
+                    atomos_image::floor::UNSETTABLE
+                ),
+            );
+            return 2;
+        }
+    };
+    let marked_good = || marked_good_read(machine).0 == 0;
+    let held = || machine.floor().ok().zip(machine.version().ok());
+    if let Some(outstanding) = outstanding_judged(clock_of(context), settable, marked_good, held) {
+        say(Priority::Warning, outstanding);
+    }
+    0
+}
+
+/// What [`floor_outstanding`] says, where the clock stands as `clock` --
+/// something able to set it where `settable` --, `marked_good` says whether the version that runs is marked good, and
+/// `held` reads the minimum and the version that runs -- none where either
+/// was not read: the raise outstanding where the clock is not set and the
+/// version, marked good, is of a later day than the minimum. Each read only
+/// where the one before it leaves the raise possibly outstanding.
+fn outstanding_judged(
+    clock: Clock,
+    settable: bool,
+    marked_good: impl FnOnce() -> bool,
+    held: impl FnOnce() -> Option<(atomos_image::floor::Floor, String)>,
+) -> Option<crate::floor::Outstanding> {
+    if matches!(clock, Clock::Synchronised(_)) || !marked_good() {
+        return None;
+    }
+    let (floor, running) = held()?;
+    crate::floor::outstanding(floor, &running, settable)
+}
+
 /// `floor raise`: the count the TPM's counter is raised to so that the
 /// minimum version is the day of the version that runs, marked good --
 /// said on `output`, for the unit's commands to count it up to.
@@ -1418,10 +1587,123 @@ mod tests {
     use atomos_journal::Priority;
 
     use super::{
-        MODES, Mode, Starter, Unbraked, blocked_said, clock, marked_good_judged, passed_said,
-        started_by, unconnected,
+        MODES, Mode, Starter, Unbraked, blocked_said, clock, marked_good_judged,
+        outstanding_judged, passed_said, said_held, started_by, unconnected,
     };
     use crate::braked::{Blocked, Kept, Passed};
+
+    /// One entry a journal was told: its priority, text, catalogue
+    /// message's name and fields.
+    type Heard = (
+        Priority,
+        String,
+        Option<&'static str>,
+        Vec<(String, String)>,
+    );
+
+    /// What a journal was told, each entry in its order.
+    #[derive(Default)]
+    struct Told(Vec<Heard>);
+
+    impl atomos_journal::Journal for Told {
+        fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+            self.0.push((
+                entry.priority,
+                entry.message.to_owned(),
+                entry.identity.map(|message| message.name),
+                entry
+                    .fields
+                    .iter()
+                    .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                    .collect(),
+            ));
+        }
+    }
+
+    /// Verifies: REQ-UPDATE-227. Technique: partition. Oracle: specification.
+    ///
+    /// Each class of what the reading gives -- a peak, no unit's own group,
+    /// a file that does not read -- said as the requirement says it: the
+    /// catalogue's entry with the bytes as its field, a warning that it
+    /// runs in no group of its unit's own, a warning naming the file.
+    #[test]
+    fn a_part_says_what_its_unit_held_at_most_or_why_it_could_not_read_it() {
+        let peak = atomos_peer::peak::Peak {
+            unit: "atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service".to_owned(),
+            bytes: 2_621_440,
+        };
+        let mut told = Told::default();
+        said_held(Ok(Some(peak)), &mut told);
+        assert_eq!(
+            told.0,
+            [(
+                Priority::Info,
+                "atomos-update: atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service \
+                 held at most 2621440 bytes"
+                    .to_owned(),
+                Some("unit-memory-peak"),
+                vec![("ATOMOS_MEMORY_PEAK".to_owned(), "2621440".to_owned())]
+            )]
+        );
+        // In no unit's own group: a warning, never a reading left out.
+        let mut told = Told::default();
+        said_held(Ok(None), &mut told);
+        assert_eq!(
+            told.0,
+            [(
+                Priority::Warning,
+                "atomos-update: what its unit held at most could not be read: it runs in no \
+                 group of its unit's own -- a group namespace of its own, or a group below its \
+                 unit's"
+                    .to_owned(),
+                None,
+                Vec::new()
+            )]
+        );
+        let unread = atomos_peer::peak::Error::Unreadable {
+            path: "/sys/fs/cgroup/base.slice/x.service/memory.peak".into(),
+            source: std::io::Error::from_raw_os_error(2),
+        };
+        let mut told = Told::default();
+        said_held(Err(unread), &mut told);
+        assert_eq!(
+            told.0,
+            [(
+                Priority::Warning,
+                format!(
+                    "atomos-update: what its unit held at most could not be read: \
+                     /sys/fs/cgroup/base.slice/x.service/memory.peak could not be read: {}",
+                    std::io::Error::from_raw_os_error(2)
+                ),
+                None,
+                Vec::new()
+            )]
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-227. Technique: decision-table. Oracle:
+    /// specification.
+    ///
+    /// Every rule of who starts a mode: a unit's says what its unit held
+    /// at most, but the brake's metrics, which a reader asks for every
+    /// minute; udev's and a person's say none.
+    #[test]
+    fn every_mode_a_unit_starts_but_the_brake_s_metrics_says_what_its_unit_held() {
+        for mode in MODES {
+            let metrics = mode.words() == ["brake", "metrics"];
+            assert_eq!(
+                mode.says_held,
+                mode.starter() == Starter::Unit && !metrics,
+                "{:?}",
+                mode.words()
+            );
+        }
+        assert!(
+            MODES
+                .iter()
+                .any(|mode| mode.words() == ["brake", "metrics"])
+        );
+    }
 
     #[test]
     fn a_boot_clock_that_did_not_read_is_said_with_the_kernel_s_answer() {
@@ -1782,6 +2064,77 @@ mod tests {
             )
         );
         assert_eq!(Priority::Alert.to_string(), "<1>");
+    }
+
+    /// Requirement: the brief raiseunsaid -- a raise of the minimum the
+    /// clock holds back is said after the raise's pass, and only while it
+    /// is outstanding: never with the clock set, never on trial, never once
+    /// the minimum is of the version's day, and never where the minimum or
+    /// the version was not read. Technique: decision table over the clock,
+    /// the boot's assessment and the minimum's day against the version's.
+    /// Oracle: decision 0078 -- the minimum raised to the day of the version
+    /// marked good, by a clock its keeper set.
+    #[test]
+    fn a_raise_held_back_by_the_clock_is_said_while_it_is_outstanding_and_only_then() {
+        use crate::floor::{Clock, Outstanding};
+        let today: atomos_vault::administrator::Day = "2026-12-26".parse().expect("a day");
+        let first = atomos_image::floor::Floor { count: 1 };
+        let raised = atomos_image::floor::Floor {
+            count: atomos_image::floor::count(today.number()),
+        };
+        let running = "20261226T0800Z";
+        let held = |floor| move || Some((floor, running.to_owned()));
+        let floor: atomos_vault::administrator::Day = "2026-01-01".parse().expect("a day");
+        // No clock, marked good, the minimum below the version: said --
+        // the clock's to raise where something can set it, a time source's
+        // in the configuration where nothing can.
+        assert_eq!(
+            outstanding_judged(Clock::Unsynchronised, true, || true, held(first)),
+            Some(Outstanding::Unsynchronised {
+                version: running.to_owned(),
+                floor,
+                built: today,
+            })
+        );
+        assert_eq!(
+            outstanding_judged(Clock::Unsynchronised, false, || true, held(first)),
+            Some(Outstanding::Unsettable {
+                version: running.to_owned(),
+                floor,
+                built: today,
+            })
+        );
+        // The clock set: the raise runs, nothing outstanding to say -- and
+        // nothing more is read.
+        assert_eq!(
+            outstanding_judged(
+                Clock::Synchronised(today),
+                true,
+                || unreachable!("the clock decides first"),
+                || unreachable!("the clock decides first"),
+            ),
+            None
+        );
+        // On trial: no raise is due, whatever the clock.
+        assert_eq!(
+            outstanding_judged(
+                Clock::Unsynchronised,
+                true,
+                || false,
+                || { unreachable!("on trial decides first") }
+            ),
+            None
+        );
+        // Raised already, on an earlier start of the version: nothing.
+        assert_eq!(
+            outstanding_judged(Clock::Unsynchronised, true, || true, held(raised)),
+            None
+        );
+        // The minimum or the version not read: the raise's own steps said so.
+        assert_eq!(
+            outstanding_judged(Clock::Unsynchronised, false, || true, || None),
+            None
+        );
     }
 
     /// Verifies: REQ-UPDATE-130. Technique: fault-injection. Oracle: specification.

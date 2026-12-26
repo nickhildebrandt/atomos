@@ -1527,7 +1527,7 @@ can test.
 | `atomos-varlink` | Varlink (decision 0136): its messages read and written, a stream cut into them by one framer that does no input or output, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-metrics` | A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, and the record a program keeps between its runs |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
-| `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
+| `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected; and what the unit a program runs in held at most, which it says as it ends |
 | `atomos-tpm` | atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; over `atomos-cryptography`'s module `tpm`, the one binding |
 | `atomos-signer` | The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never "sign these bytes" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client |
 | `atomos-device-signer` | The one program of an image that uses a key in the TPM (roadmap M4.69), so that no networked process opens `/dev/tpmrm0`: socket-activated before `sysinit.target`, without a network, as its own user in the group `tss`; each caller judged by its pidfd and unit against the image's admissions, its typed operation done, and who asked for what said to the journal |
@@ -1645,7 +1645,7 @@ can test.
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, and the printer named by its ipps URI asked over IPPS alone through the one HTTPS client |
 | `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to the ipps address the device directory names for its printer, on the local networks, by the key confirmed for it, its outcome said on the journal |
-| `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
+| `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, its port kept refusing once it is gone, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
 | `atomos-escl-simulator` | An eSCL scanner simulated, as real devices answer and fail, on the one simulated device's server: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped |
 | `atomos-ipp-simulator` | An IPP Everywhere printer simulated, as real printers answer and fail, on the one simulated device's server: the print's tests' and the test daemon's printers (decision 0249) -- test code, never shipped |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
@@ -4350,7 +4350,27 @@ again to write it (`atomos_syscall_process::file::openat2`,
     out compiles, and its port is free again at the statement's end where
     the socket was given up too (M0.402); where the socket moves into a
     server's thread, the socket holds the port and a temporary `Port` is no
-    breach.
+    breach. A port that had a server and is to refuse once the server is
+    gone -- a device
+    switched off, an archive or a receiver away -- is kept, never given up,
+    and by one way only: `atomos_device_simulator::port`, by whose
+    listeners the device simulator's servers (`gone`) and the harness's
+    HTTP server (`away`, `back`) listen, binds a socket beside the listener
+    before it goes and holds the port, refusing, until the test lets it go
+    or a listener takes it back; a port the kernel picked can be kept so,
+    one a server was told cannot. It lives in the device simulator, not in
+    atomos-testkit beside `listening`, because the device simulator's
+    servers keep their ports by it, and the device simulator is a library
+    the other simulators link, where the harness is only ever a development
+    dependency (§5d rule 3): it could link no module of testkit's. The
+    kept socket sets no `SO_REUSEADDR`, so that no listener that sets it --
+    the standard library's does -- shares the port while it is kept. A port
+    given up may be given to the next socket that binds port 0 -- a scanner
+    gone was answered by another test's in 5 of 735 runs (2026-12-26) -- and a server that binds it again by number may find it
+    taken. A listener whose port is to refuse once it goes is shut
+    (`port::shut`), not only closed: a closed one takes connections while a
+    copy of its descriptor is open, as a fork carries one until its program
+    executes.
 38. **A socket given a timeout is read through
     `atomos_cryptography::tls::Uninterrupted`** -- the product's, a
     test's and the harness's alike, a stream's or a datagram socket's,
@@ -5865,7 +5885,24 @@ firewall not loaded.
 These are **test-environment oracles** (§3): they run on our machines, never on
 a build path, and a machine without one reports a named skip rather than a
 silent pass. An oracle on Debian's pinned packages never skips: its stage
-lays them out, and fails where it cannot. What a test lays above them goes
+lays them out, and fails where it cannot. **The list, its lock and its
+groups say one thing** (C-ORACLES-1, C-ORACLES-2): every package
+`ci/oracles/packages` names is pinned in `ci/oracles/packages.lock`, which
+only `cargo xtask oracles pin` writes; and an oracle test that reaches
+`atomos_testkit::oracle::ENVIRONMENT` -- through `run::pinned` or any helper
+of its crate or the test kit, as the `lint` stage reads the call graph of
+the crates' syntax trees -- is run only by groups of `ci/oracles.tsv` whose
+programs say `pinned`, and every such group runs one. Both hold at stage 1,
+offline: a list and a lock that parted (2026-12-26: zsh and fish named,
+neither pinned) and a test that asks the environment in a group that lays
+none out otherwise fail a tier's mechanism stage forty minutes in. The
+first holds one way: whether the lock still pins a package the list no
+longer names it cannot say -- the lock records no package as asked for,
+and the dependencies that would say which are roots are not in the tree --
+so such a package stays pinned and laid out, work spent and never a
+program missing, until the pin runs again or `cargo xtask oracles lay`
+checks the roots from the packages it holds (roadmap M0.462).
+What a test lays above them goes
 into the same overlay, one a directory (`atomos_testkit::oracle::laid_over_with`):
 an overlay over theirs is refused past the kernel's stacking depth, which a
 machine whose root is an overlay reaches at once. **A daemon an oracle starts
@@ -6094,8 +6131,17 @@ instead -- a test ignored as a measurement behind the `real-world` feature
 `measurements` stage runs and records without gating (§10): the real Quad9 over TLS is [measurement
 0176](docs/measurements/0176-dot-to-the-real-quad9.md). A user network
 that only carries a port forwarded for the test, on a machine with no
-network the internet is behind, asks no world; the tests that still claim
-the real world through one are roadmap M0.118's to move.
+network the internet is behind, asks no world. A machine that has a way out
+as well goes out by the prober's wire, and its user network carries only
+the test's own -- its host's pages, a port forwarded -- on a network the
+internet is not behind, at an address written, so that QEMU names it no
+resolver: its card there is captured, and the test holds that the machine
+sent there to the host alone (`acceptance::kiosk_world`, roadmap M0.458).
+The check reads IPv4 alone, which holds because QEMU's user network starts
+without IPv6 (`user,ipv6=off`); a test that turned IPv6 on there would need
+the check to read it too.
+The tests that still claim the real world through one are roadmap M0.118's
+to move.
 
 The things outside the image are simulated by **our own software, written in
 Rust**: PPPoE, a DNS provider, external DHCP, and the traffic that
@@ -8048,7 +8094,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); every atomic ordering weaker than `SeqCst` with its reason (C-ORDERING-1, §7a rule 13 orderings); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and every OpenAPI document of the workspace keeping each rule of the API Standard its lint checks (C-API-2, Q-355): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each data format's one owner and its libraries, and every format read fuzzed through its owner (C-FORMATS-1, C-FORMATS-2), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one (C-ORACLES-2, §7); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); every atomic ordering weaker than `SeqCst` with its reason (C-ORDERING-1, §7a rule 13 orderings); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and every OpenAPI document of the workspace keeping each rule of the API Standard its lint checks (C-API-2, Q-355): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
@@ -9841,7 +9887,8 @@ network waits for nothing a person has to type.
 `every_service_says_the_slice_of_the_layer_decision_0152_assigns_it` holds
 every service of every golden case to the slice of the layer the decision
 assigns it, by an oracle written from the decision; the claims `layers:floor`,
-`layers:workload_bounded` and `layers:lower_layers_serve` hold every running
+`layers:workload_bounded`, `layers:tasks_from_the_start` and
+`layers:lower_layers_serve` hold every running
 image to it, and the catalogue of exhaustion attacks sets upon it. Upward
 edges are not checked yet: the units' graph checked at build time, and a
 claim `layers:no_upward_edge` with it, are still to come (DM-e, decision
@@ -10045,6 +10092,8 @@ the helpers only they run, where a module runs the service under a unit of
 its own: one description per program makes its unit, and an image holds
 one unit of it (the owner, 2026-12-23 07:20) -- Unbound's today, its
 System V script with them ([unbound](docs/modules/unbound.md#hardening));
+units no module runs, of work atomos does another way (the coordinator,
+2026-12-23) -- man-db's, OpenZFS's scrub and trim;
 and the scripts of packages that stay which no atomos machine runs: the
 SysV init scripts, the message of the day's and the X session's (no shell
 program ships, the owner, D-20261223-0745). One exception waits: Kea's own
@@ -10052,7 +10101,12 @@ units, still unpacked and left disabled beside the unit of each network's
 Kea that atomos writes, until atomos's own DHCP server takes Kea's place
 (roadmap M4.147, M21.41). Nor are the set-user-ID and set-group-ID
 programs no caller on any image has, with their manual pages and PAM
-services (decision 0325). Every package's translations are kept (the
+services (decision 0325). One item waits for the owner's word (Q-598, a
+single item proposed, never removed by anyone else): alsa-utils' udev rule
+and its two units of a stored mixer state an atomos machine never keeps,
+whose work the drivers module's own rule does
+([drivers](docs/modules/drivers.md#sound-cards-set-to-their-initial-state-as-they-appear),
+roadmap M4.165, measurement 0405) -- built, and landed only on his yes. Every package's translations are kept (the
 owner, 2026-12-20).
 
 One property of a shipped file is never kept: **a set-user-ID or

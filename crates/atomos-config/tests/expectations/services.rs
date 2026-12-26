@@ -79,6 +79,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-time-synchronised.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
             "smartmontools.service",
@@ -104,6 +105,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-time-synchronised.service",
             "atomos-time-wait.service",
             "atomos-time-serve.service",
             "smartmontools.service",
@@ -146,6 +148,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-time-synchronised.service",
             "smartmontools.service",
             "atomos-hotplug.service",
             "atomos-hotplug-open.service",
@@ -223,6 +226,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-time-synchronised.service",
             "smartmontools.service",
             "atomos-hotplug.service",
             "atomos-hotplug-open.service"
@@ -234,6 +238,7 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
+            "atomos-time-synchronised.service",
             "atomos-time-wait.service",
             "smartmontools.service",
             "atomos-hotplug.service",
@@ -249,6 +254,9 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
     assert!(running_on("atomos-time.service"));
     assert!(running_on("atomos-time-wait.service"));
     assert!(!running_on("atomos-time-steer.service"));
+    // The waiter that reaches the target of the clock synchronised ends once
+    // the clock is: measured, never claimed running.
+    assert!(!running_on("atomos-time-synchronised.service"));
     let ceiling = |unit: &str| {
         let Some(Check::CommandSucceeds { argv }) = minimal
             .iter()
@@ -270,6 +278,10 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
         ),
         (
             "atomos-time-wait.service",
+            atomos_config::expectations::TIME_WAITER_EXPOSURE,
+        ),
+        (
+            "atomos-time-synchronised.service",
             atomos_config::expectations::TIME_WAITER_EXPOSURE,
         ),
     ] {

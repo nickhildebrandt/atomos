@@ -135,8 +135,10 @@ fn layered(layer: &Path, world: &str) -> (String, String) {
         layer,
         world,
         &atomos_modules::unbound::Upstream {
-            resolvers: RESOLVERS.map(str::to_owned).to_vec(),
-            tls: Some(PROVEN.to_owned()),
+            resolvers: atomos_modules::unbound::Resolvers {
+                addresses: RESOLVERS.map(str::to_owned).to_vec(),
+                tls: Some(PROVEN.to_owned()),
+            },
             refuse_rebinding: true,
             validate: true,
             protected: true,
@@ -478,16 +480,20 @@ fn a_machine_s_own_resolver_asks_the_project_s_for_the_project_s_names() {
     let (files, world) = of_the_lab("files");
     let (gw2, _) = of_the_lab("gw2");
     let server = atomos_modules::unbound::Upstream {
-        resolvers: RESOLVERS.map(str::to_owned).to_vec(),
-        tls: Some(PROVEN.to_owned()),
+        resolvers: atomos_modules::unbound::Resolvers {
+            addresses: RESOLVERS.map(str::to_owned).to_vec(),
+            tls: Some(PROVEN.to_owned()),
+        },
         refuse_rebinding: true,
         validate: true,
         protected: false,
         project: files,
     };
     let router = atomos_modules::unbound::Upstream {
-        resolvers: Vec::new(),
-        tls: None,
+        resolvers: atomos_modules::unbound::Resolvers {
+            addresses: Vec::new(),
+            tls: None,
+        },
         refuse_rebinding: false,
         validate: true,
         protected: false,

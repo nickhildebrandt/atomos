@@ -27,48 +27,58 @@
         <property name="hexpand">true</property>
         <property name="vexpand">true</property>
         <child>
-          <object class="GtkTextView" id="from_entry">
-            <property name="accepts-tab">false</property>
-            <accessibility>
-              <relation name="labelled-by">from_combo</relation>
-            </accessibility>
-            <property name="wrap-mode">char</property>
-            <property name="input-hints">no-emoji|no-spellcheck|inhibit-osk</property>
+          <!-- The host of the entry's context menu (atomos_desktop_kit::menu::Host),
+               which presents it as it is allocated, as a text view does not. The
+               entry's focus is the host's: it is not left as the focus goes into
+               the entry's menu. -->
+          <object class="GtkBox" id="from_host">
+            <!-- Across, the entry takes the width, as the column gave it. -->
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkTextView" id="from_entry">
+                <property name="accepts-tab">false</property>
+                <accessibility>
+                  <relation name="labelled-by">from_combo</relation>
+                </accessibility>
+                <property name="wrap-mode">char</property>
+                <property name="input-hints">no-emoji|no-spellcheck|inhibit-osk</property>
+                <child>
+                  <object class="GtkGestureClick">
+                    <property name="button">3</property>
+                    <property name="exclusive">true</property>
+                    <property name="propagation-phase">capture</property>
+                    <signal name="pressed" handler="from_entry_click_cb" swapped="true"/>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkShortcutController">
+                    <property name="scope">local</property>
+                    <child>
+                      <object class="GtkShortcut">
+                        <property name="trigger">Menu</property>
+                        <property name="action">action(context-menu.popup)</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkShortcut">
+                        <property name="trigger">&lt;Shift&gt;F10</property>
+                        <property name="action">action(context-menu.popup)</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkEventControllerKey" id="from_event_controller">
+                    <property name="propagation-phase">capture</property>
+                    <signal name="key-pressed" handler="key_press_cb" swapped="true"/>
+                  </object>
+                </child>
+              </object>
+            </child>
             <child>
               <object class="GtkEventControllerFocus">
                 <signal name="enter" handler="from_entry_enter_cb" swapped="true"/>
                 <signal name="leave" handler="from_entry_leave_cb" swapped="true"/>
-              </object>
-            </child>
-            <child>
-              <object class="GtkGestureClick">
-                <property name="button">3</property>
-                <property name="exclusive">true</property>
-                <property name="propagation-phase">capture</property>
-                <signal name="pressed" handler="from_entry_click_cb" swapped="true"/>
-              </object>
-            </child>
-            <child>
-              <object class="GtkShortcutController">
-                <property name="scope">local</property>
-                <child>
-                  <object class="GtkShortcut">
-                    <property name="trigger">Menu</property>
-                    <property name="action">action(context-menu.popup)</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkShortcut">
-                    <property name="trigger">&lt;Shift&gt;F10</property>
-                    <property name="action">action(context-menu.popup)</property>
-                  </object>
-                </child>
-              </object>
-            </child>
-            <child>
-              <object class="GtkEventControllerKey" id="from_event_controller">
-                <property name="propagation-phase">capture</property>
-                <signal name="key-pressed" handler="key_press_cb" swapped="true"/>
               </object>
             </child>
           </object>
@@ -91,48 +101,58 @@
           </object>
         </child>
         <child>
-          <object class="GtkTextView" id="to_entry">
-            <property name="accepts-tab">false</property>
-            <accessibility>
-              <relation name="labelled-by">to_combo</relation>
-            </accessibility>
-            <property name="wrap-mode">char</property>
-            <property name="input-hints">no-emoji|no-spellcheck|inhibit-osk</property>
+          <!-- The host of the entry's context menu (atomos_desktop_kit::menu::Host),
+               which presents it as it is allocated, as a text view does not. The
+               entry's focus is the host's: it is not left as the focus goes into
+               the entry's menu. -->
+          <object class="GtkBox" id="to_host">
+            <!-- Across, the entry takes the width, as the column gave it. -->
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="GtkTextView" id="to_entry">
+                <property name="accepts-tab">false</property>
+                <accessibility>
+                  <relation name="labelled-by">to_combo</relation>
+                </accessibility>
+                <property name="wrap-mode">char</property>
+                <property name="input-hints">no-emoji|no-spellcheck|inhibit-osk</property>
+                <child>
+                  <object class="GtkGestureClick">
+                    <property name="button">3</property>
+                    <property name="exclusive">true</property>
+                    <property name="propagation-phase">capture</property>
+                    <signal name="pressed" handler="to_entry_click_cb" swapped="true"/>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkShortcutController">
+                    <property name="scope">local</property>
+                    <child>
+                      <object class="GtkShortcut">
+                        <property name="trigger">Menu</property>
+                        <property name="action">action(context-menu.popup)</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkShortcut">
+                        <property name="trigger">&lt;Shift&gt;F10</property>
+                        <property name="action">action(context-menu.popup)</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkEventControllerKey" id="to_event_controller">
+                    <property name="propagation-phase">capture</property>
+                    <signal name="key-pressed" handler="key_press_cb" swapped="true"/>
+                  </object>
+                </child>
+              </object>
+            </child>
             <child>
               <object class="GtkEventControllerFocus">
                 <signal name="enter" handler="to_entry_enter_cb" swapped="true"/>
                 <signal name="leave" handler="to_entry_leave_cb" swapped="true"/>
-              </object>
-            </child>
-            <child>
-              <object class="GtkGestureClick">
-                <property name="button">3</property>
-                <property name="exclusive">true</property>
-                <property name="propagation-phase">capture</property>
-                <signal name="pressed" handler="to_entry_click_cb" swapped="true"/>
-              </object>
-            </child>
-            <child>
-              <object class="GtkShortcutController">
-                <property name="scope">local</property>
-                <child>
-                  <object class="GtkShortcut">
-                    <property name="trigger">Menu</property>
-                    <property name="action">action(context-menu.popup)</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkShortcut">
-                    <property name="trigger">&lt;Shift&gt;F10</property>
-                    <property name="action">action(context-menu.popup)</property>
-                  </object>
-                </child>
-              </object>
-            </child>
-            <child>
-              <object class="GtkEventControllerKey" id="to_event_controller">
-                <property name="propagation-phase">capture</property>
-                <signal name="key-pressed" handler="key_press_cb" swapped="true"/>
               </object>
             </child>
           </object>
@@ -163,18 +183,9 @@
       </object>
     </child>
   </template>
-  <!-- A context menu, its parent the entry, set in code (a text view takes no popover as a child). -->
-  <object class="GtkPopoverMenu" id="from_context_menu">
-    <property name="menu-model">context_menu_model</property>
-    <property name="halign">start</property>
-    <property name="has-arrow">false</property>
-  </object>
-  <!-- A context menu, its parent the entry, set in code (a text view takes no popover as a child). -->
-  <object class="GtkPopoverMenu" id="to_context_menu">
-    <property name="menu-model">context_menu_model</property>
-    <property name="halign">start</property>
-    <property name="has-arrow">false</property>
-  </object>
+  <!-- The entries' context menu, which the converter holds as the kit's
+       (atomos_desktop_kit::menu::context): a text view presents no popover
+       of another's. -->
   <menu id="context_menu_model">
     <section>
       <item>

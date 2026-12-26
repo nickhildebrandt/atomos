@@ -395,12 +395,13 @@ atomos-template = { path = "../crates/atomos-template" }
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
-# and a desktop session's key files and manual pages as its claims read
-# them (`read_key_file`, `read_manual_page`), and a kernel setting's value
-# as the kernel prints one and the breaker's other value for it
-# (`read_kernel_setting_name`), and a configuration file of systemd's as a
-# claim reads it (`look_up_systemd_setting`): the test daemon's library,
-# which holds those alone.
+# a desktop session's key files and manual pages as its claims read
+# them (`read_key_file`, `read_manual_page`), a cluster's etcd's answers
+# (`read_etcd_members`), a kernel setting's value as the kernel prints one
+# and the breaker's other value for it (`read_kernel_setting_name`), and a
+# configuration file of systemd's as a claim reads it
+# (`look_up_systemd_setting`): the test daemon's library, which holds those
+# alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`).
@@ -965,6 +966,10 @@ path = "targets/read_kernel_setting_name.rs"
 [[bin]]
 name = "look_up_systemd_setting"
 path = "targets/look_up_systemd_setting.rs"
+
+[[bin]]
+name = "read_etcd_members"
+path = "targets/read_etcd_members.rs"
 
 [[bin]]
 name = "read_dns_frames"

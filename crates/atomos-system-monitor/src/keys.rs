@@ -65,7 +65,8 @@ pub static TABLE: [Shortcut; 19] = [
     // selected: it is no application accelerator -- GTK runs those in the
     // window's capture phase, before the focused entry's own Ctrl+C -- but
     // a shortcut of the process list's own (`data/ui/processes_page.ui`),
-    // reached only while the list has the focus.
+    // bound on the host around it, reached only while the list or its
+    // context menu has the focus, and shown in that menu.
     Shortcut {
         action: None,
         keys: &["<Control>c"],

@@ -2096,3 +2096,368 @@ fn a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_
         "ready {ready}; {found:?}; the session said {said:?}; the client said {lines:?} and {ended}"
     );
 }
+
+// --- a context menu at every scale -----------------------------------------------
+
+/// Set in the context menu test's client process: the factor its text is
+/// scaled by.
+const CONTEXT: &str = "ATOMOS_COMPOSITOR_TEST_CONTEXT_MENU";
+
+/// The context menu test's screen: 960x720 pixels, which 1.25 and 2
+/// divide into whole logical pixels.
+const CONTEXT_SIZE: (u32, u32) = (960, 720);
+
+/// The colour the context menu test's client draws its menu's items in:
+/// GNOME's green 4, `#2ec27e`.
+const ITEM: [u8; 4] = [0x2e, 0xc2, 0x7e, 0xff];
+
+/// How far right of the menu's left edge the test reads its column: past
+/// its border, its padding and an item's rounded corner (libadwaita:
+/// 1 + 6 + 6 pixels), before the item's text (12 pixels into it).
+const COLUMN: i32 = 15;
+
+/// The context menu test's client: a window whose box holds the desktop
+/// kit's context menu of four groups, as Files's menu of a selection,
+/// made and opened as every app makes and opens it
+/// (`atomos_desktop_kit::menu::context` and `menu::open`) -- GTK adds its
+/// separators after it is made --, its items drawn in [`ITEM`]. Once the
+/// menu is drawn it says it as [`said_menu`] words it. Its text is scaled
+/// by `text` halves, as the desktop's large text sets it. It says `ready`
+/// once its window has the focus, and opens the menu on F10.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn context_client(text: i32) {
+    use gtk::gio::prelude::ActionMapExt as _;
+
+    adw::init().expect("libadwaita on the compositor's display");
+    let settings = gtk::Settings::default().expect("GTK's settings");
+    settings.set_gtk_xft_dpi(96 * 1024 * text / 2);
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string("popover.menu modelbutton { background: #2ec27e; }");
+    gtk::style_context_add_provider_for_display(
+        &gtk::gdk::Display::default().expect("a display"),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let model = context_model();
+    let actions = gtk::gio::SimpleActionGroup::new();
+    for (name, enabled) in [
+        ("open", true),
+        ("console", true),
+        ("cut", true),
+        ("copy", true),
+        ("rename", true),
+        ("shown", true),
+        ("hidden", false),
+    ] {
+        let action = gtk::gio::SimpleAction::new(name, None);
+        action.set_enabled(enabled);
+        actions.add_action(&action);
+    }
+    // The kit's context menu, held by a box, as the Calculator's rows hold
+    // theirs (`atomos_desktop_kit::menu::Host`). The keys bound on the box
+    // show beside their items, as Files binds its views' keys on its host.
+    let host = gtk::Box::builder().hexpand(true).vexpand(true).build();
+    let keys = gtk::ShortcutController::new();
+    for (key, action) in KEYS {
+        keys.add_shortcut(gtk::Shortcut::new(
+            gtk::ShortcutTrigger::parse_string(key),
+            Some(gtk::NamedAction::new(action)),
+        ));
+    }
+    host.add_controller(keys.clone());
+    let window = gtk::Window::builder()
+        .title("atomos")
+        .default_width(400)
+        .default_height(400)
+        .decorated(false)
+        .child(&host)
+        .build();
+    window.insert_action_group("menu", Some(&actions));
+    // The menu opens on F10 pressed where the focus is, as an app's opens on
+    // the menu key, through the kit as every app opens it: with the grab
+    // GTK asks for, as a menu a person opens has it. Its content is measured
+    // as it is made and as it is first shown.
+    let owner = gtk::Button::with_label("owner");
+    host.append(&owner);
+    let holder = host.clone();
+    keys.add_shortcut(gtk::Shortcut::new(
+        gtk::ShortcutTrigger::parse_string("F10"),
+        Some(gtk::CallbackAction::new(move |_, _| {
+            let menu =
+                atomos_desktop_kit::menu::context(&holder, &holder, &model, Some((40.0, 20.0)));
+            let made = menu.measure(gtk::Orientation::Vertical, -1).1;
+            let measured = menu.clone();
+            menu.connect_map(move |_| {
+                let shown = measured.measure(gtk::Orientation::Vertical, -1).1;
+                let menu = measured.clone();
+                after_painting(&measured, move || said_menu(&menu, made, shown));
+            });
+            atomos_desktop_kit::menu::open(&menu);
+            gtk::glib::Propagation::Stop
+        })),
+    ));
+    let focused = owner.clone();
+    window.connect_is_active_notify(move |window| {
+        let focus = gtk::prelude::RootExt::focus(window);
+        if window.is_active()
+            && focus.as_ref() == Some(gtk::glib::object::Cast::upcast_ref(&focused))
+        {
+            println!("ready");
+        }
+    });
+    owner.grab_focus();
+    window.present();
+    let main = gtk::glib::MainLoop::new(None, false);
+    let quit = main.clone();
+    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
+    main.run();
+    if let Some(menu) = atomos_desktop_kit::menu::shown(&host) {
+        menu.unparent();
+    }
+}
+
+/// The context menu test's menu: four groups, as Files's menu of a
+/// selection, one item shown while its action is enabled and one hidden
+/// while its action is disabled. No item names its key: the keys are
+/// bound on the menu's holder, as Files binds its views' keys ([`KEYS`]).
+fn context_model() -> gtk::gio::Menu {
+    use gtk::prelude::ToVariant as _;
+
+    let model = gtk::gio::Menu::new();
+    for items in [
+        &[("Open", "menu.open")][..],
+        &[("Open in Console", "menu.console")],
+        &[("Cut", "menu.cut"), ("Copy", "menu.copy")],
+        &[
+            ("Rename", "menu.rename"),
+            ("Move to Trash", "menu.shown"),
+            ("Restore From Trash", "menu.hidden"),
+        ],
+    ] {
+        let group = gtk::gio::Menu::new();
+        for &(label, action) in items {
+            let item = gtk::gio::MenuItem::new(Some(label), Some(action));
+            if action == "menu.shown" || action == "menu.hidden" {
+                item.set_attribute_value("hidden-when", Some(&"action-disabled".to_variant()));
+            }
+            group.append_item(&item);
+        }
+        model.append_section(None, &group);
+    }
+    model
+}
+
+/// The keys the context menu test's client binds on its menu's holder,
+/// and the actions of [`context_model`] they run.
+const KEYS: [(&str, &str); 5] = [
+    ("<Control>o", "menu.open"),
+    ("<Control>x", "menu.cut"),
+    ("<Control>c", "menu.copy"),
+    ("F2", "menu.rename"),
+    ("Delete", "menu.shown"),
+];
+
+/// Says the open `menu` as [`context_client`] words it: `menu MADE SHOWN
+/// CONTENT SURFACE ITEMS KEYS` -- its content's height as it was made, as
+/// it was first shown and now, its surface's height, the window geometry
+/// it asks the compositor for, in logical pixels, its items drawn and the
+/// keys they show -- then a line `violation WORDS` for each of the test
+/// kit's violations of R23.18 (`menu::context_violations`).
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn said_menu(menu: &gtk::PopoverMenu, made: i32, shown: i32) {
+    use gtk::glib::object::Cast as _;
+    use gtk::glib::object::ObjectExt as _;
+
+    let surface = menu
+        .first_child()
+        .and_then(|surface| surface.compute_bounds(menu))
+        .expect("the menu's surface");
+    let (mut items, mut keys) = (0, 0);
+    let mut widgets = vec![menu.clone().upcast::<gtk::Widget>()];
+    while let Some(widget) = widgets.pop() {
+        if widget.css_name() == "modelbutton" && widget.is_drawable() {
+            items += 1;
+            if widget
+                .property::<Option<String>>("accel")
+                .is_some_and(|key| !key.is_empty())
+            {
+                keys += 1;
+            }
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            widgets.push(next);
+        }
+    }
+    let content = menu.measure(gtk::Orientation::Vertical, menu.width()).1;
+    println!(
+        "menu {made} {shown} {content} {} {items} {keys}",
+        surface.height()
+    );
+    for violation in atomos_desktop_testkit::menu::context_violations(menu) {
+        println!("violation {violation}");
+    }
+}
+
+/// Verifies: R23.18. Technique: partition by scale (1, 1.25, 2) and by the
+/// text's size (its own, large). Oracle: the test kit's check on the
+/// client's menu, its content as it was made and first shown, the
+/// configure the compositor sent against the size the menu asked for, and
+/// the menu's pixels on the screen.
+///
+/// The kit's context menu, opened by a key as soon as it is made, its
+/// content growing after it is made, is first shown with that content,
+/// configured at the size it asks for and drawn whole: its last item ends
+/// as far above its lower edge as its first begins below its upper one,
+/// on the client's word and on the screen, at every scale and at large
+/// text.
+#[test]
+fn a_context_menu_ends_as_far_below_its_last_item_as_above_its_first_at_every_scale() {
+    if let Some(text) = std::env::var_os(CONTEXT) {
+        context_client(
+            text.to_str()
+                .and_then(|text| text.parse().ok())
+                .expect("a text factor in halves"),
+        );
+        return;
+    }
+    for (value, text) in [(120, "2"), (150, "2"), (240, "2"), (120, "3")] {
+        context_menu_at(value, text);
+    }
+}
+
+/// F10, pressed and let go where the client has the focus.
+fn f10_pressed(session: &mut Session<Headless>) {
+    for pressed in [true, false] {
+        session.input(
+            Event::Key {
+                time_us: now_us().expect("the clock"),
+                code: 68,
+                pressed,
+            },
+            now_us().expect("the clock"),
+        );
+    }
+}
+
+/// The context menu test at `value` 120ths, the client's text scaled by
+/// `text` halves.
+fn context_menu_at(value: u32, text: &str) {
+    let scale = Scale::from_120ths(value).expect("a scale");
+    let (width, height) = CONTEXT_SIZE;
+    let (runtime, listener) = listening();
+    let mut session = Session::new(
+        Headless::new(
+            atomos_graphics::Size { width, height },
+            scale,
+            60_000,
+            Monotonic,
+        )
+        .expect("a headless screen"),
+        us(),
+        None,
+    )
+    .expect("a session");
+    let mut child = rerun_as_client(
+        &runtime,
+        &runtime.path().join("wayland-0"),
+        "a_context_menu_ends_as_far_below_its_last_item_as_above_its_first_at_every_scale",
+        (CONTEXT, text),
+    );
+    let (mut woken, heard, reader) = Woken::reading(listener, &mut child);
+    let mut lines: Vec<String> = Vec::new();
+    let ready = woken.turned_until(&mut session, |_| {
+        lines.extend(heard.try_iter());
+        lines.iter().any(|line| line == "ready")
+    });
+    f10_pressed(&mut session);
+    let measured = woken.turned_until(&mut session, |_| {
+        lines.extend(heard.try_iter());
+        lines.iter().any(|line| line.starts_with("menu "))
+    });
+    // The menu drawn and shown, and no frame due: the picture holds.
+    let settled = woken.turned_until(&mut session, |session| {
+        session.deadline().is_none()
+            && session
+                .desktop()
+                .popups()
+                .first()
+                .is_some_and(|menu| menu.location.is_some())
+    });
+    let said = lines.iter().find(|line| line.starts_with("menu ")).cloned();
+    let menu = session.desktop().popups().first().map(|menu| {
+        let asked = menu.popup.positioner().map(|positioner| positioner.size);
+        (menu.location, menu.size, asked)
+    });
+    let pixels = session.screen().read().expect("the screen read back");
+    let ending = ended(child);
+    let _joined = reader.join();
+    let told = format!("at {scale}, text {text} halves: the client said {lines:?} and {ending}");
+    assert!(ready, "the client never had the focus {told}");
+    assert!(measured, "the client measured no menu {told}");
+    assert!(settled, "the menu's picture never held {told}");
+    let Some((Some(at), size, asked)) = menu else {
+        panic!("no menu shown {told}");
+    };
+    assert_eq!(asked, Some(size), "the size the menu asked for, {told}");
+    // The client's own account: no violation of the test kit's check -- its
+    // last item as far above its lower edge as its first below its upper
+    // one, as high as its content --, its surface the size it was
+    // configured with, all six items drawn and the five keys shown beside
+    // theirs, each a whole number of logical pixels.
+    let numbers: Vec<i32> = said
+        .as_deref()
+        .unwrap_or_default()
+        .split(' ')
+        .filter_map(|word| word.parse().ok())
+        .collect();
+    let [made, shown, content, surface, items, keys] = numbers[..] else {
+        panic!("no menu said in whole pixels, {told}");
+    };
+    let violations: Vec<&String> = lines
+        .iter()
+        .filter(|line| line.starts_with("violation "))
+        .collect();
+    assert_eq!(violations, Vec::<&String>::new(), "{told}");
+    // The content grew after the menu was made -- the case --, and the menu
+    // was first shown with it grown, at the size it asked for.
+    assert!(made < content, "{told}");
+    assert_eq!(
+        (shown, surface, items, keys),
+        (
+            content,
+            size.height,
+            6,
+            i32::try_from(KEYS.len()).expect("five keys")
+        ),
+        "{told}"
+    );
+    // On the screen, down a column through the items' left ends: the
+    // first and the last row of the items' colour, against the menu's
+    // edges at the scale.
+    let pixel = |logical: i32| usize::try_from(at_scale(logical, value)).expect("a pixel");
+    let column = pixel(at.x + COLUMN);
+    let (top, bottom) = (pixel(at.y), pixel(at.y + size.height));
+    let row_width = usize::try_from(width).expect("a width");
+    let coloured: Vec<usize> = (top..bottom)
+        .filter(|row| {
+            let start = (row * row_width + column) * 4;
+            pixels.get(start..start + 4) == Some(&ITEM[..])
+        })
+        .collect();
+    let (Some(first), Some(last)) = (coloured.first(), coloured.last()) else {
+        panic!("no item drawn between rows {top} and {bottom} of column {column}, {told}");
+    };
+    let (over, under) = (first - top, bottom - 1 - last);
+    assert!(
+        over.abs_diff(under) <= 1,
+        "{over} rows above the first item and {under} below the last, {told}"
+    );
+}

@@ -650,7 +650,8 @@ fn clicks(entry: &gtk::TextView) -> Vec<gtk::GestureClick> {
         .collect()
 }
 
-/// A context menu, from the menu key, selects its entry's text; its copy
+/// A context menu, from the menu key, selects its entry's text; it is held
+/// by the entry's host, which holds the entry's focus; its copy
 /// takes that entry's text, though the menu took the focus, without the
 /// thousands separators; its paste replaces that entry's text, line breaks
 /// as spaces. A secondary click opens its entry's menu.
@@ -658,13 +659,11 @@ pub(crate) fn context_menus() {
     let (window, converter) = converting("length", "kilometer", "meter");
     on(&window).equation().set_show_thousands(true);
     let (from_entry, to_entry) = entries(&converter);
-    let from_menu = super::part::<gtk::PopoverMenu>(&from_entry, "from_context_menu");
-    let to_menu = super::part::<gtk::PopoverMenu>(&to_entry, "to_context_menu");
     focus(&from_entry);
     entered(&window, "1234");
     focus(&to_entry);
     act(&converter, "context-menu.popup");
-    assert!(to_menu.is_visible() && !from_menu.is_visible());
+    assert!(menu_of(&converter, &to_entry));
     let buffer = to_entry.buffer();
     assert_eq!(
         buffer
@@ -672,35 +671,88 @@ pub(crate) fn context_menus() {
             .map(|(start, end)| buffer.text(&start, &end, false).to_string()),
         Some(converter.texts().1)
     );
-    to_menu.popdown();
+    // The entry's focus is told by its host -- a box has no focus
+    // controller of its own --, which holds the menu: the focus going into
+    // the menu does not leave the entry. GTK tells a controller left only
+    // where the focus leaves all its widget contains
+    // (`gtkeventcontrollerfocus.c`); the kit's patterns show it with a menu
+    // shown, which an app's menu, opened with a grab, is not on the test
+    // display.
+    let menu = entry_menu(&converter).unwrap_or_else(|| panic!("no menu"));
+    let host = menu.parent().unwrap_or_else(|| panic!("no host"));
+    assert_eq!(to_entry.parent().as_ref(), Some(&host));
+    assert!(
+        host.observe_controllers()
+            .iter::<glib::Object>()
+            .flatten()
+            .any(|controller| controller.is::<gtk::EventControllerFocus>())
+    );
+    menu_closed(&converter);
     focus(&from_entry);
     act(&converter, "context-menu.popup");
-    assert!(from_menu.is_visible() && !to_menu.is_visible());
+    assert!(menu_of(&converter, &from_entry));
     act(&converter, "context-menu.copy");
     assert_eq!(clipboard_text(), "1234");
-    from_menu.popdown();
+    menu_closed(&converter);
     focus(&super::part::<gtk::DropDown>(&converter, "category_combo"));
     act(&converter, "context-menu.popup");
-    assert!(to_menu.is_visible());
+    assert!(menu_of(&converter, &to_entry));
     act(&converter, "context-menu.copy");
-    to_menu.popdown();
-    settled();
+    menu_closed(&converter);
     assert_eq!(clipboard_text(), "1234000");
     clipboard().set_text("12\n");
     act(&converter, "context-menu.paste");
     super::until("the paste", || converter.texts().1 == "12 ");
     assert_eq!(converter.texts(), pair("0.012", "12 "));
-    for (entry, menu) in [(&from_entry, &from_menu), (&to_entry, &to_menu)] {
+    for entry in [&from_entry, &to_entry] {
         for gesture in clicks(entry) {
             assert_eq!(gesture.button(), 3, "a secondary click");
             gesture.emit_by_name::<()>("pressed", &[&1_i32, &4.0_f64, &4.0_f64]);
             settled();
-            assert!(menu.is_visible());
-            menu.popdown();
-            settled();
+            assert!(menu_of(&converter, entry));
+            menu_closed(&converter);
         }
     }
     window.destroy();
+}
+
+/// The context menu the converter shows, if any: the kit's, held by the
+/// box around its entry, which presents it as it is allocated, as the kit
+/// finds it (`atomos_desktop_kit::menu::shown`).
+fn entry_menu(converter: &Converter) -> Option<gtk::PopoverMenu> {
+    let (from_entry, to_entry) = entries(converter);
+    [from_entry, to_entry]
+        .iter()
+        .filter_map(|entry| entry.parent().and_downcast::<gtk::Box>())
+        .find_map(|host| atomos_desktop_kit::menu::shown(&host))
+}
+
+/// Whether the converter shows `entry`'s context menu: one open, pointing
+/// into `entry`.
+fn menu_of(converter: &Converter, entry: &gtk::TextView) -> bool {
+    let Some(menu) = entry_menu(converter) else {
+        return false;
+    };
+    let (_, at) = menu.pointing_to();
+    let host = menu
+        .parent()
+        .unwrap_or_else(|| panic!("the menu has no host"));
+    let bounds = entry
+        .compute_bounds(&host)
+        .unwrap_or_else(|| panic!("the entry is not in the menu's host"));
+    let (x, y) = (f64::from(at.x()), f64::from(at.y()));
+    menu.is_visible()
+        && (f64::from(bounds.x())..f64::from(bounds.x() + bounds.width())).contains(&x)
+        && (f64::from(bounds.y())..f64::from(bounds.y() + bounds.height())).contains(&y)
+}
+
+/// Closes the converter's open context menu and waits until its host
+/// holds it no more.
+fn menu_closed(converter: &Converter) {
+    if let Some(menu) = entry_menu(converter) {
+        menu.popdown();
+        super::until("the context menu goes", || menu.parent().is_none());
+    }
 }
 
 /// Pasting needs an edited entry; the window's paste reaches the
@@ -756,7 +808,7 @@ pub(crate) fn paste_needs_an_entry() {
         pair("42", "4200"),
         "the menu's paste keeps the text"
     );
-    super::part::<gtk::PopoverMenu>(&from_entry, "from_context_menu").popdown();
+    menu_closed(&converter);
     focus(&from_entry);
     let buffer = from_entry.buffer();
     buffer.place_cursor(&buffer.end_iter());

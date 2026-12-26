@@ -215,7 +215,7 @@ fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
 
 /// Each of `asked` broken from the networks while the prober asks it, and
 /// mended -- where `unbroken` does not leave it so -- told, counted, as it
-/// comes: a line each, as the daemon would say it.
+/// comes: a line each, as the daemon would say it, with how long it took.
 fn each_from_a_network(
     (output, counting): (&Output, &Counting),
     (asked, unbroken, horizons): (
@@ -228,10 +228,10 @@ fn each_from_a_network(
 ) -> Result<String, Error> {
     let mut lines = String::new();
     for (id, origin) in asked {
-        let came = unless_unbroken(unbroken, id, || {
+        let (came, took) = unless_unbroken(unbroken, id, || {
             broken_from_a_network(image, prober, (id, horizons.contains(id)))
         })?;
-        let line = report::broken_line(&claimed(id, origin, came));
+        let line = report::broken_line(&claimed(id, origin, came, took));
         if let Some(told) = broken_told(&line) {
             output.outcome(told.outcome, &counting.next(&told.what), &told.why);
         }
@@ -264,6 +264,12 @@ fn to_break(
 /// minute to come back, and the daemon's own patience with it.
 const ONE: Duration = Duration::from_mins(2);
 
+/// How long one claim's breaker has: as long as its mender, and as long as
+/// the daemon waits for the other voters of a cluster to keep the quorum
+/// without this server's, for a breaker that takes it (decision 0148,
+/// amended 2026-12-26).
+const BREAK: Duration = ONE.saturating_add(atomos_test_world::answer::VOTER_WAITED);
+
 /// How long the prober has to ask one claim once: a port scan's patience.
 const ONCE: Duration = Duration::from_mins(1);
 
@@ -293,7 +299,7 @@ fn broken_from_a_network(
     if horizon && let Some(came) = beyond(&asked_once_more(prober, "beyond", id)?) {
         return Ok(came);
     }
-    let broke = image.told(&format!("break {id}"), ONE, |line| {
+    let broke = image.told(&format!("break {id}"), BREAK, |line| {
         report::done(line, "broke", id).is_some()
     })?;
     if let Some(Err(why)) = report::done(&broke, "broke", id) {
@@ -346,8 +352,8 @@ fn came_out(
 }
 
 /// The breaking run's claim `id` from `origin`, as it `came` out, with what
-/// the prober answered it.
-fn claimed(id: &str, origin: &str, came: (Broken, Answered)) -> BrokenClaim {
+/// the prober answered it and how long that `took`.
+fn claimed(id: &str, origin: &str, came: (Broken, Answered), took: Duration) -> BrokenClaim {
     let (broken, (asked, mended)) = came;
     BrokenClaim {
         id: id.to_owned(),
@@ -355,24 +361,32 @@ fn claimed(id: &str, origin: &str, came: (Broken, Answered)) -> BrokenClaim {
         broken,
         asked,
         mended,
+        took: Some(took),
     }
 }
 
 /// What `broken` makes of claim `id`, unless the run leaves it unbroken:
-/// answered, and not broken again -- nor asked -- where `unbroken` says so.
+/// answered, and not broken again -- nor asked -- where `unbroken` says so;
+/// with how long breaking it took, no time where it was not broken.
 fn unless_unbroken(
     unbroken: &BTreeMap<String, String>,
     id: &str,
     broken: impl FnOnce() -> Result<(Broken, Answered), Error>,
-) -> Result<(Broken, Answered), Error> {
+) -> Result<((Broken, Answered), Duration), Error> {
     match unbroken.get(id) {
         Some(selector) => Ok((
-            Broken::None(format!(
-                "answered, and not broken in this run: --unbroken {selector}"
-            )),
-            (None, None),
+            (
+                Broken::None(format!(
+                    "answered, and not broken in this run: --unbroken {selector}"
+                )),
+                (None, None),
+            ),
+            Duration::ZERO,
         )),
-        None => broken(),
+        None => {
+            let began = std::time::Instant::now();
+            broken().map(|came| (came, began.elapsed()))
+        }
     }
 }
 
@@ -508,6 +522,7 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::time::Duration;
 
     use atomos_output::{Output, Summary};
 
@@ -518,7 +533,12 @@ mod tests {
     use crate::testing::report::{Broken, BrokenClaim};
 
     fn claim(id: &str, broken: Broken) -> BrokenClaim {
-        claimed(id, &format!("{id}:1"), (broken, (None, None)))
+        claimed(
+            id,
+            &format!("{id}:1"),
+            (broken, (None, None)),
+            Duration::ZERO,
+        )
     }
 
     /// Verifies: REQ-TEST-850. Technique: partition. Oracle: specification (each way a claim the prober asks comes out, with the lines it answered while broken and once mended).
@@ -557,15 +577,38 @@ mod tests {
             unbroken_by("no breaker for it".to_owned()),
             (Broken::None("no breaker for it".to_owned()), (None, None))
         );
-        let claim = claimed("a:b", "a:1", came_out((None, asked()), (None, mended())));
+        let took = Duration::from_millis(212);
+        let claim = claimed(
+            "a:b",
+            "a:1",
+            came_out((None, asked()), (None, mended())),
+            took,
+        );
         assert_eq!(
-            (claim.id, claim.origin, claim.asked, claim.mended),
+            (
+                claim.id,
+                claim.origin,
+                claim.asked,
+                claim.mended,
+                claim.took
+            ),
             (
                 "a:b".to_owned(),
                 "a:1".to_owned(),
                 Some(asked()),
-                Some(mended())
+                Some(mended()),
+                Some(took)
             )
+        );
+    }
+
+    #[test]
+    fn a_breaker_is_waited_for_as_long_as_the_daemon_waits_for_the_quorum() {
+        // Oracle: the daemon's longest wait before it takes a voter, past
+        // the mender's own patience.
+        assert_eq!(
+            super::BREAK,
+            super::ONE + atomos_test_world::answer::VOTER_WAITED
         );
     }
 
@@ -668,8 +711,11 @@ mod tests {
         assert_eq!(
             left.ok(),
             Some((
-                Broken::None("answered, and not broken in this run: --unbroken a:*".to_owned()),
-                (None, None)
+                (
+                    Broken::None("answered, and not broken in this run: --unbroken a:*".to_owned()),
+                    (None, None)
+                ),
+                Duration::ZERO
             ))
         );
         let failed = (
@@ -680,7 +726,11 @@ mod tests {
             ),
         );
         let broken = unless_unbroken(&unbroken, "a:two", || Ok(failed.clone()));
-        assert_eq!(broken.ok(), Some(failed));
+        assert_eq!(broken.ok().map(|(came, _)| came), Some(failed));
+        let refused = unless_unbroken(&unbroken, "a:three", || {
+            Err(anyhow::anyhow!("the prober is gone"))
+        });
+        assert!(refused.is_err());
     }
 
     #[test]

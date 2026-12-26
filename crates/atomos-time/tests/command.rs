@@ -26,8 +26,8 @@ fn a_call_that_names_no_role_is_refused_with_its_usage() {
     for words in [
         &[][..],
         &["serve", "a", "b"],
-        &["wait"],
         &["wait", "soon"],
+        &["wait", "10", "more"],
         &["check", "a", "b"],
         &["retain-journal"],
         &["retain-journal", "90", "steered"],

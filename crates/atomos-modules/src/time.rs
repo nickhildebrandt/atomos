@@ -54,6 +54,15 @@
 //!   unit that starts before the time service -- the waiter, the updater's
 //!   waits -- connects all the same, and is answered once the service has
 //!   started: it waits on the socket, never on a timer.
+//! - **What waits for the clock however late it comes is wanted by
+//!   `atomos-time-synchronised.target`**, reached once the time service
+//!   says the clock synchronised, over its interface like everything else
+//!   -- `atomos-time-synchronised.service`, `atomos-time wait` with no
+//!   bound, ends well there alone and its success starts the target
+//!   (`OnSuccess=`), once a boot, as a target stays active -- and never by
+//!   a wait running out, nor by a stop: the minimum's raise, which a clock
+//!   later than its own wait leaves outstanding, is started again by it
+//!   (the brief raiseunsaid; decision 0207, amended 2026-12-26).
 //! - **The image's date bounds the clock** (Q-244): no step lands before
 //!   the date the build stamps (Q-277), nor past five years after it; a
 //!   certificate is judged at no earlier moment. PID 1 reads the same date
@@ -101,7 +110,8 @@ use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::time::{
     ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, SAVED_TIME, SERVER_ACCOUNT, SERVER_TABLE, SERVER_UNIT,
-    STEERER_UNIT, SYNCHRONISER_SOCKET, SYNCHRONISER_UNIT, WAITER_UNIT,
+    STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_SOCKET,
+    SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -109,8 +119,8 @@ use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::{Owner, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, ClockAccess, Device, Directories, Kind, Limits, Network, ProgramManifest, Restart,
-    User,
+    Capability, ClockAccess, Device, Directories, Kind, Limits, Network, ProgramManifest, Recovery,
+    Restart, Stopped, User,
 };
 use atomos_time::configuration::{Configuration, Hypervisor, Server};
 use atomos_time::program::Context;
@@ -410,6 +420,21 @@ fn kept_by_the_time_service(
     if settable {
         systemd::install(build.image, ID, &waiter())?;
     }
+    // What is to happen once the clock is set, whenever it is set -- the
+    // minimum's raise, which a clock that came after its wait leaves
+    // outstanding -- is wanted by a target the time service's word reaches,
+    // through the waiter with no bound; on every machine, as a clock judged
+    // unsettable from the configuration may still be set (`settable`
+    // misjudged).
+    systemd::reached(
+        build.image,
+        ID,
+        &systemd::Reached {
+            target: SYNCHRONISED_TARGET,
+            description: "The clock synchronised by the time service",
+            by: &synchronised_waiter(),
+        },
+    )?;
     // The clock every certificate, signature and update is judged by
     // (Q-383): the process that keeps it started, its file read.
     systemd::boot_critical(
@@ -600,6 +625,63 @@ fn waiter() -> Service {
     ];
     service
 }
+
+/// `atomos-time-synchronised.service`: what reaches
+/// `atomos-time-synchronised.target` -- `atomos-time wait` with no bound,
+/// which ends well (exit 0) only once the time service says the clock
+/// synchronised, past holdover and past `unsettable`, which a hypervisor's
+/// clock read later withdraws; its success starts the target
+/// (`OnSuccess=`, written by [`systemd::reached`]). Its account and its
+/// walls are the waiter's ([`waiter`]): a user of the moment, local
+/// sockets alone, no capability; after the interface's socket, never after
+/// the service, which its question starts -- and, with systemd's default
+/// dependencies, after `sockets.target`, so that it wants the socket no
+/// more than the boot does: a start of its own never starts a socket
+/// somebody stopped.
+///
+/// Up once executed (`Type=exec`) and wanted by `multi-user.target`, so
+/// that no job of the boot waits for it: a oneshot would stay activating
+/// as long as the clock is not synchronised, and keep the boot unfinished.
+/// Started again where it failed (`Restart=on-failure`) -- the time service
+/// unreached, its socket stopped, or a connection it ended before it
+/// answered -- after a wait that grows from a second to a minute and never
+/// given up ([`WAITER_RECOVERY`]), so that a socket stopped for a while
+/// costs it nothing; and never where it was stopped itself. Killed at a stop (`KillSignal=SIGKILL`): systemd.service(5)
+/// of systemd 257 counts an end by `SIGTERM` as a clean one, so a stop --
+/// the machine's, or a breaker's -- would be a success and reach the
+/// target through `OnSuccess=`; the waiter only reads a socket and holds
+/// nothing to put away, so a stop is plainly no success, and a wait that
+/// ended itself with 0 is the only one. The time service gains no right to
+/// start units for it, and nothing polls.
+fn synchronised_waiter() -> Service {
+    let mut service = Service::declared(ProgramManifest {
+        kind: Kind::Exec,
+        restart: Restart::Recovering(WAITER_RECOVERY),
+        stopped: Stopped::AtOnce,
+        private_devices: true,
+        ..ProgramManifest::new(
+            SYNCHRONISED_WAITER_UNIT.trim_end_matches(".service"),
+            "Wait until the time service says the clock is synchronised, however late",
+        )
+        .program(&atomos_programs::TIME, &["wait"])
+        .reaching(Network::Unix)
+    })
+    .in_layer(Layer::Network)
+    .wanted_by("multi-user.target");
+    // Its question, queued on the interface's socket, starts the service.
+    service.after = vec![SYNCHRONISER_SOCKET.to_owned()];
+    service
+}
+
+/// How the waiter that reaches the target of the clock synchronised is
+/// started again after it failed: soon, and never given up, as the time
+/// service it asks may be away for a while -- started again, or its socket
+/// stopped -- and each start is a connection and nothing more.
+const WAITER_RECOVERY: Recovery = Recovery {
+    first: "1s",
+    steps: 6,
+    last: "1min",
+};
 
 /// The time served on the networks this machine runs (roadmap M5.155): the
 /// server's own account; where it serves NTS (Q-263), the keyring's table

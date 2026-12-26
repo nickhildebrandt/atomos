@@ -355,17 +355,16 @@ impl Converter {
         let (entry, _) = self.side(side);
         let buffer = entry.buffer();
         buffer.select_range(&buffer.start_iter(), &buffer.end_iter());
-        let menu = match side {
-            Side::From => imp.from_context_menu.get(),
-            Side::To => imp.to_context_menu.get(),
+        let host = match side {
+            Side::From => &imp.from_host,
+            Side::To => &imp.to_host,
         };
-        #[expect(
-            clippy::cast_possible_truncation,
-            reason = "a pointer's position in the widget, in pixels"
-        )]
-        let rectangle = at.map(|(x, y)| gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1));
-        menu.set_pointing_to(rectangle.as_ref());
-        menu.popup();
+        atomos_desktop_kit::menu::open(&atomos_desktop_kit::menu::context(
+            &**host,
+            &entry,
+            &*imp.context_menu_model,
+            at,
+        ));
     }
 
     /// Copies the text of the entry whose menu was opened, without

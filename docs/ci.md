@@ -108,7 +108,11 @@ kits excepted -- denies its two lints, and nothing lifting them (the
 `lint` stage holds the attributes), and `anyhow` outside the command line
 by cargo-deny's `wrappers` in the `deps` stage. The oracle
 groups the mechanism stage runs are `ci/oracles.tsv`, which the `lint`
-stage holds every ignored oracle test to. The docbuild stage's doc tests,
+stage holds every ignored oracle test to, and the groups that lay out the
+pinned environment to the tests that ask it, both ways (C-ORACLES-2); and
+every package `ci/oracles/packages` names it holds pinned in the lock list
+(C-ORACLES-1), one way: a package the lock pins that the list no longer
+names it cannot see (roadmap M0.462). The docbuild stage's doc tests,
 `cargo test --locked --doc --workspace`, are a cargo the driver starts
 itself; the replay stage's one job builds the fuzz targets and replays
 their corpora (below); and beside the contract stage's script,

@@ -54,6 +54,11 @@
 //! A service that judges or records a caller by its account names the
 //! [`User`] by the machine's [`accounts`], as systemd's user database
 //! names them (decision 0317).
+//!
+//! The same reader of a process's group tells a program which unit it runs
+//! in itself, and so what that unit held at most ([`peak`]): what a unit
+//! instantiated for one connection, or one whose machine reboots after it,
+//! says as it ends (measurement 0240, amended 2026-12-26).
 
 #![forbid(unsafe_code)]
 
@@ -61,6 +66,7 @@ pub mod accounts;
 pub mod fdinfo;
 pub mod logind;
 pub mod members;
+pub mod peak;
 pub mod session;
 pub mod unit;
 

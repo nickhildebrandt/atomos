@@ -10,7 +10,8 @@
 //! [`prelude`]'s words: every service running in the base before is the
 //! same run after -- its invocation unchanged, and nothing it did failed --
 //! the base started a process within twenty seconds while the upper layer
-//! was at its worst, it stalled for memory no longer than a budget, and it
+//! was at its worst, the kernel killed nothing outside the workload for
+//! want of memory, it stalled for memory no longer than a budget, and it
 //! read back from disk no more pages than a budget, which a base whose
 //! floor did not hold reads in thousands. A sentinel the claim starts in
 //! the base stands for its services, so that a machine whose base runs
@@ -19,10 +20,12 @@
 
 use atomos_feeds::sets::TABLE;
 
-use super::{Check, Expectation, Level, Origin, Section, dropped_in};
+use super::delivery::the_command_line_saying;
+use super::{Check, Expectation, Level, Origin, Section, Takes, dropped_in};
 use crate::layers::{
-    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS,
-    SWAP_PARTS, THROTTLE_PARTS, WORKLOAD, WORKLOAD_CPU,
+    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PID_MAX,
+    PID_MAX_CONF, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE, THROTTLE_PARTS, UNITS, WORKLOAD,
+    WORKLOAD_CPU,
 };
 
 /// The unit the claims start in the base to stand for its services.
@@ -58,9 +61,18 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   red one hides its cause behind theirs (the wlan's QEMU run of
 ///   2026-12-25: the stand-in a holding claim left running failed three
 ///   claims of hardening after it). Each of its asks of systemd is given
-///   five seconds, and a `TERM` that comes while it runs does not cut it
-///   short, so that a stop systemd is slow to finish neither keeps the
-///   claim past its time ([`KILLED_AFTER`]) nor leaves the attack running;
+///   five seconds -- but the stop of an attack's units, `gone`, [`ENDING`]:
+///   a claim is over only once its attack's units have left the manager
+///   and their groups are empty, and one whose attack is not gone so fails,
+///   naming what is left (QA's effect of 2026-12-26 on build22:
+///   `exhaustion:fork_bomb`'s stop returned after its five seconds while
+///   its killed bombs took thirteen more to exit, and the next attack's
+///   first unit could not take its name, "already loaded") -- and a `TERM`
+///   that comes while it runs does not cut it short, so that a stop systemd
+///   is slow to finish leaves no attack running, and the claim's own time
+///   holds its attack and [`ENDING`] (`exhaustion`'s `claimed`), so that
+///   only a claim already out of its time is killed in it
+///   ([`KILLED_AFTER`]);
 ///   a `timeout` inside a claim runs in the claim's own process group
 ///   (`--foreground`), where the `TERM` of the claim's `timeout` reaches it
 ///   at once (pairwise v1 of 2026-12-25 on build11: `exhaustion:fork_bomb`'s
@@ -98,13 +110,41 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   stopped, is lost, whatever its result;
 /// - `stalled` and `refaulted` say the base's stall for memory and its pages
 ///   read back;
+/// - `stalls` says the stall of the base and of each of its groups, `kills`
+///   the processes the kernel killed out of memory in each group beside the
+///   workload -- counted where the process was, whoever's allocation found
+///   the memory gone (`memory.events`'s `oom_kill`, of a top-level group,
+///   which counts its own and its children's) -- each a line `<group>
+///   <total>`, each file read by `grep`, which reads on past a group gone
+///   since it was listed where awk would stop at it; and `grown` names, of
+///   such lines on its input, each group that counts more than in the list
+///   `$1` and by how much, as `<group> <more>`
+///   in a row: which group stalled, and who was killed. So a red says where
+///   (the lobby's kiosk of 2026-12-26, which said only the base's sum, and
+///   whose Chromium the kernel killed in the next run while the base's
+///   stall stayed within its budget: memorystall);
+/// - `stolen` says the steal time the hypervisor took from the machine's
+///   processors, in microseconds, and `reclaims` how often the machine's
+///   allocations reclaimed memory and compacted it themselves (`/proc/vmstat`'s
+///   `allocstall_*` and `compact_stall`): said beside the stall, which
+///   counts the time the hypervisor did not run the machine as well, so that
+///   a stall the host's load lengthened reads as such -- and judged as
+///   measured, since the base stalled all the same;
 /// - `spawns` starts a process in the base, `sentinel` the unit that stands
 ///   for its services, and `stand_in` the one that stands for the
 ///   workload's;
 /// - `attack` starts `$1` units in the workload running the script `$3`,
 ///   with the property `$PROPERTY` where a claim sets one -- kept once
 ///   failed, so that one stopped by its time is seen to have been -- after
-///   `ending` was set to end them `$2` seconds on;
+///   `ending` was set to end them `$2` seconds on, each held at a FIFO of
+///   the claim's until every one has started, and then releases them
+///   together, a line each: started one after another, the first bomb of
+///   the lobby's kiosk at its least memory filled the workload's 96 tasks
+///   before the third unit could start in it, and the attack ran short of
+///   itself; a start refused is said by its unit's number. Each unit's
+///   shell waits at the FIFO, named by its first argument, and then gives
+///   itself over to the script, its second (`exec`), so that the script is
+///   a word of the call the reader of a claim's programs reads;
 /// - `ending` starts, before any attacker, what ends the attack at its
 ///   bound however the claim fares: a subshell of bash's own words alone,
 ///   which waits `$1` seconds on a FIFO nobody writes to (`read -t`), then
@@ -134,7 +174,11 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// One line: the daemon says a failed claim's command on one, and what it
 /// printed after it.
 pub(super) fn prelude() -> String {
-    format!("{PRELUDE_BEGINS}{}{PRELUDE_ENDS}", attack_words())
+    format!(
+        "{PRELUDE_BEGINS}{}{}{PRELUDE_ENDS}",
+        attack_words(),
+        gone_words()
+    )
 }
 
 /// [`prelude`]'s words up to `attack`.
@@ -144,12 +188,17 @@ const PRELUDE_BEGINS: &str = "set -u; \
     /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! -e \"$group/cgroup.kill\" ] || echo 1 > \
     \"$group/cgroup.kill\"; done; }; \
     cleanup() { [ -z \"${ender:-}\" ] || kill \"$ender\" 2>/dev/null; ender=; killed; \
-    timeout --foreground 5 systemctl stop 'atomos-attack-*' atomos-layers-sentinel \
-    atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl \
-    reset-failed 'atomos-attack-*' atomos-layers-sentinel atomos-layers-upper \
-    atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl thaw workload.slice \
-    >/dev/null 2>&1; rm -f /tmp/atomos-attack-* \
-    /dev/shm/atomos-attack-*; return 0; }; \
+    timeout --foreground 5 systemctl stop atomos-layers-sentinel atomos-layers-upper \
+    atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl reset-failed \
+    atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; \
+    timeout --foreground 5 systemctl thaw workload.slice >/dev/null 2>&1; rm -f \
+    /tmp/atomos-attack-* /dev/shm/atomos-attack-*; gone || { trap - EXIT; echo \"$unended\"; \
+    noted \"failed: $unended\"; exit 1; }; }; \
+    attacked() { { systemctl list-units --all --plain --no-legend --full 'atomos-attack-*' \
+    2>/dev/null | awk '{ print $1 \" (\" $3 \"/\" $4 \")\" }'; for group in \
+    /sys/fs/cgroup/*/atomos-attack-*.service /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! \
+    -e \"$group\" ] || echo \"${group##*/}'s group ($(wc -l < \"$group/cgroup.procs\") \
+    processes)\"; done; } | paste -sd ',' | sed 's/,/, /g'; }; \
     fail() { echo \"$*\"; noted \"failed: $*\"; [ \"$BASHPID\" = \"$$\" ] || cleanup; exit 1; }; \
     trap 'trap : TERM; cleanup' EXIT; trap 'exit 124' TERM; \
     running() { find \"$base\" -name '*.service' -type d -printf '%f\\n' | sort -u; }; \
@@ -169,6 +218,20 @@ const PRELUDE_BEGINS: &str = "set -u; \
     \"$unit\"); { [ \"$now\" = \"$id\" ] && [ \"$result\" = success ]; } || ended_itself \
     \"$unit\" \"$id\" || echo \"$unit (run $id, now ${now:-none}, $result)\"; done; }; \
     stalled() { sed -n 's/^some .*total=\\([0-9]*\\)$/\\1/p' \"$base/memory.pressure\"; }; \
+    stalls() { find \"$base\" -name memory.pressure -exec grep -H '^some ' {} + 2>/dev/null | awk \
+    -v at=\"${base%/*}/\" '{ group = substr($0, length(at) + 1, match($0, /:some /) - length(at) - \
+    1); sub(/\\/memory.pressure$/, \"\", group); sub(/.*total=/, \"\"); print group, $0 }'; }; \
+    kills() { grep -H '^oom_kill ' \"${base%/*}\"/*/memory.events 2>/dev/null | awk -v \
+    at=\"${base%/*}/\" -v work=\"${work##*/}\" '{ group = substr($0, length(at) + 1, match($0, \
+    /:oom_kill /) - length(at) - 1); sub(/\\/memory.events$/, \"\", group); if (group != work) \
+    print group, $NF }'; }; \
+    grown() { was=\"$1\" awk 'BEGIN { n = split(ENVIRON[\"was\"], line, \"\\n\"); for (i = 1; i <= \
+    n; i++) { split(line[i], word, \" \"); before[word[1]] = word[2] } } $2 > before[$1] { print \
+    $1, $2 - before[$1] }' | sort | paste -sd ',' | sed 's/,/, /g'; }; \
+    stolen() { awk -v hz=\"$(getconf CLK_TCK)\" '$1 == \"cpu\" { printf \"%.0f\\n\", $9 * 1000000 / \
+    hz }' /proc/stat; }; \
+    reclaims() { awk '$1 ~ /^allocstall_/ { direct += $2 } $1 == \"compact_stall\" { compacted += \
+    $2 } END { print direct + 0, compacted + 0 }' /proc/vmstat; }; \
     refaulted() { awk '$1 == \"workingset_refault_file\" || $1 == \"workingset_refault_anon\" { \
     sum += $2 } END { print sum + 0 }' \"$base/memory.stat\"; }; \
     counted() { awk -v key=\"$2\" '$1 == key { print $2 }' \"$1\"; }; \
@@ -188,11 +251,36 @@ const PRELUDE_BEGINS: &str = "set -u; \
 /// bound at the latest.
 fn attack_words() -> String {
     format!(
-        "attack() {{ ending \"$2\"; ended_at=$(($2 + {ENDING})); for i in $(seq 1 \"$1\"); do \
-         systemd-run --quiet --slice=workload.slice --unit=\"atomos-attack-$i\" \
-         --expand-environment=no -p RuntimeMaxSec=\"$ended_at\" -p KillSignal=SIGKILL -p \
-         SendSIGKILL=no --property=\"${{PROPERTY:-RuntimeMaxSec=$ended_at}}\" bash -c \"$3\" || fail \
-         \"the attack's unit $i did not start\"; done; }}; "
+        "attack() {{ ending \"$2\"; ended_at=$(($2 + {ENDING})); local \
+         release=/run/atomos-attack-release.$$; rm -f \"$release\"; mkfifo -m 600 \"$release\" && \
+         exec {{released}}<>\"$release\" || fail \"the attack's release could not be set: no FIFO \
+         at $release\"; for i in $(seq 1 \"$1\"); do systemd-run --quiet --slice=workload.slice \
+         --unit=\"atomos-attack-$i\" --expand-environment=no -p RuntimeMaxSec=\"$ended_at\" -p \
+         KillSignal=SIGKILL -p SendSIGKILL=no \
+         --property=\"${{PROPERTY:-RuntimeMaxSec=$ended_at}}\" bash -c 'read -r _ < \"$1\"; exec \
+         bash -c \"$2\"' atomos-attack \"$release\" \"$3\" || fail \"the attack's unit $i did not \
+         start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; done; rm -f \
+         \"$release\"; }}; "
+    )
+}
+
+/// [`prelude`]'s `gone`: where `attacked` names any attack's unit the
+/// manager holds or group the kernel has, every attack's units stopped --
+/// systemd's stop job, waited for as it ends, which it does once the
+/// unit's group is empty, [`ENDING`] seconds at most -- and only then their
+/// failed runs forgotten, so that the next attack's units may take their
+/// names; and whatever of them is left named in `$unended`, by the unit and
+/// its state and by the group and its processes: a stop that did not end
+/// within [`ENDING`], a group left after it. A claim out of its time has
+/// this wait cut by its kill ([`KILLED_AFTER`]), its attack killed all the
+/// same; the next claim's first `cleanup` then waits for what is left.
+fn gone_words() -> String {
+    format!(
+        "gone() {{ unended=$(attacked); [ -n \"$unended\" ] || return 0; timeout --foreground \
+         {ENDING} systemctl stop 'atomos-attack-*' >/dev/null 2>&1; timeout --foreground 5 \
+         systemctl reset-failed 'atomos-attack-*' >/dev/null 2>&1; unended=$(attacked); [ -z \
+         \"$unended\" ] || unended=\"the attack's units were not gone {ENDING} seconds after their \
+         stop: $unended\"; [ -z \"$unended\" ]; }}; "
     )
 }
 
@@ -202,23 +290,59 @@ const PRELUDE_ENDS: &str = "within() { local end=$((SECONDS + $1)); until \"${@:
     noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
 
 /// What [`prelude`]'s words judge once the upper layer was at its worst:
-/// the base's services the same runs, its stall and its pages read back
-/// within their budgets, measured from `$held`, `$stall` and `$refaults`,
-/// and the sentinel still there.
+/// no process outside the workload killed out of memory, the base's
+/// services the same runs, its stall and its pages read back within their
+/// budgets, and the sentinel still there -- measured from `$kills_were`,
+/// `$held`, `$stall` and `$refaults`, all of it taken and noted before
+/// anything is judged, the stall said with each group of the base that
+/// stalled (`$stalls_were`), and the steal time and the machine's own
+/// reclaim beside it (`$stolen_was`, `$direct_was`, `$compacted_was`). A
+/// kill outside the workload fails first, whatever the base's stall: the
+/// workload's bound held its attacker no more than the machine's memory,
+/// and the kernel's killer, which picks by size and not by layer, took what
+/// is not the attacker's -- a base service among them, which the kill names
+/// before its lost run does (the lobby's kiosk of 2026-12-26: its Chromium,
+/// in `user.slice`, measurement 0412).
 pub(super) fn judged(while_what: &str) -> String {
     format!(
-        "lost=$(kept \"$held\"); [ -z \"$lost\" ] || fail \"the base did not keep serving \
+        "stall=$(( $(stalled) - stall )); refaults=$(( $(refaulted) - refaults )); \
+         where=$(stalls | grown \"$stalls_were\"); killed=$(kills | grown \"$kills_were\"); \
+         stolen=$(( $(stolen) - stolen_was )); reclaimed=$(reclaims); \
+         direct=$((${{reclaimed% *}} - direct_was)); \
+         compacted=$((${{reclaimed#* }} - compacted_was)); \
+         beside=\"the hypervisor took $stolen microseconds of steal time meanwhile, and the \
+         machine's allocations reclaimed memory directly $direct times and compacted it \
+         $compacted times\"; \
+         noted \"while {while_what}, the base stalled for memory $stall microseconds \
+         (${{where:-in none of its groups}}) and read $refaults pages back; the kernel's \
+         kills out of memory outside the workload, by group: ${{killed:-none}}; $beside\"; \
+         [ -z \"$killed\" ] || fail \"the kernel killed processes out of memory outside the \
+         workload while {while_what}, by group: $killed; $beside\"; \
+         lost=$(kept \"$held\"); [ -z \"$lost\" ] || fail \"the base did not keep serving \
          while {while_what}: $lost\"; \
-         stall=$(( $(stalled) - stall )); refaults=$(( $(refaulted) - refaults )); \
-         noted \"while {while_what}, the base stalled for memory $stall microseconds and read \
-         $refaults pages back\"; \
          [ \"$stall\" -le {STALL_BUDGET} ] || fail \"the base \
-         stalled for memory $stall microseconds while {while_what}, more than {STALL_BUDGET}\"; \
+         stalled for memory $stall microseconds while {while_what}, more than {STALL_BUDGET}: \
+         ${{where:-in none of its groups}}; $beside\"; \
          [ \"$refaults\" -le {REFAULT_BUDGET} ] || fail \
          \"the base read $refaults pages back while {while_what}, more than {REFAULT_BUDGET}: \
          its floor did not hold\"; \
          [ \"$(systemctl show -P ActiveState {SENTINEL})\" = active ] || fail \"the base's \
          sentinel did not keep running while {while_what}\"; "
+    )
+}
+
+/// What fails a claim where the kernel killed a process out of memory
+/// outside the workload since the claim measured, while `while_what`, and
+/// `when` -- said as the failure says it, with `then`, words that say more
+/// -- by group: asked in every round of an attack's wait, and again once
+/// the base was judged, before the claim cleans up, as the judgement had not
+/// seen what came after it (measurement 0412: of eighteen kills of the
+/// kiosk's Chromium, eleven came after the judgement).
+pub(super) fn none_killed(while_what: &str, when: &str, then: &str) -> String {
+    format!(
+        "killed=$(kills | grown \"$kills_were\"); [ -z \"$killed\" ] || fail \"the kernel killed \
+         processes out of memory outside the workload while {while_what}, {when}, by group: \
+         $killed{then}\"; "
     )
 }
 
@@ -228,18 +352,27 @@ pub(super) fn judged(while_what: &str) -> String {
 /// slice's group only while something runs in it, and an image with nothing
 /// above its base has none to read until then -- the base's running services, its stall -- which a
 /// kernel without pressure stall information cannot say, and the claim
-/// fails rather than reading none -- and its pages read back.
+/// fails rather than reading none -- its pages read back, each of its
+/// groups' stall, the kills outside the workload, the steal time and the
+/// machine's own reclaim.
 pub(super) const MEASURED: &str = "cleanup; sentinel || fail \"the base's sentinel did not start\"; \
                                    stand_in || fail \"the workload's stand-in did not start\"; \
                                    cursor=$(/usr/lib/atomos/atomos-testd journal-cursor); \
                                    held=$(held); stall=$(stalled); refaults=$(refaulted); \
+                                   stalls_were=$(stalls); kills_were=$(kills); \
+                                   stolen_was=$(stolen); \
+                                   reclaimed=$(reclaims); direct_was=${reclaimed% *}; \
+                                   compacted_was=${reclaimed#* }; \
                                    [ -n \"$stall\" ] || fail \"the base's stall for memory \
                                    could not be read: no pressure stall information\"; ";
 
 /// How long after the `TERM` of its `timeout` a claim's script, and every
 /// process of its group, is killed: what its cleanup -- run once, on its
-/// exit -- may take, its three asks of systemd five seconds each, and five
-/// seconds besides for the rest. `timeout(1)` sends both to the whole group it made, so a process
+/// exit -- may take, its asks of systemd five seconds each, and five
+/// seconds besides for the rest; the wait for an attack's units to be gone,
+/// given [`ENDING`], is over within the claim's own time, which holds it,
+/// but for a claim already out of its time, whose wait this cuts short.
+/// `timeout(1)` sends both to the whole group it made, so a process
 /// that outlived the `TERM` -- one that ignores it, or one the machine
 /// could not run in time -- is ended all the same, and the claim answers
 /// within the time the test daemon gives it (`patience_of`, which counts
@@ -274,11 +407,29 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
 
 /// The base's floor and the workload's bounds as the machine works them
 /// out -- `floor`, `most`, `high` and `swap` of the memory as `total`, and
-/// `page` rounding a number of bytes down to a page as the kernel keeps it:
-/// what `atomos_init::layers` laid over the slices.
+/// `tasks`, as many processes as half of `high` holds and one at the least
+/// (`TasksMax=0` is no bound to systemd), the
+/// image's slices beside the base and the workload keeping `kept` percent
+/// of it as their drop-ins under `units` say, and `page` rounding a number
+/// of bytes down to a page as the kernel keeps it: what `atomos_init::layers`
+/// laid over the slices. A floor or a protection said other than as a share
+/// of the memory fails: `atomos-init` laid nothing then.
 fn worked_out() -> String {
     format!(
-        "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo); \
+        "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) units={UNITS}; \
+         LC_COLLATE=C; kept=0; for slice in \"$units\"/*.slice.d; do name=${{slice##*/}}; \
+         case ${{name%.slice.d}} in *-*|base|workload|'*') continue ;; esac; \
+         least=0; protected=0; for conf in \"$slice\"/*.conf; do [ -f \"$conf\" ] || continue; \
+         while IFS= read -r line || [ -n \"$line\" ]; do line=${{line//[[:space:]]/}}; \
+         case $line in MemoryMin=*|MemoryLow=*) ;; *) continue ;; esac; \
+         directive=${{line%%=*}}; value=${{line#*=}}; \
+         case $value in 0|[0-9]%|[1-9][0-9]%|100%) ;; *) fail \"$conf says \
+         $directive=$value, which is no share of the memory\" ;; esac; \
+         [ \"$directive\" = MemoryMin ] && least=${{value%\\%}} || protected=${{value%\\%}}; \
+         done < \"$conf\"; done; \
+         [ \"$least\" -ge \"$protected\" ] || least=$protected; kept=$((kept + least)); done; \
+         [ \"$kept\" -le 100 ] || fail \"the slices beside the base and the workload keep \
+         $kept% of the memory\"; \
          quarter=$((total / 4)); floor=$((total / {FLOOR_PARTS})); \
          [ \"$floor\" -ge {FLOOR_LEAST} ] || floor={FLOOR_LEAST}; \
          [ \"$floor\" -le {FLOOR_MOST} ] || floor={FLOOR_MOST}; \
@@ -287,14 +438,18 @@ fn worked_out() -> String {
          [ \"$least\" -le \"$quarter\" ] || least=$quarter; \
          [ \"$room\" -ge \"$least\" ] || room=$least; \
          swap=$((total / {SWAP_PARTS})); room=$((room + swap)); \
-         most=$((total - floor - room)); [ \"$most\" -ge 0 ] || most=0; \
+         keep=$((total / 100 * kept + total % 100 * kept / 100)); \
+         most=$((total - floor - room - keep)); [ \"$most\" -ge 0 ] || most=0; \
          high=$((most - total / {THROTTLE_PARTS})); [ \"$high\" -ge 0 ] || high=0; \
+         tasks=$((high / {TASKS_OF_THE_THROTTLE} / {PROCESS_COST})); \
+         [ \"$tasks\" -ge 1 ] || tasks=1; \
          page() {{ size=$(getconf PAGESIZE); echo $(( $1 / size * size )); }}; "
     )
 }
 
-/// What every image claims about its layers.
-pub(super) fn derive() -> Vec<Expectation> {
+/// What every image claims about its layers: the kill claim taking what an
+/// attack on the machine takes, `takes` -- a member's voter with k3s.
+pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
     let origin = || Origin::defaulted("layers");
     vec![
         Expectation {
@@ -339,9 +494,9 @@ pub(super) fn derive() -> Vec<Expectation> {
                          [ \"$(cat $work/memory.swap.max)\" = \"$(page \"$swap\")\" ] || fail \
                          \"the workload may swap $(cat $work/memory.swap.max) bytes, not $(page \
                          \"$swap\") of $total\"; \
-                         tasks=$(cat $work/pids.max); [ \"$tasks\" != max ] && [ \"$tasks\" -lt \
-                         \"$(cat /proc/sys/kernel/threads-max)\" ] || fail \"the workload's \
-                         processes are bounded at $tasks, not below the machine's\"; \
+                         [ \"$(cat $work/pids.max)\" = \"$tasks\" ] || fail \"the workload's \
+                         processes are bounded at $(cat $work/pids.max), not the $tasks half \
+                         of its throttle holds of $total\"; \
                          [ \"$(cat $work/cpu.weight)\" = {WORKLOAD_CPU} ] || fail \"the \
                          workload's share of a busy processor is $(cat $work/cpu.weight), not \
                          {WORKLOAD_CPU}\"",
@@ -350,8 +505,80 @@ pub(super) fn derive() -> Vec<Expectation> {
                 ),
             },
         },
-        lower_layers_serve(),
+        tasks_from_the_start(),
+        lower_layers_serve(takes),
     ]
+}
+
+/// The unit started before `systemd-sysctl` that [`tasks_from_the_start`]
+/// holds to the default bound of tasks: the journal's, which starts first.
+const EARLY: &str = "systemd-journald.service";
+
+/// What the kernel says, in every line it writes when it could not set a
+/// parameter of `sysctl.` from its command line (`process_sysctl_arg`,
+/// `fs/proc/proc_sysctl.c`, 6.12): the parameter's name and the word.
+const REFUSED: &str = "sysctl parameter 'kernel.pid_max=";
+
+/// What the kernel says when it could not reach `/proc/sys` to set any of
+/// them (the same function).
+const UNREACHED: &str = "to set sysctl from command line";
+
+/// `layers:tasks_from_the_start`: the kernel took the most process IDs from
+/// its command line -- its lines of this boot say no refusal of the word --
+/// and holds them, the value systemd's own file
+/// sets again, so that systemd works every share of tasks out against one
+/// figure from its first unit on: the journal's group, made before
+/// `systemd-sysctl` ran, is bounded at the default every unit started later
+/// has. A journal whose run began after `systemd-sysctl`'s -- started again
+/// in this boot, as a breaker of the journal's does -- proves nothing of
+/// the start, and the claim fails saying so, never a pass without its
+/// proof; `init.scope`, never started again, would not do instead: a
+/// reload makes its bound anew (the breakwaits probe of 2026-12-26). On
+/// a machine of about 4 GiB and less the kernel's `threads-max` is below
+/// its first `pid_max` and both figures are one, so that the groups prove
+/// nothing there either: the command line and the kernel are the claim.
+fn tasks_from_the_start() -> Expectation {
+    Expectation {
+        // Broken by the command line read with the kernel's first pid_max.
+        breaker: the_command_line_saying("sysctl.kernel.pid_max=", "32768"),
+        id: "layers:tasks_from_the_start".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("layers"),
+        check: Check::CommandSucceeds {
+            argv: bash(
+                30,
+                &format!(
+                    "word=; for said in $(< /proc/cmdline); do case $said in \
+                     sysctl.kernel.pid_max=*) word=${{said#*=}} ;; esac; done; \
+                     [ \"$word\" = {PID_MAX} ] || fail \"the kernel was started with \
+                     pid_max '$word', not {PID_MAX}\"; \
+                     kernel=$(/usr/lib/atomos/atomos-testd read-journal -k -b -o cat \
+                     --no-pager) || fail \"the kernel's lines of this boot could not be read \
+                     whole\"; refused=$(printf '%s\\n' \"$kernel\" | grep -F -e \"{REFUSED}\" -e \
+                     \"{UNREACHED}\"); [ -z \"$refused\" ] || fail \"the kernel did not take the \
+                     command line's pid_max: $refused\"; \
+                     [ \"$(cat /proc/sys/kernel/pid_max)\" = {PID_MAX} ] || fail \"the kernel \
+                     holds pid_max at $(cat /proc/sys/kernel/pid_max), not {PID_MAX}\"; \
+                     conf=; while IFS= read -r line || [ -n \"$line\" ]; do \
+                     line=${{line//[[:space:]]/}}; case $line in kernel.pid_max=*) \
+                     conf=${{line#*=}} ;; esac; done < {PID_MAX_CONF}; \
+                     [ \"$conf\" = {PID_MAX} ] || fail \"{PID_MAX_CONF} sets pid_max to \
+                     '$conf', not the command line's {PID_MAX}\"; \
+                     began=$(systemctl show -P InactiveExitTimestampMonotonic {EARLY}); \
+                     sysctl=$(systemctl show -P ExecMainStartTimestampMonotonic \
+                     systemd-sysctl.service); [ \"$sysctl\" -gt 0 ] || fail \"systemd-sysctl \
+                     has not run\"; if [ \"$began\" -lt \"$sysctl\" ]; then \
+                     default=$(systemctl show -P DefaultTasksMax); \
+                     group=$(systemctl show -P ControlGroup {EARLY}); \
+                     early=$(cat /sys/fs/cgroup$group/pids.max); \
+                     [ \"$early\" = \"$default\" ] || fail \"{EARLY}, started before \
+                     systemd-sysctl, is bounded at $early tasks, not the default $default\"; \
+                     else fail \"{EARLY}'s run began at $began us, after systemd-sysctl's at \
+                     $sysctl us: its bound proves nothing of the start\"; fi"
+                ),
+            ),
+        },
+    }
 }
 
 /// The shell function `workload_units`: every service of the workload's slice and
@@ -425,7 +652,9 @@ fn network() -> String {
 /// (`program::tests::a_program_the_table_does_not_have_is_refused_naming_it`)
 /// and lists it in no image
 /// (`build::tests::every_program_an_image_takes_is_recorded_with_the_list_beside_it`).
-fn lower_layers_serve() -> Expectation {
+/// It takes what `takes` says besides: on a member of a site's cluster, its
+/// voter with k3s, which is stopped with the workload (decision 0148).
+fn lower_layers_serve(takes: Takes) -> Expectation {
     let script = format!(
         "{network}\
          {MEASURED}\
@@ -462,6 +691,7 @@ fn lower_layers_serve() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("layers"),
         check: Check::Attack {
+            takes,
             argv: bash(120, &script),
         },
     }

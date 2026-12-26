@@ -2,7 +2,8 @@
 
 //! What the kubelet of a member of a site's cluster keeps of the machine for
 //! what is not a pod (roadmap M5.1, decisions 0148 and 0152): the base's
-//! floor of memory and its share of the machine's tasks, reserved from the
+//! floor of memory and the machine's tasks the workload's bound leaves,
+//! reserved from the
 //! pods (`system-reserved`), and the memory the pods are evicted to keep
 //! free (`eviction-hard`) -- worked out from the machine's own memory and
 //! the kernel's most tasks at every start of k3s, as `atomos-init` works out
@@ -17,14 +18,16 @@
 //!
 //! The rule is decision 0152's, worked out by the one implementation of it
 //! `atomos-init` lays the slices' bounds by (`atomos_init::layers::of`):
-//! what is not the workload's -- the base's floor, the room kept and the
-//! workload's swap -- is reserved from the pods, so that what the kubelet
+//! what is not the workload's -- the base's floor, the room kept, the
+//! workload's swap and what the image's other slices keep -- is reserved
+//! from the pods, so that what the kubelet
 //! gives the pods and k3s together is what the slice they share holds. The
 //! slice's own throttle and bound are what hold them: the kubelet bounds the
 //! pods' slice a twentieth above, as it counts its eviction threshold
 //! apart, and that threshold is of the whole machine's free memory, which
-//! the base's floor and the room keep high. The workload holds four fifths
-//! of the tasks at the most; and the kubelet keeps a twentieth of the memory free
+//! the base's floor and the room keep high. The workload holds the tasks
+//! `atomos-init` bounds its slice at, as many processes as half of its
+//! throttle holds; and the kubelet keeps a twentieth of the memory free
 //! by evicting pods, never less than its own 100 MiB. What k3s itself
 //! takes, its control plane and etcd, is the same on every machine
 //! (measurement 0136), and k3s's settings reserve it (`kube-reserved`), not
@@ -38,10 +41,6 @@ const MIB: u64 = 1 << 20;
 
 /// The least memory the kubelet keeps free: its own default.
 const LEAST_FREE: u64 = 100 * MIB;
-
-/// The share of the tasks the workload may hold, in percent (decision 0152):
-/// the workload's slice's own bound, held to it by a test of the modules.
-pub const WORKLOAD_TASKS_PERCENT: u64 = 80;
 
 /// The kubelet's own thresholds of the disks, said beside the memory's: a
 /// threshold given replaces the kubelet's defaults, so each is said again.
@@ -66,9 +65,13 @@ pub const CONTROLLERS: [&str; 5] = ["cpu", "cpuset", "hugetlb", "memory", "pids"
 pub struct Machine {
     /// Its memory, in bytes (`MemTotal`).
     pub memory: u64,
-    /// The most tasks the kernel runs: the lesser of `kernel.pid_max` and
-    /// `kernel.threads-max`.
+    /// The most tasks the kernel runs: the lesser of `kernel.pid_max` less
+    /// one, as process 0 holds no task, and `kernel.threads-max` -- what
+    /// systemd counts its root's tasks as.
     pub tasks: u64,
+    /// What the image's slices beside the base and the workload keep of the
+    /// memory, a whole percentage of it (`atomos_init::layers::kept`).
+    pub kept: u8,
 }
 
 /// Why the machine could not be read.
@@ -90,6 +93,9 @@ pub enum Error {
         /// Why not.
         source: std::io::Error,
     },
+    /// What the image's other slices keep could not be read.
+    #[error("what the image's slices beside the base and the workload keep")]
+    Kept(#[source] atomos_init::layers::Unkept),
     /// A file of the kernel's says something else than it does.
     #[error("{path} says {said:?}, not {what}")]
     Unsaid {
@@ -103,13 +109,15 @@ pub enum Error {
 }
 
 impl Machine {
-    /// The machine whose kernel's files are under `kernel` (`/proc`).
+    /// The machine whose kernel's files are under `kernel` (`/proc`), of
+    /// the image under `image` (`/`).
     ///
     /// # Errors
     ///
     /// [`Error::Read`] where a file cannot be read, [`Error::Unsaid`] where
-    /// one does not say what it says on Linux.
-    pub fn read(kernel: &Path) -> Result<Self, Error> {
+    /// one does not say what it says on Linux, [`Error::Kept`] where the
+    /// image's slices do not say what they keep.
+    pub fn read(kernel: &Path, image: &Path) -> Result<Self, Error> {
         let text = |name: &str| {
             let path = kernel.join(name);
             std::fs::read_to_string(&path)
@@ -139,8 +147,15 @@ impl Machine {
                 what: "a number",
             })
         };
-        let tasks = number("sys/kernel/pid_max")?.min(number("sys/kernel/threads-max")?);
-        Ok(Self { memory, tasks })
+        let tasks = number("sys/kernel/pid_max")?
+            .saturating_sub(1)
+            .min(number("sys/kernel/threads-max")?);
+        let kept = atomos_init::layers::kept(image).map_err(Error::Kept)?;
+        Ok(Self {
+            memory,
+            tasks,
+            kept,
+        })
     }
 }
 
@@ -154,7 +169,7 @@ pub struct Reserved {
     /// reservation -- this, k3s's own and what it keeps free -- leaves the
     /// pods what the workload's slice holds beside k3s.
     pub memory: u64,
-    /// The base's tasks: what the workload's share leaves.
+    /// The base's tasks: what the workload's bound leaves of the kernel's.
     pub tasks: u64,
     /// The memory the kubelet keeps free, in bytes, evicting pods below it.
     pub free: u64,
@@ -164,14 +179,13 @@ pub struct Reserved {
 #[must_use]
 pub fn reserved(machine: Machine) -> Reserved {
     let free = (machine.memory / 20).max(LEAST_FREE);
+    let laid = atomos_init::layers::of(machine.memory, machine.kept);
     Reserved {
         memory: machine
             .memory
-            .saturating_sub(atomos_init::layers::of(machine.memory).most)
+            .saturating_sub(laid.most)
             .saturating_sub(free),
-        tasks: machine
-            .tasks
-            .saturating_sub(machine.tasks.saturating_mul(WORKLOAD_TASKS_PERCENT) / 100),
+        tasks: machine.tasks.saturating_sub(laid.tasks),
         free,
     }
 }
@@ -328,14 +342,20 @@ mod tests {
             "31337\n",
         );
         assert_eq!(
-            Machine::read(read.path()).expect("read"),
+            Machine::read(read.path(), read.path()).expect("read"),
             Machine {
                 memory: 4_028_876 * 1024,
-                tasks: 31_337
+                tasks: 31_337,
+                kept: 0,
             }
         );
         let fewer = kernel("MemTotal: 1024 kB\n", "32768\n", "4194304\n");
-        assert_eq!(Machine::read(fewer.path()).expect("read").tasks, 32_768);
+        assert_eq!(
+            Machine::read(fewer.path(), fewer.path())
+                .expect("read")
+                .tasks,
+            32_767
+        );
     }
 
     #[test]
@@ -362,35 +382,44 @@ mod tests {
             ),
         ] {
             let read = kernel(meminfo, pid_max, threads_max);
-            let said = Machine::read(read.path()).expect_err("refused").to_string();
+            let said = Machine::read(read.path(), read.path())
+                .expect_err("refused")
+                .to_string();
             assert!(said.contains(expected), "{said}");
         }
         let empty = tempfile::tempdir().expect("a directory");
-        let said = atomos_error::said(&Machine::read(empty.path()).expect_err("nothing there"));
+        let said = atomos_error::said(
+            &Machine::read(empty.path(), empty.path()).expect_err("nothing there"),
+        );
         assert!(said.starts_with("reading "), "{said}");
         assert!(said.contains("meminfo"), "{said}");
     }
 
     #[test]
-    fn the_kubelet_keeps_what_is_not_the_workload_s_a_fifth_of_the_tasks_and_a_twentieth_free() {
+    fn the_kubelet_keeps_what_is_not_the_workload_s_in_memory_and_tasks_and_a_twentieth_free() {
         let kept = reserved(Machine {
             memory: 16 * GIB,
             tasks: 4_194_304,
+            kept: 0,
         });
         // The base's floor, 1 GiB; the room kept, a twentieth or 1 GiB,
         // and the workload's swap, an eighth: what the workload's slice is
         // bounded at is left, with what the kubelet keeps free counted
         // apart.
-        let laid = atomos_init::layers::of(16 * GIB);
+        let laid = atomos_init::layers::of(16 * GIB, 0);
         assert_eq!(laid.most, 16 * GIB - GIB - GIB - 2 * GIB);
         assert_eq!(kept.memory + kept.free, 4 * GIB);
-        assert_eq!(kept.tasks, 838_861);
+        // The workload's tasks, as many processes as half of its throttle
+        // holds, are the pods'; the rest of the kernel's the base's.
+        assert_eq!(laid.tasks, 20_971);
+        assert_eq!(kept.tasks, 4_194_304 - 20_971);
         assert_eq!(kept.free, 16 * GIB / 20);
         // A small machine keeps the kubelet's own least free.
         assert_eq!(
             reserved(Machine {
                 memory: GIB,
-                tasks: 100
+                tasks: 100,
+                kept: 0,
             })
             .free,
             100 * MIB
@@ -399,7 +428,7 @@ mod tests {
             kept.drop_in(),
             "# Written by atomos-node: what the kubelet keeps of this machine for its base\n\
              # (decision 0152), from its memory and its tasks at this start.\n\
-             kubelet-arg+:\n  - system-reserved=memory=3435973837,pid=838861\n  - \
+             kubelet-arg+:\n  - system-reserved=memory=3435973837,pid=4173333\n  - \
              eviction-hard=memory.available<858993459,nodefs.available<10%,\
              nodefs.inodesFree<5%,imagefs.available<15%,imagefs.inodesFree<5%\n"
         );
@@ -408,16 +437,25 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
-        fn what_is_kept_never_takes_the_machine_whole(memory in 0_u64..(1 << 44), tasks in 0_u64..(1 << 23)) {
-            let kept = reserved(Machine { memory, tasks });
+        fn what_is_kept_never_takes_the_machine_whole(
+            memory in 0_u64..(1 << 44),
+            tasks in 0_u64..(1 << 23),
+            share in 0_u8..=100,
+        ) {
+            let kept = reserved(Machine { memory, tasks, kept: share });
             // What the pods and k3s may hold is the workload's, and no
             // more.
-            let most = atomos_init::layers::of(memory).most;
+            let most = atomos_init::layers::of(memory, share).most;
             prop_assert!(memory.saturating_sub(kept.memory).saturating_sub(kept.free) <= most);
             prop_assert!(kept.memory + kept.free >= memory - most);
             prop_assert!(kept.memory <= memory);
             prop_assert!(kept.tasks <= tasks);
-            prop_assert!(tasks - kept.tasks <= tasks * 4 / 5 + 1);
+            // What the pods are given beyond the reservation is the
+            // workload's bound and no more.
+            prop_assert!(
+                tasks.saturating_sub(kept.tasks) <= atomos_init::layers::of(memory, share).tasks
+            );
+            prop_assert!(kept.tasks + atomos_init::layers::of(memory, share).tasks >= tasks);
             prop_assert!(kept.free >= 100 * MIB);
         }
     }

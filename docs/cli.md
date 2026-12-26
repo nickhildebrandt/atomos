@@ -546,7 +546,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  200                                                                                │
+│ Expectations  201                                                                                │
 │ Build steps   19                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -608,7 +608,7 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      0                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  436                                                                                │
+│ Expectations  439                                                                                │
 │ Build steps   37                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
@@ -2094,26 +2094,26 @@ directory left out of the paths:
 $ atomos test applied
 ...
 Test applied/router.atomos.yaml · 5 steps
-note: 323 claims, each said as it is answered
- ✓ [1/5] Start the prober on 2 wires                                                          57.6 s
+note: 389 claims, each said as it is answered
+ ✓ [1/5] Start the prober on 2 wires                                                          56.1 s
  ✓ [2/5] Start applied/router.atomos.yaml                                                      0.1 s
-     ✓ identity:image_id [atomos.project.yaml: machines.name:28] 1 of 323
+     ✓ identity:image_id [atomos.project.yaml: machines.name:30] 1 of 389
      ...
-     ✓ tests:the-sensor-was-started [atomos.project.yaml: tests.journal:100] 284 of 323
-     ✓ tests:the-sensor-said-it-started [atomos.project.yaml: tests.journal:104] 285 of 323
-     ✓ tests:the-sensor-said-nothing-critical [atomos.project.yaml: tests.journal:109] 286 of 323
+     ✓ tests:the-sensor-was-started [atomos.project.yaml: tests.journal:103:14] 342 of 389
+     ✓ tests:the-sensor-said-it-started [atomos.project.yaml: tests.journal:107:14] 343 of 389
+     ✓ tests:the-sensor-said-nothing-critical [atomos.project.yaml: tests.journal:112:14] 344 of 389
      ...
- ✓ [3/5] Wait for its answers to what is asked from inside                                1 min 21 s
+ ✓ [3/5] Wait for its answers to what is asked from inside                                2 min 36 s
      ...
- ✓ [4/5] Wait for the prober's answers from every network                                     20.0 s
-     ✓ tests:the-sensor-is-up [atomos.project.yaml: tests.http:38] 312 of 323
-     ✓ tests:the-offset-is-a-half [atomos.project.yaml: tests.http:44] 313 of 323
-     ✓ tests:the-sensor-is-calibrated [atomos.project.yaml: tests.http:50] 314 of 323
-     ✓ tests:a-hall-sensor-is-listed [atomos.project.yaml: tests.http:58] 315 of 323
-     ✓ tests:no-sensor-is-faulty [atomos.project.yaml: tests.http:63] 316 of 323
-     ✓ tests:a-reading-is-put [atomos.project.yaml: tests.http:72] 317 of 323
-     ✓ tests:the-state-is-not-deleted [atomos.project.yaml: tests.http:79] 318 of 323
-     ✓ tests:the-clock-lasts-a-day [atomos.project.yaml: tests.tls:88] 319 of 323
+ ✓ [4/5] Wait for the prober's answers from every network                                      0.0 s
+     ✓ tests:the-sensor-is-up [atomos.project.yaml: tests.http:41:11] 378 of 389
+     ✓ tests:the-offset-is-a-half [atomos.project.yaml: tests.http:47:11] 379 of 389
+     ✓ tests:the-sensor-is-calibrated [atomos.project.yaml: tests.http:53:11] 380 of 389
+     ✓ tests:a-hall-sensor-is-listed [atomos.project.yaml: tests.http:61:11] 381 of 389
+     ✓ tests:no-sensor-is-faulty [atomos.project.yaml: tests.http:66:11] 382 of 389
+     ✓ tests:a-reading-is-put [atomos.project.yaml: tests.http:75:11] 383 of 389
+     ✓ tests:the-state-is-not-deleted [atomos.project.yaml: tests.http:82:11] 384 of 389
+     ✓ tests:the-clock-lasts-a-day [atomos.project.yaml: tests.tls:91:10] 385 of 389
  ✓ [5/5] Ask the prober the operator's tests it asks, once each                                2.0 s
 ...
 ```
@@ -2155,7 +2155,11 @@ What is asked travels in the image — its UKI carries the claims, its networks
 and what it expects of the world in sections of their own ([the
 UKI](output/uki.md#reading-a-section-back)), and a disk's UKI is read off its
 ESP ([read back](output/disks.md#read-back)). A disk's format is what the file
-is, never what its name ends in. **Nothing is written to the image**: a disk is
+is, never what its name ends in. Every image is held to the record beside it,
+`<image>.manifest.json` -- the one its build writes, or the one `atomos
+install` lays beside a disk that is a file -- for the libraries the test's
+daemon is linked against: refused where there is none, or where it says the
+image keeps no package of one (REQ-TESTIMAGE-11). **Nothing is written to the image**: a disk is
 booted beneath a snapshot QEMU throws away, and a UKI from a disk laid out
 around it -- a virtual machine's pools as partitions of that disk, as the
 installer lays them out.
@@ -3423,6 +3427,10 @@ $ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image
     with every serial its bridge and udev's links show, and so does the
     summary. Under `--yes`, where nobody reads that, a disk a serial shows
     of is refused instead.
+- **A disk that is a file is given the build's record beside it**,
+  `<disk>.manifest.json`, once it is read back: [`atomos
+  test`](#atomos-test-file) holds an installed disk to what its version
+  keeps by it, as it holds a build's image by the record beside it.
 - **The machine the disks are for is held to what the image needs of its
   hardware** before anything is written ([decision
   0099](decisions/0099-hardware-requirements-per-image.md)): refused below

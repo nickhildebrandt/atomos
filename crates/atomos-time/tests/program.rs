@@ -335,6 +335,51 @@ fn the_wait_gives_up_when_its_time_is_up_or_no_service_answers() {
     assert!(text(journal).contains("not synchronised after 0 s"));
 }
 
+#[test]
+fn the_wait_with_no_bound_ends_well_only_once_the_service_says_synchronised() {
+    // Requirement: the coordinator's ruling of 2026-12-26 -- `atomos-time
+    // wait` with no bound, what reaches `atomos-time-synchronised.target`,
+    // ends well at synchronised alone, past the word that nothing can set
+    // the clock, which ends the bounded wait at once (above); and fails
+    // where no service answers. Technique: state transition, unsettable to
+    // synchronised. Oracle: the exit status and the journal; the
+    // interface's own test holds the wait through each state in turn.
+    let directory = shallow();
+    let context = context(directory.path());
+    // No service: a failure, said.
+    let mut journal = Vec::new();
+    assert_eq!(
+        atomos_time::waiting::until_synchronised(&context.interface, &mut journal),
+        ExitCode::FAILURE
+    );
+    assert!(text(journal).contains("would not say how the clock stands"));
+    let serving = interface_served_at(
+        &context,
+        Synchronisation {
+            standing: Standing::Unsettable {
+                reason: "no server to ask, and the hypervisor's clock unread".to_owned(),
+            },
+            ..Synchronisation::default()
+        },
+    );
+    let (waited, journal) = std::thread::scope(|scope| {
+        let waiter = scope.spawn(|| {
+            let mut journal = Vec::new();
+            let waited = atomos_time::waiting::until_synchronised(&context.interface, &mut journal);
+            (waited, journal)
+        });
+        // The hypervisor's clock read after all: synchronised.
+        serving.publish(synchronised());
+        waiter.join().expect("the waiter ends")
+    });
+    let journal = text(journal);
+    assert_eq!(waited, ExitCode::SUCCESS, "{journal}");
+    assert_eq!(
+        journal,
+        "<6>atomos-time: the clock is synchronised, within 9 microseconds\n"
+    );
+}
+
 /// What the steerer answers `request` on `client`, as bytes go.
 fn asked(client: &OwnedFd, request: &[u8]) -> Option<Reply> {
     send(client, request).expect("sent");

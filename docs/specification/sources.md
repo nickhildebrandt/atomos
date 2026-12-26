@@ -57,7 +57,7 @@ entered by the block that adds it.
 | [0036](../decisions/0036-rcgen.md) | - | superseded by [0040](../decisions/0040-openssl-everywhere.md) | owed: IDENTITY, CRYPTO |
 | [0037](../decisions/0037-authenticode.md) | amended by [0040](../decisions/0040-openssl-everywhere.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md) | REQ-SIGN-49, REQ-SIGN-50, REQ-SIGN-54 |
 | [0038](../decisions/0038-the-dyndns-program.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md), [0125](../decisions/0125-atomos-syscall.md) | owed: NET, CRYPTO |
-| [0039](../decisions/0039-linked-against-debian.md) | amended 2026-12-24 | in force | REQ-BOOT-23, REQ-BUILD-15, REQ-BUILD-693, REQ-BUILD-694, REQ-CI-30, REQ-CI-528, REQ-DEP-6, REQ-VAULT-259; owed: DEP |
+| [0039](../decisions/0039-linked-against-debian.md) | amended 2026-12-24 | in force | REQ-BOOT-23, REQ-BUILD-15, REQ-BUILD-693, REQ-BUILD-694, REQ-CI-30, REQ-CI-528, REQ-DEP-6, REQ-TESTIMAGE-11, REQ-VAULT-259; owed: DEP |
 | [0040](../decisions/0040-openssl-everywhere.md) | amended 2026-12-20 | in force | REQ-SIGN-49, REQ-SIGN-50, REQ-SIGN-54, REQ-SIGN-61, REQ-SIGN-83, REQ-SIGN-138, REQ-VAULT-22, REQ-VAULT-52; owed: CRYPTO, DEP |
 | [0041](../decisions/0041-libdbus.md) | amended 2026-12-21 | in force in part; superseded in part by [0150](../decisions/0150-atomos-dbus.md) | REQ-VAULT-128, REQ-VAULT-129, REQ-VAULT-130, REQ-VAULT-131, REQ-VAULT-132, REQ-VAULT-133, REQ-VAULT-134, REQ-VAULT-136, REQ-VAULT-137; owed: BUS, DEP |
 | [0042](../decisions/0042-the-warnings-catalogue.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0154](../decisions/0154-one-taxonomy-of-findings.md) | owed: CONFIG, CLI |
@@ -95,7 +95,7 @@ entered by the block that adds it.
 | [0074](../decisions/0074-the-cryptography-crate.md) | amended 2026-12-23 | in force | REQ-CRYPTO-3, REQ-CRYPTO-4, REQ-LOGIN-51, REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-93, REQ-SIGN-94, REQ-TPM-11, REQ-VAULT-19, REQ-VAULT-42, REQ-VAULT-242, REQ-VAULT-247; owed: CRYPTO |
 | [0075](../decisions/0075-the-vulnerability-scan.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force in part; superseded in part by [0162](../decisions/0162-one-software-advisory-step.md) | owed: SCAN, DEP |
 | [0076](../decisions/0076-lease-names-read-from-kea-s-leases.md) | amended by [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | in force | owed: NET, SEC |
-| [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | amended 2026-12-18 | in force | REQ-CI-555, REQ-CI-570; owed: TEST |
+| [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | amended 2026-12-18 | in force | REQ-CI-555, REQ-CI-570, REQ-CI-6084; owed: TEST |
 | [0078](../decisions/0078-the-tpm-anchored-minimum-version.md) | amended 2026-12-23 | in force | REQ-BOOT-67, REQ-BOOT-68, REQ-BOOT-71, REQ-FIREWALL-18, REQ-FIREWALL-143, REQ-SIGN-106, REQ-SIGN-107, REQ-SIGN-108, REQ-SIGN-109, REQ-SIGN-110, REQ-SIGN-111, REQ-SIGN-112, REQ-SIGN-113, REQ-SIGN-114, REQ-SIGN-115, REQ-SIGN-163, REQ-SIGN-165, REQ-UPDATE-8, REQ-UPDATE-20, REQ-UPDATE-21, REQ-UPDATE-22, REQ-UPDATE-23, REQ-UPDATE-24, REQ-UPDATE-25, REQ-UPDATE-53, REQ-UPDATE-54, REQ-UPDATE-55, REQ-UPDATE-56, REQ-UPDATE-57, REQ-UPDATE-58, REQ-UPDATE-59, REQ-UPDATE-60, REQ-UPDATE-61, REQ-UPDATE-66, REQ-UPDATE-67, REQ-UPDATE-68, REQ-UPDATE-69, REQ-UPDATE-70, REQ-UPDATE-71, REQ-UPDATE-72, REQ-UPDATE-73, REQ-UPDATE-74, REQ-UPDATE-75, REQ-UPDATE-76, REQ-UPDATE-77, REQ-UPDATE-78, REQ-UPDATE-79, REQ-UPDATE-80, REQ-UPDATE-81, REQ-UPDATE-82, REQ-UPDATE-83, REQ-UPDATE-84, REQ-UPDATE-85, REQ-UPDATE-88, REQ-UPDATE-89, REQ-UPDATE-189, REQ-UPDATE-190, REQ-VAULT-122 |
 | [0079](../decisions/0079-a-guest-s-vault-key-in-two-halves.md) | - | superseded by Q-424, in its own amendment of 2026-12-20 | REQ-VAULT-101, REQ-VAULT-102; owed: VM, CLUSTER |
 | [0080](../decisions/0080-physical-access-and-the-pin.md) | amended 2026-12-20 | in force in part; superseded in part by Q-585 | REQ-BOOT-129, REQ-LOGIN-136, REQ-UPDATE-50, REQ-UPDATE-51, REQ-VAULT-92, REQ-VAULT-93, REQ-VAULT-94, REQ-VAULT-96; owed: CONFIG |
@@ -107,7 +107,7 @@ entered by the block that adds it.
 | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | amended 2026-12-16 | in force | REQ-FIREWALL-87, REQ-FIREWALL-98, REQ-FIREWALL-124, REQ-FIREWALL-126, REQ-FIREWALL-127, REQ-FIREWALL-128, REQ-FIREWALL-129, REQ-FIREWALL-130, REQ-FIREWALL-131, REQ-FIREWALL-132, REQ-FIREWALL-133, REQ-FIREWALL-134, REQ-FIREWALL-135, REQ-FIREWALL-136, REQ-FIREWALL-137, REQ-FIREWALL-138, REQ-FIREWALL-139, REQ-FIREWALL-140, REQ-FIREWALL-141, REQ-FIREWALL-142, REQ-FIREWALL-143, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-146, REQ-FIREWALL-147, REQ-FIREWALL-148, REQ-FIREWALL-149, REQ-FIREWALL-150, REQ-FIREWALL-152; owed: NET |
 | [0087](../decisions/0087-the-documentation-explains-the-principles.md) | amended 2026-12-21 | in force | owed: DOCS |
 | [0088](../decisions/0088-the-norms-atomos-follows.md) | amended 2026-12-20 | in force | owed: SEC, DOCS |
-| [0089](../decisions/0089-dns-threat-feeds.md) | amended 2026-12-20 | in force in part; superseded in part by Q-569, Q-496, [0160](../decisions/0160-three-retention-classes.md) | REQ-FIREWALL-121, REQ-TESTIMAGE-4, REQ-UNBOUND-5; owed: NET |
+| [0089](../decisions/0089-dns-threat-feeds.md) | amended 2026-12-20 | in force in part; superseded in part by Q-569, Q-496, [0160](../decisions/0160-three-retention-classes.md) | REQ-FIREWALL-121, REQ-TESTIMAGE-4, REQ-UNBOUND-5, REQ-UNBOUND-6; owed: NET |
 | [0090](../decisions/0090-socket2-for-a-socket-bound-to-its-device.md) | - | in force | owed: TEST |
 | [0091](../decisions/0091-the-cache-kept-by-reachability.md) | - | in force | owed: BUILD |
 | [0092](../decisions/0092-ip-reputation-and-country-narrowing.md) | amended by [0125](../decisions/0125-atomos-syscall.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-FIREWALL-5, REQ-FIREWALL-99, REQ-FIREWALL-100, REQ-FIREWALL-102, REQ-FIREWALL-103, REQ-FIREWALL-104, REQ-FIREWALL-105, REQ-FIREWALL-106, REQ-FIREWALL-107, REQ-FIREWALL-108, REQ-FIREWALL-109, REQ-FIREWALL-110, REQ-FIREWALL-111, REQ-FIREWALL-112, REQ-FIREWALL-113, REQ-FIREWALL-114, REQ-FIREWALL-115, REQ-FIREWALL-116, REQ-FIREWALL-117, REQ-FIREWALL-118, REQ-FIREWALL-119, REQ-FIREWALL-120, REQ-FIREWALL-122, REQ-NETLINK-7 |
@@ -116,7 +116,7 @@ entered by the block that adds it.
 | [0095](../decisions/0095-journal-verification-in-rust.md) | amended 2026-12-16 | in force | REQ-VAULT-154, REQ-VAULT-157, REQ-VAULT-158, REQ-VAULT-159, REQ-VAULT-160, REQ-VAULT-161, REQ-VAULT-162, REQ-VAULT-163, REQ-VAULT-164, REQ-VAULT-165, REQ-VAULT-166; owed: OBSERVE, CRYPTO |
 | [0096](../decisions/0096-the-administrators-rights.md) | amended by [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | in force | REQ-LOGIN-126, REQ-LOGIN-127, REQ-PERM-28, REQ-PERM-29, REQ-PERM-127, REQ-PERM-129, REQ-PERM-130, REQ-PERM-131, REQ-PERM-132, REQ-PERM-133, REQ-PERM-134, REQ-PERM-137, REQ-PERM-138, REQ-PERM-139, REQ-PERM-140, REQ-PERM-141, REQ-SEC-7, REQ-SIGN-88, REQ-SIGN-90, REQ-SIGN-120, REQ-VAULT-169, REQ-VAULT-175, REQ-VAULT-178, REQ-VAULT-186, REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-205, REQ-VAULT-212; owed: IDENTITY |
 | [0097](../decisions/0097-the-velocity-brake.md) | amended 2026-12-24 | in force | REQ-LOGIN-120, REQ-SIGN-164, REQ-SIGN-165, REQ-UPDATE-93, REQ-UPDATE-94, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-97, REQ-UPDATE-98, REQ-UPDATE-99, REQ-UPDATE-100, REQ-UPDATE-101, REQ-UPDATE-102, REQ-UPDATE-103, REQ-UPDATE-104, REQ-UPDATE-105, REQ-UPDATE-106, REQ-UPDATE-107, REQ-UPDATE-108, REQ-UPDATE-109, REQ-UPDATE-110, REQ-UPDATE-111, REQ-UPDATE-112, REQ-UPDATE-113, REQ-UPDATE-114, REQ-UPDATE-191, REQ-UPDATE-192; owed: FLEET, IDENTITY |
-| [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | amended 2026-12-20 | in force | REQ-FIREWALL-38, REQ-FIREWALL-192, REQ-PERM-60, REQ-SIGN-96, REQ-SIGN-98, REQ-SIGN-102, REQ-SIGN-105, REQ-SIGN-119, REQ-SIGN-120, REQ-SIGN-121, REQ-SIGN-122, REQ-TESTIMAGE-9, REQ-UPDATE-4, REQ-UPDATE-6, REQ-UPDATE-17, REQ-UPDATE-27, REQ-UPDATE-45, REQ-UPDATE-77, REQ-UPDATE-115, REQ-UPDATE-120, REQ-UPDATE-121, REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-126, REQ-UPDATE-127, REQ-UPDATE-128, REQ-UPDATE-129, REQ-UPDATE-130, REQ-UPDATE-131, REQ-UPDATE-132, REQ-UPDATE-133, REQ-UPDATE-134, REQ-UPDATE-135, REQ-UPDATE-136, REQ-UPDATE-137, REQ-UPDATE-138, REQ-UPDATE-139, REQ-UPDATE-140, REQ-UPDATE-141, REQ-UPDATE-142, REQ-UPDATE-143, REQ-UPDATE-144, REQ-UPDATE-145, REQ-UPDATE-146, REQ-VAULT-71; owed: FLEET, CRYPTO |
+| [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | amended 2026-12-26 | in force | REQ-FIREWALL-38, REQ-FIREWALL-192, REQ-PERM-60, REQ-SIGN-96, REQ-SIGN-98, REQ-SIGN-102, REQ-SIGN-105, REQ-SIGN-119, REQ-SIGN-120, REQ-SIGN-121, REQ-SIGN-122, REQ-TESTIMAGE-9, REQ-UPDATE-4, REQ-UPDATE-6, REQ-UPDATE-17, REQ-UPDATE-27, REQ-UPDATE-45, REQ-UPDATE-77, REQ-UPDATE-115, REQ-UPDATE-120, REQ-UPDATE-121, REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-126, REQ-UPDATE-127, REQ-UPDATE-128, REQ-UPDATE-129, REQ-UPDATE-130, REQ-UPDATE-131, REQ-UPDATE-132, REQ-UPDATE-133, REQ-UPDATE-134, REQ-UPDATE-135, REQ-UPDATE-136, REQ-UPDATE-137, REQ-UPDATE-138, REQ-UPDATE-139, REQ-UPDATE-140, REQ-UPDATE-141, REQ-UPDATE-142, REQ-UPDATE-143, REQ-UPDATE-144, REQ-UPDATE-145, REQ-UPDATE-146, REQ-UPDATE-228, REQ-UPDATE-229, REQ-VAULT-71; owed: FLEET, CRYPTO |
 | [0099](../decisions/0099-hardware-requirements-per-image.md) | amended 2026-12-26 | in force | REQ-BOOT-137, REQ-PLANE-14, REQ-PLANE-15, REQ-PLANE-16, REQ-PLANE-20, REQ-SIGN-103, REQ-SIGN-104, REQ-UPDATE-147, REQ-UPDATE-148, REQ-UPDATE-149, REQ-UPDATE-150; owed: IMAGE, INSTALL |
 | [0100](../decisions/0100-no-implicit-choices.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force | REQ-FIREWALL-38, REQ-FIREWALL-101, REQ-FIREWALL-192, REQ-PLANE-17, REQ-PLANE-19, REQ-UPDATE-140; owed: CONFIG |
 | [0101](../decisions/0101-the-configuration-editor.md) | amended 2026-12-22 | in force in part; superseded in part by [0126](../decisions/0126-atomos-yaml.md) | REQ-PERM-157, REQ-VAULT-192; owed: CONFIG |
@@ -186,7 +186,7 @@ entered by the block that adds it.
 | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md); amended 2026-12-24 | in force | owed: DESKTOP, CRYPTO, NET |
 | [0225](../decisions/0225-the-fluidity-harness.md) | amended 2026-12-22 | in force | owed: TEST, DESKTOP |
 | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | amended 2026-12-23 | in force | REQ-DOC-2, REQ-DOC-4, REQ-ENV-24, REQ-ENV-35, REQ-PERM-78, REQ-PERM-84, REQ-PERM-85, REQ-PERM-86, REQ-PERM-87, REQ-PERM-92, REQ-PERM-98, REQ-PERM-173, REQ-PERM-174, REQ-PERM-175, REQ-PERM-176, REQ-PERM-177, REQ-PERM-178, REQ-PERM-179, REQ-PERM-180; owed: DESKTOP |
-| [0228](../decisions/0228-the-d-bus-broker-s-core.md) | amended by [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | in force | REQ-PERM-112, REQ-PERM-113, REQ-PERM-114; owed: BUS |
+| [0228](../decisions/0228-the-d-bus-broker-s-core.md) | amended by [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | in force | REQ-PERM-112, REQ-PERM-113, REQ-PERM-114, REQ-PERM-268; owed: BUS |
 | [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | - | in force | REQ-LOGIN-92, REQ-LOGIN-126, REQ-LOGIN-127, REQ-PERM-28, REQ-PERM-29, REQ-PERM-30, REQ-PERM-127, REQ-PERM-129, REQ-PERM-130, REQ-PERM-131, REQ-PERM-132, REQ-PERM-133, REQ-PERM-134, REQ-PERM-137, REQ-PERM-138, REQ-PERM-139, REQ-PERM-140, REQ-PERM-141, REQ-VAULT-169, REQ-VAULT-175, REQ-VAULT-178, REQ-VAULT-186, REQ-VAULT-197, REQ-VAULT-198, REQ-VAULT-205, REQ-VAULT-212 |
 | [0230](../decisions/0230-the-database-standards.md) | amended 2026-12-21 | in force | owed: DATABASE |
 | [0231](../decisions/0231-the-lock-screen-gets-no-selection.md) | - | in force | owed: DESKTOP |
@@ -196,7 +196,7 @@ entered by the block that adds it.
 | [0235](../decisions/0235-files-decodes-thumbnails-in-rust-and-reads-gio-s-unix-half.md) | - | in force | owed: DESKTOP, SEC |
 | [0237](../decisions/0237-the-website-precompressed-with-brotli.md) | - | in force | owed: DOCS |
 | [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md) | amended 2026-12-21 | in force | REQ-PERM-93, REQ-ENV-25; owed: DESKTOP |
-| [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | - | in force | REQ-PERM-110, REQ-PERM-111, REQ-PERM-112, REQ-PERM-113, REQ-PERM-114; owed: BUS |
+| [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | - | in force | REQ-PERM-110, REQ-PERM-111, REQ-PERM-112, REQ-PERM-113, REQ-PERM-114, REQ-PERM-268; owed: BUS |
 | [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | amended 2026-12-22 | in force | owed: DESKTOP, FORMAT |
 | [0242](../decisions/0242-atomos-s-own-secret-service.md) | - | in force | REQ-SECRETS-1; owed: SECRETS |
 | [0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md) | amended 2026-12-22 | in force | REQ-PERM-65, REQ-TESTIMAGE-6, REQ-TESTIMAGE-9, REQ-WIFI-1, REQ-WIFI-2, REQ-WIFI-3; owed: NET |
@@ -1098,7 +1098,7 @@ entered by the block that adds it.
 | M3.11 | - | in force | owed: CONFIG, NET |
 | M3.12 | - | in force | owed: BUILD |
 | M3.13 | 2026-12-13 | superseded by Q-400 | owed: BUILD |
-| M3.14 | 2026-12-20 | in force | owed: BUILD, CONFIG |
+| M3.14 | 2026-12-26 | in force | REQ-UPDATE-227, REQ-UPDATE-228; owed: BUILD, CONFIG |
 | M3.15 | - | in force | owed: MODULE, SEC |
 | M3.16 | - | in force | owed: TEST |
 | M3.17 | 2026-12-12 | superseded by Q-345 | REQ-VAULT-139, REQ-VAULT-149; owed: IDENTITY |
@@ -1320,6 +1320,7 @@ entered by the block that adds it.
 | M4.100 | - | in force | owed: TEST, PERIPHERAL, DOCS |
 | M4.103 | - | in force | REQ-UPDATE-7, REQ-VAULT-256; owed: MODULE |
 | M4.117 | - | in force | owed: SCAN |
+| M4.165 | 2026-12-25 | in force | REQ-IMAGE-341, REQ-IMAGE-342 |
 | M5.1 | 2026-12-20 | in force | REQ-SIGN-40; owed: CLUSTER |
 | M5.2 | 2026-12-20 | superseded by M1.6 | owed: CONTAINER, CLUSTER |
 | M5.3 | 2026-12-22 | in force | owed: CLUSTER, IDENTITY |
@@ -2163,7 +2164,7 @@ entered by the block that adds it.
 | M22.34 | amended 2026-12-20 | in force | none: a standing upkeep process of watching upstream, counted from 1.0 |
 | M22.35 | - | in force | owed: BUS |
 | M22.36 | amended 2026-12-21 | in force | REQ-PERM-112; owed: BUS |
-| M22.37 | amended 2026-12-21 | in force | REQ-PERM-88, REQ-PERM-110, REQ-PERM-115; owed: BUS |
+| M22.37 | amended 2026-12-21 | in force | REQ-PERM-88, REQ-PERM-110, REQ-PERM-115, REQ-PERM-268; owed: BUS |
 | M22.38 | amended 2026-12-21 | in force | owed: BUS |
 | M22.39 | - | in force | REQ-PERM-116; owed: BUS, IMAGE |
 | M22.40 | - | in force | owed: BUS, TEST |
@@ -2349,7 +2350,7 @@ entered by the block that adds it.
 | CONTRIBUTING §6b "One switch for detail" | - | in force | owed: CLI |
 | CONTRIBUTING §6b "One terminal interface" | - | in force | REQ-CI-533; owed: CLI |
 | CONTRIBUTING §6b "Every command runs without a person" | - | in force | owed: CLI |
-| CONTRIBUTING §7 | - | in force | REQ-BOOT-136, REQ-CI-334, REQ-CI-340, REQ-CI-345, REQ-CI-362, REQ-CI-395, REQ-CI-396, REQ-CI-415, REQ-CI-430, REQ-CI-432, REQ-CI-434, REQ-CI-439, REQ-CI-440, REQ-CI-445, REQ-CI-489, REQ-CI-496, REQ-FIREWALL-19, REQ-DOC-12; owed: TEST |
+| CONTRIBUTING §7 | - | in force | REQ-BOOT-136, REQ-CI-334, REQ-CI-340, REQ-CI-345, REQ-CI-362, REQ-CI-395, REQ-CI-396, REQ-CI-415, REQ-CI-430, REQ-CI-432, REQ-CI-434, REQ-CI-439, REQ-CI-440, REQ-CI-445, REQ-CI-489, REQ-CI-496, REQ-CI-6084, REQ-DOC-12, REQ-FIREWALL-19; owed: TEST |
 | CONTRIBUTING §7 "The level hierarchy" | - | in force | REQ-CI-489, REQ-CI-554; owed: TEST |
 | CONTRIBUTING §7 "Generated configuration is validated by the tool that reads it" | - | in force | REQ-CI-371, REQ-CI-555; owed: TEST |
 | CONTRIBUTING §7 "What the installer binds, it proves" | - | in force | owed: INSTALL |

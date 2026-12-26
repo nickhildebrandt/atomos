@@ -190,8 +190,14 @@ check. A claim about a file is broken as its kind is, and says so with
 script that makes the property untrue and one that makes it true again,
 `Breaker::Commands`, each run by `sh -c` as root on the machine under test —
 stop the unit and start it, lay a drop-in over it and take it away, set the
-value and set it back. Where nothing on a running machine changes the
-property, `Breaker::Unbreakable` says why, in a sentence a reviewer reads.
+value and set it back. Commands whose breaking takes a cluster member's
+etcd voter -- k3s stopped or started again -- are `Breaker::TakesAVoter`,
+which the daemon breaks only while the other voters keep the quorum without
+it ([decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md)); the
+networks module's commands for the network a member's cluster speaks on are
+made so by derivation, never by a list. Where nothing on a running machine
+changes the property, `Breaker::Unbreakable` says why, in a sentence a
+reviewer reads.
 
 A unit test (`atomos-config/tests/breakers.rs`) derives the claims of every
 example and of every configuration a module's page shows, and refuses one

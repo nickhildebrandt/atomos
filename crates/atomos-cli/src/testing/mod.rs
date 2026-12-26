@@ -313,7 +313,7 @@ const PROBER_MEMORY: NonZeroU64 = atomos_qemu::machine::mebibytes(1536);
 /// once the image is up: each several times what a boot on a busy machine
 /// takes.
 const STANDING: Duration = Duration::from_mins(5);
-const ANSWERING: Duration = Duration::from_mins(10);
+const ANSWERING: Duration = atomos_config::expectations::ANSWERED_WITHIN;
 const PROBING: Duration = Duration::from_mins(15);
 
 /// How long the image has to break every claim that held, ask it, mend it
@@ -957,8 +957,6 @@ struct Beside<'a> {
     /// The claims the run leaves out, an id a line -- handed to both
     /// machines.
     left_out: Option<&'a str>,
-    /// The claims the breaking run does not break, an id a line.
-    unbroken: Option<&'a str>,
     /// The networks the image joins that another machine of the project
     /// runs, each with the image's name: handed to the prober.
     provided: Option<&'a str>,

@@ -561,8 +561,8 @@ fn a_command_that_failed_says_nothing_about_what_it_did_not_print() {
 #[test]
 fn a_yes_or_no_is_asked_by_how_the_command_ends() {
     assert_eq!(about(&claim("command-succeeds", &["true"])), Answer::Ok);
-    assert_eq!(about(&claim("attack", &["true"])), Answer::Ok);
-    assert!(about(&claim("attack", &["false"])).fails());
+    assert_eq!(about(&claim("attack", &["workload", "true"])), Answer::Ok);
+    assert!(about(&claim("attack", &["workload", "false"])).fails());
     let Answer::Failed(why) = about(&claim("command-succeeds", &["sh", "-c", "echo no; exit 1"]))
     else {
         panic!("it did not succeed");

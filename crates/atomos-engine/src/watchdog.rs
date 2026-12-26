@@ -680,6 +680,31 @@ mod tests {
         assert_eq!(overran.limit, Limit::seconds(1));
     }
 
+    /// What a stage is allowed besides is added to its own limit, and the
+    /// report names the two together: neither one alone, nor either twice.
+    #[test]
+    fn a_stage_past_its_limit_and_what_it_was_allowed_besides_is_held_to_both() {
+        let bounds = [bound("step \"Install\"", 1)];
+        let (looking, looked) = mpsc::channel();
+        let sandbox = Looked(looking);
+        let started = Instant::now();
+        let ((), overran) = within(&bounds, (&Silent, &sandbox), None, |progress| {
+            progress.allows(0, Duration::from_secs(1));
+            progress.began(0);
+            // Over once the watchdog has looked at what runs, past both.
+            looked
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("what runs looked at");
+        });
+        let overran = overran.expect("past its limit");
+        assert_eq!(
+            overran.limit,
+            Limit::seconds(1).and(Duration::from_secs(1)),
+            "{overran}"
+        );
+        assert!(started.elapsed() >= overran.limit.duration());
+    }
+
     #[test]
     fn a_stage_with_nothing_to_end_is_ended_by_the_build() {
         let bounds = [bound("stage \"Compress\"", 1)];

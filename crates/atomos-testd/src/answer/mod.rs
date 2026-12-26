@@ -24,6 +24,8 @@ pub(crate) use atomos_test_world::patience::{PATIENCE, patience_of};
 pub(crate) use ownership::ACL;
 pub(crate) use running::{Ran, Running, output_within, ran_once, start, talk_to};
 
+mod attack;
+mod command;
 mod kernel_setting;
 mod ownership;
 mod password;
@@ -216,6 +218,9 @@ pub(crate) fn about_in(claim: &Claim, accounts: &Database) -> Answer {
         };
     }
 
+    if kind == crate::claim::ATTACK {
+        return attack::attacked(&fields, crate::quorum::kept);
+    }
     if let Some(answer) = about_a_file(kind, &fields, accounts) {
         return answer;
     }
@@ -404,21 +409,10 @@ fn about_a_file(kind: &str, fields: &[&str], accounts: &Database) -> Option<Answ
     })
 }
 
-/// The claims that are about what the machine says when it is asked -- an
-/// attack's among them, whose command is answered as any other's.
+/// The claims that are about what the machine says when it is asked.
 fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
-    if let ("command-succeeds" | crate::claim::ATTACK, argv @ [_, ..]) = (kind, fields) {
-        return Some(match output_of(argv) {
-            Ok(Ran { worked: true, .. }) => Answer::Ok,
-            // The command whole: it is the evidence, and its end -- a
-            // script's last test -- is often what failed.
-            Ok(Ran { status, said, .. }) => Answer::Failed(format!(
-                "{} exited with {status}: {}",
-                argv.join(" "),
-                complaint(said.trim())
-            )),
-            Err(why) => Answer::Failed(why),
-        });
+    if let ("command-succeeds", argv @ [_, ..]) = (kind, fields) {
+        return Some(command::succeeded(argv));
     }
     if let ("command-refused", [needle, argv @ ..]) = (kind, fields)
         && !argv.is_empty()

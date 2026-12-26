@@ -13,13 +13,18 @@
 //!   `atomos_peer::fdinfo::read`: a process read is a positive number the
 //!   text says;
 //! - `3`: the rest as logind's record of a person, through
-//!   `atomos_peer::logind::read`: a state read is one the text names.
+//!   `atomos_peer::logind::read`: a state read is one the text names;
+//! - `4`: the rest as a line of a console, through
+//!   `atomos_peer::peak::Peak::said_in`: a peak read ends the line, said
+//!   again as it was.
 //!
 //! The records come from any process that connects, the files from the
-//! kernel and logind, which any process names in part.
+//! kernel and logind, which any process names in part, and a console's
+//! lines from any program that writes to it.
 //!
 //! Checksums: none.
 
+use atomos_peer::peak::Peak;
 use atomos_peer::{fdinfo, logind, members};
 use atomos_wake::protocol::{self, REQUEST_LENGTH};
 
@@ -71,12 +76,20 @@ fn files(selector: u8, rest: &[u8]) {
                 );
             }
         }
-        _ => {
+        3 => {
             if let Ok(state) = logind::read(text) {
                 assert!(
                     text.lines()
                         .any(|line| line == format!("STATE={}", state.word())),
                     "a state read that no line says"
+                );
+            }
+        }
+        _ => {
+            if let Some(peak) = Peak::said_in(text) {
+                assert!(
+                    text.trim_end().ends_with(&peak.to_string()),
+                    "a peak read that the line does not end in"
                 );
             }
         }
@@ -88,7 +101,7 @@ fn exercise(data: &[u8]) {
     let Some((&selector, rest)) = data.split_first() else {
         return;
     };
-    match selector % 4 {
+    match selector % 5 {
         0 => request(rest),
         selector => files(selector, rest),
     }

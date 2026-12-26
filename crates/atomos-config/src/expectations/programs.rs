@@ -30,8 +30,9 @@
 //! A function's body is read where the function is called, as the shell
 //! looks a function up where it is called (XCU 2.9.5): a body that names a
 //! command by the function's arguments -- `"$@"`, `"$1"`, `"${@:2}"`, a
-//! shell's `-c "$3"` -- is read at each call with the words of that call,
-//! one whose commands are written out once, at its first. A function never
+//! shell's `-c "$3"` or the words after a shell's script -- is read at each
+//! call with the words of that call, one whose commands are written out
+//! once, at its first. A function never
 //! called is read at the script's end, its commands written out, those its
 //! arguments would name left: it runs none. A function that calls itself
 //! names nothing more by calling itself where its commands are written out
@@ -414,7 +415,7 @@ fn checked_scripts(check: &Check) -> Vec<(&'static str, Cow<'_, str>)> {
         | Check::CommandOutputExcludes { argv, .. }
         | Check::CommandSucceeds { argv }
         | Check::CommandRefused { argv, .. }
-        | Check::Attack { argv } => shelled(argv).into_iter().collect(),
+        | Check::Attack { argv, .. } => shelled(argv).into_iter().collect(),
         Check::DhcpHeldBack {
             holding, releasing, ..
         } => vec![(SHELL, holding.into()), (SHELL, releasing.into())],
@@ -449,7 +450,7 @@ fn checked(check: &Check, found: &mut BTreeSet<String>) -> Result<(), Unread> {
         | Check::CommandOutputExcludes { argv, .. }
         | Check::CommandSucceeds { argv }
         | Check::CommandRefused { argv, .. }
-        | Check::Attack { argv } => {
+        | Check::Attack { argv, .. } => {
             let words: Vec<Word> = argv.iter().map(|word| Word::literal(word)).collect();
             Reader::new(found).command(&words, false)
         }
@@ -1665,7 +1666,8 @@ impl<'f> Reader<'f> {
     }
 
     /// The script `program` hands `shell`, the first of `after`: a shell's
-    /// own `-c` script is given the words after it.
+    /// own `-c` script is given the words after it, as this script has them
+    /// -- a function's arguments among them the words of its call.
     fn handed(&mut self, program: &str, shell: &str, after: &[Word]) -> Result<(), Unread> {
         self.found.insert(shell.to_owned());
         // A script a function was given: `bash -c "$3"`.
@@ -1679,11 +1681,18 @@ impl<'f> Reader<'f> {
             return Err(Unread(format!("{program} -c runs an expansion")));
         };
         let tokens = Lexer::new(text).tokens(false)?;
-        let positional = if SHELLS.contains(&program) {
-            after[1..].to_vec()
-        } else {
-            Vec::new()
-        };
+        let mut positional = Vec::new();
+        if SHELLS.contains(&program) {
+            for word in &after[1..] {
+                match self.positional(word) {
+                    Positional::Not => positional.push(word.clone()),
+                    Positional::Given(given) => positional.extend(given),
+                    // Given by a function read uncalled, its arguments: read
+                    // where that function is called.
+                    Positional::Unknown => return Ok(()),
+                }
+            }
+        }
         self.script_of(&tokens, positional)
     }
 
@@ -2191,6 +2200,23 @@ mod tests {
             .collect();
         assert_eq!(lacking, ["stress-ng"]);
         assert!(read.contains("ls"));
+    }
+
+    /// Verifies: the words a shell's `-c` is given after its script are, where
+    /// a function's arguments, the words of the function's call (the prelude
+    /// of the layers' claims holds each attack's unit at a FIFO so). Technique:
+    /// partition: a function handing its arguments to a shell's script,
+    /// uncalled and called. Oracle: the shell's grammar (XCU 2.9.5) and
+    /// bash(1)'s `-c`, which gives the words after the script as `$0` on.
+    #[test]
+    fn a_shell_s_words_given_by_a_function_s_arguments_are_its_call_s() {
+        let held = "held() { bash -c 'read -r _ < \"$1\"; exec bash -c \"$2\"' held \"$1\" \
+                    \"$2\"; }; ";
+        assert_eq!(
+            read(&format!("{held}held /run/f 'stress-ng --vm 1'")),
+            ["bash", "stress-ng"]
+        );
+        assert_eq!(read(held), ["bash"]);
     }
 
     #[test]

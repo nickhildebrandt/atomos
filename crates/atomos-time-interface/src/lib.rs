@@ -17,8 +17,8 @@
 //!   bounds.
 //! - [`client`]: the one client, every caller's -- `atomos-time wait`,
 //!   `atomos-time status`, `atomos-time serve` and whatever else waits for
-//!   the clock: a status asked, a synchronisation followed, and the wait
-//!   for a synchronised clock ([`client::wait`]).
+//!   the clock: a status asked, a synchronisation followed, and the waits
+//!   for a synchronised clock ([`client::wait`], [`client::synchronised`]).
 //! - [`server`]: the one server, which the synchronising process serves
 //!   the interface by, and atomos-testd its world's clock to the world's
 //!   time servers (decision 0132); [`serving`], that server on a thread of
@@ -191,7 +191,8 @@ pub enum Standing {
     Holdover,
     /// Nothing this machine reaches can set its clock -- no server to ask,
     /// and no hypervisor's clock read once udev had its patience to name
-    /// it -- and why: a waiter ends at once, as after its time.
+    /// it -- and why: a bounded waiter ends at once, as after its time;
+    /// one with no bound waits on, as a clock read later withdraws it.
     Unsettable {
         /// Why, as the service says it.
         reason: String,

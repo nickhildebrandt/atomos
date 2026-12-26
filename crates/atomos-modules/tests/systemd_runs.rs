@@ -1172,29 +1172,40 @@ fn a_unit_without_a_start_limit_says_so_once_and_its_conflicts_among_its_depende
     );
 }
 
-/// What follows a unit's success is a service systemd starts by its name,
-/// a template's instance among them. The cases: a service's name -- one
-/// that is, an instance, empty, a space, a bare template, a `/`, one with
-/// its suffix; decided by systemd.unit(5) -- `OnSuccess=` and a unit name's characters.
+/// What follows a unit's success is a service or a target systemd starts
+/// by its whole name, a template's instance among them. The cases: a
+/// unit's name -- a service's, an instance's, a target's; empty, a space, a
+/// bare template, a `/`, no suffix, a suffix of another kind, a suffix
+/// alone; decided by systemd.unit(5) -- `OnSuccess=` and a unit name's
+/// characters.
 #[test]
-fn what_follows_a_success_is_a_service_named_as_systemd_starts_it() {
-    for (then, written) in [
-        ("atomos-after_1.x", "atomos-after_1.x.service"),
-        ("atomos-after@one", "atomos-after@one.service"),
+fn what_follows_a_success_is_a_service_or_a_target_named_as_systemd_starts_it() {
+    for then in [
+        "atomos-after_1.x.service",
+        "atomos-after@one.service",
+        "atomos-after.target",
     ] {
         let unit = unit_of(&Service {
             then_starts: Some(then.to_owned()),
             ..Service::declared(plain())
         });
-        assert_eq!(values_of(&unit, "OnSuccess"), [written], "{unit}");
+        assert_eq!(values_of(&unit, "OnSuccess"), [then], "{unit}");
     }
-    for then in ["", "a b", "a@", "a/b", "a.service"] {
+    for then in [
+        "",
+        "a b.service",
+        "a@.service",
+        "a/b.service",
+        "a",
+        "a.timer",
+        ".target",
+    ] {
         let said = refused(&Service {
             then_starts: Some(then.to_owned()),
             ..Service::declared(plain())
         });
         assert!(
-            said.contains(&format!("{then:?} is not a service's name")),
+            said.contains(&format!("{then:?} is not a service's or a target's name")),
             "{said}"
         );
     }

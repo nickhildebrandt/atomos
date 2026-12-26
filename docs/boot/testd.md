@@ -125,7 +125,7 @@ unescaped is part of the field it is in.
 | `command-excludes` | needle, then the argument vector; the command has to have worked, because what a failed command did not print is no answer |
 | `command-succeeds` | the argument vector; the claim is that it exits with status 0 |
 | `command-reports` | the report's absolute path, then the argument vector; a person's suite and the report it writes (decision 0277 §5, M3.153). The daemon removes a regular file left at the report's place first, without following a link (a place that holds anything else fails the claim unasked), so that what it reads is this run's; runs the command; and reads the report whole, at most 16 MiB, as JUnit's XML, CTRF 0.4 or TAP 14 by what the file is -- its first character past a byte-order mark and white space, `<` JUnit, `{` CTRF, anything else TAP -- never by its name (`atomos-suite-report`). The claim holds where the command exited with status 0, the report was read and no case of it failed; each case is said on a line of its own after the claim's ([What it says](#what-it-says)), and a report that holds no case answers `skipped`, "the report holds no case" -- nothing was asked -- where the command did not fail; a report the readers refuse, a command that failed or a case that failed fails the claim: a failed case said first, by the first, by its name as the suite wrote it, as a suite's runner exits otherwise where a case failed; then the command's exit, where the report holds no failed case or none was read; then why the report was refused. The daemon opens the report without following a link and without waiting on what is no file, and says a case by its name cut to 256 characters |
-| `attack` | the argument vector, answered as `command-succeeds` is: an attack, which freezes, kills or starves the workload to prove the base keeps serving (decision 0152), asked in the attack round alone -- see below |
+| `attack` | what it takes besides, `workload` or `voter`, then the argument vector, answered as `command-succeeds` is: an attack, which freezes, kills or starves the workload to prove the base keeps serving (decision 0152), asked in the attack round alone -- see below. On a member of a site's cluster every attack takes its `voter` -- k3s runs in the workload -- and is made only once the other voters keep the cluster's quorum without it (below, *A voter is taken only while the others keep the quorum*); anything else takes the `workload` alone |
 | `journal`, `journal-not` | unit, a severity by `journalctl`'s name or `-`, a message identifier or `-`, and a text where a line is to hold one (M3.150); the claim is that the unit logged a line since the machine started -- every line `journalctl --boot --unit` shows, the unit's own and systemd's about it -- that is of that severity or more severe, carries that `MESSAGE_ID` and holds the text, or, `journal-not`, that none did. The journal is read whole, as every read of it is: one that left a file out fails, because a line not shown is no line absent. Said once logged: never broken |
 | `command-refused` | needle, then the argument vector; the claim is that it fails and what it complained of -- its standard error, never its output -- holds the needle: a refusal, as the system bus's `Access denied` is said by `busctl`. A command that worked was refused nothing, and one that failed with other words, a program missing among them, is no answer about the refusal |
 | `port-open` | network, `tcp/<port>` or `udp/<port>`, the network whose address is approached |
@@ -222,6 +222,60 @@ whole run asks the attacks it does not leave out, after the other claims
 and before the breaking run; an acceptance test hands it to the one machine
 it asks them of (`atomos_testkit::qemu::attacked`) -- a router's, a
 server's and a desktop's.
+
+**A voter is taken only while the others keep the quorum** (decision
+0148, amended 2026-12-26). A claim or a breaker that takes this
+server's voter of its cluster's etcd -- an attack on a member, whose
+workload k3s runs in, a breaker that stops k3s or starts it again, and
+a breaker of the network the cluster speaks on, which can cut this server
+off from the others as surely -- which the breakers file says with
+`voter` after its scripts, the one word it takes there -- is made
+or broken only once the other voters keep the quorum without it. The
+daemon asks etcd itself, never Kubernetes, whose `Ready` node says
+nothing of its etcd member. It asks the member on its own server, at
+the listener k3s gives etcd's HTTP clients on the loopback,
+`https://127.0.0.1:2382` -- etcd's client port, 2379, serves gRPC alone
+beside it -- taken by the cluster's authority and showing etcd's client
+certificate (k3s's `server/tls/etcd/server-ca.crt`, `client.crt` and
+`client.key`), each question given three seconds to connect and ten to
+answer: its member list (`POST /v3/cluster/member/list`, `etcdctl member
+list`'s question) -- each member a voter or a learner, which counts for
+no quorum -- and its metrics (`GET /metrics`), whose
+`etcd_network_active_peers` says each other member its raft streams
+reach now. etcd marks a peer inactive once a read or a write on its
+streams fails, a stopped member's within the streams' five seconds. Of
+`V` voters, this one among them, the others are taken to keep the quorum
+where this member reaches more than half of `V` of them: two of three,
+three of five. That is this member's own view, the most an HTTP client
+on the server can ask: a voter it reaches is counted whether or not the
+others reach each other, and however far its disk keeps up. A
+server that is no voter takes none, and one with no other member beside
+it has only its own quorum to keep; a founder whose first member joins
+waits for a third voter, since two voters of two keep a quorum only
+together. Where this server's own etcd takes no connection, at 2382 nor
+at its client port -- k3s stopped, as a breaker stops it before its claim
+is asked -- its voter is down already, and what takes it takes nothing
+more; where the client port takes one while 2382 refuses, the listener is
+not where k3s has it, and the look fails, saying so. Where the others do
+not keep it, the daemon asks again every two seconds for as long as the
+attack round gives a machine to be back, four minutes -- a start of k3s,
+which brings a voter stopped or killed back and makes a member that
+joins a voter -- and where that ends, the attack fails `not made`, and
+the breaker is one that could not break, each saying how many of how
+many voters were reached, and why each voter it did not count was not:
+
+```
+TESTD failed k3s:below_the_base [atomos.project.yaml: sites.cluster:14]	not made: this server's voter was not taken: the other voters did not keep the cluster's quorum without this one within 240 s -- 1 of the 2 other voters reached, of 3 voters, whose quorum is 2; member 144591e4d196a778: no raft stream of this member's reaches it
+```
+
+It never passes by being left out. A wait that ended so makes the next
+one look once only, until a look finds the quorum kept again: a quorum
+that does not come back costs the boot one wait, not one an attack or a
+breaker, which would outlast what `atomos test` waits for the round. A
+round on the daemon's line makes no
+attack, so that the round `atomos test` asks while a member of the
+cluster is stopped (`a member of its cluster gone`) asks none that takes
+a voter; the start after it does, in its attack round.
 
 **A machine is given time to settle.** A claim about what the machine *does* —
 level three or four — that fails is asked again, once a second, until
@@ -591,8 +645,11 @@ And a fourth, `/usr/lib/atomos/breakers`, from the UKI's `.breaks`: how each
 claim is shown able to fail where its kind does not say (Q-230,
 [breakers](../planning/breakers.md)) — a line for each claim whose module
 breaks it, its id, `commands`, the script that breaks it and the one that
-mends it, each run by `sh -c` as root; and for each that has no breaker, its
-id, `unbreakable` and why:
+mends it, each run by `sh -c` as root -- and `voter` after them where its
+breaking takes this server's voter of its cluster, which is broken only
+while the other voters keep the quorum (above, *A voter is taken only
+while the others keep the quorum*); and for each that has no breaker,
+its id, `unbreakable` and why:
 
 ```
 system:hostname/live	commands	printf broken-by-a-test > /proc/sys/kernel/hostname	printf %s 'gw01' > /proc/sys/kernel/hostname
@@ -911,14 +968,15 @@ read from it, as they were (the test kit's fixtures, `console-loss`).
 
 On a boot with `atomos.break` on the command line, which a test image is made
 with when a test asks for it, the daemon then breaks every claim it answered as
-holding, asks it again, mends it and asks a third time, a line each, and a
-summary:
+holding, asks it again, mends it and asks a third time, a line each -- why,
+after a tab, and last, after another, `took=`, how long the four took in
+whole milliseconds -- and a summary:
 
 ```
-TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test	asked=TESTD failed system:hostname/live [hostname:4]\tnothing in the output of hostname matched "gw01": broken-by-a-test\ttook=3	mended=TESTD ok system:hostname/live [hostname:4]\t\ttook=2
-TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken
-TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: root's password field holds a hash, which a password opens
-TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
+TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test	asked=TESTD failed system:hostname/live [hostname:4]\tnothing in the output of hostname matched "gw01": broken-by-a-test\ttook=3	mended=TESTD ok system:hostname/live [hostname:4]\t\ttook=2	took=212
+TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken	took=5310
+TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: root's password field holds a hash, which a password opens	took=30412
+TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot	took=0
 TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
 ```
 
@@ -927,8 +985,8 @@ again once mended, and it says why the claim failed while broken -- what it
 found instead, as its answer said it. Each claim it asked says too what it
 was answered, after a tab each, escaped as a field of the claims file is:
 while it was broken, `asked=`, and once mended, `mended=` -- each the
-answer's own line; why and each answer cut to a kibibyte where longer,
-saying how many octets it left out, before they are escaped
+answer's own line, before `took=`; why and each answer cut to a kibibyte
+where longer, saying how many octets it left out, before they are escaped
 (`atomos_test_world::broken`, the one definition the daemon, the prober's
 breaking run in `atomos test` and every reader hold it by). A run keeps
 these lines whether it passed or failed -- `atomos test` in
@@ -990,6 +1048,7 @@ mend networks:up/private
 ask ssh:reachable/private
 beyond tests:the-clock-lasts-a-day
 reboot
+quorum
 at external 203.0.113.3
 gone dhcp
 back dhcp
@@ -1081,6 +1140,15 @@ waited a minute of every round.
 after saying `TESTD rebooting`; the daemon answers on the way up as at the
 first boot. It is how [a disturbance](../cli.md#disturbing-it) restarts a
 machine that a person would restart.
+
+**`quorum`**, to a server of a cluster, asks whether the other voters of
+its etcd keep the cluster's quorum without this one, as a claim that
+takes its voter asks before it does ([above](#the-file-it-reads)), and
+waited for as long, whatever a wait before it came to: said as `TESTD
+quorum whole`, or after a tab why not. It is how [the
+disturbance](../cli.md#disturbing-it) that stops another member a minute
+ends: once the member goes on, the quorum is whole again before anything
+else is done to the machine.
 
 **`at <network> <address>`**, to the prober, says the machine is at another
 address on a network it reaches through a provider: a session dialed again

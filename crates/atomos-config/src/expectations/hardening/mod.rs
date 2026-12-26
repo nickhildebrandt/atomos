@@ -455,7 +455,10 @@ pub const TIME_SYNCHRONISER_EXPOSURE: u32 = 23;
 /// The ceiling for its waiter, `atomos-time-wait.service`: what provides
 /// `time-sync.target`, with no capability and no network, reading the
 /// kernel's state of the clock alone, scoring 1.0 (measured as the
-/// steerer); 1.3 the ceiling.
+/// steerer); 1.3 the ceiling. And for the waiter that reaches
+/// `atomos-time-synchronised.target`, `atomos-time-synchronised.service`,
+/// whose account and walls are the same (decision 0207, amended
+/// 2026-12-26), held to the same by the time module's oracle.
 pub const TIME_WAITER_EXPOSURE: u32 = 13;
 
 /// The ceiling for its server, `atomos-time-serve.service` (roadmap
@@ -1694,6 +1697,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-time.service"),
     unprofiled("atomos-time-steer.service"),
     unprofiled("atomos-time-wait.service"),
+    unprofiled("atomos-time-synchronised.service"),
     unprofiled("atomos-time-retain-journal.service"),
     unprofiled(REALTIME_UNIT),
     unprofiled(SCAND_UNIT),
@@ -2128,12 +2132,15 @@ const SUPPLICANT_UNIT: &str = "wpa_supplicant.service";
 
 /// The units held under a ceiling that run once and end: the fetcher of the
 /// threat feeds, started by its timer, and its loaders, the resolver's and
-/// the firewall's, by the files the fetcher touches.
-const ONCE: [&str; 4] = [
+/// the firewall's, by the files the fetcher touches; and the waiter that
+/// reaches the target of the clock synchronised, ended once the clock is
+/// (decision 0207).
+const ONCE: [&str; 5] = [
     "atomos-feeds.service",
     "atomos-feeds-load.service",
     "atomos-feeds-sets.service",
     DRAWING_UNIT,
+    crate::schema::time::SYNCHRONISED_WAITER_UNIT,
 ];
 
 /// Whether `unit` runs once and ends: one of [`ONCE`], or a unit of the
@@ -2151,16 +2158,20 @@ fn once(unit: &str) -> bool {
 }
 
 /// The time service's units on a machine of `config` and their ceilings
-/// (decision 0207): its steerer and synchronising process, and the journal's
-/// retention by the clock it set (decision 0295), everywhere; its wait where
+/// (decision 0207): its steerer and synchronising process, the journal's
+/// retention by the clock it set (decision 0295), and the waiter that
+/// reaches the target of the clock synchronised, everywhere; its wait where
 /// anything can set the clock, no unit elsewhere; its server where the
 /// machine serves time.
 fn timekeeping(config: &Config) -> Vec<(String, u32)> {
-    use crate::schema::time::{SERVER_UNIT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT};
+    use crate::schema::time::{
+        SERVER_UNIT, STEERER_UNIT, SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
+    };
     let mut units = vec![
         (STEERER_UNIT.to_owned(), TIME_STEERER_EXPOSURE),
         (SYNCHRONISER_UNIT.to_owned(), TIME_SYNCHRONISER_EXPOSURE),
         (retention_unit(), TIME_RETENTION_EXPOSURE),
+        (SYNCHRONISED_WAITER_UNIT.to_owned(), TIME_WAITER_EXPOSURE),
     ];
     if crate::schema::time::settable(config) {
         units.push((WAITER_UNIT.to_owned(), TIME_WAITER_EXPOSURE));

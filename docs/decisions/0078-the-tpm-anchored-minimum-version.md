@@ -702,6 +702,30 @@ machine reaches can set its clock". `Outside::AsksTheClock` left the closed
 list. The claim `updates:clock_wait_unprivileged` holds every process of
 the updater's units to no capability while the floor's unit waits.
 
+**Amended 2026-12-26 (block `raiseunsaid`), a raise the clock holds back
+is said, and the clock starts it:** where something can set the clock and
+nothing did within the raise's five minutes, systemd skipped the pass at
+the information level, and nothing said that the minimum was left where
+it was. Now `atomos-update floor outstanding` runs after every pass,
+skipped among them (`ExecStopPost=`), and says one warning while the clock
+is not set, the version that runs is marked good and the minimum is of an
+earlier day: what is outstanding, why, and that the clock raises it --
+or, where nothing the machine reaches can set its clock (the table's
+closed machine), that no start raises it and a time server the
+configuration gives it a way to does: the minimum is unraised there too,
+and "nobody told" holds for it as well, but a raise that cannot come is
+not promised (the coordinator's ruling of 2026-12-26). And
+the raise is wanted by the time module's `atomos-time-synchronised.target`,
+which a path unit reaches once the time service marks the clock
+synchronised: a clock that comes after the wait starts the raise again in
+the same start, no polling and no privilege. The raise needs the minimum's
+read by `Requisite=` rather than `Requires=`, so that this later start
+never runs a read that failed at the boot again, its verdict and fallback
+given once; and it stays active once it ran (`RemainAfterExit=yes`), as a
+reload starts the target again and with it whatever it wants that is not
+active ([measurement 0415](../measurements/0415-a-raise-the-clock-starts-later.md)).
+The 300 s of the wait are unchanged.
+
 ### The boot assessment by what the machine runs
 
 systemd's own: `boot-complete.target` requires each check, and

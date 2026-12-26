@@ -4,7 +4,10 @@
 //! synchronised -- what `time-sync.target` is reached by, in place of
 //! `chronyc waitsync` -- asked over its interface
 //! ([`atomos_time_interface`], the owner's D-20261224-1329-4: the clock's
-//! state through an interface of the time service, never a file).
+//! state through an interface of the time service, never a file). And
+//! `atomos-time wait`, with no bound: until the clock is synchronised,
+//! however late -- what `atomos-time-synchronised.target` is reached by,
+//! once it has ended well ([`until_synchronised`]).
 //!
 //! The waiter watches (`Watch`) and is told the synchronisation at once and
 //! again at each change, by the process that keeps the clock; it reads no
@@ -15,7 +18,8 @@
 //! ([`atomos_syscall::time::synchronised`]) -- so that no waiter is
 //! released by a clock its sources no longer agree on. Where the service
 //! says nothing this machine reaches can set the clock (`unsettable`), the
-//! waiter ends at once, as after its time.
+//! bounded waiter ends at once, as after its time; the one with no bound
+//! waits on, as a hypervisor's clock read later withdraws the word.
 //!
 //! A waiter started before the time service is answered once it has
 //! started: systemd listens on its socket from the boot's start and starts
@@ -51,14 +55,7 @@ pub const NOT_YET: u8 = 3;
 /// failure: 1.
 pub fn wait(interface: &Path, within: Duration, journal: &mut dyn Write) -> ExitCode {
     match client::wait(interface, within, ANSWERED_WITHIN) {
-        Ok(Waited::Synchronised(synchronisation)) => {
-            say(
-                journal,
-                Priority::Info,
-                format_args!("the clock is synchronised{}", exactness(&synchronisation)),
-            );
-            ExitCode::SUCCESS
-        }
+        Ok(Waited::Synchronised(synchronisation)) => synchronised(&synchronisation, journal),
         Ok(Waited::Unsettable { reason }) => {
             say(
                 journal,
@@ -82,19 +79,50 @@ pub fn wait(interface: &Path, within: Duration, journal: &mut dyn Write) -> Exit
             );
             ExitCode::from(NOT_YET)
         }
-        Err(error) => {
-            say(
-                journal,
-                Priority::Error,
-                format_args!(
-                    "the time service at {} would not say how the clock stands: {}",
-                    interface.display(),
-                    said(&error)
-                ),
-            );
-            ExitCode::FAILURE
-        }
+        Err(error) => unanswered(interface, &error, journal),
     }
+}
+
+/// `atomos-time wait`, with no bound: the time service at `interface`
+/// watched until it says the clock is synchronised, however late -- exit
+/// 0, said to `journal` -- and through every other word it says meanwhile,
+/// unsettable among them. Its one good end: the unit that runs it reaches
+/// `atomos-time-synchronised.target` by it (`OnSuccess=`), and by nothing
+/// else. Its question waits on the socket for as long as the service's
+/// start takes, which socket activation may hold behind the network. A
+/// service that cannot be reached, or ends the connection before it
+/// answers, is a failure: 1, which its unit answers by starting it again.
+pub fn until_synchronised(interface: &Path, journal: &mut dyn Write) -> ExitCode {
+    match client::synchronised(interface, ANSWERED_WITHIN) {
+        Ok(synchronisation) => synchronised(&synchronisation, journal),
+        Err(error) => unanswered(interface, &error, journal),
+    }
+}
+
+/// A wait's good end, said to `journal`: the clock synchronised, as
+/// `synchronisation` says how exactly.
+fn synchronised(synchronisation: &Synchronisation, journal: &mut dyn Write) -> ExitCode {
+    say(
+        journal,
+        Priority::Info,
+        format_args!("the clock is synchronised{}", exactness(synchronisation)),
+    );
+    ExitCode::SUCCESS
+}
+
+/// A wait's failure, said to `journal`: the time service at `interface`
+/// said nothing of the clock, for `error`.
+fn unanswered(interface: &Path, error: &client::Error, journal: &mut dyn Write) -> ExitCode {
+    say(
+        journal,
+        Priority::Error,
+        format_args!(
+            "the time service at {} would not say how the clock stands: {}",
+            interface.display(),
+            said(error)
+        ),
+    );
+    ExitCode::FAILURE
 }
 
 /// How exact a synchronised clock is, as the service said it: within its

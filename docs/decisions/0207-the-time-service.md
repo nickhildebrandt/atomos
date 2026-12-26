@@ -69,7 +69,13 @@ waiter was woken by the markers and released by the kernel's word alone.
 NTP-041 is answered by what the interface may do and by its bounds: it
 reads, changes nothing, judges every caller by its user, and never waits
 on one. Written in *The kernel's flag is the signal*, *The interface* and
-*The server*.
+*The server*. **Amended 2026-12-26** (the coordinator's ruling on the fold
+of train B onto develop, after the brief raiseunsaid had a path unit
+watch a mark file the synchronising process made): the target of the
+clock synchronised, `atomos-time-synchronised.target`, is reached by a
+waiter with no bound whose success starts it, and no file marks the
+clock synchronised, for systemd either. Written in *The target of the
+clock synchronised*.
 
 ## Context
 
@@ -355,6 +361,42 @@ that only moves forward from then on. The maximum error is RFC 5905's
 root distance (the dispersion and half the round trip) and the offset
 still to be slewed away, so that nothing waits on a clock as set while it
 is still that far off.
+
+**The target of the clock synchronised** (amended 2026-12-26).
+What is to happen once the clock is set, whenever it is set -- the
+minimum's raise ([decision 0078](0078-the-tpm-anchored-minimum-version.md)),
+which a clock later than its own wait leaves outstanding -- is wanted by
+`atomos-time-synchronised.target`, on every machine, reached once a
+start and never by a wait running out. `atomos-time-synchronised.service`
+runs `atomos-time wait` with no bound: it follows the interface (`Watch`)
+past `unset`, `holdover` and `unsettable` -- which a hypervisor's clock
+read later withdraws -- and ends with 0 only once the service says
+`synchronised`; `OnSuccess=` the target starts it, which systemd.unit(5)
+of systemd 257 has "activated when this unit enters the inactive state",
+and a target stays active once reached. The waiter is up once executed
+(`Type=exec`), wanted by `multi-user.target`, so that no job of the
+boot waits for it, as a oneshot would stay activating and keep the boot
+unfinished; it is started again where it failed (`Restart=on-failure`,
+after a wait that grows from a second to a minute, never given up),
+never where it was stopped, and orders itself after the interface's
+socket without wanting it, so that a start of its own never starts a
+socket somebody stopped; and it is killed at a stop
+(`KillSignal=SIGKILL`). systemd.service(5) of systemd 257 counts an end
+by `SIGTERM` -- as by `SIGHUP`, `SIGINT` and `SIGPIPE` -- as a clean
+exit, so a stop by it, the machine's or a breaker's, would be a success
+and reach the target; the waiter only reads a socket and holds nothing
+to put away, so a stop is plainly no success, and a wait that ended
+itself with 0 is the only one. Its account and walls are the waiter's of
+`time-sync.target`. Why this way: the clock's state has one teller, the
+interface (D-20261224-1329-4), and a file the synchronising process kept
+for a path unit would be a second way of telling the same state; the
+waiter is systemd's own means, `OnSuccess=` on a unit that waits, and
+the time service gains no right to start units for it, nor does anything
+poll. Before it, as the brief raiseunsaid first had it (the modules'
+pages, not this decision): a path unit, `atomos-time-synchronised.path`,
+watched `/run/atomos-time/synchronised` (`PathExists=`), a mark the
+synchronising process made, and started the target ([measurement
+0415](../measurements/0415-a-raise-the-clock-starts-later.md)).
 
 **The interface** (amended 2026-12-24, D-20261224-1329-4; the text
 before it said "No listener": a record written whole after every poll

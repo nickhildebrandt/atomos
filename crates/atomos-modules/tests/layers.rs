@@ -105,6 +105,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("unbound.service", true, Layer::Network),
     ("atomos-time.service", true, Layer::Network),
     ("atomos-time-wait.service", true, Layer::Network),
+    ("atomos-time-synchronised.service", true, Layer::Network),
     ("atomos-time-serve.service", true, Layer::Network),
     // Trust: the vault, the keyring, the serial line's password agent and
     // the machine's SSH host key.
@@ -241,6 +242,29 @@ fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
     assert_eq!(laid::HEADROOM_LEAST, claimed::HEADROOM_LEAST);
     assert_eq!(laid::SWAP_PARTS, claimed::SWAP_PARTS);
     assert_eq!(laid::THROTTLE_PARTS, claimed::THROTTLE_PARTS);
+    assert_eq!(laid::PROCESS_COST, claimed::PROCESS_COST);
+    assert_eq!(laid::TASKS_OF_THE_THROTTLE, claimed::TASKS_OF_THE_THROTTLE);
+    assert_eq!(format!("/{}", laid::UNITS), claimed::UNITS);
+    // The build's reckoning of the workload's bound, the requirements',
+    // is the one atomos-init lays, to the byte.
+    for total in [
+        0,
+        1,
+        300 << 20,
+        1_235_152_896,
+        4 << 30,
+        16 << 30,
+        1 << 40,
+        u64::MAX,
+    ] {
+        for kept in [0, 8, 38, 100] {
+            assert_eq!(
+                claimed::workload_most(total, kept),
+                laid::of(total, kept).most,
+                "{total}, {kept}%"
+            );
+        }
+    }
     assert_eq!(format!("/{}", laid::BASE_MEMORY), claimed::BASE_MEMORY);
     assert_eq!(
         format!("/{}", laid::WORKLOAD_MEMORY),
@@ -265,7 +289,7 @@ fn what_atomos_init_lays_over_the_slices_is_what_the_claims_work_out() {
     // And the texts it fills in are the ones the module writes, each of
     // which it fills in whole.
     let built = built("");
-    let memory = laid::of(4 << 30);
+    let memory = laid::of(4 << 30, 0);
     for text in [laid::BASE_MEMORY_TEXT, laid::WORKLOAD_MEMORY_TEXT] {
         let written = built.text(&format!("/{text}"));
         assert!(written.contains("[Slice]\n"), "{text}: {written}");
@@ -299,32 +323,128 @@ fn the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices() {
         .find("page() {")
         .expect("where it works the numbers out");
     let worked_out = &script[read..ended];
-    for total in [
-        256_u64 << 20,
-        1 << 30,
-        (2 << 30) + 4096 * 7,
-        4_070_842_368,
-        16 << 30,
-        256 << 30,
-    ] {
-        let said = atomos_testkit::run::command("bash")
-            .args([
-                "-c",
-                &format!("set -u; total={total}; {worked_out}echo $floor $most $high $swap"),
-            ])
-            .output()
-            .expect("bash runs");
-        let memory = atomos_init::layers::of(total);
-        assert_eq!(
-            String::from_utf8_lossy(&said.stdout).trim(),
-            format!(
-                "{} {} {} {}",
-                memory.floor, memory.most, memory.high, memory.swap
-            ),
-            "{total}: {}",
-            String::from_utf8_lossy(&said.stderr)
-        );
+    // The image's units: none beside the base's and the workload's, and a
+    // seat session's -- its logins' protection and its services' floor --
+    // read by atomos-init as by the claim.
+    let none = units(&[]);
+    let seat = units(&[
+        (
+            "user.slice.d/20-atomos-logins.conf",
+            "[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n",
+        ),
+        (
+            "user-.slice.d/20-atomos-account.conf",
+            "[Slice]\nMemoryMax=55%\n",
+        ),
+        (
+            "system.slice.d/20-atomos-services.conf",
+            "[Slice]\nMemoryMin=8%",
+        ),
+        ("system.slice.d/10-earlier.conf", "[Slice]\nMemoryMin=50%\n"),
+        (
+            "base.slice.d/50-atomos-memory.conf",
+            "[Slice]\nMemoryMin=12%\n",
+        ),
+    ]);
+    // And drop-ins spelled as systemd reads them too, which both read one
+    // way: spaces around and inside, a line that assigns nothing, a comment,
+    // a directive that only begins alike, names that sort apart by case.
+    let odd = units(&[
+        (
+            "machine.slice.d/b.conf",
+            "  MemoryLow = 1 2 %  \nMemoryLow\n#MemoryMin=50%\nMemoryMinimum=9%\n",
+        ),
+        ("machine.slice.d/B.conf", "MemoryLow=40%\n"),
+        ("system.slice.d/x.conf", "MemoryMin=0\nMemoryLow=0%"),
+    ]);
+    let mut kept = Vec::new();
+    for root in [&none, &seat, &odd] {
+        let units = root.path().join(atomos_init::layers::UNITS);
+        let root = root.path();
+        kept.push((
+            atomos_init::layers::kept(root).expect("what the slices keep"),
+            units,
+        ));
     }
+    assert_eq!(
+        kept.iter().map(|(kept, _)| *kept).collect::<Vec<_>>(),
+        // `B.conf` before `b.conf` in byte order, as systemd sorts them: the
+        // later 12 % is the slice's.
+        [0, 38, 12]
+    );
+    for (share, units) in &kept {
+        for total in [
+            256_u64 << 20,
+            1 << 30,
+            972_488_704,
+            1_235_152_896,
+            (2 << 30) + 4096 * 7,
+            4_070_842_368,
+            16 << 30,
+            256 << 30,
+        ] {
+            let said = atomos_testkit::run::command("bash")
+                .args([
+                    "-c",
+                    &format!(
+                        "set -u; fail() {{ echo \"$1\" >&2; exit 1; }}; total={total} units={}; \
+                         {worked_out}echo $floor $most $high $swap $tasks",
+                        units.display()
+                    ),
+                ])
+                .output()
+                .expect("bash runs");
+            let memory = atomos_init::layers::of(total, *share);
+            assert_eq!(
+                String::from_utf8_lossy(&said.stdout).trim(),
+                format!(
+                    "{} {} {} {} {}",
+                    memory.floor, memory.most, memory.high, memory.swap, memory.tasks
+                ),
+                "{total}, {share}%: {}",
+                String::from_utf8_lossy(&said.stderr)
+            );
+        }
+    }
+}
+
+/// Requirement: decision 0152 as amended 2026-12-26 (the review of that
+/// day, finding 3) -- the slices whose size kept the build refuses
+/// (`atomos_config::layers::kept_beside`) are the slices whose size kept
+/// atomos-init refuses at every start, so no built image reaches that
+/// refusal. Technique: equivalence partitioning of unit names, a size kept
+/// over each. Oracle: atomos-init's one reader of the image's drop-ins.
+#[test]
+fn the_slices_whose_size_the_build_refuses_are_the_ones_atomos_init_refuses() {
+    for unit in [
+        "user.slice",
+        "system.slice",
+        "machine.slice",
+        "base.slice",
+        "workload.slice",
+        "base-agent.slice",
+        "user-.slice",
+        "system-getty.slice",
+        "getty@.service",
+        "session-.scope",
+    ] {
+        let image = units(&[(&format!("{unit}.d/20-atomos-kept.conf"), "MemoryMin=16M\n")]);
+        let refused = atomos_init::layers::kept(image.path()).is_err();
+        assert_eq!(refused, atomos_config::layers::kept_beside(unit), "{unit}");
+    }
+}
+
+/// An image's root of the test's own whose units are `drop_ins`, each a
+/// path under its units' directory and its text.
+fn units(drop_ins: &[(&str, &str)]) -> tempfile::TempDir {
+    let root = tempfile::tempdir().expect("a directory of the test's own");
+    for (path, text) in drop_ins {
+        let path = root.path().join(atomos_init::layers::UNITS).join(path);
+        std::fs::create_dir_all(path.parent().expect("its slice's"))
+            .and_then(|()| std::fs::write(&path, text))
+            .expect("written");
+    }
+    root
 }
 
 /// The slices as the module writes them for every image, the bounds
@@ -338,7 +458,7 @@ fn read_by_systemd(total: u64) -> (String, String, String) {
         .expect("a directory of the test's own");
     let directory = temporary.path();
     let built = built("");
-    let memory = atomos_init::layers::of(total);
+    let memory = atomos_init::layers::of(total, 0);
     // The drop-ins as atomos-init lays them: the module's text, filled in.
     let laid = |text: &str| {
         memory
@@ -416,7 +536,7 @@ fn property(section: &str, name: &str) -> String {
 #[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
 fn systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them() {
     for total in [1_u64 << 30, 4 << 30, 64 << 30] {
-        let memory = atomos_init::layers::of(total);
+        let memory = atomos_init::layers::of(total, 0);
         let (base, workload, service) = read_by_systemd(total);
         assert_eq!(
             property(&base, "MemoryMin"),
@@ -438,23 +558,12 @@ fn systemd_reads_the_layers_slices_and_the_bounds_atomos_init_lays_over_them() {
             property(&workload, "CPUWeight"),
             atomos_config::layers::WORKLOAD_CPU.to_string()
         );
-        // The share of the most tasks this machine's kernel allows, which
-        // systemd resolves as it reads the slice: the lesser of its
-        // `pid_max` and its `threads-max`.
-        let most = ["/proc/sys/kernel/pid_max", "/proc/sys/kernel/threads-max"]
-            .map(|path| {
-                std::fs::read_to_string(path)
-                    .expect("the kernel's limit")
-                    .trim()
-                    .parse::<u64>()
-                    .expect("a number")
-            })
-            .into_iter()
-            .min()
-            .expect("two");
+        // The workload's tasks, as many processes as half of its throttle
+        // holds: a number of this machine's, not a share systemd resolves
+        // against the kernel's limits as it reads the slice.
         assert_eq!(
             property(&workload, "TasksMax"),
-            (most * u64::from(atomos_modules::systemd::slices::WORKLOAD_TASKS) / 100).to_string(),
+            memory.tasks.to_string(),
             "{workload}"
         );
         // A unit placed in a base layer's slice is beneath the base: the

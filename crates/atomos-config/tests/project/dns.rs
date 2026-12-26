@@ -465,3 +465,57 @@ fn a_machine_that_runs_its_own_resolver_asks_the_project_s_for_the_project_s_zon
         )
     );
 }
+
+/// Verifies: REQ-UNBOUND-6. Technique: partition. Oracle: specification.
+///
+/// A machine that asks over TLS and asks the project's router for the
+/// project's names in the clear by design claims nothing else leaves for
+/// port 53: the claim neither cuts nor counts what goes to the project's
+/// resolver, so that a client's question of a project's name, forwarded
+/// meanwhile, reads as no leak. Partitioned by a machine with the project's
+/// zones -- the server on `lan` -- and the same machine with none, its
+/// network run by a router of no project of its.
+#[test]
+fn the_claim_that_nothing_leaves_in_the_clear_lets_the_project_s_resolver_be_asked() {
+    let mut machines = office(&[
+        ("gw", ROUTER),
+        (
+            "files",
+            &format!(
+                "{SERVER}  - network: uplink\n    role: consumer\n    address: dhcp\n\
+                 dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n"
+            ),
+        ),
+        ("desk", BOUND_DESK),
+        ("kiosk", KIOSK),
+    ])
+    .expect("the office assembles");
+    let command = |machine: &atomos_config::schema::Config| {
+        let claim = atomos_config::expectations::derive(machine)
+            .into_iter()
+            .find(|claim| claim.id == "dns:nothing_in_the_clear")
+            .expect("claimed");
+        let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+            panic!("{:?}", claim.check);
+        };
+        argv[5].clone()
+    };
+    let asking = command(&machines[1]);
+    for rule in [
+        "out oifname != lo ip daddr != { 192.168.10.1 } meta l4proto '{ tcp, udp }' th dport 53 \
+         counter name clear drop",
+        "out oifname != lo ip daddr != { 192.168.10.1 } tcp dport 853 reject with tcp reset",
+    ] {
+        assert!(asking.contains(rule), "{rule}\nin {asking}");
+    }
+    // Breaker: no project's router runs its network, so it asks no
+    // project's resolver, and nothing is let pass.
+    machines[1].networks[0].named_by = None;
+    let alone = command(&machines[1]);
+    for rule in [
+        "out oifname != lo meta l4proto '{ tcp, udp }' th dport 53 counter name clear drop",
+        "out oifname != lo tcp dport 853 reject with tcp reset",
+    ] {
+        assert!(alone.contains(rule), "{rule}\nin {alone}");
+    }
+}

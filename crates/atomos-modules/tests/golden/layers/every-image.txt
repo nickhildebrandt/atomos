@@ -16,15 +16,14 @@ CPUWeight=1000
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Everything above the base, bounded below it
-# Its bounds of memory (MemoryHigh=, MemoryMax=, MemorySwapMax=) are
-# this machine's, laid over it by atomos-init at every start:
-# workload.slice.d/50-atomos-memory.conf in /run.
+# Its bounds of memory (MemoryHigh=, MemoryMax=, MemorySwapMax=) and
+# of tasks (TasksMax=) are this machine's, laid over it by atomos-init
+# at every start: workload.slice.d/50-atomos-memory.conf in /run.
 
 [Slice]
-TasksMax=80%
 CPUWeight=100
 == /usr/lib/atomos/layers/base-memory.conf  file, 0644, 0:0
-# Written by atomos: a slice's bounds of memory atomos-init fills in, /usr/lib/atomos/layers/base-memory.conf.
+# Written by atomos: a slice's bounds atomos-init fills in, /usr/lib/atomos/layers/base-memory.conf.
 # Changes here are replaced on the next build; change the configuration instead.
 # Laid over the base's slice by atomos-init at this start, its number
 # this machine's: an eighth of its memory, within the floor's least and
@@ -32,13 +31,15 @@ CPUWeight=100
 [Slice]
 MemoryMin=
 == /usr/lib/atomos/layers/workload-memory.conf  file, 0644, 0:0
-# Written by atomos: a slice's bounds of memory atomos-init fills in, /usr/lib/atomos/layers/workload-memory.conf.
+# Written by atomos: a slice's bounds atomos-init fills in, /usr/lib/atomos/layers/workload-memory.conf.
 # Changes here are replaced on the next build; change the configuration instead.
 # Laid over the workload's slice by atomos-init at this start, its
 # numbers this machine's: its memory less the base's floor and the room
 # kept, stopped there and throttled a twentieth below it, and an eighth
-# of it swapped at the most (decision 0152).
+# of it swapped at the most, and as many tasks as processes of a fork
+# bomb half of its throttle holds (decision 0152).
 [Slice]
 MemoryHigh=
 MemoryMax=
 MemorySwapMax=
+TasksMax=

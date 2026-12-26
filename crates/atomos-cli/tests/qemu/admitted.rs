@@ -532,6 +532,7 @@ fn at_a_locked_desktop_a_new_usb_device_gets_no_driver_and_its_confined_service_
     let at_power_on = medium(at, "at-power-on");
     let desktop = a_desktop_with(
         at,
+        "",
         |network, disk| machine::Machine {
             disks: vec![disk, beside(&at_power_on, machine::Bus::Usb, 1)],
             ..its_hardware(at, network)
@@ -607,6 +608,7 @@ fn a_machine_that_starts_from_usb_finds_its_system_there_and_holds_every_other_d
     let at_power_on = medium(at, "at-power-on");
     let desktop = a_desktop_with(
         at,
+        "",
         |network, disk| machine::Machine {
             disks: vec![
                 machine::Disk {

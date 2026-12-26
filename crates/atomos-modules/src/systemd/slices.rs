@@ -2,11 +2,11 @@
 
 //! The layers' two slices (decision 0152), written as the unit module writes
 //! every unit: `base.slice`, whose floor of memory `atomos-init` lays over
-//! it at every start, and `workload.slice`, bounded in its processes, whose
-//! bounds of memory `atomos-init` lays over it too; the base ahead of the
-//! workload on a busy processor. The drop-ins `atomos-init` lays are this
-//! module's text as well, which the image carries with their numbers left
-//! out: the machine's memory says them, and `atomos-init` fills them in
+//! it at every start, and `workload.slice`, whose bounds of memory and of
+//! tasks `atomos-init` lays over it too; the base ahead of the workload on a
+//! busy processor. The drop-ins `atomos-init` lays are this module's text as
+//! well, which the image carries with their numbers left out: the machine's
+//! memory says them, and `atomos-init` fills them in
 //! (`atomos_init::layers`), writing no unit's text of its own.
 
 use atomos_config::layers::{
@@ -17,12 +17,6 @@ use atomos_modulekit::rootfs::Rootfs;
 
 use super::{Carried, DIRECTORY};
 use crate::systemfile::SystemFile;
-
-/// The share of the machine's processes and threads the workload may hold
-/// together, of the most the kernel allows (`TasksMax=` as a percentage,
-/// which systemd takes of the lesser of `kernel.pid_max` and
-/// `kernel.threads-max`): what is left is the base's, and the agent's way in.
-pub const WORKLOAD_TASKS: u8 = 80;
 
 /// The base's slice: its floor is laid over it at every start.
 fn base() -> String {
@@ -40,18 +34,17 @@ fn base() -> String {
     )
 }
 
-/// The workload's slice: its bounds of memory are laid over it at every
-/// start.
+/// The workload's slice: its bounds of memory and of tasks are laid over it
+/// at every start.
 fn workload() -> String {
     format!(
         "[Unit]\n\
          Description=Everything above the base, bounded below it\n\
-         # Its bounds of memory (MemoryHigh=, MemoryMax=, MemorySwapMax=) are\n\
-         # this machine's, laid over it by atomos-init at every start:\n\
-         # workload.slice.d/50-atomos-memory.conf in /run.\n\
+         # Its bounds of memory (MemoryHigh=, MemoryMax=, MemorySwapMax=) and\n\
+         # of tasks (TasksMax=) are this machine's, laid over it by atomos-init\n\
+         # at every start: workload.slice.d/50-atomos-memory.conf in /run.\n\
          \n\
          [Slice]\n\
-         TasksMax={WORKLOAD_TASKS}%\n\
          CPUWeight={WORKLOAD_CPU}\n"
     )
 }
@@ -67,7 +60,7 @@ const BASE_MEMORY: Carried<'static> = Carried {
     success_restarts: false,
     failure_restarts: false,
     runs_at_most: None,
-    memory: &["MemoryMin"],
+    bounds: &["MemoryMin"],
 };
 
 /// The workload's drop-in, its bounds left for `atomos-init` to fill in.
@@ -77,12 +70,13 @@ const WORKLOAD_MEMORY: Carried<'static> = Carried {
         "Laid over the workload's slice by atomos-init at this start, its",
         "numbers this machine's: its memory less the base's floor and the room",
         "kept, stopped there and throttled a twentieth below it, and an eighth",
-        "of it swapped at the most (decision 0152).",
+        "of it swapped at the most, and as many tasks as processes of a fork",
+        "bomb half of its throttle holds (decision 0152).",
     ],
     success_restarts: false,
     failure_restarts: false,
     runs_at_most: None,
-    memory: &["MemoryHigh", "MemoryMax", "MemorySwapMax"],
+    bounds: &["MemoryHigh", "MemoryMax", "MemorySwapMax", "TasksMax"],
 };
 
 /// Where each of the two slices is written, and the text of each one's
@@ -134,26 +128,28 @@ pub fn install(rootfs: &mut Rootfs) -> Result<(), Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        BASE_CPU, BASE_MEMORY, WORKLOAD_CPU, WORKLOAD_MEMORY, WORKLOAD_TASKS, base, workload,
-    };
+    use super::{BASE_CPU, BASE_MEMORY, WORKLOAD_CPU, WORKLOAD_MEMORY, base, workload};
 
     #[test]
-    fn the_workload_is_bounded_in_tasks_and_the_base_is_ahead_on_the_processors() {
-        assert!(workload().contains(&format!("\nTasksMax={WORKLOAD_TASKS}%\n")));
+    fn the_base_is_ahead_on_the_processors_and_neither_slice_holds_a_number_of_tasks() {
         assert!(workload().ends_with(&format!("\nCPUWeight={WORKLOAD_CPU}\n")));
         assert!(base().ends_with(&format!("\nCPUWeight={BASE_CPU}\n")));
-        assert!(!base().contains("TasksMax"));
+        for slice in [workload(), base()] {
+            assert!(
+                !slice.lines().any(|line| line.starts_with("TasksMax")),
+                "{slice}"
+            );
+        }
     }
 
     #[test]
     fn the_drop_ins_leave_the_machine_s_numbers_out() {
         // The floor the base's, the bounds the workload's, each a setting
         // the unit module writes with no value for atomos-init to give it.
-        assert_eq!(BASE_MEMORY.memory, ["MemoryMin"]);
+        assert_eq!(BASE_MEMORY.bounds, ["MemoryMin"]);
         assert_eq!(
-            WORKLOAD_MEMORY.memory,
-            ["MemoryHigh", "MemoryMax", "MemorySwapMax"]
+            WORKLOAD_MEMORY.bounds,
+            ["MemoryHigh", "MemoryMax", "MemorySwapMax", "TasksMax"]
         );
     }
 }

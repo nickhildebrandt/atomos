@@ -545,6 +545,30 @@ pub fn release(record: &str) -> Option<String> {
         .map(str::to_owned)
 }
 
+/// The packages the image of the record `record` keeps, by name: every one
+/// installed but those the removal of its package tooling took out
+/// ([`Tooling::removed`]), which [`Manifest::packages`] still names.
+/// Nothing where the text is no record, or names no packages.
+#[must_use]
+pub fn kept(record: &str) -> Option<std::collections::BTreeSet<String>> {
+    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    let removed: Vec<&str> = record["tooling"]["removed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(serde_json::Value::as_str)
+        .collect();
+    let packages = record["packages"].as_array()?;
+    Some(
+        packages
+            .iter()
+            .filter_map(|package| package["name"].as_str())
+            .filter(|name| !removed.contains(name))
+            .map(str::to_owned)
+            .collect(),
+    )
+}
+
 /// What the image of the record `record` needs of a machine's hardware.
 /// Nothing where the text is no record, or carries no requirements.
 #[must_use]
@@ -967,6 +991,25 @@ pub(crate) mod tests {
         );
         for unreleased in ["{}", "not JSON", r#"{"release": ""}"#, r#"{"release": 13}"#] {
             assert_eq!(super::release(unreleased), None, "{unreleased}");
+        }
+        // The packages the image keeps: what dpkg installed but what the
+        // removal of the tooling took out, a record without tooling keeping
+        // all it names.
+        let kept =
+            |record: &str| super::kept(record).map(|kept| kept.into_iter().collect::<Vec<_>>());
+        assert_eq!(
+            kept(
+                r#"{"packages": [{"name": "dpkg"}, {"name": "libzstd1"}, {"version": "1"}],
+                    "tooling": {"removed": ["dpkg", 7]}}"#
+            ),
+            Some(vec!["libzstd1".to_owned()])
+        );
+        assert_eq!(
+            kept(r#"{"packages": [{"name": "dpkg"}]}"#),
+            Some(vec!["dpkg".to_owned()])
+        );
+        for unpackaged in ["{}", "not JSON", r#"{"packages": "dpkg"}"#] {
+            assert_eq!(kept(unpackaged), None, "{unpackaged}");
         }
         // What the image needs, and how a machine below it is told so: read
         // back as written, nothing from a record without them.

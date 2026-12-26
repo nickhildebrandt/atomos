@@ -9,7 +9,38 @@ use std::collections::BTreeMap;
 
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-use super::{Machine, Target, fresh_machine_id, laid_out, named_disks, raw_at};
+use super::{Machine, Target, fresh_machine_id, laid_out, named_disks, raw_at, recorded_beside};
+
+#[test]
+fn a_disk_that_is_a_file_is_given_the_record_of_what_was_written_beside_it() {
+    // Requirement: REQ-TESTIMAGE-11, an installed disk image held to what
+    // its version keeps as a build's image is. Technique: equivalence
+    // partitions -- disks named by any ending, a record that is not
+    // there. Oracle: the files beside them, and the refusal's words.
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let record = at.join("gw.manifest.json");
+    std::fs::write(&record, "{\"packages\": []}").expect("written");
+    let disks = [at.join("disk.raw"), at.join("second.img")];
+    recorded_beside(&record, disks.iter().map(std::path::PathBuf::as_path)).expect("laid");
+    for disk in &disks {
+        assert_eq!(
+            std::fs::read_to_string(disk.with_extension("manifest.json")).expect("beside"),
+            "{\"packages\": []}"
+        );
+    }
+    let gone = at.join("gone.manifest.json");
+    let why = recorded_beside(&gone, std::iter::once(disks[0].as_path())).expect_err("unread");
+    let said = format!("{why:#}");
+    assert!(
+        said.contains("gone.manifest.json, the record of the version written onto")
+            && said.contains("disk.raw, beside it as")
+            && said.ends_with("(os error 2)"),
+        "{said}"
+    );
+    // A disk that is none of these lays nothing.
+    recorded_beside(&gone, std::iter::empty()).expect("nothing to lay");
+}
 
 #[test]
 fn a_machine_is_held_to_its_image_before_anything_is_written() {

@@ -65,6 +65,8 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
+use atomos_test_world::answer::Takes;
+
 use self::unit_files::{AddedUnit, DropIn, Section};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
@@ -448,6 +450,9 @@ pub enum Check {
     /// every other claim of a start that asks for it, each attack once the
     /// machine is back as it was before the last.
     Attack {
+        /// What it takes besides: on a member of a site's cluster, this
+        /// server's voter, as k3s is the workload's (decision 0148).
+        takes: Takes,
         /// Argument vector, without a shell.
         argv: Vec<String>,
     },
@@ -1693,6 +1698,13 @@ impl Addressed {
     }
 }
 
+/// How long a test of an image (`atomos test`) waits for the image to
+/// answer every claim it asks from inside, once started: ten minutes, the
+/// one wait every claim's own time is held below (an attack's, its outer
+/// bound and its judgement, `exhaustion`'s), so that a claim that runs out
+/// of its time says so in its own words before the test's wait ends.
+pub const ANSWERED_WITHIN: std::time::Duration = std::time::Duration::from_mins(10);
+
 /// How the id of each of the operator's own tests begins (Q-186):
 /// `tests:<name>` -- the test world's, which tells a case of a test's suite
 /// by it as well.
@@ -1732,6 +1744,17 @@ pub enum Breaker {
     /// property untrue on a running machine and `mends` true again, each a
     /// script `sh -c` runs as root.
     Commands {
+        /// What makes it untrue.
+        breaks: String,
+        /// What makes it true again.
+        mends: String,
+    },
+    /// As [`Breaker::Commands`], for a breaker whose breaking takes this
+    /// server's voter of its cluster's etcd -- k3s stopped, or started
+    /// again (decision 0148, amended 2026-12-26): the daemon breaks it only
+    /// while the other voters keep the quorum without it, as it asks a
+    /// claim that does ([`Takes::Voter`]).
+    TakesAVoter {
         /// What makes it untrue.
         breaks: String,
         /// What makes it true again.
@@ -2087,7 +2110,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(nss::derive());
     out.extend(base::derive(config));
     // Last: each sets upon the machine, and leaves it as it found it.
-    out.extend(layers::derive());
+    out.extend(layers::derive(k3s::taken_by_an_attack(config)));
     out.extend(exhaustion::derive(config));
     on_the_project_s_networks(config, in_the_project(config, out))
 }

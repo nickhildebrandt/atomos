@@ -83,6 +83,7 @@ const AWAITING_KINDS: &[(&str, &[&str])] = &[
     // netlink where ip lists them.
     ("layers:floor", &["awk", "bash", "getconf"]),
     ("layers:lower_layers_serve", &["awk", "bash", "diff", "ip"]),
+    ("layers:tasks_from_the_start", &["bash"]),
     ("layers:workload_bounded", &["awk", "bash", "getconf"]),
     // Each attack of the exhaustion catalogue, asked with the same words:
     // paid by the same kind, which starts the attack's units in the

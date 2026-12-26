@@ -203,8 +203,13 @@ fn unsayable_commands(service: &Service) -> Option<String> {
     service
         .then_starts
         .as_ref()
-        .filter(|then| !is_unit_name(then) || then.ends_with('@'))
-        .map(|then| format!("{then:?} is not a service's name"))
+        .filter(|then| {
+            ![".service", ".target"].iter().any(|kind| {
+                then.strip_suffix(kind)
+                    .is_some_and(|stem| is_unit_name(stem) && !stem.ends_with('@'))
+            })
+        })
+        .map(|then| format!("{then:?} is not a service's or a target's name"))
 }
 
 /// A command of `service`'s whose program is not named by its path, said,

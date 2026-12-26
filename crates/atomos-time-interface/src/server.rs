@@ -673,6 +673,46 @@ mod tests {
     }
 
     #[test]
+    fn a_wait_with_no_bound_waits_past_holdover_and_unsettable_and_ends_synchronised_alone() {
+        // Requirement: the coordinator's ruling of 2026-12-26 on the target
+        // of the clock synchronised -- its waiter waits with no bound and
+        // ends well only once the clock is synchronised. Technique: state
+        // transitions under the wait -- holdover, unsettable, which ends a
+        // bounded wait at once, unset again -- then synchronised; and no
+        // service at all. Oracle: the interface's states (decision 0207,
+        // *The interface*): a wait that ended short of synchronised would
+        // have answered before the last publish, never with what it says.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join(INTERFACE);
+        // Nothing listens: no service, a failure.
+        assert!(client::synchronised(&path, Timeout::Answer.duration()).is_err());
+        let mut serving = server(
+            UnixListener::bind(&path).expect("bound"),
+            standing(Standing::Holdover),
+        );
+        let waited = std::thread::scope(|scope| {
+            let waiter = scope.spawn(|| client::synchronised(&path, Timeout::Answer.duration()));
+            served_until(&mut serving, watched_and_told);
+            for next in [
+                Standing::Unsettable {
+                    reason: "no clock".to_owned(),
+                },
+                Standing::Unset,
+            ] {
+                serving.publish(standing(next));
+                served_until(&mut serving, watched_and_told);
+            }
+            serving.publish(standing(Standing::Synchronised));
+            served_until(&mut serving, |_| waiter.is_finished());
+            waiter.join().expect("waited")
+        });
+        assert_eq!(
+            waited.expect("synchronised"),
+            standing(Standing::Synchronised)
+        );
+    }
+
+    #[test]
     fn a_service_that_ends_a_connection_before_it_answers_is_a_failure_and_none_a_wait_unmet() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join(INTERFACE);

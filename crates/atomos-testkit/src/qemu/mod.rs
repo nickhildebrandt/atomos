@@ -44,6 +44,7 @@ use atomos_qemu::machine::{
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
+use atomos_syscall::process::ChildStatus;
 
 use self::heard::Heard;
 use self::unheard::{HALTED, cut};
@@ -57,10 +58,11 @@ pub use self::heard::plain;
 pub use self::unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 
-/// Why a machine could not be stopped by its power button.
+/// Why a machine could not be stopped as it was asked: by its power button
+/// ([`Machine::power_off`]), or by QEMU's `quit` ([`Machine::quit`]).
 #[derive(Debug, thiserror::Error)]
 pub enum Unstopped {
-    /// QEMU could not be asked to press it.
+    /// QEMU could not be asked.
     #[error(transparent)]
     Unasked(#[from] monitor::Error),
     /// The machine still ran when its time was up.
@@ -71,6 +73,30 @@ pub enum Unstopped {
         /// What QEMU said last on its standard error (`said_last`).
         qemu: String,
     },
+    /// QEMU, told to quit, still ran when its time was up.
+    #[error("QEMU did not end within {patience:?} of its quit")]
+    Unended {
+        /// How long it had.
+        patience: Duration,
+    },
+    /// QEMU, told to quit, ended otherwise than with its status 0: it
+    /// failed, killed or aborted, as it read the command or after it, and
+    /// what it was to write to its disks may never have been written.
+    #[error("QEMU, told to quit, ended with {}", ended_as(.status))]
+    Failed {
+        /// How it ended.
+        status: ChildStatus,
+    },
+}
+
+/// How QEMU ended, as an error says it: its exit status, or the signal
+/// that ended it.
+fn ended_as(status: &ChildStatus) -> String {
+    match status {
+        ChildStatus::Exited(code) => format!("exit status: {code}"),
+        ChildStatus::Killed(signal) => format!("signal: {signal}"),
+        ChildStatus::Dumped(signal) => format!("signal: {signal}, its memory dumped"),
+    }
 }
 
 /// The firmware a machine starts in: Debian's OVMF built for Secure Boot,
@@ -692,6 +718,36 @@ impl Machine {
                 patience,
                 qemu: said_last(&self.errors),
             }),
+        }
+    }
+
+    /// Tell QEMU to quit ([`monitor::Qmp::quit`]), and wait until it has
+    /// ended with its status 0: what a test that reads its disks afterwards
+    /// needs, QEMU's writes to them flushed rather than cut off -- a guest
+    /// that is not to shut down first, which [`Self::power_off`] asks.
+    ///
+    /// An end of QEMU's monitor is its answer to `quit` as much as the
+    /// answer itself (measurement 0417), so the end alone does not tell a
+    /// QEMU that took its leave from one that failed as it read the
+    /// command: its status does.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be told, has not ended within `patience`, or ended
+    /// otherwise than with its status 0.
+    pub fn quit(&mut self, patience: Timeout) -> Result<String, Unstopped> {
+        self.quit_by(patience.duration())
+    }
+
+    /// [`Self::quit`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    pub(crate) fn quit_by(&mut self, patience: Duration) -> Result<String, Unstopped> {
+        monitor::Qmp::connect(&self.qmp)?.quit()?;
+        let said = self.finished_by(patience);
+        match self.guest.ended() {
+            Ok(Some(ChildStatus::Exited(0))) => Ok(said),
+            Ok(Some(status)) => Err(Unstopped::Failed { status }),
+            _ => Err(Unstopped::Unended { patience }),
         }
     }
 

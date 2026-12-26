@@ -29,9 +29,6 @@ pub struct Sidebar {
     /// The page of boxed lists: page mode.
     #[template_child]
     pub(super) page: TemplateChild<adw::PreferencesPage>,
-    /// An item's context menu.
-    #[template_child]
-    pub(super) menu: TemplateChild<gtk::PopoverMenu>,
     /// The sections, in order.
     #[property(name = "sections", get = Self::sections_model, type = gio::ListModel)]
     pub(super) sections: gio::ListStore,
@@ -83,7 +80,6 @@ impl Default for Sidebar {
             scrolled: TemplateChild::default(),
             list: TemplateChild::default(),
             page: TemplateChild::default(),
-            menu: TemplateChild::default(),
             sections: gio::ListStore::new::<SidebarSection>(),
             shown: gtk::FilterListModel::new(Some(items.clone()), None::<gtk::Filter>),
             items,

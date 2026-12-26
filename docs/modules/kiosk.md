@@ -572,6 +572,22 @@ prints nothing, with `administrator_key: Ctrl+Alt+F12` and `blank_after:
   record lists, printed for the comparison with the desktop's image
   ([measurement](#measured)).
 
+Both tests, and the session's readout beside them
+(`a_session_s_processes_live_in_logind_s_scope`), stand the kiosk in a
+world the test serves (CONTRIBUTING §7, roadmap M0.458;
+`crates/atomos-cli/tests/acceptance/kiosk_world.rs`). Its office, the
+network the internet is behind, is a wire to the prober, which hands it its
+address, answers its names from the world's zone and serves the project's
+time servers over NTS at their addresses, certified by the test world's
+authority, which only a test image trusts: `time:synchronised` holds against
+that world, never against PTB's or Netnod's real servers. The tests add the
+lobby an `intranet`, a network the internet is not behind, at QEMU's first
+address written, on QEMU's user network: the host serves the pages there and
+forwards root's SSH to it. Every frame of the kiosk's card there is
+captured, and each test ends by holding that every packet the kiosk sent
+there was the test's own with the host -- to a port a server of the test's
+listens at, or from the port SSH is forwarded to.
+
 ## Measured
 
 Measured 2026-12-22 (block desktopkiosk, and its first fix round) by the

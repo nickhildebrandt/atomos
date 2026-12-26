@@ -1314,13 +1314,17 @@ mod tests {
 
     mod outcomes {
         use std::collections::{BTreeMap, BTreeSet};
+        use std::time::Duration;
 
         use super::super::{Asker, Entry, Kept, Outcome, Phase, Whose, kinds};
         use super::{CLAIMS, answered, kept_run, subject};
         use crate::testing::report::{self, Broken, BrokenClaim};
 
-        /// The claim `id` from `origin`, come out as `broken`, its answers
-        /// not said.
+        /// How long a break the tests' lines tell took: none.
+        const NO_TIME: Duration = Duration::ZERO;
+
+        /// The claim `id` from `origin`, come out as `broken` in
+        /// [`NO_TIME`], its answers not said.
         fn unasked(id: &str, origin: &str, broken: &Broken) -> BrokenClaim {
             BrokenClaim {
                 id: id.to_owned(),
@@ -1328,6 +1332,7 @@ mod tests {
                 broken: broken.clone(),
                 asked: None,
                 mended: None,
+                took: Some(NO_TIME),
             }
         }
 
@@ -1880,11 +1885,14 @@ mod tests {
                 assert_eq!(subject.heard(Phase::First, line, &kinds), None, "{line}");
             }
             // The breaking run's lines, heard as it says them.
-            let line = report::broken_line(&unasked(
-                "system:hostname/live",
-                "hostname:4",
-                &Broken::Held("given back".to_owned()),
-            ));
+            let line = report::broken_line(&BrokenClaim {
+                took: Some(Duration::from_secs(30)),
+                ..unasked(
+                    "system:hostname/live",
+                    "hostname:4",
+                    &Broken::Held("given back".to_owned()),
+                )
+            });
             let entry = subject
                 .heard(Phase::Breaking, &line, &kinds)
                 .expect("a breaking line");
@@ -1974,69 +1982,7 @@ mod tests {
         }
     }
 
-    mod places {
-        use std::path::Path;
-
-        use super::super::{Place, Subject, milliseconds};
-        use super::subject;
-
-        #[test]
-        fn every_form_of_an_origin_is_a_place_with_its_file() {
-            let subject = subject(Path::new("/run/x"));
-            let place = |file: Option<&str>, field: &str, line, column| Place {
-                file: file.map(str::to_owned),
-                field: field.to_owned(),
-                line,
-                column,
-            };
-            let machine = Some("/srv/gw config.yaml");
-            let project = Some("/srv/atomos.project.yaml");
-            for (origin, expected) in [
-                // The project's own tests: line and column.
-                (
-                    "tests.portal:20:7",
-                    place(machine, "tests.portal", Some(20), Some(7)),
-                ),
-                // A derived claim's field: its line.
-                ("hostname:4", place(machine, "hostname", Some(4), None)),
-                // A default nobody wrote.
-                ("vault.unlock:-", place(machine, "vault.unlock", None, None)),
-                // What a machine takes from its project's file.
-                (
-                    "atomos.project.yaml: time.servers:3:5",
-                    place(project, "time.servers", Some(3), Some(5)),
-                ),
-                (
-                    "atomos.project.yaml: networks.lan:9",
-                    place(project, "networks.lan", Some(9), None),
-                ),
-                // A field with colons of its own, and what has no line.
-                (
-                    "networks.lan.hosts.a:b:12",
-                    place(machine, "networks.lan.hosts.a:b", Some(12), None),
-                ),
-                ("odd:x", place(machine, "odd:x", None, None)),
-                ("-", place(machine, "-", None, None)),
-                ("a::", place(machine, "a::", None, None)),
-            ] {
-                assert_eq!(subject.place(origin), expected, "{origin}");
-            }
-            // A machine tested as an image has no file of its own to name.
-            let image = Subject::new("gw", (Path::new("gw.qcow2"), None, None), Path::new("run"));
-            assert_eq!(image.place("hostname:4").file, None);
-            assert_eq!(image.rerun, "atomos test 'gw.qcow2'");
-            assert!(image.run.is_absolute(), "{}", image.run.display());
-            // Moments before the epoch, which no clock of a run's says.
-            assert_eq!(
-                milliseconds(std::time::UNIX_EPOCH - std::time::Duration::from_secs(1)),
-                0
-            );
-            assert_eq!(
-                milliseconds(std::time::UNIX_EPOCH + std::time::Duration::from_millis(1500)),
-                1500
-            );
-        }
-    }
+    mod places;
 
     mod recording {
         use std::path::{Path, PathBuf};
@@ -2244,7 +2190,7 @@ mod tests {
             assert!(unasked.listening(Phase::First).is_none());
             let first = unasked.first(&answered()).expect("nothing to write");
             assert_eq!(first, subject(run.path()).first(&answered()));
-            // What each breaker did kept, both its answers with it.
+            // What each breaker did kept, its answers and its time with it.
             let failed = BrokenClaim {
                 id: "system:hostname/live".to_owned(),
                 origin: "hostname:4".to_owned(),
@@ -2253,6 +2199,7 @@ mod tests {
                     "TESTD failed system:hostname/live [hostname:4]\tnothing matched".to_owned(),
                 ),
                 mended: Some("TESTD ok system:hostname/live [hostname:4]".to_owned()),
+                took: Some(std::time::Duration::from_millis(212)),
             };
             unasked
                 .broken(

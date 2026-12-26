@@ -41,8 +41,14 @@ pub trait Journal {
     fn record(&mut self, entry: &Entry<'_>);
 }
 
-/// A stream takes an entry as text: [`Entry::text`]. Where the stream is
-/// gone, there is nobody to tell.
+/// A stream takes an entry as text: [`Entry::text`], handed over whole by
+/// one `write_all`. That is one `write(2)` wherever the stream takes it
+/// whole: journald's stream, an `AF_UNIX` stream socket, for an entry that
+/// fits one of the socket's buffers, as a program's line does; a pipe up
+/// to `PIPE_BUF`; a file with room. So on a stream two processes write, a
+/// program and the helper it starts on its own standard error, no line of
+/// the other's comes between an entry's priority, its text and its end.
+/// Where the stream is gone, there is nobody to tell.
 impl<W: Write + ?Sized> Journal for W {
     fn record(&mut self, entry: &Entry<'_>) {
         let _ = self.write_all(entry.text().as_bytes());

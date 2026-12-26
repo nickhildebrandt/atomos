@@ -67,7 +67,7 @@ use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
-use crate::unbound::{self, Allowed, Fed, Protected, Tagged};
+use crate::unbound::{self, Allowed, Fed, Protected, Resolvers, Tagged};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("threats");
@@ -219,6 +219,11 @@ impl Module for Threats {
         .with("passed", passed.join("\n"))
         .with("allowed", allowed.join("\n"))
         .with("tagged", tagged.join("\n"));
+        // The resolvers each zone's cover forwards to, as the resolver's own
+        // step names them.
+        if let Some(dns) = dns {
+            step = Resolvers::of(&dns.value).told(step);
+        }
         step = match (dns, protection.is_some()) {
             (Some(dns), true) => step.declared("dns", at(dns)),
             _ => match config.firewall.routes.first() {
@@ -471,6 +476,7 @@ fn protected_of(step: &Step, feeds: &[Feed]) -> Result<Protected, Error> {
                 tags: words(field(&fields, 1)),
             })
             .collect(),
+        resolvers: Resolvers::of_step(step).unwrap_or_default(),
     })
 }
 

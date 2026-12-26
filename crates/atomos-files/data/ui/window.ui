@@ -344,26 +344,30 @@
                   </object>
                 </child>
                 <property name="content">
-                  <!-- The items, in the grid or the list, or the page that says why -->
-                  <!-- there are none (the rulebook, R23.6). -->
-                  <object class="AdwViewStack" id="pages">
-                    <child>
-                      <object class="AdwViewStackPage">
-                        <property name="name">grid</property>
-                        <property name="child">
-                          <object class="GtkScrolledWindow">
-                            <property name="vexpand">true</property>
-                            <property name="hscrollbar-policy">never</property>
+                  <!-- The host of the context menus (atomos_desktop_kit::menu::Host): -->
+                  <!-- it presents them as it is allocated, as the views do not. -->
+                  <object class="AdwBin" id="menu_host">
+                    <property name="child">
+                      <!-- The items, in the grid or the list, or the page that says why -->
+                      <!-- there are none (the rulebook, R23.6). -->
+                      <object class="AdwViewStack" id="pages">
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">grid</property>
                             <property name="child">
-                              <object class="GtkGridView" id="grid">
-                                <property name="max-columns">20</property>
-                                <property name="enable-rubberband">true</property>
-                                <accessibility>
-                                  <property name="label" translatable="yes">Content View</property>
-                                </accessibility>
-                                <property name="factory">
-                                  <object class="GtkBuilderListItemFactory">
-                                    <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+                              <object class="GtkScrolledWindow">
+                                <property name="vexpand">true</property>
+                                <property name="hscrollbar-policy">never</property>
+                                <property name="child">
+                                  <object class="GtkGridView" id="grid">
+                                    <property name="max-columns">20</property>
+                                    <property name="enable-rubberband">true</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Content View</property>
+                                    </accessibility>
+                                    <property name="factory">
+                                      <object class="GtkBuilderListItemFactory">
+                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="GtkListItem">
     <property name="child">
@@ -401,36 +405,36 @@
     </property>
   </template>
 </interface>]]></property>
+                                      </object>
+                                    </property>
                                   </object>
                                 </property>
                               </object>
                             </property>
                           </object>
-                        </property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="AdwViewStackPage">
-                        <property name="name">list</property>
-                        <property name="child">
-                          <object class="GtkScrolledWindow">
-                            <property name="vexpand">true</property>
+                        </child>
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">list</property>
                             <property name="child">
-                              <object class="GtkColumnView" id="list">
-                                <property name="reorderable">false</property>
-                                <property name="enable-rubberband">true</property>
-                                <accessibility>
-                                  <property name="label" translatable="yes">Content View</property>
-                                </accessibility>
-                                <child>
-                                  <object class="GtkColumnViewColumn" id="name_column">
-                                    <property name="title" translatable="yes">Name</property>
-                                    <property name="id">name</property>
-                                    <property name="resizable">true</property>
-                                    <property name="expand">true</property>
-                                    <property name="factory">
-                                      <object class="GtkBuilderListItemFactory">
-                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+                              <object class="GtkScrolledWindow">
+                                <property name="vexpand">true</property>
+                                <property name="child">
+                                  <object class="GtkColumnView" id="list">
+                                    <property name="reorderable">false</property>
+                                    <property name="enable-rubberband">true</property>
+                                    <accessibility>
+                                      <property name="label" translatable="yes">Content View</property>
+                                    </accessibility>
+                                    <child>
+                                      <object class="GtkColumnViewColumn" id="name_column">
+                                        <property name="title" translatable="yes">Name</property>
+                                        <property name="id">name</property>
+                                        <property name="resizable">true</property>
+                                        <property name="expand">true</property>
+                                        <property name="factory">
+                                          <object class="GtkBuilderListItemFactory">
+                                            <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="GtkColumnViewCell">
     <property name="child">
@@ -488,18 +492,18 @@
     </property>
   </template>
 </interface>]]></property>
+                                          </object>
+                                        </property>
                                       </object>
-                                    </property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkColumnViewColumn" id="size_column">
-                                    <property name="title" translatable="yes">Size</property>
-                                    <property name="id">size</property>
-                                    <property name="resizable">true</property>
-                                    <property name="factory">
-                                      <object class="GtkBuilderListItemFactory">
-                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+                                    </child>
+                                    <child>
+                                      <object class="GtkColumnViewColumn" id="size_column">
+                                        <property name="title" translatable="yes">Size</property>
+                                        <property name="id">size</property>
+                                        <property name="resizable">true</property>
+                                        <property name="factory">
+                                          <object class="GtkBuilderListItemFactory">
+                                            <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="GtkColumnViewCell">
     <property name="child">
@@ -518,19 +522,19 @@
     </property>
   </template>
 </interface>]]></property>
+                                          </object>
+                                        </property>
                                       </object>
-                                    </property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkColumnViewColumn" id="location_column">
-                                    <property name="title" translatable="yes">Location</property>
-                                    <property name="id">location</property>
-                                    <property name="resizable">true</property>
-                                    <property name="visible">false</property>
-                                    <property name="factory">
-                                      <object class="GtkBuilderListItemFactory">
-                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+                                    </child>
+                                    <child>
+                                      <object class="GtkColumnViewColumn" id="location_column">
+                                        <property name="title" translatable="yes">Location</property>
+                                        <property name="id">location</property>
+                                        <property name="resizable">true</property>
+                                        <property name="visible">false</property>
+                                        <property name="factory">
+                                          <object class="GtkBuilderListItemFactory">
+                                            <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="GtkColumnViewCell">
     <property name="child">
@@ -549,18 +553,18 @@
     </property>
   </template>
 </interface>]]></property>
+                                          </object>
+                                        </property>
                                       </object>
-                                    </property>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkColumnViewColumn" id="modified_column">
-                                    <property name="title" translatable="yes">Modified</property>
-                                    <property name="id">modified</property>
-                                    <property name="resizable">true</property>
-                                    <property name="factory">
-                                      <object class="GtkBuilderListItemFactory">
-                                        <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+                                    </child>
+                                    <child>
+                                      <object class="GtkColumnViewColumn" id="modified_column">
+                                        <property name="title" translatable="yes">Modified</property>
+                                        <property name="id">modified</property>
+                                        <property name="resizable">true</property>
+                                        <property name="factory">
+                                          <object class="GtkBuilderListItemFactory">
+                                            <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="GtkColumnViewCell">
     <property name="child">
@@ -579,41 +583,43 @@
     </property>
   </template>
 </interface>]]></property>
+                                          </object>
+                                        </property>
                                       </object>
-                                    </property>
+                                    </child>
                                   </object>
-                                </child>
+                                </property>
                               </object>
                             </property>
                           </object>
-                        </property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="AdwViewStackPage">
-                        <property name="name">empty</property>
-                        <property name="child">
-                          <object class="AdwStatusPage" id="empty_page">
-                            <property name="icon-name">folder-symbolic</property>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="AdwViewStackPage">
-                        <property name="name">loading</property>
-                        <property name="child">
-                          <object class="AdwStatusPage" id="loading_page">
+                        </child>
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">empty</property>
                             <property name="child">
-                              <object class="AdwSpinner">
-                                <property name="width-request">32</property>
-                                <property name="height-request">32</property>
+                              <object class="AdwStatusPage" id="empty_page">
+                                <property name="icon-name">folder-symbolic</property>
                               </object>
                             </property>
                           </object>
-                        </property>
+                        </child>
+                        <child>
+                          <object class="AdwViewStackPage">
+                            <property name="name">loading</property>
+                            <property name="child">
+                              <object class="AdwStatusPage" id="loading_page">
+                                <property name="child">
+                                  <object class="AdwSpinner">
+                                    <property name="width-request">32</property>
+                                    <property name="height-request">32</property>
+                                  </object>
+                                </property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
                       </object>
-                    </child>
+                    </property>
                   </object>
                 </property>
               </object>

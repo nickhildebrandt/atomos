@@ -105,12 +105,10 @@ fn focus_row(entry: &HistoryEntry) {
     settled();
 }
 
-/// The popover menu a row has open, where it has one.
+/// The context menu a row shows, where it shows one: the kit's, which the
+/// row holds, as the kit finds it (`atomos_desktop_kit::menu::shown`).
 fn open_menu(entry: &HistoryEntry) -> Option<gtk::PopoverMenu> {
-    descendants(entry.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<gtk::PopoverMenu>().ok())
-        .find(WidgetExt::is_visible)
+    atomos_desktop_kit::menu::shown(entry.upcast_ref::<gtk::Box>())
 }
 
 /// Closes a row's open menu.

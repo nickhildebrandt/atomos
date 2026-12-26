@@ -31,11 +31,13 @@ every 8 MiB, holds 12.4 MiB beside the UKI it holds whole -- 35.2 MiB
 with a test's UKI, where it held 223.8 MiB before -- after it. Everything
 else is small: the XDP ingress program 22.7 MiB and 2.4 MiB for each
 network it is attached to, Unbound 21.3 MiB, Kea 8.4 MiB for each network
-it hands addresses out on, the updater 11.9 MiB, journald 11.4 MiB, the
-threat feeds 8.5 MiB, nftables 6.0 MiB, a push 5.3 MiB, ZFS's event
-daemon 5.4 MiB (amended 2026-12-26, below) and each pool's creation and
-import 12.2 MiB, beside the ARC's floor, which OpenZFS keeps of the whole: a 32nd, read back as
-`c_min` exactly what the requirements derive.
+it hands addresses out on, the updater 12.7 MiB, journald 11.4 MiB, the
+threat feeds 8.5 MiB, nftables 6.0 MiB, a push 50.0 MiB -- one
+publication and fifteen connections that never authenticate --, ZFS's
+event daemon 5.4 MiB (all three amended 2026-12-26, below) and each
+pool's creation and import 12.2 MiB, beside the ARC's floor, which
+OpenZFS keeps of the whole: a 32nd, read back as `c_min` exactly what
+the requirements derive.
 
 ---
 
@@ -173,8 +175,8 @@ to spare, in whole mebibytes.
 | a pool's creation and import | `atomos-pool-create-data.service`, `atomos-pool-import-data.service` | 12,763,136 | 16 for each | for each of 1 pool | pooled |
 | the journal | `systemd-journald.service` | 11,972,608 | 15 | on every machine | pooled |
 | the keyring | `atomos-keyring.service` | 137,048,884 | 132 | where a vault opens, at the start; 134,217,728 of it exact; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
-| the updater | `atomos-update-floor.service`, `atomos-update-hardware.service`, `atomos-update-raise.service` | 12,478,055 | 15 | where a project publishes versions | vaulted, pooled, gateway |
-| a push | `system-atomos\x2dupdate\x2dreceive.slice`, `system-atomos\x2dupdate\x2dreboot.slice` | 5,557,453 | 7 | where administrators push versions, after the start, never beside the keyring's derivation: with the slot written, the larger of the two phases counts | pushed, pooled |
+| the updater | `atomos-update-floor.service`, `atomos-update-hardware.service`, `atomos-update-raise.service` | 13,264,487 | 16 | where a project publishes versions | vaulted, pooled, gateway; the floor and the hardware pushed (amended 2026-12-26, below) |
+| a push | `atomos-update-receive@`, `atomos-update-brake-clock.service`, `atomos-update-reboot.service`, `atomos-update-report@` | 52,440,269 | 63 | where administrators push versions, after the start, never beside the keyring's derivation: with the slot written, the larger of the two phases counts; one publication at a time, and beside it 15 connections that never authenticate, 2,723,840 each | pushed, pooled; the clocks, the report and the strangers pushed (amended 2026-12-26, below) |
 | a slot written | `system-atomos\x2dupdate\x2dpush\x2da.slice`, `-b.slice` | 13,031,884 | 16 and the image's UKI | where administrators push versions, one slot at a time, after the start, never beside the keyring's derivation: with a push, the larger of the two phases counts | pushed, from its console |
 
 Each unit's peak, and the machine that showed it, where a part has more
@@ -393,25 +395,123 @@ of few: of every unit that stopped on the vaulted machine in the run of
 alike. The vaulted machine's receiver, started by a probe of its port
 and ended at once, says none, and the vaulted machine and the gateway,
 which nobody pushes a version, no longer count a push among their parts:
-a push is judged where one is made, on the pushed machine -- where at
-present it is read in few runs (below).
+a push is judged where one is made, on the pushed machine.
 
-The pushed machine's receivers say their line only at times: systemd
-writes it at its default level where a unit used more than a second of
-processor time, held 64 MiB, or read or wrote a mebibyte of a disk it
-counts, and a receiver holds 2.6 MiB and counts no disk: its processor
-time alone, near a second, decides. Of four runs of one image on
-2026-12-26 -- QA's effect stage's and three more -- one said both
-receivers' peaks (2,726,298 and 2,621,440 bytes, within the share), the
-other three said none. The template's slice said one in every run: it
-summed the processor time of every instance, the probes of the
-receiver's claims among them. **A push is therefore at present not read
-in most runs, and nothing holds it to its share there**: the pushed run
-no longer requires a push to say a peak, and judges it only in a run
-where its receivers say one. Its share stays the one measured above,
-from the slices of 2026-12-24. Block pushpeak closes this, by reading a
-push's units wherever they run rather than from what systemd chooses to
-say on the console.
+## Amended 2026-12-26: every part of the updater says what its unit held
+
+**The gap.** On the pushed machine, which reboots after each push, no
+readout can ask a unit: what a unit held is known only where it is said
+on the console as it ends. systemd says its line there at its default
+level only where a unit used more than a second of processor time, held
+64 MiB, or read or wrote a mebibyte of a disk it counts (systemd 257,
+`MENTIONWORTHY_*` in `src/core/unit.c`); below that at debug level,
+which no console shows. How often it said it on the pushed machine's
+console, in the last ten effect stages whose consoles were kept, QA's of
+2026-12-26 from 01:54 to 05:38:
+
+| Unit | Said | Where it said it |
+| --- | --- | --- |
+| the keyring | in all ten, at both boots | its key derivation alone takes 128 MiB |
+| the updater's raise | in all ten, once each | 8.8 to 10.8 s of processor time, the TPM's tries; less on a faster TPM |
+| the writer of a slot | 18 of the 20 pushes | holding 37 to 229 MiB, its disk counted; in one effect neither push's writer said it |
+| a push's receiver | 12 of the 20 pushes | 1.0 to 1.5 s of processor time, at the edge: both pushes' in 4 effects, neither's in 2 |
+| the floor, the hardware, the clocks a push reads, the report | in none | below every threshold |
+
+The method's "each push says its line" of the writer therefore held in
+nine effects of ten, and the pushed run had stopped requiring a push at
+all. A check that looks where systemd happens to speak is a gap.
+
+**What changed.** Every part of the updater a unit starts reads its
+group's `memory.peak` as it ends and says it, whatever it exits with:
+`atomos-update: <unit> held at most <bytes> bytes`, at the priority a
+test image's console shows (`atomos_peer::peak`; the program's table in
+`atomos_update::program`). The number is the group's high-water mark
+since systemd made it -- every command of the unit until then, its page
+cache and the kernel's objects for it, the number systemd's `MemoryPeak`
+is read from. The acceptance runs read these lines beside systemd's
+(`as_they_stopped`), the largest standing for a unit. The keyring stays
+read by systemd's line, which its derivation makes systemd say on every
+machine that opens a vault -- a constant assertion in the runs' reader
+holds the derivation above systemd's 64 MiB --; it ends only as the
+machine stops, where no line of its own would be said.
+
+**A template's instances, counted once.** Each instance of the receiver
+and of the report serves one connection, and a publication makes one at
+a time -- it asks for the report, then pushes (decision 0098): a part
+counted once takes a template's largest instance beside its other units,
+in place of the sum the amendment of 2026-12-25 above names
+(`Measured::units`).
+
+**One publication at a time.** The receiver's socket admits 16
+connections at once, 4 from one address, and a second administrator's
+publication could run beside the first. It cannot since (decision 0098,
+amended 2026-12-26, the coordinator's ruling on this block's review): a
+connection the receiver admitted is carried only under the machine's one
+lock of a publication, and a second one admitted meanwhile is refused at
+once, told who began the one under way. What comes before a handshake
+stays bounded by the socket alone, so that no stranger's connection keeps
+an administrator out -- and is counted: a push holds one publication and
+fifteen connections that never authenticate. Such a receiver -- a
+stranger's certificate refused at the handshake, a client that sent plain
+text -- held 2,719,744 and 2,637,824 bytes, then 2,723,840 and
+2,641,920, in two runs of the pushed test that makes both
+(`a_client_without_an_administrator_s_certificate_...`), which holds each
+to the largest and a quarter since; the largest counts for each of the
+fifteen. The pushed run that makes two publications at once
+(`two_publications_at_once_...`) holds the one taken, and the receiver of
+the one refused, to a push's share.
+
+**What the runs read.** The pushed run three times on 2026-12-26, on
+atomos-build5, every receiver of every run saying its line: 7, 6 and 7
+receivers -- each boot's report and push --, 5, 4 and 5 reports. The
+pushed runs since require it of every unit they judge that systemd
+started (`pushed::each_instance_said_what_it_held`), and the line is an entry
+of the journal's catalogue, `unit-memory-peak`, its bytes the field
+`ATOMOS_MEMORY_PEAK` (decision 0256). The brake's metrics, which
+`atomos-node` asks for every minute and no share holds, say none.
+
+| Unit | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| a receiver, the largest | 2,981,888 | 2,748,416 | 2,985,984 |
+| the clocks a push reads, the largest | 3,297,280 | 3,399,680 | 3,362,816 |
+| a report, the largest | 2,588,672 | 2,600,960 | 2,625,536 |
+| the floor | 7,004,160 | 7,172,096 | 7,127,040 |
+| the hardware, the largest | 2,502,656 | 2,527,232 | 2,506,752 |
+| the raise, by its own line | 3,309,568 | 3,313,664 | 3,444,736 |
+| a slot written, the larger (with a UKI of 24,691,560) | 39,043,072 | 39,026,688 | 39,063,552 |
+
+The receivers of a report hold the most, 2.7 to 3.0 MB; those of a push
+2.5 to 2.7 MB. The reboot's unit runs no command and no process: no run
+reads it.
+
+**A push's number.** The clocks and the report, which no run had read
+(above, "Units no run has read"), count from these runs: a push holds
+the receiver's 3,460,301 and the reboot's 2,097,152 as before, the
+clocks' 3,399,680 and the report's 2,625,536, 11,582,669 bytes for its
+one publication, and fifteen strangers' 2,723,840 each beside it,
+52,440,269 bytes, counted by 63 MiB in place of 7 MiB. The push's phase,
+with a slot written, stays below the keyring's start on a machine that
+opens a vault while the UKI is under 53 MiB; where none opens, it grows
+by 56 MiB. The pushed run holds every part it runs to its share again
+-- the keyring, the updater, a push and a slot written --, fails one
+that showed no unit, and fails, naming it, a unit of the updater, a push
+or a slot written that systemd started and that said no line -- but the
+reboot, which runs no process, and the fallback, which no push starts.
+A part a unit starts that finds itself in no group of its unit's own
+says so as a warning, never nothing.
+
+**What it still does not read.** The clocks a push reads are read as far
+as their unit's shell asks the brake (`atomos-update brake anchor`):
+what the TPM's tools it runs after that hold is not, until the shell
+goes (makeshift `UpdateBrakeClock`, roadmap M18.4) and the unit is a
+part of the updater's own.
+
+**The updater's number.** The floor read up to 7,172,096 bytes and the
+hardware 2,527,232, above the 6,447,104 and 2,465,792 of the runs of
+2026-12-23 they were counted by; the raise's own line read at most
+3,444,736, below its 3,565,159. The updater holds the floor's and the
+hardware's of these runs and the raise's of 2026-12-23, 13,264,487
+bytes, and is counted by 16 MiB in place of 15.
 
 ## Amended 2026-12-26: the pooled machine read on a start without the attack round
 

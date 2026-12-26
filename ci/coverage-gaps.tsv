@@ -66,7 +66,7 @@ crates/atomos-modules/src/networkmanager.rs	1	open: M0.383, until 2027-01-31: re
 crates/atomos-modules/src/trust/mod.rs	1	open: M0.383, until 2027-01-31: a root's file the tree refuses to take away, which a key the image itself lists is not: Rootfs::remove's refusal of a path it cannot reach, gone once the stale roots are taken away by keys alone
 crates/atomos-output/src/lib.rs	1	open: M0.383, until 2027-01-31: the reader of standard output gone, which a test of a program writing into a closed pipe reaches
 crates/atomos-provider-simulator/src/lib.rs	1	open: M0.383, until 2027-01-31: a socket the kernel will not duplicate, and the world's side of a silent line, after machinelaunch moves the simulator into the product
-crates/atomos-qemu/src/monitor.rs	5
+crates/atomos-qemu/src/monitor.rs	2
 crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, which needs the mark of a whole file system that only the first user namespace's root may make, claimed on the image
 crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk transfer in or out and a control transfer out return once the kernel made them, which only a USB device reaches: the usbredir device in QEMU runs them; every request number, structure and refusal before the call is held by atomos-syscall's tests against the kernel
 crates/atomos-testd/src/answer/mod.rs	52
@@ -76,7 +76,7 @@ crates/atomos-testd/src/breaking.rs	25
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	10
-crates/atomos-testd/src/main.rs	27	open: M0.101, the daemon in a booted test image only: the breaking run after the round (217-218) breaks the units of the machine it runs on; the arms of the line from the host (233-279) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (283) ends the image's round; ask-time's answer (726) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
+crates/atomos-testd/src/main.rs	23	open: M0.101, the daemon in a booted test image only: the breaking run after the round (228-229) breaks the units of the machine it runs on; the arms of the line from the host (244-293) run only once a command arrives on the image's serial line, and reboot, ask whether the cluster keeps its quorum, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (298) ends the image's round; ask-time's answer (783) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
 crates/atomos-testd/src/probe/audits.rs	106
 crates/atomos-testd/src/probe/crossing.rs	59
 crates/atomos-testd/src/probe/dhcp.rs	133

@@ -34,9 +34,10 @@ finds this, and runs it. What it does is short and in one order:
    booted from — or made there, where there is none
    ([below](#the-machines-id)) — and, on a class's device, the host name
    made of it ([below](#a-classs-devices-name)); where the image carries the text of
-   the slices' memory, the base's floor and the workload's bounds, of
-   `MemTotal`, laid over `base.slice` and `workload.slice` under
-   `/run/systemd/system` for this boot ([layers](../modules/layers.md)); and
+   the slices' memory, the base's floor and the workload's bounds of
+   memory and of tasks, of `MemTotal`, laid over `base.slice` and
+   `workload.slice` under `/run/systemd/system` for this boot and said once
+   in the journal ([layers](../modules/layers.md)); and
    its ESP mounted at
    `/efi`, and the slot it booted from told the
    running machine ([below](#the-slot-it-booted-from)), and the image's

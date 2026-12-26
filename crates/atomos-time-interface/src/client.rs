@@ -2,8 +2,9 @@
 
 //! The one client of the interface: the synchronisation asked
 //! ([`Client::status`]) and followed ([`Client::watch`], [`Watching`]),
-//! each wait bounded by a deadline its caller names; and the wait for a
-//! synchronised clock that every waiter makes ([`wait`]).
+//! each wait bounded by a deadline its caller names; and the waits for a
+//! synchronised clock that every waiter makes: bounded ([`wait`]), and
+//! for as long as it takes ([`synchronised`]).
 //!
 //! **A service started again is followed.** Its socket is systemd's and
 //! outlives the process (socket activation): a watch whose connection the
@@ -172,31 +173,90 @@ pub enum Waited {
 /// [`Error`], where the service could not be reached, ended a connection
 /// before it answered, or answered what is no synchronisation.
 pub fn wait(path: &Path, within: Duration, answered_within: Duration) -> Result<Waited, Error> {
+    followed(path, Some(within), answered_within)
+}
+
+/// How long one read of a watch waits where nothing bounds the wait it is
+/// part of ([`synchronised`]): an hour, after which the same watch is read
+/// again -- nothing asked anew, no connection made anew. So that every wait
+/// of the client is bounded, as every wait of atomos's is (CONTRIBUTING.md
+/// §14), and the wait as a whole is not; the clock's changes come as the
+/// service says them, never by this.
+const READ_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
+
+/// The clock waited for at `path` -- [`crate::SOCKET`] on the machine --
+/// until the service says it is synchronised, however long that takes:
+/// unset, in holdover, or unsettable -- which a hypervisor's clock read
+/// later withdraws -- it waits on, and on a service that has not answered
+/// yet, whose start socket activation may hold behind its own ordering --
+/// the network online -- for longer than any first answer's bound. What a
+/// unit waits for that is to reach a state once the clock is synchronised,
+/// whenever it is (`atomos-time-synchronised.target`), where [`wait`]
+/// would end, short of it, at its bound or at a word that nothing can set
+/// the clock. Its call sent within `sent_within`; a watch the service ended
+/// after answering is made again on a new connection, as [`wait`] makes
+/// it.
+///
+/// # Errors
+///
+/// [`Error`], where the service could not be reached, its call not sent
+/// within `sent_within`, the connection ended before the service answered,
+/// or the service answered what is no synchronisation.
+pub fn synchronised(path: &Path, sent_within: Duration) -> Result<Synchronisation, Error> {
+    // Nothing but the clock synchronised ends a wait with no bound, which
+    // is so waited for again where anything else would.
+    loop {
+        if let Waited::Synchronised(said) = followed(path, None, sent_within)? {
+            return Ok(said);
+        }
+    }
+}
+
+/// The clock followed at `path` until the service says it is synchronised
+/// -- or, where the wait is bounded (`within`), that nothing can set it, or
+/// `within` is up, the first answer waited for `answered_within` at least;
+/// with no bound, past both, and past any time a first answer takes. The
+/// call sent within `answered_within`; a watch the service ended after
+/// answering made again on a new connection.
+fn followed(
+    path: &Path,
+    within: Option<Duration>,
+    answered_within: Duration,
+) -> Result<Waited, Error> {
     let started = Instant::now();
-    let deadline = started + within;
-    let first_by = deadline.max(started + answered_within);
+    let first_by = within.map(|within| (started + within).max(started + answered_within));
     let mut last: Option<Synchronisation> = None;
     loop {
         let mut watching = Client::connect(path)?.watch(answered_within)?;
         let mut answered = false;
         loop {
-            let by = if last.is_some() { deadline } else { first_by };
-            let left = by.saturating_duration_since(Instant::now());
+            // A bounded wait's first answer by its deadline or its bound
+            // for an answer, the later; every later one by its deadline.
+            let by = match (within, &last) {
+                (Some(within), Some(_)) => Some(started + within),
+                (Some(_), None) => first_by,
+                (None, _) => None,
+            };
+            let left = by.map_or(READ_AGAIN_AFTER, |by| {
+                by.saturating_duration_since(Instant::now())
+            });
             match watching.next(left) {
                 Ok(said) => {
                     answered = true;
                     match said.standing {
                         Standing::Synchronised => return Ok(Waited::Synchronised(said)),
-                        Standing::Unsettable { reason } => {
+                        Standing::Unsettable { reason } if within.is_some() => {
                             return Ok(Waited::Unsettable { reason });
                         }
-                        Standing::Unset | Standing::Holdover => {}
+                        Standing::Unsettable { .. } | Standing::Unset | Standing::Holdover => {}
                     }
-                    if Instant::now() >= deadline {
+                    if within.is_some_and(|within| started.elapsed() >= within) {
                         return Ok(Waited::NotYet(Some(said)));
                     }
                     last = Some(said);
                 }
+                // With no bound, the same watch read again.
+                Err(error) if error.timed_out() && within.is_none() => {}
                 Err(error) if error.timed_out() => return Ok(Waited::NotYet(last)),
                 // The service started again after it answered: watched
                 // again, on a new connection -- where the time is up, its

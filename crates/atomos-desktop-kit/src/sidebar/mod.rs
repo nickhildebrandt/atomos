@@ -213,11 +213,6 @@ impl Sidebar {
             move |_, row| sidebar.row_selected(row)
         ));
         self.list_wired(&imp.list);
-        imp.menu.connect_closed(glib::clone!(
-            #[weak(rename_to = sidebar)]
-            self,
-            move |_| sidebar.menu_closed()
-        ));
         self.rebuilt();
         self.placeholder_updated();
     }
@@ -299,7 +294,7 @@ impl Sidebar {
     /// taken away first, so that an item's suffix is in one row at a time.
     fn rebuilt(&self) {
         let imp = self.imp();
-        imp.menu.popdown();
+        crate::menu::close(self);
         imp.list.bind_model(None::<&gio::ListModel>, Row::made);
         self.page_cleared();
         let mode = self.mode();
@@ -517,19 +512,34 @@ impl Sidebar {
 
     /// Opens the context menu of `row`'s item, where it has one, pointing
     /// at `point` of the sidebar, once `setup-menu` has said which item it
-    /// is for.
+    /// is for: the kit's context menu, which the sidebar holds
+    /// ([`crate::menu::context`]). While an item's menu is asked for, open,
+    /// or not yet said closed, no other is: `setup-menu` names one item at a
+    /// time.
     fn menu_opened(&self, row: &gtk::ListBoxRow, point: graphene::Point) {
         let item = item_of(row);
         let Some(model) = self.menu_for(&item) else {
             return;
         };
         let imp = self.imp();
+        if imp.menu_item.borrow().is_some() {
+            return;
+        }
         imp.menu_item.replace(Some(item.clone()));
         self.emit_by_name::<()>("setup-menu", &[&Some(item)]);
-        imp.menu.set_menu_model(Some(&model));
-        imp.menu.set_pointing_to(Some(&rectangle(point)));
+        let menu = crate::menu::context(
+            self,
+            self,
+            &model,
+            Some((f64::from(point.x()), f64::from(point.y()))),
+        );
+        menu.connect_closed(glib::clone!(
+            #[weak(rename_to = sidebar)]
+            self,
+            move |_| sidebar.menu_closed()
+        ));
         row.add_css_class("has-open-popup");
-        imp.menu.popup();
+        crate::menu::open(&menu);
     }
 
     /// The context menu closed: the rows drawn as before, and `setup-menu`
@@ -747,15 +757,6 @@ fn whole(coordinate: f64) -> i32 {
 )]
 fn point(x: f64, y: f64) -> graphene::Point {
     graphene::Point::new(x as f32, y as f32)
-}
-
-/// The empty rectangle at `point`, which a popover points to.
-#[expect(
-    clippy::cast_possible_truncation,
-    reason = "a popover points at whole pixels; a widget's coordinates fit"
-)]
-fn rectangle(point: graphene::Point) -> gdk::Rectangle {
-    gdk::Rectangle::new(point.x().round() as i32, point.y().round() as i32, 0, 0)
 }
 
 #[cfg(test)]

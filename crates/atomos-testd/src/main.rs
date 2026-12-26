@@ -83,6 +83,7 @@ mod page;
 mod printers;
 mod probe;
 mod provider;
+mod quorum;
 mod radios;
 mod read_cost;
 mod said;
@@ -236,7 +237,7 @@ fn main() -> ExitCode {
     // A machine handed another machine's claims, networks and wires is the
     // prober on the other end of them (Q-144): it asks what that machine
     // could only say was asked elsewhere.
-    let probed = handed.is_none_or(|handed| probe::run_handed(&handed, said::port()));
+    let probed = probe::probed(handed, |handed| probe::run_handed(handed, said::port()));
 
     // Asked on its line, where whoever runs the machine has one to the
     // daemon: a round of its own each time -- the machine after something was
@@ -260,14 +261,7 @@ fn main() -> ExitCode {
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
         }
-        asked::Command::Break(id) => reply(
-            "broke",
-            &id,
-            claim::by_id(&claims, &id).map_or_else(
-                || Err("no such claim".to_owned()),
-                |claim| one_by_one.broke(claim),
-            ),
-        ),
+        asked::Command::Break(id) => reply("broke", &id, one_by_one.broke(&claims, &id)),
         asked::Command::Mend(id) => reply("mended", &id, one_by_one.mended(&id)),
         // Started again cleanly, as an operator would: the daemon answers
         // on the way up as at the first boot. Said first, as nothing is
@@ -282,6 +276,10 @@ fn main() -> ExitCode {
                 Err(why) => said::line(&format!("TESTD rebooting failed\t{why}")),
             }
         }
+        // Whether the other voters keep the quorum without this one, once
+        // another member that was stopped goes on, waited for whole
+        // (decision 0148, amended 2026-12-26).
+        asked::Command::Quorum => reply("quorum", "whole", quorum::whole()),
         // Its access points, on a machine that joins a WLAN: off the air,
         // and on it again.
         asked::Command::Aired(on) => reply("air", if on { "on" } else { "off" }, radios::aired(on)),
@@ -948,7 +946,7 @@ mod tests {
         // one that fails is no claim of the machine's settling, and is not
         // made again. Not asked, none is made, and each is said to be the
         // round's: neither held nor failed.
-        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\ttrue\n\
+        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\ttrue\n\
                       tests:reach\t4\ttests:1\tcommand\ttrue\n\
                       system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n";
         let (held, failed, asked, took) = round_of(claims, ("", true), |id, _, _| {

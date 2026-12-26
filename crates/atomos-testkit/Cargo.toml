@@ -45,6 +45,10 @@ atomos-cryptography = { workspace = true }
 # The bus's GUID, as its broker is handed one, and a connection to it,
 # greeted, by atomos's own client.
 atomos-dbus = { workspace = true }
+# The port module of the one server of a simulated device of the local
+# network: the one way a server's port is kept while the server is away
+# (http).
+atomos-device-simulator = { workspace = true }
 # DNS's wire format (decision 0271): the queries the stand-in resolvers of
 # a network of a test's own read, and their answers (network_namespace).
 atomos-dns = { workspace = true }

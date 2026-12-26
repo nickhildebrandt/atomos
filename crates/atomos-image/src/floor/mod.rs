@@ -164,6 +164,16 @@ pub const CLOCK_PATIENCE: u32 = 120;
 /// push's writer, which starts after it.
 pub const RAISE_CLOCK_PATIENCE: u32 = 300;
 
+/// The word that tells `atomos-update floor outstanding` something can set
+/// the machine's clock (`atomos_config::schema::time::settable`): a raise
+/// held back is the clock's to make, as it comes.
+pub const SETTABLE: &str = "settable";
+
+/// And the word that tells it nothing the machine reaches can, as the
+/// configuration has it: a raise held back is a time source's to make, one
+/// the configuration gives it.
+pub const UNSETTABLE: &str = "unsettable";
+
 /// How long the unit that reads the minimum tries, in seconds slept between
 /// tries: a minute -- the unit is a check of the boot's assessment, and a
 /// TPM that answers a minute late is a TPM that answers.

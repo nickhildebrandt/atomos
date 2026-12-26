@@ -11,106 +11,107 @@ Window AtomosSystemMonitorWindow [named]
                   Generic GtkBox
                     Search GtkSearchBar
                       Group GtkRevealer
-                    Generic GtkScrolledWindow
-                      TreeGrid GtkColumnView
-                        Row GtkColumnViewRowWidget
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "Name" [named]
-                              Generic GtkBuiltinIcon
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "User" [named]
-                              Generic GtkBuiltinIcon
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "CPU" [named]
-                              Generic GtkBuiltinIcon
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "CPU Time" [named]
-                              Generic GtkBuiltinIcon
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "Started" [named]
-                              Generic GtkBuiltinIcon
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "Nice" [named]
-                              Generic GtkBuiltinIcon
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "ID" [named]
-                              Generic GtkBuiltinIcon
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "Memory" [named]
-                              Generic GtkBuiltinIcon
-                          ColumnHeader GtkColumnViewTitle
-                            Generic GtkBox
-                              Label GtkLabel "Priority" [named]
-                              Generic GtkBuiltinIcon
-                        List GtkColumnListView
+                    Generic AdwBin
+                      Generic GtkScrolledWindow
+                        TreeGrid GtkColumnView
                           Row GtkColumnViewRowWidget
-                            GridCell GtkColumnViewCellWidget
-                              Button GtkTreeExpander [named]
-                                Label GtkLabel "firefox" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "15.0 %" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1290" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1.1\u{a0}GB" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "ada" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "0:01.20" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "Mar 01 2025" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "0" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "Normal" [named]
-                          Row GtkColumnViewRowWidget
-                            GridCell GtkColumnViewCellWidget
-                              Button GtkTreeExpander [named]
-                                Label GtkLabel "gnome-shell" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "7.5 %" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "812" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "440.4\u{a0}MB" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "ada" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "0:00.60" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "Mar 01 2025" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "0" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "Normal" [named]
-                          Row GtkColumnViewRowWidget
-                            GridCell GtkColumnViewCellWidget
-                              Button GtkTreeExpander [named]
-                                Label GtkLabel "cargo" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1.2 %" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "1305" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "94.4\u{a0}MB" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "ada" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "0:00.10" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "Mar 01 2025" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "0" [named]
-                            GridCell GtkColumnViewCellWidget
-                              Label GtkLabel "Normal" [named]
+                            ColumnHeader GtkColumnViewTitle
+                              Generic GtkBox
+                                Label GtkLabel "Name" [named]
+                                Generic GtkBuiltinIcon
+                            ColumnHeader GtkColumnViewTitle
+                              Generic GtkBox
+                                Label GtkLabel "User" [named]
+                                Generic GtkBuiltinIcon
+                            ColumnHeader GtkColumnViewTitle
+                              Generic GtkBox
+                                Label GtkLabel "CPU" [named]
+                                Generic GtkBuiltinIcon
+                            ColumnHeader GtkColumnViewTitle
+                              Generic GtkBox
+                                Label GtkLabel "CPU Time" [named]
+                                Generic GtkBuiltinIcon
+                            ColumnHeader GtkColumnViewTitle
+                              Generic GtkBox
+                                Label GtkLabel "Started" [named]
+                                Generic GtkBuiltinIcon
+                            ColumnHeader GtkColumnViewTitle
+                              Generic GtkBox
+                                Label GtkLabel "Nice" [named]
+                                Generic GtkBuiltinIcon
+                            ColumnHeader GtkColumnViewTitle
+                              Generic GtkBox
+                                Label GtkLabel "ID" [named]
+                                Generic GtkBuiltinIcon
+                            ColumnHeader GtkColumnViewTitle
+                              Generic GtkBox
+                                Label GtkLabel "Memory" [named]
+                                Generic GtkBuiltinIcon
+                            ColumnHeader GtkColumnViewTitle
+                              Generic GtkBox
+                                Label GtkLabel "Priority" [named]
+                                Generic GtkBuiltinIcon
+                          List GtkColumnListView
+                            Row GtkColumnViewRowWidget
+                              GridCell GtkColumnViewCellWidget
+                                Button GtkTreeExpander [named]
+                                  Label GtkLabel "firefox" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "15.0 %" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "1290" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "1.1\u{a0}GB" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "ada" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "0:01.20" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "Mar 01 2025" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "0" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "Normal" [named]
+                            Row GtkColumnViewRowWidget
+                              GridCell GtkColumnViewCellWidget
+                                Button GtkTreeExpander [named]
+                                  Label GtkLabel "gnome-shell" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "7.5 %" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "812" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "440.4\u{a0}MB" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "ada" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "0:00.60" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "Mar 01 2025" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "0" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "Normal" [named]
+                            Row GtkColumnViewRowWidget
+                              GridCell GtkColumnViewCellWidget
+                                Button GtkTreeExpander [named]
+                                  Label GtkLabel "cargo" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "1.2 %" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "1305" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "94.4\u{a0}MB" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "ada" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "0:00.10" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "Mar 01 2025" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "0" [named]
+                              GridCell GtkColumnViewCellWidget
+                                Label GtkLabel "Normal" [named]
                     Generic GtkActionBar
                       Group GtkRevealer
               TabPanel AdwViewStackPage [named]

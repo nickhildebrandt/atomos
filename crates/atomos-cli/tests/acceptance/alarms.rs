@@ -214,6 +214,7 @@ impl Desktop {
 pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
     a_desktop_with(
         at,
+        "",
         |network, disk| machine::Machine {
             disks: vec![disk],
             ..its_hardware(at, network)
@@ -222,13 +223,15 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
     )
 }
 
-/// [`a_desktop_to_log_in_to`], on the `hardware` the caller gives -- its
-/// card plugged into the network the test reaches SSH through, the disk it
-/// starts from on the bus the caller puts it on, beside whatever else is
-/// plugged in at power-on -- its disk to start from changed by `fitted`
-/// once it is built, given the workspace and the configuration's path.
+/// [`a_desktop_to_log_in_to`], its configuration saying `also` besides, on
+/// the `hardware` the caller gives -- its card plugged into the network the
+/// test reaches SSH through, the disk it starts from on the bus the caller
+/// puts it on, beside whatever else is plugged in at power-on -- its disk to
+/// start from changed by `fitted` once it is built, given the workspace and
+/// the configuration's path.
 pub(crate) fn a_desktop_with(
     at: &Path,
+    also: &str,
     hardware: impl Fn(machine::Network, machine::Disk) -> machine::Machine,
     fitted: impl FnOnce(&Path, &Path),
 ) -> Desktop {
@@ -242,7 +245,7 @@ pub(crate) fn a_desktop_with(
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
-            "{}\ndesktop:\n  users: [ada]\n{SLEEPS}",
+            "{}\ndesktop:\n  users: [ada]\n{SLEEPS}{also}",
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });

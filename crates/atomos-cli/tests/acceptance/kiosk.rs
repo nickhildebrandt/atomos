@@ -9,12 +9,13 @@ use std::time::Duration;
 
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::Machine;
-use atomos_testkit::served::Served;
+use atomos_testkit::served::{Served, THE_HOST};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::vm::in_its_project;
-use crate::common::fixtures::{KIOSK_CONFIGURATION, edited};
+use crate::common::fixtures::{
+    KIOSK_CONFIGURATION, edited, on_the_intranet, the_lobby_with_its_intranet,
+};
 
 /// The page the example shows, which the test serves in its place.
 pub(crate) const KIOSK_PAGE: &str = "https://intranet.example.com/lobby";
@@ -67,7 +68,9 @@ const X_SERVERS: &[&str] = &[
 ];
 
 /// The kiosk example, showing `page` rather than its own and allowed to go to
-/// the origin of `allowed` and to `secure`, which is one, written into `at`.
+/// the origin of `allowed` and to `secure`, which is one, written into `at`
+/// with its project -- joined to the lobby's intranet as well, where the
+/// test's host serves them ([`on_the_intranet`]).
 pub(crate) fn kiosk_configuration(at: &Path, page: &str, allowed: &str, secure: &str) -> PathBuf {
     let example =
         std::fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join(KIOSK_CONFIGURATION))
@@ -77,7 +80,7 @@ pub(crate) fn kiosk_configuration(at: &Path, page: &str, allowed: &str, secure: 
         "the example shows {KIOSK_PAGE}"
     );
     let configuration = at.join("kiosk01.atomos.yaml");
-    in_its_project(at, KIOSK_CONFIGURATION);
+    the_lobby_with_its_intranet(at);
     let origin = |url: &str| {
         url.rsplit_once('/')
             .map_or(url, |(origin, _)| origin)
@@ -98,11 +101,11 @@ pub(crate) fn kiosk_configuration(at: &Path, page: &str, allowed: &str, secure: 
     .expect("the policy");
     std::fs::write(
         &configuration,
-        edited(
+        on_the_intranet(&edited(
             &example,
             &format!("url: {KIOSK_PAGE}\n"),
             &format!("url: {page}\n  allow: [{}, {secure}]\n", origin(allowed)),
-        ) + "\nfiles:\n  - from: secure-origin.json\n    to: \
+        )) + "\nfiles:\n  - from: secure-origin.json\n    to: \
              /etc/chromium/policies/managed/acceptance.json\n    mode: \"0644\"\n",
     )
     .expect("the configuration");
@@ -201,10 +204,10 @@ impl Secure {
             .args(["req", "-x509", "-newkey", "ec", "-pkeyopt"])
             .args(["ec_paramgen_curve:prime256v1", "-nodes", "-days", "1"])
             .args([
-                "-subj",
-                "/CN=10.0.2.2",
-                "-addext",
-                "subjectAltName=IP:10.0.2.2",
+                "-subj".to_owned(),
+                format!("/CN={THE_HOST}"),
+                "-addext".to_owned(),
+                format!("subjectAltName=IP:{THE_HOST}"),
             ])
             .arg("-keyout")
             .arg(&key)
@@ -250,7 +253,12 @@ impl Secure {
 
     /// Its origin, as the guest reaches it.
     pub(crate) fn origin(&self) -> String {
-        format!("https://10.0.2.2:{}", self.port)
+        format!("https://{THE_HOST}:{}", self.port)
+    }
+
+    /// The port it listens at, at [`THE_HOST`] as the guest reaches it.
+    pub(crate) fn port(&self) -> u16 {
+        self.port
     }
 }
 

@@ -9,6 +9,26 @@
 //! is realized ([`crate::accessible`]), so that no app has to; a primary
 //! button added later is named by the app through
 //! [`crate::accessible::name_toggle`].
+//!
+//! A context menu is the kit's too ([`context`], opened by [`open`] once
+//! GTK has built its content): a `GtkPopoverMenu`
+//! without an arrow, at the start of the point it opens at, taken away
+//! once closed, held by a [`Host`]. GTK sizes a popover to its content
+//! only when the widget holding it presents it as that widget is
+//! allocated (`gtk_popover_present`), which every widget with a layout
+//! manager does (`gtklayoutmanager.c`, `allocate_native_children`), and
+//! a menu's content grows after it is first shown: GTK's menu section
+//! boxes add their separators in an idle callback
+//! (`gtkmenusectionbox.c`, `gtk_menu_section_box_schedule_separator_sync`),
+//! and an item hidden while its action is disabled comes and goes as
+//! the action's state is read. A list, grid or column view allocates
+//! itself (`GtkListBase`) and presents no popover: a menu it held kept the
+//! height of its first showing, its last item cut and its lower margin
+//! gone (2026-12-26, Files's menus). GNOME Files holds its menus the same
+//! way, by its view, an `AdwBin` (Nautilus 48, `nautilus-files-view.c`).
+
+use std::cell::Cell;
+use std::rc::Rc;
 
 use adw::prelude::*;
 
@@ -123,6 +143,218 @@ fn ends_with_about(menu: &gio::Menu) -> bool {
         .and_then(|end| group.item_attribute_value(end, gio::MENU_ATTRIBUTE_ACTION, None))
         .and_then(|action| action.get::<String>())
         .is_some_and(|action| action == ABOUT)
+}
+
+/// A widget that holds context menus: one whose layout manager presents
+/// the popovers it holds each time it is allocated, so that a menu takes
+/// the size of its content as that grows -- an `AdwBin` (`GtkBinLayout`)
+/// or a `GtkBox` (`GtkBoxLayout`), or a subclass of one that keeps its
+/// layout manager, upcast to it, and the kit's sidebar (`GtkBinLayout`),
+/// which holds its items' menus. A list, grid or column view is none, and
+/// the kit makes no other one. A menu shows an item's key from the keys
+/// bound on its host and the widgets around it, so a view's own keys for
+/// the actions its menu offers are bound on the host, not on the view.
+pub trait Host: IsA<gtk::Widget> + sealed::Sealed {}
+
+impl Host for adw::Bin {}
+
+impl Host for gtk::Box {}
+
+impl Host for crate::sidebar::Sidebar {}
+
+/// What only the kit makes a [`Host`] of.
+mod sealed {
+    /// A widget type the kit knows presents its popovers.
+    pub trait Sealed {}
+
+    impl Sealed for adw::Bin {}
+
+    impl Sealed for gtk::Box {}
+
+    impl Sealed for crate::sidebar::Sidebar {}
+}
+
+/// The context menu of `model` for `owner`, held by `host`: pointing at
+/// the point `at` of `owner`, or at the whole of `owner` where no point is
+/// given, without an arrow and at that point's start. The caller opens it
+/// with [`open`]. Where `owner` is not in `host`'s window, the menu points
+/// at `host`.
+///
+/// As the menu closes, the focus goes back to the widget that had it
+/// before, or, where none had it, to `owner` where `owner` takes it: GTK
+/// would give it to the nearest of the menu's ancestors that takes it
+/// (`gtkwindow.c`, `maybe_unset_focus_and_default`), and a host takes
+/// none -- the window's first widget would have it then, as it does where
+/// neither had it nor `owner` takes it. A menu never opened stays with
+/// `host` until `host` is destroyed or [`close`]s its menus.
+///
+/// The menu is taken away from `host` once it has closed -- in an idle
+/// callback after, since the item chosen runs its action through the
+/// menu's place among the widgets once the menu has closed -- or as
+/// `host` is destroyed, whichever comes first: GTK leaves a popover a
+/// parent that is gone where the parent is finalized still holding it.
+#[must_use]
+pub fn context(
+    host: &impl Host,
+    owner: &impl IsA<gtk::Widget>,
+    model: &impl IsA<gio::MenuModel>,
+    at: Option<(f64, f64)>,
+) -> gtk::PopoverMenu {
+    let menu = gtk::PopoverMenu::from_model(Some(model));
+    menu.set_parent(host);
+    menu.set_has_arrow(false);
+    menu.set_halign(gtk::Align::Start);
+    menu.set_pointing_to(pointed(host, owner, at).as_ref());
+    // The handler that takes the menu away with its host, while the host
+    // has it: a host destroyed lets go of its handlers itself.
+    let watched: Rc<Cell<Option<glib::SignalHandlerId>>> = Rc::default();
+    watched.set(Some(host.connect_destroy(glib::clone!(
+        #[weak]
+        menu,
+        #[strong]
+        watched,
+        move |_| {
+            watched.take();
+            menu.unparent();
+        }
+    ))));
+    let host = host.upcast_ref::<gtk::Widget>().downgrade();
+    let before = owner
+        .root()
+        .and_then(|root| root.focus())
+        .unwrap_or_else(|| owner.clone().upcast())
+        .downgrade();
+    menu.connect_closed(move |menu| {
+        let focused = menu
+            .root()
+            .and_then(|root| root.focus())
+            .is_none_or(|focus| focus.is_ancestor(menu));
+        if focused && let Some(before) = before.upgrade() {
+            before.grab_focus();
+        }
+        let (menu, host, watched) = (menu.clone(), host.clone(), watched.clone());
+        glib::idle_add_local_once(move || {
+            if let Some(handler) = watched.take()
+                && let Some(host) = host.upgrade()
+            {
+                host.disconnect(handler);
+            }
+            if menu.parent().is_some() {
+                menu.unparent();
+            }
+        });
+    });
+    menu
+}
+
+/// Opens the context menu `menu` once GTK has built its content: after its
+/// menu section boxes have added their separators, in a callback they
+/// queue at the main loop's default priority (`gtkmenusectionbox.c:176`,
+/// `g_idle_add_full (G_PRIORITY_DEFAULT, ...)` in
+/// `gtk_menu_section_box_schedule_separator_sync`), which GLib runs before
+/// the default-idle one the menu opens in. GTK sizes a popover as it is
+/// shown, and a growth after that can be lost: where the popover's own
+/// surface lays it out before its holder presents it again, GTK allocates
+/// it at the size it was shown with and presents it no more
+/// (`gtkpopover.c`, `gtk_popover_native_layout` and
+/// `gtk_popover_present`). Files's menu under QEMU, opened at once, was
+/// shown without its separators and kept so (2026-12-26). A menu taken
+/// away before then is not opened; one whose host shows another menu by
+/// then -- asked for twice before either opened -- is closed instead, and
+/// taken away as a closed one is.
+pub fn open(menu: &gtk::PopoverMenu) {
+    glib::idle_add_local_once(glib::clone!(
+        #[weak]
+        menu,
+        move || {
+            let Some(host) = menu.parent() else {
+                return;
+            };
+            if shown_by(&host).is_some() {
+                menu.emit_by_name::<()>("closed", &[]);
+            } else {
+                menu.popup();
+            }
+        }
+    ));
+}
+
+/// The context menu `host` shows, if it shows one.
+#[must_use]
+pub fn shown(host: &impl Host) -> Option<gtk::PopoverMenu> {
+    shown_by(host.upcast_ref())
+}
+
+/// Closes the menu `host` shows, and takes away one about to open or
+/// closed and not yet taken away, each told it closed: what a host does
+/// as what its menus are for goes away.
+pub fn close(host: &impl Host) {
+    for menu in held_by(host.upcast_ref()) {
+        if menu.is_visible() {
+            menu.popdown();
+        } else {
+            menu.emit_by_name::<()>("closed", &[]);
+            menu.unparent();
+        }
+    }
+}
+
+/// The menu among `host`'s children that is shown.
+fn shown_by(host: &gtk::Widget) -> Option<gtk::PopoverMenu> {
+    held_by(host).into_iter().find(WidgetExt::is_visible)
+}
+
+/// The menus among `host`'s children.
+fn held_by(host: &gtk::Widget) -> Vec<gtk::PopoverMenu> {
+    let mut menus = Vec::new();
+    let mut child = host.first_child();
+    while let Some(widget) = child {
+        child = widget.next_sibling();
+        menus.extend(widget.downcast::<gtk::PopoverMenu>().ok());
+    }
+    menus
+}
+
+/// The rectangle of `host` a context menu points at: the pixel the point
+/// `at` of `owner` lies in, or the whole of `owner`; `None` where `owner`
+/// is not in `host`'s window.
+fn pointed(
+    host: &impl IsA<gtk::Widget>,
+    owner: &impl IsA<gtk::Widget>,
+    at: Option<(f64, f64)>,
+) -> Option<gtk::gdk::Rectangle> {
+    match at {
+        Some((x, y)) => owner
+            .compute_point(host, &gtk::graphene::Point::new(narrowed(x), narrowed(y)))
+            .map(|point| gtk::gdk::Rectangle::new(pixel(point.x()), pixel(point.y()), 1, 1)),
+        None => owner.compute_bounds(host).map(|bounds| {
+            let (left, top) = (pixel(bounds.x()), pixel(bounds.y()));
+            gtk::gdk::Rectangle::new(
+                left,
+                top,
+                pixel(bounds.x() + bounds.width()) - left,
+                pixel(bounds.y() + bounds.height()) - top,
+            )
+        }),
+    }
+}
+
+/// A coordinate in a window, as graphene counts it.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a coordinate within a window is far inside a single's range"
+)]
+fn narrowed(coordinate: f64) -> f32 {
+    coordinate as f32
+}
+
+/// The pixel a coordinate in a window lies in.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "a coordinate within a window is far inside an integer's range"
+)]
+fn pixel(coordinate: f32) -> i32 {
+    coordinate.floor() as i32
 }
 
 /// The index of `model`'s last item, where it has one. GIO counts items in

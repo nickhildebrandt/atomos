@@ -25,6 +25,7 @@ fn context(machine: &Machine) -> Context {
         idle: Timeout::Answer.duration(),
         credentials: None,
         clocks: common::clocks(false),
+        peak: common::held,
     }
 }
 
@@ -265,6 +266,57 @@ fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     // A machine that runs from no slot: nothing linked.
     std::fs::remove_dir_all(machine.path("sys/class/block/dm-0")).expect("removed");
     assert_eq!(answered(&context, &["slot-of", "vda2"]), (0, String::new()));
+}
+
+/// How often a part asked what its unit held at most, in
+/// [`a_part_a_unit_starts_asks_what_its_unit_held_and_one_udev_or_a_person_starts_does_not`].
+static ASKED: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// What a unit held at most, as a part a unit starts asks it: counted in
+/// [`ASKED`].
+fn asked() -> Result<Option<atomos_peer::peak::Peak>, atomos_peer::peak::Error> {
+    ASKED.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    common::held()
+}
+
+/// What a part udev or a person starts, and the brake's metrics, never ask.
+fn never_asked() -> Result<Option<atomos_peer::peak::Peak>, atomos_peer::peak::Error> {
+    panic!("a part udev or a person starts asked what a unit held")
+}
+
+/// Verifies: REQ-UPDATE-227. Technique: partition. Oracle: specification.
+///
+/// The modes partitioned by their starter, and a part's exit: a part a
+/// unit starts asks what its unit held as it ends, whatever it exits with;
+/// one udev or a person starts, and the brake's metrics, which a reader
+/// asks for every minute, ask nothing.
+#[test]
+fn a_part_a_unit_starts_asks_what_its_unit_held_and_one_udev_or_a_person_starts_does_not() {
+    let machine = Machine::new(None);
+    let unit = Context {
+        peak: asked,
+        ..context(&machine)
+    };
+    // A part udev starts: nothing asked. A part a unit starts that
+    // succeeds, and one that fails: the hardware of a machine whose
+    // kernel's files are not there.
+    assert_eq!(ran(&unit, &["slot-of", "vda2"]), 0);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 0);
+    assert_eq!(ran(&unit, &["marked-good"]), 0);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 1);
+    assert_eq!(ran(&unit, &["hardware"]), 1);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 2);
+    // Nothing started: nothing asked.
+    assert_eq!(ran(&unit, &["upgrade"]), 2);
+    assert_eq!(ASKED.load(std::sync::atomic::Ordering::SeqCst), 2);
+    let other = Context {
+        peak: never_asked,
+        ..context(&machine)
+    };
+    assert_eq!(ran(&other, &["slot-of", "vda2"]), 0);
+    assert_eq!(ran(&other, &["brake"]), 0);
+    // A connection to the brake's metrics that ends before any call.
+    assert_eq!(ran(&other, &["brake", "metrics"]), 0);
 }
 
 /// Verifies: REQ-UPDATE-74, REQ-UPDATE-78, REQ-UPDATE-79, REQ-UPDATE-83.
@@ -801,6 +853,63 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     assert_eq!(assessed(), 255, "unread");
     std::fs::remove_dir_all(machine.path(atomos_update::machine::EFIVARS)).expect("taken away");
     assert_eq!(assessed(), 255, "no variables");
+}
+
+/// Requirement: the brief raiseunsaid -- after every pass of the raise,
+/// whatever it ended with, `floor outstanding <clock>` judges and fails
+/// nothing: no clock, a clock set, the minimum below the version that runs
+/// or of its day, on trial, and the minimum unread, on a machine whose
+/// clock something can set and on one whose clock nothing can; and a clock
+/// word the module never writes is refused, 2, rather than warn with the
+/// wrong remedy. What it says in each state is the unit test's of
+/// `outstanding_judged`. Technique: state transition over the clock, the
+/// minimum and the boot's assessment; equivalence partitioning of the
+/// clock's word. Oracle: systemd.service(5) -- a failing `ExecStopPost=`
+/// would fail the unit.
+#[test]
+fn what_is_outstanding_of_the_raise_is_judged_after_each_pass_and_fails_nothing() {
+    use atomos_image::floor::{SETTABLE, UNSETTABLE};
+    let machine = Machine::new(None);
+    let unclocked = context(&machine);
+    let clocked = clocked(&unclocked, true);
+    let outstanding = |context: &Context| {
+        let settable = ran(context, &["floor", "outstanding", SETTABLE]);
+        let unsettable = ran(context, &["floor", "outstanding", UNSETTABLE]);
+        assert_eq!(settable, unsettable, "{SETTABLE} and {UNSETTABLE} alike");
+        settable
+    };
+    // A word the module never writes, and none.
+    for asked in [
+        &["floor", "outstanding", "sometimes"][..],
+        &["floor", "outstanding"],
+    ] {
+        assert_eq!(ran(&unclocked, asked), 2, "{asked:?}");
+    }
+    // Counted once, as a machine's first start leaves it, never on trial:
+    // with and without a clock.
+    machine.floor_count(1);
+    assert_eq!(outstanding(&unclocked), 0, "no clock");
+    assert_eq!(outstanding(&clocked), 0, "a clock");
+    // Raised to the day that runs.
+    let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
+    machine.floor_count(atomos_image::floor::count(running_day.number()));
+    assert_eq!(outstanding(&unclocked), 0, "raised");
+    // On trial.
+    machine.floor_count(1);
+    counted_in(&machine, &format!("atomos_{RUNNING}+2-1.efi"));
+    let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
+    moved(
+        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}+2-1.efi"))),
+        Existing::Replaced,
+    )
+    .expect("counted");
+    assert_eq!(ran(&unclocked, &["marked-good"]), 1, "on trial");
+    assert_eq!(outstanding(&unclocked), 0, "on trial");
+    // The minimum not read: nothing the minimum's units left.
+    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    std::fs::remove_dir_all(machine.path(directory)).expect("taken away");
+    assert_eq!(outstanding(&unclocked), 0, "unread");
 }
 
 /// The program, started with `arguments` as `name`: its status and what it

@@ -2307,7 +2307,12 @@ version = "0.1.0"
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
+<<<<<<< HEAD
  "atomos-crc",
+||||||| aa323fb08b
+=======
+ "atomos-archive-decoder",
+>>>>>>> a3cdbc5864
  "thiserror",
 ]
 
@@ -2326,6 +2331,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-hotplug",
  "atomos-http",
+ "atomos-https",
  "atomos-image-names",
  "atomos-ingress",
  "atomos-init",
@@ -2355,6 +2361,7 @@ dependencies = [
  "hex",
  "serde_json",
  "thiserror",
+ "ureq",
 ]
 
 [[package]]
@@ -2484,7 +2491,12 @@ dependencies = [
  "atomos-journal",
  "atomos-ledger",
  "atomos-metrics",
+<<<<<<< HEAD
  "atomos-pki",
+||||||| aa323fb08b
+=======
+ "atomos-peer",
+>>>>>>> a3cdbc5864
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",

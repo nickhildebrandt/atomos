@@ -16,7 +16,7 @@ use atomos_secret::SecretBox;
 use atomos_test_image::fitting::{Aired, TestFitting, stands_in_for_setup};
 use atomos_test_world::answer::Speaker;
 
-use super::building::fitted_for_a_test;
+use super::building::{fitted_for_a_test, keeps_what_testd_links};
 use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
@@ -345,7 +345,8 @@ impl Boot<'_> {
     /// its vault, the access points of the WLANs it joins, and whether it
     /// breaks what it claims.
     fn made(&self, shadow: Option<&Shadow>, breaking: bool) -> Result<Vec<u8>, Error> {
-        let carried = self.carried;
+        // Not of an image that keeps no package of what the daemon links.
+        let carried = keeps_what_testd_links(self.path).map(|()| self.carried)?;
         let passphrases = aired(carried, shadow)?;
         let aired: Vec<Aired<'_>> = carried
             .radios

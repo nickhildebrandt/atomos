@@ -366,9 +366,10 @@ journal, the clock, the firewall or -- on a router member -- the routing.
   too.
 - **The unit's own bounds** *(amended 2026-12-23)*: none of its own --
   the workload's slice it stands in says the weight on the processors
-  (`CPUWeight=100`, the base's ten times it under decision 0152), four
-  fifths of the machine's tasks (`TasksMax=80%`) and, laid by
-  `atomos-init` at every start, its memory's bounds; k3s is held to its
+  (`CPUWeight=100`, the base's ten times it under decision 0152) and,
+  laid by `atomos-init` at every start, its memory's bounds and its tasks,
+  as many processes as half of its throttle holds (decision 0152 §4,
+  amended 2026-12-26); k3s is held to its
   measured share, 836 MiB (measurement 0136, amended 2026-12-25), by the
   requirements and `k3s:memory`.
 - **The kubelet's reservations, derived per machine at every start** by
@@ -379,7 +380,7 @@ journal, the clock, the firewall or -- on a router member -- the routing.
   2026-12-23, so that what the kubelet gives the pods and k3s together is
   what the slice they share holds; the slice's own throttle and bound hold
   them, the kubelet bounds the pods' slice a twentieth above, and its
-  eviction threshold is of the whole machine's free memory) -- and a fifth of the kernel's tasks; `kube-reserved` k3s's own measured memory, the same
+  eviction threshold is of the whole machine's free memory) -- and the kernel's tasks less the workload's slice's (`atomos_init::layers::of`; amended 2026-12-26, first a fifth of them); `kube-reserved` k3s's own measured memory, the same
   on every machine; `eviction-hard` a twentieth of the memory, never less
   than the kubelet's own 100 MiB, beside its own thresholds of the disks.
   The kubelet bounds the pods' slice to what is left
@@ -491,6 +492,66 @@ tests the second member, which joins the founder: the founder is the one
 taken away, every claim is broken and mended -- k3s started again from
 its data each time -- and the member is rebooted, starting again from
 etcd's data with its authorities as the vault holds them.
+
+*Amended 2026-12-26 (block quorumfirst, the coordinator's ruling on
+landmends' find):* **a claim or a breaker takes this server's voter only
+while the other voters keep the quorum without it.** The cluster's QEMU
+run of 2026-12-26 lost its quorum when a member killed its k3s
+(`k3s:below_the_base`) while one other voter stood beside it, the third
+not joined yet: the founder's k3s exited as its leader election was lost,
+and what followed was red by chance. So the claim or breaker says it
+takes the voter -- by its own declaration, never by a list of names: an
+attack on a member, every one of which freezes, kills or starves the
+workload k3s runs in (decision 0152), the breakers that stop k3s or
+start it again, and every breaker of commands of the network the
+cluster speaks on, which can cut this server off from the other voters as
+surely (the coordinator's ruling on the block's review, derived from the
+cluster's network) -- and the test daemon asks etcd itself, never
+Kubernetes, whose `Ready` node says nothing of its etcd member: the
+member on the server, at the listener k3s gives etcd's HTTP clients on
+the loopback (2382; the client port, 2379, serves gRPC alone), for its
+member list, each member a voter or a learner, and for the other voters
+its raft streams reach, as its metrics say (`etcd_network_active_peers`,
+which etcd takes back once a stream fails). Of `V` voters, the others
+are taken to keep the quorum without this one where this member reaches
+more than half of `V` of them -- its own view, which says nothing of
+whether the others reach each other: the most an HTTP client on the
+server can ask, another member's HTTP listener being its own loopback's;
+a server that is no voter,
+or one with no other member beside it, takes nothing from anybody.
+Without the quorum it does not take: it asks again for as long as a start
+of k3s takes -- four minutes, the attack round's bound, which brings a
+voter that was stopped or killed back and makes a member that joins a
+voter -- and where that ends it fails, saying how many of how many voters
+answered, and why each voter it did not count was not. It never passes
+by being left out. A wait that ended so makes the next look once only,
+until a look finds the quorum kept again: one wait a boot, not one an
+attack. The coordinator confirmed this on the block's review: a voter
+gone for longer than one start of k3s is a red already said, with its
+reasons; a wait of four minutes for each claim after it would say nothing
+more, and would outlast the bounds the daemon and `atomos test` give a
+round -- so the claims after it fail at once, honestly, saying that the
+quorum was not whole and when the wait for it ended. Where this server's own etcd takes no connection, at its HTTP
+listener nor at its client port -- k3s stopped by the breaker whose claim
+is then asked -- its voter is down already, and taking it takes nothing
+more. The round `atomos test` asks while
+another member is stopped is a round on the daemon's line, which makes
+no attack (decision 0152), so it asks nothing that takes a further
+voter; once the member goes on, `atomos test` asks the daemon whether
+the quorum is whole again (`quorum`) before it does anything else to the
+machine -- a reboot stops k3s too -- and the start after it asks them,
+in its attack round. Two members that asked at once could each find the
+others keeping the quorum and both take theirs: only the machine under
+test makes attacks or breaks claims (decision 0152), so no two do yet;
+a test that attacks two members at once has to take turns first. The
+harness's reset of a machine takes its voter without asking: the cluster's
+test leaves it out, and a test that asks it of a member has to ask
+`quorum` first (roadmap M5.242, not done). What atomos itself does to a
+member -- a version pushed by `atomos publish`, which restarts it, its
+mark of good waiting for no voter -- is held to no such rule yet: a
+defect a person's real cluster can meet, two members published to one
+after the other ending the quorum and every server's k3s with it;
+roadmap M5.244.
 
 ### The hardware
 

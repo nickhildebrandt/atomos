@@ -48,6 +48,7 @@ use proc_macro2::{Delimiter, Ident, Span, TokenStream, TokenTree};
 
 use super::{crate_of, function_at, sources};
 use crate::listed::Listed;
+use crate::oracles::groups::{Group, ORACLES, Row, rows};
 use crate::syntax::{is_punct, place, string_value, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator, streams};
@@ -62,9 +63,6 @@ const LIST: &str = "ci/ignore-reasons.tsv";
 /// A row of the list, as its header writes it.
 const FORM: &str = "<path>, a tab, the test, a tab, why it is ignored as neither an oracle nor \
                     a measurement";
-
-/// The oracle groups of the mechanism stage, from the root.
-const ORACLES: &str = "ci/oracles.tsv";
 
 /// The oracle's reason, before its programs and after them.
 const ORACLE: (&str, &str) = ("an oracle: needs ", ", and the mechanism stage runs it");
@@ -328,19 +326,16 @@ fn form(reason: &str) -> Option<Form> {
         .map(|_| Form::Measurement)
 }
 
-/// An oracle group of the mechanism stage.
-#[derive(Debug)]
-struct Group {
-    /// Its crate.
-    crate_name: String,
-    /// The filter that names its tests; empty where it runs every oracle
-    /// test of its crate.
-    filter: String,
+/// Whether `reason`, an ignore's, is the oracle's of the rule, word for
+/// word: `an oracle: needs <programs>, and the mechanism stage runs it`.
+pub(crate) fn is_oracle_reason(reason: &str) -> bool {
+    form(reason) == Some(Form::Oracle)
 }
 
 /// The oracle groups of `tree`, and the findings for a row that lacks a
-/// column, or for the list's absence.
-fn groups(tree: &Tree) -> (Vec<Group>, Vec<Finding>) {
+/// column, for one that gives no reason or another's, or for the list's
+/// absence.
+fn groups(tree: &Tree) -> (Vec<Group<'_>>, Vec<Finding>) {
     let Some(bytes) = tree.file(ORACLES) else {
         return (
             Vec::new(),
@@ -368,61 +363,44 @@ fn groups(tree: &Tree) -> (Vec<Group>, Vec<Finding>) {
         ""
     });
     let mut given: BTreeMap<&str, usize> = BTreeMap::new();
-    for (index, row) in text.lines().enumerate() {
-        if row.is_empty() || row.starts_with('#') {
-            continue;
-        }
-        let columns: Vec<&str> = row.split('\t').collect();
-        // The filter is the keyed column `filter: <filter>`, which a group
-        // of every oracle test of its crate leaves out.
-        let read = match columns.as_slice() {
-            [crate_name, programs, why] => Some((*crate_name, *programs, "", *why)),
-            [crate_name, programs, filter, why] => filter
-                .strip_prefix("filter: ")
-                .filter(|filter| !filter.is_empty())
-                .map(|filter| (*crate_name, *programs, filter, *why)),
-            _ => None,
+    for row in rows(text) {
+        let said = |line: usize, message: String| Finding {
+            path: ORACLES.to_owned(),
+            line,
+            column: 0,
+            rule: ID,
+            message,
         };
-        if let Some((crate_name, programs, filter, why)) = read
-            && !crate_name.is_empty()
-            && !programs.is_empty()
-            && !why.is_empty()
-        {
-            groups.push(Group {
-                crate_name: crate_name.to_owned(),
-                filter: filter.to_owned(),
-            });
-            let said = |message: String| Finding {
-                path: ORACLES.to_owned(),
-                line: index + 1,
-                column: 0,
-                rule: ID,
-                message,
-            };
-            let why = why.trim();
-            if why == "-" {
+        let group = match row {
+            Row::Group(group) => group,
+            Row::Malformed(line) => {
                 findings.push(said(
-                    "gives its group no reason: say what its programs hold the tests to".to_owned(),
+                    line,
+                    "is no oracle group: write <crate>, a tab, the programs, a tab, `filter: ` \
+                     and the filter and a tab where it names some tests, why"
+                        .to_owned(),
                 ));
-            } else if let Some(first) = given.get(why) {
-                findings.push(said(format!(
+                continue;
+            }
+        };
+        let why = group.why.trim();
+        if why == "-" {
+            findings.push(said(
+                group.line,
+                "gives its group no reason: say what its programs hold the tests to".to_owned(),
+            ));
+        } else if let Some(first) = given.get(why) {
+            findings.push(said(
+                group.line,
+                format!(
                     "gives the reason line {first} gives: say what this group's programs hold \
                      its tests to, as no other group says it"
-                )));
-            } else {
-                given.insert(why, index + 1);
-            }
+                ),
+            ));
         } else {
-            findings.push(Finding {
-                path: ORACLES.to_owned(),
-                line: index + 1,
-                column: 0,
-                rule: ID,
-                message: "is no oracle group: write <crate>, a tab, the programs, a tab, \
-                          `filter: ` and the filter and a tab where it names some tests, why"
-                    .to_owned(),
-            });
+            given.insert(why, group.line);
         }
+        groups.push(group);
     }
     (groups, findings)
 }
@@ -699,9 +677,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
             match found {
                 Some(found) => {
                     let (_, crate_name) = crate_of(path);
-                    let named = groups.iter().any(|group| {
-                        group.crate_name == crate_name && name.contains(group.filter.as_str())
-                    });
+                    let named = groups
+                        .iter()
+                        .any(|group| group.crate_name == crate_name && name.contains(group.filter));
                     if found == Form::Oracle && !named {
                         findings.push(finding(
                             path,

@@ -7,7 +7,7 @@
 //! turned its claim red for the claim's own reason.
 //!
 //! ```text
-//! TESTD broken failed system:hostname/live [hostname:4]<TAB>nothing in /etc/hostname matched "gw"<TAB>asked=TESTD failed system:hostname/live [hostname:4]\tnothing in /etc/hostname matched \"gw\"<TAB>mended=TESTD ok system:hostname/live [hostname:4]
+//! TESTD broken failed system:hostname/live [hostname:4]<TAB>nothing in /etc/hostname matched "gw"<TAB>asked=TESTD failed system:hostname/live [hostname:4]\tnothing in /etc/hostname matched \"gw\"<TAB>mended=TESTD ok system:hostname/live [hostname:4]<TAB>took=212
 //! ```
 //!
 //! (each `<TAB>` a tab)
@@ -17,7 +17,10 @@
 //! anything to say, why -- the answer while it was broken, where it failed
 //! as it should -- and then, each after a tab where it was asked, the
 //! answer it was given while broken (`asked=`) and once mended (`mended=`),
-//! each the answer's own line ([`crate::answer`]). Why and each answer are
+//! each the answer's own line ([`crate::answer`]); and last, after a tab,
+//! how long breaking, asking, mending and asking again took, in whole
+//! milliseconds (`took=`), which the daemon's run and the prober's both
+//! say, so that a slow breaking run shows which claim took its time. Why and each answer are
 //! cut to [`ANSWER`] octets, saying how many were left out, and escaped as
 //! a field of the claims file is ([`crate::escape`]), so that no tab or line
 //! break in what a machine said takes the line apart. The daemon writes it,
@@ -33,6 +36,9 @@ const ASKED: &str = "asked=";
 
 /// The word before the answer it was given once mended.
 const MENDED: &str = "mended=";
+
+/// The word before how long it took, in whole milliseconds.
+const TOOK: &str = "took=";
 
 /// How many octets of why and of an answer's line a breaking run's line
 /// carries at most, before they are escaped: the beginning of a reason
@@ -85,18 +91,25 @@ pub struct Broken {
     pub asked: Option<String>,
     /// The answer's line it was given once mended, where it was asked.
     pub mended: Option<String>,
+    /// How long breaking it, asking it, mending it and asking it again
+    /// took, in whole milliseconds, where the line says it: every line the
+    /// daemon's breaking run and the prober's write does.
+    pub took: Option<u64>,
 }
 
 impl Broken {
     /// The line that says it, without its line feed: why and each answer
-    /// after a tab, each cut to [`ANSWER`] octets and escaped; nothing after
-    /// the origin where there is none. Read and written again, the line is
-    /// the same.
+    /// after a tab, each cut to [`ANSWER`] octets and escaped, and how long
+    /// it took last; nothing after the origin where there is none. Read and
+    /// written again, the line is the same.
     #[must_use]
     pub fn written(&self) -> String {
         let mut line = format!("{PREFIX}{} {} [{}]", self.came.word(), self.id, self.origin);
         let answers = [(ASKED, &self.asked), (MENDED, &self.mended)];
-        if self.why.is_empty() && answers.iter().all(|(_, answer)| answer.is_none()) {
+        if self.why.is_empty()
+            && answers.iter().all(|(_, answer)| answer.is_none())
+            && self.took.is_none()
+        {
             return line;
         }
         line.push('\t');
@@ -108,13 +121,19 @@ impl Broken {
                 line.push_str(&crate::escape(&cut(answer, ANSWER)));
             }
         }
+        if let Some(took) = self.took {
+            line.push('\t');
+            line.push_str(TOOK);
+            line.push_str(&took.to_string());
+        }
         line
     }
 
     /// The claim `line` says came out of being broken, where it says one:
     /// [`PREFIX`], a word of [`Came`], an id and an origin in brackets, and
-    /// after a tab why and each answer -- once each, in their order. None
-    /// for any other line, the breaking run's summary among them.
+    /// after a tab why, each answer and how long it took in decimal digits
+    /// -- once each, in their order. None for any other line, the breaking
+    /// run's summary among them.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
         let rest = line.strip_prefix(PREFIX)?;
@@ -134,15 +153,16 @@ impl Broken {
             why: crate::unescape(fields.next().unwrap_or_default()),
             asked: None,
             mended: None,
+            took: None,
         };
-        let mut words = [ASKED, MENDED].into_iter();
+        let mut words = [ASKED, MENDED, TOOK].into_iter();
         for field in fields {
             let word = words.find(|word| field.starts_with(word))?;
-            let answer = Some(crate::unescape(&field[word.len()..]));
-            if word == ASKED {
-                broken.asked = answer;
-            } else {
-                broken.mended = answer;
+            let value = &field[word.len()..];
+            match word {
+                ASKED => broken.asked = Some(crate::unescape(value)),
+                MENDED => broken.mended = Some(crate::unescape(value)),
+                _ => broken.took = Some(crate::answer::decimal(value)?),
             }
         }
         Some(broken)
@@ -204,6 +224,7 @@ mod tests {
             why: String::new(),
             asked: None,
             mended: None,
+            took: None,
         }
     }
 
@@ -243,6 +264,30 @@ mod tests {
             "TESTD broken unmended system:hostname/live [hostname:4]\t\tmended=TESTD ok a:b [c:1]"
         );
         assert_eq!(Broken::read(&mended.written()), Some(mended));
+        // How long it took, last, after every answer it was given -- and
+        // where nothing else is said, after an empty why: what breaking
+        // nothing took.
+        let timed = Broken {
+            why: "broken".to_owned(),
+            mended: Some("TESTD ok a:b [c:1]".to_owned()),
+            took: Some(212),
+            ..claim(Came::Failed)
+        };
+        assert_eq!(
+            timed.written(),
+            "TESTD broken failed system:hostname/live [hostname:4]\tbroken\tmended=TESTD ok a:b \
+             [c:1]\ttook=212"
+        );
+        assert_eq!(Broken::read(&timed.written()), Some(timed));
+        let untouched = Broken {
+            took: Some(0),
+            ..claim(Came::None)
+        };
+        assert_eq!(
+            untouched.written(),
+            "TESTD broken none system:hostname/live [hostname:4]\t\ttook=0"
+        );
+        assert_eq!(Broken::read(&untouched.written()), Some(untouched));
     }
 
     /// Verifies: REQ-TEST-850. Technique: partition. Oracle: specification (what is no breaking run's line about a claim).
@@ -258,6 +303,11 @@ mod tests {
             "TESTD broken failed a:b [c:1]\twhy\tmended=x\tasked=y",
             "TESTD broken failed a:b [c:1]\twhy\tasked=x\tasked=y",
             "TESTD broken failed a:b [c:1]\twhy\tfound=x",
+            "TESTD broken failed a:b [c:1]\twhy\ttook=212\tmended=x",
+            "TESTD broken failed a:b [c:1]\twhy\ttook=",
+            "TESTD broken failed a:b [c:1]\twhy\ttook=2.5",
+            "TESTD broken failed a:b [c:1]\twhy\ttook=-1",
+            "TESTD broken failed a:b [c:1]\twhy\ttook=1\ttook=2",
             "[ 1.0] TESTD broken failed a:b [c:1]",
             "TESTD ok a:b [c:1]",
         ] {
@@ -349,6 +399,7 @@ mod tests {
             why: "\n".repeat(2 * ANSWER),
             asked: Some("\t".repeat(2 * ANSWER)),
             mended: Some("\\".repeat(2 * ANSWER)),
+            took: Some(u64::MAX),
             ..claim(Came::Failed)
         }
         .written();
@@ -371,14 +422,16 @@ mod tests {
             text,
             proptest::option::of(text),
             proptest::option::of(text),
+            proptest::option::of(any::<u64>()),
         )
-            .prop_map(|(came, id, origin, why, asked, mended)| Broken {
+            .prop_map(|(came, id, origin, why, asked, mended, took)| Broken {
                 came,
                 id,
                 origin,
                 why,
                 asked,
                 mended,
+                took,
             })
     }
 

@@ -1,14 +1,18 @@
 # Specification: Unbound's control
 
 The requirements of atomos's own client of Unbound's remote control
-(`atomos-unbound-control`, decision 0313) and of the threat feeds'
-loader that tells Unbound through it (`atomos-feeds reload`, decision
-0089), each once, with a stable identifier that is never reused (decision
-0259). A test names the requirement it verifies in the first line of its
-doc comment, as `Verifies: REQ-UNBOUND-<n>`. The client writes into the
-process that answers every name the machine asks, over a socket its group
-reaches: a command written otherwise than meant changes what the resolver
-holds, so its writing is critical; the rest is major.
+(`atomos-unbound-control`, decision 0313), of the threat feeds' loader
+that tells Unbound through it (`atomos-feeds reload`, decision 0089), and
+of the resolver's own configuration where it keeps the machine's names
+from leaving in the clear (roadmap M4.214), each once, with a stable
+identifier that is never reused (decision 0259). A test names the
+requirement it verifies in the first line of its doc comment, as
+`Verifies: REQ-UNBOUND-<n>`. The client writes into the process that
+answers every name the machine asks, over a socket its group reaches: a
+command written otherwise than meant changes what the resolver holds, so
+its writing is critical; so is what the resolver may send in the clear,
+which can tell anybody on the way what the machine's people ask; the rest
+is major.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -17,3 +21,4 @@ holds, so its writing is critical; the rest is major.
 | REQ-UNBOUND-3 | The client shall read at most 64 KiB of an answer and, once connected, wait at most the time its caller gives for the rest of the exchange -- the connect itself waits only while Unbound's queue of connections is full, which the standard library's local socket gives no bound; if the socket cannot be reached, the exchange breaks off, no whole answer comes in time, or the answer is empty, longer, cut within a line or holds a byte that is no text, then it shall fail, saying which. | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md); CONTRIBUTING §12 (every input bounded) | in force | reliability.fault-tolerance | major | test: partition, boundary, fault-injection, property |
 | REQ-UNBOUND-4 | The reader of an answer shall end on any bytes in a reply or a reason, never a panic or a loop, a reply holding the very text of the bytes. | CONTRIBUTING §7 (a fuzz target for every parser); [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | in force | reliability.faultlessness | major | test: property; analysis: fuzz target `read_unbound_control_reply` |
 | REQ-UNBOUND-5 | When the threat feeds' loader runs, it shall tell Unbound to read each zone its unit names again, in the unit's order with the versions' zone last, each apart; where Unbound does not read one or cannot be told, it shall say so at `error`, tell the zones after it all the same, and fail; and it shall refuse a reload that names no zone, or a word that is no name, before anything is told. | [0089](../decisions/0089-dns-threat-feeds.md), amended by [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | in force | functional.correctness | major | test: partition, fault-injection |
+| REQ-UNBOUND-6 | Where the machine asks its resolvers over TLS, Unbound shall send nothing to port 53 beyond the machine but to the project's resolvers, which it asks for the project's zones in the clear by design (Q-634), its resolvers reached or not: each zone of a policy's shall be written beside a zone forwarded at its very name to the machine's resolvers, as `.` is, and every name beneath those zones that none of them holds shall be answered NXDOMAIN by the last zone, `absent.atomos.ts13.de`, and logged so; a feed's zone read again after a fetch shall answer before that last zone; and a machine with zones of a policy's and no resolver to cover them shall not be built. | [0089](../decisions/0089-dns-threat-feeds.md); M4.214 (rootleak, 2026-12-26); Unbound 1.26.3, `iterator/iter_fwd.c` (`make_auth_holes`) | in force | security.confidentiality | critical | test: scenario, partition; analysis: the claim `dns:nothing_in_the_clear` on every booted machine that asks over TLS |

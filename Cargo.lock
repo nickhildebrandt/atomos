@@ -749,6 +749,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-bus",
  "atomos-dbus",
+ "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
  "atomos-event-loop",
@@ -3635,6 +3636,7 @@ dependencies = [
  "atomos-testkit",
  "hex",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -3642,7 +3644,13 @@ dependencies = [
 name = "atomos-test-world"
 version = "0.1.0"
 dependencies = [
+<<<<<<< HEAD
  "atomos-crc",
+||||||| aa323fb08b
+=======
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+>>>>>>> a3cdbc5864
  "atomos-testkit",
  "proptest",
  "thiserror",
@@ -3697,6 +3705,7 @@ dependencies = [
  "atomos-time-interface",
  "atomos-user-database",
  "atomos-varlink",
+ "atomos-vault",
  "atomos-version",
  "hex",
  "proptest",
@@ -3923,7 +3932,12 @@ dependencies = [
  "atomos-journal",
  "atomos-ledger",
  "atomos-metrics",
+<<<<<<< HEAD
  "atomos-pki",
+||||||| aa323fb08b
+=======
+ "atomos-peer",
+>>>>>>> a3cdbc5864
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",

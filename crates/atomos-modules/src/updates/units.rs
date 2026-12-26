@@ -15,8 +15,8 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
     BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT,
-    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, REPORTED_AT, REPORTER, RESTART, SLOTS,
-    SOCKETS, TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
+    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING,
+    REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -30,14 +30,6 @@ use crate::systemd::{Accepting, Address, Answers, Deadline, Service, Starts};
 /// The variable the velocity brake's clock is handed the boot's identifier
 /// in ([`ProgramManifest::boot_in`]).
 const BOOT: &str = "ATOMOS_BOOT";
-
-/// How many connections the receiver takes at once, and how many from one
-/// address: a push and the reports an administrator's `atomos publish`
-/// asks while it waits are one connection each, one after the other, so
-/// four from one address leave room for a second administrator, a client
-/// whose last connection is still closing, and nothing an address alone
-/// can hold the rest of (§12, a limit counted per source).
-const RECEIVER_CONNECTIONS: (u32, u32) = (16, 4);
 
 /// The memory one instance of the receiver may take: the program, OpenSSL
 /// and a piece of a file in flight are a few megabytes; a connection that
@@ -117,7 +109,7 @@ fn deciding_a_restart(mut program: ProgramManifest) -> Service {
     program.directories.runtime = vec![RESTART.trim_start_matches("/run/").to_owned()];
     program.directories.runtime_preserved = true;
     let mut service = Service::declared(program).in_layer(Layer::Agent);
-    service.then_starts = Some(name_of(REBOOT, ".service").to_owned());
+    service.then_starts = Some(REBOOT.to_owned());
     service
 }
 
@@ -151,8 +143,11 @@ fn reaching_the_tpm(mut program: ProgramManifest, directory: &str) -> ProgramMan
 /// serves -- and a PID namespace of its own, so that one taken over before
 /// its handshake cannot signal another administrator's push away; opening
 /// local sockets alone, the push's and the report's, the one directory of
-/// `/run` it sees; given the key its project made for the machine by the
-/// keyring, in memory; and for a day at most, as long as a push is written.
+/// `/run` it sees beside its own; given the key its project made for the
+/// machine by the keyring, in memory; and for a day at most, as long as a
+/// push is written. Its own, [`RECEIVING`], kept past each instance's run
+/// and shared by all, holds the lock one publication at a time is carried
+/// under (decision 0098, amended 2026-12-26).
 fn receiver() -> Service {
     let (connections, per_source) = RECEIVER_CONNECTIONS;
     let name = name_of(RECEIVER, "@.service");
@@ -170,6 +165,8 @@ fn receiver() -> Service {
         path: SOCKETS.to_owned(),
         needed: true,
     }]);
+    program.directories.runtime = vec![RECEIVING.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = true;
     program.limits.time = Some(A_PUSH.to_owned());
     program.limits.memory = Some(RECEIVER_MEMORY.to_owned());
     program.limits.tasks = Some(RECEIVER_TASKS);
@@ -483,6 +480,22 @@ fn floor(settable: bool) -> Service {
 /// rather than skip as on trial: a minimum never raised and nobody told
 /// would be no minimum.
 ///
+/// A pass the clock skipped leaves the raise outstanding: after every
+/// pass, however it ended -- `ExecStopPost=`, which systemd runs after a
+/// skip too -- `atomos-update floor outstanding <clock>` says so, a
+/// warning, while the clock is not set and the version marked good is of a
+/// later day than the minimum, with what makes it happen as the
+/// configuration says it: the clock as it comes (`settable`), or a time
+/// source the configuration does not give it (`unsettable`). And the clock that comes later starts it again in the same
+/// start: wanted by the target the time service's word that the clock is
+/// synchronised reaches (`atomos_config::schema::time::SYNCHRONISED_TARGET`),
+/// once -- with no new privilege, as its waiter's success starts it. The minimum's
+/// read it needs, never starts: `Requisite=`, so that a read that failed at
+/// boot -- its verdict final, its fallback started -- is not run again by
+/// the clock's later start, which fails at once instead; at boot, in the
+/// one transaction with the read, it waits for the read as `Requires=`
+/// would (measurement 0415).
+///
 /// No default dependencies: `multi-user.target`, which wants it, would be
 /// ordered after it and so after `boot-complete.target` -- a cycle with
 /// `systemd-boot-check-no-failures`, after the default target, on every
@@ -506,13 +519,34 @@ fn raise(settable: bool) -> Service {
         )),
         Command::of(&[PROGRAM, "floor", "held"]),
     ];
+    // Active once it ran (`RemainAfterExit=yes`): the clock's target,
+    // started again -- as a path unit's reload started it, seven of ten
+    // reloads in measurement 0415, or as its waiter is started again by
+    // hand -- starts what it wants anew where that is inactive, and a raise
+    // that ran would run again at each one, to its start limit. A pass its
+    // condition skipped stays inactive, for the clock to start.
+    program.kind = Kind::Standing;
+    program.stop_after = vec![vec![
+        PROGRAM.to_owned(),
+        "floor".to_owned(),
+        "outstanding".to_owned(),
+        // What makes a raise held back happen, as the configuration says
+        // it: the clock as it comes, or a time source it does not have.
+        if settable {
+            atomos_image::floor::SETTABLE
+        } else {
+            atomos_image::floor::UNSETTABLE
+        }
+        .to_owned(),
+    ]];
     program.clock = ClockAccess::Read;
     program.limits.time = Some(format!("{RAISE_TIMEOUT}s"));
     let mut service = Service::declared(program)
         .in_layer(Layer::Agent)
-        .wanted_by("multi-user.target");
+        .wanted_by("multi-user.target")
+        .wanted_by(atomos_config::schema::time::SYNCHRONISED_TARGET);
     service.early = true;
-    service.requires = vec![FLOOR.to_owned()];
+    service.requisite = vec![FLOOR.to_owned()];
     service.after = vec![
         FLOOR.to_owned(),
         "boot-complete.target".to_owned(),
@@ -1067,6 +1101,10 @@ mod tests {
             "PrivatePIDs=yes",
             "TemporaryFileSystem=/run",
             "BindReadOnlyPaths=/run/atomos-update",
+            // Its own directory, shared by every instance and kept past
+            // each: the lock of the one publication carried at a time.
+            "RuntimeDirectory=atomos-update-receiving",
+            "RuntimeDirectoryPreserve=yes",
             "MemoryMax=64M",
             "TasksMax=4",
             "RuntimeMaxSec=1d",
@@ -1792,6 +1830,63 @@ mod tests {
         assert!(has(&raise, "TimeoutStartSec=1200s"), "{raise}");
     }
 
+    /// The raise the clock holds back: said, and done once the clock comes.
+    ///
+    /// Requirement: the brief raiseunsaid -- after every pass of the raise,
+    /// skipped by its condition among them, what is outstanding of it is
+    /// judged in its sandbox (`floor outstanding`, after its steps, and
+    /// never failing the unit for it), and the clock synchronised later in
+    /// the same start starts it again: it is wanted by the time service's
+    /// target of the clock synchronised, beside `multi-user.target`, and
+    /// its condition still waits for the clock as before. Technique:
+    /// specification-based checks of the unit's lines. Oracle:
+    /// systemd.service(5) -- `ExecStopPost=` runs after a pass
+    /// `ExecCondition=` skipped -- and systemd.unit(5)'s `WantedBy=`, as
+    /// measured on systemd 257 (measurement 0415).
+    #[test]
+    fn a_raise_the_clock_held_back_is_judged_after_each_pass_and_started_as_the_clock_comes() {
+        for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
+            let rootfs = written(settable, pushed);
+            let raise = unit(&rootfs, RAISE);
+            // What makes it happen, as the configuration says: the clock's
+            // to raise, or a time source's it lacks (the coordinator's
+            // ruling of 2026-12-26 on the review, 3 b).
+            let clock = if settable {
+                atomos_image::floor::SETTABLE
+            } else {
+                atomos_image::floor::UNSETTABLE
+            };
+            assert_eq!(
+                commands(&raise, "ExecStopPost"),
+                [inside(words(&[PROGRAM, "floor", "outstanding", clock]))],
+                "{raise}"
+            );
+            assert!(
+                has(
+                    &raise,
+                    &format!(
+                        "WantedBy=multi-user.target {}",
+                        atomos_config::schema::time::SYNCHRONISED_TARGET
+                    )
+                ),
+                "{raise}"
+            );
+            // Active once it ran, so that the target's start again runs it
+            // no more (measurement 0415: seven of ten reloads of a path unit
+            // that started the target ran a oneshot that did not stay).
+            assert!(has(&raise, "RemainAfterExit=yes"), "{raise}");
+            let wanted = format!(
+                "/etc/systemd/system/{}.wants/{RAISE}",
+                atomos_config::schema::time::SYNCHRONISED_TARGET
+            );
+            assert_eq!(
+                rootfs.entry(&wanted).map(|entry| entry.content.clone()),
+                Some(beside(RAISE)),
+                "{wanted}"
+            );
+        }
+    }
+
     /// Verifies: REQ-UPDATE-71, REQ-UPDATE-78, REQ-UPDATE-82. Technique: partition.
     /// Oracle: specification (decision 0078, `atomos_image::floor`'s commands, and
     /// systemd.service(5) `$` expanded in a command line, `ExecCondition=`).
@@ -1841,10 +1936,13 @@ mod tests {
                 "BindReadOnlyPaths=-/run/atomos-time/de.ts13.atomos.Time",
                 "User=root",
                 "PrivatePIDs=yes",
-                "WantedBy=multi-user.target",
             ] {
                 assert!(has(text, line), "{line}:\n{text}");
             }
+            assert!(
+                listed(text, "WantedBy").contains(&"multi-user.target".to_owned()),
+                "{text}"
+            );
             assert!(!text.replace("$$", "").contains('$'), "{text}");
             assert_eq!(
                 link(
@@ -1871,7 +1969,8 @@ mod tests {
             assert!(has(&floor, line), "{line}:\n{floor}");
         }
         assert!(has(&raise, "DefaultDependencies=no"), "{raise}");
-        assert_eq!(listed(&raise, "Requires"), [FLOOR]);
+        assert_eq!(listed(&raise, "Requisite"), [FLOOR]);
+        assert!(listed(&raise, "Requires").is_empty(), "{raise}");
         assert_eq!(
             listed(&raise, "After"),
             [FLOOR, "boot-complete.target", "systemd-bless-boot.service"]

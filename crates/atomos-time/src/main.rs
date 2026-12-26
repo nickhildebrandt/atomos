@@ -18,8 +18,9 @@ use atomos_time::program::{self, Context, Directory, Keeper, Retained};
 use atomos_time::serve::Journal;
 
 /// How it is called.
-const USAGE: &str = "usage: atomos-time synchronise | steer | wait SECONDS | status | check [FILE] \
-                     | serve [INTERFACE] | retain-journal DAYS steered|unsettable [-]DIRECTORY...";
+const USAGE: &str = "usage: atomos-time synchronise | steer | wait [SECONDS] | status \
+                     | check [FILE] | serve [INTERFACE] \
+                     | retain-journal DAYS steered|unsettable [-]DIRECTORY...";
 
 /// Where the machine's ID is, which journald names the directory of this
 /// machine's journal by, in each of its directories.
@@ -45,6 +46,8 @@ fn main() -> ExitCode {
         ["check"] => program::check(&context.configuration, &context.suffixes, journal),
         ["check", file] => program::check(Path::new(file), &context.suffixes, journal),
         ["status"] => program::status(&context.interface, &mut std::io::stdout(), journal),
+        // With no bound: what `atomos-time-synchronised.target` is reached by.
+        ["wait"] => atomos_time::waiting::until_synchronised(&context.interface, journal),
         ["wait", seconds] => match seconds.parse() {
             Ok(seconds) => atomos_time::waiting::wait(
                 &context.interface,

@@ -14,6 +14,7 @@
 //! claim answered twice is answered by its last line.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use atomos_config::expectations::OPERATORS_TEST;
 use atomos_test_world::answer::{
@@ -267,11 +268,14 @@ pub(crate) struct BrokenClaim {
     pub(crate) asked: Option<String>,
     /// The answer's line it was given once mended, where it was asked.
     pub(crate) mended: Option<String>,
+    /// How long breaking it, asking it, mending it and asking it again took,
+    /// where the line says it.
+    pub(crate) took: Option<Duration>,
 }
 
 /// How one line of the breaking run says a claim came out, where it is
 /// one ([`atomos_test_world::broken`]): `TESTD broken <word> <id>
-/// [<origin>]`, and after a tab why and its answers.
+/// [<origin>]`, and after a tab why, its answers and how long it took.
 pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
     let said = atomos_test_world::broken::Broken::read(line)?;
     let broken = match said.came {
@@ -286,6 +290,7 @@ pub(crate) fn broken(line: &str) -> Option<BrokenClaim> {
         broken,
         asked: said.asked,
         mended: said.mended,
+        took: said.took.map(Duration::from_millis),
     })
 }
 
@@ -347,9 +352,10 @@ pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// A claim, and how it came out of being broken, as the breaking run says
-/// it: the line [`broken`] reads, why and each answer carried as far as
-/// their bound ([`atomos_test_world::broken::Broken::written`]).
+/// A claim, how it came out of being broken and how long that took, as the
+/// breaking run says it: the line [`broken`] reads, why and each answer
+/// carried as far as their bound, and the time last, in whole milliseconds
+/// ([`atomos_test_world::broken::Broken::written`]).
 pub(crate) fn broken_line(claim: &BrokenClaim) -> String {
     let (came, why) = match &claim.broken {
         Broken::Failed(why) => (Came::Failed, why),
@@ -364,6 +370,9 @@ pub(crate) fn broken_line(claim: &BrokenClaim) -> String {
         why: why.clone(),
         asked: claim.asked.clone(),
         mended: claim.mended.clone(),
+        took: claim
+            .took
+            .map(|took| u64::try_from(took.as_millis()).unwrap_or(u64::MAX)),
     }
     .written()
 }
@@ -411,6 +420,7 @@ pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Claim> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::time::Duration;
 
     use atomos_test_world::answer::Speaker;
 
@@ -842,12 +852,13 @@ mod tests {
             .collect();
         assert_eq!(shown.len(), 5, "{shown:?}");
         let said = format!("{}\n{}\n", shown.join("\n"), shown[1]);
-        let claim = |id: &str, origin: &str, broken| BrokenClaim {
+        let claim = |id: &str, origin: &str, took: u64, broken| BrokenClaim {
             id: id.to_owned(),
             origin: origin.to_owned(),
             broken,
             asked: None,
             mended: None,
+            took: Some(Duration::from_millis(took)),
         };
         assert_eq!(
             every_broken(&said),
@@ -855,6 +866,7 @@ mod tests {
                 claim(
                     "dns:forwards",
                     "dns.upstream:12",
+                    0,
                     Broken::None(
                         "no breaker for a command-succeeds claim: its module says how to break \
                          it, or why it cannot"
@@ -864,6 +876,7 @@ mod tests {
                 claim(
                     "hardening:running/atomos-time-serve.service",
                     "hardening:-",
+                    5_310,
                     Broken::Held("it held while it was broken".to_owned())
                 ),
                 BrokenClaim {
@@ -876,6 +889,7 @@ mod tests {
                     ..claim(
                         "system:hostname/live",
                         "hostname:4",
+                        212,
                         Broken::Failed(
                             "nothing in the output of hostname matched \"gw01\": broken-by-a-test"
                                 .to_owned()
@@ -885,6 +899,7 @@ mod tests {
                 claim(
                     "system:root/no_password",
                     "(always):-",
+                    30_412,
                     Broken::Unmended(
                         "it does not hold again: root's password field holds a hash, which a \
                          password opens"
@@ -944,24 +959,34 @@ mod tests {
                 broken: came,
                 asked: Some("TESTD probed failed ssh:reachable/private [x:1]\tclosed".to_owned()),
                 mended: Some("TESTD probed ok ssh:reachable/private [x:1]".to_owned()),
+                took: Some(Duration::from_millis(4021)),
             };
             assert_eq!(broken(&broken_line(&claim)), Some(claim));
         }
-        // Why it failed while broken, after a tab as the daemon says it; and
-        // none, the line ending at the origin.
+        // Why it failed while broken, after a tab as the daemon says it --
+        // or nothing there -- and how long it took after another.
         let unasked = |broken| BrokenClaim {
             id: "a:b".to_owned(),
             origin: "a:1".to_owned(),
             broken,
             asked: None,
             mended: None,
+            took: Some(Duration::from_millis(12)),
         };
         assert_eq!(
             broken_line(&unasked(Broken::Failed("a:b found x".to_owned()))),
-            "TESTD broken failed a:b [a:1]\ta:b found x"
+            "TESTD broken failed a:b [a:1]\ta:b found x\ttook=12"
         );
         assert_eq!(
             broken_line(&unasked(Broken::Failed(String::new()))),
+            "TESTD broken failed a:b [a:1]\t\ttook=12"
+        );
+        // And none where it says no time, the line ending at the origin.
+        assert_eq!(
+            broken_line(&BrokenClaim {
+                took: None,
+                ..unasked(Broken::Failed(String::new()))
+            }),
             "TESTD broken failed a:b [a:1]"
         );
         // An answer past its bound is carried cut, saying how much.
@@ -975,6 +1000,25 @@ mod tests {
                 .is_some_and(|mended| mended.ends_with("x [22 octets more]")),
             "{}",
             broken_line(&long)
+        );
+        // Why read apart from the time it took, a line of a daemon that says none
+        // as it is; and a time that is no number of milliseconds makes the
+        // line none of the breaking run's, as its one grammar says
+        // (`atomos_test_world::broken`).
+        for (line, why) in [
+            ("TESTD broken failed a:b [a:1]\t\ttook=12", ""),
+            ("TESTD broken failed a:b [a:1]\tfound x", "found x"),
+            ("TESTD broken failed a:b [a:1]", ""),
+        ] {
+            assert_eq!(
+                broken(line).map(|claim| claim.broken),
+                Some(Broken::Failed(why.to_owned())),
+                "{line}"
+            );
+        }
+        assert_eq!(
+            broken("TESTD broken failed a:b [a:1]\tfound x\ttook=soon"),
+            None
         );
     }
 }

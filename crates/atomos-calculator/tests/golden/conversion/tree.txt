@@ -27,7 +27,8 @@ Window AtomosCalculatorWindow [named]
                                                 Label GtkLabel "Angle" [named]
                                         Presentation GtkBuiltinIcon
                                   Generic GtkBox
-                                    TextBox GtkTextView [named]
+                                    Generic GtkBox
+                                      TextBox GtkTextView [named]
                                     ComboBox GtkDropDown [named]
                                       ToggleButton GtkToggleButton
                                         Generic GtkBox
@@ -39,7 +40,8 @@ Window AtomosCalculatorWindow [named]
                                                   Label GtkLabel "Degrees (Decimal)" [named]
                                           Presentation GtkBuiltinIcon
                                     Presentation AtomosCalculatorGap
-                                    TextBox GtkTextView [named]
+                                    Generic GtkBox
+                                      TextBox GtkTextView [named]
                                     ComboBox GtkDropDown [named]
                                       ToggleButton GtkToggleButton
                                         Generic GtkBox

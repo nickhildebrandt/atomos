@@ -140,6 +140,18 @@ impl Shares {
     pub const fn floor(self) -> u8 {
         100 - self.logins - self.logins_swapped
     }
+
+    /// What the slices these shares bound keep of the memory beside the
+    /// base and the workload, which the workload's bound leaves room for
+    /// (decision 0152 as amended 2026-12-26): for each slice the greater of
+    /// what is guaranteed it and what is protected for it -- the logins'
+    /// protection and the services' guarantee -- as
+    /// `atomos_init::layers::kept` reads them from the drop-ins the memory
+    /// module writes, which a test of the modules holds it to.
+    #[must_use]
+    pub const fn kept(self) -> u8 {
+        self.logins_protected + self.services_guaranteed
+    }
 }
 
 /// A service the machine must not lose to a shortage of memory, and what of

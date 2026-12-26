@@ -346,6 +346,13 @@ pub(crate) fn install(
         .map(|((target, disk), laid)| written(target, disk, laid, &beside, output))
         .collect::<Result<Vec<_>, Error>>()?;
     read_back(&targets, written, &uki, &machine, output)?;
+    recorded_beside(
+        &built.with_extension("manifest.json"),
+        targets
+            .iter()
+            .filter(|target| !target.device)
+            .map(|target| target.path.as_path()),
+    )?;
     // Last, once every disk holds what it starts (decision 0102).
     let firmware = firmware::Firmware::found(
         Path::new(atomos_init::esp::EFIVARS),
@@ -899,6 +906,35 @@ pub(crate) fn written_beside(cache: Option<&PathBuf>) -> Result<PathBuf, Error> 
     std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o700))
         .with_context(|| format!("making {} its own", beside.display()))?;
     Ok(beside)
+}
+
+/// The build's record at `record` laid beside each disk of `files` that is a
+/// file, as `<disk>.manifest.json`, as the build lays it beside its image:
+/// a disk image `atomos test` boots is held to what the version it holds
+/// keeps by that record, one way for a build's image and an installed disk
+/// (REQ-TESTIMAGE-11). A device carries none; the machine it goes into reads
+/// its own system.
+///
+/// # Errors
+///
+/// The record unread, or a copy of it not written.
+fn recorded_beside<'a>(record: &Path, files: impl Iterator<Item = &'a Path>) -> Result<(), Error> {
+    for file in files {
+        let at = file.with_extension("manifest.json");
+        // Its bytes read and written, a record and no program: none of its
+        // modes is carried over (CONTRIBUTING.md §5d rule 36).
+        std::fs::read(record)
+            .and_then(|held| std::fs::write(&at, held))
+            .with_context(|| {
+                format!(
+                    "laying {}, the record of the version written onto {}, beside it as {}",
+                    record.display(),
+                    file.display(),
+                    at.display()
+                )
+            })?;
+    }
+    Ok(())
 }
 
 /// The disks `--disk` names, by their serials.

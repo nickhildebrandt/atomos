@@ -25,14 +25,17 @@
 //! answered ([`Served::next_of`]), told by the server's thread, never asked
 //! again.
 
-use std::net::SocketAddr;
+use std::net::{Ipv4Addr, SocketAddr};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::http::{self, Answer, Asked, Origin, Record, Settings};
 
-/// Where a guest on QEMU's user network finds the host.
-const THE_HOST: &str = "10.0.2.2";
+/// Where a guest on QEMU's user network finds the host: the address QEMU
+/// gives this host's loopback there. What a guest sends to the network's
+/// name server, `10.0.2.3`, QEMU asks this host's resolver, and what it
+/// sends outside the network QEMU sends on from this host.
+pub const THE_HOST: Ipv4Addr = Ipv4Addr::new(10, 0, 2, 2);
 
 /// One request per connection, as a guest's fetch makes it; a body is none
 /// of a `GET`'s or a `HEAD`'s, and read only to be passed over.
@@ -66,7 +69,13 @@ impl Served {
     /// its path below the directory.
     #[must_use]
     pub fn url(&self, name: &str) -> String {
-        format!("http://{THE_HOST}:{}/{name}", self.server.address().port())
+        format!("http://{THE_HOST}:{}/{name}", self.port())
+    }
+
+    /// The port it serves at, at [`THE_HOST`] as a guest reaches it.
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        self.server.address().port()
     }
 
     /// Where a client on the host -- the test's own process -- finds the
@@ -130,6 +139,18 @@ impl Served {
     #[must_use]
     pub fn address(&self) -> SocketAddr {
         self.server.address()
+    }
+
+    /// Gone from its port until it is dropped, as an archive or a site that
+    /// was there and is not: nobody answers there -- the kernel refuses a
+    /// connection -- and no other server is given the port, which it keeps
+    /// ([`http::Server::away`]).
+    ///
+    /// # Panics
+    ///
+    /// If its port could not be kept.
+    pub fn away(&mut self) {
+        self.server.away();
     }
 }
 
@@ -227,6 +248,31 @@ mod tests {
         answer
     }
 
+    /// Verifies: M0.454 (an archive that was there and is not is answered by
+    /// nobody at its address while the test asks (atomos-engine's offline
+    /// builds)). Technique: state transition -- served, away. Oracle: tcp(7): a
+    /// port bound and listened on by nobody is answered with a reset
+    /// (`ECONNREFUSED`), at the address its root names.
+    #[test]
+    fn a_directory_served_and_gone_is_refused_at_its_address() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-served-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        std::fs::write(temporary.path().join("file"), b"here").expect("a file");
+        let mut served = Served::start(temporary.path());
+        assert!(asked(&served, "GET /file HTTP/1.1\r\n\r\n").ends_with(b"here"));
+        let root = served.root();
+        served.away();
+        assert_eq!(served.root(), root);
+        assert_eq!(
+            TcpStream::connect(served.address())
+                .map(drop)
+                .map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::ConnectionRefused)
+        );
+    }
+
     #[test]
     fn each_file_is_served_whole_under_its_path_and_nothing_else_is() {
         let temporary = tempfile::Builder::new()
@@ -237,12 +283,11 @@ mod tests {
         std::fs::create_dir_all(directory.join("inner")).expect("a directory");
         std::fs::write(directory.join("inner/hidden"), b"no").expect("a file one level down");
         let served = Served::start(directory);
-        assert!(
-            served.url("data.bin").starts_with("http://10.0.2.2:"),
-            "{}",
-            served.url("data.bin")
+        // A guest reaches it at the host's address, at the port it listens at.
+        assert_eq!(
+            served.url("data.bin"),
+            format!("http://10.0.2.2:{}/data.bin", served.address().port())
         );
-        assert!(served.url("data.bin").ends_with("/data.bin"));
         assert_eq!(served.root(), format!("http://{}", served.address()));
 
         // Put there after the server started, as a page whose address had to

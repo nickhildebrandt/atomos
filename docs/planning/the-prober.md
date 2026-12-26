@@ -59,8 +59,15 @@ What it needs it is handed through QEMU's firmware configuration device, four
 files under `opt/de.ts13.atomos/`: the target's claims, its networks and the world
 it expects, as the build writes them into a test image ([the networks beside
 the claims](../boot/testd.md#the-networks-beside-it)), and the wires — which of the
-prober's cards is on which network, by its hardware address, tagged or not. It
-answers each of the six kinds and reports them under the target's claim ids,
+prober's cards is on which network, by its hardware address, tagged or not.
+Each is handed packed by Zstandard and unpacked by the prober, by one function
+each (`atomos_test_world::handed`), and one that does not unpack whole is the
+prober's failure, by its name; the world's zone, which the resolvers it starts
+serve from a file, it writes unpacked under `/run/atomos-probe`. Linux reads a file of that device a page at a
+time, skipping what it read before a port read a byte, so a file of `k` pages
+costs `4096 k (k - 1) / 2` reads -- unpacked, the flagship's 195 kB of claims
+kept its prober silent for 42 s under a build VM's nested KVM (breakwaits,
+2026-12-26). It answers each of the six kinds and reports them under the target's claim ids,
 in the daemon's own format, so that the acceptance test reads the target's and
 the prober's reports as one.
 

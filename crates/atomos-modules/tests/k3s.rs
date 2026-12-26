@@ -340,12 +340,6 @@ fn the_agent_and_the_configuration_name_one_data_directory_and_one_port() {
     // The slice the agent enables the kubelet's controllers in is the
     // one the unit runs k3s in and the kubelet puts the pods' slice in.
     assert_eq!(atomos_node::kubelet::SLICE, atomos_config::layers::WORKLOAD);
-    // The share of the tasks the kubelet leaves the pods is the one the
-    // workload's slice is bounded by.
-    assert_eq!(
-        atomos_node::kubelet::WORKLOAD_TASKS_PERCENT,
-        u64::from(atomos_modules::systemd::slices::WORKLOAD_TASKS)
-    );
     assert_eq!(
         atomos_config::project::PODS_SLICE,
         format!(

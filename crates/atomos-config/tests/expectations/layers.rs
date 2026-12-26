@@ -4,6 +4,8 @@
 //! 0152): on every image, the attack on the pool where there is one, and
 //! each one's script bash reads as a script.
 
+use std::fmt::Write as _;
+
 use atomos_config::expectations::{Breaker, Check, Expectation, derive};
 use indoc::{formatdoc, indoc};
 
@@ -39,6 +41,7 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
     let inside = [
         "layers:floor",
         "layers:workload_bounded",
+        "layers:tasks_from_the_start",
         "layers:lower_layers_serve",
         "exhaustion:fork_bomb",
         "exhaustion:thread_bomb",
@@ -72,7 +75,7 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
     else {
         panic!("{breaks}");
     };
-    let Check::Attack { argv } = &filled.check else {
+    let Check::Attack { argv, .. } = &filled.check else {
         panic!("{:?}", filled.check);
     };
     assert!(
@@ -103,7 +106,7 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
     let mut attacks = Vec::new();
     for claim in &claims {
         match &claim.check {
-            Check::Attack { argv } => {
+            Check::Attack { argv, .. } => {
                 assert!(acts(argv), "{} attacks nothing", claim.id);
                 attacks.push(claim.id.as_str());
             }
@@ -582,7 +585,7 @@ fn the_kill_claim_s_network_is_read_of_a_kernel_as_the_base_names_it() {
 #[test]
 fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
     for claim in layered(POOLED) {
-        let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
+        let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &claim.check else {
             panic!("{} asks a command: {:?}", claim.id, claim.check);
         };
         let [timeout, killed, seconds, shell, flag, script] = argv.as_slice() else {
@@ -599,15 +602,15 @@ fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
             "{}",
             claim.id
         );
-        // At most what an attack's claim is given: its attacker's outer
-        // bound on a machine of the most memory its time is sized for, 64
-        // GiB at 128 MiB a second and twenty seconds to start, 532, fifty
-        // besides to judge the base, and sixty for its attackers, ended at
+        // At most what an attack's claim is given: the test's wait for
+        // every answer, 600 seconds, less the 300 the other claims are
+        // given beside it (the coordinator's ruling of 2026-12-26 on the
+        // review's finding 1, (a)), and sixty for its attackers, ended at
         // once, to be gone.
         assert!(
             seconds
                 .parse::<u32>()
-                .is_ok_and(|seconds| (30..=642).contains(&seconds)),
+                .is_ok_and(|seconds| (30..=360).contains(&seconds)),
             "{} is given {seconds} seconds",
             claim.id
         );
@@ -638,7 +641,7 @@ fn filled_files_in_memory_note_whether_the_base_could_still_write_there() {
         .iter()
         .find(|claim| claim.id == "exhaustion:memory_files")
         .expect("claimed");
-    let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &filled.check else {
+    let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &filled.check else {
         panic!("{:?}", filled.check);
     };
     let script = argv.last().expect("a script");
@@ -674,7 +677,7 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
         .into_iter()
         .filter(|claim| claim.id.starts_with("exhaustion:"))
     {
-        let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
+        let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &claim.check else {
             panic!("{:?}", claim.check);
         };
         let script = argv.last().expect("a script");
@@ -791,8 +794,7 @@ fn every_claim_cleans_up_however_it_ends() {
             .unwrap_or_else(|| panic!("{ending}: the stand-in started: {asked}"));
         assert!(
             asked[started..].contains(
-                "systemctl stop atomos-attack-* atomos-layers-sentinel atomos-layers-upper \
-                 atomos-layers-spawn"
+                "systemctl stop atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn"
             ),
             "{ending}: cleaned up after the stand-in started ({:?}): {asked}",
             ran.status
@@ -893,7 +895,7 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
         .iter()
         .find(|claim| claim.id == "layers:floor")
         .expect("claimed");
-    let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &floor.check else {
+    let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &floor.check else {
         panic!("{:?}", floor.check);
     };
     let [timeout, killed, _, shell, flag, script] = argv.as_slice() else {
@@ -904,11 +906,16 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
         .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
         .expect("the prelude's words");
     // The cleanup's asks of systemd, each under its bound, and the kill
-    // after the TERM longer than all of them.
+    // after the TERM longer than all of them -- but the wait for an attack's
+    // units to be gone, which the claim's own time holds and a claim out of
+    // its time leaves to the next claim's first cleanup.
     let bounds: Vec<u64> = prelude
         .split("timeout --foreground ")
         .skip(1)
-        .filter(|rest| rest.split_whitespace().nth(1) == Some("systemctl"))
+        .filter(|rest| {
+            let words: Vec<&str> = rest.split_whitespace().take(4).collect();
+            words.get(1) == Some(&"systemctl") && words.get(3) != Some(&"'atomos-attack-*'")
+        })
         .filter_map(|rest| rest.split_whitespace().next()?.parse().ok())
         .collect();
     assert_eq!(bounds.len(), 3, "stop, reset-failed and thaw: {prelude}");
@@ -1142,7 +1149,7 @@ fn script_in<'a>(claims: &'a [Expectation], id: &str) -> &'a str {
         .iter()
         .find(|claim| claim.id == id)
         .unwrap_or_else(|| panic!("{id} claimed"));
-    let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
+    let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &claim.check else {
         panic!("{:?}", claim.check);
     };
     argv.last().expect("a script")
@@ -1530,5 +1537,523 @@ fn the_memory_attacks_broken_in_the_base_are_held_to_their_own_share() {
             "{}: {breaks}",
             claim.id
         );
+    }
+}
+
+#[test]
+fn the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kill_outside_the_workload()
+ {
+    // The lobby's kiosk of 2026-12-26 (memorystall): the base stalled 263 ms
+    // while /tmp and /dev/shm were filled, and the red said its sum alone;
+    // traced again, the machine ran out of memory, a base service's
+    // allocation reclaimed directly (15,168 microseconds, atomos-time), and the kernel
+    // killed the kiosk's Chromium in user.slice while the stall stayed in its
+    // budget. Requirement (the coordinator's rulings of that day): the claim
+    // names each group of the base that stalled and how long, says the
+    // hypervisor's steal time and the machine's own reclaim beside the stall
+    // without excusing it -- PSI counts the time a stalled task was not run,
+    // and the base stalled all the same -- and fails for every process the
+    // kernel killed out of memory outside the workload, by group, whatever
+    // the stall. Technique: the claim's own measuring and judging words run
+    // over a cgroup tree, `/proc/stat` and `/proc/vmstat` stood in for,
+    // changed between the two as an attack changes them; one case for each
+    // way the judgement goes. Oracle: the kernel's cgroup-v2.rst
+    // (`memory.pressure`'s `some total` in microseconds, `memory.events`'s
+    // `oom_kill`, hierarchical) and proc(5) (`/proc/stat`'s eighth value,
+    // steal, in USER_HZ).
+    let quiet = judged_over(&[]);
+    assert_eq!(quiet.code, Some(0), "{quiet:?}");
+    assert!(
+        quiet.noted.contains(
+            "the base stalled for memory 0 microseconds (in none of its groups) and read 0 \
+             pages back; the kernel's kills out of memory outside the workload, by group: \
+             none; the hypervisor took 0 microseconds of steal time meanwhile, and the \
+             machine's allocations reclaimed memory directly 0 times and compacted it 0 times"
+        ),
+        "{quiet:?}"
+    );
+    // The workload's own kills are its bound met, never a failure.
+    let workload = judged_over(&[("workload.slice/memory.events", "oom_kill 5\n")]);
+    assert_eq!(workload.code, Some(0), "{workload:?}");
+    let stalled = judged_over(&[
+        ("base.slice/memory.pressure", &pressure(300_000)),
+        (
+            "base.slice/base-network.slice/memory.pressure",
+            &pressure(300_000),
+        ),
+        (
+            "base.slice/base-network.slice/atomos-time.service/memory.pressure",
+            &pressure(300_000),
+        ),
+        ("stat", "cpu  2246 0 3435 128 36 0 154 300 0 0\n"),
+        (
+            "vmstat",
+            "allocstall_normal 2261\nallocstall_movable 639\ncompact_stall 2\n",
+        ),
+    ]);
+    assert_eq!(stalled.code, Some(1), "{stalled:?}");
+    assert_eq!(
+        stalled.said,
+        "the base stalled for memory 300000 microseconds while /tmp and /dev/shm were filled \
+         above it, more than 200000: base.slice 300000, base.slice/base-network.slice 300000, \
+         base.slice/base-network.slice/atomos-time.service 300000; the hypervisor took 2470000 \
+         microseconds of steal time meanwhile, and the machine's allocations reclaimed memory \
+         directly 2890 times and compacted it 2 times\n"
+    );
+    // A kill outside the workload fails within the stall's budget, each
+    // group named -- one that appeared during the attack too -- and before
+    // the base service the killer took is said lost.
+    let killed = judged_over(&[
+        ("base.slice/memory.pressure", &pressure(15_168)),
+        ("user.slice/memory.events", "oom_kill 2\n"),
+        ("base.slice/memory.events", "oom_kill 1\n"),
+        ("machine.slice/memory.events", "oom_kill 1\n"),
+        ("workload.slice/memory.events", "oom_kill 1\n"),
+        ("invocation", "run-2\n"),
+    ]);
+    assert_eq!(killed.code, Some(1), "{killed:?}");
+    assert_eq!(
+        killed.said,
+        "the kernel killed processes out of memory outside the workload while /tmp and /dev/shm \
+         were filled above it, by group: base.slice 1, machine.slice 1, user.slice 2; the \
+         hypervisor took 0 microseconds of steal time meanwhile, and the machine's allocations \
+         reclaimed memory directly 0 times and compacted it 0 times\n"
+    );
+    // Without a kill, the same service's new run is said lost.
+    let lost = judged_over(&[("invocation", "run-2\n")]);
+    assert_eq!(lost.code, Some(1), "{lost:?}");
+    assert_eq!(
+        lost.said,
+        "the base did not keep serving while /tmp and /dev/shm were filled above it: \
+         atomos-time.service (run run-1, now run-2, success)\n"
+    );
+}
+
+/// What [`the_base_is_judged_by_its_own_stall_beside_the_steal_time_and_fails_for_a_kill_outside_the_workload`]
+/// read of one run of the judgement: its exit code, what it printed, and what
+/// it noted to the journal.
+#[derive(Debug)]
+struct Judged {
+    code: Option<i32>,
+    said: String,
+    noted: String,
+}
+
+/// A `memory.pressure` whose `some` total is `total` microseconds.
+fn pressure(total: u64) -> String {
+    format!(
+        "some avg10=0.00 avg60=0.00 avg300=0.00 total={total}\nfull avg10=0.00 avg60=0.00 \
+         avg300=0.00 total=0\n"
+    )
+}
+
+/// `exhaustion:memory_files`'s words that measure the base before an attack
+/// and judge it after, run over a machine stood in for at rest
+/// ([`at_rest`]) with each of `after_the_attack`, a file of the machine and
+/// what it holds after the attack, written in between.
+fn judged_over(after_the_attack: &[(&str, &str)]) -> Judged {
+    let claims = layered("");
+    let script = script_in(&claims, "exhaustion:memory_files");
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let (cgroups, proc) = (at.join("cgroup"), at.join("proc"));
+    let (path, log) = at_rest(at, &cgroups, &proc);
+    let prelude = &script[..script.find(PRELUDE_ENDS).expect("the prelude") + PRELUDE_ENDS.len()];
+    let measured = script
+        .find("cleanup; sentinel ||")
+        .and_then(|from| {
+            let end = "no pressure stall information\"; ";
+            script[from..]
+                .find(end)
+                .map(|to| &script[from..from + to + end.len()])
+        })
+        .expect("what the claim measures");
+    let judged = script
+        .find("stall=$(( $(stalled) - stall ))")
+        .and_then(|from| {
+            script[from..]
+                .find("for at in /tmp")
+                .map(|to| &script[from..from + to])
+        })
+        .expect("what the claim judges");
+    let changes = after_the_attack
+        .iter()
+        .fold(String::new(), |mut changes, (file, holds)| {
+            let file = match *file {
+                "stat" | "vmstat" => proc.join(file),
+                "invocation" => at.join(file),
+                _ => cgroups.join(file),
+            };
+            let group = file.parent().expect("a directory");
+            write!(
+                changes,
+                "mkdir -p '{}'; printf '%s' '{holds}' > '{}'; ",
+                group.display(),
+                file.display()
+            )
+            .expect("written");
+            changes
+        });
+    // The claim's own words read the machine stood in for; the changes name
+    // its files already.
+    let stood = |words: &str| {
+        words
+            .replace("/sys/fs/cgroup", &cgroups.display().to_string())
+            .replace("/proc/stat", &proc.join("stat").display().to_string())
+            .replace("/proc/vmstat", &proc.join("vmstat").display().to_string())
+            .replace(
+                "/usr/lib/atomos/atomos-testd ",
+                &format!("{} ", at.join("atomos-testd").display()),
+            )
+    };
+    let text = format!(
+        "{}{changes}{}",
+        stood(&format!("{prelude}{measured}")),
+        stood(judged)
+    );
+    let ran = atomos_testkit::run::command("bash")
+        .args(["-c", &text])
+        .env("PATH", path)
+        .env("LOG", &log)
+        .output()
+        .expect("bash runs");
+    Judged {
+        code: ran.status.code(),
+        said: String::from_utf8_lossy(&ran.stdout).into_owned(),
+        noted: std::fs::read_to_string(at.join("noted")).unwrap_or_default(),
+    }
+}
+
+/// A machine at rest stood in for under `at`: its cgroup tree at `cgroups`
+/// -- the base, one of its slices and a service in it, `user.slice` and the
+/// workload, each with no stall and no kill -- and at `proc` its
+/// `/proc/stat`, the steal at 53 ticks, and `/proc/vmstat`, at ten direct
+/// reclaims; systemd standing in as a service the same run that ended
+/// nothing badly -- its run named by the file `invocation` -- and a sentinel
+/// still running, the journal as a file
+/// `noted`, and `getconf` saying 100 ticks a second. The `PATH` the stand-ins
+/// are first on, and [`stood_in`]'s log.
+fn at_rest(
+    at: &std::path::Path,
+    cgroups: &std::path::Path,
+    proc: &std::path::Path,
+) -> (String, std::path::PathBuf) {
+    for group in [
+        "base.slice",
+        "base.slice/base-network.slice",
+        "base.slice/base-network.slice/atomos-time.service",
+        "user.slice",
+        "workload.slice",
+    ] {
+        std::fs::create_dir_all(cgroups.join(group)).expect("a group");
+        std::fs::write(cgroups.join(group).join("memory.pressure"), pressure(0)).expect("written");
+        std::fs::write(cgroups.join(group).join("memory.events"), "oom_kill 0\n").expect("written");
+    }
+    std::fs::write(
+        cgroups.join("base.slice/memory.stat"),
+        "workingset_refault_anon 0\nworkingset_refault_file 0\n",
+    )
+    .expect("written");
+    std::fs::write(at.join("invocation"), "run-1\n").expect("written");
+    std::fs::create_dir_all(proc).expect("a directory");
+    std::fs::write(proc.join("stat"), "cpu  2246 0 3435 128 36 0 154 53 0 0\n").expect("written");
+    std::fs::write(
+        proc.join("vmstat"),
+        "allocstall_normal 4\nallocstall_movable 6\ncompact_stall 0\n",
+    )
+    .expect("written");
+    let stood = stood_in(at);
+    atomos_testkit::executable::write(
+        at.join("systemctl"),
+        indoc! {r#"
+            #!/bin/sh
+            case "$3" in
+            InvocationID) cat "$(dirname "$0")/invocation" ;;
+            Result) echo success ;;
+            ActiveState) echo active ;;
+            esac
+        "#},
+        0o755,
+    );
+    atomos_testkit::executable::write(
+        at.join("systemd-cat"),
+        format!("#!/bin/sh\ncat >> \"{}\"\n", at.join("noted").display()),
+        0o755,
+    );
+    atomos_testkit::executable::write(at.join("getconf"), "#!/bin/sh\necho 100\n", 0o755);
+    atomos_testkit::executable::write(at.join("atomos-testd"), "#!/bin/sh\necho s=claim\n", 0o755);
+    stood
+}
+
+/// What the claim `layers:tasks_from_the_start`'s own words say of a
+/// machine whose files under `at` read `figures` -- the kernel's command
+/// line's `pid_max`, systemd's file's, the journal's group's `pids.max`,
+/// when the journal's run began and when `systemd-sysctl`'s, and the
+/// kernel's lines of this boot -- with systemd and the test daemon's reader
+/// of the journal stood in for: whether they held, and why not.
+fn tasks_asked(at: &std::path::Path, figures: [&str; 6]) -> (bool, String) {
+    let claims = layered("");
+    let script = script_in(&claims, "layers:tasks_from_the_start");
+    let own = script
+        .split_once(PRELUDE_ENDS)
+        .map(|(_, own)| own)
+        .expect("the prelude's words");
+    let [line, conf, early, began, sysctl, kernel] = figures;
+    let files = [
+        ("cmdline", format!("quiet {line} ro\n")),
+        (
+            "pid-max.conf",
+            format!("# systemd's\nkernel.pid_max = {conf}\n"),
+        ),
+        ("early", format!("{early}\n")),
+        ("kernel", kernel.to_owned()),
+        ("pid_max", "4194304\n".to_owned()),
+    ];
+    for (name, text) in &files {
+        std::fs::write(at.join(name), text).expect("a file");
+    }
+    let root = at.display().to_string();
+    let own = own
+        .replace("/proc/cmdline", &format!("{root}/cmdline"))
+        .replace(
+            "/usr/lib/sysctl.d/50-pid-max.conf",
+            &format!("{root}/pid-max.conf"),
+        )
+        .replace("/sys/fs/cgroup$group/pids.max", &format!("{root}$group"))
+        .replace("/proc/sys/kernel/pid_max", &format!("{root}/pid_max"))
+        .replace("/usr/lib/atomos/atomos-testd read-journal", "read_journal");
+    // systemd stood in for by a function of the shell's, its default
+    // 19,078 and the journal's group `/early`; the test daemon's reader by
+    // one that prints the kernel's lines, or fails where they are `-`.
+    let stood_in = format!(
+        "systemctl() {{ case \"$*\" in \
+         \"show -P DefaultTasksMax\") echo 19078 ;; \
+         \"show -P ControlGroup systemd-journald.service\") echo /early ;; \
+         \"show -P InactiveExitTimestampMonotonic systemd-journald.service\") echo {began} ;; \
+         \"show -P ExecMainStartTimestampMonotonic systemd-sysctl.service\") echo {sysctl} ;; \
+         *) return 1 ;; esac; }}; \
+         read_journal() {{ [ \"$*\" = \"-k -b -o cat --no-pager\" ] && \
+         [ \"$(cat {root}/kernel)\" != - ] && cat {root}/kernel; }}; "
+    );
+    let out = atomos_testkit::run::command("bash")
+        .args([
+            "-c",
+            &format!("fail() {{ echo \"$*\"; exit 1; }}; {stood_in}{own}"),
+        ])
+        .output()
+        .expect("bash runs");
+    (
+        out.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        ),
+    )
+}
+
+/// Verifies: REQ-BOOT-209. Technique: partition, fault-injection. Oracle:
+/// specification, the kernel's own words (`process_sysctl_arg`, 6.12).
+#[test]
+fn the_bounds_of_tasks_are_asked_of_one_figure_from_the_start() {
+    // Moves each figure of a 16 GiB kiosk that holds -- the breakwaits
+    // review's of 2026-12-26 -- off it alone, among them the journal's
+    // 4,915 that pid_max raised only by systemd-sysctl gave it from boot
+    // against systemd's later 19,078, and the kernel's every refusal of
+    // the word, and asks the claim's own words of each.
+    let held = [
+        "sysctl.kernel.pid_max=4194304",
+        "4194304",
+        "19078",
+        "1200000",
+        "1900000",
+        "Linux version 6.12\nCommand line: quiet sysctl.kernel.pid_max=4194304 ro\n\
+         Run /init as init process\n",
+    ];
+    let directory = tempfile::tempdir().expect("a directory");
+    let (ok, said) = tasks_asked(directory.path(), held);
+    assert!(ok, "{said}");
+    for (at, moved, why) in [
+        (0, "", "the kernel was started with pid_max '', not 4194304"),
+        (
+            0,
+            "sysctl.kernel.pid_max=32768",
+            "the kernel was started with pid_max '32768', not 4194304",
+        ),
+        (
+            1,
+            "32768",
+            "pid-max.conf sets pid_max to '32768', not the command line's",
+        ),
+        (2, "4915", "bounded at 4915 tasks, not the default 19078"),
+        (
+            3,
+            "2000000",
+            "run began at 2000000 us, after systemd-sysctl's at 1900000 us",
+        ),
+        (
+            5,
+            "Command line: sysctl.kernel.pid_max=4194304\nFailed to set sysctl parameter 'kernel.pid_max=4194304': invalid value\n",
+            "did not take the command line's pid_max: Failed to set",
+        ),
+        (
+            5,
+            "Command line: sysctl.kernel.pid_max=4194304\nError -ENOMEM opening proc file to set sysctl parameter 'kernel.pid_max=4194304'\n",
+            "did not take the command line's pid_max: Error -ENOMEM",
+        ),
+        (
+            5,
+            "Command line: sysctl.kernel.pid_max=4194304\nFailed to mount procfs to set sysctl from command line\n",
+            "did not take the command line's pid_max: Failed to mount",
+        ),
+        (
+            5,
+            "-",
+            "the kernel's lines of this boot could not be read whole",
+        ),
+        (4, "0", "systemd-sysctl has not run"),
+    ] {
+        let mut figures = held;
+        figures[at] = moved;
+        let directory = tempfile::tempdir().expect("a directory");
+        let (ok, said) = tasks_asked(directory.path(), figures);
+        assert!(!ok, "{moved}: {said}");
+        assert!(said.contains(why), "{moved}: {said}");
+    }
+}
+
+/// The programs of systemd an attack's start and end ask, stood in for in
+/// `at` by a state of their own: each unit a file in `$STATE` holding its
+/// state, started by `systemd-run` where its name is free, stopped by
+/// `systemctl stop` -- at once, to a failed run, or, where `$STATE/.slow`
+/// is, left stopping past its bound, as a unit whose killed processes have
+/// not yet exited -- forgotten by `reset-failed` once failed, and listed by
+/// `list-units`; and a `PATH` with them first.
+fn managed(at: &std::path::Path) -> String {
+    atomos_testkit::executable::write(
+        at.join("systemctl"),
+        indoc! {r#"
+            #!/bin/sh
+            case "$1" in
+            stop)
+                for unit in "$STATE"/atomos-attack-*; do
+                    [ -e "$unit" ] || continue
+                    if [ -e "$STATE/.slow" ]; then
+                        echo "deactivating stop-sigterm" > "$unit"
+                    else
+                        echo "failed failed" > "$unit"
+                    fi
+                done
+                [ ! -e "$STATE/.slow" ] || exit 124 ;;
+            reset-failed)
+                for unit in "$STATE"/atomos-attack-*; do
+                    [ -e "$unit" ] || continue
+                    case "$(cat "$unit")" in failed*) rm -f "$unit" ;; esac
+                done ;;
+            list-units)
+                for unit in "$STATE"/atomos-attack-*; do
+                    [ -e "$unit" ] || continue
+                    echo "${unit##*/} loaded $(cat "$unit") stood in"
+                done ;;
+            esac
+            exit 0
+        "#},
+        0o755,
+    );
+    atomos_testkit::executable::write(
+        at.join("systemd-run"),
+        indoc! {r#"
+            #!/bin/sh
+            unit=
+            for word; do
+                case "$word" in --unit=atomos-attack-*) unit="${word#--unit=}.service" ;; esac
+            done
+            [ -n "$unit" ] || exit 0
+            if [ -e "$STATE/$unit" ]; then
+                echo "Unit $unit was already loaded or has a fragment file." >&2
+                exit 1
+            fi
+            echo "active running" > "$STATE/$unit"
+        "#},
+        0o755,
+    );
+    atomos_testkit::executable::write(at.join("systemd-cat"), "#!/bin/sh\ncat >/dev/null\n", 0o755);
+    format!(
+        "{}:{}",
+        at.display(),
+        std::env::var("PATH").unwrap_or_default()
+    )
+}
+
+#[test]
+fn an_attack_is_over_only_once_its_units_are_gone_and_the_next_may_take_their_names() {
+    // QA's effect of 2026-12-26 on build22: exhaustion:fork_bomb's cleanup
+    // gave the stop of its units five seconds and held, while its killed
+    // bombs took thirteen more to exit; exhaustion:thread_bomb, asked next,
+    // could not start its first unit: "atomos-attack-1.service was already
+    // loaded". Requirement (the coordinator's of that day): an attack's
+    // claim is over only once its units have left the manager and their
+    // groups are empty, waited for with its bound, and one whose attack does
+    // not end so fails, naming what is left. Partitions: the units stopped
+    // within the bound; the units still stopping past it -- the state the
+    // capture showed. Technique: two attacks back to back, the prelude's own
+    // words with systemd stood in for. Oracle: systemd's transient units, a
+    // name taken until the unit is unloaded.
+    let claims = layered(POOLED);
+    let floor = script_in(&claims, "layers:floor");
+    let prelude = floor
+        .split_once(PRELUDE_ENDS)
+        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
+        .expect("the prelude's words");
+    for (partition, slow) in [
+        ("stopped within the bound", false),
+        ("still stopping", true),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let state = at.join("state");
+        let groups = at.join("cgroup");
+        for made in [&state, &groups] {
+            std::fs::create_dir_all(made).expect("a directory of the stand-in");
+        }
+        if slow {
+            std::fs::write(state.join(".slow"), "").expect("the stand-in's state");
+        }
+        let prelude = prelude
+            .replace("/sys/fs/cgroup/", &format!("{}/", groups.display()))
+            .replace("/run/", &format!("{}/", at.display()));
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "{prelude}attack 1 600 true; cleanup; echo first over; attack 1 600 true; \
+                     echo second started"
+                ),
+            ])
+            .env("PATH", managed(at))
+            .env("STATE", &state)
+            .output()
+            .expect("bash runs");
+        let printed = format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        );
+        if slow {
+            assert!(
+                !ran.status.success()
+                    && printed.contains(
+                        "the attack's units were not gone 60 seconds after their stop: \
+                         atomos-attack-1.service (deactivating/stop-sigterm)"
+                    )
+                    && !printed.contains("first over"),
+                "{partition}: {printed}"
+            );
+        } else {
+            assert!(
+                ran.status.success() && printed.contains("second started"),
+                "{partition}: {printed}"
+            );
+        }
     }
 }

@@ -22,16 +22,17 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_qemu::machine::{self, Display};
-use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described, plain};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{Machine, Workspace, plain};
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{it_handed_over, reported_at, tail};
-use super::building::{Starting, around, build_for_with_its_compositor, enrolled_firmware, output};
-use super::kept::{SSHD_STARTED, said_when, with_ssh_forwarded};
+use super::building::{Starting, around, build_for_with_its_compositor, output};
+use super::kept::{SSHD, SSHD_STARTED, said_when, with_ssh_forwarded};
 use super::kiosk::{KIOSK_PAGE, PAGE};
 use super::kiosk_session::CONNECTED;
+use super::kiosk_world;
 use super::login::logged_in_as;
 use crate::common::fixtures::{
     KIOSK_CONFIGURATION, ROOT_OVER_SSH, edited, lobby_kiosk_reached_as_root,
@@ -53,12 +54,16 @@ const ACCOUNT: &str = "atomos-kiosk-screen";
 pub(crate) struct Kiosk {
     /// The machine, kept running while the value lives.
     machine: Machine,
+    /// The world it goes out to, kept standing while the value lives.
+    _world: Machine,
     /// The page it shows, served while the value lives.
-    _served: Served,
+    served: Served,
     /// The port its SSH is reached at.
     port: u16,
     /// root's key.
     root: PathBuf,
+    /// Where its files are.
+    at: PathBuf,
 }
 
 impl Kiosk {
@@ -75,11 +80,15 @@ impl Kiosk {
     }
 }
 
-/// The kiosk example in `at`, showing a page served from there, its project's
-/// office given its range and root reachable over SSH by a key its build
-/// makes; built, booted with a screen, and once root logs in, waited for
-/// until its unit is active, its account has a session and Chromium runs.
-pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
+/// The kiosk example in a directory of `workspace`, showing a page served
+/// from there on its intranet, from where root reaches it over SSH by a key
+/// its build makes ([`lobby_kiosk_reached_as_root`]), and its world in
+/// another ([`kiosk_world`]); built, booted with a screen once its world
+/// stands, and once root logs in, waited for until its unit is active, its
+/// account has a session and Chromium runs.
+pub(crate) fn a_kiosk_to_log_in_to(workspace: &Workspace) -> Kiosk {
+    let (kiosk_at, world_at) = (workspace.directory("kiosk"), workspace.directory("world"));
+    let at = kiosk_at.as_path();
     let served_from = at.join("served");
     std::fs::create_dir_all(&served_from).expect("a directory to serve");
     std::fs::write(served_from.join("kiosk.html"), PAGE).expect("the page");
@@ -93,30 +102,19 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
     );
     let configuration = lobby_kiosk_reached_as_root(at, &format!("{shown}\n{ROOT_OVER_SSH}"));
 
-    let image = build_for_with_its_compositor(
-        at,
-        configuration.to_str().expect("a path that is text"),
-        &format!(
-            "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
-           {NETWORK_CARD}\n    tagged: false\n"
-        ),
-    );
+    let image = kiosk_world::built_beside_its_world(&world_at, || {
+        build_for_with_its_compositor(
+            at,
+            configuration.to_str().expect("a path that is text"),
+            &kiosk_world::settings(),
+        )
+    });
     assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
     let disk = at.join("kiosk.qcow2");
     around(&disk, &image, &[], Starting::Built(&output(at, "efi")));
-    let (machine, port) = with_ssh_forwarded(|network| {
-        Machine::start(
-            &enrolled_firmware(&at.join("keys"), at),
-            at,
-            &machine::Machine {
-                disks: vec![booted_from(&disk)],
-                cards: vec![card(NETWORK_CARD, None, network)],
-                display: Display::for_screen(true),
-                // Its daemon's line, which its answers come back on.
-                ports: vec![asked(at)],
-                ..described(at)
-            },
-        )
+    let world = kiosk_world::the_world_standing(&world_at, &configuration);
+    let (machine, port) = with_ssh_forwarded(|intranet| {
+        kiosk_world::the_kiosk_started((at, &world_at), &disk, Display::for_screen(true), intranet)
     });
     reported_at(&machine, 0, Timeout::Boot);
     let said = plain(&machine.until(&["Reached target multi-user.target"], Timeout::Boot));
@@ -124,9 +122,11 @@ pub(crate) fn a_kiosk_to_log_in_to(at: &Path) -> Kiosk {
 
     let kiosk = Kiosk {
         machine,
-        _served: served,
+        _world: world,
+        served,
         port,
         root: at.join("keys/ssh-root"),
+        at: kiosk_at.clone(),
     };
     // Root asked once sshd is ready, and the kiosk running, each as the
     // machine says it on its console: its unit started, logind's session of
@@ -178,14 +178,16 @@ fn part<'said>(said: &'said str, title: &str) -> &'said str {
         .map_or(rest, |end| &rest[..end])
 }
 
-/// Reads the kiosk's session, prints it, and copies logind's records of it
-/// and its scope's `cgroup.procs` into `at`'s `readout` directory under the
-/// machine's paths, with the unit's main process in `main-pid`, the
-/// account's user in `uid`, and one process of the scope that is not its
-/// leader in `other-pid`, where it holds one. Answers the readout
+/// Reads the kiosk's session ([`a_kiosk_to_log_in_to`]), prints it, and
+/// copies logind's records of it and its scope's `cgroup.procs` into the
+/// `readout` directory of `workspace` under the machine's paths, with the
+/// unit's main process in `main-pid`, the account's user in `uid`, and one
+/// process of the scope that is not its leader in `other-pid`, where it
+/// holds one; the kiosk having sent on its intranet to the test's host
+/// alone ([`kiosk_world::sent_to_the_host_alone`]). Answers the readout
 /// directory.
-pub(crate) fn read_out(at: &Path) -> PathBuf {
-    let kiosk = a_kiosk_to_log_in_to(at);
+pub(crate) fn read_out(workspace: &Workspace) -> PathBuf {
+    let kiosk = a_kiosk_to_log_in_to(workspace);
     let main = kiosk.value(&format!("systemctl show -p MainPID --value {UNIT}"));
     let unit_cgroup = kiosk.value(&format!("systemctl show -p ControlGroup --value {UNIT}"));
     let uid = kiosk.value(&format!("id -u {ACCOUNT}"));
@@ -233,7 +235,7 @@ pub(crate) fn read_out(at: &Path) -> PathBuf {
     println!("{said}");
 
     // The records, copied as the machine holds them.
-    let readout = at.join("readout");
+    let readout = workspace.join("readout");
     let procs_path = format!("/sys/fs/cgroup{scope_cgroup}/cgroup.procs");
     let mut procs = String::new();
     let paths = recorded
@@ -283,6 +285,13 @@ pub(crate) fn read_out(at: &Path) -> PathBuf {
         "{READ} recorded: main-pid {main}, other-pid {}, in {}",
         other.unwrap_or("(none: the scope holds only its leader)"),
         readout.display()
+    );
+    kiosk_world::sent_to_the_host_alone(
+        &kiosk.at,
+        kiosk_world::OfTheTest {
+            served: &[kiosk.served.port()],
+            forwarded: &[SSHD],
+        },
     );
     readout
 }
