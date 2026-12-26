@@ -174,7 +174,15 @@ the claim's own `TERM` ends it at once, and twenty seconds after that `TERM`
 the claim and everything in its group is killed (`timeout --kill-after`),
 within the time the test daemon gives it (pairwise v1 of 2026-12-25: the fork
 bomb's cleanup began twenty-three seconds after its `TERM`, and the daemon
-gave the claim up while it ran). A machine with nothing above its base is
+gave the claim up while it ran). A claim is over only once its attack's
+units have left the manager and their groups are empty: its cleanup waits
+for systemd's stop of them -- which ends once their groups are empty --
+sixty seconds at most, within the claim's own time, forgets their failed
+runs only then, and fails naming each unit and group still there (QA's
+effect of 2026-12-26 on build22: the fork bomb's stop was given five
+seconds and the claim held, while its killed bombs took thirteen more to
+exit, and the next attack's first unit could not take its name, "already
+loaded"). A machine with nothing above its base is
 asked all the same: the attackers are its workload. Each claim of the
 catalogue is of the kind `attack`, asked only in the attack round of a start
 that asks for it (decision 0152, amended 2026-12-25; [the test

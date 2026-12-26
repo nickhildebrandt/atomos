@@ -61,9 +61,18 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   red one hides its cause behind theirs (the wlan's QEMU run of
 ///   2026-12-25: the stand-in a holding claim left running failed three
 ///   claims of hardening after it). Each of its asks of systemd is given
-///   five seconds, and a `TERM` that comes while it runs does not cut it
-///   short, so that a stop systemd is slow to finish neither keeps the
-///   claim past its time ([`KILLED_AFTER`]) nor leaves the attack running;
+///   five seconds -- but the stop of an attack's units, `gone`, [`ENDING`]:
+///   a claim is over only once its attack's units have left the manager
+///   and their groups are empty, and one whose attack is not gone so fails,
+///   naming what is left (QA's effect of 2026-12-26 on build22:
+///   `exhaustion:fork_bomb`'s stop returned after its five seconds while
+///   its killed bombs took thirteen more to exit, and the next attack's
+///   first unit could not take its name, "already loaded") -- and a `TERM`
+///   that comes while it runs does not cut it short, so that a stop systemd
+///   is slow to finish leaves no attack running, and the claim's own time
+///   holds its attack and [`ENDING`] (`exhaustion`'s `claimed`), so that
+///   only a claim already out of its time is killed in it
+///   ([`KILLED_AFTER`]);
 ///   a `timeout` inside a claim runs in the claim's own process group
 ///   (`--foreground`), where the `TERM` of the claim's `timeout` reaches it
 ///   at once (pairwise v1 of 2026-12-25 on build11: `exhaustion:fork_bomb`'s
@@ -158,7 +167,11 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// One line: the daemon says a failed claim's command on one, and what it
 /// printed after it.
 pub(super) fn prelude() -> String {
-    format!("{PRELUDE_BEGINS}{}{PRELUDE_ENDS}", attack_words())
+    format!(
+        "{PRELUDE_BEGINS}{}{}{PRELUDE_ENDS}",
+        attack_words(),
+        gone_words()
+    )
 }
 
 /// [`prelude`]'s words up to `attack`.
@@ -168,12 +181,17 @@ const PRELUDE_BEGINS: &str = "set -u; \
     /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! -e \"$group/cgroup.kill\" ] || echo 1 > \
     \"$group/cgroup.kill\"; done; }; \
     cleanup() { [ -z \"${ender:-}\" ] || kill \"$ender\" 2>/dev/null; ender=; killed; \
-    timeout --foreground 5 systemctl stop 'atomos-attack-*' atomos-layers-sentinel \
-    atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl \
-    reset-failed 'atomos-attack-*' atomos-layers-sentinel atomos-layers-upper \
-    atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl thaw workload.slice \
-    >/dev/null 2>&1; rm -f /tmp/atomos-attack-* \
-    /dev/shm/atomos-attack-*; return 0; }; \
+    timeout --foreground 5 systemctl stop atomos-layers-sentinel atomos-layers-upper \
+    atomos-layers-spawn >/dev/null 2>&1; timeout --foreground 5 systemctl reset-failed \
+    atomos-layers-sentinel atomos-layers-upper atomos-layers-spawn >/dev/null 2>&1; \
+    timeout --foreground 5 systemctl thaw workload.slice >/dev/null 2>&1; rm -f \
+    /tmp/atomos-attack-* /dev/shm/atomos-attack-*; gone || { trap - EXIT; echo \"$unended\"; \
+    noted \"failed: $unended\"; exit 1; }; }; \
+    attacked() { { systemctl list-units --all --plain --no-legend --full 'atomos-attack-*' \
+    2>/dev/null | awk '{ print $1 \" (\" $3 \"/\" $4 \")\" }'; for group in \
+    /sys/fs/cgroup/*/atomos-attack-*.service /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! \
+    -e \"$group\" ] || echo \"${group##*/}'s group ($(wc -l < \"$group/cgroup.procs\") \
+    processes)\"; done; } | paste -sd ',' | sed 's/,/, /g'; }; \
     fail() { echo \"$*\"; noted \"failed: $*\"; [ \"$BASHPID\" = \"$$\" ] || cleanup; exit 1; }; \
     trap 'trap : TERM; cleanup' EXIT; trap 'exit 124' TERM; \
     running() { find \"$base\" -name '*.service' -type d -printf '%f\\n' | sort -u; }; \
@@ -234,6 +252,26 @@ fn attack_words() -> String {
          SendSIGKILL=no $PROPERTIES bash -c \"read -r _ < $release; $3\" || fail \"the attack's \
          unit $i did not start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; \
          done; rm -f \"$release\"; }}; "
+    )
+}
+
+/// [`prelude`]'s `gone`: where `attacked` names any attack's unit the
+/// manager holds or group the kernel has, every attack's units stopped --
+/// systemd's stop job, waited for as it ends, which it does once the
+/// unit's group is empty, [`ENDING`] seconds at most -- and only then their
+/// failed runs forgotten, so that the next attack's units may take their
+/// names; and whatever of them is left named in `$unended`, by the unit and
+/// its state and by the group and its processes: a stop that did not end
+/// within [`ENDING`], a group left after it. A claim out of its time has
+/// this wait cut by its kill ([`KILLED_AFTER`]), its attack killed all the
+/// same; the next claim's first `cleanup` then waits for what is left.
+fn gone_words() -> String {
+    format!(
+        "gone() {{ unended=$(attacked); [ -n \"$unended\" ] || return 0; timeout --foreground \
+         {ENDING} systemctl stop 'atomos-attack-*' >/dev/null 2>&1; timeout --foreground 5 \
+         systemctl reset-failed 'atomos-attack-*' >/dev/null 2>&1; unended=$(attacked); [ -z \
+         \"$unended\" ] || unended=\"the attack's units were not gone {ENDING} seconds after their \
+         stop: $unended\"; [ -z \"$unended\" ]; }}; "
     )
 }
 
@@ -319,8 +357,11 @@ pub(super) const MEASURED: &str = "cleanup; sentinel || fail \"the base's sentin
 
 /// How long after the `TERM` of its `timeout` a claim's script, and every
 /// process of its group, is killed: what its cleanup -- run once, on its
-/// exit -- may take, its three asks of systemd five seconds each, and five
-/// seconds besides for the rest. `timeout(1)` sends both to the whole group it made, so a process
+/// exit -- may take, its asks of systemd five seconds each, and five
+/// seconds besides for the rest; the wait for an attack's units to be gone,
+/// given [`ENDING`], is over within the claim's own time, which holds it,
+/// but for a claim already out of its time, whose wait this cuts short.
+/// `timeout(1)` sends both to the whole group it made, so a process
 /// that outlived the `TERM` -- one that ignores it, or one the machine
 /// could not run in time -- is ended all the same, and the claim answers
 /// within the time the test daemon gives it (`patience_of`, which counts
