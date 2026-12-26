@@ -6,11 +6,7 @@
 //! journald's stream -- a service's, an app's the session started -- and
 //! writes text on standard error where it is not, as when a person runs the
 //! program at a terminal; a test hands a program any [`std::io::Write`],
-//! which takes the entries as text. A program that keeps the stream
-//! ([`keep_the_stream`]) writes its plain lines there as text, and still
-//! sends an entry of the catalogue, or one with fields of its own, by the
-//! native protocol, which alone carries them.
-//! A test whose program says through the
+//! which takes the entries as text. A test whose program says through the
 //! process's journal -- an app's window, in the test's own process -- gives
 //! that journal another place first ([`say_to`]), and asks it what was said.
 //!
@@ -39,6 +35,16 @@ use crate::message::journal::ENTRIES_LEFT_OUT;
 
 /// The socket journald takes native entries on.
 pub const SOCKET: &str = "/run/systemd/journal/socket";
+
+/// The variable systemd names a process's stream to journald in -- the
+/// device and inode of its standard error, `<device>:<inode>` -- so that
+/// it may say its entries by journald's native protocol instead
+/// (`systemd.exec(5)`). A unit whose processes end by themselves withholds
+/// it (`UnsetEnvironment=`), and its program keeps the stream, whose unit
+/// journald knows as the stream is opened: a datagram's unit journald
+/// learns from its sender's `/proc`, which a process that has ended no
+/// longer has (decision 0256 as amended 2026-12-26).
+pub const STREAM: &str = "JOURNAL_STREAM";
 
 /// The field an [`ENTRIES_LEFT_OUT`] entry counts in.
 const LEFT_OUT: FieldName = FieldName::new("ATOMOS_LEFT_OUT");
@@ -109,10 +115,6 @@ impl Journal for Stream {
 pub struct System {
     /// journald's socket, connected, where entries go to it.
     native: Option<UnixDatagram>,
-    /// Whether the program keeps the stream ([`keep_the_stream`]): its
-    /// plain lines go there as text, and only an entry the stream cannot
-    /// carry whole goes to the socket.
-    stream_kept: bool,
     /// `SYSLOG_IDENTIFIER`: the program's name.
     identifier: String,
     /// What each line said.
@@ -127,7 +129,6 @@ impl std::fmt::Debug for System {
         formatter
             .debug_struct("System")
             .field("native", &self.native)
-            .field("stream_kept", &self.stream_kept)
             .field("identifier", &self.identifier)
             .field("limiter", &self.limiter)
             .finish_non_exhaustive()
@@ -137,28 +138,12 @@ impl std::fmt::Debug for System {
 impl System {
     /// The process's journal, as its environment and standard error say.
     fn of_the_process() -> Self {
-        let named = std::env::var("JOURNAL_STREAM").ok();
+        let named = std::env::var(STREAM).ok();
         Self::over(
             native(named.as_deref(), Path::new(SOCKET)),
             program(),
             Box::new(Stream),
         )
-    }
-
-    /// The journal of a process that keeps the stream ([`keep_the_stream`]):
-    /// a plain line as text on standard error, an entry with an identity or
-    /// fields to journald's socket where the stream is journald's, as the
-    /// environment says.
-    fn keeping_the_stream() -> Self {
-        let named = std::env::var("JOURNAL_STREAM").ok();
-        Self {
-            stream_kept: true,
-            ..Self::over(
-                native(named.as_deref(), Path::new(SOCKET)),
-                program(),
-                Box::new(Stream),
-            )
-        }
     }
 
     /// A journal that sends to `socket` as `identifier`.
@@ -181,7 +166,6 @@ impl System {
     ) -> Self {
         Self {
             native,
-            stream_kept: false,
             identifier,
             limiter: Limiter::default(),
             stream,
@@ -189,13 +173,9 @@ impl System {
     }
 
     /// Says `entry` to journald, or where it does not go there, to its
-    /// stream. Where the stream is kept, a plain line goes to the stream
-    /// first: text carries all of it, and the console's copy of the stream
-    /// shows it.
+    /// stream.
     fn write(&mut self, entry: &Entry<'_>) {
-        let plain = entry.identity.is_none() && entry.fields.is_empty();
         if let Some(socket) = &self.native
-            && !(self.stream_kept && plain)
             && socket.send(&entry.native(&self.identifier)).is_ok()
         {
             return;
@@ -306,28 +286,20 @@ fn process() -> &'static Mutex<System> {
 }
 
 /// Makes the process's journal its standard error, as text, which journald
-/// takes with each line's priority. Called first in `main`; false where the
-/// process's journal was made before. For two kinds of program:
+/// takes with each line's priority, whatever [`STREAM`] says. Called first
+/// in `main`; false where the process's journal was made before. For a
+/// process whose own confinement holds no call of a socket's (decision
+/// 0139) -- the network manager's engine -- which its filter would end at
+/// its first entry, were it to open journald's socket.
 ///
-/// - one whose unit hands its standard error to the console as well
-///   (`StandardError=journal+console`) -- the keyring, whose vault that does
-///   not open says why there: journald sends to the console what reaches it
-///   by the stream, and nothing that reaches it by its socket. A test image
-///   has journald forward everything to the console
-///   (`systemd.journald.forward_to_console`), which needs nothing of this;
-/// - one that ends when its work is done, often right after its first line
-///   -- a oneshot, a helper, an instance for one connection: journald learns
-///   a datagram's unit from its sender's `/proc`, which a process that has
-///   ended no longer has, and a stream's as the stream is opened, so that
-///   `journalctl -u` finds every line of it.
-///
-/// An entry of the catalogue, or one with fields of its own, still goes to
-/// journald's socket where the stream is journald's: text keeps neither its
-/// `MESSAGE_ID` nor its fields, by which a reader and `journalctl -x` find
-/// it. Where the socket is not there, it is said as text too.
+/// Where the stream is kept for what a unit is -- its processes end by
+/// themselves, or what they say reaches the console as well -- the unit
+/// withholds [`STREAM`], and the program needs nothing of this: the one
+/// place that decides it is the unit builder (`atomos-modules`, decision
+/// 0256 as amended 2026-12-26).
 pub fn keep_the_stream() -> bool {
     PROCESS
-        .set(Mutex::new(System::keeping_the_stream()))
+        .set(Mutex::new(System::over(None, program(), Box::new(Stream))))
         .is_ok()
 }
 
@@ -384,7 +356,7 @@ mod tests {
 
     use super::{Journal, System, native, stream_is_the_journal};
     use crate::Priority;
-    use crate::entry::{Entry, FieldName, LibraryPlace};
+    use crate::entry::{Entry, LibraryPlace};
     use crate::limit::{BURST, INTERVAL};
     use crate::message::journal::ENTRIES_LEFT_OUT;
 
@@ -619,57 +591,6 @@ mod tests {
         ));
         assert!(System::to(&path, "atomos-test").is_err());
         assert!(format!("{journal:?}").starts_with("System { native: Some("));
-    }
-
-    /// A program that keeps the stream says a plain line there as text, and
-    /// an entry of the catalogue, or one with fields of its own, to
-    /// journald's socket, which alone carries them; with no socket, as text.
-    /// Technique: partition of the entry (plain, an identity, fields alone)
-    /// by the socket (there, not there). Oracle: what arrives on the socket
-    /// and on the stream (decision 0256, `Entry::text` keeping no field).
-    #[test]
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "an entry of no message, as a program not yet converted says one (ci/journal-unidentified.tsv)"
-    )]
-    fn a_kept_stream_takes_plain_lines_and_the_socket_takes_what_text_cannot_carry() {
-        let directory = temporary();
-        let (socket, path) = journald(&directory);
-        let stream = Kept::default();
-        let mut journal = System::over(
-            Some(
-                super::connected(&path)
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-            ),
-            "atomos-test".to_owned(),
-            Box::new(stream.clone()),
-        );
-        journal.stream_kept = true;
-        let own = [(FieldName::new("ATOMOS_OWN"), "value")];
-        journal.write(&Entry::unidentified(Priority::Info, "plain"));
-        journal.write(&Entry::new(
-            Priority::Notice,
-            &ENTRIES_LEFT_OUT,
-            "catalogued",
-        ));
-        journal.write(&Entry::unidentified(Priority::Info, "fielded").with(&own));
-        assert_eq!(stream.text(), "<6>plain\n");
-        let datagrams = received(&socket);
-        assert_eq!(datagrams.len(), 2, "{datagrams:?}");
-        assert!(datagrams[0].contains(&format!("MESSAGE_ID={}\n", ENTRIES_LEFT_OUT.id())));
-        assert!(datagrams[0].ends_with("MESSAGE=catalogued\n"));
-        assert!(datagrams[1].contains("ATOMOS_OWN=value\n"));
-        assert!(datagrams[1].ends_with("MESSAGE=fielded\n"));
-        // Without the socket, the stream takes it all, as text.
-        let stream = Kept::default();
-        let mut without = System::over(None, "atomos-test".to_owned(), Box::new(stream.clone()));
-        without.stream_kept = true;
-        without.write(&Entry::new(
-            Priority::Notice,
-            &ENTRIES_LEFT_OUT,
-            "catalogued",
-        ));
-        assert_eq!(stream.text(), "<5>[entries-left-out] catalogued\n");
     }
 
     #[test]
