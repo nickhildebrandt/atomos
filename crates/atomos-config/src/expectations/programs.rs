@@ -32,7 +32,9 @@
 //! command by the function's arguments -- `"$@"`, `"$1"`, `"${@:2}"`, a
 //! shell's `-c "$3"` or the words after a shell's script -- is read at each
 //! call with the words of that call, one whose commands are written out
-//! once, at its first. A function never
+//! once, at its first. A trap's action is read at the script's end, as
+//! the shell runs it at its condition (XCU 2.14 trap), with every function
+//! the script defined known by then. A function never
 //! called is read at the script's end, its commands written out, those its
 //! arguments would name left: it runs none. A function that calls itself
 //! names nothing more by calling itself where its commands are written out
@@ -1426,6 +1428,8 @@ struct Reader<'f> {
     calling: Vec<String>,
     /// Those of them called again while being read.
     recursed: BTreeSet<String>,
+    /// The actions of the traps set, read at the script's end.
+    trapped: Vec<Vec<Token>>,
     /// How many calls were read whose commands their arguments name.
     calls: usize,
     /// How many lists and commands the one being read is inside.
@@ -1442,6 +1446,7 @@ impl<'f> Reader<'f> {
             referenced: false,
             calling: Vec::new(),
             recursed: BTreeSet::new(),
+            trapped: Vec::new(),
             calls: 0,
             nesting: 0,
         }
@@ -1459,6 +1464,7 @@ impl<'f> Reader<'f> {
             referenced: false,
             calling: Vec::new(),
             recursed: BTreeSet::new(),
+            trapped: Vec::new(),
             calls: self.calls,
             nesting: self.nesting,
         };
@@ -1467,10 +1473,11 @@ impl<'f> Reader<'f> {
         read
     }
 
-    /// A script's list, then the functions it defined and never called,
-    /// each read for the commands it writes out.
+    /// A script's list, then its traps' actions, then the functions it
+    /// defined and never called, each read for the commands it writes out.
     fn whole(&mut self, tokens: &[Token]) -> Result<(), Unread> {
         self.list(tokens)?;
+        self.sprung()?;
         let names: Vec<String> = self.functions.keys().cloned().collect();
         for name in names {
             let Some(function) = self.functions.get_mut(&name).filter(|f| !f.called) else {
@@ -1479,6 +1486,18 @@ impl<'f> Reader<'f> {
             function.called = true;
             let body = Rc::clone(&function.body);
             self.in_function(&name, Vec::new(), true, &body)?;
+        }
+        self.sprung()
+    }
+
+    /// The actions of the traps set, read as the shell runs them, at their
+    /// condition: once the script's functions are all defined. An action
+    /// that sets a trap of its own has that one read next.
+    fn sprung(&mut self) -> Result<(), Unread> {
+        while !self.trapped.is_empty() {
+            for action in std::mem::take(&mut self.trapped) {
+                self.list(&action)?;
+            }
         }
         Ok(())
     }
@@ -1596,13 +1615,15 @@ impl<'f> Reader<'f> {
         Positional::Given(match of {
             Of::From(from) => self.positional.get(from..).unwrap_or_default().to_vec(),
             // A parameter no call gave expands to nothing: an empty word
-            // where it is quoted.
-            Of::One(one) => vec![
-                self.positional
-                    .get(one)
-                    .cloned()
-                    .unwrap_or_else(|| Word::literal("")),
-            ],
+            // where it is quoted. `$0` is never unset: where no `-c` gave
+            // it, it is the shell's own name, a word no reader knows.
+            Of::One(one) => vec![self.positional.get(one).cloned().unwrap_or_else(|| {
+                if one == 0 {
+                    Word::unknown()
+                } else {
+                    Word::literal("")
+                }
+            })],
         })
     }
 
@@ -1907,7 +1928,9 @@ impl<'f> Reader<'f> {
                     let tokens = Lexer::new(&said.join(" ")).tokens(false)?;
                     return self.list(&tokens);
                 }
-                // A trap's action, a script the shell runs at the signal.
+                // A trap's action, a script the shell runs at the signal:
+                // read at the script's end, where every function it may
+                // call is defined (`Reader::sprung`).
                 "trap" => {
                     let Some(action) = rest.first().filter(|_| rest.len() > 1) else {
                         return Ok(());
@@ -1918,7 +1941,8 @@ impl<'f> Reader<'f> {
                         Some(text) if text == "-" || text.parse::<u32>().is_ok() => Ok(()),
                         Some(text) => {
                             let tokens = Lexer::new(text).tokens(false)?;
-                            self.list(&tokens)
+                            self.trapped.push(tokens);
+                            Ok(())
                         }
                         None => Err(Unread("trap runs an expansion".to_owned())),
                     };
@@ -2257,6 +2281,16 @@ mod tests {
         assert_eq!(
             read("cleanup() { rm -f x; }; trap cleanup EXIT; said() { cat f; }; v=$(said)"),
             ["cat", "rm"]
+        );
+        // A trap's action runs at its condition: the functions it calls
+        // defined after the trap is set are the shell's, no programs (the
+        // layers' prelude's `cleanup`, which calls `gone` and `noted`).
+        assert_eq!(
+            read(
+                "cleanup() { gone || noted x; }; trap 'trap : TERM; cleanup' EXIT; \
+                 gone() { systemctl stop y; }; noted() { systemd-cat -t z; }"
+            ),
+            ["systemctl", "systemd-cat"]
         );
         // A function redefined is the new body where it is called next.
         assert_eq!(read("f() { ls; }; f; f() { id; }; f"), ["id", "ls"]);

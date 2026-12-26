@@ -9,7 +9,6 @@ use std::process::Output;
 
 use atomos_testkit::run::{Error, Run};
 use atomos_time::configuration::{Configuration, Server};
-use atomos_time::retention::{Steerer, Unnumbered};
 
 fn called(words: &[&str]) -> Output {
     Run::new(env!("CARGO_BIN_EXE_atomos-time"))
@@ -90,70 +89,17 @@ fn the_machine_s_roles_read_the_machine_s_places() {
     }
     // The retention finds no journal of the machine's in a directory of
     // the test's own, and removes nothing: silent where the directory may
-    // be missing (`-`), said where it may not. Steered, it first asks the
-    // host's user database for the steerer (decisions 0295 and 0317): one
-    // outcome, as it answers -- the account at its number, and the run is
-    // the unsettable one's; none, or another number, and it ends having
-    // judged nothing, saying which; no answer, and it is held, judging
-    // nothing in this run.
+    // be missing (`-`), said where it may not -- steered or not, as the
+    // steerer's number is the image's and asked of nobody (decision 0295).
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let path = directory.path().to_str().expect("a path of text");
     let kept = directory.path().join("kept");
     std::fs::write(&kept, b"").expect("a file of the directory's");
-    let socket = atomos_user_database::MULTIPLEXER;
-    let steered = Steerer::asked(&atomos_user_database::Database::machine());
-    let judged_nothing = |why: &str| {
-        format!(
-            "<3>atomos-time: the steerer, whose records date the journal: the user database at \
-             {socket} {why}; nothing is judged\n"
-        )
-    };
     for keeper in ["unsettable", "steered"] {
         let output = called(&["retain-journal", "90", keeper, &format!("-{path}")]);
         let said = stderr(&output);
-        match (keeper, &steered) {
-            ("unsettable", _) | (_, Ok(_)) => {
-                assert_eq!(output.status.code(), Some(0), "{keeper}: {said}");
-                assert!(!said.contains(path), "{keeper}: {said}");
-            }
-            (_, Err(Unnumbered::Absent)) => {
-                assert_eq!(output.status.code(), Some(1), "{said}");
-                assert_eq!(
-                    said,
-                    judged_nothing(
-                        "has no account atomos-time-steer, whose number the time service's \
-                         records are taken by"
-                    )
-                );
-            }
-            (_, Err(Unnumbered::Renumbered(id))) => {
-                assert_eq!(output.status.code(), Some(1), "{said}");
-                assert_eq!(
-                    said,
-                    judged_nothing(&format!(
-                        "gives the account atomos-time-steer the number {id}, not 469, the \
-                         number its name leads to and older boots' records were taken by"
-                    ))
-                );
-            }
-            (_, Err(Unnumbered::Unanswered(why))) => {
-                assert_eq!(
-                    output.status.code(),
-                    Some(i32::from(atomos_time::program::HELD)),
-                    "{}: {said}",
-                    atomos_error::said(why)
-                );
-                assert!(
-                    said.starts_with(&format!(
-                        "<4>atomos-time: the steerer, whose records date the journal, is not \
-                         known in this run: the user database at {socket} "
-                    )) && said.ends_with(
-                        "; nothing is judged and nothing removed, and the next run asks again\n"
-                    ),
-                    "{said}"
-                );
-            }
-        }
+        assert_eq!(output.status.code(), Some(0), "{keeper}: {said}");
+        assert!(!said.contains(path), "{keeper}: {said}");
         assert!(kept.exists(), "{keeper}: the directory's file removed");
     }
     let output = called(&["retain-journal", "90", "unsettable", path]);

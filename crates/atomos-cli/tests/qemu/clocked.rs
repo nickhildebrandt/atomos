@@ -41,11 +41,6 @@
 //! within the image's dates, then stepped once by the hypervisor's clock.
 //! Oracles: the steerer's lines, the boot's whole journal read back in
 //! order, and the claims.
-//!
-//! And the journal's retention without systemd's user database (decision
-//! 0317): the database stopped while the retention runs, which judges and
-//! removes nothing, and says so. Oracles: the unit's result and lines, and
-//! the journal's files.
 
 #![expect(
     clippy::print_stderr,
@@ -454,8 +449,6 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
         .parse()
         .unwrap_or_else(|_| panic!("no moment: {now}"));
     let old = now.saturating_sub(SET_NEWEST).div_ceil(DAY);
-    // With systemd's user database away, a keep of a day judges nothing.
-    nothing_judged_without_the_user_database(port, root);
     // Kept for thirty days more than it is old, it stays; kept for one, it
     // goes -- and nothing of this boot, which the clock was off by more
     // than a day for.
@@ -522,87 +515,6 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
     assert!(
         kept.contains(&format!("{STEPPED}{step} nanoseconds")),
         "no file verified holds the step of {step} ns:\n{kept}"
-    );
-}
-
-/// systemd's user database's multiplexer, as the `nss` module enables it:
-/// its socket, which starts it, and the service, which keeps the socket it
-/// was handed once it was started.
-const USER_DATABASE: &str = "systemd-userdbd.socket systemd-userdbd.service";
-
-/// Each of the journal's files put away -- archived, or put aside as
-/// damaged -- with its length and the moment it was last changed.
-const PUT_AWAY: &str = "stat --format='%n %s %Y' /var/log/journal/$(cat /etc/machine-id)/*@*";
-
-/// What the retention says where the user database did not answer for the
-/// steerer's account: that nothing of the journal is judged in the run.
-const NOT_KNOWN: &str = "atomos-time: the steerer, whose records date the journal, is not known \
-                         in this run: the user database at \
-                         /run/systemd/userdb/io.systemd.Multiplexer cannot be reached";
-
-/// And that the next run asks again.
-const ASKS_AGAIN: &str = "; nothing is judged and nothing removed, and the next run asks again";
-
-/// Verifies: decision 0317, point 1 (the steerer's account asked of
-/// systemd's user database, never read from `/etc/passwd`), and decision
-/// 0295 (nothing removed that is not judged). Technique: fault injection --
-/// the user database's socket unit and its service stopped while the
-/// retention's unit runs with a keep of a day, which would remove the
-/// journal of 2026-12-01 ([`SET_FILE`]); systemd leaves the socket's file
-/// where it bound it (no `RemoveOnStop=`), so the run meets a socket nobody
-/// listens on, as after the multiplexer's crash. Oracle: the unit's result,
-/// held (exit code 4, `atomos_time::program::HELD`); its line naming the
-/// database not reached and saying that nothing is judged; and every file
-/// of the journal put away before the run still there after it, as long and
-/// as old. The database is started again before anything is judged, and
-/// the retention's next runs ask it.
-fn nothing_judged_without_the_user_database(port: u16, root: &Path) {
-    let before = as_root(port, root, PUT_AWAY);
-    let away = as_root(
-        port,
-        root,
-        &format!(
-            "systemctl stop {USER_DATABASE}; systemctl is-active {USER_DATABASE}; ls -l \
-             /run/systemd/userdb/"
-        ),
-    );
-    let (result, said) = retained_by_its_unit(port, root, Some(1));
-    let after = as_root(port, root, PUT_AWAY);
-    let back = as_root(
-        port,
-        root,
-        &format!("systemctl start {USER_DATABASE}; systemctl is-active {USER_DATABASE}"),
-    );
-    eprintln!(
-        "the user database stopped:\n{away}\nkept for a day without it ({result}):\n{said}\nthe \
-         user database started again:\n{back}"
-    );
-    assert!(
-        away.starts_with("inactive\ninactive\n"),
-        "the user database was not stopped:\n{away}"
-    );
-    assert!(
-        back.starts_with("active\n"),
-        "the user database's socket is not back:\n{back}"
-    );
-    assert_eq!(
-        result, "exit-code",
-        "a run without the user database was not held:\n{said}"
-    );
-    assert!(
-        said.contains(NOT_KNOWN)
-            && said.contains(ASKS_AGAIN)
-            && !said.contains("atomos-time: removed "),
-        "a run without the user database judged the journal, or did not say why:\n{said}"
-    );
-    let missing: Vec<&str> = before
-        .lines()
-        .filter(|file| !after.lines().any(|kept| kept == *file))
-        .collect();
-    assert!(
-        before.contains("/system@7bf4b1dfda9d408dad184f6c3d759721-") && missing.is_empty(),
-        "files of the journal changed while nothing was judged: {missing:?}\nbefore:\n{before}\
-         \nafter:\n{after}"
     );
 }
 

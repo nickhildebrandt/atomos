@@ -135,7 +135,9 @@ directories to write:
   said in the journal (`atomos-time: the clock stepped by N nanoseconds`,
   `... the clock is now synchronised ...`, taken only from a line of
   `atomos-time-steer.service`'s stream by the account
-  `atomos-time-steer`'s number -- `_SYSTEMD_UNIT`, `_TRANSPORT=stdout` and
+  `atomos-time-steer`'s number, 469 -- part of the image, which the build
+  gives no other account, asked of nobody (decision 0295) --
+  `_SYSTEMD_UNIT`, `_TRANSPORT=stdout` and
   `_UID` together, the last of which journald takes from the socket's
   credentials and no process can set but one with the right to change its
   user; root with every right can delete the journal itself, so this is no
@@ -164,11 +166,6 @@ directories to write:
   4, so the unit is failed and `journal:keep` fails until it is resolved.
   journald's share of the filesystem, a tenth and at most 4 GiB, bounds
   what is held, so the hold never fills the pool;
-- judges nothing where the steerer's account is not known: where systemd's
-  user database names no `atomos-time-steer`, or gives it another number,
-  it fails; where the database gives no answer, it says so at warning
-  level, removes nothing in that run and ends with exit code 4, and the
-  next run asks again (decision 0317);
 - says how the running boot's clock was set, each file it removes and why,
   and a pool's directory of the journal that is missing.
 

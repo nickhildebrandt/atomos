@@ -34,7 +34,7 @@ use atomos_confinement::launch::{self, Helper, Program};
 use atomos_confinement::layers::{
     self, Confinement, forbid_privileges, limit_resources, restrict_access, restrict_system_calls,
 };
-use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
+use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_operations::copying::{End, Settings};
@@ -211,7 +211,7 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
         "traced" => {
             layers::confine(&Confinement {
                 limits: LIMITS,
-                system_calls: &every_call(),
+                system_calls: &AllowList::traced_run(),
                 beneath: &running::grants(&given.files, Operation::Copy, AccessFs::all()),
             });
             Ok(())
@@ -251,17 +251,6 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
             Ok(())
         }
     }
-}
-
-/// A list of every call Linux 6.12 knows but those no helper may make: the
-/// list of the run the helper's list is traced from.
-fn every_call() -> AllowList {
-    AllowList::of(
-        (0..=u32::from(u16::MAX))
-            .filter_map(SystemCall::from_number)
-            .filter(|call| REFUSED.iter().all(|&(name, _)| name != call.word()))
-            .map(|call| Entry { call, reason: None }),
-    )
 }
 
 // ---------------------------------------------------------------------------

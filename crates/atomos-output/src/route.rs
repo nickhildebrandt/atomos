@@ -449,8 +449,8 @@ mod tests {
         // Drawn, so that a running step has a line to stay short: the newest
         // logged line goes under it, and the step's own line keeps its name.
         // State transition over what it is doing: nothing, a line, the
-        // next line in its place; a line with nothing to show changes
-        // nothing.
+        // next line in its place; a line with nothing to show -- blanks,
+        // where a control character is shown escaped -- changes nothing.
         let (output, kept) = drawn();
         let route = output.route("Build gw");
         let step = route.add("Install packages: chromium");
@@ -488,7 +488,7 @@ mod tests {
         output.logged(
             Level::INFO,
             "sandbox",
-            &crate::log::Record::of(" \u{1b}\t \nunder it"),
+            &crate::log::Record::of("   \nunder it"),
         );
         assert_eq!(
             board.step(bar).and_then(|shown| shown.doing).as_deref(),

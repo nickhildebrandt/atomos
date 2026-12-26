@@ -67,31 +67,6 @@ pub enum Error {
         /// The file.
         path: PathBuf,
     },
-    /// The machine's user database names no steerer, whose number the time
-    /// service's records are taken by (decision 0295).
-    #[error(
-        "the user database at {socket} has no account {}, whose number the time service's \
-         records are taken by",
-        retention::STEERER_ACCOUNT
-    )]
-    NoSteerer {
-        /// The database's socket.
-        socket: PathBuf,
-    },
-    /// The machine's user database gives the steerer another number than
-    /// the one older boots' records were taken by (decision 0295).
-    #[error(
-        "the user database at {socket} gives the account {} the number {id}, not {}, the number \
-         its name leads to and older boots' records were taken by",
-        retention::STEERER_ACCOUNT,
-        retention::STEERER_NUMBER
-    )]
-    RenumberedSteerer {
-        /// The database's socket.
-        socket: PathBuf,
-        /// The number it gives.
-        id: u32,
-    },
 }
 
 /// The synchronising process's runtime directory on the machine, where its
@@ -298,9 +273,8 @@ pub const UNSETTABLE: &str = "unsettable";
 
 /// What [`RETAIN_JOURNAL`]'s exit code is where it holds archived files
 /// that its days would remove by their stamps: the clock not set, or a
-/// boot's never recorded -- or every file, where the user database gave no
-/// answer for the steerer's account -- the unit fails, and says so where a
-/// failed unit is looked for, without removing them.
+/// boot's never recorded -- the unit fails, and says so where a failed
+/// unit is looked for, without removing them.
 pub const HELD: u8 = 4;
 
 /// What keeps the machine's clock, as the retention is told it.
@@ -368,11 +342,6 @@ pub struct Retained {
     pub directories: Vec<Directory>,
     /// Where the machine's ID is: `/etc/machine-id` on the machine.
     pub machine: PathBuf,
-    /// Where systemd's user database is asked for the steerer's account,
-    /// which numbers the steerer's records ([`retention::Steerer`]): its
-    /// multiplexer's socket, [`atomos_user_database::MULTIPLEXER`] on the
-    /// machine (decision 0317).
-    pub user_database: PathBuf,
 }
 
 /// The share of the filesystem journald lets its files take, as its
@@ -451,9 +420,8 @@ pub fn retain_journal(
     clocks: &mut dyn Clocks,
     journal: &mut dyn Write,
 ) -> ExitCode {
-    let (machine, steerer) = match whose_journal(retained, journal) {
-        Ok(whose) => whose,
-        Err(exit) => return exit,
+    let Some((machine, steerer)) = whose_journal(retained, journal) else {
+        return ExitCode::FAILURE;
     };
     // Every directory read before any is judged: the steerer's records in
     // one date the files of the other.
@@ -689,15 +657,14 @@ fn read_journals(
 }
 
 /// Whose journal [`retain_journal`] judges: the machine's ID, which names
-/// its directory, and the steerer whose records date it where the keeper is
-/// the steerer -- or, said, the exit of a run that judges nothing: a
-/// failure where the ID cannot be read or the user database names no
-/// steerer at its number, [`HELD`] where the database gave no answer, which
-/// says nothing of the account, and the next run asks again.
+/// its directory -- or none, said, where it cannot be read -- and the
+/// steerer whose records date it where the keeper is the steerer: its
+/// account at the number the image gives it ([`retention::STEERER`]),
+/// asked of nobody.
 fn whose_journal(
     retained: &Retained,
     journal: &mut dyn Write,
-) -> Result<(String, Option<retention::Steerer>), ExitCode> {
+) -> Option<(String, Option<retention::Steerer>)> {
     let machine = match std::fs::read_to_string(&retained.machine) {
         Ok(machine) => machine.trim().to_owned(),
         Err(source) => {
@@ -713,57 +680,14 @@ fn whose_journal(
                     said(&error)
                 ),
             );
-            return Err(ExitCode::FAILURE);
+            return None;
         }
     };
     let steerer = match retained.keeper {
         Keeper::Nothing => None,
-        Keeper::Steerer => Some(steerer(&retained.user_database, journal)?),
+        Keeper::Steerer => Some(retention::STEERER),
     };
-    Ok((machine, steerer))
-}
-
-/// The steerer as systemd's user database at `socket` numbers it: a
-/// record is the steerer's by its number alone (decision 0295), and the
-/// database is the one way to find an account (decision 0317). Where it
-/// does not, that is said, and the exit returned: a failure where it names
-/// no steerer or gives it another number, [`HELD`] where it gave no answer
-/// -- never taken for an account that is absent. The database is given
-/// the bound its crate gives every lookup ([`atomos_user_database::WITHIN`]).
-fn steerer(socket: &Path, journal: &mut dyn Write) -> Result<retention::Steerer, ExitCode> {
-    let database =
-        atomos_user_database::Database::at(socket.to_owned(), atomos_user_database::WITHIN);
-    let error = match retention::Steerer::asked(&database) {
-        Ok(steerer) => return Ok(steerer),
-        Err(retention::Unnumbered::Unanswered(error)) => {
-            say(
-                journal,
-                Priority::Warning,
-                format_args!(
-                    "the steerer, whose records date the journal, is not known in this run: {}; \
-                     nothing is judged and nothing removed, and the next run asks again",
-                    said(&error)
-                ),
-            );
-            return Err(ExitCode::from(HELD));
-        }
-        Err(retention::Unnumbered::Absent) => Error::NoSteerer {
-            socket: socket.to_owned(),
-        },
-        Err(retention::Unnumbered::Renumbered(id)) => Error::RenumberedSteerer {
-            socket: socket.to_owned(),
-            id,
-        },
-    };
-    say(
-        journal,
-        Priority::Error,
-        format_args!(
-            "the steerer, whose records date the journal: {}; nothing is judged",
-            said(&error)
-        ),
-    );
-    Err(ExitCode::FAILURE)
+    Some((machine, steerer))
 }
 
 /// How the clock of the boot that writes the journal, `running`, was set,

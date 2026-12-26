@@ -78,23 +78,27 @@ const AWAITING_KINDS: &[(&str, &[&str])] = &[
     // with the layers' words (`layers::PRELUDE`) in bash: paid by a kind the
     // daemon measures itself -- the base's stall and pages read back summed
     // from the cgroup's files where awk sums them, the page size the
-    // kernel hands every process (`AT_PAGESZ`) where getconf says it, the
-    // services' runs compared where diff does, and the addresses asked by
-    // netlink where ip lists them.
+    // kernel hands every process (`AT_PAGESZ`) and the clock's ticks the
+    // steal time is counted in (`AT_CLKTCK`, `layers::prelude`'s `stolen`)
+    // where getconf says them, the services' runs compared where diff does,
+    // and the addresses asked by netlink where ip lists them.
     ("layers:floor", &["awk", "bash", "getconf"]),
-    ("layers:lower_layers_serve", &["awk", "bash", "diff", "ip"]),
-    ("layers:tasks_from_the_start", &["bash"]),
+    (
+        "layers:lower_layers_serve",
+        &["awk", "bash", "diff", "getconf", "ip"],
+    ),
+    ("layers:tasks_from_the_start", &["awk", "bash", "getconf"]),
     ("layers:workload_bounded", &["awk", "bash", "getconf"]),
     // Each attack of the exhaustion catalogue, asked with the same words:
     // paid by the same kind, which starts the attack's units in the
     // workload's slice and judges the base as the layers' claims do.
-    ("exhaustion:disk_fill", &["awk", "bash"]),
-    ("exhaustion:file_descriptors", &["awk", "bash"]),
-    ("exhaustion:fork_bomb", &["awk", "bash"]),
-    ("exhaustion:log_flood", &["awk", "bash"]),
-    ("exhaustion:memory_bomb", &["awk", "bash"]),
-    ("exhaustion:memory_files", &["awk", "bash"]),
-    ("exhaustion:thread_bomb", &["awk", "bash"]),
+    ("exhaustion:disk_fill", &["awk", "bash", "getconf"]),
+    ("exhaustion:file_descriptors", &["awk", "bash", "getconf"]),
+    ("exhaustion:fork_bomb", &["awk", "bash", "getconf"]),
+    ("exhaustion:log_flood", &["awk", "bash", "getconf"]),
+    ("exhaustion:memory_bomb", &["awk", "bash", "getconf"]),
+    ("exhaustion:memory_files", &["awk", "bash", "getconf"]),
+    ("exhaustion:thread_bomb", &["awk", "bash", "getconf"]),
     // Waits on the boot clock and the kernel's command line, in bash.
     ("target:root/hash", &["bash"]),
     ("target:root/hash_driver", &["awk", "bash"]),

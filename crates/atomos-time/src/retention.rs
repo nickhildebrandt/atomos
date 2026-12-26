@@ -96,11 +96,15 @@ pub const STEERER_ACCOUNT: &str = "atomos-time-steer";
 /// the service accounts (atomos-config's `accounts::derived`, which the
 /// time module's tests hold equal to this), kept by every image and every
 /// update (decision 0295, amended 2026-12-26). A record of an older boot was
-/// taken by the number of its day; a machine whose user database gives
-/// the steerer another judges nothing ([`Steerer::asked`]), as an old
-/// record would then count for no one and the files it dates would go by
-/// the moment their names say.
+/// taken by the number of its day, so the number is part of the image, not
+/// asked of the machine: the build makes the account at it or refuses the
+/// image, and gives it no other account (atomos-modules' account module),
+/// and the claim `time:steerer_numbered` asks the running machine's user
+/// database that it is the steerer's and no other's.
 pub const STEERER_NUMBER: u32 = 469;
+
+/// The steerer every machine has: its account at [`STEERER_NUMBER`].
+pub const STEERER: Steerer = Steerer::numbered(STEERER_NUMBER);
 
 /// The way a record comes: by the stream systemd hands the steerer as its
 /// standard error (`_TRANSPORT=stdout`), the only way it says a line.
@@ -129,29 +133,6 @@ impl Steerer {
         Self { uid }
     }
 
-    /// The steerer as `database`, systemd's user database, numbers its
-    /// account ([`STEERER_ACCOUNT`]), its record asked for by name: the one
-    /// way a program of atomos's finds an account (decision 0317).
-    ///
-    /// # Errors
-    ///
-    /// [`Unnumbered::Absent`] where the database has no such account,
-    /// [`Unnumbered::Renumbered`] where it gives it a number other than
-    /// [`STEERER_NUMBER`], and [`Unnumbered::Unanswered`] where it gives no
-    /// answer at all -- which says nothing of the account.
-    pub fn asked(database: &atomos_user_database::Database) -> Result<Self, Unnumbered> {
-        let id = database
-            .user_by_name(STEERER_ACCOUNT)
-            .map_err(Unnumbered::Unanswered)?
-            .ok_or(Unnumbered::Absent)?
-            .uid;
-        if id == STEERER_NUMBER {
-            Ok(Self::numbered(id))
-        } else {
-            Err(Unnumbered::Renumbered(id))
-        }
-    }
-
     /// Whether the entry at `entry` of `reader`, one of [`STEERER_UNIT`],
     /// came by its stream from the steerer's account.
     fn wrote<S: Source>(
@@ -164,19 +145,6 @@ impl Steerer {
                 && reader.field(entry, "_UID")?.as_deref() == Some(self.uid.to_string().as_bytes()),
         )
     }
-}
-
-/// Why a machine's user database gives no steerer to take records by.
-#[derive(Debug)]
-pub enum Unnumbered {
-    /// No account is named [`STEERER_ACCOUNT`].
-    Absent,
-    /// The account has this number, not [`STEERER_NUMBER`].
-    Renumbered(u32),
-    /// The database was not reached, did not answer, or answered an error
-    /// other than that there is no such record: nothing is known of the
-    /// account this time, neither that it is absent nor its number.
-    Unanswered(atomos_user_database::Error),
 }
 
 /// The field a record is read from.

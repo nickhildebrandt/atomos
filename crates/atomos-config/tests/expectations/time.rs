@@ -293,11 +293,54 @@ fn every_machine_claims_the_time_service_s_own() {
         for id in [
             "time:kept",
             "time:steerer_alone",
+            "time:steerer_numbered",
             "time:synchroniser_unprivileged",
         ] {
             assert!(ids.contains(&id), "{id}: {ids:?}");
         }
     }
+}
+
+/// Verifies: decision 0295 (amended 2026-12-26), the steerer's account at
+/// the number its name leads to, which no other account has; decision 0317.
+/// Technique: specification. Oracle: specification.
+#[test]
+fn the_steerer_s_account_is_claimed_at_its_number_and_no_other_s() {
+    // The number the journal's retention takes the clock's records by,
+    // asked of the running machine's user database by the test daemon,
+    // which fails where another name is listed at it beside the steerer.
+    let machine = claims("");
+    let numbered = machine
+        .iter()
+        .find(|claim| claim.id == "time:steerer_numbered")
+        .expect("claimed");
+    assert_eq!(numbered.level, Level::Three);
+    assert_eq!(
+        numbered.check,
+        Check::CommandOutputContains {
+            argv: vec![
+                "/usr/lib/atomos/atomos-testd".to_owned(),
+                "account".to_owned(),
+                "469".to_owned(),
+            ],
+            needle: "atomos-time-steer system listed\n".to_owned(),
+        }
+    );
+    // Broken by the account's line moved to the number beside it, every
+    // account file kept first and put back after.
+    let Breaker::Commands { breaks, mends } = &numbered.breaker else {
+        panic!("commands");
+    };
+    assert!(
+        breaks.ends_with(
+            "sed -i 's/^atomos-time-steer:x:469:/atomos-time-steer:x:470:/' /etc/passwd"
+        ),
+        "{breaks}"
+    );
+    assert!(
+        mends.contains("mv /run/atomos-broken-$file /etc/$file"),
+        "{mends}"
+    );
 }
 
 #[test]
