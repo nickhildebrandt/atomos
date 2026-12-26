@@ -276,7 +276,8 @@ fn a_client_whose_connection_a_copy_still_holds_keeps_its_picture_until_the_copy
 
 /// Verifies: REQ-COMPOSITOR-2. Technique: state-transition. Oracle: specification.
 ///
-/// The diagnosis (measurement 0329): switched on, the end of a client is
+/// The diagnosis (measurement 0329), part of the debug detail the log
+/// level's signals switch: switched on, the end of a client is
 /// said at the journal's debug level by its process, then the surfaces
 /// with a picture destroyed with it and the frame asked for, then the
 /// frame drawn without them -- its time, damage, pixels and elements;
@@ -286,19 +287,23 @@ fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
     let mut world = World::new(60_000);
     let pid = std::process::id();
     for on in [false, true] {
-        world.session.set_diagnosing(on);
-        assert_eq!(world.session.is_diagnosing(), on);
+        world.session.set_debug_detail(on);
+        assert_eq!(world.session.is_debug_detailed(), on);
         let mut guest = world.guest();
         world.as_guest(&mut guest, |world| {
             let _window = world.shown(100, 80, GREEN);
         });
         idle(&mut world);
         let switched = world.session.take_said();
-        let now = if on { "on" } else { "off" };
+        let now = if on {
+            "said at debug priority"
+        } else {
+            "no longer said"
+        };
         assert!(
             switched.contains(&(
                 Priority::Notice,
-                format!("the diagnosis of clients' ends and of each frame is {now}")
+                format!("each frame's record and each client's end are {now}")
             )),
             "{switched:?}"
         );

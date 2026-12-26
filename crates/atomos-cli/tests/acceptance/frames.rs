@@ -34,6 +34,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::desktop::{app_identifiers, as_ada, console_end, console_past, served, until_logged_in};
 use super::desktop_apps::opened;
+use super::pooled::as_root;
 
 /// What starts every line of the measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0155";
@@ -45,6 +46,16 @@ pub(crate) const COMMAND: &str = "atomos-composit";
 /// (`atomos_compositor::session::CHECK_SIGNAL`, written again here: this
 /// crate depends on none of the desktop's).
 const CHECK_SIGNAL: &str = "USR1";
+
+/// The log level's signals as `systemd(1)` takes them, which switch the
+/// compositor's debug detail -- each frame's record among it -- on and off
+/// (`atomos_compositor::session::log_level_signals`): sent to the session's
+/// unit as an administrator sends them, by `systemctl kill` to its main
+/// process, the compositor.
+const LOG_LEVEL: [&str; 2] = ["SIGRTMIN+22", "SIGRTMIN+23"];
+
+/// The session's unit, whose main process is the compositor.
+const SESSION_UNIT: &str = "atomos-desktop.service";
 
 /// The sentence typed, word by word, a key every [`KEY_GAP`].
 const TYPED: [&str; 9] = [
@@ -208,4 +219,101 @@ pub(crate) fn frames_of_a_session(
         );
     }
     statistics
+}
+
+/// The compositor of `machine` switched by the log level's `signal`
+/// ([`LOG_LEVEL`]), sent by root (`root` its key) at `port` to the
+/// session's unit as an administrator sends it, and waited for until it
+/// says `said` of its debug detail.
+fn debug_detail_switched(machine: &Machine, port: u16, root: &Path, (signal, said): (&str, &str)) {
+    let from = console_end(machine);
+    let _ = as_root(
+        port,
+        root,
+        &format!("systemctl kill --kill-whom=main --signal={signal} {SESSION_UNIT}"),
+    );
+    let _ = console_past(
+        machine,
+        from,
+        (
+            "the compositor's word of its debug detail",
+            Timeout::Answer.duration(),
+        ),
+        |console| console.contains(said),
+    );
+}
+
+/// Each frame's record the compositor of `machine` said while `shown` ran
+/// (desktop-quality FL-15, roadmap M22.401), as the laptop's prepared run
+/// takes them: its debug detail switched on and off by the log level's
+/// signals ([`debug_detail_switched`]), each switch waited for as the
+/// compositor says it; then read from this boot's journal at debug
+/// priority by root (`root` its key, at `port`), by the compositor's
+/// program and its name (the compositor's `frame_record` module says why),
+/// and read by the fluidity harness's own reader of them. Liveness alone,
+/// since QEMU draws in software and its speed is no measure: records were
+/// said, each frame committed with its profile, and some shown at the
+/// blank their page flip named.
+pub(crate) fn each_frame_s_record_while(
+    machine: &Machine,
+    port: u16,
+    root: &Path,
+    shown: impl FnOnce(),
+) -> Vec<atomos_frametrace::compositor::Record> {
+    let [on, off] = LOG_LEVEL;
+    debug_detail_switched(
+        machine,
+        port,
+        root,
+        (
+            on,
+            "each frame's record and each client's end are said at debug priority",
+        ),
+    );
+    shown();
+    debug_detail_switched(
+        machine,
+        port,
+        root,
+        (
+            off,
+            "each frame's record and each client's end are no longer said",
+        ),
+    );
+    let lines = as_root(
+        port,
+        root,
+        "journalctl -b -q --no-pager -o cat --priority=debug..debug \
+         _EXE=/usr/lib/atomos/atomos-compositor --identifier=atomos-compositor",
+    );
+    let records = atomos_frametrace::compositor::read(&lines)
+        .unwrap_or_else(|error| panic!("{}:\n{lines}", atomos_error::said(&error)));
+    let committed: Vec<_> = records
+        .iter()
+        .filter(|record| record.submit_us.is_some())
+        .collect();
+    let shown = records
+        .iter()
+        .filter(|record| record.presented.is_some())
+        .count();
+    let missed = records
+        .iter()
+        .filter(|record| record.missed == Some(true))
+        .count();
+    println!(
+        "{MEASURED}: each frame's record: {} said, {} committed, {shown} shown at their \
+         flip's blank, {missed} past the blank they aimed at",
+        records.len(),
+        committed.len(),
+    );
+    assert!(
+        !committed.is_empty(),
+        "no frame committed was said:\n{lines}"
+    );
+    assert!(
+        committed.iter().all(|record| record.profile.is_some()),
+        "a frame committed without its profile:\n{lines}"
+    );
+    assert!(shown > 0, "no frame was said shown:\n{lines}");
+    records
 }

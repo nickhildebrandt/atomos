@@ -98,7 +98,12 @@ takes away what it had set. No program is run (§3).
   (`--duration-ms`, required): its frames are the new frames submitted
   at or after the trigger and latched at a blank no later than its end.
   The recording must hold a blank at or after the end, or the scene
-  failed (`Unfinished`).
+  failed (`Unfinished`). Where its compositor counts the duration from
+  the presentation of a first frame that shows the start unchanged, as
+  atomos's does, a library caller says so (`run::Start::FirstFrame`,
+  amended 2026-12-25, roadmap M22.401): the animation then ends at the
+  first blank at or after the duration past the blank before its first
+  new frame, its last changed frame.
 - A dropped frame is a blank of the animation, from its first frame's
   to the last within its duration, on which no new frame was latched. A
   stall of any length counts, in the middle or at the end. The blanks
@@ -183,16 +188,29 @@ said. The other exit statuses are 0 (passed), 1 (failed) and 2 (a wrong
 command or input).
 
 **The compositor's frame record** (FL-15) is one JSON object per line,
-as its debug Varlink ring will serve it (roadmap M22.6). Its fields are
+as its debug Varlink ring will serve it (roadmap M22.6); until that ring
+is built, the compositor says the same objects as lines of its journal
+at debug priority, switched on at run time (decision 0256, amended
+2026-12-25; roadmap M22.401). Its fields are
 the frame clock's own (`Target`, `Presentation`) and the rest FL-15
 decides for a frame's statistics:
 
 - `output`, `frame`, `target_sequence`, `target_us`, `deadline_us`,
   `dispatch_us`, `lateness_us`, `cpu_us`, `gpu_us` and `submit_us`;
 - `presented`, holding `sequence`, `time_us`, `vsync` and `zero_copy`;
+- `drawn_us`, when the GPU finished drawing it, as its buffer's fences
+  said once it was shown; `null` where they said nothing or a time before
+  its drawing began -- a buffer the processor drew has the kernel's stub
+  fence, signalled once at boot, which is no time of the frame;
 - `missed`, whether it was shown later than the blank it aimed at;
 - `planes`, the KMS planes it was shown on by object id, and `rejected`,
-  why each element refused a plane of its own was composited.
+  why each element refused a plane of its own was composited;
+- `profile`, how a frame drawn was drawn: `cpu`, the processor it was
+  committed on, `run_us`, how long the compositor's thread ran from its
+  dispatch to its commit, `render_us`, how long its drawing and commit
+  took, and `cpu_khz` and `gpu_mhz`, the processor's and GPU's clocks as it
+  was committed (amended 2026-12-25, roadmap M22.401: what tells a frame
+  drawn slow at a low clock from one that waited).
 
 All times are microseconds of `CLOCK_MONOTONIC`. Unknown and missing
 fields are refused; a field without a value is written `null`, never

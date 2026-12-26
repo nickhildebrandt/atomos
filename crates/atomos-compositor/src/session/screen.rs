@@ -115,6 +115,13 @@ pub struct Head {
     /// keeps a head's clock and its frames on their way only while its
     /// number stays.
     pub serial: u64,
+    /// Its CRTC's index, as DRM's events name the output a blank or a flip
+    /// is of; a screen without CRTCs gives its heads their places. A
+    /// frame's record names its head by it ([`crate::frame_record`]).
+    pub crtc: u32,
+    /// The DRM device whose GPU draws it, where one does: a frame's record
+    /// reads its clock ([`crate::frame_record::Clocks`]).
+    pub device: Option<crate::logind::DeviceNumber>,
 }
 
 /// What a session draws on: the headless screen
