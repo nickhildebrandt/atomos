@@ -72,7 +72,7 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
     else {
         panic!("{breaks}");
     };
-    let Check::Attack { argv } = &filled.check else {
+    let Check::Attack { argv, .. } = &filled.check else {
         panic!("{:?}", filled.check);
     };
     assert!(
@@ -103,7 +103,7 @@ fn every_claim_that_freezes_kills_or_starves_the_workload_is_an_attack() {
     let mut attacks = Vec::new();
     for claim in &claims {
         match &claim.check {
-            Check::Attack { argv } => {
+            Check::Attack { argv, .. } => {
                 assert!(acts(argv), "{} attacks nothing", claim.id);
                 attacks.push(claim.id.as_str());
             }
@@ -582,7 +582,7 @@ fn the_kill_claim_s_network_is_read_of_a_kernel_as_the_base_names_it() {
 #[test]
 fn every_claim_s_script_is_one_line_bash_reads_and_a_timeout_ends() {
     for claim in layered(POOLED) {
-        let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
+        let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &claim.check else {
             panic!("{} asks a command: {:?}", claim.id, claim.check);
         };
         let [timeout, killed, seconds, shell, flag, script] = argv.as_slice() else {
@@ -637,7 +637,7 @@ fn filled_files_in_memory_note_whether_the_base_could_still_write_there() {
         .iter()
         .find(|claim| claim.id == "exhaustion:memory_files")
         .expect("claimed");
-    let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &filled.check else {
+    let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &filled.check else {
         panic!("{:?}", filled.check);
     };
     let script = argv.last().expect("a script");
@@ -673,7 +673,7 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
         .into_iter()
         .filter(|claim| claim.id.starts_with("exhaustion:"))
     {
-        let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
+        let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &claim.check else {
             panic!("{:?}", claim.check);
         };
         let script = argv.last().expect("a script");
@@ -892,7 +892,7 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
         .iter()
         .find(|claim| claim.id == "layers:floor")
         .expect("claimed");
-    let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &floor.check else {
+    let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &floor.check else {
         panic!("{:?}", floor.check);
     };
     let [timeout, killed, _, shell, flag, script] = argv.as_slice() else {
@@ -1141,7 +1141,7 @@ fn script_in<'a>(claims: &'a [Expectation], id: &str) -> &'a str {
         .iter()
         .find(|claim| claim.id == id)
         .unwrap_or_else(|| panic!("{id} claimed"));
-    let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
+    let (Check::CommandSucceeds { argv } | Check::Attack { argv, .. }) = &claim.check else {
         panic!("{:?}", claim.check);
     };
     argv.last().expect("a script")

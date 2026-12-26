@@ -105,7 +105,7 @@ crates/atomos-testd/src/breaking.rs	25
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	11
-crates/atomos-testd/src/main.rs	28	open: M0.101, the daemon in a booted test image only: the breaking run after the round (187-188) breaks the units of the machine it runs on; the arms of the line from the host (203-250) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (254) ends the image's round; ask-time's answer (667) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
+crates/atomos-testd/src/main.rs	24	open: M0.101, the daemon in a booted test image only: the breaking run after the round (189-190) breaks the units of the machine it runs on; the arms of the line from the host (205-250) run only once a command arrives on the image's serial line, and reboot, ask whether the cluster keeps its quorum, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (254) ends the image's round; ask-time's answer (683) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/crossing.rs	59
 crates/atomos-testd/src/probe/dhcp.rs	133

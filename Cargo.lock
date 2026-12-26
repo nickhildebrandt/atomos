@@ -3364,6 +3364,7 @@ dependencies = [
  "atomos-time",
  "atomos-time-record",
  "atomos-varlink",
+ "atomos-vault",
  "atomos-version",
  "hex",
  "proptest",

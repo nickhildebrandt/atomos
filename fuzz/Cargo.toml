@@ -348,9 +348,10 @@ atomos-template = { path = "../crates/atomos-template" }
 # (`read_answer_line`).
 atomos-test-world = { path = "../crates/atomos-test-world" }
 # A TCP segment as the prober reads it off a wire (`read_tcp_segment`),
-# and a desktop session's key files and manual pages as its claims read
-# them (`read_key_file`, `read_manual_page`): the test daemon's library,
-# which holds those alone.
+# a desktop session's key files and manual pages as its claims read
+# them (`read_key_file`, `read_manual_page`), and a cluster's etcd's
+# answers (`read_etcd_members`): the test daemon's library, which holds
+# those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`).
@@ -879,6 +880,10 @@ path = "targets/read_key_file.rs"
 [[bin]]
 name = "read_manual_page"
 path = "targets/read_manual_page.rs"
+
+[[bin]]
+name = "read_etcd_members"
+path = "targets/read_etcd_members.rs"
 
 [[bin]]
 name = "read_dns_frames"

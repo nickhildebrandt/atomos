@@ -15,7 +15,7 @@ fn attack_script(id: &str) -> String {
         .iter()
         .find(|claim| claim.id == id)
         .unwrap_or_else(|| panic!("{id} claimed"));
-    let Check::Attack { argv } = &claim.check else {
+    let Check::Attack { argv, .. } = &claim.check else {
         panic!("{:?}", claim.check);
     };
     argv.last().expect("a script").clone()

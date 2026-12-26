@@ -15,7 +15,7 @@
 
 use atomos_test_world::{Kind, escape, unescape};
 
-use super::{Breaker, Check, Expectation, Level};
+use super::{Breaker, Check, Expectation, Level, Takes};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
@@ -287,8 +287,10 @@ pub fn bindings(text: &str) -> Result<Vec<Binding>, Error> {
 /// The breakers of these claims, as a test image carries them for the
 /// daemon's breaking run (Q-230): a line for each claim whose breaker is its
 /// module's -- its id, `commands`, the script that breaks it and the one that
-/// mends it -- or that has none -- its id, `unbreakable`, and why. A claim
-/// broken as its kind is broken is on no line: the daemon knows how.
+/// mends it, and, where its breaking takes this server's voter of its
+/// cluster, `voter` after them (decision 0148, amended 2026-12-26) -- or
+/// that has none -- its id, `unbreakable`, and why. A claim broken as its
+/// kind is broken is on no line: the daemon knows how.
 #[must_use]
 pub fn breakers(expectations: &[Expectation]) -> String {
     let mut out = String::new();
@@ -298,6 +300,13 @@ pub fn breakers(expectations: &[Expectation]) -> String {
             Breaker::Commands { breaks, mends } => {
                 vec![expectation.id.as_str(), "commands", breaks, mends]
             }
+            Breaker::TakesAVoter { breaks, mends } => vec![
+                expectation.id.as_str(),
+                "commands",
+                breaks,
+                mends,
+                Takes::Voter.word(),
+            ],
             Breaker::Unbreakable(_, why) => vec![expectation.id.as_str(), "unbreakable", why],
         };
         out.push_str(
@@ -792,7 +801,12 @@ fn check(check: &Check) -> Vec<String> {
             listed("command-excludes", Some(needle), argv)
         }
         Check::CommandSucceeds { argv } => listed("command-succeeds", None, argv),
-        Check::Attack { argv } => listed(atomos_test_world::answer::ATTACK, None, argv),
+        // What it takes first, then its command.
+        Check::Attack { takes, argv } => listed(
+            atomos_test_world::answer::ATTACK,
+            Some(&takes.word().to_owned()),
+            argv,
+        ),
         Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
         Check::PortReachableFrom { network, on, port } => {
             three("port-open", network, &port.written(), on)

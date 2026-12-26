@@ -28,9 +28,11 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_image_names::BREAK;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_test_world::answer::Takes;
 
 use crate::answer::{self, Answer};
 use crate::claim::{Claim, unescape};
+use crate::quorum::Kept;
 use crate::systemd;
 
 /// Where the build puts how each claim is broken, where its kind does not say.
@@ -60,26 +62,43 @@ pub(crate) fn asked() -> bool {
 /// How the build says a claim is broken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Declared {
-    /// A script that breaks it, and one that mends it.
-    Commands { breaks: String, mends: String },
+    /// A script that breaks it, and one that mends it -- the breaking
+    /// taking this server's voter of its cluster, where `voter` (decision
+    /// 0148, amended 2026-12-26), and so run only once the other voters
+    /// keep the quorum without it.
+    Commands {
+        breaks: String,
+        mends: String,
+        voter: bool,
+    },
     /// None, and why.
     Unbreakable(String),
 }
 
-/// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>` or
+/// The breakers file, by claim: `<id>\tcommands\t<breaks>\t<mends>`, and
+/// `\tvoter` after them where the breaking takes this server's voter -- the
+/// one word the build writes there, any other a line it does not write -- or
 /// `<id>\tunbreakable\t<why>`, a line each.
 fn declared(text: &str) -> BTreeMap<String, Declared> {
     text.split('\n')
         .filter_map(|line| {
             let fields: Vec<String> = line.split('\t').map(unescape).collect();
             match &fields[..] {
-                [id, kind, breaks, mends] if kind == "commands" => Some((
-                    id.clone(),
-                    Declared::Commands {
-                        breaks: breaks.clone(),
-                        mends: mends.clone(),
-                    },
-                )),
+                [id, kind, breaks, mends, takes @ ..] if kind == "commands" => {
+                    let voter = match takes {
+                        [] => false,
+                        [takes] if takes == Takes::Voter.word() => true,
+                        _ => return None,
+                    };
+                    Some((
+                        id.clone(),
+                        Declared::Commands {
+                            breaks: breaks.clone(),
+                            mends: mends.clone(),
+                            voter,
+                        },
+                    ))
+                }
                 [id, kind, why] if kind == "unbreakable" => {
                     Some((id.clone(), Declared::Unbreakable(why.clone())))
                 }
@@ -194,6 +213,13 @@ fn scripted(breaks: &str, mends: String) -> Result<Undo, String> {
         |()| "what it did is mended".to_owned(),
     );
     Err(format!("{why}; {mended}"))
+}
+
+/// Whether a breaker may break now: where it takes this server's voter
+/// (`voter`), once `kept` says the other voters keep the quorum without it
+/// -- why not, where they do not; at once otherwise.
+fn taken(voter: bool, kept: Kept) -> Result<(), String> {
+    if voter { kept() } else { Ok(()) }
 }
 
 /// A directory the image itself holds, which the overlay over it does not
@@ -697,6 +723,8 @@ fn planted(root: &Path, name: &str, content: &[u8]) -> Result<Undo, String> {
 pub(crate) struct OneByOne {
     declared: BTreeMap<String, Declared>,
     mending: BTreeMap<String, Undo>,
+    /// Whether this server's voter may be taken now.
+    kept: Kept,
     /// What asks systemd's manager to forget its units' starts.
     manager: String,
     /// What a mend waits for.
@@ -705,25 +733,38 @@ pub(crate) struct OneByOne {
 
 impl OneByOne {
     /// With the breakers file the build wrote, and the manager it asks,
-    /// `machine`.
+    /// `machine`: a voter taken once its cluster's etcd says the others
+    /// keep the quorum ([`crate::quorum::kept`]).
     pub(crate) fn new(breakers: &str, machine: systemd::Machine<'_>) -> Self {
+        Self::keeping(breakers, machine, crate::quorum::kept)
+    }
+
+    /// [`OneByOne::new`], a voter taken once `kept` says so.
+    fn keeping(breakers: &str, machine: systemd::Machine<'_>, kept: Kept) -> Self {
         Self {
             declared: declared(breakers),
             mending: BTreeMap::new(),
+            kept,
             manager: machine.forget.to_owned(),
             startup: machine.startup,
         }
     }
 
-    /// Break `claim`, as its module says or its kind is: why not, where it
-    /// was not.
-    pub(crate) fn broke(&mut self, claim: &Claim) -> Result<(), String> {
+    /// Break the claim `id` of `claims`, as its module says or its kind is:
+    /// why not, where it was not -- none of the machine's among them.
+    pub(crate) fn broke(&mut self, claims: &[Claim], id: &str) -> Result<(), String> {
+        let claim = crate::claim::by_id(claims, id).ok_or("no such claim")?;
         if self.mending.contains_key(&claim.id) {
             return Err("it is broken already".to_owned());
         }
         let undo = match self.declared.get(&claim.id) {
             Some(Declared::Unbreakable(why)) => return Err(why.clone()),
-            Some(Declared::Commands { breaks, mends }) => systemd::forget_starts(&self.manager)
+            Some(Declared::Commands {
+                breaks,
+                mends,
+                voter,
+            }) => taken(*voter, self.kept)
+                .and_then(|()| systemd::forget_starts(&self.manager))
                 .and_then(|()| scripted(breaks, mends.clone()))
                 .map_err(|why| format!("it could not be broken: {why}"))?,
             None => {
@@ -788,19 +829,27 @@ impl Broken {
 /// finished starting ([`mend`]), and each time asked as `ask` asks:
 /// on the machine, with the files its test places placed just before and
 /// removed after each ask (roadmap M3.151), so that an ask that uses its
-/// file up leaves the next its own.
+/// file up leaves the next its own -- and broken, where its breaking takes
+/// this server's voter, only once `kept` says the other voters keep the
+/// quorum without it, else said unmended with why: never passed.
 fn broken(
-    claim: &Claim,
-    declared: Option<&Declared>,
+    (claim, declared): (&Claim, Option<&Declared>),
     patience: Patience,
-    machine: systemd::Machine<'_>,
+    (machine, kept): (systemd::Machine<'_>, Kept),
     ask: &dyn Fn(&Claim) -> Answer,
 ) -> Broken {
     let manager = machine.forget;
     let undo = match declared {
         Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
-        Some(Declared::Commands { breaks, mends }) => {
-            match systemd::forget_starts(manager).and_then(|()| scripted(breaks, mends.clone())) {
+        Some(Declared::Commands {
+            breaks,
+            mends,
+            voter,
+        }) => {
+            match taken(*voter, kept)
+                .and_then(|()| systemd::forget_starts(manager))
+                .and_then(|()| scripted(breaks, mends.clone()))
+            {
                 Ok(undo) => undo,
                 Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
             }
@@ -909,10 +958,9 @@ pub(crate) fn run_over(
             Broken::None("answered, and not broken in this run: --unbroken".to_owned())
         } else {
             broken(
-                claim,
-                declared.get(&claim.id),
+                (claim, declared.get(&claim.id)),
                 PATIENCE,
-                machine,
+                (machine, crate::quorum::kept),
                 &crate::fixtures::ask,
             )
         };
@@ -976,11 +1024,22 @@ mod tests {
         mending: Duration::from_millis(100),
     };
 
+    /// Whether a voter may be taken, where nothing that takes one is
+    /// broken: never asked.
+    fn unasked() -> Result<(), String> {
+        panic!("a breaker that takes no voter asked whether one may be taken")
+    }
+
     /// `claim` broken as `declared` says, asked, mended and asked again, at
     /// a test's pace, before a manager that forgets.
     fn quick(claim: &Claim, declared: Option<&Declared>) -> Broken {
         let manager = Manager::forgetting();
-        broken(claim, declared, QUICK, manager.machine(), &answer::about)
+        broken(
+            (claim, declared),
+            QUICK,
+            (manager.machine(), unasked),
+            &answer::about,
+        )
     }
 
     fn scratch(name: &str) -> tempfile::TempDir {
@@ -1102,6 +1161,7 @@ mod tests {
         let script = Declared::Commands {
             breaks: format!("touch '{}'", marked.display()),
             mends: format!("rm '{}'", marked.display()),
+            voter: false,
         };
         let imported = machine.at("/srv/import/readings.csv");
         let asks = std::cell::Cell::new(0);
@@ -1123,7 +1183,12 @@ mod tests {
         };
         let manager = Manager::forgetting();
         assert_eq!(
-            broken(&held, Some(&script), QUICK, manager.machine(), &importing),
+            broken(
+                (&held, Some(&script)),
+                QUICK,
+                (manager.machine(), unasked),
+                &importing
+            ),
             Broken::Failed("broken".to_owned())
         );
         assert_eq!(asks.get(), 2, "asked while broken and once mended");
@@ -1172,20 +1237,105 @@ mod tests {
         let read = declared(
             "system:hostname/live\tcommands\thostname broken-by-a-test\thostname 'gw'\n\
              system:locale/live\tunbreakable\tthe daemon's own environment\n\
+             k3s:running\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\tvoter\n\
+             k3s:ready\tcommands\tstop\tstart\tworkload\n\
+             k3s:node\tcommands\tstop\tstart\tvoter\tvoter\n\
+             k3s:voters\tcommands\tstop\tstart\tthe pool\n\
              not a line the build writes\n",
+        );
+        // Its breaking takes this server's voter.
+        assert_eq!(
+            read["k3s:running"],
+            Declared::Commands {
+                breaks: "systemctl stop k3s.service".to_owned(),
+                mends: "systemctl start k3s.service".to_owned(),
+                voter: true,
+            }
         );
         assert_eq!(
             read["system:hostname/live"],
             Declared::Commands {
                 breaks: "hostname broken-by-a-test".to_owned(),
                 mends: "hostname 'gw'".to_owned(),
+                voter: false,
             }
         );
         assert_eq!(
             read["system:locale/live"],
             Declared::Unbreakable("the daemon's own environment".to_owned())
         );
-        assert_eq!(read.len(), 2);
+        // A breaker says it takes the voter once, by that word alone: a
+        // line that says more, or another word -- the workload's too, which
+        // an attack says and a breaker never -- is none the build writes.
+        assert!(!read.contains_key("k3s:ready"), "{read:?}");
+        assert_eq!(read.len(), 3);
+    }
+
+    #[test]
+    fn a_breaker_that_takes_the_voter_breaks_only_while_the_others_keep_the_quorum() {
+        // Requirement: decision 0148, amended 2026-12-26 -- the same
+        // declaration for a breaker that stops k3s as for a claim: it
+        // breaks only once the others keep the quorum, and where they do
+        // not it is a breaker that could not break, said with why -- never
+        // a pass. Technique: equivalence partitioning over the quorum's
+        // answer, in both the breaking run's cycle and the line's one by
+        // one. Oracle: the breaker's mark, made or not.
+        let kept: crate::quorum::Kept = || Ok(());
+        let short: crate::quorum::Kept = || Err("1 of the 2 other voters reached".to_owned());
+        let temporary = scratch("voter");
+        let at = temporary.path();
+        let path = at.join("hostname");
+        std::fs::write(&path, "gw\n").expect("written");
+        let marked = at.join("broke");
+        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
+        let script = Declared::Commands {
+            breaks: format!(
+                "touch '{}' && echo other > '{}'",
+                marked.display(),
+                path.display()
+            ),
+            mends: format!("echo gw > '{}'", path.display()),
+            voter: true,
+        };
+        let manager = Manager::forgetting();
+        assert_eq!(
+            broken(
+                (&held, Some(&script)),
+                QUICK,
+                (manager.machine(), short),
+                &answer::about,
+            ),
+            Broken::Unmended("it could not be broken: 1 of the 2 other voters reached".to_owned())
+        );
+        assert!(!marked.exists(), "its breaker was not run");
+        assert_eq!(manager.times_asked(), 0, "nor systemd asked");
+        assert!(matches!(
+            broken(
+                (&held, Some(&script)),
+                QUICK,
+                (manager.machine(), kept),
+                &answer::about,
+            ),
+            Broken::Failed(_)
+        ));
+        assert!(marked.exists(), "its breaker was run");
+        // One by one, as the line asks it.
+        std::fs::remove_file(&marked).expect("taken away");
+        let breakers = format!(
+            "{}\tcommands\ttouch '{}'\ttrue\tvoter\n",
+            held.id,
+            marked.display()
+        );
+        let mut short_of_it = OneByOne::keeping(&breakers, manager.machine(), short);
+        assert_eq!(
+            short_of_it.broke(std::slice::from_ref(&held), &held.id),
+            Err("it could not be broken: 1 of the 2 other voters reached".to_owned())
+        );
+        assert!(!marked.exists(), "its breaker was not run");
+        let mut keeping = OneByOne::keeping(&breakers, manager.machine(), kept);
+        assert_eq!(keeping.broke(std::slice::from_ref(&held), &held.id), Ok(()));
+        assert!(marked.exists(), "its breaker was run");
+        assert_eq!(keeping.mended(&held.id), Ok(()));
     }
 
     #[test]
@@ -1324,6 +1474,7 @@ mod tests {
         let elsewhere = Declared::Commands {
             breaks: "true".to_owned(),
             mends: "true".to_owned(),
+            voter: false,
         };
         assert!(matches!(
             quick(&claim("file-equals", &[&path, "gw"]), Some(&elsewhere)),
@@ -1333,6 +1484,7 @@ mod tests {
         let refused = Declared::Commands {
             breaks: "false".to_owned(),
             mends: "true".to_owned(),
+            voter: false,
         };
         assert!(matches!(
             quick(&claim("file-equals", &[&path, "gw"]), Some(&refused)),
@@ -1650,17 +1802,25 @@ mod tests {
             manager.machine(),
         );
         assert_eq!(
-            one_by_one.broke(&held),
+            one_by_one.broke(std::slice::from_ref(&held), &held.id),
             Err("what nothing on a running machine changes".to_owned()),
             "its module says why not"
         );
         let mut one_by_one = OneByOne::new("", manager.machine());
         assert_eq!(one_by_one.mended("a:b"), Err("it is not broken".to_owned()));
+        // A claim the machine does not have: said so, nothing broken.
+        assert_eq!(
+            one_by_one.broke(std::slice::from_ref(&held), "a:c"),
+            Err("no such claim".to_owned())
+        );
         assert_eq!(manager.times_asked(), 0);
-        assert_eq!(one_by_one.broke(&held), Ok(()));
+        assert_eq!(
+            one_by_one.broke(std::slice::from_ref(&held), &held.id),
+            Ok(())
+        );
         assert_eq!(std::fs::read(&path).expect("there"), BROKEN);
         assert_eq!(
-            one_by_one.broke(&held),
+            one_by_one.broke(std::slice::from_ref(&held), &held.id),
             Err("it is broken already".to_owned())
         );
         assert_eq!(one_by_one.mended("a:b"), Ok(()));
@@ -1680,6 +1840,7 @@ mod tests {
         let script = Declared::Commands {
             breaks: format!("touch '{}'", marked.display()),
             mends: "true".to_owned(),
+            voter: false,
         };
         let refused = "it could not be broken: systemd did not forget its units' starts: Access \
                        denied";
@@ -1687,21 +1848,30 @@ mod tests {
         // The breaking run's: neither a script nor a kind's breaking begun.
         let manager = Manager::start(0);
         let came = broken(
-            &held,
-            Some(&script),
+            (&held, Some(&script)),
             QUICK,
-            manager.machine(),
+            (manager.machine(), unasked),
             &answer::about,
         );
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert!(!marked.exists(), "its breaker was not run");
-        let came = broken(&held, None, QUICK, manager.machine(), &answer::about);
+        let came = broken(
+            (&held, None),
+            QUICK,
+            (manager.machine(), unasked),
+            &answer::about,
+        );
         assert_eq!(came, Broken::Unmended(refused.to_owned()));
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         // Broken, and refused before the mending: mended all the same, and
         // a breaker that is wrong.
         let manager = Manager::start(1);
-        let came = broken(&held, None, QUICK, manager.machine(), &answer::about);
+        let came = broken(
+            (&held, None),
+            QUICK,
+            (manager.machine(), unasked),
+            &answer::about,
+        );
         assert_eq!(
             came,
             Broken::Unmended("systemd did not forget its units' starts: Access denied".to_owned())
@@ -1715,13 +1885,22 @@ mod tests {
             &format!("a:b\tcommands\t{}", "true\ttrue"),
             manager.machine(),
         );
-        assert_eq!(one_by_one.broke(&held), Err(refused.to_owned()));
+        assert_eq!(
+            one_by_one.broke(std::slice::from_ref(&held), &held.id),
+            Err(refused.to_owned())
+        );
         let mut one_by_one = OneByOne::new("", manager.machine());
-        assert_eq!(one_by_one.broke(&held), Err(refused.to_owned()));
+        assert_eq!(
+            one_by_one.broke(std::slice::from_ref(&held), &held.id),
+            Err(refused.to_owned())
+        );
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
         let manager = Manager::start(1);
         let mut one_by_one = OneByOne::new("", manager.machine());
-        assert_eq!(one_by_one.broke(&held), Ok(()));
+        assert_eq!(
+            one_by_one.broke(std::slice::from_ref(&held), &held.id),
+            Ok(())
+        );
         assert_eq!(
             one_by_one.mended("a:b"),
             Err("systemd did not forget its units' starts: Access denied".to_owned())
@@ -1744,6 +1923,7 @@ mod tests {
         let partway = Declared::Commands {
             breaks: format!("echo broken > {quoted} && false"),
             mends: format!("echo gw > {quoted}"),
+            voter: false,
         };
         let came = quick(&claim("file-equals", &[&path_text, "gw"]), Some(&partway));
         assert!(
@@ -1756,6 +1936,7 @@ mod tests {
         let unmendable = Declared::Commands {
             breaks: format!("echo broken > {quoted} && false"),
             mends: "echo cannot >&2; false".to_owned(),
+            voter: false,
         };
         let came = quick(
             &claim("file-equals", &[&path_text, "gw"]),
@@ -1772,8 +1953,9 @@ mod tests {
         let breakers =
             format!("a:b\tcommands\techo broken > {quoted} && false\techo gw > {quoted}\n");
         let mut one_by_one = OneByOne::new(&breakers, manager.machine());
+        let held = claim("file-equals", &[&path_text, "gw"]);
         let why = one_by_one
-            .broke(&claim("file-equals", &[&path_text, "gw"]))
+            .broke(std::slice::from_ref(&held), &held.id)
             .expect_err("it fails partway");
         assert!(why.ends_with("; what it did is mended"), "{why}");
         assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");

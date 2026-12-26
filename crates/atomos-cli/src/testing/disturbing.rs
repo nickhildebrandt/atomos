@@ -464,10 +464,46 @@ fn member_stopped(member: Option<&Running>) -> Result<(), Error> {
 }
 
 /// The member [`member_stopped`] stopped, for `what` stopped it, going on
-/// where it was.
-fn member_back(what: Disturbance, member: Option<&Running>) -> Result<(), Error> {
+/// where it was -- and `image` asked to say its cluster's quorum is whole
+/// again ([`whole_again`]) before anything else is done to it.
+fn member_back(
+    what: Disturbance,
+    member: Option<&Running>,
+    image: &mut dyn Asked,
+) -> Result<(), Error> {
     match (what, member) {
-        (Disturbance::Member, Some(member)) => member.paused(false),
+        (Disturbance::Member, Some(member)) => {
+            member.paused(false).and_then(|()| whole_again(image))
+        }
+        _ => Ok(()),
+    }
+}
+
+/// How long `image`'s daemon is given to say its cluster's quorum is whole
+/// again: as long as it waits for it at most, and half a minute for its
+/// line.
+const WHOLE_AGAIN: Duration =
+    atomos_test_world::answer::VOTER_WAITED.saturating_add(Duration::from_secs(30));
+
+/// `image`'s daemon asked whether the other voters of its cluster keep the
+/// quorum without it (`quorum`, decision 0148, amended 2026-12-26): once a
+/// member that was stopped goes on, its voter is healthy again before the
+/// next disturbance takes this one's -- a reboot, which stops k3s, with
+/// the founder not yet back would leave one voter of three (the cluster's
+/// QEMU run of 2026-12-26, its founder's k3s exiting as its leader election
+/// was lost).
+///
+/// # Errors
+///
+/// Where the daemon says it is not, or says nothing in time.
+fn whole_again(image: &mut dyn Asked) -> Result<(), Error> {
+    let answer = image.told("quorum", WHOLE_AGAIN, &|line| {
+        report::done(line, "quorum", "whole").is_some()
+    })?;
+    match report::done(&answer, "quorum", "whole") {
+        Some(Err(why)) => {
+            anyhow::bail!("its cluster's quorum was not whole again once the member went on: {why}")
+        }
         _ => Ok(()),
     }
 }
@@ -560,7 +596,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
     if what != Disturbance::Cables {
         image.reboots_in_place(false)?;
     }
-    member_back(what, machines.member)?;
+    member_back(what, machines.member, image)?;
     let round = said.get(from..).unwrap_or_default();
     let again = asked_again(round, probing(&mut machines.prober), machines.dialled)?;
     Ok(Disturbed {
@@ -1242,9 +1278,9 @@ mod tests {
         // attack round's, another), and an attack that never held. Oracle:
         // the daemon's own reason, atomos_test_world::answer::THE_ATTACK_ROUND.
         use atomos_test_world::answer::THE_ATTACK_ROUND;
-        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tbash\n\
-                      layers:lower_layers_serve\t3\tlayers:-\tattack\tbash\n\
-                      exhaustion:log_flood\t3\texhaustion:-\tattack\tbash\n\
+        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\tbash\n\
+                      layers:lower_layers_serve\t3\tlayers:-\tattack\tworkload\tbash\n\
+                      exhaustion:log_flood\t3\texhaustion:-\tattack\tworkload\tbash\n\
                       layers:floor\t2\tlayers:-\tcommand-succeeds\tbash\n";
         let held = Held::of(
             "TESTD ok exhaustion:fork_bomb [exhaustion:-]\n\
@@ -1337,15 +1373,17 @@ mod tests {
         );
         // Nothing to bring back after any other disturbance, or where none
         // was stopped.
-        super::member_back(Disturbance::Disk, None).expect("nothing to do");
-        super::member_back(Disturbance::Member, None).expect("none was stopped");
+        let mut image = Scripted::saying(&[]);
+        super::member_back(Disturbance::Disk, None, &mut image).expect("nothing to do");
+        super::member_back(Disturbance::Member, None, &mut image).expect("none was stopped");
+        assert!(image.told.is_empty(), "nothing asked: {:?}", image.told);
         // A member beside it whose hypervisor cannot be asked: neither
         // stopped nor brought back, and said so by its name.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut member = crate::testing::qemu::tests::unaskable(temporary.path());
         for refused in [
             super::member_stopped(Some(&member)),
-            super::member_back(Disturbance::Member, Some(&member)),
+            super::member_back(Disturbance::Member, Some(&member), &mut image),
         ] {
             let said = atomos_error::said(refused.expect_err("not asked").as_ref());
             assert!(said.starts_with("gw's hypervisor: "), "{said}");
@@ -1714,6 +1752,37 @@ mod tests {
                 "a connection made within 5 ms",
             ]);
         assert_eq!(summary("gw.qcow2", &came[..1]), passed);
+    }
+
+    #[test]
+    fn a_member_back_is_waited_for_until_the_quorum_is_whole_again() {
+        // Requirement: decision 0148, amended 2026-12-26 -- once the member
+        // that was stopped goes on, nothing else is done to the machine
+        // before the other voters keep the quorum without it. Technique:
+        // equivalence partitioning over the daemon's answer: kept, not
+        // kept, none. Oracle: the daemon's own line, `TESTD quorum whole`.
+        let mut kept = Scripted::saying(&["TESTD quorum whole\n"]);
+        super::whole_again(&mut kept).expect("whole again");
+        assert_eq!(kept.told, ["quorum"]);
+        let mut short = Scripted::saying(&[
+            "TESTD quorum whole\tthe other voters did not keep the cluster's quorum without this \
+             one within 240 s -- 1 of the 2 other voters reached\n",
+        ]);
+        let refused = super::whole_again(&mut short).expect_err("not whole");
+        assert_eq!(
+            refused.to_string(),
+            "its cluster's quorum was not whole again once the member went on: the other voters \
+             did not keep the cluster's quorum without this one within 240 s -- 1 of the 2 other \
+             voters reached"
+        );
+        let mut silent = Scripted::saying(&["TESTD round 2\n"]);
+        assert_eq!(
+            super::whole_again(&mut silent)
+                .expect_err("unanswered")
+                .to_string(),
+            "quorum: not answered"
+        );
+        assert!(super::WHOLE_AGAIN > atomos_test_world::answer::VOTER_WAITED);
     }
 
     /// A daemon on its line that says, at each line it is told, the next of

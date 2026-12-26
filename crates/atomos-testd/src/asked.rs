@@ -41,6 +41,12 @@ pub(crate) enum Command {
     /// `reboot`: the machine started again, cleanly -- what a disturbance
     /// asks of it before a round (Q-187).
     Reboot,
+    /// `quorum`: whether the other voters of this server's etcd keep the
+    /// cluster's quorum without it, waited for as long as a claim that takes
+    /// the voter waits, and whole whatever a wait before it came to
+    /// (decision 0148, amended 2026-12-26) -- what the disturbance that
+    /// stops another member asks once it goes on.
+    Quorum,
     /// `at <network> <address>`: the machine is at another address on that
     /// network from now on -- told the prober after a disturbance, as a
     /// session dialled again is handed the next address (Q-187).
@@ -107,6 +113,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             "ask" => Some(Command::Round),
             "break" => Some(Command::Breaking),
             "reboot" => Some(Command::Reboot),
+            "quorum" => Some(Command::Quorum),
             "full" => Some(Command::Full),
             "tracked" => Some(Command::ReadOut(ReadOut::Tracked)),
             "memory" => Some(Command::ReadOut(ReadOut::Memory)),
@@ -229,6 +236,7 @@ mod tests {
                 Some(Command::Ask("ssh:reachable/private".to_owned())),
                 Some(Command::Beyond("tests:the-clock-lasts-a-day".to_owned())),
                 Some(Command::Reboot),
+                Some(Command::Quorum),
                 Some(Command::At(
                     "external".to_owned(),
                     std::net::Ipv4Addr::new(203, 0, 113, 3)

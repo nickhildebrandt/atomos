@@ -22,6 +22,8 @@ use running::{dated, output_of};
 pub(crate) use patience::patience_of;
 pub(crate) use running::{PATIENCE, Ran, Running, output_within, ran_once, start, talk_to};
 
+mod attack;
+mod command;
 mod password;
 mod patience;
 mod running;
@@ -172,6 +174,9 @@ pub(crate) fn about(claim: &Claim) -> Answer {
         };
     }
 
+    if kind == crate::claim::ATTACK {
+        return attack::attacked(&fields, crate::quorum::kept);
+    }
     if let Some(answer) = about_a_file(kind, &fields) {
         return answer;
     }
@@ -337,21 +342,10 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
     })
 }
 
-/// The claims that are about what the machine says when it is asked -- an
-/// attack's among them, whose command is answered as any other's.
+/// The claims that are about what the machine says when it is asked.
 fn about_a_command(kind: &str, fields: &[&str]) -> Option<Answer> {
-    if let ("command-succeeds" | crate::claim::ATTACK, argv @ [_, ..]) = (kind, fields) {
-        return Some(match output_of(argv) {
-            Ok(Ran { worked: true, .. }) => Answer::Ok,
-            // The command whole: it is the evidence, and its end -- a
-            // script's last test -- is often what failed.
-            Ok(Ran { status, said, .. }) => Answer::Failed(format!(
-                "{} exited with {status}: {}",
-                argv.join(" "),
-                complaint(said.trim())
-            )),
-            Err(why) => Answer::Failed(why),
-        });
+    if let ("command-succeeds", argv @ [_, ..]) = (kind, fields) {
+        return Some(command::succeeded(argv));
     }
     if let ("command-refused", [needle, argv @ ..]) = (kind, fields)
         && !argv.is_empty()
@@ -1982,8 +1976,8 @@ mod tests {
     #[test]
     fn a_yes_or_no_is_asked_by_how_the_command_ends() {
         assert_eq!(about(&claim("command-succeeds", &["true"])), Answer::Ok);
-        assert_eq!(about(&claim("attack", &["true"])), Answer::Ok);
-        assert!(about(&claim("attack", &["false"])).fails());
+        assert_eq!(about(&claim("attack", &["workload", "true"])), Answer::Ok);
+        assert!(about(&claim("attack", &["workload", "false"])).fails());
         let Answer::Failed(why) =
             about(&claim("command-succeeds", &["sh", "-c", "echo no; exit 1"]))
         else {
