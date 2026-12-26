@@ -470,7 +470,11 @@ require `nftables.service` and start after it: a ruleset that fails to load
 leaves the machine on no network at all — the console says `Dependency failed
 for NetworkManager.service` — rather than on every network with nothing in
 front of it, which is what it did before
-([measurement 0043](../measurements/0043-firewall.md)).
+([measurement 0043](../measurements/0043-firewall.md)). Every other unit
+that brings a card up must say the same two lines, and nothing outside a
+unit may bring one up: the build refuses an image in which a unit that
+does lacks either, NetworkManager's among them once the drop-in is lost,
+or a bus's file or a udev rule does ([the image's audit](../build/modules.md)).
 
 ## Before the connection tracker
 

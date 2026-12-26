@@ -435,3 +435,48 @@ fn a_driver_modules_dep_names_has_to_be_in_the_image() {
         atomos_error::said(&error)
     );
 }
+
+/// Verifies: REQ-FIREWALL-216. The initramfs drives no network card: it
+/// reads the system from a disk, and a
+/// network up before the system's firewall is loaded has nothing in front
+/// of it. Technique: a breaker -- a driver of the boot storage that needs
+/// a card's driver -- beside a card's driver the boot storage does not
+/// need. Oracle: the closure the build carries, worked out by hand.
+#[test]
+fn a_network_card_s_driver_the_boot_storage_needs_refuses_the_initramfs_by_name() {
+    let card = "kernel/drivers/net/ethernet/intel/e1000e/e1000e.ko.xz";
+    let mut image = bootable(CAPABLE);
+    // Beside the boot storage, and needed by none of it: not carried.
+    with_modules(
+        &mut image,
+        &[(card, &[]), ("kernel/drivers/nvme/host/nvme.ko.xz", &[])],
+        ("", "", ""),
+    );
+    let made = uki(&image, b"x", false).expect("an image");
+    assert!(
+        !entries_of(initrd_of(&made))
+            .iter()
+            .any(|(path, _)| path.contains("drivers/net/")),
+        "a card's driver nothing in the initramfs needs"
+    );
+    // Needed by a driver of the boot storage: refused, naming it.
+    with_modules(
+        &mut image,
+        &[
+            (card, &[]),
+            ("kernel/drivers/nvme/host/nvme.ko.xz", &[card]),
+        ],
+        ("", "", ""),
+    );
+    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
+        panic!("an initramfs with a network card's driver");
+    };
+    assert!(
+        matches!(&error, deliver::Error::CardInTheInitramfs { module, version }
+            if module == card && version == VERSION),
+        "{}",
+        atomos_error::said(&error)
+    );
+    let said = atomos_error::said(&error);
+    assert!(said.contains("has no network"), "{said}");
+}
