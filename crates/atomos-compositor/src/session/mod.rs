@@ -54,6 +54,7 @@
 //! own is bound to, and the login screen's with it: the service manager
 //! stops either with the other.
 
+mod attributed;
 mod captures;
 mod first_frames;
 mod questions;
@@ -91,6 +92,7 @@ use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
+use crate::attribution::{Outcome, Summary};
 use crate::capture::{Delivery, Flash};
 use crate::compose::Check;
 use crate::cursor;
@@ -416,6 +418,8 @@ pub struct Session<S> {
     frames: FrameRecord,
     switched: Switched,
     said: Vec<(Priority, String)>,
+    /// The attribution's summaries not said yet.
+    attributed: Vec<Summary>,
     stopping: bool,
     /// When the session began giving the screen up, asked to stop: the
     /// handover frame conceals the content from then on, within
@@ -492,6 +496,7 @@ impl<S: Screen> Session<S> {
             frames,
             switched: Switched::default(),
             said: untold,
+            attributed: Vec::new(),
             stopping: false,
             stop_asked_us: None,
             in_front: true,
@@ -1647,6 +1652,7 @@ impl<S: Screen> Session<S> {
             .chain(self.blank_deadline())
             .chain(self.desktop.handover_deadline())
             .chain(self.desktop.bar_deadline())
+            .chain(self.desktop.attribution_deadline())
             .chain(
                 self.stop_asked_us
                     .map(|asked| asked.saturating_add(STOP_BOUND_US)),
@@ -1763,6 +1769,7 @@ impl<S: Screen> Session<S> {
         }
         self.follow_darkness(now_us);
         self.desktop.advance(now_us);
+        self.attributed.extend(self.desktop.take_attributed(now_us));
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
         // away from the front, the deadline is past all the same.
@@ -2071,6 +2078,7 @@ impl<S: Screen> Session<S> {
             .set_outputs(&self.display.handle(), outputs, now_us);
         let kept: Vec<u64> = self.heads.iter().map(|head| head.serial).collect();
         self.wait_for_first_frames(|serial| kept.contains(&serial));
+        self.desktop.attribution_laid_out(self.heads.len());
         // The pointer is placed on the heads as they are now.
         self.desktop.mark_cursor_changed();
         self.place_cursor(None);
@@ -2091,13 +2099,16 @@ impl<S: Screen> Session<S> {
     fn answered(
         &mut self,
         index: usize,
+        outcome: Outcome,
         now_us: i64,
     ) -> (Vec<WlCallback>, Vec<WpPresentationFeedback>) {
         let feedback = self.feedback_of(index);
         if index != 0 {
+            self.desktop.attribute_frame(index, outcome, now_us);
             return (Vec::new(), feedback);
         }
         self.desktop.update_occlusion(now_us);
+        self.desktop.attribute_frame(index, outcome, now_us);
         (self.desktop.take_callbacks(), feedback)
     }
 
@@ -2182,7 +2193,7 @@ impl<S: Screen> Session<S> {
         };
         self.heads[index].drawn_alone = neutral;
         let done_us = self.screen.now_us()?;
-        let (callbacks, feedback) = self.answered(index, now_us);
+        let (callbacks, feedback) = self.answered(index, Outcome::Drawn, now_us);
         let head = &mut self.heads[index];
         head.dirty = false;
         head.before = Before::Pending {
@@ -2380,7 +2391,7 @@ impl<S: Screen> Session<S> {
         presented_us: i64,
         now_us: i64,
     ) {
-        let (callbacks, feedback) = self.answered(index, now_us);
+        let (callbacks, feedback) = self.answered(index, Outcome::Unchanged, now_us);
         self.statistics.record_unchanged();
         self.frames.unchanged(index, detail);
         let head = &mut self.heads[index];
@@ -2770,135 +2781,4 @@ pub const SLOW_FRAME_US: i64 = 1_500_000;
 pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_FRAME_US;
 
 #[cfg(test)]
-mod tests {
-    use std::path::Path;
-
-    use atomos_display_scale::Scale;
-    use atomos_journal::Priority;
-
-    use super::{Drawing, Drawn, Drew, FrameRecord, Head, Output, Target, laid_out};
-    use crate::frame_record::Clocks;
-    use crate::frame_record::{Carried, Renderer};
-
-    /// A head of `name` and `model`, 320x240 at 60 Hz.
-    fn head(name: &str, model: &str, serial: u64) -> Head {
-        Head {
-            name: name.to_owned(),
-            description: format!("{name}'s screen"),
-            make: "atomos".to_owned(),
-            model: model.to_owned(),
-            size_millimetres: (0, 0),
-            size: atomos_graphics::Size {
-                width: 320,
-                height: 240,
-            },
-            refresh_millihertz: 60_000,
-            vblank_duration_us: 0,
-            scale: Scale::ONE,
-            serial,
-            crtc: 0,
-            device: None,
-        }
-    }
-
-    /// Verifies: FL-15. Technique: partition. Oracle: specification -- a
-    /// frame that drew nothing has no record; one drawn takes its fences
-    /// into its record and is said once as unreported.
-    #[test]
-    fn a_frame_drawn_takes_its_fences_and_is_said_once_and_one_that_drew_nothing_has_no_record() {
-        let mut frames = FrameRecord::new(&[head("LEFT-1", "left", 1)], Renderer::Gpu, None, 0);
-        let mut nothing = Drew::Nothing;
-        nothing.fenced(Drawing::Finished(5));
-        assert_eq!(nothing, Drew::Nothing);
-        let clocks = Clocks::under(Path::new("/nonexistent"));
-        assert_eq!(frames.set_detail(Some(clocks)), None);
-        let target = Target {
-            count: 1,
-            presentation_time_us: Some(16_000),
-            is_target: true,
-            deadline_us: Some(12_000),
-        };
-        let detail = frames.detail(0, &target, Some(1_000), || 1_000);
-        assert!(detail.is_some());
-        let mut drew = Drew::Content(Drawn {
-            carried: Carried {
-                changed_us: 1_000,
-                budget_us: 4_000,
-            },
-            started_us: 1_000,
-            committed_us: 3_000,
-            failed: false,
-            fenced_us: None,
-            detail,
-        });
-        drew.fenced(Drawing::Finished(5_000));
-        nothing.unreported(&mut frames);
-        assert_eq!(frames.take_lines(true), None);
-        drew.unreported(&mut frames);
-        drew.unreported(&mut frames);
-        let Drew::Content(drawn) = drew else {
-            panic!("a frame drawn is no longer one: {drew:?}");
-        };
-        assert_eq!((drawn.fenced_us, drawn.detail), (Some(5_000), None));
-        let said = frames.take_lines(true).unwrap_or_default();
-        assert_eq!(said.lines().count(), 1, "{said}");
-        assert!(said.contains("\"drawn_us\":5000"), "{said}");
-        assert!(said.contains("\"presented\":null"), "{said}");
-    }
-
-    /// Verifies: FL-15. Technique: boundary -- a fence's time before,
-    /// at and after the frame's drawing began. Oracle: specification --
-    /// `drawn_us` is when the GPU finished the frame, which cannot be before
-    /// it began; a time before is the kernel's stub fence of a buffer the
-    /// processor drew, and the record holds none.
-    #[test]
-    fn a_fence_s_time_before_the_frame_s_drawing_began_is_no_time_of_it() {
-        let fenced = |at_us| {
-            let mut drew = Drew::Content(Drawn {
-                carried: Carried {
-                    changed_us: 9_000,
-                    budget_us: 4_000,
-                },
-                started_us: 10_000,
-                committed_us: 12_000,
-                failed: false,
-                fenced_us: None,
-                detail: None,
-            });
-            drew.fenced(Drawing::Finished(at_us));
-            let Drew::Content(drawn) = drew else {
-                panic!("a frame drawn is no longer one: {drew:?}");
-            };
-            drawn.fenced_us
-        };
-        assert_eq!(fenced(9_146), None);
-        assert_eq!(fenced(9_999), None);
-        assert_eq!(fenced(10_000), Some(10_000));
-        assert_eq!(fenced(14_000), Some(14_000));
-    }
-
-    #[test]
-    fn a_head_whose_text_holds_a_nul_is_drawn_told_of_to_no_client_and_said() {
-        // Partition: a head of texts the wire carries, and one whose model
-        // holds a NUL, which no Wayland string can carry. Oracle: the wire's
-        // grammar -- the head is driven and laid out in its place, no output
-        // tells it as some other text, and a line says why.
-        let (driven, outputs, untold) =
-            laid_out(&[head("LEFT-1", "left", 1), head("RIGHT-1", "ri\0ght", 2)]);
-        assert_eq!(driven.len(), 2);
-        assert_eq!(driven[1].view.origin.x, 320);
-        assert_eq!(
-            outputs.iter().map(Output::name).collect::<Vec<_>>(),
-            ["LEFT-1"]
-        );
-        assert_eq!(
-            untold,
-            [(
-                Priority::Warning,
-                "the head \"RIGHT-1\" is drawn and told of to no client: the text holds a NUL \
-                 at byte 2, which no Wayland string can carry"
-                    .to_owned()
-            )]
-        );
-    }
-}
+mod tests;

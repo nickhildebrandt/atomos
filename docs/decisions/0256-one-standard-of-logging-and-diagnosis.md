@@ -419,3 +419,31 @@ which the person's processes read, may not keep. §4's sentence that no program 
 lines, and the Open item's that no program has lines below info to switch
 on, hold for every other program; the level per component in the
 project file stays not built, its recommendation unchanged.
+
+## Amendment of 2026-12-25: the first entry below info, switched at run time
+
+**Waiting for the owner's answer ([Q-703](../QUESTIONS.md)).** How a
+program's detail is switched at run time is the owner's open item above;
+this amendment records what the compositor does until it is answered,
+and it is not settled by it.
+
+§4 said that no program had lines below info. The compositor has one now
+(roadmap M22.426, block idleframes): the attribution of its frames to whom
+they are for -- each client's surface by its damage or its frame
+callbacks, and the compositor's own pointer, animation and scene -- said
+once an interval of ten seconds as the catalogue's `frames-attributed`, at
+debug priority, its counts as fields. It is the detail §"Open" foresaw,
+never a rebuild and never on by default. No signal changes what a shipped
+program does (the coordinator's ruling of 2026-12-27): a test asks for
+the attribution as the compositor starts, with the rest of its debug
+detail, by its argument `--frame-records` (the amendment above), which
+only a test image's drop-in over the compositor's unit gives. The unit
+the image ships has no such argument, and the machine claims so
+(`desktop:compositor/as-shipped`, `kiosk:compositor/as-shipped`); SIGUSR2,
+as every signal but those that stop it, means nothing to the
+compositor. At its stop, what was counted last is
+said. A switch at run time for the shipped program waits for the owner's
+answer. While on, an interval in which nothing was drawn and
+nothing committed says nothing, so that a desktop at rest stays asleep and
+its journal quiet. Nothing else changes: the priorities a program says
+unasked stay critical to info, and logging at them is never off.
