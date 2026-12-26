@@ -1976,6 +1976,10 @@ name = "read_continuous_tables"
 path = "targets/read_continuous_tables.rs"
 
 [[bin]]
+name = "list_cargo_dependency_file"
+path = "targets/list_cargo_dependency_file.rs"
+
+[[bin]]
 name = "list_git_index"
 path = "targets/list_git_index.rs"
 

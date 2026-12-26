@@ -175,6 +175,9 @@ pub enum Error {
     /// The driver's base could not be worked out.
     #[error("the base the change is measured from could not be worked out")]
     Base(#[source] crate::repository::Error),
+    /// What changed since the base could not be said.
+    #[error("what changed since the base could not be said")]
+    Changed(#[source] crate::repository::Error),
     /// The base names no commit of the checkout.
     #[error(
         "the base {base} names no commit in this checkout: name one that exists in {}",
@@ -323,24 +326,12 @@ pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, Str
         ));
     }
     let base = crate::repository::base(root, named).map_err(Error::Base)?;
-    let commit = git(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("{base}^{{commit}}"),
-        ],
-    )
-    .ok()
-    .filter(|said| !said.trim().is_empty());
-    if commit.is_none() {
+    if crate::repository::named_commit(root, &base).is_none() {
         return Err(Error::NoCommit { base });
     }
-    let mut changed = git(root, &["diff", "--name-only", &base, "--"])?;
-    changed.push_str(&git(root, &["ls-files", "--others", "--exclude-standard"])?);
+    let changed = crate::repository::changed(root, &base).map_err(Error::Changed)?;
     let crates: BTreeSet<String> = changed
-        .lines()
+        .iter()
         .filter_map(|path| path.strip_prefix("crates/")?.split_once('/'))
         .map(|(krate, _)| krate.to_owned())
         .filter(|krate| root.join("crates").join(krate).join("Cargo.toml").is_file())
@@ -422,7 +413,8 @@ pub fn workspace(root: &Path) -> Result<Vec<String>, Error> {
 }
 
 /// The test programs cargo's messages say it built
-/// (`--message-format=json` of a `cargo test --no-run`), in a fixed order.
+/// (`--message-format=json-render-diagnostics` of a `cargo test
+/// --no-run`), in a fixed order.
 #[must_use]
 pub fn units(messages: &str) -> Vec<Unit> {
     let mut units: BTreeSet<Unit> = BTreeSet::new();
@@ -867,21 +859,31 @@ fn asked(tier: Tier, variable: &dyn Fn(&str) -> Option<String>) -> Result<Asked,
     })
 }
 
-/// The test programs of `scope` built in the repository at `root`, and
-/// what each is.
+/// The test programs of `scope` built in the repository at `root` by
+/// `cargo` -- the one that runs the driver, or one given the variables of
+/// another's build ([`crate::verdict::base`]) -- within `within`, and what
+/// each is: the one selection of a scope's test programs.
 ///
 /// # Errors
 ///
 /// cargo failed, its errors said to `say`.
-fn built(root: &Path, scope: &Scope, say: &mut dyn FnMut(&str)) -> Result<Vec<Unit>, Error> {
+pub fn built(
+    cargo: Program,
+    root: &Path,
+    scope: &Scope,
+    within: Duration,
+    say: &mut dyn FnMut(&str),
+) -> Result<Vec<Unit>, Error> {
     let workspace = workspace(root)?;
-    let built = Program::cargo()
+    let built = cargo
         .arg("test")
         .arg("--locked")
         .args(selection(root, scope, &workspace))
-        .args(["--no-run", "--message-format=json"])
+        // The compiler's own diagnostics rendered on the errors, which a
+        // failed build says; cargo's messages of what it built on the output.
+        .args(["--no-run", "--message-format=json-render-diagnostics"])
         .current_dir(root)
-        .output(BUILT_WITHIN)
+        .output(within)
         .map_err(Error::Build)?;
     if !built.exit.success() {
         say(&String::from_utf8_lossy(&built.errors));
@@ -939,7 +941,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         path: out.clone(),
         source,
     })?;
-    let every = built(root, &scope, say)?;
+    let every = built(Program::cargo(), root, &scope, BUILT_WITHIN, say)?;
     let list = root.join(bound::LIST);
     let text =
         std::fs::read_to_string(&list).map_err(|source| Error::Read { path: list, source })?;
@@ -2158,6 +2160,16 @@ mod tests {
             git(Path::new("/nonexistent/atomos"), &["status"]),
             Err(Error::Git { .. })
         ));
+        // Git started, and refused what it was asked: a command it has not.
+        let refused = git(Path::new("/"), &["atomos-no-such-command"]);
+        assert!(
+            matches!(
+                &refused,
+                Err(Error::Refused { arguments, status: 1, said })
+                    if arguments == "atomos-no-such-command" && !said.is_empty()
+            ),
+            "{refused:?}"
+        );
         let missing = Unit {
             program: PathBuf::from("/nonexistent/atomos-test"),
             directory: PathBuf::from("/"),
