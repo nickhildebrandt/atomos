@@ -66,6 +66,11 @@ mod made_up;
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
 
+// The organisation's own authority, held to the project's domain: its
+// sites open in the browser and by curl, a name outside does not, and
+// atomos's own store refuses it (D-20261224-1413-11, Q-568).
+#[path = "qemu/organised.rs"]
+mod organised;
 // The project's SSH host certificates: a machine taken by its certificate,
 // re-keyed too, and refused foreign or revoked (decision 0268).
 #[path = "qemu/certified.rs"]
