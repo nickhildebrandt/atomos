@@ -41,12 +41,16 @@ pub(crate) struct Input {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Came {
     /// So many bytes more, and whether more may be read at once: the read
-    /// filled the room it was given, or -- over TLS -- the session holds
-    /// the rest of a record. Where not, the socket says when it has more.
+    /// filled the room it was given, so that more may wait in the socket
+    /// or -- over TLS -- decrypted in the session, of which the socket
+    /// says nothing. Where not, all there was is read, and the socket says
+    /// when it has more: a TLS session hands over a record's bytes alone,
+    /// never the next record's, and reads no record ahead, so that one it
+    /// holds a part of waits for the rest from the socket.
     Bytes {
         /// How many.
         count: usize,
-        /// Whether more may be read at once.
+        /// Whether the read filled its room.
         more: bool,
     },
     /// The peer sends no more.
@@ -248,8 +252,9 @@ impl Output {
     }
 
     /// What is queued handed to `transport` until it is all sent or the
-    /// kernel takes no more; whether it was all sent. The blocks sent are
-    /// given back to `pool`. Over TLS, the segments are gathered into
+    /// kernel takes no more: `None` where it was all sent, else what the
+    /// transport waits for -- room in the socket, or, over TLS, something
+    /// to read first. The blocks sent are given back to `pool`. Over TLS, the segments are gathered into
     /// `record` -- the thread's, a record's room -- so that a head and its
     /// body go in one record and one send, not one each.
     pub(crate) fn flush(
@@ -257,7 +262,7 @@ impl Output {
         transport: &mut Transport,
         pool: &mut Pool,
         record: &mut Vec<u8>,
-    ) -> Result<bool, io::Error> {
+    ) -> Result<Option<Want>, io::Error> {
         while !self.is_empty() {
             let sent = match transport {
                 Transport::Plain(socket) => {
@@ -269,7 +274,7 @@ impl Output {
                     }
                     match net::send_vectored(socket, parts.get(..count).unwrap_or_default()) {
                         Ok(sent) => sent,
-                        Err(errno) if errno == Errno::AGAIN => return Ok(false),
+                        Err(errno) if errno == Errno::AGAIN => return Ok(Some(Want::Write)),
                         Err(errno) => return Err(errno.into()),
                     }
                 }
@@ -289,13 +294,13 @@ impl Output {
                     // the same bytes first, as OpenSSL asks.
                     match session.write(record).map_err(io::Error::other)? {
                         Step::Done(sent) => sent,
-                        Step::Wants(_) => return Ok(false),
+                        Step::Wants(want) => return Ok(Some(want)),
                     }
                 }
             };
             self.advance(sent, pool);
         }
-        Ok(true)
+        Ok(None)
     }
 
     /// `count` bytes sent: the segments sent whole -- and those left
@@ -384,17 +389,14 @@ impl Transport {
                 Err(errno) => Err(errno.into()),
             },
             Self::Tls(session) => match session.read(into).map_err(io::Error::other)? {
-                Step::Done(count) => Ok(came(count, session.pending())),
+                // Not `SSL_has_pending`, which a part of a record makes
+                // true as well: a read made again answers nothing until the
+                // rest comes, and a connection served again for it would
+                // spin.
+                Step::Done(count) => Ok(came(count, count == room)),
                 Step::Wants(want) => Ok(Came::Waits(want)),
             },
         }
-    }
-
-    /// Whether a read made now may answer bytes the socket does not say
-    /// it has: a TLS session's, holding the rest of a record a read had no
-    /// room for.
-    pub(crate) fn pending(&self) -> bool {
-        matches!(self, Self::Tls(session) if session.pending())
     }
 }
 
@@ -635,10 +637,11 @@ mod tests {
         assert_eq!(output.send(b"x", &mut pool, 64), Ok(()));
         assert_eq!(output.send(b"12345678", &mut pool, 64), Err(Full));
         assert_eq!(pool.available(), 0);
-        assert!(
+        assert_eq!(
             output
                 .flush(&mut transport, &mut pool, &mut Vec::new())
-                .expect("flushed")
+                .expect("flushed"),
+            None
         );
         assert!(output.is_empty());
         assert_eq!(pool.available(), 3);
@@ -650,10 +653,11 @@ mod tests {
         output
             .send_shared(Arc::clone(&big), usize::MAX)
             .expect("queued");
-        assert!(
-            !output
+        assert_eq!(
+            output
                 .flush(&mut transport, &mut pool, &mut Vec::new())
-                .expect("flushed")
+                .expect("flushed"),
+            Some(Want::Write)
         );
         assert!(output.queued() > 0);
         output.release(&mut pool);
@@ -705,10 +709,11 @@ mod tests {
             }
         );
         output.send(b"unread", &mut pool, 64).expect("queued");
-        assert!(
+        assert_eq!(
             output
                 .flush(&mut transport, &mut pool, &mut Vec::new())
-                .expect("sent")
+                .expect("sent"),
+            None
         );
         drop(theirs);
         assert!(input.read(&mut transport, &mut pool, 64).is_err());
@@ -725,7 +730,6 @@ mod tests {
             Came::Waits(Want::Read)
         );
         assert_eq!(client.write(b"hi").expect("written"), Step::Done(2));
-        assert!(!transport.pending());
         assert_eq!(
             input.read(&mut transport, &mut pool, 64).expect("read"),
             Came::Bytes {
@@ -743,16 +747,20 @@ mod tests {
                 more: true
             }
         );
-        assert!(transport.pending());
+        // The rest fills what is left of the block: more may be there, and
+        // a read made again says what -- the socket's nothing, not a spin.
         assert_eq!(
             input.read(&mut transport, &mut pool, 64).expect("read"),
             Came::Bytes {
                 count: 2,
-                more: false
+                more: true
             }
         );
-        assert!(!transport.pending());
         input.consume(8);
+        assert_eq!(
+            input.read(&mut transport, &mut pool, 64).expect("read"),
+            Came::Waits(Want::Read)
+        );
         // More than a record, more than the socket holds: sent a record at
         // a time until it is full.
         let head: Arc<[u8]> = vec![7; 3 << 20].into();
@@ -760,10 +768,11 @@ mod tests {
         output.send_shared(head, usize::MAX).expect("queued");
         output.send_shared(body, usize::MAX).expect("queued");
         let mut record = Vec::new();
-        assert!(
-            !output
+        assert_eq!(
+            output
                 .flush(&mut transport, &mut pool, &mut record)
-                .expect("flushed")
+                .expect("flushed"),
+            Some(Want::Write)
         );
         assert!(output.queued() < 4 << 20);
         // The peer's close is the end.

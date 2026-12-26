@@ -18,6 +18,7 @@ pub struct Counts {
     refused_full: AtomicU64,
     requests: AtomicU64,
     turns: AtomicU64,
+    unwaited: AtomicU64,
     events: AtomicU64,
     most_events: AtomicU64,
     expired: AtomicU64,
@@ -40,6 +41,9 @@ pub struct Snapshot {
     pub requests: u64,
     /// The turns of its loop: one wait and what it handed out.
     pub turns: u64,
+    /// The turns whose wait did not wait: a connection was to be served
+    /// again at once, or one that waited for a block could have one.
+    pub unwaited: u64,
     /// The events its loop handed out.
     pub events: u64,
     /// The most events one turn handed out.
@@ -82,6 +86,7 @@ impl Counts {
             refused_full: read(&self.refused_full),
             requests: read(&self.requests),
             turns: read(&self.turns),
+            unwaited: read(&self.unwaited),
             events: read(&self.events),
             most_events: read(&self.most_events),
             expired: read(&self.expired),
@@ -116,9 +121,11 @@ impl Counts {
         add(&self.requests, count);
     }
 
-    /// One turn, which handed out `events` events.
-    pub(crate) fn turn(&self, events: u64) {
+    /// One turn, which handed out `events` events, its wait not waiting
+    /// where `unwaited` says.
+    pub(crate) fn turn(&self, events: u64, unwaited: bool) {
         add(&self.turns, 1);
+        add(&self.unwaited, u64::from(unwaited));
         add(&self.events, events);
         self.most_events.fetch_max(events, Ordering::Relaxed);
     }
@@ -171,8 +178,8 @@ mod tests {
         counts.refused_source();
         counts.refused_full();
         counts.requests(5);
-        counts.turn(3);
-        counts.turn(1);
+        counts.turn(3, false);
+        counts.turn(1, true);
         counts.expired();
         counts.spent();
         counts.refused_buffer();
@@ -185,6 +192,7 @@ mod tests {
                 refused_full: 1,
                 requests: 5,
                 turns: 2,
+                unwaited: 1,
                 events: 4,
                 most_events: 3,
                 expired: 1,
