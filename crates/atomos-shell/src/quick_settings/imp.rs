@@ -59,7 +59,27 @@ pub struct QuickSettings {
     /// Whether the power menu offers Log Out.
     #[property(get)]
     pub(super) can_log_out: Cell<bool>,
-    /// Whether the power menu is shown: where it offers anything.
+    /// Whether the power menu shows Suspend: offered, or shown greyed with
+    /// its reason.
+    #[property(get)]
+    pub(super) suspend_shown: Cell<bool>,
+    /// Whether the power menu shows Restart, likewise.
+    #[property(get)]
+    pub(super) restart_shown: Cell<bool>,
+    /// Whether the power menu shows Power Off, likewise.
+    #[property(get)]
+    pub(super) power_off_shown: Cell<bool>,
+    /// Why Suspend is shown and cannot be chosen, as the person reads it;
+    /// empty where nothing hinders it.
+    #[property(get)]
+    pub(super) suspend_hindrance: RefCell<String>,
+    /// Why Restart is shown and cannot be chosen, likewise.
+    #[property(get)]
+    pub(super) restart_hindrance: RefCell<String>,
+    /// Why Power Off is shown and cannot be chosen, likewise.
+    #[property(get)]
+    pub(super) power_off_hindrance: RefCell<String>,
+    /// Whether the power menu is shown: where it shows anything.
     #[property(get)]
     pub(super) power_menu_shown: Cell<bool>,
     /// The output's level as its slider shows it, in percent, nought while
@@ -126,12 +146,10 @@ pub struct QuickSettings {
     /// The inputs to choose from, likewise.
     pub(super) input_devices: gio::ListStore,
     /// Whether the session manager's name has an owner, which is asked
-    /// whether the session may end.
+    /// whether the machine may suspend and the session end.
     pub(super) manager: Cell<bool>,
     /// The session bus, once reached.
     pub(super) session: RefCell<Option<gio::DBusConnection>>,
-    /// The system bus, once reached.
-    pub(super) system: RefCell<Option<gio::DBusConnection>>,
     /// The watches, the name owned and the signals followed.
     pub(super) following: RefCell<Option<super::Following>>,
 }
@@ -154,6 +172,12 @@ impl Default for QuickSettings {
             can_restart: Cell::new(false),
             can_power_off: Cell::new(false),
             can_log_out: Cell::new(false),
+            suspend_shown: Cell::new(false),
+            restart_shown: Cell::new(false),
+            power_off_shown: Cell::new(false),
+            suspend_hindrance: RefCell::default(),
+            restart_hindrance: RefCell::default(),
+            power_off_hindrance: RefCell::default(),
             power_menu_shown: Cell::new(false),
             output_volume: Cell::new(-1),
             output_muted: Cell::new(false),
@@ -178,7 +202,6 @@ impl Default for QuickSettings {
             input_devices: gio::ListStore::new::<glib::BoxedAnyObject>(),
             manager: Cell::new(false),
             session: RefCell::default(),
-            system: RefCell::default(),
             following: RefCell::default(),
         }
     }

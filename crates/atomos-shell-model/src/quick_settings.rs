@@ -21,16 +21,22 @@
 //!   [`Direction`]'s [`Stream`] -- its level, its muting, its devices --,
 //!   [`level_icon`] a level's icon and [`scrolled`] the level a scroll over
 //!   the top bar's volume reaches.
-//! - [`Availability`], [`Action`] and [`PowerMenu`] decide which of the
-//!   power menu's actions are offered.
+//! - [`Answer`] -- gnome-session's `ActionAvailability`, atomos-dbus's
+//!   one definition, or why there is none --, [`Hindrance`], [`Action`] and
+//!   [`PowerMenu`] decide which of the power menu's actions are offered,
+//!   and which are shown and cannot be chosen, with why.
 //! - [`Toggle`] is a switch whose state another process owns, asked and
 //!   told, and [`Slider`] a value it owns that the person drags.
 //!
 //! Every source is the one owner of its setting (decision 0217): the
 //! brightness, the battery and the sound the settings daemon's (decision
 //! 0215), Do Not
-//! Disturb the notification daemon's, suspending logind's, and the session's
-//! end the session manager's.
+//! Disturb the notification daemon's, and suspending and the session's end
+//! the session manager's, as gnome-shell main asks them
+//! (`js/misc/systemActions.js`).
+
+use atomos_dbus::availability::ActionAvailability;
+use atomos_dbus::errors::Word;
 
 /// The grid's columns (`N_QUICK_SETTINGS_COLUMNS`, `js/ui/panel.js`).
 pub const COLUMNS: u8 = 2;
@@ -202,59 +208,106 @@ pub fn power_icon(battery: Option<u8>, charging: bool) -> String {
     )
 }
 
-/// Whether an action may be taken, as its owner says
-/// (`GnomeSession.ActionAvailability`, `js/misc/gnomeSession.js`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Availability {
-    /// It cannot be taken, or its owner is not there.
-    #[default]
-    Unavailable,
-    /// Something holds it back; asking shows what.
-    Blocked,
-    /// It asks for the person's password.
-    Challenge,
-    /// It may be taken.
-    Available,
+/// Why the session manager could not say whether an action may be taken:
+/// the entry is shown and cannot be chosen, with its reason under its name
+/// -- never hidden as if the machine could not, and never offered to fail
+/// once chosen (roadmap M22.377; gnome-shell hides it, `_updateHaveSuspend`'s
+/// `catch`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hindrance {
+    /// The question was refused: the computer does not let the session know
+    /// (`org.freedesktop.DBus.Error.AccessDenied`) -- logind's refusal,
+    /// which the session manager passes on, where no authority answers
+    /// for the person (roadmap M4.125).
+    Refused,
+    /// The owner said it could not say: it failed, or what it asks did not
+    /// answer it (the session manager's general error where logind did not
+    /// answer).
+    Unanswered,
+    /// No word of the owner's came: the bus found no owner, or the owner
+    /// did not answer in time or left first (the specification's
+    /// `ServiceUnknown`, `NameHasNoOwner`, `NoReply`, `Disconnected`,
+    /// `Timeout`, `TimedOut`), or the call never left (no D-Bus error at
+    /// all). Nothing is known of whether it serves the session's end.
+    Unreached,
 }
 
-impl Availability {
-    /// The session manager's answer to `CanShutdown` or `CanReboot`: 0 to
-    /// 3, in the enumeration's order; any other number is none it gives,
-    /// and unavailable.
+impl Hindrance {
+    /// The hindrance a failed call's D-Bus error `name` says -- the empty
+    /// name where the failure was no D-Bus error --, read as
+    /// [`atomos_dbus::errors::Word`] reads it: the callee's refusal
+    /// refused; the bus's word, or none, unreached; any other, the
+    /// owner's own, unanswered.
     #[must_use]
-    pub const fn of_session(answer: u32) -> Self {
-        match answer {
-            1 => Self::Blocked,
-            2 => Self::Challenge,
-            3 => Self::Available,
-            _ => Self::Unavailable,
+    pub fn of_error(name: &str) -> Self {
+        match Word::of(name) {
+            Word::Refused => Self::Refused,
+            Word::Undelivered => Self::Unreached,
+            Word::Unserved | Word::Failed => Self::Unanswered,
+        }
+    }
+}
+
+/// What the session manager said of an action of the machine's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Answer {
+    /// Nothing yet: not asked, or its owner gone or come again.
+    #[default]
+    Unasked,
+    /// Its answer: gnome-session's `ActionAvailability`, defined once for
+    /// the session manager that answers it and the shell that reads it.
+    Said(ActionAvailability),
+    /// Its owner does not serve the question: nothing is offered, as by an
+    /// owner without the action.
+    Unserved,
+    /// It could not say.
+    Hindered(Hindrance),
+}
+
+impl Answer {
+    /// The answer of a call answered with gnome-session's `number`
+    /// ([`ActionAvailability::of_number`]).
+    #[must_use]
+    pub const fn of_number(number: u32) -> Self {
+        Self::Said(ActionAvailability::of_number(number))
+    }
+
+    /// The answer of a failed call, by its D-Bus error `name`: an owner
+    /// that does not serve the method (the specification's
+    /// `UnknownMethod`, `UnknownInterface` and `UnknownObject`) unserved;
+    /// any other error hinders the action ([`Hindrance::of_error`]).
+    #[must_use]
+    pub fn of_error(name: &str) -> Self {
+        match Word::of(name) {
+            Word::Unserved => Self::Unserved,
+            _ => Self::Hindered(Hindrance::of_error(name)),
         }
     }
 
-    /// logind's answer to `CanSuspend`: `yes`, or `challenge` for an action
-    /// polkit asks a password for; `no`, `na` and anything else are
-    /// unavailable (`LoginManager.canSuspend`, `js/misc/loginManager.js`).
-    #[must_use]
-    pub fn of_logind(answer: &str) -> Self {
-        match answer {
-            "yes" => Self::Available,
-            "challenge" => Self::Challenge,
-            _ => Self::Unavailable,
-        }
-    }
-
-    /// Whether the menu offers it: anything but unavailable
-    /// (`SystemActions._updateHaveShutdown`).
+    /// Whether the menu offers it: as the owner said.
     #[must_use]
     pub const fn offered(self) -> bool {
-        !matches!(self, Self::Unavailable)
+        match self {
+            Self::Said(availability) => availability.offered(),
+            Self::Unasked | Self::Unserved | Self::Hindered(_) => false,
+        }
+    }
+
+    /// What hinders it, where its owner could not say.
+    #[must_use]
+    pub const fn hindrance(self) -> Option<Hindrance> {
+        match self {
+            Self::Hindered(hindrance) => Some(hindrance),
+            Self::Unasked | Self::Said(_) | Self::Unserved => None,
+        }
     }
 }
 
 /// An action of the power menu, in the menu's order (`ShutdownItem`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Action {
-    /// Suspend, by logind, which honours its inhibitors.
+    /// Suspend, by the session manager, which asks logind -- honouring
+    /// its inhibitors.
     Suspend,
     /// Restart, by the session manager, which asks first.
     Restart,
@@ -269,52 +322,115 @@ impl Action {
     pub const ALL: [Self; 4] = [Self::Suspend, Self::Restart, Self::PowerOff, Self::LogOut];
 }
 
-/// What the power menu's owners say: logind of suspending, the session
-/// manager of the session's end.
+/// What the power menu's owner, the session manager, says of each action
+/// (gnome-session main's `CanSuspend`, `CanReboot`, `CanShutdown`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct PowerMenu {
-    /// logind's `CanSuspend`.
-    pub suspend: Availability,
-    /// The session manager's `CanReboot`.
-    pub restart: Availability,
-    /// The session manager's `CanShutdown`.
-    pub power_off: Availability,
-    /// Whether the session manager answered `CanShutdown` -- a call, never
-    /// its name alone: an owner of the name that does not serve the
-    /// session's end offers none. The session's end is its alone, so
-    /// without that answer no action that ends the session is offered.
+    /// Its `CanSuspend`.
+    pub suspend: Answer,
+    /// Its `CanReboot`.
+    pub restart: Answer,
+    /// Its `CanShutdown`.
+    pub power_off: Answer,
+    /// Whether it serves the session's end: its `CanShutdown` answered, or
+    /// refused by an error of its method's -- a call, never its name
+    /// alone: an owner of the name that does not serve the session's end
+    /// (`UnknownMethod`) offers none of it. The session's end is its
+    /// alone, so without it no action that ends the session is shown.
     pub session: bool,
+    /// Which owner of the session manager's name it hears: counted on each
+    /// time the name changes hands ([`Self::unanswered`]), so that an
+    /// answer of an owner gone since is told apart ([`Self::heard`]): a
+    /// question asked of the owner heard now is answered with this turn.
+    pub turn: u32,
 }
 
 impl PowerMenu {
     /// The session manager not answered -- gone, or come and not yet
-    /// asked --: nothing of the session's end is known, suspending as
-    /// logind said.
+    /// asked --: nothing is known, and the owner heard from now on is
+    /// another.
     pub fn unanswered(&mut self) {
         *self = Self {
-            suspend: self.suspend,
+            turn: self.turn.wrapping_add(1),
             ..Self::default()
         };
     }
 
-    /// Whether `action` is offered: suspending where logind offers it; a
-    /// restart and a power off where the session manager answered and
-    /// offers it; a log out where the session manager answered.
-    #[must_use]
-    pub const fn offers(&self, action: Action) -> bool {
+    /// `told` the answer to a question asked in `turn`: taken where the
+    /// owner asked is the one it hears still, dropped where the name has
+    /// changed hands since -- an answer of an owner gone says nothing of
+    /// the menu now. Whether the menu changed by it: an answer the same as
+    /// the last -- each opening of the menu asks again -- changes nothing,
+    /// and its failure is no news to say.
+    pub fn heard(&mut self, turn: u32, told: impl FnOnce(&mut Self)) -> bool {
+        let before = *self;
+        if turn == self.turn {
+            told(self);
+        }
+        *self != before
+    }
+
+    /// The session manager's answer to `CanShutdown`, `answer`: what it
+    /// says of the power off, and whether it serves the session's end at
+    /// all -- where a word of its own came, a number or an error of the
+    /// method's; not where it does not know the method; as known before
+    /// where no word of its own came.
+    pub const fn told_power_off(&mut self, answer: Answer) {
+        self.session = match answer {
+            Answer::Said(_) | Answer::Hindered(Hindrance::Refused | Hindrance::Unanswered) => true,
+            Answer::Unserved => false,
+            Answer::Unasked | Answer::Hindered(Hindrance::Unreached) => self.session,
+        };
+        self.power_off = answer;
+    }
+
+    /// The answer about `action`, of the three the session manager is asked
+    /// whether they may be taken; none for a log out, which it is not.
+    const fn answer(self, action: Action) -> Option<Answer> {
         match action {
-            Action::Suspend => self.suspend.offered(),
-            Action::Restart => self.session && self.restart.offered(),
-            Action::PowerOff => self.session && self.power_off.offered(),
-            Action::LogOut => self.session,
+            Action::Suspend => Some(self.suspend),
+            Action::Restart => Some(self.restart),
+            Action::PowerOff => Some(self.power_off),
+            Action::LogOut => None,
         }
     }
 
-    /// Whether the menu is shown at all: where it offers an action
+    /// Whether `action` is offered -- shown and chosen --: suspending where
+    /// the session manager offers it; a restart and a power off where it
+    /// serves the session's end and offers them; a log out where it serves
+    /// the session's end.
+    #[must_use]
+    pub const fn offers(&self, action: Action) -> bool {
+        match (action, self.answer(action)) {
+            (Action::Suspend, Some(answer)) => answer.offered(),
+            (_, Some(answer)) => self.session && answer.offered(),
+            (_, None) => self.session,
+        }
+    }
+
+    /// What hinders `action`, where it is shown and cannot be chosen: its
+    /// question to the session manager failed -- suspending whenever, a
+    /// restart and a power off where it serves the session's end.
+    #[must_use]
+    pub const fn hindrance(&self, action: Action) -> Option<Hindrance> {
+        match (action, self.answer(action)) {
+            (Action::Suspend, Some(answer)) => answer.hindrance(),
+            (_, Some(answer)) if self.session => answer.hindrance(),
+            _ => None,
+        }
+    }
+
+    /// Whether `action`'s entry is shown: offered, or hindered.
+    #[must_use]
+    pub const fn shows(&self, action: Action) -> bool {
+        self.offers(action) || self.hindrance(action).is_some()
+    }
+
+    /// Whether the menu is shown at all: where it shows an action
     /// (`ShutdownItem._sync`).
     #[must_use]
     pub fn shown(&self) -> bool {
-        Action::ALL.into_iter().any(|action| self.offers(action))
+        Action::ALL.into_iter().any(|action| self.shows(action))
     }
 }
 
@@ -738,8 +854,11 @@ impl Sound {
 
 #[cfg(test)]
 mod tests {
+    use atomos_dbus::availability::ActionAvailability;
+    use atomos_dbus::errors::ACCESS_DENIED;
+
     use super::{
-        Action, Availability, Device, Direction, Item, PowerMenu, Slider, Sound, Span, Stream,
+        Action, Answer, Device, Direction, Hindrance, Item, PowerMenu, Slider, Sound, Span, Stream,
         Toggle, battery_icon, level_icon, percent, power_icon, rows, scrolled, submenu, written,
     };
 
@@ -831,67 +950,195 @@ mod tests {
         // Requirement: the power menu offers what its owners offer.
         // Technique: partition of each answer. Oracle: gnomeSession.js's
         // ActionAvailability and loginManager.js's canSuspend.
-        assert_eq!(Availability::of_session(0), Availability::Unavailable);
-        assert_eq!(Availability::of_session(1), Availability::Blocked);
-        assert_eq!(Availability::of_session(2), Availability::Challenge);
-        assert_eq!(Availability::of_session(3), Availability::Available);
-        assert_eq!(Availability::of_session(4), Availability::Unavailable);
-        assert_eq!(Availability::of_logind("yes"), Availability::Available);
         assert_eq!(
-            Availability::of_logind("challenge"),
-            Availability::Challenge
+            [0, 1, 2, 3, 4].map(|number| Answer::of_number(number).offered()),
+            [false, true, true, true, false]
         );
-        for refused in ["no", "na", ""] {
-            assert_eq!(Availability::of_logind(refused), Availability::Unavailable);
-        }
-        assert!(Availability::Blocked.offered());
-        assert!(!Availability::default().offered());
+        assert_eq!(
+            Answer::of_number(2),
+            Answer::Said(ActionAvailability::Challenge)
+        );
     }
 
     #[test]
-    fn the_session_s_end_is_offered_only_where_the_session_manager_answered() {
+    fn a_failed_question_is_unserved_refused_unanswered_or_unreached_by_its_error() {
+        // Requirement: M22.377, an answer the panel cannot get shows the
+        // entry greyed with its reason. Technique: partition of the
+        // D-Bus Specification's error names. Oracle: the specification's
+        // errors -- an unknown method, interface or object is no
+        // service of the owner's; AccessDenied a refusal (logind's,
+        // passed on by the session manager); the bus's and the
+        // connection's own errors, or none at all, no word of the owner's;
+        // any other the owner's own failure.
+        for unserved in [
+            "org.freedesktop.DBus.Error.UnknownMethod",
+            "org.freedesktop.DBus.Error.UnknownInterface",
+            "org.freedesktop.DBus.Error.UnknownObject",
+        ] {
+            assert_eq!(Answer::of_error(unserved), Answer::Unserved, "{unserved}");
+        }
+        assert_eq!(
+            Answer::of_error(ACCESS_DENIED),
+            Answer::Hindered(Hindrance::Refused)
+        );
+        for unreached in [
+            "org.freedesktop.DBus.Error.ServiceUnknown",
+            "org.freedesktop.DBus.Error.NameHasNoOwner",
+            "org.freedesktop.DBus.Error.NoReply",
+            "org.freedesktop.DBus.Error.Disconnected",
+            "org.freedesktop.DBus.Error.Timeout",
+            "org.freedesktop.DBus.Error.TimedOut",
+            "",
+        ] {
+            assert_eq!(
+                Answer::of_error(unreached),
+                Answer::Hindered(Hindrance::Unreached),
+                "{unreached}"
+            );
+        }
+        for unanswered in [
+            "org.gnome.SessionManager.GeneralError",
+            "org.freedesktop.DBus.Error.Failed",
+        ] {
+            assert_eq!(
+                Answer::of_error(unanswered),
+                Answer::Hindered(Hindrance::Unanswered),
+                "{unanswered}"
+            );
+        }
+        // Only an answer offers; only a failed question hinders.
+        let answers = [
+            Answer::Unasked,
+            Answer::Said(ActionAvailability::Unavailable),
+            Answer::Said(ActionAvailability::Blocked),
+            Answer::Unserved,
+            Answer::Hindered(Hindrance::Refused),
+        ];
+        assert_eq!(
+            answers.map(Answer::offered),
+            [false, false, true, false, false]
+        );
+        assert_eq!(
+            answers.map(Answer::hindrance),
+            [None, None, None, None, Some(Hindrance::Refused)]
+        );
+    }
+
+    #[test]
+    fn the_session_s_end_is_offered_only_where_the_session_manager_serves_it() {
         // Requirement: M22.94, the session's end through the session's
         // path alone, offered on an answered call. Technique:
-        // combinatorial (each owner answered or not). Oracle:
+        // combinatorial (each answer given, unserved or failed). Oracle:
         // systemActions.js's availability; the session manager's answer
         // to CanShutdown for its own actions.
         let nothing = PowerMenu::default();
         assert!(!nothing.shown());
-        let suspend = PowerMenu {
-            suspend: Availability::Available,
-            restart: Availability::Available,
-            power_off: Availability::Available,
-            session: false,
+        // CanShutdown unknown to the owner: suspending alone, as it says.
+        let mut suspend = PowerMenu {
+            suspend: Answer::Said(ActionAvailability::Available),
+            restart: Answer::Said(ActionAvailability::Available),
+            ..PowerMenu::default()
         };
+        suspend.told_power_off(Answer::Unserved);
+        assert!(!suspend.session);
         assert!(suspend.shown());
         assert_eq!(
             Action::ALL.map(|action| suspend.offers(action)),
             [true, false, false, false]
         );
-        let session = PowerMenu {
-            suspend: Availability::Unavailable,
-            restart: Availability::Blocked,
-            power_off: Availability::Unavailable,
-            session: true,
+        let mut session = PowerMenu {
+            suspend: Answer::Said(ActionAvailability::Unavailable),
+            restart: Answer::Said(ActionAvailability::Blocked),
+            ..PowerMenu::default()
         };
+        session.told_power_off(Answer::Said(ActionAvailability::Unavailable));
+        assert!(session.session);
         assert_eq!(
             Action::ALL.map(|action| session.offers(action)),
             [false, true, false, true]
         );
+        assert_eq!(
+            Action::ALL.map(|action| session.shows(action)),
+            [false, true, false, true]
+        );
         // The session manager gone or come again: what it said is
-        // forgotten, logind's word kept.
-        let mut forgotten = PowerMenu {
-            suspend: Availability::Challenge,
-            ..session
-        };
+        // forgotten, suspending too.
+        let mut forgotten = session;
         forgotten.unanswered();
         assert_eq!(
-            forgotten,
-            PowerMenu {
-                suspend: Availability::Challenge,
-                ..PowerMenu::default()
-            }
+            Action::ALL.map(|action| forgotten.shows(action)),
+            [false; 4]
         );
+        assert_ne!(forgotten.turn, session.turn);
+        // An answer asked of the owner gone is dropped; one asked of the
+        // owner there now is taken.
+        let mut late = forgotten;
+        let offered = |power: &mut PowerMenu| {
+            power.suspend = Answer::Said(ActionAvailability::Available);
+        };
+        assert!(!late.heard(session.turn, offered));
+        assert_eq!(late, forgotten);
+        assert!(late.heard(forgotten.turn, offered));
+        assert!(late.offers(Action::Suspend));
+        // The same answer again changes nothing, and says so.
+        assert!(!late.heard(forgotten.turn, offered));
+        // No word of its own to CanShutdown -- the bus's error, or none --
+        // leaves what is known of the session's end as it was.
+        let mut unreached = session;
+        unreached.told_power_off(Answer::Hindered(Hindrance::Unreached));
+        assert!(unreached.session);
+        let mut never = PowerMenu::default();
+        never.told_power_off(Answer::Hindered(Hindrance::Unreached));
+        assert!(!never.session);
+        assert_eq!(
+            Action::ALL.map(|action| never.shows(action)),
+            [false, false, false, false]
+        );
+        never.told_power_off(Answer::Unasked);
+        assert!(!never.session);
+    }
+
+    #[test]
+    fn an_action_its_owner_could_not_answer_is_shown_and_cannot_be_chosen() {
+        // Requirement: M22.377, never an entry that fails and never one
+        // hidden as if the machine could not. Technique: decision table
+        // (each action's answer hindered or not, the session's end served
+        // or not). Oracle: the brief -- shown greyed with its reason.
+        let refused = Answer::Hindered(Hindrance::Refused);
+        let mut today = PowerMenu {
+            suspend: refused,
+            restart: refused,
+            ..PowerMenu::default()
+        };
+        // As today's image answers: logind refuses the person every
+        // question, and the session manager passes the refusal on.
+        today.told_power_off(Answer::Hindered(Hindrance::Unanswered));
+        assert!(today.session, "a refusal is an answer of the method's own");
+        assert_eq!(
+            Action::ALL.map(|action| today.offers(action)),
+            [false, false, false, true]
+        );
+        assert_eq!(
+            Action::ALL.map(|action| today.hindrance(action)),
+            [
+                Some(Hindrance::Refused),
+                Some(Hindrance::Refused),
+                Some(Hindrance::Unanswered),
+                None
+            ]
+        );
+        assert!(Action::ALL.into_iter().all(|action| today.shows(action)));
+        // Without the session's end served, a hindered restart is not
+        // shown -- nothing of the session's end is -- and suspending is.
+        let unserved = PowerMenu {
+            session: false,
+            ..today
+        };
+        assert_eq!(
+            Action::ALL.map(|action| unserved.shows(action)),
+            [true, false, false, false]
+        );
+        assert!(unserved.shown());
     }
 
     #[test]

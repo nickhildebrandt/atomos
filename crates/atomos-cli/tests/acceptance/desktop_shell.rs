@@ -7,7 +7,8 @@
 //! and granted its role by the compositor by that unit -- and by nothing a
 //! process of the person's can take: the person's own process may not
 //! join a component's group. Its top bar drawn, its quick settings opened
-//! and closed from the bar; a component killed started again at its wait, a
+//! and closed from the bar, and its power menu showing what the session
+//! manager answers the person (roadmap M22.377); a component killed started again at its wait, a
 //! crash loop's waits growing and never given up, a component that fails at
 //! once at every start started again at a bounded pace and back once it
 //! runs, and a new session's starts counted afresh (the coordinator's ruling of 2026-12-23 22:15). A
@@ -456,6 +457,295 @@ pub(crate) fn the_bar_is_drawn_and_its_quick_settings_open_and_close(machine: &M
     assert!(
         left > 0.85,
         "the bar went with the quick settings: {left:.4}"
+    );
+}
+
+/// The session manager's questions whether the power menu's actions may be
+/// taken: each with logind's question it asks in turn and the verb the
+/// session manager says of it where logind did not answer
+/// (`atomos_session_manager::logind::Action::calls`), and the entry's name
+/// in the menu, as the panel's journal says it (the shell's
+/// `QuickSettingsMenu::power_entries`).
+const QUESTIONS: [(&str, &str, &str, &str); 3] = [
+    ("CanSuspend", "CanSuspend", "suspend", "Suspend"),
+    ("CanReboot", "CanReboot", "restart", "Restart\u{2026}"),
+    (
+        "CanShutdown",
+        "CanPowerOff",
+        "power off",
+        "Power Off\u{2026}",
+    ),
+];
+
+/// An entry whose question the session manager refused: greyed, and why
+/// under its name, as the menu says it (the shell's `messages`).
+const NOT_ALLOWED: &str = "greyed (Not allowed on this computer)";
+
+/// An entry whose question failed otherwise.
+const NOT_ANSWERED: &str = "greyed (The computer did not answer)";
+
+/// What the session manager says of a question logind did not answer, the
+/// action's verb after it: each of its lines begins with its name
+/// (`atomos_session_manager::program::say`).
+const LOGIND_SILENT: &str = "atomos-session-manager: logind did not say whether the machine may ";
+
+/// The line of a `dbus-send --print-reply` reply that says its answer: its
+/// value's, or its error's.
+fn answer_line(reply: &str) -> &str {
+    reply
+        .lines()
+        .map(str::trim)
+        .find(|line| {
+            ["uint32 ", "string ", "boolean ", "Error "]
+                .iter()
+                .any(|kind| line.starts_with(kind))
+        })
+        .unwrap_or_default()
+}
+
+/// What the session manager is to answer, as `dbus-send` prints it, where
+/// logind answered it `logind`: logind's word as gnome-session main reads
+/// it (`can_take_action` in `gsm-systemd.c`: yes 3; challenge and
+/// inhibited 2; inhibitor-blocked and challenge-inhibitor-blocked 1; no,
+/// na and any other 0), and logind's error passed on as it is.
+fn passed_on(logind: &str) -> String {
+    let line = answer_line(logind);
+    match line
+        .strip_prefix("string ")
+        .map(|word| word.trim_matches('"'))
+    {
+        Some("yes") => "uint32 3".to_owned(),
+        Some("challenge" | "inhibited") => "uint32 2".to_owned(),
+        Some("inhibitor-blocked" | "challenge-inhibitor-blocked") => "uint32 1".to_owned(),
+        Some(_) => "uint32 0".to_owned(),
+        None => line.to_owned(),
+    }
+}
+
+/// How the panel shows an entry whose question the session manager
+/// answered `answer` (`dbus-send`'s reply), as gnome-session main's
+/// `ActionAvailability` and the D-Bus Specification's errors say, and
+/// whether the answer is the session manager's own word -- a number, or an
+/// error of the method's --, which serves the session's end: the oracle,
+/// held apart from the shell's code.
+fn shown_for(answer: &str) -> (&'static str, bool) {
+    let line = answer_line(answer);
+    let word = line.split_whitespace().collect::<Vec<_>>();
+    match word.as_slice() {
+        ["uint32", "1" | "2" | "3"] => ("offered", true),
+        ["uint32", _] => ("hidden", true),
+        [
+            "Error",
+            "org.freedesktop.DBus.Error.UnknownMethod:"
+            | "org.freedesktop.DBus.Error.UnknownInterface:"
+            | "org.freedesktop.DBus.Error.UnknownObject:",
+            ..,
+        ]
+        | ["boolean" | "string", ..] => ("hidden", false),
+        ["Error", "org.freedesktop.DBus.Error.AccessDenied:", ..] => (NOT_ALLOWED, true),
+        [
+            "Error",
+            "org.freedesktop.DBus.Error.ServiceUnknown:"
+            | "org.freedesktop.DBus.Error.NameHasNoOwner:"
+            | "org.freedesktop.DBus.Error.NoReply:"
+            | "org.freedesktop.DBus.Error.Disconnected:"
+            | "org.freedesktop.DBus.Error.Timeout:"
+            | "org.freedesktop.DBus.Error.TimedOut:",
+            ..,
+        ] => ("unreached", false),
+        _ => (NOT_ANSWERED, true),
+    }
+}
+
+/// The power menu in her session shows what the session manager answers
+/// her (roadmap M22.377), and the session manager answers what logind
+/// answers it: each question asked by her as the panel asks it, on her
+/// session bus, held to logind's answer to the same question asked by a
+/// process of hers in the session manager's slice -- started by root, as
+/// the session manager is started -- read as gnome-session main reads it;
+/// where its answer is an error, the session manager's own journal saying
+/// logind did not answer it, so that the error is known to be logind's
+/// passed on, not the bus's or the session manager's own; and the panel's
+/// journal saying what the menu's entries show, read of its widgets -- each
+/// shown or not, sensitive or not, and the reason under its name: an
+/// answer it could not give greyed, with why. The widgets, not the
+/// screen's pixels: the claim does not open the power menu itself, whose
+/// toggle has no place on the screen the claim could derive. A suspend she
+/// asks herself, from her shell and not the panel, is refused by the
+/// session manager with its own words, logind not asked. Read out beside
+/// it: logind's answer to root, whether polkit's name has an owner, and the
+/// system bus's own rejections, which a refusal by the bus's policy would
+/// leave.
+pub(crate) fn the_power_menu_shows_what_the_session_manager_answers_her(
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    let slice = as_root(
+        port,
+        root,
+        "systemctl show --property=Slice --value atomos-session-manager.service",
+    );
+    let slice = slice.trim();
+    let mut shown = Vec::new();
+    for (method, logind_method, verb, entry) in QUESTIONS {
+        let answer = super::desktop::as_ada(
+            port,
+            key,
+            &format!(
+                "dbus-send --session --print-reply --dest=org.gnome.SessionManager \
+                 /org/gnome/SessionManager org.gnome.SessionManager.{method} 2>&1; true"
+            ),
+            "the session manager asked",
+        );
+        let logind = as_root(
+            port,
+            root,
+            &format!(
+                "systemd-run --quiet --wait --pipe --uid=ada --slice={slice} \
+                 dbus-send --system --print-reply --dest=org.freedesktop.login1 \
+                 /org/freedesktop/login1 org.freedesktop.login1.Manager.{logind_method} \
+                 2>&1; true"
+            ),
+        );
+        println!(
+            "{READ} the session manager's {method} for ada: {}",
+            answer.trim()
+        );
+        println!(
+            "{READ} logind's {logind_method} to ada in {slice}: {}",
+            logind.trim()
+        );
+        assert_eq!(
+            answer_line(&answer),
+            passed_on(&logind),
+            "the session manager's {method} is not logind's {logind_method} as gnome-session \
+             reads it"
+        );
+        let how = shown_for(&answer);
+        // Asked of a session manager the claim reached, a bus's word for
+        // it would be the claim's failure, not an answer to judge.
+        assert_ne!(
+            how.0, "unreached",
+            "the session manager was not reached: {answer}"
+        );
+        if let (Some(why), true) = (answer_line(&answer).strip_prefix("Error "), how.1) {
+            silent_logind_said(port, root, verb, why);
+        }
+        shown.push((entry, how));
+    }
+    her_shell_s_suspend_is_refused(port, key);
+    // A restart and a power off are shown only where the session manager
+    // serves the session's end -- its CanShutdown its own word --, as Log
+    // Out is offered.
+    let session = shown.last().is_some_and(|(_, (_, served))| *served);
+    let mut expected: Vec<String> = shown
+        .iter()
+        .map(|(entry, (how, _))| match *entry {
+            "Suspend" => format!("{entry} {how}"),
+            _ if session => format!("{entry} {how}"),
+            _ => format!("{entry} hidden"),
+        })
+        .collect();
+    expected.push(format!(
+        "Log Out\u{2026} {}",
+        if session { "offered" } else { "hidden" }
+    ));
+    let expected = format!("the power menu's entries: {}", expected.join(", "));
+    println!("{READ} the panel is to say: {expected}");
+    logind_s_side_read(port, root);
+    // The panel says what the menu's entries show from their first state
+    // on, and again at each change; the menu was opened, which asks again.
+    // Its last word is what the entries show now: an earlier line of the
+    // same words would not tell a later change.
+    let said = said_in_the_journal(port, root, 0.0, &expected, Timeout::Answer.duration());
+    println!("{READ} the panel said it at {said:.6}");
+    let last = as_root(
+        port,
+        root,
+        "journalctl -b -q --no-pager -o cat --grep='^the power menu.s entries: ' | tail -n 1",
+    );
+    assert_eq!(last.trim(), expected, "the panel's last word of its menu");
+}
+
+/// A suspend she asks herself, from her shell and not the shell's top bar:
+/// refused by the session manager with its own words (roadmap M22.377,
+/// `atomos_session_manager::caller`), as logind is not asked.
+fn her_shell_s_suspend_is_refused(port: u16, key: &Path) {
+    let refused = super::desktop::as_ada(
+        port,
+        key,
+        "dbus-send --session --print-reply --dest=org.gnome.SessionManager \
+         /org/gnome/SessionManager org.gnome.SessionManager.Suspend 2>&1; true",
+        "the session manager asked to suspend by her shell",
+    );
+    println!(
+        "{READ} the session manager's Suspend for ada's shell: {}",
+        refused.trim()
+    );
+    let denied = "Error org.freedesktop.DBus.Error.AccessDenied: only the shell's top bar \
+                  (atomos-shell-panel.service) may ask the machine's suspend: ";
+    assert!(
+        answer_line(&refused).starts_with(denied),
+        "a suspend asked by her shell is not refused as asked by no top bar: {refused}"
+    );
+}
+
+/// What lies beside the claim, read out: logind's answer to root, whether
+/// polkit's name has an owner, the system bus's own rejections, which a
+/// refusal by the bus's policy would leave, and the session manager's
+/// word of logind.
+fn logind_s_side_read(port: u16, root: &Path) {
+    for (what, script) in [
+        (
+            "logind's CanSuspend to root",
+            "busctl call org.freedesktop.login1 /org/freedesktop/login1 \
+             org.freedesktop.login1.Manager CanSuspend 2>&1",
+        ),
+        (
+            "polkit's name on the system bus",
+            "busctl status org.freedesktop.PolicyKit1 2>&1 | head -n 3",
+        ),
+        (
+            "the system bus's rejections",
+            "journalctl -b -q --no-pager -o cat -u dbus.service --grep='Rejected' 2>&1 | tail -n 5",
+        ),
+        (
+            "the session manager's word of logind",
+            "journalctl -b -q --no-pager -o cat -u atomos-session-manager.service \
+             --grep='logind' 2>&1 | tail -n 5",
+        ),
+    ] {
+        println!(
+            "{READ} {what}: {}",
+            as_root(port, root, &format!("{script}; true")).trim()
+        );
+    }
+}
+
+/// The session manager's own word that logind did not say whether the
+/// machine may take the action of `verb`, which it answered her with the
+/// error `why` (`dbus-send`'s line, after `Error `): said once at the least
+/// since the boot, and naming the error where the session manager passed
+/// logind's on.
+fn silent_logind_said(port: u16, root: &Path, verb: &str, why: &str) {
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl -b -q --no-pager -o cat -u atomos-session-manager.service \
+             --grep='^{LOGIND_SILENT}{verb}: ' | tail -n 1; true"
+        ),
+    );
+    let said = said.trim();
+    println!("{READ} the session manager's word of logind's {verb}: {said}");
+    assert!(
+        said.starts_with(&format!("{LOGIND_SILENT}{verb}: ")),
+        "the session manager answered {why:?} without saying logind did not answer"
+    );
+    let name = why.split(':').next().unwrap_or_default();
+    assert!(
+        name == "org.gnome.SessionManager.GeneralError" || said.contains(name),
+        "the session manager passed on {name}, which logind did not answer: {said}"
     );
 }
 
@@ -1811,6 +2101,86 @@ fn the_journal_holds_a_day_of_it(port: u16, root: &Path, unit: &str, since: f64,
         "{unit} said {own} lines of its own in {failed} failures"
     );
     assert_eq!(kept.lines().nth(1), Some("|/bin/false"), "{kept}");
+}
+
+#[test]
+fn each_answer_of_the_session_manager_shows_its_entry_as_gnome_session_numbers_it() {
+    // Requirement: M22.377. Technique: partition of dbus-send's replies.
+    // Oracle: gnome-session main's ActionAvailability (0 unavailable, 1
+    // blocked, 2 challenge, 3 available) and the D-Bus Specification's
+    // errors.
+    let reply = |number: u32| {
+        format!(
+            "method return time=1.0 sender=:1.4 -> destination=:1.9 serial=7 reply_serial=2\n   uint32 {number}"
+        )
+    };
+    assert_eq!(shown_for(&reply(0)), ("hidden", true));
+    for offered in [1, 2, 3] {
+        assert_eq!(shown_for(&reply(offered)), ("offered", true));
+    }
+    assert_eq!(
+        shown_for("Error org.freedesktop.DBus.Error.AccessDenied: Permission denied"),
+        (NOT_ALLOWED, true)
+    );
+    assert_eq!(
+        shown_for(
+            "Error org.freedesktop.DBus.Error.UnknownMethod: the session manager serves the inhibitions alone"
+        ),
+        ("hidden", false)
+    );
+    assert_eq!(
+        shown_for("Error org.gnome.SessionManager.GeneralError: logind did not answer"),
+        (NOT_ANSWERED, true)
+    );
+    // The other errors of a method not served, a former shape's answer,
+    // and a session manager not reached.
+    for unserved in ["UnknownInterface", "UnknownObject"] {
+        assert_eq!(
+            shown_for(&format!(
+                "Error org.freedesktop.DBus.Error.{unserved}: not served"
+            )),
+            ("hidden", false)
+        );
+    }
+    assert_eq!(
+        shown_for("method return time=1.0\n   boolean true"),
+        ("hidden", false)
+    );
+    for unreached in ["ServiceUnknown", "NameHasNoOwner", "NoReply", "Timeout"] {
+        assert_eq!(
+            shown_for(&format!(
+                "Error org.freedesktop.DBus.Error.{unreached}: not reached"
+            )),
+            ("unreached", false)
+        );
+    }
+}
+
+#[test]
+fn the_session_manager_passes_on_logind_s_word_as_gnome_session_reads_it() {
+    // Requirement: M22.377. Technique: partition of logind's words and
+    // errors. Oracle: gnome-session main's `can_take_action`
+    // (gsm-systemd.c) and logind's words (org.freedesktop.login1(5)).
+    let said = |word: &str| format!("method return time=1.0 serial=7\n   string \"{word}\"\n");
+    assert_eq!(passed_on(&said("yes")), "uint32 3");
+    for challenged in ["challenge", "inhibited"] {
+        assert_eq!(passed_on(&said(challenged)), "uint32 2");
+    }
+    for blocked in ["inhibitor-blocked", "challenge-inhibitor-blocked"] {
+        assert_eq!(passed_on(&said(blocked)), "uint32 1");
+    }
+    for refused in ["no", "na", "a word logind may add"] {
+        assert_eq!(passed_on(&said(refused)), "uint32 0");
+    }
+    // logind's refusal, as logind says it to a person where no polkit
+    // answers, is passed on as it is.
+    let refusal = "Error org.freedesktop.DBus.Error.AccessDenied: Permission denied";
+    assert_eq!(passed_on(&format!("{refusal}\n")), refusal);
+    assert_eq!(
+        answer_line("method return time=1.0\n   uint32 2\n"),
+        "uint32 2"
+    );
+    assert_eq!(answer_line("no answer at all"), "");
 }
 
 #[test]
