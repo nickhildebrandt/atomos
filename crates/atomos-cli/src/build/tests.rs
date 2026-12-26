@@ -146,23 +146,35 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
             )
             .expect("a key");
         }
-        let done = super::Done {
-            display: &display,
-            named: &named,
-            read: (&read, &claimed),
-            built: &built,
-            kept_in: std::path::Path::new("keys"),
-            derived: &[],
-            written: &[],
-            why: None,
-            lock: None,
+        // An anchor held where the build made key material, none where
+        // it made none.
+        let held = if material {
+            vec![std::path::PathBuf::from("authorities/example.pem")]
+        } else {
+            Vec::new()
         };
+        let done = super::finished(
+            (&display, &named),
+            ((&read, &claimed), &built),
+            (std::path::Path::new("keys"), &[], &held, &[]),
+            (None, None),
+        );
         let tables = super::tables(&done, &route);
-        // The summary, the key material where it was made, and what a
-        // machine needs last.
-        assert_eq!(tables.len(), 2 + usize::from(material));
+        // The summary, why its step ran -- no build before it -- the key
+        // material where it was made, and what a machine needs last.
+        assert_eq!(tables.len(), 3 + usize::from(material));
+        assert!(format!("{:?}", tables[1]).contains("\"Why steps ran\""));
         assert_eq!(tables.last(), Some(&expected));
-        assert!(!format!("{:?}", tables[0]).contains("\"Processors\""));
+        let summary = format!("{:?}", tables[0]);
+        assert!(!summary.contains("\"Processors\""));
+        assert_eq!(
+            summary.contains(
+                "an anchor holding an organisation's authority to the project's domain and \
+                 its cross-certificate, made now and kept in authorities/example.pem"
+            ),
+            material,
+            "{summary}"
+        );
     }
 }
 
