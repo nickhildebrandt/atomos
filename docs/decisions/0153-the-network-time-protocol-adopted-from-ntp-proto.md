@@ -20,6 +20,8 @@ recorded in decision 0207);
 amended 2026-12-25, its upstream, the server half, RFC 8915's server rules
 and the first setting (item 5, items 12 and 13; ntpsound, M5.183;
 *Amendment of 2026-12-25* below) ·
+amended 2026-12-26, a measurement weighed by its round trip (item 14;
+clocksteer, M5.239; *Amendment of 2026-12-26* below) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -429,6 +431,76 @@ took those numbers first.
     name, relative or absolute, as DNS's one reader of a host name's text
     reads it (`atomos_dns::name::relative_host_name`, item 11), the one
     every crate that takes a host's name calls.
+
+## Amendment of 2026-12-26 (clocksteer, roadmap M5.239)
+
+The builder's, by the owner's standard that what atomos writes itself is
+at least as good as what it replaces. Written on 2026-12-26 as item 12,
+it landed after the amendments of 2026-12-29 and 2026-12-25 above, whose
+items took the numbers up to 13 first.
+
+14. **A measurement is weighed by its round trip.** Upstream's filter
+    gave every measurement of a source one uncertainty, a quarter of the
+    variance of its last eight round trips, however long the round trip
+    it came by. But a measurement's offset is off by up to half of what
+    its round trip took beyond the path's least (RFC 5905 section 8), and
+    off one way where the excess falls on one way: on QEMU's virtual
+    clock the answers wait on their way back, after the server read its
+    clock, and the offsets measured fell by 0.3 of the round trip's excess
+    over the shortest ([measurement
+    0414](../measurements/0414-atomos-time-s-steering-against-an-independent-reference.md)).
+    Weighed alike, those measurements pulled the clock 12 ms behind the
+    world in the 70 minutes looked at, steadily, while each source's filter stated a
+    few milliseconds. Now `AveragingBuffer::noise_estimate` gives a
+    measurement the scatter of the four shortest of the last eight round
+    trips, a quarter of their variance, as upstream's for its paths' own
+    jitter, and adds the square of half its own round trip's excess over
+    the shortest of them: a measurement over the path's least counts by
+    its path's scatter alone, one held up 40 ms as one of a 20 ms
+    deviation besides, and the
+    filter follows the shortest round trips -- a likeness of RFC 5905
+    section 10's least-delay principle, not section 10's algorithm. The four shortest, not all eight, as a scatter
+    of eight that holds the held-up ones would widen every measurement's
+    uncertainty alike, the short ones' too -- what drew the clock off.
+    The filter's outlier rule, its selection's radius and the delay it
+    reports read the round trips as before. The variance does more than
+    weigh the offset: the filter's probability and weight of each
+    measurement come from it, and they set the source's poll interval and
+    its estimate of the clock's wander, so an answer held up weighs
+    little there too and a source held up often may poll less often. On
+    the machine the intervals came out alike under both filters -- 16 s
+    at the start, 64 s at the median during the looks and 128 s in their
+    second half (measurement 0414); in simulation, answers held up at half
+    the exchanges settle at 256 s where clean paths settle at 128 to 256,
+    at three quarters at up to 512, which the property of answers held up
+    bounds. Replayed through the filter,
+    the recorded answers of that run keep the clock within 0.9 ms of the
+    world's line at the median and 2.0 ms at the 95th percentile, where
+    upstream's filter, replayed, left it 4.9 and 12.8 ms off, as it had
+    run; every server stays selected at every look, and an operator made
+    to say a time 50 ms ahead is selected at none
+    (`crates/atomos-ntp/tests/steering.rs`). On the machine, three runs
+    with it held the clock 1.7 to 2.6 ms from the line at the median and
+    2.8 to 3.9 ms at the 95th percentile, where upstream's had been 5.0
+    and 12.5. The alternatives were
+    replayed against the world's readings themselves, before its line was
+    fitted, where upstream's filter is 13.2 ms off at the 95th percentile
+    and this one 3.7: upstream's variance with the excess added, 6.5 ms
+    and the drift still 5 ms over the run; a floor of a third of the
+    least round trip's half, squared, in place of the scatter, 3.6 ms --
+    as close, but on a long path of the internet, even both ways, an
+    uncertainty of several milliseconds no jitter shows, which would
+    leave a near server's answers outweighing a far one's for nothing;
+    and the selection's radius widened from a quarter of the round trip
+    to RFC 5905's half, no difference on these answers and a liar's
+    reach widened, so not taken. What it does not reach: where all eight
+    round trips a source holds were held up, the shortest of them is long
+    and the source's estimate leans by what it was held; in simulated
+    worlds of answers held at up to 60 % of exchanges, an honest operator
+    was outvoted for 13 minutes at the most, once in some 1,100 worlds,
+    the clock within 0.8 ms throughout, and on the machine one run's
+    clock still fell behind, less than half as fast. A longer memory of
+    the path's least round trip would close it (roadmap M5.239).
 ## Alternatives
 
 - **ntp-proto as a dependency.** Its server, its NTP version 5, its MD5
