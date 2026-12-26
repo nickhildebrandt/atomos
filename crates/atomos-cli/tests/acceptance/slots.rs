@@ -700,7 +700,7 @@ fn updated_from(
         Laying::ByTheTest => laid(at, &first, (&fitted, &before), sector),
         Laying::ByTheInstaller => installed(at, &first, (&fitted, &before), sector),
     };
-    let image = publishable(&second, &tested, None);
+    let image = publishable(&second, &tested, false);
     if update == Update::Spoiled {
         spoiled_past_its_parity(&image);
     }
@@ -733,7 +733,8 @@ fn spoiled_past_its_parity(image: &Path) {
 /// it, the first of its generation -- and the third, of the generation
 /// after it, ready to publish, its daemon breaking each claim once it asked
 /// them all. Its record says the generation: atomos builds one Debian
-/// release, and the next is the record's word alone here.
+/// release, and the next is its record's `base-files` alone here, the
+/// package atomos's release is read from while images are laid from Debian.
 pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
     let (first, second, third) = (at.join("first"), at.join("second"), at.join("third"));
     let [earliest, earlier, later] = versions();
@@ -757,9 +758,9 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
         "the versions asked for"
     );
     let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
-    let barrier_at = publishable(&second, &barrier_image, None);
+    let barrier_at = publishable(&second, &barrier_image, false);
     kept_as_published(&third.join("keys"), &barrier_at, &barrier);
-    let image = publishable(&third, &tested, Some("the next"));
+    let image = publishable(&third, &tested, true);
     (
         Updated {
             disk,
@@ -775,10 +776,12 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
 
 /// The build of `at` copied into its `published` directory, its UKI
 /// `tested` -- the build's own with the claims' daemon in it, signed with
-/// the build's db key -- and its record holding it, and naming its Debian
-/// release `release` where one is given: the finished build `atomos
-/// publish` is handed.
-fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
+/// the build's db key -- and its record holding it, and, where `next`,
+/// carrying `base-files` at the next major: of the generation after the
+/// build's own, as atomos's release is read while images are laid from
+/// Debian (`atomos_modules::updates::RELEASE_CARRIER`). The finished build
+/// `atomos publish` is handed.
+fn publishable(at: &Path, tested: &[u8], next: bool) -> PathBuf {
     let copy = at.join("published");
     std::fs::create_dir_all(&copy).expect("a directory for the copy");
     for ending in [
@@ -794,12 +797,23 @@ fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
     let image = copy.join("image.efi");
     std::fs::write(&image, tested).expect("the tested UKI");
     held_by_its_record(&image, "uki", tested);
-    if let Some(release) = release {
+    if next {
         let record_at = image.with_extension("manifest.json");
         let mut record: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&record_at).expect("the record"))
                 .expect("a record");
-        record["release"] = serde_json::Value::String(release.to_owned());
+        let carrier = record["packages"]
+            .as_array_mut()
+            .expect("its packages")
+            .iter_mut()
+            .find(|package| package["name"] == "base-files")
+            .expect("the record names base-files");
+        let major: u32 = carrier["version"]
+            .as_str()
+            .and_then(|version| version.split('.').next())
+            .and_then(|major| major.parse().ok())
+            .expect("base-files at a release's number");
+        carrier["version"] = serde_json::Value::String(format!("{}.1", major + 1));
         std::fs::write(&record_at, record.to_string()).expect("the record");
     }
     image
@@ -981,7 +995,7 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
     let (tested, after) = version_built(&second, AFTER, pushed, &yesterday);
     assert_eq!(after, yesterday, "the version asked for");
     minimum_kept(at, &today);
-    let image = publishable(&second, &tested, None);
+    let image = publishable(&second, &tested, false);
     Updated {
         disk,
         second,
@@ -2478,7 +2492,7 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
     one_project(&first, &second);
     let (tested, after) = version_built_braked(&second, AFTER, (quiet, &later), braking);
     let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
-    let image = publishable(&second, &tested, None);
+    let image = publishable(&second, &tested, false);
     Updated {
         disk,
         second,
@@ -2766,8 +2780,8 @@ pub(crate) fn sealed_by_its_tpm(at: &Path) -> Sealed {
         "the versions asked for"
     );
     let disk = laid(at, &first, (&fitted, &before), Size::Bytes512);
-    let image = publishable(&second, &pushed, None);
-    let broken = publishable(&third, &spoiled, None);
+    let image = publishable(&second, &pushed, false);
+    let broken = publishable(&third, &spoiled, false);
     spoiled_past_its_parity(&broken);
     Sealed {
         disk,
