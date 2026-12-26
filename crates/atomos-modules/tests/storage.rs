@@ -12,6 +12,8 @@ mod common;
 
 use std::fmt::Write as _;
 
+use atomos_config::schema::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE, TESTED_JOURNALS, rotated};
+use atomos_config::schema::storage::JOURNAL_RESERVATION_MOST;
 use atomos_modulekit::rootfs::Content;
 use atomos_modulekit::sources::Sources;
 
@@ -210,16 +212,20 @@ fn a_desktop_on_a_pool_keeps_the_scanners_keys_in_a_dataset_where_it_runs_the_sc
                 .is_some_and(|unit| !unit.contains('/') && unit.ends_with(".service"))
         })
         .map(|path| text(&image, &format!("/{path}")))
-        .find(|unit| unit.contains("reserve system/atomos-journal"))
+        .find(|unit| unit.contains("ExecStart=/usr/lib/atomos/atomos-pools reserve system "))
         .expect("the unit that sets the room datasets keep");
-    assert_eq!(
-        room.contains(&format!(
-            "reserve system/atomos-scand {};",
-            atomos_config::state::LEAST_ROOM
-        )),
-        runs,
-        "{room}"
-    );
+    let least = atomos_config::state::LEAST_ROOM.to_string();
+    let kept = room
+        .lines()
+        .find_map(|line| line.strip_prefix("ExecStart="))
+        .is_some_and(|start| {
+            start
+                .split(' ')
+                .collect::<Vec<_>>()
+                .windows(2)
+                .any(|pair| pair == ["system/atomos-scand", least.as_str()])
+        });
+    assert_eq!(kept, runs, "{room}");
     // And every unit keeps what it keeps as the model writes it.
     atomos_engine::audit::every_state_is_classified(&image)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -396,42 +402,31 @@ fn a_pool_is_imported_by_a_unit_of_its_own_within_a_time_limit_and_never_forced(
     for line in ["DynamicUser=", "CAP_DAC_OVERRIDE", "ReadWritePaths="] {
         assert!(!import.contains(line), "{line:?} in:\n{import}");
     }
-    // Each dataset made where it is not there, never mounted by ZFS: the
-    // mount units mount it.
+    // Asked of atomos-pools, which imports it through ZFS's libraries by
+    // the GUID the machine created it with and from its members alone, never
+    // forced, nothing of it mounted, no cache file (Q-370); its root given
+    // every pool's root properties, and each dataset without a key made
+    // where it is not there, never mounted -- the mount units mount it. No
+    // shell, and neither `zpool` nor `zfs`.
     assert!(
-        import.contains("/usr/sbin/zfs create -u \\\"$$dataset\\\""),
+        import.contains(
+            "ExecStart=/usr/lib/atomos/atomos-pools import system internal compression=lz4 \
+             atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off "
+        ),
         "{import}"
     );
-    // Imported once, without ZFS mounting anything, with no cache file --
-    // and never with `-f`, which takes another machine's pool -- by the GUID
-    // the machine created it with, which atomos-pools says, and by nothing
-    // else (Q-370).
-    assert!(
-        import.contains("said=$$(/usr/lib/atomos/atomos-pools \\\"$$pool\\\" internal) || exit 1"),
-        "{import}"
-    );
-    // From the devices atomos-pools took alone, each named to ZFS with
-    // `-d`: it looks at no other.
-    assert!(
-        import.contains("import -N -o cachefile=none $$from \\\"$$guid\\\"")
-            && import.contains("from=\\\"$$from -d $$device\\\"")
-            && import.contains("listed=$$(/usr/sbin/zpool import $$from 2>/dev/null)"),
-        "{import}"
-    );
-    assert!(
-        !import.contains("import -N -o cachefile=none \\\"$$pool"),
-        "{import}"
-    );
-    assert!(!import.contains(" -f"), "{import}");
-    // Said at the journal's error level where it is not there, or degraded.
-    assert!(
-        import.contains("<3>the pool $$pool, $$guid, is on no disk"),
-        "{import}"
-    );
-    assert!(
-        import.contains("<3>the pool $$pool is imported $$health"),
-        "{import}"
-    );
+    for dataset in ["system/www", "system/srv", "system/metrics"] {
+        assert!(
+            import.contains(&format!(" {dataset}")),
+            "{dataset} in:\n{import}"
+        );
+    }
+    for word in ["/bin/sh", "zpool", "/usr/sbin/zfs", " -f"] {
+        assert!(!import.contains(word), "{word:?} in:\n{import}");
+    }
+    // It waits for its disks as their nodes come and go in /dev, told by
+    // inotify: a unit of root's opens no socket (§12b).
+    assert!(!import.contains("AF_NETLINK"), "{import}");
     assert!(links(
         &image,
         "/etc/systemd/system/local-fs.target.wants/atomos-pool-import-system.service",
@@ -460,8 +455,10 @@ fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_t
         "/etc/systemd/system/atomos-pool-create-system.service",
     );
     assert!(
-        create.contains("/usr/lib/atomos/atomos-pools system 2 1 external)")
-            && create.contains("atomos-pools system 2 1 external \\\"$$guid\\\""),
+        create.contains(
+            "ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 external cachefile=none \
+             compatibility=openzfs-2.4\n"
+        ),
         "{create}"
     );
     let import = text(
@@ -469,15 +466,15 @@ fn a_pool_that_says_external_is_created_and_imported_as_one_whose_disks_may_be_t
         "/etc/systemd/system/atomos-pool-import-system.service",
     );
     assert!(
-        import.contains("said=$$(/usr/lib/atomos/atomos-pools \\\"$$pool\\\" external) || exit 1"),
+        import.contains("ExecStart=/usr/lib/atomos/atomos-pools import system external "),
         "{import}"
     );
 }
 
 #[test]
 fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() {
-    // Q-370: on the members atomos-pools found there and empty, with every
-    // pool's properties and its root's, within a time limit.
+    // Q-370: on the members atomos-pools finds there and empty, with every
+    // pool's properties, within a time limit.
     let image = build(INSTALLED, &Recording::default());
     let create = text(
         &image,
@@ -511,32 +508,17 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     for line in ["DynamicUser=", "CAP_DAC_OVERRIDE"] {
         assert!(!create.contains(line), "{line:?} in:\n{create}");
     }
-    assert!(
-        create.contains("/usr/lib/atomos/atomos-pools system 2 1 internal)"),
-        "{create}"
-    );
-    // Its GUID given to keep, once it is created; and nothing created where
-    // one is kept already.
+    // One argument vector, no shell (the owner's of 2026-12-22, evening
+    // item 6.1): atomos-pools creates through ZFS's libraries with the
+    // pool's own properties -- never forced, which it cannot say -- and
+    // keeps the GUID; the root's are the import's.
     assert!(
         create.contains(
-            "guid=$$(/usr/sbin/zpool get -H -o value guid system) && \
-             /usr/lib/atomos/atomos-pools system 2 1 internal \\\"$$guid\\\" >/dev/null"
+            "ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal cachefile=none \
+             compatibility=openzfs-2.4\n"
         ),
         "{create}"
     );
-    assert!(
-        create.contains("\\'recorded \\'*|\\'made \\'*) exit 0"),
-        "{create}"
-    );
-    assert!(
-        create.contains(
-            "create -o ashift=12 -o cachefile=none -o compatibility=openzfs-2.4 \
-             -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl \
-             -O mountpoint=legacy -O canmount=off system"
-        ),
-        "{create}"
-    );
-    assert!(!create.contains(" -f"), "{create}");
     assert!(links(
         &image,
         "/etc/systemd/system/local-fs.target.wants/atomos-pool-create-system.service",
@@ -550,8 +532,8 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     );
     assert!(
         import.contains(
-            "/usr/sbin/zfs set compression=lz4 atime=off xattr=sa acltype=posixacl \
-             mountpoint=legacy canmount=off \\\"$$pool\\\" || exit 1;"
+            "atomos-pools import system internal compression=lz4 atime=off xattr=sa \
+             acltype=posixacl mountpoint=legacy canmount=off "
         ),
         "{import}"
     );
@@ -564,10 +546,13 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
     let image = build(INSTALLED, &Recording::default());
     assert!(text(&image, "/etc/modules-load.d/atomos-zfs.conf").ends_with("\nzfs\n"));
     // The share the ARC's unit reads, as its program reads it.
-    let share = atomos_hardware::memory::Share::read(&text(&image, atomos_pools::arc::SHARE))
+    let share = atomos_hardware::memory::Share::read(&text(&image, atomos_pools_model::arc::SHARE))
         .expect("a share atomos-pools reads");
     assert_eq!(share.percent(), 50);
-    assert_eq!(atomos_pools::arc::SHARE, atomos_modules::storage::ARC_SHARE);
+    assert_eq!(
+        atomos_pools_model::arc::SHARE,
+        atomos_modules::storage::ARC_SHARE
+    );
     // Written on the machine at every start, once ZFS is loaded and before
     // any pool is created or imported, by root holding no capability, who
     // may write OpenZFS's parameter and nothing else.
@@ -586,7 +571,7 @@ fn zfs_is_loaded_at_boot_with_its_arc_held_to_the_share_derived() {
         "User=root\n".to_owned(),
         "Type=oneshot\n".to_owned(),
         "DefaultDependencies=no\n".to_owned(),
-        format!("ReadWritePaths=-{}\n", atomos_pools::arc::PARAMETER),
+        format!("ReadWritePaths=-{}\n", atomos_pools_model::arc::PARAMETER),
         "After=systemd-modules-load.service\n".to_owned(),
         // An early unit stops nothing of the shutdown and never starts
         // during it.
@@ -681,11 +666,16 @@ fn an_encrypted_pool_s_key_is_loaded_as_a_credential_and_written_nowhere() {
         assert!(key.contains(line), "{line:?} in:\n{key}");
     }
     assert!(!key.contains("RemainAfterExit"), "{key}");
+    // Read by atomos-pools into memory it wipes, and handed to ZFS's
+    // library from there: no file names the key, and no shell runs.
     assert!(
-        key.contains("load-key -L \\\"file://$$CREDENTIALS_DIRECTORY/key\\\""),
+        key.contains("ExecStart=/usr/lib/atomos/atomos-pools key safe aes-256-gcm safe/papers\n"),
         "{key}"
     );
-    assert!(key.contains("for dataset in safe/papers;"), "{key}");
+    assert!(
+        !key.contains("/bin/sh") && !key.contains("file://"),
+        "{key}"
+    );
     // The keyring's table: the pool's key, given to that unit alone.
     let table = text(&image, "/etc/atomos/credentials.d/storage");
     assert!(
@@ -763,23 +753,16 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     assert!(!early.contains("atomos-keyring.service"), "{early}");
     assert!(
         early.contains(
-            "for dataset in system/atomos-journal system/atomos-timesync system/atomos-timers \
-             system/atomos-keyring;"
+            "ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm \
+             system/atomos-journal system/atomos-timesync system/atomos-timers \
+             system/atomos-keyring\n"
         ),
         "{early}"
     );
-    assert!(
-        early.contains("load-key -L \\\"file://$$CREDENTIALS_DIRECTORY/key\\\""),
-        "{early}"
-    );
+    assert!(!early.contains("/bin/sh"), "{early}");
     // Given the key alone, the same at every start (Q-370): the first makes
     // the datasets with it, read from the credential and kept nowhere.
     assert_eq!(early.matches("LoadCredential=").count(), 1, "{early}");
-    assert!(
-        early
-            .contains("create -u -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt"),
-        "{early}"
-    );
     // The journal's dataset waits for it, and stays among the local
     // filesystems: what gives its key waits for nothing that waits for them.
     let journal = text(&image, "/etc/systemd/system/var-log-journal.mount");
@@ -796,7 +779,10 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     // The declared dataset has the pool's own key, which the keyring gives
     // once the vault is open -- and only it.
     let key = text(&image, "/etc/systemd/system/atomos-pool-key-system.service");
-    assert!(key.contains("for dataset in system/srv;"), "{key}");
+    assert!(
+        key.contains("ExecStart=/usr/lib/atomos/atomos-pools key system aes-256-gcm system/srv\n"),
+        "{key}"
+    );
     assert!(key.contains("User=root\nGroup=root\n"), "{key}");
     assert!(!key.contains("FailureAction"), "{key}");
     let srv = text(&image, "/etc/systemd/system/srv.mount");
@@ -827,9 +813,12 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
         assert!(reserve.contains(line), "{line:?} in:\n{reserve}");
     }
     assert!(
-        reserve.contains(
-            "reserve system/atomos-journal $$journal; reserve system/atomos-keyring 67108864;"
-        ),
+        reserve.contains(&format!(
+            "ExecStart=/usr/lib/atomos/atomos-pools reserve system \
+                 {JOURNAL_RESERVATION_MOST} {ROOM_SHARE} {ROOM_LEAST} {ROOM_MOST} {} \
+                 system/atomos-journal journal system/atomos-keyring 67108864 ",
+            rotated(TESTED_JOURNALS)
+        )),
         "{reserve}"
     );
     assert!(links(
@@ -843,10 +832,26 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
 fn every_pool_is_scrubbed_trimmed_and_its_health_and_room_checked() {
     let image = build(INSTALLED, &Recording::default());
     for (what, start, administers) in [
-        ("scrub", "ExecStart=/usr/sbin/zpool scrub -w system\n", true),
-        ("trim", "zpool trim -w system", true),
-        ("device-errors", "zpool status -x system", false),
-        ("pool-room", "zpool list -H -p -o capacity system", false),
+        (
+            "scrub",
+            "ExecStart=/usr/lib/atomos/atomos-pools scrub system\n",
+            true,
+        ),
+        (
+            "trim",
+            "ExecStart=/usr/lib/atomos/atomos-pools trim system\n",
+            true,
+        ),
+        (
+            "device-errors",
+            "ExecStart=/usr/lib/atomos/atomos-pools health system\n",
+            false,
+        ),
+        (
+            "pool-room",
+            "ExecStart=/usr/lib/atomos/atomos-pools room system 90\n",
+            false,
+        ),
     ] {
         let unit = text(
             &image,
@@ -869,13 +874,6 @@ fn every_pool_is_scrubbed_trimmed_and_its_health_and_room_checked() {
             "{unit}"
         );
     }
-    let room = text(
-        &image,
-        "/etc/systemd/system/atomos-pool-room-system.service",
-    );
-    assert!(room.contains("-ge 90 ]"), "{room}");
-    let trim = text(&image, "/etc/systemd/system/atomos-trim-system.service");
-    assert!(trim.contains("support trim operations"), "{trim}");
     for (timer, calendar) in [
         ("atomos-scrub-system.timer", "OnCalendar=monthly\n"),
         (

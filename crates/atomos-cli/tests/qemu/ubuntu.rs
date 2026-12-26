@@ -680,6 +680,7 @@ fn disk(file: PathBuf, format: Format, serial: Option<&str>, written: Written) -
         written,
         boot_order: serial.is_none().then_some(0),
         block: BLOCK,
+        physical: BLOCK,
     }
 }
 

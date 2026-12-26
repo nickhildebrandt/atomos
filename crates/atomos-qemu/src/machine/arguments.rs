@@ -364,11 +364,12 @@ impl Disk {
         if let Some(order) = self.boot_order {
             let _ = write!(device, ",bootindex={order}");
         }
-        if self.block != BLOCK {
+        let physical = self.physical.max(self.block);
+        if self.block != BLOCK || physical != self.block {
             let block = self.block;
             let _ = write!(
                 device,
-                ",logical_block_size={block},physical_block_size={block}"
+                ",logical_block_size={block},physical_block_size={physical}"
             );
         }
         Ok([

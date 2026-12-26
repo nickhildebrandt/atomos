@@ -442,7 +442,7 @@ pub const LONGEST_POOL_NAME: usize = 32;
 /// The name of the partition that is the `number`th member of the pool
 /// `pool`, counted from one (Q-370): the pool's name, a colon, the number --
 /// as the build and the installer name it (`atomos_image::disk::member`)
-/// and the machine finds it (`atomos_pools::member`), held to this by a
+/// and the machine finds it (`atomos_pools_model::member`), held to this by a
 /// test of the engine's, which reaches all three; and as a
 /// claim finds it on the running machine, which numbers partitions by
 /// their place in a table the slots make longer.
@@ -452,22 +452,19 @@ pub fn member(pool: &str, number: u32) -> String {
 }
 
 /// What every pool is created with, of the pool's own properties (decision
-/// 0054): blocks of 4 KiB, which every disk of today has or emulates -- a
-/// pool made with smaller ones on such a disk writes each twice, and a
-/// pool's block size is fixed once it is made -- no cache file, which a
-/// root in memory would not keep, and the features of OpenZFS 2.4 alone,
+/// 0054): no cache file, which a root in memory would not keep, and the
+/// features of OpenZFS 2.4 alone,
 /// the series the image carries: `zpool create` otherwise enables every
 /// feature of the release that runs it, and the image before a change of
 /// series could no longer import a pool the newer one made, where 0054
 /// keeps falling back possible. OpenZFS's own feature set by that name,
 /// shipped in `/usr/share/zfs/compatibility.d` (`storage:compatibility`);
 /// raised only by the migration of a change of series (decision 0054,
-/// roadmap M19.24).
-pub const POOL_PROPERTIES: &[(&str, &str)] = &[
-    ("ashift", "12"),
-    ("cachefile", "none"),
-    ("compatibility", COMPATIBILITY),
-];
+/// roadmap M19.24). Its block shift is not among them: the creating act
+/// takes its members' disks' (`atomos_pools_model::ashift`, decision 0054
+/// as amended 2026-12-24).
+pub const POOL_PROPERTIES: &[(&str, &str)] =
+    &[("cachefile", "none"), ("compatibility", COMPATIBILITY)];
 
 /// The feature set every pool is created with ([`POOL_PROPERTIES`]'
 /// `compatibility`): OpenZFS's own file of that name in

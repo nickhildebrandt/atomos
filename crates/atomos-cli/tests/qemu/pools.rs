@@ -2,9 +2,13 @@
 
 //! A machine on its pool (decisions 0054, 0094; Q-370): the pool encrypted,
 //! its early datasets opened before the vault and the rest after (Q-399);
-//! the OpenZFS its build signed loaded under Secure Boot (M19.2); a reboot
-//! asked while the pool is created; a mirror started without a member,
-//! imported degraded and healed once it is back (Q-296); the journal kept
+//! the OpenZFS its build signed loaded under Secure Boot (M19.2); its power
+//! cut and its own pool imported again without force (M19.51); a pool
+//! another host left imported refused (M19.52); a reboot asked while the
+//! pool is created (M19.58); a pool whose GUID cannot be kept let go, and
+//! kept at the next start (M0.358); a mirror started without a member,
+//! imported degraded and healed once it is back (Q-296); a RAIDZ2 short of
+//! a disk, absent two, absent all and back (M0.358); the journal kept
 //! on the pool across a restart of journald (Q-136); and a router's kept
 //! places, its leases and its threat zones, through a reboot; and each
 //! kind of call the backup's programs make of `zfs` answered by its OpenZFS
@@ -30,13 +34,15 @@ use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::pooled::{
     answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
-    journal_at_its_largest_measured, journal_rooms_measured,
+    imports_its_own_pool_after_its_power_is_cut, journal_at_its_largest_measured,
+    journal_rooms_measured, keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep,
     keeps_its_journal_on_the_pool_across_a_restart,
-    keeps_its_journal_through_a_flood_on_a_full_pool,
-    kept_as_its_own_after_a_reboot_asked_while_it_is_created, loads_the_openzfs_its_build_signed,
+    keeps_its_journal_through_a_flood_on_a_full_pool, loads_the_openzfs_its_build_signed,
     openzfs_defects_measured, reads_and_frees_what_was_cloned_before_cloning_was_off,
-    withstands_the_attack_round,
+    refuses_a_key_that_is_not_the_dataset_s, refuses_a_pool_another_host_left_imported,
+    waits_for_its_pools_creation_when_it_is_stopped, withstands_the_attack_round,
 };
+use crate::acceptance::raidz::a_raidz_short_absent_gone_and_back;
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::root_logs_in;
@@ -52,7 +58,10 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // datasets with it, the rest with the key the vault derives for the
     // pool. The start after derives the same key the same way, loads it and
     // mounts its two datasets, opens the vault, and gives the rest its key.
-    // On both, every claim of the early key's holds, and every other.
+    // On both, every claim of the early key's holds, and every other. Then
+    // the key unit loads a key let go into its dataset again, refuses a key
+    // that is no longer a dataset's, and a dataset it cannot make for want of
+    // room (roadmap M0.358).
     //
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
@@ -70,7 +79,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     let own = vault_secret(&at, "passphrase_kept");
     let file = its_raw_disk(&at);
 
-    let boot = |name: &str| {
+    let boot = |name: &str, last: bool| {
         let workspace = at.join(name);
         std::fs::create_dir_all(&workspace).expect("a directory for the machine");
         let (mut machine, port) = with_ssh_forwarded(|network| {
@@ -127,16 +136,19 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
             ["available", "prompt", "available", "prompt"],
             "{status}"
         );
+        if last {
+            refuses_a_key_that_is_not_the_dataset_s(port, &key);
+        }
         machine
             .power_off(Timeout::Boot.duration())
             .unwrap_or_else(|why| panic!("{why}"));
         said
     };
-    let first = boot("first");
+    let first = boot("first", false);
     created_on_its_member(&first, "data", &file, "/dev/vda");
     // The second start makes nothing: the datasets the first made with the
     // key it derived open with the key this one derives -- the same.
-    let again = boot("again");
+    let again = boot("again", true);
     assert!(!again.contains("creating the pool"), "{}", tail(&again));
 }
 
@@ -173,11 +185,47 @@ fn a_machine_with_a_pool_answers_the_backup_s_calls_as_openzfs_was_recorded() {
 }
 
 #[test]
-fn a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start() {
-    // Q-370 against a reboot asked at the first start while the pool is
-    // created: nothing fails to start in the shutdown nor after, and the
-    // start after imports the pool by the GUID its ESP keeps.
-    kept_as_its_own_after_a_reboot_asked_while_it_is_created(&workspace());
+fn a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force() {
+    // Roadmap M19.51: the import's claim, case 2. A pool the machine
+    // imported and never exported -- its power cut -- is its own: imported
+    // again at the next start through ZFS's libraries, never forced, the
+    // host ID the machine ID's on its ESP. And the binding's own tests
+    // passing on the machine, where `/dev/zfs` opens (CONTRIBUTING §3,
+    // ZF-2, ZF-9, ZF-10).
+    imports_its_own_pool_after_its_power_is_cut(&workspace());
+}
+
+#[test]
+fn a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted() {
+    // Roadmap M19.52: the import's claim, case 3. A pool another host
+    // imported last and did not export -- its disks moved after a failure --
+    // is refused at start by name, GUID and that host's ID, never forced,
+    // and nothing of it is mounted: taking it over is a person's (M19.37).
+    refuses_a_pool_another_host_left_imported(&workspace());
+}
+
+#[test]
+fn a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it() {
+    // Roadmap M19.58 and Q-370: a reboot asked by Ctrl-Alt-Del as the first
+    // start creates the pool -- the creation started among the boot's
+    // units, which Debian's systemd 257 waits for as its own child (roadmap
+    // M24.79) -- never cuts the creation and fails nothing to
+    // start in the shutdown nor after -- the import, still to start, is
+    // cancelled rather than started with the ESP gone -- and the start
+    // after imports the pool made, by the GUID its ESP keeps.
+    waits_for_its_pools_creation_when_it_is_stopped(&workspace());
+}
+
+#[test]
+fn a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it() {
+    // Roadmap M0.358 and Q-370: a start that creates the pool but cannot
+    // keep its GUID -- the record on the ESP unwritable -- lets the pool go
+    // and fails, said at the error level; the creation asked under a name a
+    // person took for a pool of their own is refused by ZFS for it, and on a
+    // disk saying a physical block of none is refused naming the file; and
+    // the next start, the record writable again, keeps the pool made before as
+    // this machine's, never creating it again, and every claim holds.
+    keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(&workspace());
 }
 
 #[test]
@@ -186,12 +234,25 @@ fn a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_b
     // mirror of two disks started with one absent is imported without it,
     // never forced, and said at the error level; the health check fails
     // with OpenZFS's own reason, and exactly the claims of its health and
-    // its disks fail. The member back, ZFS resilvers it and every claim
-    // holds. Then Q-265: every place it writes to filled, the pool's room
-    // watch failing with its warning while it is full, and every claim
-    // holding again once it is emptied. And what OpenZFS printed held to
-    // the texts the host tests of the scripts run against.
+    // its disks fail, the trim trimming the disk it can write. The member
+    // back, ZFS resilvers it and every claim holds. Then Q-265: every place
+    // it writes to filled, and every claim holding again once it is
+    // emptied.
     a_mirror_absent_a_member_and_back(&workspace());
+}
+
+#[test]
+fn a_raidz_is_refused_short_of_a_disk_imported_without_two_refused_without_all_and_heals() {
+    // Decision 0054, Q-509 and roadmap M0.358 on a running machine: four
+    // disks, one RAIDZ2 by the table. Its first start a disk short,
+    // stopped by Ctrl-Alt-Del while the creation waits for the disk: it
+    // ends, writing nothing, and says so; started so again, the creation
+    // refuses the pool, writing nothing; created whole, zpool
+    // lists one RAIDZ2; two disks absent, imported without them, never
+    // forced, exactly the claims of its health and its
+    // disks failing; every disk absent, the import refuses the pool once a
+    // minute has passed; all back, ZFS resilvers them and every claim holds.
+    a_raidz_short_absent_gone_and_back(&workspace());
 }
 
 #[test]

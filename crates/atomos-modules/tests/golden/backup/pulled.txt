@@ -533,6 +533,20 @@ restored() {
         [ "$key" != pool ] || echo "$name"
     done < "/etc/atomos/backup/datasets/$1"
 }
+staged="$pool/atomos-restore"
+# What a check cut short left -- killed, its traps never run -- let go
+# before anything else: the snapshot it mounted went with the unit's own
+# mount namespace; the pool's key it loaded into what was fetched is loaded
+# still.
+for name in $(restored "$pool"); do
+    [ "$(zfs get -H -o value keystatus "$staged/$name" 2>/dev/null || true)" != available ] || {
+        zfs unload-key "$staged/$name" || {
+            echo "<3>the key a check cut short left loaded into $staged/$name could not be let go"
+            exit 1
+        }
+        echo "the key a check cut short left loaded into $staged/$name is let go"
+    }
+done
 if [ "$asked" = ordered ]; then
     set -- $(pending "$pool")
     [ "${1:-}" = restore ] || { echo "the pool $pool has no restore order to check for"; exit 0; }
@@ -541,7 +555,6 @@ if [ "$asked" = ordered ]; then
     [ "${marked%% *}" != "$order" ] ||
         { echo "the backups of $pool are checked for the restore $order already"; exit 0; }
 fi
-staged="$pool/atomos-restore"
 moment=$(zfs get -H -o value -s local atomos:restore-moment "$staged" 2>/dev/null || true)
 case $moment in atomos-*) ;; *) echo "<3>nothing of $pool was fetched"; exit 1 ;; esac
 loaded= mounted=

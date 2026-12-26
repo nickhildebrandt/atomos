@@ -33,7 +33,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
-ExecStart=/bin/sh -c "said=$$(/usr/sbin/zpool status -x data 2>&1); if [ \"$$said\" = \"pool \'data\' is healthy\" ]; then echo \"$$said\"; exit 0; fi; printf \'%%s\\n\' \"$$said\" | sed \'s/^/<3>/\'; exit 1"
+ExecStart=/usr/lib/atomos/atomos-pools health data
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing
@@ -99,7 +99,7 @@ ConditionPathExists=/run/atomos-early/give
 Type=oneshot
 Slice=base-storage.slice
 StandardError=journal+console
-ExecStart=/bin/sh -c "for dataset in data/atomos-journal data/atomos-timesync data/atomos-timers data/atomos-keyring data/atomos-k3s; do if ! /usr/sbin/zfs list -H -o name \"$$dataset\" >/dev/null 2>&1; then /usr/sbin/zfs create -u -o encryption=aes-256-gcm -o keyformat=raw -o keylocation=prompt \"$$dataset\" < \"$$CREDENTIALS_DIRECTORY/key\" || exit 1; continue; fi; [ \"$$(/usr/sbin/zfs get -H -o value keystatus \"$$dataset\")\" = available ] || /usr/sbin/zfs load-key -L \"file://$$CREDENTIALS_DIRECTORY/key\" \"$$dataset\" || exit 1; done"
+ExecStart=/usr/lib/atomos/atomos-pools key data aes-256-gcm data/atomos-journal data/atomos-timesync data/atomos-timers data/atomos-keyring data/atomos-k3s
 Restart=no
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
 User=root
@@ -154,7 +154,7 @@ RequiresMountsFor=/efi/EFI/atomos
 Type=oneshot
 Slice=base-storage.slice
 RemainAfterExit=yes
-ExecStart=/bin/sh -c "said=$$(/usr/lib/atomos/atomos-pools data 1 0 internal) || exit 1; case \"$$said\" in \'recorded \'*|\'made \'*) exit 0 ;; \'create \'*) ;; *) echo \"<3>the pool data is not created: atomos-pools said $$said\"; exit 1 ;; esac; echo \"creating the pool data on $${said#create }\"; if ! /usr/sbin/zpool create -o ashift=12 -o cachefile=none -o compatibility=openzfs-2.4 -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl -O mountpoint=legacy -O canmount=off data $${said#create }; then echo \"<3>the pool data is not created: nothing kept on it is mounted\"; exit 1; fi; guid=$$(/usr/sbin/zpool get -H -o value guid data) && /usr/lib/atomos/atomos-pools data 1 0 internal \"$$guid\" >/dev/null || { /usr/sbin/zpool export data; echo \"<3>the pool data is created, and let go: its GUID is not kept, which the next start keeps\"; exit 1; }"
+ExecStart=/usr/lib/atomos/atomos-pools create data 1 0 internal cachefile=none compatibility=openzfs-2.4
 Restart=no
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
 User=root
@@ -216,7 +216,7 @@ RequiresMountsFor=/efi/EFI/atomos
 Type=oneshot
 Slice=base-storage.slice
 RemainAfterExit=yes
-ExecStart=/bin/sh -c "pool=data; said=$$(/usr/lib/atomos/atomos-pools \"$$pool\" internal) || exit 1; said=$${said#recorded }; guid=$${said%%%% *}; if /usr/sbin/zpool list -H -o name \"$$pool\" >/dev/null 2>&1; then if [ \"$$(/usr/sbin/zpool get -H -o value guid \"$$pool\")\" != \"$$guid\" ]; then echo \"<3>the pool $$pool imported is not the one this machine created, $$guid: nothing kept on it is mounted\"; exit 1; fi; else waited=0; seen=; while :; do said=$$(/usr/lib/atomos/atomos-pools \"$$pool\" internal) || exit 1; said=$${said#recorded }; from=; for device in $${said#\"$$guid\"}; do from=\"$$from -d $$device\"; done; listed=; [ -z \"$$from\" ] || listed=$$(/usr/sbin/zpool import $$from 2>/dev/null); state=$$(printf \'%%s\\n\' \"$$listed\" | sed -n \"/^ *pool: $$pool\\$$/{n;/^ *id: $$guid\\$$/{n;s/^ *state: //p;};}\"); [ \"$$state\" = ONLINE ] && break; if [ -n \"$$state\" ]; then [ -n \"$$seen\" ] || seen=$$waited; [ $$((waited - seen)) -lt 10 ] || break; elif [ \"$$waited\" -ge 60 ]; then printf \'%%s\\n\' \"$$listed\" | grep -q \"^ *pool: $$pool\\$$\" && echo \"<3>a pool named $$pool is on this machine\'s disks with another GUID than $$guid, the one it created: it is never imported\"; echo \"<3>the pool $$pool, $$guid, is on no disk this machine has: nothing kept on it is mounted, and it is never created again\"; exit 1; fi; sleep 1; waited=$$((waited + 1)); done; if ! /usr/sbin/zpool import -N -o cachefile=none $$from \"$$guid\"; then echo \"<3>the pool $$pool is not imported: nothing kept on it is mounted\"; exit 1; fi; fi; health=$$(/usr/sbin/zpool list -H -o health \"$$pool\"); if [ \"$$health\" != ONLINE ]; then echo \"<3>the pool $$pool is imported $$health: a disk of it is missing or failing\"; fi; /usr/sbin/zfs set compression=lz4 atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off \"$$pool\" || exit 1; for dataset in ; do /usr/sbin/zfs list -H -o name \"$$dataset\" >/dev/null 2>&1 && continue; /usr/sbin/zfs create -u \"$$dataset\" || { echo \"<3>$$dataset is not made: nothing is mounted from it\"; exit 1; }; done"
+ExecStart=/usr/lib/atomos/atomos-pools import data internal compression=lz4 atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off
 Restart=no
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
 User=root
@@ -275,7 +275,7 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-storage.slice
-ExecStart=/bin/sh -c "failed=0; size=$$(/usr/sbin/zpool get -Hp -o value size data) || exit 1; { room=$$((size / 100)); [ \"$$room\" -ge 134217728 ] || room=134217728; [ \"$$room\" -le 536870912 ] || room=536870912; [ \"$$room\" -ge 133447680 ] || room=133447680; journal=$$((size / 10)); [ \"$$journal\" -le 4294967296 ] || journal=4294967296; journal=$$((journal + room)); }; reserve() { /usr/sbin/zfs set reservation=\"$$2\" \"$$1\" || { echo \"<3>$$1 keeps no room of its own: the pool data has not $$2 bytes left for it\"; failed=1; }; }; reserve data/atomos-journal $$journal; reserve data/atomos-keyring 67108864; reserve data/atomos-timesync 67108864; reserve data/atomos-timers 67108864; reserve data/atomos-k3s 1073741824; exit $$failed"
+ExecStart=/usr/lib/atomos/atomos-pools reserve data 4294967296 100 134217728 536870912 133447680 data/atomos-journal journal data/atomos-keyring 67108864 data/atomos-timesync 67108864 data/atomos-timers 67108864 data/atomos-k3s 1073741824
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it sets the room datasets keep, and makes nothing
@@ -325,7 +325,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
-ExecStart=/bin/sh -c "used=$$(/usr/sbin/zpool list -H -p -o capacity data) || exit 1; if [ \"$$used\" -ge 90 ]; then echo \"<4>the pool data is $$used %% full\"; exit 1; fi; echo \"the pool data is $$used %% full\""
+ExecStart=/usr/lib/atomos/atomos-pools room data 90
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing
@@ -384,7 +384,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
-ExecStart=/usr/sbin/zpool scrub -w data
+ExecStart=/usr/lib/atomos/atomos-pools scrub data
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing
@@ -444,7 +444,7 @@ After=atomos-pool-import-data.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
-ExecStart=/bin/sh -c "said=$$(/usr/sbin/zpool trim -w data 2>&1) && exit 0; case \"$$said\" in *\'support trim operations\'*) echo \"no disk of the pool data takes a discard\" ;; *) printf \'<3>%%s\\n\' \"$$said\"; exit 1 ;; esac"
+ExecStart=/usr/lib/atomos/atomos-pools trim data
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it scrubs, trims or reads the state of a pool, and makes nothing

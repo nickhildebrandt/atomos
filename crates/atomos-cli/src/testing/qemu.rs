@@ -525,6 +525,7 @@ impl Machine<'_> {
             written,
             boot_order,
             block: BLOCK,
+            physical: BLOCK,
         };
         let mut disks = vec![Disk {
             block: self.sector.block(),
@@ -1453,6 +1454,7 @@ pub(super) mod tests {
                 written: Written::Kept,
                 boot_order: None,
                 block: BLOCK,
+                physical: BLOCK,
             })
         );
         let slots = described.slots().expect("placed");
@@ -1567,6 +1569,7 @@ pub(super) mod tests {
                         written: Written::Discarded,
                         boot_order: Some(0),
                         block: BLOCK,
+                        physical: BLOCK,
                     },
                     // The disk standing for a file system it mounts by its
                     // label, written.
@@ -1579,6 +1582,7 @@ pub(super) mod tests {
                         written: Written::Kept,
                         boot_order: None,
                         block: BLOCK,
+                        physical: BLOCK,
                     },
                 ],
                 cards: machine.cards.clone(),

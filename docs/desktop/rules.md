@@ -1887,7 +1887,8 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   `atomos-giac/src/raw.rs` (decision 0204), the five exceptions
   CONTRIBUTING §3 now names. *Amended 2026-12-26*
   ([decision 0399](../decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)):
-  §3 names seven -- with `atomos-openssl/src/raw/` (decision 0261) and
+  §3 names eight -- with `atomos-openssl/src/raw/` (decision 0261),
+  `atomos-zfs/src/raw/` (decision 0054) and
   `atomos-media-codec/src/raw/`, FFmpeg's one binding, which in an image
   only atomos Media's confined worker links; `atomos-syscall-process` and `atomos-pam`
   carry `atomos-syscall`'s exception, as §3 says.

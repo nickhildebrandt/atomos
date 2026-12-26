@@ -416,6 +416,30 @@ fn a_row_is_found_by_its_name_and_no_other() {
     assert_ne!(row("memory-stall-share"), Some(some));
 }
 
+/// Verifies: REQ-OBSERVE-370, REQ-ZFS-11. Technique: boundary value
+/// analysis of the room watch's bound. Oracle: specification -- Q-296's
+/// nine tenths, of the room the root dataset says (measurement 0203).
+#[test]
+fn the_room_watch_s_quantity_is_a_row_of_its_own_faulted_at_nine_tenths() {
+    // The room the datasets may fill, not the pool's blocks written: a row
+    // apart from `pool-allocated`, at the same nine tenths, its fault the
+    // only bound the watch says.
+    let room = row("pool-room-used").expect("the room watch's row");
+    assert_ne!(Some(room), row("pool-allocated"));
+    assert_eq!((room.measure, room.worse), (Measure::Ratio, Worse::Higher));
+    assert_eq!(
+        room.bounds()
+            .into_iter()
+            .map(|(verdict, bound)| (verdict, bound.at))
+            .collect::<Vec<_>>(),
+        [(Verdict::Fault, Exact::decimal(9, 1))]
+    );
+    assert_eq!(room.judge(Exact::decimal(899, 3)), Verdict::Fine);
+    assert_eq!(room.judge(Exact::decimal(9, 1)), Verdict::Fault);
+    assert_eq!(room.judge(Exact::whole(1)), Verdict::Fault);
+    assert!(room.source.contains("measurement 0203"), "{}", room.source);
+}
+
 /// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle: specification.
 #[test]
 fn an_entry_s_explanation_is_its_check_s() {

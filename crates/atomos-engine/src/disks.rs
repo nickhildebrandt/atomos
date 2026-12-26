@@ -633,12 +633,55 @@ pools:
         // crates that do not know each other, held to one name here.
         for (pool, number) in [("data", 1), ("safe", 2), ("a-b_c", 17)] {
             let written = atomos_image::disk::member(pool, number);
-            assert_eq!(written, atomos_pools::member(pool, number));
+            assert_eq!(written, atomos_pools_model::member(pool, number));
             assert_eq!(
                 written,
                 atomos_config::schema::storage::member(pool, number)
             );
-            assert_eq!(atomos_pools::member_of(&written), Some((pool, number)));
+            assert_eq!(
+                atomos_pools_model::member_of(&written),
+                Some((pool, number))
+            );
+        }
+    }
+
+    #[test]
+    fn the_journal_s_room_the_reserve_act_keeps_is_the_configuration_s() {
+        // The storage module hands `atomos-pools reserve` the bounds of the
+        // journal's room the configuration works it out by, and the act
+        // works it out of the pool's size at every boot: two crates that do
+        // not know each other, held to one rule here at its bounds -- the
+        // least pool, the room's least and most, journald's most, a
+        // rotation above the room's most, and beyond.
+        use atomos_config::schema::journal::{
+            ROOM_LEAST, ROOM_MOST, ROOM_SHARE, TESTED_JOURNALS, rotated,
+        };
+        use atomos_config::schema::storage::{JOURNAL_RESERVATION_MOST, journal_reservation};
+        const GIB: u64 = 1 << 30;
+        for journals in [TESTED_JOURNALS, TESTED_JOURNALS + 1, TESTED_JOURNALS * 8] {
+            let journal = atomos_pools_model::acts::upkeep::Journal {
+                most: JOURNAL_RESERVATION_MOST,
+                share: ROOM_SHARE,
+                least: ROOM_LEAST,
+                room_most: ROOM_MOST,
+                rotation: rotated(journals),
+            };
+            for size in [
+                0,
+                576 << 20,
+                128 * GIB / 10,
+                128 * GIB / 10 + 100,
+                40 * GIB,
+                512 * GIB / 10,
+                512 * GIB / 10 + 100,
+                1 << 40,
+            ] {
+                assert_eq!(
+                    journal.reservation(size),
+                    journal_reservation(size, journals),
+                    "{size} bytes, {journals} journals"
+                );
+            }
         }
     }
 }

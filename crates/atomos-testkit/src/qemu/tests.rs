@@ -1244,6 +1244,7 @@ fn a_machine_of_the_harness_is_a_pc_of_its_workspace_and_its_disks_are_said_once
             written: Written::Kept,
             boot_order: None,
             block: BLOCK,
+            physical: BLOCK,
         }
     );
     let directory = esp(&at.join("esp"));

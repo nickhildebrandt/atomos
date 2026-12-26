@@ -678,15 +678,23 @@ pub(crate) fn pool_listed(pool: &str, disks: u32) -> String {
 }
 
 /// The disks of a machine started from `disk` with the pool members
-/// `members` beside it ([`pool_disks`]), each a virtio disk after its own.
+/// `members` beside it ([`pool_disks`]), each a virtio disk after its own
+/// of 512-byte sectors that says it writes `physical` bytes whole
+/// (`atomos_qemu::machine::Disk::physical`).
 pub(crate) fn beside_its_own(
     disk: &std::path::Path,
-    members: &[std::path::PathBuf],
+    (members, physical): (&[std::path::PathBuf], u32),
 ) -> Vec<atomos_qemu::machine::Disk> {
     std::iter::once(atomos_testkit::qemu::booted_from(disk))
-        .chain(members.iter().enumerate().map(|(n, member)| {
-            atomos_testkit::qemu::beside(member, atomos_qemu::machine::Bus::Virtio, n)
-        }))
+        .chain(
+            members
+                .iter()
+                .enumerate()
+                .map(|(n, member)| atomos_qemu::machine::Disk {
+                    physical,
+                    ..atomos_testkit::qemu::beside(member, atomos_qemu::machine::Bus::Virtio, n)
+                }),
+        )
         .collect()
 }
 

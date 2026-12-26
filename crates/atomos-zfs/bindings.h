@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: Apache-2.0 */
+/* What the binding is generated from: OpenZFS's two libraries and libnvpair
+ * (decision 0054, generate/generate.sh). */
+#include <libzfs.h>
+#include <libzfs_core.h>
+#include <libnvpair.h>
+#include <sys/fs/zfs.h>
+#include <libzutil.h>
+#include <zfeature_common.h>

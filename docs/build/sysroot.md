@@ -123,6 +123,13 @@ program as cargo hands it the build script's lines, and finds the
 sysroot's soname recorded in the program; the same link by the plain name
 takes the host's (the breaker).
 
+`atomos-zfs` is the one crate that links OpenZFS's libraries
+(`links = "zfs"`), and the program `atomos-pools` links them through it;
+the build side -- `atomos-cli`, `atomos-engine`, `atomos-image`, and
+`atomos-manual-build`, which `cargo xtask sysroot lay` itself builds --
+links `atomos-pools-model`, the program's half that links no ZFS, so that
+laying the sysroot never needs the sysroot.
+
 Cargo puts a search directory inside the target directory on the library
 path of `cargo test` and `cargo run`, so a test or a program it starts runs
 with the same libraries. Nothing is written into the binaries: no `RUNPATH`

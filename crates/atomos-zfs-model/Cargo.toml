@@ -1,0 +1,33 @@
+[package]
+name = "atomos-zfs-model"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What atomos gives OpenZFS's libraries and reads of their answers, without them: the name-value list in its packed form, a pool's vdev tree, its state and its history, each typed and read by a reader held to any input (decision 0054, the binding's half that links nothing)"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "studied"
+
+[[package.metadata.atomos.origin.upstream]]
+licence = "CDDL-1.0"
+name = "zfs"
+source = "git+https://github.com/openzfs/zfs"
+version = "zfs-2.4.5"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The property tests' configuration, one for every crate (§7).
+atomos-testkit = { workspace = true }
+# Its reader and writer held to any input and to each other (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

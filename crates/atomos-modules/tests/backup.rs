@@ -380,6 +380,116 @@ fn a_pool_is_checked_by_units_nothing_starts_but_a_person_and_its_check_reaches_
     );
 }
 
+/// Requirement: the coordinator's ruling of 2026-12-24 (zfsjoincover's
+/// held stop) -- a restore check killed, its traps never run, leaves the
+/// pool's key loaded into what it fetched; the next check, asked or
+/// ordered, lets it go before it begins, and where it cannot, fails saying
+/// so at the error level. Technique: state transition -- the check run on
+/// the host against a `zfs` of the test's own that says the key of one
+/// fetched dataset loaded, refuses to let it go when told to, and again
+/// with none loaded. Oracle: specification (what each call to `zfs` is, in
+/// its order; the check's exit status).
+#[test]
+fn a_key_a_check_cut_short_left_loaded_is_let_go_before_the_next_begins() {
+    let (_, files) = site(&files("passphrase", ""), "");
+    let image = imaged(&files);
+    let place = tempfile::Builder::new()
+        .prefix("atomos-restore-check-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let at = place.path();
+    let settings = at.join("settings");
+    let datasets = at.join("datasets");
+    std::fs::create_dir(&datasets).expect("made");
+    std::fs::write(&settings, text(&image, "/etc/atomos/backup/settings")).expect("written");
+    std::fs::write(
+        datasets.join("data"),
+        text(&image, "/etc/atomos/backup/datasets/data"),
+    )
+    .expect("written");
+    let program = at.join("check-a-restore");
+    std::fs::write(
+        &program,
+        text(&image, "/usr/lib/atomos/check-a-restore")
+            .replace(
+                "/etc/atomos/backup/settings",
+                &settings.display().to_string(),
+            )
+            .replace(
+                "/etc/atomos/backup/datasets",
+                &datasets.display().to_string(),
+            ),
+    )
+    .expect("written");
+    // ZFS as the test has it: each call written down, the key of the
+    // dataset named by `LOADED` said available, a key's unloading refused
+    // where `HELD` is set, nothing else said.
+    let bin = at.join("bin");
+    std::fs::create_dir(&bin).expect("made");
+    let zfs = bin.join("zfs");
+    atomos_testkit::executable::write(
+        &zfs,
+        "#!/bin/sh
+echo \"$*\" >> \"$CALLED\"
+         [ \"$1 $5 $6\" != \"get keystatus $LOADED\" ] || echo available
+         [ \"$1 ${HELD:-}\" != \"unload-key yes\" ] || exit 1
+",
+        0o755,
+    );
+    let checked = |loaded: &str, held: &str| {
+        let called = at.join("called");
+        let _ = std::fs::remove_file(&called);
+        let out = atomos_testkit::run::command("/bin/sh")
+            .arg(&program)
+            .args(["data", "asked"])
+            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env("CALLED", &called)
+            .env("LOADED", loaded)
+            .env("HELD", held)
+            .output()
+            .expect("sh runs");
+        (
+            String::from_utf8_lossy(&out.stdout).into_owned(),
+            std::fs::read_to_string(&called).unwrap_or_default(),
+            out.status.success(),
+        )
+    };
+    // Its key left loaded: let go first, said, and then the check finds
+    // nothing fetched.
+    let (said, called, _) = checked("data/atomos-restore/srv", "");
+    let let_go = called
+        .lines()
+        .position(|line| line == "unload-key data/atomos-restore/srv")
+        .unwrap_or_else(|| panic!("never let go:\n{called}"));
+    let moment = called
+        .lines()
+        .position(|line| line.contains("atomos:restore-moment"))
+        .unwrap_or_else(|| panic!("never asked for the moment:\n{called}"));
+    assert!(let_go < moment, "{called}");
+    assert!(
+        said.contains(
+            "the key a check cut short left loaded into data/atomos-restore/srv is let go"
+        ) && said.contains("<3>nothing of data was fetched"),
+        "{said}"
+    );
+    // Its key held by something else: the check fails, saying so, and
+    // asks for no moment.
+    let (said, called, ended_well) = checked("data/atomos-restore/srv", "yes");
+    assert!(
+        !ended_well
+            && said.contains(
+                "<3>the key a check cut short left loaded into data/atomos-restore/srv could \
+                 not be let go"
+            )
+            && !called.contains("atomos:restore-moment"),
+        "{said}\n{called}"
+    );
+    // None loaded: nothing let go.
+    let (said, called, _) = checked("none", "");
+    assert!(!called.contains("unload-key"), "{called}");
+    assert!(!said.contains("is let go"), "{said}");
+}
+
 #[test]
 fn a_restore_order_is_carried_out_as_the_machine_starts_and_put_in_place_before_the_pool_mounts() {
     let (_, mut files) = site(&files("passphrase", ""), "");

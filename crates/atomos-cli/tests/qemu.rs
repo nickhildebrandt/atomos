@@ -460,7 +460,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     let asked = left_out_of(&image, UNBOUND, &left_out);
     let description = machine::Machine {
         processor,
-        disks: beside_its_own(&disk, &members),
+        disks: beside_its_own(&disk, (&members, atomos_qemu::machine::BLOCK)),
         credentials: [flagship_sealed(at), machine::Credential::File(left_out)]
             .into_iter()
             .chain(atomos_testkit::qemu::failing(

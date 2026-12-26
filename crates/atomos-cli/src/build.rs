@@ -1632,7 +1632,7 @@ mod tests {
              datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
-        assert_eq!(shipped(&pooled), [service(&atomos_programs::POOLS, 0o700)]);
+        assert_eq!(shipped(&pooled), [service(&atomos_programs::POOLS, 0o755)]);
         let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         assert_eq!(shipped(&bare), []);
         let mut published =
@@ -1950,8 +1950,8 @@ mod tests {
         // The units the build writes run the program where `atomos-init`
         // looks for it, and may write where it keeps the GUIDs (Q-370).
         use atomos_config::schema::storage::{CHECKER, RECORD};
-        assert_eq!(CHECKER, format!("/{}", atomos_pools::PROGRAM));
-        assert_eq!(atomos_pools::record::FILE, RECORD);
+        assert_eq!(CHECKER, format!("/{}", atomos_pools_model::PROGRAM));
+        assert_eq!(atomos_pools_model::record::FILE, RECORD);
     }
 
     #[test]
