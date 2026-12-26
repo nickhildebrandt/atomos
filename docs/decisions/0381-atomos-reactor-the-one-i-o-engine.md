@@ -93,8 +93,8 @@ rather than a loop in each program.
    values of the byte chosen at random.
 8. **Counts per thread**, written by the thread alone and read by anyone:
    connections held and accepted, refusals by source, by bound and for
-   want of a buffer, requests, loop turns and the events a turn, deadlines
-   passed, budgets spent.
+   want of a buffer, requests, loop turns, the turns whose wait did not
+   wait, and the events a turn, deadlines passed, budgets spent.
 
 ## Consequences
 
