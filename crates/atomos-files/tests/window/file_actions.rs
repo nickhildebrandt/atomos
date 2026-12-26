@@ -25,7 +25,7 @@ use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 
 use super::{
-    act, image, menu_closed, part, popover, said, scratch, toasted, until, window_at, window_in,
+    act, image, menu_closed, popover, said, scratch, toasted, until, window_at, window_in,
 };
 
 /// The fixtures' apps, by their desktop file IDs' names.
@@ -66,9 +66,8 @@ fn folder_and_window() -> (tempfile::TempDir, Window) {
 /// the menu closed again. Where there are any, they are the menu's second
 /// section, after its own first.
 fn actions_offered(window: &Window) -> Vec<String> {
-    let view: gtk::Widget = part::<gtk::GridView>(window, "grid").upcast();
     act(window, "win.context-menu", None);
-    let menu = popover(&view);
+    let menu = popover(window);
     let model = menu.menu_model().unwrap_or_else(|| panic!("no model"));
     let mut labels = Vec::new();
     collected(&model, &mut labels);
@@ -94,7 +93,7 @@ fn actions_offered(window: &Window) -> Vec<String> {
         assert_eq!(sections, [1]);
         assert_eq!(model.n_items(), own.n_items() + 1);
     }
-    menu_closed(&menu, &view);
+    menu_closed(&menu, window);
     labels
 }
 

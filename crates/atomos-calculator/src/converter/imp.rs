@@ -25,21 +25,24 @@ pub struct Converter {
     /// The value converted.
     #[template_child]
     pub(super) from_entry: TemplateChild<gtk::TextView>,
+    /// The host of its context menu, whose focus is the entry's.
+    #[template_child]
+    pub(super) from_host: TemplateChild<gtk::Box>,
     /// Its unit.
     #[template_child]
     pub(super) from_combo: TemplateChild<gtk::DropDown>,
-    /// Its context menu.
-    #[template_child]
-    pub(super) from_context_menu: TemplateChild<gtk::PopoverMenu>,
     /// The value converted to.
     #[template_child]
     pub(super) to_entry: TemplateChild<gtk::TextView>,
+    /// The host of its context menu, whose focus is the entry's.
+    #[template_child]
+    pub(super) to_host: TemplateChild<gtk::Box>,
     /// Its unit.
     #[template_child]
     pub(super) to_combo: TemplateChild<gtk::DropDown>,
-    /// Its context menu.
+    /// The entries' context menu.
     #[template_child]
-    pub(super) to_context_menu: TemplateChild<gtk::PopoverMenu>,
+    pub(super) context_menu_model: TemplateChild<gio::MenuModel>,
     /// The converter's status line, which says its failures.
     #[template_child]
     pub(super) status: TemplateChild<gtk::Label>,
@@ -78,11 +81,12 @@ impl Default for Converter {
         Self {
             category_combo: TemplateChild::default(),
             from_entry: TemplateChild::default(),
+            from_host: TemplateChild::default(),
             from_combo: TemplateChild::default(),
-            from_context_menu: TemplateChild::default(),
             to_entry: TemplateChild::default(),
+            to_host: TemplateChild::default(),
             to_combo: TemplateChild::default(),
-            to_context_menu: TemplateChild::default(),
+            context_menu_model: TemplateChild::default(),
             status: TemplateChild::default(),
             equation: OnceCell::new(),
             categories: RefCell::default(),
@@ -138,8 +142,6 @@ impl ObjectImpl for Converter {
 
     fn constructed(&self) {
         self.parent_constructed();
-        self.from_context_menu.set_parent(&*self.from_entry);
-        self.to_context_menu.set_parent(&*self.to_entry);
         // A failure belongs to the view that caused it: leaving the
         // Conversion view, which hides the converter, ends it.
         self.obj().connect_visible_notify(|converter| {
@@ -147,11 +149,6 @@ impl ObjectImpl for Converter {
                 converter.say(None);
             }
         });
-    }
-
-    fn dispose(&self) {
-        self.from_context_menu.unparent();
-        self.to_context_menu.unparent();
     }
 }
 

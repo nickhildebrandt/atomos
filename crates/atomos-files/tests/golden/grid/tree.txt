@@ -6,43 +6,44 @@ Window AtomosFilesWindow [named]
           Group AdwOverlaySplitView
             Generic AdwBin
               Group AdwToolbarView
-                Group AdwViewStack
-                  TabPanel AdwViewStackPage
-                    Generic GtkScrolledWindow
-                      Grid GtkGridView [named]
-                        GridCell GtkListItemWidget
-                          Generic GtkBox
-                            Generic AtomosFilesIcon
-                              Presentation GtkImage
-                            Label GtkLabel "docs" [named]
-                        GridCell GtkListItemWidget
-                          Generic GtkBox
-                            Generic AtomosFilesIcon
-                              Presentation GtkImage
-                            Label GtkLabel "src" [named]
-                        GridCell GtkListItemWidget
-                          Generic GtkBox
-                            Generic AtomosFilesIcon
-                              Presentation GtkImage
-                            Label GtkLabel "data.bin" [named]
-                        GridCell GtkListItemWidget
-                          Generic GtkBox
-                            Generic AtomosFilesIcon
-                              Presentation GtkImage
-                            Label GtkLabel "diagonal.png" [named]
-                        GridCell GtkListItemWidget
-                          Generic GtkBox
-                            Generic AtomosFilesIcon
-                              Presentation GtkImage
-                            Label GtkLabel "notes.txt" [named]
-                        GridCell GtkListItemWidget
-                          Generic GtkBox
-                            Generic AtomosFilesIcon
-                              Presentation GtkImage
-                            Label GtkLabel "Zebra.txt" [named]
-                  TabPanel AdwViewStackPage
-                  TabPanel AdwViewStackPage
-                  TabPanel AdwViewStackPage
+                Generic AdwBin
+                  Group AdwViewStack
+                    TabPanel AdwViewStackPage
+                      Generic GtkScrolledWindow
+                        Grid GtkGridView [named]
+                          GridCell GtkListItemWidget
+                            Generic GtkBox
+                              Generic AtomosFilesIcon
+                                Presentation GtkImage
+                              Label GtkLabel "docs" [named]
+                          GridCell GtkListItemWidget
+                            Generic GtkBox
+                              Generic AtomosFilesIcon
+                                Presentation GtkImage
+                              Label GtkLabel "src" [named]
+                          GridCell GtkListItemWidget
+                            Generic GtkBox
+                              Generic AtomosFilesIcon
+                                Presentation GtkImage
+                              Label GtkLabel "data.bin" [named]
+                          GridCell GtkListItemWidget
+                            Generic GtkBox
+                              Generic AtomosFilesIcon
+                                Presentation GtkImage
+                              Label GtkLabel "diagonal.png" [named]
+                          GridCell GtkListItemWidget
+                            Generic GtkBox
+                              Generic AtomosFilesIcon
+                                Presentation GtkImage
+                              Label GtkLabel "notes.txt" [named]
+                          GridCell GtkListItemWidget
+                            Generic GtkBox
+                              Generic AtomosFilesIcon
+                                Presentation GtkImage
+                              Label GtkLabel "Zebra.txt" [named]
+                    TabPanel AdwViewStackPage
+                    TabPanel AdwViewStackPage
+                    TabPanel AdwViewStackPage
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox

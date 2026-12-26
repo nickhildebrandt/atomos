@@ -30,7 +30,7 @@ use atomos_testkit::timeout::Timeout;
 mod declared;
 
 fn main() -> ExitCode {
-    let tests = vec![
+    let mut tests = vec![
         Test::new("a_menu_that_keeps_the_rules_is_passed", menu_kept),
         Test::new(
             "a_menu_with_preferences_leads_the_standard_group_with_them",
@@ -125,6 +125,7 @@ fn main() -> ExitCode {
             never_idle,
         ),
     ];
+    tests.extend(context_menu_tests());
     Harness::new(tests)
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -267,6 +268,111 @@ fn window_with(button: &gtk::MenuButton) -> adw::ApplicationWindow {
         .build();
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     window
+}
+
+/// The context menu check's tests.
+fn context_menu_tests() -> [Test; 2] {
+    [
+        Test::new(
+            "a_context_menu_its_host_presents_is_passed_drawn_whole",
+            context_menu_kept,
+        ),
+        Test::new(
+            "a_context_menu_a_list_holds_is_said_cut_and_an_empty_one_as_empty",
+            context_menu_broken,
+        ),
+    ]
+}
+
+/// A context menu's model of three groups.
+fn context_model() -> gtk::gio::Menu {
+    let menu = gtk::gio::Menu::new();
+    menu.append_section(None, &group(&[("_Open", "app.open")]));
+    menu.append_section(None, &group(&[("Cu_t", "app.cut"), ("_Copy", "app.copy")]));
+    menu.append_section(None, &group(&[("Mo_ve to Trash", "app.trash")]));
+    menu
+}
+
+/// A window holding a list in a host that presents popovers: the window,
+/// the host and the list.
+fn list_in_host() -> (adw::ApplicationWindow, adw::Bin, gtk::ListView) {
+    let list = gtk::ListView::new(
+        Some(gtk::NoSelection::new(Some(gtk::StringList::new(&["row"])))),
+        Some(gtk::SignalListItemFactory::new()),
+    );
+    let host = adw::Bin::builder().child(&list).build();
+    let window = adw::ApplicationWindow::builder()
+        .application(&application())
+        .default_width(480)
+        .default_height(400)
+        .content(&host)
+        .build();
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (window, host, list)
+}
+
+/// `menu` opened by the kit without a grab, which Weston grants no menu a
+/// press did not ask for, and shown.
+fn opened(menu: &gtk::PopoverMenu) {
+    menu.set_autohide(false);
+    atomos_desktop_kit::menu::open(menu);
+    main_loop::until("the menu is shown", || menu.is_mapped());
+}
+
+/// A context menu the kit's host holds, opened as soon as it is made, is
+/// passed once drawn: no violation.
+///
+/// Verifies: R23.18. Technique: the valid class. Oracle: an empty list of
+/// violations.
+fn context_menu_kept() {
+    let (window, host, list) = list_in_host();
+    let held = atomos_desktop_kit::menu::context(&host, &list, &context_model(), None);
+    opened(&held);
+    main_loop::until("the menu is drawn whole", || {
+        menu::context_violations(&held).is_empty()
+    });
+    assert_eq!(menu::context_violations(&held), Vec::<String>::new());
+    held.popdown();
+    window.destroy();
+}
+
+/// A context menu a list holds is said cut, with its holder, its height
+/// against its content's and its margins; a menu of no item is said to
+/// draw none.
+///
+/// Verifies: R23.18. Technique: the invalid classes, each violation once.
+/// Oracle: the exact words and pixels, worked out from libadwaita's
+/// style sheet.
+fn context_menu_broken() {
+    let (window, host, list) = list_in_host();
+    // As the apps held and opened their menus until 2026-12-26: by the
+    // list, which presents them only as they open, opened at once, before
+    // GTK adds the separators.
+    let cut = gtk::PopoverMenu::from_model(Some(&context_model()));
+    cut.set_parent(&list);
+    cut.set_autohide(false);
+    cut.popup();
+    main_loop::until("the menu is shown", || cut.is_mapped());
+    main_loop::settled();
+    // Two separators short: 13 pixels each, a pixel of line and libadwaita's
+    // margins of 6 above and below it. The first item begins below the
+    // menu's border of 1 and its box's padding of 6; the last, which should
+    // end as far above the lower edge, ends 7 - 2 * 13 = -19 above it.
+    assert_eq!(
+        menu::context_violations(&cut),
+        [
+            "the menu is held by a GtkListView, which has no layout manager and presents it only as it opens",
+            "the menu is 200 pixels high and its content 226",
+            "the last item ends -19 pixels above the menu's lower edge and the first begins 7 below its upper one",
+        ]
+    );
+    cut.popdown();
+    cut.unparent();
+    let empty = atomos_desktop_kit::menu::context(&host, &list, &gtk::gio::Menu::new(), None);
+    opened(&empty);
+    assert_eq!(menu::context_violations(&empty), ["the menu draws no item"]);
+    empty.popdown();
+    window.destroy();
 }
 
 /// A primary menu button as the rulebook draws it, showing `menu`.

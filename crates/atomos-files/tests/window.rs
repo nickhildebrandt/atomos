@@ -20,6 +20,7 @@ use std::process::ExitCode;
 use std::time::SystemTime;
 
 use adw::prelude::*;
+use atomos_desktop_kit::menu;
 use atomos_desktop_testkit::harness::Harness;
 use atomos_desktop_testkit::main_loop::{settled, until};
 use atomos_desktop_testkit::{accessibility, picture};
@@ -223,26 +224,22 @@ fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
     found
 }
 
-/// The popover menu a view shows now, once it shows one.
-fn popover(view: &gtk::Widget) -> gtk::PopoverMenu {
-    until("a context menu", || {
-        descendants(view)
-            .into_iter()
-            .any(|widget| widget.is::<gtk::PopoverMenu>())
-    });
-    descendants(view)
-        .into_iter()
-        .find_map(|widget| widget.downcast::<gtk::PopoverMenu>().ok())
-        .unwrap_or_else(|| panic!("no context menu"))
+/// The context menu `window` shows now, once it shows one: held by the
+/// host around its views, which presents it as it is allocated
+/// (`atomos_desktop_kit::menu::Host`).
+fn popover(window: &Window) -> gtk::PopoverMenu {
+    let host: adw::Bin = part(window, "menu_host");
+    until("a context menu", || menu::shown(&host).is_some());
+    menu::shown(&host).unwrap_or_else(|| panic!("no context menu"))
 }
 
-/// Closes `menu` and waits until it is gone from `view`.
-fn menu_closed(menu: &gtk::PopoverMenu, view: &gtk::Widget) {
+/// Closes `menu` and waits until `window`'s host of its menus holds it no
+/// more.
+fn menu_closed(menu: &gtk::PopoverMenu, window: &Window) {
     menu.popdown();
+    let host: gtk::Widget = part::<adw::Bin>(window, "menu_host").upcast();
     until("the context menu goes", || {
-        !descendants(view)
-            .into_iter()
-            .any(|widget| widget.is::<gtk::PopoverMenu>())
+        menu.parent().as_ref() != Some(&host)
     });
 }
 

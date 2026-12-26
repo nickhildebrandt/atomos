@@ -43,22 +43,11 @@ impl HistoryEntry {
 
     /// Opens the row's menu, at `point` in the row or under it.
     pub fn show_menu(&self, point: Option<(f64, f64)>) {
-        let popover = gtk::PopoverMenu::from_model(Some(&*self.imp().menu));
-        popover.set_parent(self);
-        popover.set_has_arrow(false);
-        popover.set_halign(gtk::Align::Start);
-        if let Some((x, y)) = point {
-            // Truncated to the pixel the pointer is on.
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "a pointer's place in the row"
-            )]
-            popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-        }
-        popover.connect_closed(|popover| {
-            let popover = popover.clone();
-            glib::idle_add_local_once(move || popover.unparent());
-        });
-        popover.popup();
+        atomos_desktop_kit::menu::open(&atomos_desktop_kit::menu::context(
+            self.upcast_ref::<gtk::Box>(),
+            self,
+            &*self.imp().menu,
+            point,
+        ));
     }
 }

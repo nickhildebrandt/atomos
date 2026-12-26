@@ -422,7 +422,11 @@ impl Window {
     }
 
     /// The views' own keys (`keys::VIEW_KEYS`): where the focus is in the
-    /// grid or the list, as upstream binds them to its view.
+    /// grid or the list, as upstream binds them to its view. They are bound
+    /// on the host of the context menus around the views, as upstream's
+    /// view is both: GTK shows an item's key in a menu from the keys bound
+    /// on the menu's holder and the widgets around it
+    /// (`gtkshortcutcontroller.c`, `gtk_action_muxer_set_primary_accel`).
     fn view_keys(&self) {
         let controller = gtk::ShortcutController::new();
         for (key, action) in crate::keys::VIEW_KEYS {
@@ -431,7 +435,7 @@ impl Window {
                 Some(gtk::NamedAction::new(action)),
             ));
         }
-        self.imp().pages.add_controller(controller);
+        self.imp().menu_host.add_controller(controller);
     }
 
     /// Opens the item at `position` of the views.
@@ -486,22 +490,12 @@ impl Window {
             &*imp.selection_menu
         };
         let model = crate::file_actions::with_actions(self, own);
-        let menu = gtk::PopoverMenu::from_model(Some(&model));
-        menu.set_parent(view);
-        menu.set_has_arrow(false);
-        menu.set_halign(gtk::Align::Start);
-        let (x, y) = at.unwrap_or((
+        let at = at.unwrap_or((
             f64::from(view.width()) / 2.0,
             f64::from(view.height()) / 2.0,
         ));
-        // Pixels: a click lies within the view's size, which an `i32` holds.
-        #[expect(clippy::cast_possible_truncation, reason = "a point within the view")]
-        menu.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-        menu.connect_closed(|menu| {
-            let menu = menu.clone();
-            glib::idle_add_local_once(move || menu.unparent());
-        });
-        menu.popup();
+        let menu = atomos_desktop_kit::menu::context(&*imp.menu_host, view, &model, Some(at));
+        atomos_desktop_kit::menu::open(&menu);
     }
 
     /// The window's own context menus: the selection's and the

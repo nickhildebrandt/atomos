@@ -706,16 +706,11 @@ pub(crate) fn key_pressed(
     handled
 }
 
-/// The popover menu the list shows, if any.
-fn menu(list: &gtk::ColumnView) -> Option<gtk::PopoverMenu> {
-    let mut child = list.first_child();
-    while let Some(widget) = child {
-        if let Ok(popover) = widget.clone().downcast::<gtk::PopoverMenu>() {
-            return Some(popover);
-        }
-        child = widget.next_sibling();
-    }
-    None
+/// The context menu the window shows, if any: held by the host around the
+/// list, which presents it as it is allocated, as the kit finds it
+/// (`atomos_desktop_kit::menu::shown`).
+fn menu(window: &Window) -> Option<gtk::PopoverMenu> {
+    atomos_desktop_kit::menu::shown(&part::<adw::Bin>(window, "menu_host"))
 }
 
 /// The context menu: a file's by the menu key, a folder's by Shift+F10
@@ -725,17 +720,18 @@ fn context_menu() {
     let (window, _root) = project_shown();
     let list: gtk::ColumnView = part(&window, "list");
     assert!(key_pressed(&list, Key::Menu, ModifierType::empty()));
-    assert!(menu(&list).is_none(), "no menu without a selection");
+    assert!(menu(&window).is_none(), "no menu without a selection");
     select(&window, &["notes.txt"]);
     assert!(key_pressed(&list, Key::Menu, ModifierType::empty()));
-    let shown = menu(&list).unwrap_or_else(|| panic!("no file menu"));
+    let shown = menu(&window).unwrap_or_else(|| panic!("no file menu"));
     assert!(shown.is_visible());
     shown.popdown();
     settled();
-    assert!(menu(&list).is_none(), "the closed menu is removed");
+    assert!(menu(&window).is_none(), "the closed menu is not shown");
+    assert!(shown.parent().is_none(), "the closed menu is removed");
     select(&window, &["docs"]);
     assert!(key_pressed(&list, Key::F10, ModifierType::SHIFT_MASK));
-    menu(&list)
+    menu(&window)
         .unwrap_or_else(|| panic!("no folder menu"))
         .popdown();
     settled();
@@ -747,14 +743,14 @@ fn context_menu() {
         .unwrap_or_else(|| panic!("no secondary click"));
     click.emit_by_name::<()>("pressed", &[&1_i32, &20.0_f64, &30.0_f64]);
     settled();
-    menu(&list)
+    menu(&window)
         .unwrap_or_else(|| panic!("no menu at the click"))
         .popdown();
     settled();
     assert!(!key_pressed(&list, Key::a, ModifierType::empty()));
     assert!(!key_pressed(&list, Key::F10, ModifierType::empty()));
     act(&window, "win.show-menu", None);
-    menu(&list)
+    menu(&window)
         .unwrap_or_else(|| panic!("no menu by the action"))
         .popdown();
     settled();

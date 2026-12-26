@@ -45,6 +45,10 @@ pub struct Window {
     /// The sidebar: the archive, and its folders.
     #[template_child]
     pub(super) sidebar: TemplateChild<Sidebar>,
+    /// The host of the context menus, around the list
+    /// ([`atomos_desktop_kit::menu::Host`]).
+    #[template_child]
+    pub(super) menu_host: TemplateChild<adw::Bin>,
     /// The list, or what a search that finds nothing says.
     #[template_child]
     pub(super) found: TemplateChild<adw::ViewStack>,

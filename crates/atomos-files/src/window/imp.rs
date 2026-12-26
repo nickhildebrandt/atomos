@@ -51,6 +51,10 @@ pub struct Window {
     /// The trash's banner, whose button empties it.
     #[template_child]
     pub(super) trash_banner: TemplateChild<adw::Banner>,
+    /// The host of the context menus, around the pages
+    /// ([`atomos_desktop_kit::menu::Host`]).
+    #[template_child]
+    pub(super) menu_host: TemplateChild<adw::Bin>,
     /// The grid, the list, or the page that says why there are no items.
     #[template_child]
     pub(super) pages: TemplateChild<adw::ViewStack>,
