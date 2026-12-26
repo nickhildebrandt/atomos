@@ -1100,6 +1100,21 @@ impl Module for Networks {
         !config.networks.is_empty() && Subsystem::of(config) == Subsystem::AtomosNetworkManager
     }
 
+    /// `atomos-unbound-reload`, the resolver's reload, run as the
+    /// resolver's account.
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::UNBOUND_RELOAD,
+            mode: 0o755,
+        }]
+    }
+
+    /// For a machine that runs its own resolver: the condition the
+    /// resolver's step, and with it its unit, is written on.
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        matches!(config.resolution(), Resolution::Local(_))
+    }
+
     fn legacy(&self) -> Option<&dyn Legacy> {
         Some(self)
     }
