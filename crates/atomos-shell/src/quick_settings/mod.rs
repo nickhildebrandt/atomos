@@ -28,19 +28,23 @@
 //!   component that shows the notifications' list once it is ported -- and
 //!   asks the daemon's `State` as it gets it and as the daemon comes, then
 //!   follows its `StateChanged`; the toggle asks `SetDoNotDisturb`.
-//! - **Suspend** is logind's `Suspend`, asked interactively, which honours
-//!   logind's inhibitors -- the apps' ones among them, which the session
-//!   holds there (decision 0209) -- and is offered as logind's
-//!   `CanSuspend` says.
-//! - **Restart, Power Off and Log Out** end the session, which is the
-//!   session manager's alone (`org.gnome.SessionManager`, roadmap M22.94):
-//!   it asks first where an app is busy. They are asked as gnome-shell main
-//!   asks them (`js/misc/systemActions.js`): `Reboot`, `Shutdown`, and
-//!   `Logout` with mode 0, offered as `CanReboot` and `CanShutdown` answer.
-//!   An answered `CanShutdown` is what offers them, Log Out too -- never
-//!   the name's owner alone: an owner that does not serve the session's
-//!   end (one serving only the inhibitions) offers nothing. The shell
-//!   never ends the session another way.
+//! - **Suspend, Restart, Power Off and Log Out** are the session
+//!   manager's alone (`org.gnome.SessionManager`, roadmap M22.94), asked as
+//!   gnome-shell main asks them (`js/misc/systemActions.js`): `Suspend`,
+//!   `Reboot`, `Shutdown`, and `Logout` with mode 0, offered as
+//!   `CanSuspend`, `CanReboot` and `CanShutdown` answer gnome-session's
+//!   `ActionAvailability`. The session manager asks logind, honouring its
+//!   inhibitors -- the apps' ones among them, which the session holds there
+//!   (decision 0209) --, and asks first where an app is busy before the
+//!   session ends. An answer to `CanShutdown` -- a number, or a refusal of
+//!   the method's own -- is what offers the session's end at all, Log Out
+//!   too; never the name's owner alone: an owner that does not serve the
+//!   session's end (one serving only the inhibitions) offers nothing. A
+//!   question the session manager could not answer -- logind's refusal it
+//!   passes on, or no answer -- shows its entry greyed with why, never
+//!   hidden and never offered to fail (roadmap M22.377). The shell never
+//!   suspends the machine or ends the session another way, and makes no
+//!   call on the system bus.
 //! - **Lock** is not offered until the compositor locks the screen on
 //!   logind's `Lock` (roadmap M22.109): a control that looked as if it
 //!   locked and did not would leave a machine open.
@@ -57,9 +61,7 @@ use std::cell::{Cell, RefCell};
 use atomos_desktop_kit::journal;
 use atomos_gettext::filled;
 use atomos_journal::Priority;
-use atomos_shell_model::quick_settings::{
-    self, Action, Availability, Device, Direction, PowerMenu,
-};
+use atomos_shell_model::quick_settings::{self, Action, Answer, Device, Direction, PowerMenu};
 use gio::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -95,15 +97,6 @@ pub const NOTIFICATIONS_PATH: &str = "/de/ts13/atomos/Notifications1";
 /// The name the shell owns, whose owner alone the notification daemon
 /// answers.
 pub const SHELL: &str = "de.ts13.atomos.Shell";
-
-/// logind's name, its manager's object and interface.
-pub const LOGIND: &str = "org.freedesktop.login1";
-
-/// logind's manager's object.
-pub const LOGIND_PATH: &str = "/org/freedesktop/login1";
-
-/// logind's manager's interface.
-pub const LOGIND_MANAGER: &str = "org.freedesktop.login1.Manager";
 
 /// The session manager's name, which is its interface's as well.
 pub const SESSION_MANAGER: &str = "org.gnome.SessionManager";
@@ -213,15 +206,14 @@ impl QuickSettings {
             .build()
     }
 
-    /// Follows the owners: the settings daemon, the notification daemon and
-    /// the session manager on `session`, logind on `system` where it was
-    /// reached. The notification daemon is asked as it comes, and again as
-    /// the bus hands the shell its name ([`own_shell_name`]); the name lost,
-    /// nothing is known of Do Not Disturb.
-    pub fn follow(&self, session: &gio::DBusConnection, system: Option<&gio::DBusConnection>) {
+    /// Follows the owners on `session`: the settings daemon, the
+    /// notification daemon and the session manager. The notification daemon
+    /// is asked as it comes, and again as the bus hands the shell its name
+    /// ([`own_shell_name`]); the name lost, nothing is known of Do Not
+    /// Disturb.
+    pub fn follow(&self, session: &gio::DBusConnection) {
         let imp = self.imp();
         imp.session.replace(Some(session.clone()));
-        imp.system.replace(system.cloned());
         let mut signals = vec![
             self.properties_followed(
                 session,
@@ -264,14 +256,10 @@ impl QuickSettings {
                 session,
                 SESSION_MANAGER,
                 |model, _| {
-                    model.imp().manager.set(true);
-                    model.set_power(PowerMenu::unanswered);
+                    model.manager_turned(true);
                     model.refresh();
                 },
-                |model| {
-                    model.imp().manager.set(false);
-                    model.set_power(PowerMenu::unanswered);
-                },
+                |model| model.manager_turned(false),
             ),
         ];
         let named = |member: &str, told: fn(&Self, &gio::DBusConnection)| {
@@ -361,57 +349,70 @@ impl QuickSettings {
         )
     }
 
-    /// Asks the owners again what the power menu may offer: logind whether
-    /// the machine may suspend, the session manager, where its name has an
-    /// owner, whether it may restart and power off -- its answer to
-    /// `CanShutdown` the one that offers the session's end at all. The menu asks as it opens, as
-    /// polkit's answers change without a signal (`ShutdownItem`'s
-    /// `forceUpdate`).
+    /// Asks the session manager again, where its name has an owner, what
+    /// the power menu may offer: whether the machine may suspend, restart
+    /// and power off -- its answer to `CanShutdown` the one that offers the
+    /// session's end at all. The menu asks as it opens, as polkit's answers
+    /// change without a signal (`ShutdownItem`'s `forceUpdate`).
     pub fn refresh(&self) {
         let imp = self.imp();
-        if let Some(system) = imp.system.borrow().clone() {
-            self.asked(
-                &system,
-                (LOGIND, LOGIND_PATH, LOGIND_MANAGER, "CanSuspend"),
-                None,
-                "logind could not say whether the machine may suspend",
-                |model, answer| {
-                    let said = answer.get::<(String,)>().map(|(said,)| said);
-                    let suspend = Availability::of_logind(said.as_deref().unwrap_or_default());
-                    model.set_power(|power| power.suspend = suspend);
-                },
-            );
-        }
         let session = imp.session.borrow().clone();
         if let Some(session) = session.filter(|_| imp.manager.get()) {
-            let failed = "the session manager could not say whether the session may end";
-            self.asked(
-                &session,
-                session_call("CanReboot"),
-                None,
-                failed,
-                |model, answer| {
-                    let restart = Availability::of_session(said_availability(answer));
-                    model.set_power(|power| power.restart = restart);
-                },
-            );
-            self.asked(
-                &session,
-                session_call("CanShutdown"),
-                None,
-                failed,
-                |model, answer| {
-                    // Answered in gnome-session's shape: the session's end
-                    // is served.
-                    let said = answer.get::<(u32,)>();
-                    let power_off = Availability::of_session(said.map_or(0, |(said,)| said));
-                    model.set_power(|power| {
-                        power.session = said.is_some();
-                        power.power_off = power_off;
-                    });
-                },
-            );
+            for question in QUESTIONS {
+                self.asked_whether(&session, question);
+            }
         }
+    }
+
+    /// Asks the session manager on `bus` the `question` whether an action
+    /// may be taken, and tells the power menu its answer: the availability
+    /// it said -- unserved where its reply is of another shape than
+    /// gnome-session's --, or what its error says, said to the journal
+    /// where it changed the menu: a failure known since the last answer --
+    /// each opening asks again -- is no news to fill the journal with.
+    fn asked_whether(&self, bus: &gio::DBusConnection, question: Question) {
+        let (model, bus) = (self.clone(), bus.clone());
+        let turn = self.imp().power.get().turn;
+        glib::spawn_future_local(async move {
+            let reply = bus
+                .call_future(
+                    Some(SESSION_MANAGER),
+                    SESSION_MANAGER_PATH,
+                    SESSION_MANAGER,
+                    question.method,
+                    None,
+                    None,
+                    gio::DBusCallFlags::NO_AUTO_START,
+                    -1,
+                )
+                .await;
+            let answer = match &reply {
+                Ok(reply) => reply
+                    .get::<(u32,)>()
+                    .map_or(Answer::Unserved, |(said,)| Answer::of_number(said)),
+                Err(error) => Answer::of_error(
+                    gio::DBusError::remote_error(error)
+                        .as_deref()
+                        .unwrap_or_default(),
+                ),
+            };
+            let mut changed = false;
+            model.set_power(|power| {
+                changed = power.heard(turn, |power| (question.told)(power, answer));
+            });
+            if let Some(error) = reply.err().filter(|_| changed) {
+                journal::failed(Priority::Warning, question.failed, &error);
+            }
+        });
+    }
+
+    /// The session manager's name gained an owner, where `owned`, or lost
+    /// it: nothing it said is known, and an answer still on its way is the
+    /// former owner's.
+    fn manager_turned(&self, owned: bool) {
+        let imp = self.imp();
+        imp.manager.set(owned);
+        self.set_power(PowerMenu::unanswered);
     }
 
     /// Writes the brightness `percent` (decision 0215), as the person drags
@@ -653,27 +654,20 @@ impl QuickSettings {
         self.imp().session.borrow().clone()
     }
 
-    /// Takes `action` of the power menu, by its owner: suspending by logind,
-    /// the session's end by the session manager. An action not offered --
-    /// which it never is without its owner's bus -- is not taken
+    /// Takes `action` of the power menu, by its owner, the session manager.
+    /// An action not offered -- which it never is without the session
+    /// manager, nor where it could not say -- is not taken
     /// (`SystemActions.activate*`).
     pub fn act(&self, action: Action) {
         let imp = self.imp();
-        let (bus, call, arguments) = match action {
-            Action::Suspend => (
-                imp.system.borrow().clone(),
-                (LOGIND, LOGIND_PATH, LOGIND_MANAGER, "Suspend"),
-                Some((true,).to_variant()),
-            ),
-            Action::Restart => (imp.session.borrow().clone(), session_call("Reboot"), None),
-            Action::PowerOff => (imp.session.borrow().clone(), session_call("Shutdown"), None),
-            Action::LogOut => (
-                imp.session.borrow().clone(),
-                session_call("Logout"),
-                Some((0_u32,).to_variant()),
-            ),
+        let (call, arguments) = match action {
+            Action::Suspend => (session_call("Suspend"), None),
+            Action::Restart => (session_call("Reboot"), None),
+            Action::PowerOff => (session_call("Shutdown"), None),
+            Action::LogOut => (session_call("Logout"), Some((0_u32,).to_variant())),
         };
-        let Some(bus) = bus.filter(|_| imp.power.get().offers(action)) else {
+        let session = imp.session.borrow().clone();
+        let Some(bus) = session.filter(|_| imp.power.get().offers(action)) else {
             return;
         };
         self.asked(
@@ -937,7 +931,8 @@ impl QuickSettings {
         self.shown_again();
     }
 
-    /// Changes what the power menu's owners said by `change`.
+    /// Changes what the power menu's owners said by `change`, and what is
+    /// shown of it.
     fn set_power(&self, change: impl FnOnce(&mut quick_settings::PowerMenu)) {
         let imp = self.imp();
         let mut power = imp.power.get();
@@ -1007,6 +1002,32 @@ impl QuickSettings {
             if cell.replace(power.offers(action)) != power.offers(action) {
                 notify(self);
             }
+        }
+        for (action, shown, hindrance) in [
+            (
+                Action::Suspend,
+                (&imp.suspend_shown, Self::notify_suspend_shown as fn(&Self)),
+                (
+                    &imp.suspend_hindrance,
+                    Self::notify_suspend_hindrance as fn(&Self),
+                ),
+            ),
+            (
+                Action::Restart,
+                (&imp.restart_shown, Self::notify_restart_shown),
+                (&imp.restart_hindrance, Self::notify_restart_hindrance),
+            ),
+            (
+                Action::PowerOff,
+                (&imp.power_off_shown, Self::notify_power_off_shown),
+                (&imp.power_off_hindrance, Self::notify_power_off_hindrance),
+            ),
+        ] {
+            self.updated(shown, power.shows(action));
+            let why = power
+                .hindrance(action)
+                .map(|hindrance| messages::text(&messages::hindrance(hindrance)));
+            self.updated_text(hindrance, why.as_deref().unwrap_or_default());
         }
         if imp.power_menu_shown.replace(power.shown()) != power.shown() {
             self.notify_power_menu_shown();
@@ -1081,11 +1102,36 @@ impl QuickSettings {
 /// changed, its owner announces.
 const fn nothing_to_show(_model: &QuickSettings, _reply: &glib::Variant) {}
 
-/// The `ActionAvailability` the session manager answered, `UNAVAILABLE`
-/// for an answer of another shape.
-fn said_availability(answer: &glib::Variant) -> u32 {
-    answer.get::<(u32,)>().map_or(0, |(said,)| said)
+/// One of the session manager's questions whether an action may be taken.
+#[derive(Debug, Clone, Copy)]
+struct Question {
+    /// Its method.
+    method: &'static str,
+    /// What the journal says where it could not be answered.
+    failed: &'static str,
+    /// How the power menu takes its answer.
+    told: fn(&mut PowerMenu, Answer),
 }
+
+/// The session manager's questions whether the power menu's actions may be
+/// taken, each asked as the menu opens and its owner comes.
+const QUESTIONS: [Question; 3] = [
+    Question {
+        method: "CanSuspend",
+        failed: "the session manager could not say whether the machine may suspend",
+        told: |power, answer| power.suspend = answer,
+    },
+    Question {
+        method: "CanReboot",
+        failed: "the session manager could not say whether the machine may restart",
+        told: |power, answer| power.restart = answer,
+    },
+    Question {
+        method: "CanShutdown",
+        failed: "the session manager could not say whether the machine may power off",
+        told: PowerMenu::told_power_off,
+    },
+];
 
 /// The session manager's `method`, as a call.
 const fn session_call(

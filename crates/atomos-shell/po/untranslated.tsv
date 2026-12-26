@@ -6,3 +6,5 @@
 	Live Items	new in the port: the accessible name of the top bar's items from the apps' providers (decision 0262), which gnome-shell has not
 	Workspace %d	new in the port: a workspace's accessible name in the Activities button's strip, where gnome-shell's thumbnails had none
 	%d%%	new in the port: the battery's charge in the quick settings and the system area, which gnome-shell formats by the locale's number format (Intl.NumberFormat in status/system.js)
+Why an action of the power menu cannot be taken	Not allowed on this computer	new in the port: why the power menu shows an action it cannot take, the session manager refused the question (roadmap M22.377), where gnome-shell hides the action
+Why an action of the power menu cannot be taken	The computer did not answer	new in the port: why the power menu shows an action it cannot take, the session manager did not answer the question (roadmap M22.377), where gnome-shell hides the action
