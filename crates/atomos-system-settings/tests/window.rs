@@ -51,6 +51,8 @@ mod search;
 mod services;
 #[path = "window/sound.rs"]
 mod sound;
+#[path = "window/sound_streams.rs"]
+mod sound_streams;
 #[path = "window/users.rs"]
 mod users;
 
@@ -80,6 +82,7 @@ fn main() -> ExitCode {
     tests.extend(pages::pages_tests());
     tests.extend(bluetooth::bluetooth_tests());
     tests.extend(sound::sound_tests());
+    tests.extend(sound_streams::sound_streams_tests());
     tests.extend(users::users_tests());
     tests.extend(search::search_tests());
     tests.extend(provider::provider_tests());
@@ -375,6 +378,10 @@ pub(crate) fn nowhere(directory: &Path) -> Sources {
         layouts: fixture("xkb").join("evdev.lst"),
         decode_helper: helper_in(directory, DECODE_HELPER),
         answer: Timeout::Answer.duration(),
+        // Longer than any of a test's waits: the Sound page's streams,
+        // which the test's daemon never starts, are given up only where a
+        // test sets a bound of its own to see it.
+        linked: Timeout::Start.duration(),
         clock,
         zone,
         release,
