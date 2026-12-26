@@ -1790,7 +1790,8 @@ fn a_file_from_within_the_release_is_taken_however_written() {
 /// Technique: oracle over real outputs: one binary of each recipe that has
 /// one kept, built by its blessed plan on a build VM -- OpenSSL's and
 /// util-linux's with the host's GCC 14, zlib-rs's and libbz2-rs's with the
-/// host's Clang (2026-12-24), each standing in for M24.5's toolchain --
+/// host's Clang (2026-12-24), kbd's loadkeys with it too (2026-12-26),
+/// each standing in for M24.5's toolchain --
 /// kept as a header skeleton -- every byte the loader does
 /// not read for these protections zeroed and the section headers dropped;
 /// readelf said the same of each skeleton as of its binary (M24.2's
@@ -1807,6 +1808,7 @@ fn each_recipe_s_outputs_are_linked_hardened() {
         ("util-linux-libraries", "libuuid.so.1.3.0", false),
         ("zlib-rs", "libz.so.1", false),
         ("libbz2-rs", "libbz2.so.1.0", false),
+        ("kbd", "loadkeys", true),
     ] {
         // The fixture is one of the outputs its recipe declares.
         let declared = recipe(recipe_name);
@@ -1835,6 +1837,33 @@ fn each_recipe_s_outputs_are_linked_hardened() {
         let loaded = atomos_image::elf::read(&bytes).expect("an ELF file");
         assert_eq!(loaded.interpreter.is_some(), program, "{file}");
     }
+}
+
+/// Requirement: what kbd's recipe lays loads no library by `dlopen`, since
+/// its build declares none (roadmap M24.19: the four decompression
+/// libraries off); a build that saw a library of its host does
+/// (configure.ac:295-301@v2.10.0 looks for libbz2 whatever
+/// `--without-bzip2` says), which 02-hermeticsandbox's check of an output's
+/// dlopen names against its declared inputs refuses. Technique: oracle over
+/// real outputs, both loadkeys of the plan's build on atomos-build12
+/// (2026-12-26), kept as header skeletons: one in a build root without
+/// libbz2, one on the host as it is. Oracle: the UAPI group's ELF dlopen
+/// metadata, read by `atomos_image::elf::dlopen`, as `readelf -n` printed it
+/// for each binary.
+#[test]
+fn kbd_s_programs_load_no_library_by_dlopen() {
+    let outputs = std::path::Path::new(HERE).join("tests/fixtures/outputs");
+    let read = |file: &str| {
+        let bytes = std::fs::read(outputs.join(file)).expect("the fixture");
+        atomos_image::elf::dlopen(&bytes).expect("its notes")
+    };
+    assert_eq!(read("loadkeys"), []);
+    let host = read("loadkeys-host-libbz2");
+    let named: Vec<(Option<&str>, &[String])> = host
+        .iter()
+        .map(|each| (each.feature.as_deref(), each.sonames.as_slice()))
+        .collect();
+    assert_eq!(named, [(Some("bzip2"), &["libbz2.so.1".to_owned()][..])]);
 }
 
 /// Requirement: every program of a recipe's build is given the moment its
@@ -1876,6 +1905,7 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("expat".to_owned(), 1_795_456_668),
             ("gmp".to_owned(), 1_690_719_513),
             ("jemalloc".to_owned(), 1_789_669_890),
+            ("kbd".to_owned(), 1_779_694_828),
             ("libbz2-rs".to_owned(), 1_797_362_862),
             ("libcap-ng".to_owned(), 1_796_143_491),
             ("libcap".to_owned(), 1_775_412_590),
