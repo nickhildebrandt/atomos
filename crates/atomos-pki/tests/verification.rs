@@ -124,6 +124,7 @@ impl Chain {
                 usage: Some(usage),
                 names,
                 permitted: None,
+                cross: None,
             },
             &key.public().expect("public"),
             Issuer::Authority(&self.middle, &self.middle_key),
