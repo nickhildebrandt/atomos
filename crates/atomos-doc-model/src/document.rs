@@ -15,20 +15,14 @@
 //! digest.
 //!
 //! **Pseudonymous by default** (Q-489): the model holds roles, machine
-//! names and duties -- no administrator's name (each is `Admin #n`), no
-//! account's (each is `account-<n>`), no finding's free text and no
-//! acknowledgement's reason, which may name either. What it takes as
-//! written is what the project writes for it: an emergency contact's
-//! telephone number and mail address, which `atomos validate` warns of
-//! where a mailbox reads like a person's name, and the names of machines
-//! and of `WireGuard` peers in claims, which an operator chooses.
+//! names and duties, never a person's name -- no administrator, no
+//! account, no finding's free text, which may name either.
 
 use crate::element::{
     Applicability, Definitions, Element, List, Listing, Malformed, Members, Text, choice,
     enumeration, record, variant, word_of, wrong,
 };
-use crate::json::Value;
-use crate::scalar::{Count, Language, Level, Sha512};
+use crate::json::{Integer, Value};
 
 /// The identifier of the schema the model is an instance of, written in
 /// its member `schema` (decision 0314 §4).
@@ -39,15 +33,13 @@ pub const SCHEMA: &str = "urn:atomos:schema:doc:1";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Document {
     /// The design part: known before a version is approved, whose digest
-    /// the plan the approvers sign will carry (Q-358) once roadmap M9.16
-    /// builds that plan.
+    /// the plan the approvers sign carries (Q-358, roadmap M9.16).
     pub design: Design,
 }
 
 impl Document {
     /// The SHA-512 of the design part's canonical JSON (RFC 8785): what the
-    /// plan the approvers sign will name it by (Q-358), once roadmap M9.16
-    /// builds that plan.
+    /// plan the approvers sign names it by (Q-358).
     #[must_use]
     pub fn design_digest(&self) -> [u8; 64] {
         atomos_cryptography::digest::sha512(crate::json::write(&self.design.encode()).as_bytes())
@@ -138,7 +130,7 @@ pub struct Control {
     /// The project's name, as its configuration declares it.
     pub project: Text,
     /// The organisation's language, a BCP 47 tag: the first page's.
-    pub language: Language,
+    pub language: Text,
 }
 
 impl Element for Control {
@@ -169,7 +161,7 @@ impl Element for Control {
                 ("organisation", Text::schema(definitions)),
                 ("title", Text::schema(definitions)),
                 ("project", Text::schema(definitions)),
-                ("language", Language::schema(definitions)),
+                ("language", Text::schema(definitions)),
             ])
         })
     }
@@ -388,7 +380,7 @@ pub struct Site {
     /// The timezone of its machines' clocks, an IANA name.
     pub timezone: Text,
     /// How many people work from it.
-    pub people: Count,
+    pub people: Integer,
 }
 
 impl Element for Site {
@@ -416,7 +408,7 @@ impl Element for Site {
             record(vec![
                 ("name", Text::schema(definitions)),
                 ("timezone", Text::schema(definitions)),
-                ("people", Count::schema(definitions)),
+                ("people", Integer::schema(definitions)),
             ])
         })
     }
@@ -546,9 +538,9 @@ impl Element for RiskAnalysis {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scale {
     /// The people working from its sites.
-    pub people: Count,
+    pub people: Integer,
     /// Its machines.
-    pub machines: Count,
+    pub machines: Integer,
     /// Its size class by Recommendation 2003/361/EC.
     pub tier: Tier,
 }
@@ -576,8 +568,8 @@ impl Element for Scale {
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("scale", |definitions| {
             record(vec![
-                ("people", Count::schema(definitions)),
-                ("machines", Count::schema(definitions)),
+                ("people", Integer::schema(definitions)),
+                ("machines", Integer::schema(definitions)),
                 ("tier", Tier::schema(definitions)),
             ])
         })
@@ -723,7 +715,7 @@ pub struct Factor {
     /// What it is about.
     pub about: Text,
     /// How much it adds.
-    pub weight: Count,
+    pub weight: Integer,
     /// Why, for this machine.
     pub why: Text,
 }
@@ -752,7 +744,7 @@ impl Element for Factor {
         definitions.reference("factor", |definitions| {
             record(vec![
                 ("about", Text::schema(definitions)),
-                ("weight", Count::schema(definitions)),
+                ("weight", Integer::schema(definitions)),
                 ("why", Text::schema(definitions)),
             ])
         })
@@ -811,9 +803,8 @@ impl Element for Finding {
 /// How the configuration answers a finding.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
-    /// Acknowledged (Q-225): by whom, until when, and where its reason
-    /// stands.
-    Acknowledged(Acknowledgement),
+    /// Acknowledged, with the configuration's reason (Q-225).
+    Acknowledged(Text),
     /// Not acknowledged, and why it stands so.
     Unacknowledged(Text),
 }
@@ -821,8 +812,8 @@ pub enum Answer {
 impl Element for Answer {
     fn encode(&self) -> Value {
         match self {
-            Self::Acknowledged(given) => {
-                crate::element::object(vec![("acknowledged", given.encode())])
+            Self::Acknowledged(because) => {
+                crate::element::object(vec![("acknowledged", because.encode())])
             }
             Self::Unacknowledged(why) => {
                 crate::element::object(vec![("unacknowledged", why.encode())])
@@ -833,9 +824,7 @@ impl Element for Answer {
     fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
         let (name, content, place) = variant(value, at)?;
         match name {
-            "acknowledged" => Ok(Self::Acknowledged(Acknowledgement::decode(
-                content, &place,
-            )?)),
+            "acknowledged" => Ok(Self::Acknowledged(Text::decode(content, &place)?)),
             "unacknowledged" => Ok(Self::Unacknowledged(Text::decode(content, &place)?)),
             _ => Err(wrong(at, "acknowledged or unacknowledged")),
         }
@@ -844,56 +833,8 @@ impl Element for Answer {
     fn schema(definitions: &mut Definitions) -> Value {
         definitions.reference("answer", |definitions| {
             choice(vec![
-                ("acknowledged", Acknowledgement::schema(definitions)),
+                ("acknowledged", Text::schema(definitions)),
                 ("unacknowledged", Text::schema(definitions)),
-            ])
-        })
-    }
-}
-
-/// An acknowledgement as the document says it (the coordinator's ruling
-/// of 2026-12-26 on review 1, item 4 (a)): who signed it, by the
-/// identifier Q-489 admits, `Admin #n`; until when it answers; and where
-/// its reason stands -- in the export's names annex (M14.33), never in the
-/// document, for a reason is a person's own words and may name one. Which
-/// finding it answers is the finding it is the answer of.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Acknowledgement {
-    /// Each administrator who signed it, as `Admin #n`, or none with the
-    /// reason.
-    pub signers: Listing<Text>,
-    /// Its last day, `YYYY-MM-DD`, or why it has none.
-    pub until: Applicability<Text>,
-    /// Where its reason stands.
-    pub reason: Text,
-}
-
-impl Element for Acknowledgement {
-    fn encode(&self) -> Value {
-        crate::element::object(vec![
-            ("signers", self.signers.encode()),
-            ("until", self.until.encode()),
-            ("reason", self.reason.encode()),
-        ])
-    }
-
-    fn decode(value: &Value, at: &str) -> Result<Self, Malformed> {
-        let mut members = Members::of(value, at)?;
-        let acknowledgement = Self {
-            signers: members.take("signers")?,
-            until: members.take("until")?,
-            reason: members.take("reason")?,
-        };
-        members.end()?;
-        Ok(acknowledgement)
-    }
-
-    fn schema(definitions: &mut Definitions) -> Value {
-        definitions.reference("acknowledgement", |definitions| {
-            record(vec![
-                ("signers", Listing::<Text>::schema(definitions)),
-                ("until", Applicability::<Text>::schema(definitions)),
-                ("reason", Text::schema(definitions)),
             ])
         })
     }
@@ -935,9 +876,9 @@ pub struct Bill {
     /// Its format and version: `CycloneDX 1.7`.
     pub format: Text,
     /// How many components it lists.
-    pub components: Count,
+    pub components: Integer,
     /// The SHA-512 of its file, in lower-case hexadecimal.
-    pub sha512: Sha512,
+    pub sha512: Text,
 }
 
 impl Element for Bill {
@@ -967,8 +908,8 @@ impl Element for Bill {
             record(vec![
                 ("machine", Text::schema(definitions)),
                 ("format", Text::schema(definitions)),
-                ("components", Count::schema(definitions)),
-                ("sha512", Sha512::schema(definitions)),
+                ("components", Integer::schema(definitions)),
+                ("sha512", Text::schema(definitions)),
             ])
         })
     }
@@ -1048,7 +989,7 @@ pub struct Claim {
     /// Its identifier.
     pub id: Text,
     /// The level of the test hierarchy it is tested at, 1 to 4.
-    pub level: Level,
+    pub level: Integer,
     /// How a test breaks it, to see the claim fail.
     pub breaker: Breaker,
 }
@@ -1077,7 +1018,7 @@ impl Element for Claim {
         definitions.reference("claim", |definitions| {
             record(vec![
                 ("id", Text::schema(definitions)),
-                ("level", Level::schema(definitions)),
+                ("level", Integer::schema(definitions)),
                 ("breaker", Breaker::schema(definitions)),
             ])
         })

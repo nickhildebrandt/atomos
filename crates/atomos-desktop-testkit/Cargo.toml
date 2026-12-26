@@ -24,6 +24,8 @@ adw = { workspace = true }
 # The one launcher of D-Bus activation, by which the check asks an app
 # as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# WCAG's contrast ratio, by the one function of it (§5d rule 28).
+atomos-contrast = { workspace = true }
 # What an app is, and the keys, widths and smallest size the rulebook
 # gives every app, which the conformance check holds an app to (§23).
 atomos-desktop-kit = { workspace = true }

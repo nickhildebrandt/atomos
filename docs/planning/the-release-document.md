@@ -27,9 +27,6 @@ stands for the rest: one document per release, generated and signed
 automatically, complete, its diagrams automatic, Grafana and the document
 split by kind of data, project metadata mandatory, emergency contacts
 optional, no right to confirm it inside atomos, the full scope before 1.0.
-*Complete in content* names the whole: the stored document and, for what
-Q-489 keeps out of it, the names annex of an export (M14.33) -- decision
-0314, point 1, amended 2026-12-26.
 
 ## 1. What the document is, and what it is not
 
@@ -94,7 +91,8 @@ J.
 chapters, the chapters to the full tables (Appendix C). Every chapter
 opens with its verdict (word and drawn shape), then its overview figure,
 then the details, then its sources. Every number on the first page is a
-link.
+link. A chapter that describes and judges nothing carries "Stated", and
+no chapter with a judgement may.
 
 ### 3.1 Front matter
 
@@ -138,7 +136,7 @@ The rows named are examples; every row is in the placement.
 | 23 | Monitoring, logging, alerting | Stores and retention; the logging matrix per asset ((EU) 2024/2690 3.2.3 a-l); sealed journals; alert paths; silence detection; time sources | CFG | M4.46 | ISO/IEC 27001 A.8.15-A.8.17; (EU) 2024/2690 3.2; IEC 62443-3-3 SR 2.8-2.11, 6.1-6.2; Grundschutz++ detection concept |
 | 24 | Observed state at the checkpoint | Attestation, drift, versions running, presence, the sealed journals' verification; the unreached as "not observed" | OBS | M14.3, M17.6, M17.17, M17.18, M17.31 | ISO/IEC 27001 9.1 |
 | | **Part V: Risk and evidence** | | | | |
-| 25 | Risk analysis, choices, acknowledged weaknesses | Size and risk class with inputs; protection need per machine; every acknowledgement (who, as `Admin #n`; until when; what it opens; its why in an export's names annex, M14.33, as decision 0314 point 1 amended 2026-12-26 has it); written choices beside recommendations; stated residuals | ANA, LED | M3.6, M3.52, M3.54, M5.69 | ISO/IEC 27001 6.1.2, 8.2-8.3; BSI 200-3 (inputs); IEC 62443-3-2 ZCR 5 |
+| 25 | Risk analysis, choices, acknowledged weaknesses | Size and risk class with inputs; protection need per machine; every acknowledgement (who, when, why, what it opens); written choices beside recommendations; stated residuals | ANA, LED | M3.6, M3.52, M3.54, M5.69 | ISO/IEC 27001 6.1.2, 8.2-8.3; BSI 200-3 (inputs); IEC 62443-3-2 ZCR 5 |
 | 26 | Compliance mappings | ISO/IEC 27001 Annex A as input to the Statement of Applicability, with ISO/IEC 27002's attributes as filters; IEC 62443-3-3 SL-C per zone, 3-2's ZCRs, 2-1's elements; Grundschutz++ by requirement (OSCAL, pinned), with its document types and target-object categories; BSI 200-2 A.4 inputs; NIS2 21(2), (EU) 2024/2690, § 30 BSIG; the GDPR's Article 32 measures; the CRA's Annexes II and VII as an index | MAP, ANA, TST, LED | M14.30, M4.8, M17.30 | all of them; each row: applicability, implementation, evidence, status |
 | 27 | Data protection | Stores of personal data, recipients, retention, pseudonymisation, erasures; the inputs to Art. 30(1)(d)-(g) and Art. 35(7)(a)(d) | CFG, LED | M3.120, M7.5, M12.63-M12.67, M21.8 | GDPR 5(2), 25, 30, 32, 35 |
 | 28 | Software inventory, SBOM, vulnerabilities | Per image a summary; the bills in `sbom/` (TR-03183-2 v2.1.0's fields); vulnerabilities against the bill, VEX; end-of-support dates | SBOM, OBS | M2.6-M2.11, M4.1-M4.6, M17.28 | TR-03183-2; CRA Annex I Part II, Annex VII 2(b); ISO/IEC 27001 A.8.8; Grundschutz++ vulnerability register |

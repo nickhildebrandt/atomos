@@ -626,10 +626,8 @@ fn answers(acknowledged: &crate::schema::acknowledge::Acknowledgement, warning: 
 
 /// The acknowledgement that names `warning`: the machine's own, or --
 /// where it is raised at a line of the project's file -- the project's;
-/// none for a finding that is not held. The release document says who
-/// signed it and until when (decision 0314, REQ-DOCUMENT-23).
-#[must_use]
-pub fn acknowledgement<'a>(
+/// none for a finding that is not held.
+fn acknowledgement<'a>(
     config: &'a crate::schema::Config,
     warning: &Warning,
 ) -> Option<&'a crate::schema::acknowledge::Acknowledgement> {

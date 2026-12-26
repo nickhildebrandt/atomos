@@ -48,6 +48,13 @@ exceptions = [
     { crate = "mdbook-renderer", allow = ["MPL-2.0"] },
     { crate = "mdbook-summary", allow = ["MPL-2.0"] },
     { crate = "font-awesome-as-a-crate", allow = ["CC-BY-4.0"] },
+    # The release document's faces (decision 0314): atomos-font holds the
+    # Liberation fonts, Red Hat's under the SIL Open Font License, which binds
+    # the font files alone and lets them be bundled with any program (its
+    # condition 2), its text beside them. The grant is no fence's: the
+    # crate's code is Apache-2.0 and is shipped; the licence fence's rule
+    # (C-LICENCE-1) lets this grant to atomos-font and no other crate.
+    { crate = "atomos-font", allow = ["OFL-1.1"] },
     # The atomos Desktop (decision 0103): the crates that port GNOME's code
     # are GPL-3.0-or-later from their first commit, and so is the fuzz
     # package where a target of theirs is in it, and so are the numbers the

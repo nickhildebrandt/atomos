@@ -7,7 +7,9 @@ atomos's own code is under Apache-2.0 (CONTRIBUTING.md, section 11), but
 the crates of the atomos Desktop that port GNOME's code, GPL-3.0-or-later as
 their manifests say: a program the package ships built from one -- the
 Clocks' alarm service, decision 0138 -- has its workspace crates named in a
-Files paragraph under the GPL's terms. Every
+Files paragraph under the GPL's terms. The fonts a workspace crate holds
+beside its code (FONTS) have a Files paragraph under their own licence, its
+text the file beside them. Every
 crate outside the workspace that the shipped programs are built from has a
 Files paragraph of its own: the crate where `cargo vendor --versioned-dirs`
 lays it out, its copyright holders as its licence files name them (the
@@ -439,6 +441,36 @@ def licence_files(directory):
     return texts
 
 
+# The fonts a member of the workspace holds beside its Apache-2.0 code,
+# under the licence its manifest names besides (CONTRIBUTING.md, section
+# 11): (crate, its directory of fonts, the licence file beside them, that
+# file's licence, the holders its notices name).
+FONTS = [
+    ("atomos-font", "data/liberation", "LICENSE", "OFL-1.1",
+     ["2010 Google Corporation", "2012 Red Hat, Inc."]),
+]
+
+
+def font_paragraphs(package):
+    """The Files paragraphs of the fonts `package`, a member of the
+    workspace, holds, each with the text of the licence file beside them."""
+    out = []
+    for name, directory, entry, expression, notices in FONTS:
+        if package["name"] != name:
+            continue
+        if expression not in licences_in(package.get("license") or ""):
+            raise Unwritable(f"{name} holds fonts under {expression}, which its manifest's licence does not name")
+        path = os.path.join(os.path.dirname(package["manifest_path"]), directory, entry)
+        with open(path, encoding="utf-8") as handle:
+            text = handle.read()
+        unnamed = [notice for notice in notices if notice not in text]
+        if unnamed:
+            raise Unwritable(f"{path} names no notice of {', '.join(unnamed)}")
+        out.append("")
+        out += paragraph(f"crates/{name}/{directory}/*", expression, [(f"{directory}/{entry}", text)], notices)
+    return out
+
+
 def crate_paragraph(package):
     """One crate's Files paragraph."""
     name, version = package["name"], package["version"]
@@ -611,9 +643,12 @@ def manual(metadata):
 def document(metadata, roots, sysroot, target):
     crates = {}
     gpl = []
+    fonts = []
     for package in reachable(metadata, roots):
         if package["id"] in metadata["workspace_members"] and package.get("license") == "GPL-3.0-or-later":
             gpl.append(package["name"])
+        if package["id"] in metadata["workspace_members"]:
+            fonts += font_paragraphs(package)
         if package["source"]:
             crates[(package["name"], package["version"])] = package
         elif package["id"] not in metadata["workspace_members"]:
@@ -647,6 +682,7 @@ def document(metadata, roots, sysroot, target):
             "License: GPL-3+",
             " " + GPL_REFERENCE.replace("\n", "\n "),
         ]
+    out += fonts
     for key in sorted(crates):
         out.append("")
         out += crate_paragraph(crates[key])
@@ -743,6 +779,24 @@ def asked_itself():
     except Unwritable as error:
         if "comes from a path outside the workspace" not in str(error):
             return f"a crate built from a path outside the workspace gave {error}"
+    # The fonts' paragraph, from the tree this file is in: the fonts beside
+    # their licence's text, under the licence their crate's manifest names.
+    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    font = {"name": "atomos-font", "license": "Apache-2.0 AND OFL-1.1",
+            "manifest_path": os.path.join(root, "crates", "atomos-font", "Cargo.toml")}
+    try:
+        said = font_paragraphs(font)
+    except (Unwritable, OSError) as error:
+        return f"the fonts' paragraph could not be written: {error}"
+    expected = ["", "Files: crates/atomos-font/data/liberation/*", "Copyright: 2010 Google Corporation",
+                " 2012 Red Hat, Inc.", "License: OFL-1.1", " data/liberation/LICENSE:"]
+    if said[:6] != expected or not any("SIL OPEN FONT LICENSE Version 1.1" in line for line in said):
+        return f"the fonts' paragraph began {said[:6]!r}, not {expected!r}, with the licence's text"
+    try:
+        font_paragraphs(dict(font, license="Apache-2.0"))
+        return "fonts were given a paragraph under a licence their crate's manifest does not name"
+    except Unwritable:
+        pass
     for _, _, _, expression, _, _ in MANUAL:
         if expression not in MANUAL_TERMS:
             return f"MANUAL names {expression}, whose terms MANUAL_TERMS does not hold"

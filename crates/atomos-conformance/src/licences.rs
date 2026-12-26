@@ -9,7 +9,11 @@
 //! crate reaches it. This rule holds `deny.toml`'s two lists to each
 //! other. The atomos Desktop's grant (decision 0103) is no exception of
 //! this kind: a GPL crate's dependents are GPL crates wherever they are,
-//! which the `deps` stage holds on what Cargo resolved.
+//! which the `deps` stage holds on what Cargo resolved. Nor is the fonts'
+//! grant to atomos-font, which holds the Liberation faces: the SIL Open
+//! Font License binds the font files alone and lets them be bundled with
+//! any program (its condition 2), so the crate is shipped with no fence,
+//! and the grant is atomos-font's and no other crate's.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -24,6 +28,12 @@ const DENY: &str = "deny.toml";
 
 /// The one crate the manual's toolchain may be reached through.
 const MANUAL: &str = "atomos-manual-build";
+
+/// The one crate that holds font files under the fonts' grant.
+const FONTS: &str = "atomos-font";
+
+/// The licences of the fonts' grant: the faces' own.
+const FONT_GRANT: [&str; 1] = ["OFL-1.1"];
 
 /// The licences of the atomos Desktop's grant (decision 0103).
 pub const DESKTOP_GRANT: [&str; 4] = [
@@ -57,9 +67,10 @@ fn faults(config: &toml::Table) -> Vec<String> {
     let excepted: BTreeSet<&str> = entries(config, "licenses", "exceptions")
         .iter()
         .filter(|entry| {
-            !strings(entry, "allow")
-                .iter()
-                .all(|licence| DESKTOP_GRANT.contains(licence))
+            let allow = strings(entry, "allow");
+            let fonts = entry.get("crate").and_then(toml::Value::as_str) == Some(FONTS)
+                && allow.iter().all(|licence| FONT_GRANT.contains(licence));
+            !fonts && !allow.iter().all(|licence| DESKTOP_GRANT.contains(licence))
         })
         .filter_map(|entry| entry.get("crate").and_then(toml::Value::as_str))
         .collect();
@@ -147,17 +158,43 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "the fonts' grant to a crate other than atomos-font, unfenced",
+            files: &[(
+                DENY,
+                "[licenses]\nexceptions = [{ crate = \"atomos-cli\", allow = [\"OFL-1.1\"] }]\n[bans]\ndeny = []\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "more than the fonts' licence granted to atomos-font, unfenced",
+            files: &[(
+                DENY,
+                "[licenses]\nexceptions = [{ crate = \"atomos-font\", allow = [\"OFL-1.1\", \"MPL-2.0\"] }]\n[bans]\ndeny = []\n",
+            )],
+            links: &[],
+        },
+        Case {
             name: "no configuration to read",
             files: &[],
             links: &[],
         },
     ],
-    passers: &[Case {
-        name: "the manual's toolchain fenced in, the desktop's grant beside it",
-        files: &[(
-            DENY,
-            "[licenses]\nexceptions = [\n  { crate = \"mdbook-core\", allow = [\"MPL-2.0\"] },\n  { crate = \"mdbook-html\", allow = [\"MPL-2.0\"] },\n  { crate = \"atomos-files\", allow = [\"GPL-3.0-or-later\"] },\n]\n[bans]\ndeny = [\n  { crate = \"mdbook-core\", wrappers = [\"mdbook-html\"] },\n  { crate = \"mdbook-html\", wrappers = [\"atomos-manual-build\"] },\n]\n",
-        )],
-        links: &[],
-    }],
+    passers: &[
+        Case {
+            name: "the manual's toolchain fenced in, the desktop's grant beside it",
+            files: &[(
+                DENY,
+                "[licenses]\nexceptions = [\n  { crate = \"mdbook-core\", allow = [\"MPL-2.0\"] },\n  { crate = \"mdbook-html\", allow = [\"MPL-2.0\"] },\n  { crate = \"atomos-files\", allow = [\"GPL-3.0-or-later\"] },\n]\n[bans]\ndeny = [\n  { crate = \"mdbook-core\", wrappers = [\"mdbook-html\"] },\n  { crate = \"mdbook-html\", wrappers = [\"atomos-manual-build\"] },\n]\n",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "the fonts' grant to atomos-font, shipped with no fence",
+            files: &[(
+                DENY,
+                "[licenses]\nexceptions = [{ crate = \"atomos-font\", allow = [\"OFL-1.1\"] }]\n[bans]\ndeny = []\n",
+            )],
+            links: &[],
+        },
+    ],
 };

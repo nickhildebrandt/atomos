@@ -33,11 +33,6 @@ atomos-debian = { workspace = true }
 # (decision 0271), which a question to the project's resolver is held to
 # the project's zones by (`traffic:encrypted`, Q-634): a pure leaf.
 atomos-dns = { workspace = true }
-# The release document's model (decision 0314): the one predicate of a text
-# with something in it and of a language tag, which the project's metadata
-# is held to so that what validate takes the document holds (Q-504,
-# Q-461). A pure leaf.
-atomos-doc-model = { workspace = true }
 # An error made text, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The DNS threat feeds' catalogue -- each feed's terms, its host, its zone --

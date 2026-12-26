@@ -4,8 +4,7 @@
 //! verdicts: every test of the official test suite's cases for the
 //! keywords the release document's schema uses (decision 0314) -- `type`,
 //! `required`, `properties`, `additionalProperties`, `pattern`, `$ref` and
-//! `$defs`, `oneOf`, `minItems`, `items`, `minimum`, `maximum`, `enum`,
-//! `const` --
+//! `$defs`, `oneOf`, `minItems`, `items`, `minimum`, `maximum`, `enum` --
 //! whose schema the checker reads ends in the verdict the suite gives it.
 //! As CycloneDX's own examples make the checker right for draft 7 (decision
 //! 0119, point 6), the suite's verdicts make it right for 2020-12: not a
@@ -16,11 +15,10 @@
 //! `Test-JSON-Schema-Acceptance-1.041` (commit 245a45abc901), under the
 //! suite's MIT licence, `LICENSE` beside them; `SHA256SUMS` holds each
 //! file to its hash. The repository's text is held to ASCII letters
-//! (CONTRIBUTING §1), so the four files that held letters beyond ASCII
+//! (CONTRIBUTING §1), so the three files that held letters beyond ASCII
 //! keep them escaped as JSON escapes them, `\u00e1`, the same JSON: the
 //! published files' SHA-256 are `additionalProperties.json`
 //! b96bd533416386ac6421737b48c5c072870ab5dbea910585e9e8fa6305c7ca91,
-//! `const.json` 83a148d2589cbd211e7e64b31763290f8869d763f513de4658e8d25f0fcc025e,
 //! `enum.json` 1abe7eb883bde4a78c62f08e484e16f32b72ca5c1be725aa54d85cc4546b5031
 //! and `pattern.json`
 //! 60713a3b01957fad54f00ab30b378463b3e07b35242c945a9325f8d6ae7080fc.
@@ -46,9 +44,8 @@ const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";
 
 /// Each file of the suite taken: how many of its tests the checker holds
 /// to their verdicts, and how many of its cases it refuses to read.
-const FILES: [(&str, usize, usize); 13] = [
+const FILES: [(&str, usize, usize); 12] = [
     ("additionalProperties.json", 8, 4),
-    ("const.json", 54, 0),
     ("enum.json", 47, 1),
     ("items.json", 12, 5),
     ("maximum.json", 8, 0),

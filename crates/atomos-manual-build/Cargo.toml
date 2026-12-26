@@ -26,6 +26,9 @@ atomos-cli = { workspace = true }
 # What each part of a machine adds to what its image needs of the hardware,
 # which the manual's requirements page ends with (Q-318).
 atomos-config = { workspace = true }
+# WCAG's contrast ratio, which the themes' colours are judged by: the one
+# function of it (§5d rule 28).
+atomos-contrast = { workspace = true }
 # The digest a laid-out environment is named by: the policy's (decision
 # 0074).
 atomos-cryptography = { workspace = true }

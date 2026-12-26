@@ -1,0 +1,19 @@
+[package]
+name = "atomos-contrast"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "WCAG 2.2's contrast ratio of two sRGB colours, by their relative luminance -- a leaf on nothing, which the manual's build, the desktop's tests and the release document's tests measure by"
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any two colours, held to the ratio's bounds and its symmetry.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

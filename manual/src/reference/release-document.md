@@ -13,9 +13,8 @@ Every release of a project carries its document, and the document's one source i
 - **Integers and strings only.** A percentage is written in basis points, a size in bytes and a time as RFC 3339 text in UTC, so the canonical form needs no number with a fraction. Every integer lies within 2^53 - 1 either way, the range every JSON reader holds exactly.
 - **No empty field.** A text holds a character that is not white space, a list one item at least. A list that may be empty is either `of` its items or `none` with the reason. A part of the document is `present` with its content, or `not_applicable` with the reason it does not apply.
 - **Only what is built.** A part whose source atomos does not build yet is not in the model, and nothing in the model names it.
-- **Only the values a field's kind admits.** A count is 0 or more, a claim's level 1 to 4, a language a tag of BCP 47 and a digest 128 hexadecimal digits in small letters.
-- **Pseudonymous.** The model names no administrator, account or acknowledgement's reason. An administrator is `Admin #n`, and a claim that names an account names it as `account-<n>`, its place among the machine's accounts. An acknowledgement says who signed it and until when; its reason stands in an export's names annex. What the model takes as written is what the project writes for it: an emergency contact's telephone number and mail address, which `atomos validate` warns of where a mailbox reads like a person's name, and the names of machines and WireGuard peers, which an operator chooses.
-- **The design digest.** The SHA-512 of the canonical JSON of the member `design`. It is how the plan the approvers sign names the design, once that plan is built (M9.16).
+- **No person's name.** The model holds roles, machine names and duties. A claim that names an account names it as `account-<n>`, its place among the machine's accounts.
+- **The design digest.** The SHA-512 of the canonical JSON of the member `design` is what the plan the approvers sign names it by.
 
 ## The schema
 
@@ -24,92 +23,14 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
 ```text
 {
   "$defs": {
-    "acknowledgement": {
-      "additionalProperties": false,
-      "properties": {
-        "reason": {
-          "pattern": "\\S",
-          "type": "string"
-        },
-        "signers": {
-          "oneOf": [
-            {
-              "additionalProperties": false,
-              "properties": {
-                "of": {
-                  "items": {
-                    "pattern": "\\S",
-                    "type": "string"
-                  },
-                  "minItems": 1,
-                  "type": "array"
-                }
-              },
-              "required": [
-                "of"
-              ],
-              "type": "object"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "none": {
-                  "pattern": "\\S",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "none"
-              ],
-              "type": "object"
-            }
-          ]
-        },
-        "until": {
-          "oneOf": [
-            {
-              "additionalProperties": false,
-              "properties": {
-                "present": {
-                  "pattern": "\\S",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "present"
-              ],
-              "type": "object"
-            },
-            {
-              "additionalProperties": false,
-              "properties": {
-                "not_applicable": {
-                  "pattern": "\\S",
-                  "type": "string"
-                }
-              },
-              "required": [
-                "not_applicable"
-              ],
-              "type": "object"
-            }
-          ]
-        }
-      },
-      "required": [
-        "signers",
-        "until",
-        "reason"
-      ],
-      "type": "object"
-    },
     "answer": {
       "oneOf": [
         {
           "additionalProperties": false,
           "properties": {
             "acknowledged": {
-              "$ref": "#/$defs/acknowledgement"
+              "pattern": "\\S",
+              "type": "string"
             }
           },
           "required": [
@@ -137,7 +58,7 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
       "properties": {
         "components": {
           "maximum": 9007199254740991,
-          "minimum": 0,
+          "minimum": -9007199254740991,
           "type": "integer"
         },
         "format": {
@@ -149,7 +70,7 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
           "type": "string"
         },
         "sha512": {
-          "pattern": "^[0-9a-f]{128}$",
+          "pattern": "\\S",
           "type": "string"
         }
       },
@@ -215,8 +136,8 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
           "type": "string"
         },
         "level": {
-          "maximum": 4,
-          "minimum": 1,
+          "maximum": 9007199254740991,
+          "minimum": -9007199254740991,
           "type": "integer"
         }
       },
@@ -252,7 +173,7 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
       "additionalProperties": false,
       "properties": {
         "language": {
-          "pattern": "^[a-z]{2,3}(-[A-Z][a-z]{3})?(-([A-Z]{2}|[0-9]{3}))?$",
+          "pattern": "\\S",
           "type": "string"
         },
         "organisation": {
@@ -337,7 +258,7 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
         },
         "weight": {
           "maximum": 9007199254740991,
-          "minimum": 0,
+          "minimum": -9007199254740991,
           "type": "integer"
         },
         "why": {
@@ -772,12 +693,12 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
       "properties": {
         "machines": {
           "maximum": 9007199254740991,
-          "minimum": 0,
+          "minimum": -9007199254740991,
           "type": "integer"
         },
         "people": {
           "maximum": 9007199254740991,
-          "minimum": 0,
+          "minimum": -9007199254740991,
           "type": "integer"
         },
         "tier": {
@@ -806,7 +727,7 @@ JSON Schema 2020-12, its identifier `urn:atomos:schema:doc:1`. Here it is indent
         },
         "people": {
           "maximum": 9007199254740991,
-          "minimum": 0,
+          "minimum": -9007199254740991,
           "type": "integer"
         },
         "timezone": {

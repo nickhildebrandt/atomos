@@ -18,10 +18,7 @@
 //!   integers and strings the model holds -- no floating-point number
 //!   anywhere, so the form is exact by construction.
 //! - [`Document::design_digest`]: the SHA-512 of the design part, which the
-//!   plan the approvers sign will carry (Q-358) once roadmap M9.16 builds
-//!   that plan.
-//! - [`Count`], [`Level`], [`Language`] and [`Sha512`]: the values narrower
-//!   than a text or an integer, each holding only what its kind admits.
+//!   plan the approvers sign carries (Q-358).
 //!
 //! It is pure: no file, no process, no clock. Its collectors -- each a
 //! function from a source to its part -- are the command line's, which
@@ -29,8 +26,8 @@
 //!
 //! ```
 //! use atomos_doc_model::{
-//!     Applicability, Contact, Control, Design, Document, EmergencyContacts, Language, List, Part,
-//!     Parts, Reach, Text, read,
+//!     Applicability, Contact, Control, Design, Document, EmergencyContacts, List, Part, Parts,
+//!     Reach, Text, read,
 //! };
 //!
 //! let text = |words: &str| Text::new(words).expect("a text");
@@ -44,7 +41,7 @@
 //!             organisation: text("Example organisation"),
 //!             title: text("The office network"),
 //!             project: text("office"),
-//!             language: Language::new("en").expect("a language tag"),
+//!             language: text("en"),
 //!         },
 //!         parts: Parts::new(
 //!             List::new(vec![Part::EmergencyContacts(Applicability::Present(
@@ -73,21 +70,16 @@
 mod document;
 mod element;
 pub mod json;
-mod scalar;
 
 use crate::json::Value;
 
 pub use document::{
-    Acknowledgement, Answer, Bill, Breaker, Claim, Contact, Control, Design, Disordered, Document,
+    Answer, Bill, Breaker, Claim, Contact, Control, Design, Disordered, Document,
     EmergencyContacts, Factor, Finding, Instances, Machine, MachineClaims, MachineRisk, Part,
     Parts, Reach, RiskAnalysis, SCHEMA, Scale, Severity, Site, SoftwareInventory, SystemContext,
     TestEvidence, Tier,
 };
 pub use element::{Applicability, Definitions, Element, Empty, List, Listing, Malformed, Text};
-pub use scalar::{
-    Count, LANGUAGE_PATTERN, Language, Level, Negative, NotADigest, NotALanguage, SHA512_PATTERN,
-    Sha512, is_language_tag,
-};
 
 /// The identifier of the JSON Schema dialect the schema is written in.
 pub const DIALECT: &str = "https://json-schema.org/draft/2020-12/schema";

@@ -1169,9 +1169,6 @@ mod tests {
             key: carl.public().expect("public"),
             ..project.administrators[0].clone()
         };
-        // Appended to the file's end, so the project's file ends in its
-        // `administrators`: [`Project::with_days`] writes the metadata
-        // above them, where the helper would paste it after them.
         let file = project.at.join("atomos.project.yaml");
         let listed = std::fs::read_to_string(&file).expect("the project");
         std::fs::write(&file, listed + &entry(&record, &project.key, "rollout"))

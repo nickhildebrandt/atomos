@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	9485420b87ef693d
+inputs	a28e7108e2c134b6
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -53,6 +53,7 @@ workspace	atomos-connection-table 0.1.0	-
 workspace	atomos-console 0.1.0	-
 workspace	atomos-console-host 0.1.0	-
 workspace	atomos-console-model 0.1.0	-
+workspace	atomos-contrast 0.1.0	-
 workspace	atomos-crc 0.1.0	-
 workspace	atomos-cryptography 0.1.0	audit,tpm
 workspace	atomos-cyclonedx 0.1.0	-
@@ -64,6 +65,7 @@ workspace	atomos-device-signer 0.1.0	-
 workspace	atomos-device-simulator 0.1.0	-
 workspace	atomos-dhcp 0.1.0	-
 workspace	atomos-dns 0.1.0	-
+workspace	atomos-doc-html 0.1.0	-
 workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
@@ -79,6 +81,7 @@ workspace	atomos-feeds 0.1.0	-
 workspace	atomos-files 0.1.0	-
 workspace	atomos-files-model 0.1.0	-
 workspace	atomos-files-thumbnailer 0.1.0	-
+workspace	atomos-font 0.1.0	-
 workspace	atomos-forecasts 0.1.0	-
 workspace	atomos-frametrace 0.1.0	-
 workspace	atomos-gettext 0.1.0	-
@@ -222,6 +225,8 @@ workspace	bitflags 2.13.2	std
 workspace	block-buffer 0.12.1	-
 workspace	brotli 9.1.6	alloc-stdlib,std
 workspace	brotli-decompressor 6.4.2	alloc-stdlib,std
+workspace	bytemuck 1.25.2	bytemuck_derive,derive,min_const_generics
+workspace	bytemuck_derive 1.12.1	-
 workspace	byteorder-lite 0.1.0	default,std
 workspace	bytes 1.12.1	default,std
 workspace	bzip2 0.6.1	bzip2-sys
@@ -266,7 +271,9 @@ workspace	field-offset 0.3.7	-
 workspace	find-msvc-tools 0.1.13	-
 workspace	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
 workspace	fnv 1.0.7	default,std
+workspace	foldhash 0.2.0	-
 workspace	font-awesome-as-a-crate 0.3.1	-
+workspace	font-types 0.12.7	bytemuck,std
 workspace	futures-channel 0.3.34	alloc,default,std
 workspace	futures-core 0.3.34	alloc,default,std
 workspace	futures-executor 0.3.34	default,std
@@ -409,6 +416,7 @@ workspace	quote 1.0.47	default,proc-macro
 workspace	rand 0.10.4	alloc,std,sys_rng
 workspace	rand_core 0.10.1	-
 workspace	rand_xorshift 0.5.0	-
+workspace	read-fonts 0.47.0	agl,std,type1
 workspace	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 workspace	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
 workspace	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
@@ -427,20 +435,22 @@ workspace	sharded-slab 0.1.7	-
 workspace	shlex 2.0.1	default,std
 workspace	simd-adler32 0.3.10	const-generics,default,std
 workspace	siphasher 1.0.5	default,std
+workspace	skrifa 0.50.0	agl,std,type1
 workspace	slab 0.4.12	std
 workspace	smallvec 1.16.1	-
 workspace	smallvec 1.16.1	const_generics,const_new,union,write
 workspace	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
-workspace	stable_deref_trait 1.2.1	-
+workspace	stable_deref_trait 1.2.1	alloc
 workspace	stacker 0.1.25	-
 workspace	static_assertions 1.1.0	-
 workspace	string_cache 0.9.0	-
 workspace	string_cache_codegen 0.6.1	-
 workspace	strsim 0.11.1	-
 workspace	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit
-workspace	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit-mut
+workspace	syn 3.0.10	clone-impls,default,derive,extra-traits,fold,full,parsing,printing,proc-macro,visit,visit-mut
 workspace	syn 3.0.10	full,parsing,printing,visit
+workspace	synstructure 0.14.0	default,proc-macro
 workspace	system-deps 7.0.8	-
 workspace	system-deps 9.0.1	default
 workspace	target-lexicon 0.12.16	default
@@ -492,8 +502,12 @@ workspace	winnow 1.0.5	alloc,ascii,binary,default,parser,std
 workspace	xcursor 0.3.12	-
 workspace	xkbcommon 0.9.0	-
 workspace	xkeysym 0.2.1	-
+workspace	yoke 0.8.4	alloc,default,derive,zerofrom
+workspace	yoke-derive 0.8.4	-
 workspace	zerocopy 0.8.66	derive,zerocopy-derive
 workspace	zerocopy-derive 0.8.66	-
+workspace	zerofrom 0.1.8	alloc,derive
+workspace	zerofrom-derive 0.1.8	-
 workspace	zeroize 1.9.2	alloc,default,zeroize_derive
 workspace	zeroize_derive 1.5.0	-
 workspace	zmij 1.0.23	-
@@ -548,6 +562,7 @@ workspace-tests	atomos-connection-table 0.1.0	-
 workspace-tests	atomos-console 0.1.0	-
 workspace-tests	atomos-console-host 0.1.0	-
 workspace-tests	atomos-console-model 0.1.0	-
+workspace-tests	atomos-contrast 0.1.0	-
 workspace-tests	atomos-crc 0.1.0	-
 workspace-tests	atomos-cryptography 0.1.0	audit,tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
@@ -559,6 +574,7 @@ workspace-tests	atomos-device-signer 0.1.0	-
 workspace-tests	atomos-device-simulator 0.1.0	-
 workspace-tests	atomos-dhcp 0.1.0	-
 workspace-tests	atomos-dns 0.1.0	-
+workspace-tests	atomos-doc-html 0.1.0	-
 workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
@@ -574,6 +590,7 @@ workspace-tests	atomos-feeds 0.1.0	-
 workspace-tests	atomos-files 0.1.0	-
 workspace-tests	atomos-files-model 0.1.0	-
 workspace-tests	atomos-files-thumbnailer 0.1.0	-
+workspace-tests	atomos-font 0.1.0	-
 workspace-tests	atomos-forecasts 0.1.0	-
 workspace-tests	atomos-frametrace 0.1.0	-
 workspace-tests	atomos-gettext 0.1.0	-
@@ -717,6 +734,8 @@ workspace-tests	bitflags 2.13.2	std
 workspace-tests	block-buffer 0.12.1	-
 workspace-tests	brotli 9.1.6	alloc-stdlib,std
 workspace-tests	brotli-decompressor 6.4.2	alloc-stdlib,std
+workspace-tests	bytemuck 1.25.2	bytemuck_derive,derive,min_const_generics
+workspace-tests	bytemuck_derive 1.12.1	-
 workspace-tests	byteorder-lite 0.1.0	default,std
 workspace-tests	bytes 1.12.1	default,std
 workspace-tests	bzip2 0.6.1	bzip2-sys
@@ -763,7 +782,9 @@ workspace-tests	field-offset 0.3.7	-
 workspace-tests	find-msvc-tools 0.1.13	-
 workspace-tests	flate2 1.1.10	any_c_zlib,any_impl,any_zlib,default,libz-sys,miniz_oxide,runtime_detection,rust_backend,zlib
 workspace-tests	fnv 1.0.7	default,std
+workspace-tests	foldhash 0.2.0	-
 workspace-tests	font-awesome-as-a-crate 0.3.1	-
+workspace-tests	font-types 0.12.7	bytemuck,std
 workspace-tests	futures-channel 0.3.34	alloc,default,std
 workspace-tests	futures-core 0.3.34	alloc,default,std
 workspace-tests	futures-executor 0.3.34	default,std
@@ -908,6 +929,7 @@ workspace-tests	quote 1.0.47	default,proc-macro
 workspace-tests	rand 0.10.4	alloc,std,sys_rng
 workspace-tests	rand_core 0.10.1	-
 workspace-tests	rand_xorshift 0.5.0	-
+workspace-tests	read-fonts 0.47.0	agl,std,type1
 workspace-tests	regex 1.13.2	default,perf,perf-backtrack,perf-cache,perf-dfa,perf-inline,perf-literal,perf-onepass,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
 workspace-tests	regex-automata 0.4.19	alloc,dfa-onepass,hybrid,meta,nfa-backtrack,nfa-pikevm,nfa-thompson,perf-inline,perf-literal,perf-literal-multisubstring,perf-literal-substring,std,syntax,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment,unicode-word-boundary
 workspace-tests	regex-syntax 0.8.12	default,std,unicode,unicode-age,unicode-bool,unicode-case,unicode-gencat,unicode-perl,unicode-script,unicode-segment
@@ -927,20 +949,22 @@ workspace-tests	sharded-slab 0.1.7	-
 workspace-tests	shlex 2.0.1	default,std
 workspace-tests	simd-adler32 0.3.10	const-generics,default,std
 workspace-tests	siphasher 1.0.5	default,std
+workspace-tests	skrifa 0.50.0	agl,std,type1
 workspace-tests	slab 0.4.12	std
 workspace-tests	smallvec 1.16.1	-
 workspace-tests	smallvec 1.16.1	const_generics,const_new,union,write
 workspace-tests	sourceview5 0.11.3	default,gtk_v4_6,v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
 workspace-tests	sourceview5-sys 0.11.3	v5_10,v5_12,v5_16,v5_2,v5_4,v5_6
-workspace-tests	stable_deref_trait 1.2.1	-
+workspace-tests	stable_deref_trait 1.2.1	alloc
 workspace-tests	stacker 0.1.25	-
 workspace-tests	static_assertions 1.1.0	-
 workspace-tests	string_cache 0.9.0	-
 workspace-tests	string_cache_codegen 0.6.1	-
 workspace-tests	strsim 0.11.1	-
 workspace-tests	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit
-workspace-tests	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut
+workspace-tests	syn 3.0.10	clone-impls,default,derive,extra-traits,fold,full,parsing,printing,proc-macro,visit,visit-mut
 workspace-tests	syn 3.0.10	full,parsing,printing,visit
+workspace-tests	synstructure 0.14.0	default,proc-macro
 workspace-tests	system-deps 7.0.8	-
 workspace-tests	system-deps 9.0.1	default
 workspace-tests	target-lexicon 0.12.16	default
@@ -992,8 +1016,12 @@ workspace-tests	winnow 1.0.5	alloc,ascii,binary,default,parser,std
 workspace-tests	xcursor 0.3.12	-
 workspace-tests	xkbcommon 0.9.0	-
 workspace-tests	xkeysym 0.2.1	-
+workspace-tests	yoke 0.8.4	alloc,default,derive,zerofrom
+workspace-tests	yoke-derive 0.8.4	-
 workspace-tests	zerocopy 0.8.66	derive,simd,zerocopy-derive
 workspace-tests	zerocopy-derive 0.8.66	-
+workspace-tests	zerofrom 0.1.8	alloc,derive
+workspace-tests	zerofrom-derive 0.1.8	-
 workspace-tests	zeroize 1.9.2	alloc,default,zeroize_derive
 workspace-tests	zeroize_derive 1.5.0	-
 workspace-tests	zmij 1.0.23	-
@@ -1172,6 +1200,7 @@ atomos-manual-build	atomos-catalogue 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-composition 0.1.0	-
 atomos-manual-build	atomos-config 0.1.0	-
+atomos-manual-build	atomos-contrast 0.1.0	-
 atomos-manual-build	atomos-crc 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-

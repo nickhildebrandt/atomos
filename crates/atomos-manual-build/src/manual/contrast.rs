@@ -34,8 +34,8 @@
 //! mdBook's own colours are read from the built manual's style sheets, the
 //! ones a reader's browser loads: `css/variables-<hash>.css` for the
 //! themes' variables, and each theme's highlighting sheet for the colour
-//! code is set on. The ratio is WCAG's: the relative luminance of each
-//! colour from its sRGB components, `(L1 + 0.05) / (L2 + 0.05)`.
+//! code is set on. The ratio is WCAG's, by the one function of it,
+//! `atomos_contrast` (§5d rule 28).
 
 use std::collections::BTreeMap;
 
@@ -290,7 +290,7 @@ pub(super) fn faults(stock: &Stock, stylesheet: &str) -> Vec<String> {
                 resolve(&merged, code, background),
             ) {
                 (Some(one), Some(two)) => {
-                    let ratio = ratio(one, two);
+                    let ratio = atomos_contrast::of_bytes(one, two);
                     if ratio < TEXT {
                         found.push(format!(
                             "`{theme}` has {text} on {background} at {ratio:.2}:1, and WCAG 2.2 \
@@ -393,7 +393,7 @@ fn passes(
 ) -> Option<bool> {
     let one = resolve(variables, code, text)?;
     let two = resolve(variables, code, background)?;
-    Some(ratio(one, two) >= TEXT)
+    Some(atomos_contrast::of_bytes(one, two) >= TEXT)
 }
 
 /// The colour `name` stands for in a theme: a variable of its, followed
@@ -537,36 +537,17 @@ fn hsl(hue: f64, saturation: f64, lightness: f64) -> Option<[u8; 3]> {
     ])
 }
 
-/// WCAG's relative luminance of an sRGB colour.
-fn luminance(colour: [u8; 3]) -> f64 {
-    let [red, green, blue] = colour.map(|component| {
-        let channel = f64::from(component) / 255.0;
-        if channel <= 0.040_45 {
-            channel / 12.92
-        } else {
-            ((channel + 0.055) / 1.055).powf(2.4)
-        }
-    });
-    0.2126 * red + 0.7152 * green + 0.0722 * blue
-}
-
-/// WCAG's contrast ratio of two colours, the lighter's over the darker's.
-pub(crate) fn ratio(one: [u8; 3], two: [u8; 3]) -> f64 {
-    let (one, two) = (luminance(one), luminance(two));
-    (one.max(two) + 0.05) / (one.min(two) + 0.05)
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
     use std::fmt::Write as _;
 
     use atomos_testkit::floats;
-    use proptest::prelude::{any, prop_assert, proptest};
+    use proptest::prelude::{prop_assert, proptest};
 
     use super::{
-        PAIRS, STYLESHEET, Stock, TEXT, THEMES, colour, confined, corrected_by, faults, hsl,
-        overrides, ratio, resolve, rules, stock, uncommented,
+        PAIRS, STYLESHEET, Stock, THEMES, colour, confined, corrected_by, faults, hsl, overrides,
+        resolve, rules, stock, uncommented,
     };
 
     /// A stock sheet of the five themes: black on white everywhere, which
@@ -629,17 +610,6 @@ mod tests {
         }
         files.insert("css/variables.txt".to_owned(), b"not a sheet".to_vec());
         files
-    }
-
-    #[test]
-    fn the_ratio_is_wcags_twenty_one_for_black_on_white_and_one_for_a_colour_on_itself() {
-        assert!((ratio([0, 0, 0], [255, 255, 255]) - 21.0).abs() < 1e-9);
-        assert!((ratio([255, 255, 255], [0, 0, 0]) - 21.0).abs() < 1e-9);
-        assert!((ratio([118, 118, 118], [118, 118, 118]) - 1.0).abs() < 1e-9);
-        // #767676 on white: 4.54:1, the grey commonly cited as the lightest
-        // that passes, and #777777 the first that does not.
-        assert!(ratio([0x76, 0x76, 0x76], [255, 255, 255]) >= TEXT);
-        assert!(ratio([0x77, 0x77, 0x77], [255, 255, 255]) < TEXT);
     }
 
     #[test]
@@ -903,7 +873,8 @@ mod tests {
                     }
                 }
                 let link = resolve(&merged, None, "--links").expect("a colour");
-                ratio(link, resolve(&merged, None, "--fg").expect("a colour")) < 3.0
+                atomos_contrast::of_bytes(link, resolve(&merged, None, "--fg").expect("a colour"))
+                    < 3.0
             })
             .collect();
         assert_eq!(below, [".rust", ".coal", ".navy", ".ayu", "html:not(.js)"]);
@@ -957,15 +928,6 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        #[test]
-        fn the_ratio_is_symmetric_and_between_one_and_twenty_one(
-            one in any::<[u8; 3]>(),
-            two in any::<[u8; 3]>(),
-        ) {
-            let forward = ratio(one, two);
-            prop_assert!((forward - ratio(two, one)).abs() < 1e-12);
-            prop_assert!((1.0..=21.000_000_1).contains(&forward));
-        }
 
         #[test]
         fn any_hsl_colour_in_range_is_a_colour(
