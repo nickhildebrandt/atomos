@@ -102,7 +102,10 @@ commands:
   help               this
 
 claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
-        touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, and
+        touchpad-latency, overview, window-switcher, files-resize,
+        files-resize-reference (GNOME Files, opened by its operator over the folder
+        the claim lays out; --samples: their runs, given 70 s each and fifteen
+        minutes besides unless --within says), lid, camera, sound, wifi, and
         rollback, which judges a trial reboot --rollback left on the machine and
         takes it away
 topics: firmware, display, frames (--samples: each latency claim's motions,
@@ -126,7 +129,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 15] = [
+pub const CLAIMS: [&str; 17] = [
     "suspend",
     "power",
     "thermal",
@@ -137,12 +140,31 @@ pub const CLAIMS: [&str; 15] = [
     "touchpad-latency",
     "overview",
     "window-switcher",
+    "files-resize",
+    "files-resize-reference",
     "lid",
     "camera",
     "sound",
     "wifi",
     "rollback",
 ];
+
+/// The claims that resize Files' window a step a refresh: theirs is
+/// [`resize_within`].
+pub const RESIZE_CLAIMS: [&str; 2] = ["files-resize", "files-resize-reference"];
+
+/// The runs a resize claim makes where `--samples` says nothing: the
+/// harness's own default.
+const RESIZE_RUNS: u32 = 10;
+
+/// How long one run of a resize claim is given: a step a refresh across
+/// twice the half screen -- 3,832 steps, 64 s, on a 3,840-pixel-wide
+/// logical space at 60 Hz -- its grant, its tail and the rest after it.
+const RESIZE_RUN: Duration = Duration::from_secs(70);
+
+/// What a resize claim is given besides its runs: the ten minutes every
+/// claim is, and the five the reference's operator has to open the folder.
+const RESIZE_BESIDES: Duration = Duration::from_mins(15);
 
 /// The claim whose sleep is held to [`LEAST_SLEEP`].
 const SUSPEND: &str = "suspend";
@@ -357,7 +379,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi or rollback)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi or rollback)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -921,6 +943,29 @@ fn waited(remote: &Remote, unit: &str, started: Instant, within: Duration) -> Re
     }
 }
 
+/// How long `run` may take where its numbers do not size it: what
+/// `--within` says, or for a resize claim, where it says nothing, its runs
+/// at their cost ([`resize_within`]).
+#[must_use]
+pub fn within(run: &Run) -> Option<Duration> {
+    if RESIZE_CLAIMS.contains(&run.claim) {
+        run.within.or(Some(resize_within(run.numbers.samples)))
+    } else {
+        run.within
+    }
+}
+
+/// How long a resize claim of `samples` runs -- the harness's ten where
+/// none are named -- is given where `--within` says nothing: its runs at
+/// their cost, and what it needs besides them. Two seconds a sample, as
+/// the latency claims' motions are counted, would stop it half-way.
+#[must_use]
+pub fn resize_within(samples: Option<u32>) -> Duration {
+    RESIZE_RUN
+        .saturating_mul(samples.unwrap_or(RESIZE_RUNS))
+        .saturating_add(RESIZE_BESIDES)
+}
+
 /// `run`'s claim asked of the machine: the trend's row.
 fn asked(run: &Run) -> Result<Row, Fault> {
     asked_of(
@@ -929,7 +974,7 @@ fn asked(run: &Run) -> Result<Row, Fault> {
         &[run.claim],
         run.claim,
         &run.numbers,
-        run.within,
+        within(run),
         &mut |_| Ok(()),
     )
 }
@@ -1568,7 +1613,10 @@ mod tests {
     use proptest::prelude::*;
 
     use super::remote::Remote;
-    use super::{CLAIMS, Error, Fault, Numbers, Reboot, Run, Task, read};
+    use super::{
+        CLAIMS, Error, Fault, Numbers, RESIZE_CLAIMS, Reboot, Run, Task, read, resize_within,
+        within,
+    };
 
     fn words(line: &str) -> Vec<String> {
         line.split_whitespace().map(str::to_owned).collect()
@@ -1708,6 +1756,49 @@ mod tests {
                 "{claim}"
             );
         }
+    }
+
+    /// A resize claim is given its runs at their cost, not two seconds a
+    /// sample: seventy seconds a run, ten where `--samples` says nothing,
+    /// and fifteen minutes besides; `--within` still says it alone.
+    #[test]
+    fn a_resize_claim_is_given_its_runs_at_their_cost() {
+        for claim in RESIZE_CLAIMS {
+            assert!(CLAIMS.contains(&claim), "{claim}");
+            let resize = |line: &str| match read(&words(line)) {
+                Ok(Task::Run(run)) => within(&run),
+                other => panic!("{other:?}"),
+            };
+            // Ten runs of 70 s and fifteen minutes besides.
+            assert_eq!(
+                resize(&format!("run --machine laptop --program /p {claim}"))
+                    .map(|within| within.as_secs()),
+                Some(15 * 60 + 10 * 70)
+            );
+            assert_eq!(
+                resize(&format!(
+                    "run --machine laptop --program /p {claim} --samples 30"
+                ))
+                .map(|within| within.as_secs()),
+                Some(15 * 60 + 30 * 70)
+            );
+            assert_eq!(
+                resize(&format!(
+                    "run --machine laptop --program /p {claim} --within 90"
+                ))
+                .map(|within| within.as_secs()),
+                Some(90)
+            );
+        }
+        let plain = read(&words("run --machine laptop --program /p camera"));
+        let Ok(Task::Run(plain)) = plain else {
+            panic!("{plain:?}");
+        };
+        assert_eq!(within(&plain), None);
+        assert_eq!(
+            resize_within(Some(u32::MAX)).as_secs(),
+            70 * u64::from(u32::MAX) + 15 * 60
+        );
     }
 
     #[test]

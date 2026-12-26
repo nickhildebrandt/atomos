@@ -256,8 +256,16 @@ const ON_THE_GPU: &str = ", on the GPU";
 const IN_SOFTWARE: &str = ", in software";
 
 /// The claims that judge what a GPU draws: a pointer's and a touchpad's way
-/// to the screen (decision 0289), whose budget is a GPU's frame.
-pub const ON_A_GPU: [&str; 2] = ["pointer-latency", "touchpad-latency"];
+/// to the screen (decision 0289), whose budget is a GPU's frame, and Files'
+/// grid resized a pixel a refresh on the laptop's panel and its reference
+/// (roadmap M22.398), a claim of real hardware whose figure the window
+/// test already gives in software.
+pub const ON_A_GPU: [&str; 4] = [
+    "pointer-latency",
+    "touchpad-latency",
+    "files-resize",
+    "files-resize-reference",
+];
 
 /// What drew a machine's frames, as a row's renderer says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -608,6 +616,19 @@ mod tests {
                 Verdict::Failed,
             ),
             ("pointer-latency", UNKNOWN, Verdict::Held, Verdict::Invalid),
+            (
+                "files-resize",
+                software.as_str(),
+                Verdict::Held,
+                Verdict::Failed,
+            ),
+            (
+                "files-resize-reference",
+                UNKNOWN,
+                Verdict::Recorded,
+                Verdict::Invalid,
+            ),
+            ("files-resize", gpu.as_str(), Verdict::Held, Verdict::Held),
             (
                 "touchpad-latency",
                 UNKNOWN,
