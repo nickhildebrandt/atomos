@@ -299,11 +299,11 @@ fn a_class_s_vault_holds_only_what_every_device_shares() {
 
 #[test]
 fn a_class_is_refused_an_entry_the_build_keeps_for_one_machine() {
-    // The entries atomos keeps itself: the CA's key, a tunnel end's key,
-    // the SSH host authority. Their names have an underscore, which no
-    // reference may name -- in the project's lines a class takes as much as
-    // anywhere.
-    for entry in ["ca_root", "wireguard_vpn", "ssh_host_authority"] {
+    // The entries atomos keeps itself: a machine's issuing intermediate, a
+    // tunnel end's key, the SSH host authority. Their names have an
+    // underscore, which no reference may name -- in the project's lines a
+    // class takes as much as anywhere.
+    for entry in ["ca_issuing_gw", "wireguard_vpn", "ssh_host_authority"] {
         let refused = super::refused(of_shared(
             &SHARED.replace("vault:office-air", &format!("vault:{entry}")),
             "kiosk",
