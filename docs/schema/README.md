@@ -1249,6 +1249,70 @@ up for it, a `/dev` of its own, no capability but the one that binds a port
 below 1024 where it answers on one, and the baseline every unit of atomos's
 carries ([the module](../modules/services.md)).
 
+## Every workload is observed by its declaration
+
+Every workload -- a native service here, and a workload of the cluster in
+the project's `workloads` -- gets its observation from what it is, with
+nothing written for it ([Observing a workload](../../manual/src/guides/services/observe-a-workload.md),
+roadmap M5.167): a folder of Grafana's of its own, `Workloads / <name>`;
+data sources that answer for its series alone, through routes of the
+plane's front that fix the workload's filter on every request; and a
+generated dashboard whose sections appear only where something produces
+them. Two fields add to that floor:
+
+```yaml
+# laptop.atomos.yaml
+networks:
+  - network: home
+services:
+  - name: home
+    command: [/usr/bin/home-assistant, --config, /srv/home]
+    speaks: [tcp/8123]
+    reachable_from: [home]
+    metrics:
+      port: 8123
+      path: /api/prometheus
+      bearer_token: vault:home-assistant-metrics
+      series_limit: 30000
+    dashboards:
+      - dashboards/home/climate.json
+vault:
+  unlock: passphrase
+acknowledge:
+  - warning: unbuilt-observation
+    digest: 239ba864ead6858e285ed2cc464f5de0e9c82aa1b8d5cf92d8f6401545fea583
+    because: the observation is checked now and runs once the plane does (M5.168)
+  - warning: metrics-bearer-token
+    subject: home
+    digest: 39e400c06dac4ae6f79160c2839aaf43202cbf8b5c599f3df54fb3285bc5d97c
+    because: Home Assistant's endpoint answers a long-lived access token alone
+  - warning: metrics-series-limit-raised
+    subject: home
+    digest: b1bb5bda0ea4fe1fbecd0567a426a2e9f7ec5db76a5ae6d68d4a4cffa21edf04
+    because: every sensor of the house is a series, and the house has many
+```
+
+`metrics` says where the program serves its own metrics: the `port`, a
+fact nothing else says, and the `path`, assumed `/metrics` where it is not
+written. A `bearer_token` is a vault reference, presented across the
+network: it raises the held finding `metrics-bearer-token`. The
+`series_limit` bounds how many series one scrape keeps, 20000 unless
+written; more is the held finding `metrics-series-limit-raised`, as the
+room is the plane's. Each held finding stops the build until the file acknowledges
+it, as this one does. Every series carries the labels `workload`, `job`,
+`machine` and `instance`, and `site` at a site of the project, which the
+collector sets over any the endpoint serves; a served label of one of those
+names is kept as `exported_<name>`.
+
+`dashboards` names the dashboards people made for the workload in
+Grafana, each a JSON file of the repository by its path from the file that
+names it. Each is input from a person, every viewer's browser runs it: it
+is read and checked before anything is built, and refused at its line and
+at the JSON path inside it where it names a data source not the workload's
+own, reaches outside the project's domain, renders HTML or does what a
+dashboard may not. What passes is given the workload's folder and a uid of
+atomos's, and Grafana keeps it read-only.
+
 ## A workload keeps its data in entries of their own
 
 A project's **workloads** are what it runs in its cluster, each a program

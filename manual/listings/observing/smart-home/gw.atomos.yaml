@@ -1,0 +1,28 @@
+# gw -- the house's machine: Home Assistant, its metrics read by the plane,
+# and two dashboards the household made in Grafana.
+
+target: vm
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+
+networks:
+  - network: home
+
+services:
+  - name: home
+    command: [/usr/bin/home-assistant, --config, /srv/home]
+    speaks: [tcp/8123]
+    reachable_from: [home]
+    # Home Assistant serves its metrics at /api/prometheus, and asks for a
+    # long-lived access token.
+    metrics:
+      port: 8123
+      path: /api/prometheus
+      bearer_token: vault:home-assistant-metrics
+    # Exported from Grafana, by their paths from this file.
+    dashboards:
+      - dashboards/home/climate.json
+      - dashboards/home/energy.json
+
+vault:
+  unlock: passphrase

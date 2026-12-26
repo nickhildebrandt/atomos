@@ -387,6 +387,20 @@ entries! {
     /// (`backed_up: false`): what it holds is gone with its disks.
     NOT_BACKED_UP = "not-backed-up", Reliability, Held(High), Configuration, Some("entry"),
         "An entry that keeps data is written out of the backup";
+    /// A workload's metrics read on the port people reach it on past its
+    /// login (`forward_auth`): the collector reaches the whole application
+    /// there, past the login that guards it (decision 0278 section 1).
+    METRICS_BYPASSES_LOGIN = "metrics-bypasses-login", Security, Held(High), Configuration, Some("workload"),
+        "A workload's metrics are read past its login";
+    /// A workload whose metrics' endpoint asks for a bearer token (RFC
+    /// 6750): a credential the collector presents across the network,
+    /// where the rulebook asks for a certificate (Q-264).
+    METRICS_BEARER_TOKEN = "metrics-bearer-token", Security, Held(Medium), Configuration, Some("workload"),
+        "A workload's metrics are read with a bearer token";
+    /// A workload's scrape keeps more series than the standard 20,000
+    /// (decision 0278 section 5): the room is the plane's.
+    METRICS_SERIES_LIMIT_RAISED = "metrics-series-limit-raised", Reliability, Held(Low), Configuration, Some("workload"),
+        "A workload may keep more series than the standard";
     /// Two declared accounts whose names lead to one id (Q-125), on a
     /// machine that keeps their files on a pool.
     ACCOUNT_ID_DISPLACED = "account-id-displaced", Sense, Held(Medium), Configuration, Some("account"),
@@ -481,6 +495,12 @@ entries! {
     /// cluster where no site writes one.
     UNBUILT_WORKLOADS = "unbuilt-workloads", Unbuilt, Held(Medium), Configuration, None,
         "What runs the project's workloads and their entries is not all there yet";
+    /// A native service's `metrics` or `dashboards`, read, checked and
+    /// derived into its observation plan, which nothing scrapes or
+    /// provisions yet: the plane's stores and Grafana run it (roadmap
+    /// M5.168).
+    UNBUILT_OBSERVATION = "unbuilt-observation", Unbuilt, Held(Low), Configuration, None,
+        "A service's metrics and dashboards are not observed yet";
     /// The Debian this atomos builds on nears the end of its support, or
     /// passed it (round 15's 3.5, decision 0044).
     DEBIAN_SUPPORT_ENDING = "debian-support-ending", Build, Operational, Operation, None,
@@ -1086,6 +1106,7 @@ pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
                     .map(crate::unbuilt::Unbuilt::warning),
             )
             .chain(crate::coverage::repeated(config))
+            .chain(crate::observation::of_services(config))
             .collect(),
     )
 }

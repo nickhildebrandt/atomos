@@ -349,6 +349,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-feeds",
+ "atomos-grafana",
  "atomos-hardware",
  "atomos-ingress-definition",
  "atomos-journal",
@@ -778,6 +779,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-gettext",
  "atomos-giac",
+ "atomos-grafana",
  "atomos-graph",
  "atomos-graphics",
  "atomos-greeter-model",
@@ -901,6 +903,19 @@ dependencies = [
 name = "atomos-giac"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-grafana"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-jsonpath",
+ "hex",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 

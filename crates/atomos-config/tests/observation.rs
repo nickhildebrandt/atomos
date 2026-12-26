@@ -1,0 +1,785 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Every workload observed by its declaration (roadmap M5.167, decision
+//! 0278): `metrics` and `dashboards` on a native service and a workload
+//! of the cluster, what they refuse and raise, the observation plan
+//! derived from them -- folder, data sources, vmauth's routes, the scrape,
+//! the generated dashboard, the people's dashboards -- and the files
+//! Grafana is given, held to their approved copies.
+//!
+//! Each test names the requirement it verifies, its technique and its
+//! oracle: decision 0278's sections, written here as expected values.
+
+mod common;
+
+use std::collections::BTreeSet;
+use std::path::{Path, PathBuf};
+
+use atomos_config::observation::sections::{Presence, Section};
+use atomos_config::observation::{self, Observed, Said, Signal};
+use atomos_config::schema::Config;
+use atomos_config::schema::observation::Metrics;
+use atomos_config::warnings::Warning;
+use proptest::prelude::*;
+
+use common::projects::on;
+use common::refusals::expect_invalid_on;
+
+/// The project's domain, its networks, and how its machine is on them.
+const BLOCKS: &str = "domain: home.example.org\nnetworks:\n  - name: home\n    internet: \
+                      outbound\n    range: 192.168.1.0/24\n";
+
+/// The machine on `home`.
+const MACHINE: &str = "networks:\n  - network: home\n";
+
+/// The machine's file with `services`, its vault opened by its passphrase
+/// where a service's bearer token is kept there.
+fn machine_file(services: &str) -> String {
+    let vault = if services.contains("vault:") {
+        "vault:\n  unlock: passphrase\n"
+    } else {
+        ""
+    };
+    format!("{MACHINE}{services}{vault}")
+}
+
+/// The smart home's service: Home Assistant's metrics behind a bearer
+/// token, and two dashboards of the household's.
+const HOME: &str = "services:\n  - name: home\n    command: [/usr/bin/home-assistant, --config, \
+                    /srv/home]\n    speaks: [tcp/8123]\n    reachable_from: [home]\n    metrics:\n      port: 8124\n      path: /api/prometheus\n      \
+                    bearer_token: vault:home-assistant-metrics\n    dashboards:\n      - \
+                    dashboards/home/climate.json\n      - dashboards/home/energy.json\n";
+
+/// The fixture's directory: the smart home's repository.
+fn fixture() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/observation/home")
+}
+
+/// The machine of `services`, accepted.
+fn machine_accepted(services: &str) -> Config {
+    on(BLOCKS, &machine_file(services))
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
+}
+
+/// One service `one`, with `fields` after its command.
+fn service_one(fields: &str) -> String {
+    format!("services:\n  - name: one\n    command: [/usr/bin/one]\n{fields}")
+}
+
+/// The refusal of the service `one` with `fields`: the field and the
+/// problem.
+fn metrics_refusal(fields: &str) -> (String, String) {
+    let invalid = expect_invalid_on(BLOCKS, &machine_file(&service_one(fields)));
+    (invalid.field, invalid.problem)
+}
+
+/// What `config` raises of its services' observation, by identifier.
+fn raised(config: &Config) -> Vec<&'static str> {
+    atomos_config::warnings::of_the_configuration(config)
+        .iter()
+        .map(Warning::id)
+        .filter(|id| id.starts_with("metrics-") || *id == "unbuilt-observation")
+        .collect()
+}
+
+/// Verifies: REQ-APPOBS-4. Technique: partition, boundary. Oracle: specification.
+/// Each field by its classes and boundaries. Decision 0278 section 1: a port of 1 to 65535, an absolute
+/// path of an endpoint, a vault reference, a series limit other than none and the standard, and
+/// each dashboard a JSON file of the repository, once.
+#[test]
+fn each_field_of_metrics_and_dashboards_is_refused_outside_its_domain() {
+    let cases = [
+        (
+            "    metrics: { port: 0 }\n",
+            "services.metrics.port",
+            "no port",
+        ),
+        (
+            "    metrics: { port: 9100, path: metrics }\n",
+            "services.metrics.path",
+            "not the path of an endpoint",
+        ),
+        (
+            "    metrics: { port: 9100, path: /a/../b }\n",
+            "services.metrics.path",
+            "not the path of an endpoint",
+        ),
+        (
+            "    metrics: { port: 9100, path: \"/metrics?x=1\" }\n",
+            "services.metrics.path",
+            "not the path of an endpoint",
+        ),
+        (
+            "    metrics: { port: 9100, bearer_token: s3cret }\n",
+            "services.metrics.bearer_token",
+            "a value where a vault reference belongs",
+        ),
+        (
+            "    metrics: { port: 9100, series_limit: 0 }\n",
+            "services.metrics.series_limit",
+            "a limit that keeps nothing",
+        ),
+        (
+            "    metrics: { port: 9100, series_limit: 20000 }\n",
+            "services.metrics.series_limit",
+            "the standard written out",
+        ),
+        (
+            "    dashboards: [/srv/climate.json]\n",
+            "services.dashboards",
+            "not the path of a dashboard file of the project's",
+        ),
+        (
+            "    dashboards: [../climate.json]\n",
+            "services.dashboards",
+            "not the path of a dashboard file of the project's",
+        ),
+        (
+            "    dashboards: [climate.yaml]\n",
+            "services.dashboards",
+            "not the path of a dashboard file of the project's",
+        ),
+        (
+            "    dashboards: [.json]\n",
+            "services.dashboards",
+            "not the path of a dashboard file of the project's",
+        ),
+        (
+            "    dashboards: [a.json, a.json]\n",
+            "services.dashboards",
+            "the same dashboard twice",
+        ),
+    ];
+    for (fields, field, problem) in cases {
+        assert_eq!(
+            metrics_refusal(fields),
+            (field.to_owned(), problem.to_owned()),
+            "{fields}"
+        );
+    }
+    for fields in [
+        "    metrics: { port: 1 }\n",
+        "    metrics: { port: 65535, path: /a/b-c_d.e~f, series_limit: 1 }\n",
+        "    metrics: { port: 9100, series_limit: 19999 }\n",
+        "    metrics: { port: 9100, series_limit: 20001 }\n",
+        "    dashboards: [a/b.json]\n",
+    ] {
+        machine_accepted(&service_one(fields));
+    }
+    let config = machine_accepted(&service_one("    metrics: { port: 9100 }\n"));
+    let metrics = config.services[0]
+        .metrics
+        .as_ref()
+        .map(|metrics| &metrics.value);
+    assert_eq!(metrics.map(Metrics::path), Some("/metrics"));
+    assert_eq!(metrics.map(Metrics::series_limit), Some(20_000));
+}
+
+/// Verifies: REQ-APPOBS-8. Technique: decision-table. Oracle: specification.
+/// An independence pair per condition -- the bearer token written or not, the limit above or below
+/// the standard, the port the one its login guards or another. Decision 0278 sections 1 and 5: each
+/// held finding raised iff its condition holds, about the workload, at its line; and
+/// `unbuilt-observation` iff anything of observation is written.
+#[test]
+fn each_held_finding_is_raised_iff_its_condition_holds() {
+    let cases = [
+        ("", vec![]),
+        ("    metrics: { port: 9100 }\n", vec!["unbuilt-observation"]),
+        ("    dashboards: [a.json]\n", vec!["unbuilt-observation"]),
+        (
+            "    metrics: { port: 9100, bearer_token: vault:one-metrics }\n",
+            vec!["metrics-bearer-token", "unbuilt-observation"],
+        ),
+        (
+            "    metrics: { port: 9100, series_limit: 20001 }\n",
+            vec!["metrics-series-limit-raised", "unbuilt-observation"],
+        ),
+        (
+            "    metrics: { port: 9100, series_limit: 19999 }\n",
+            vec!["unbuilt-observation"],
+        ),
+    ];
+    for (fields, expected) in cases {
+        let config = machine_accepted(&service_one(fields));
+        let mut found = raised(&config);
+        found.sort_unstable();
+        assert_eq!(found, expected, "{fields}");
+    }
+    let config = machine_accepted(&service_one(
+        "    metrics: { port: 8123, bearer_token: vault:one-metrics }\n",
+    ));
+    let mut observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
+    let token = observation::raised(&observed[0], "services");
+    assert_eq!(token.len(), 1);
+    assert_eq!(token[0].subject.as_deref(), Some("one"));
+    assert_eq!(
+        token[0].at.as_ref().map(|(field, _)| field.as_str()),
+        Some("services.metrics.bearer_token")
+    );
+    // The login's guard is no block's yet (roadmap M5.95): the pair is
+    // made by the value a block will give.
+    observed[0].guarded = Some(8123);
+    let guarded: Vec<&str> = observation::raised(&observed[0], "services")
+        .iter()
+        .map(Warning::id)
+        .collect();
+    assert_eq!(guarded, ["metrics-bypasses-login", "metrics-bearer-token"]);
+    observed[0].guarded = Some(8124);
+    let other: Vec<&str> = observation::raised(&observed[0], "services")
+        .iter()
+        .map(Warning::id)
+        .collect();
+    assert_eq!(other, ["metrics-bearer-token"]);
+}
+
+/// Verifies: REQ-APPOBS-1. Technique: partition. Oracle: specification.
+/// Decision 0278 section 2: a native service of one name on two machines is one workload, observed
+/// one way; observed two ways, it is refused at the second.
+#[test]
+fn a_service_on_two_machines_is_one_workload_observed_one_way() {
+    let config = machine_accepted(&service_one("    metrics: { port: 9100 }\n"));
+    let other = machine_accepted(&service_one("    metrics: { port: 9101 }\n"));
+    let one = Observed::services("gw", "gw.atomos.yaml", &config.services);
+    let two = Observed::services("nas", "nas.atomos.yaml", &config.services);
+    let merged = observation::merged(one.iter().cloned().chain(two).collect())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(merged.len(), 1);
+    let names: Vec<&str> = merged[0]
+        .machines
+        .iter()
+        .map(|machine| machine.name)
+        .collect();
+    assert_eq!(names, ["gw", "nas"]);
+    // One scrape of both machines: each target's series carry its own
+    // machine and instance, so that the two never become one series.
+    let scrape = observation::scrape(&merged[0]).unwrap_or_else(|| panic!("no scrape"));
+    assert!(!scrape.served_labels_win);
+    let given = |target: &observation::Target, name: &str| {
+        target
+            .labels()
+            .iter()
+            .find_map(|(label, value)| match value {
+                observation::Label::Given(value) if *label == name => Some(value.clone()),
+                _ => None,
+            })
+    };
+    let instances: Vec<Option<String>> = scrape
+        .targets
+        .iter()
+        .map(|target| given(target, "instance"))
+        .collect();
+    assert_eq!(
+        instances,
+        [Some("gw:9100".to_owned()), Some("nas:9100".to_owned())]
+    );
+    let machines: Vec<Option<String>> = scrape
+        .targets
+        .iter()
+        .map(|target| given(target, "machine"))
+        .collect();
+    assert_eq!(machines, [Some("gw".to_owned()), Some("nas".to_owned())]);
+    // No site where none is known; a machine at a site of the project's
+    // has its series carry the site.
+    assert_eq!(given(&scrape.targets[0], "site"), None);
+    let at = observation::Machine {
+        name: "gw",
+        site: Some("home"),
+    };
+    let sited = Observed::services(at, "gw.atomos.yaml", &config.services);
+    let scrape = observation::scrape(&sited[0]).unwrap_or_else(|| panic!("no scrape"));
+    assert_eq!(given(&scrape.targets[0], "site"), Some("home".to_owned()));
+    let apart = Observed::services("nas", "nas.atomos.yaml", &other.services);
+    let said = observation::merged(one.into_iter().chain(apart).collect())
+        .err()
+        .map_or_else(String::new, |error| atomos_error::said(&error));
+    assert!(said.contains("observed apart"), "{said}");
+    // The whole declaration is compared: its token and its dashboards too.
+    let full = "    metrics: { port: 9100, bearer_token: vault:one-metrics }\n    dashboards: [dashboards/one.json]\n";
+    let first = machine_accepted(&service_one(full));
+    let second = machine_accepted(&service_one(&full.replace("one.json", "two.json")));
+    let alike = Observed::services("gw", "gw.atomos.yaml", &first.services)
+        .into_iter()
+        .chain(Observed::services(
+            "nas",
+            "nas.atomos.yaml",
+            &first.services,
+        ));
+    assert!(observation::merged(alike.collect()).is_ok());
+    let unlike = Observed::services("gw", "gw.atomos.yaml", &first.services)
+        .into_iter()
+        .chain(Observed::services(
+            "nas",
+            "nas.atomos.yaml",
+            &second.services,
+        ));
+    assert!(observation::merged(unlike.collect()).is_err());
+}
+
+/// The smart home's plan, its people's dashboards read from the fixture.
+fn smart_home() -> (observation::Plan, Vec<observation::dashboards::Read>) {
+    let config = machine_accepted(HOME);
+    let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
+    let plan = observation::plan(&observed[0], "home.example.org");
+    let read = observation::dashboards::read(
+        &observed[0],
+        "services",
+        &fixture(),
+        Some("home.example.org"),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (plan, read)
+}
+
+/// `written` held to its approved copy under `tests/golden/observation/`,
+/// file by file (`atomos_testkit::golden::held`): a difference is a
+/// failure, unless `ATOMOS_BLESS=1` says the new is the right one, for its
+/// diff to be read. The copies there are then the files written and no
+/// other: a file no longer written is a failure that names it.
+fn approved(case: &str, files: &[(String, Vec<u8>)]) {
+    // Each copy by its path and `.golden`: a copy of a file Grafana reads as
+    // YAML is no YAML of the repository's, which its differential reads.
+    fn kept_as(path: &str) -> String {
+        format!("{path}.golden")
+    }
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/golden/observation")
+        .join(case);
+    for (path, bytes) in files {
+        atomos_testkit::golden::held(root.join(kept_as(path)), bytes);
+    }
+    let mut kept = BTreeSet::new();
+    let mut directories = vec![root.clone()];
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory)
+            .unwrap_or_else(|error| panic!("{}: {}", root.display(), atomos_error::said(&error)))
+            .flatten()
+        {
+            if entry.path().is_dir() {
+                directories.push(entry.path());
+            } else if let Ok(relative) = entry.path().strip_prefix(&root) {
+                kept.insert(relative.display().to_string());
+            }
+        }
+    }
+    let written: BTreeSet<String> = files.iter().map(|(path, _)| kept_as(path)).collect();
+    assert_eq!(
+        kept, written,
+        "the files of {case}: a copy no longer written is taken out of the tree"
+    );
+}
+
+/// Verifies: REQ-APPOBS-1, REQ-APPOBS-5, REQ-APPOBS-11. Technique: scenario. Oracle: approved.
+/// The smart home's data sources, provider, generated dashboard, the two people's dashboards
+/// rewritten, and what `validate` prints of them; the reference that reads them is Grafana itself,
+/// in roadmap M5.168's acceptance, which loads every file without an error in its log.
+#[test]
+fn the_smart_home_s_files_are_its_approved_copies() {
+    let (plan, read) = smart_home();
+    let mut files = observation::files(std::slice::from_ref(&plan));
+    files.extend(observation::people_files(&plan, &read));
+    let said = observation::said(&plan)
+        .iter()
+        .fold(String::new(), line_by_line);
+    files.push(("validate.txt".to_owned(), said.into_bytes()));
+    approved("home", &files);
+    assert_eq!(read.len(), 2);
+    assert_eq!(read[0].checked.title(), "Climate");
+    assert_eq!(read[1].checked.title(), "Energy");
+    assert_eq!(plan.row.link, format!("/d/{}", plan.dashboard.uid));
+    assert_eq!(plan.row.verdict.source.uid, plan.sources[0].uid);
+}
+
+/// Verifies: REQ-APPOBS-1, REQ-APPOBS-5. Technique: scenario. Oracle: approved.
+/// The examples' projects. The studio's native service and its workload of the cluster, observed
+/// alike.
+#[test]
+fn the_studio_s_files_are_its_approved_copies() {
+    let plans = studio_plans(|source| source);
+    let names: Vec<&str> = plans.iter().map(|plan| plan.name.as_str()).collect();
+    assert_eq!(names, ["intranet", "wiki"]);
+    let mut written = observation::files(&plans);
+    let said = plans
+        .iter()
+        .flat_map(observation::said)
+        .fold(String::new(), |text, line| line_by_line(text, &line));
+    written.push(("validate.txt".to_owned(), said.into_bytes()));
+    approved("studio", &written);
+}
+
+/// Verifies: REQ-APPOBS-5, REQ-APPOBS-6. Technique: partition. Oracle: specification.
+/// What a dashboard's file can be on the disk. Decision 0278 section 7: a file the check refuses is
+/// refused at its YAML line and its JSON path, a file that is not there at its line, and two files
+/// of one title in one folder at the second.
+#[test]
+fn a_dashboard_file_is_refused_at_its_line_and_its_json_path() {
+    let directory =
+        tempfile::TempDir::new().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let write = |name: &str, text: &str| {
+        std::fs::write(directory.path().join(name), text)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    };
+    write(
+        "canvas.json",
+        r#"{"title": "Board", "panels": [{"type": "canvas"}]}"#,
+    );
+    write("first.json", r#"{"title": "Same", "panels": []}"#);
+    write("second.json", r#"{"title": "Same", "panels": []}"#);
+    write("generated.json", r#"{"title": "one", "panels": []}"#);
+    // A link out of the directory, to a dashboard the check would accept.
+    let outside =
+        tempfile::TempDir::new().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let elsewhere = outside.path().join("elsewhere.json");
+    std::fs::write(&elsewhere, r#"{"title": "Elsewhere", "panels": []}"#)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    std::os::unix::fs::symlink(&elsewhere, directory.path().join("link.json"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // A directory of the name, which is no file to read.
+    std::fs::create_dir(directory.path().join("folder.json"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let cases = [
+        (
+            "canvas.json",
+            "canvas.json, at $['panels'][0]['type']: a panel of type \"canvas\"",
+        ),
+        ("missing.json", "missing.json"),
+        (
+            "link.json",
+            "outside the directory of the file that names it",
+        ),
+        ("folder.json", "it is no regular file"),
+        (
+            "first.json, second.json",
+            "second.json: \"Same\", the title of first.json too",
+        ),
+        (
+            "generated.json",
+            "generated.json: \"one\", the title of the workload's generated dashboard too",
+        ),
+    ];
+    for (dashboards, found) in cases {
+        let config = machine_accepted(&service_one(&format!("    dashboards: [{dashboards}]\n")));
+        let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
+        let error = observation::dashboards::read(&observed[0], "services", directory.path(), None)
+            .err()
+            .unwrap_or_else(|| panic!("{dashboards} refused"));
+        let atomos_config::error::Error::Invalid(invalid) = &error else {
+            panic!("{}", atomos_error::said(&error));
+        };
+        assert_eq!(invalid.field, "services.dashboards", "{dashboards}");
+        // The machine's two lines, then `services:`, the name, the command,
+        // and `dashboards` on the sixth.
+        assert_eq!(invalid.location.line, 6, "{dashboards}");
+        assert!(
+            invalid.found.contains(found),
+            "{dashboards}: {}",
+            invalid.found
+        );
+    }
+    let config = machine_accepted(HOME);
+    let checked = atomos_config::inputs::check(&config, &fixture().join("gw.atomos.yaml"), None);
+    assert!(checked.is_ok(), "{checked:?}");
+}
+
+/// What a native service writes: its `metrics` -- the port, whether the
+/// path is written, whether a bearer token is -- and how many dashboards.
+fn any_service() -> impl Strategy<Value = (Option<(u16, bool, bool)>, usize)> {
+    (
+        prop::option::of((1..=65535_u16, any::<bool>(), any::<bool>())),
+        0..3_usize,
+    )
+}
+
+/// `text` with `line` and its end appended, as `validate` prints it.
+fn line_by_line(mut text: String, line: &Said) -> String {
+    text.push_str(&line.to_string());
+    text.push('\n');
+    text
+}
+
+/// A service drawn: its name, its metrics (port, path written, token
+/// written) if any, and how many dashboards it names.
+type Drawn = (String, Option<(u16, bool, bool)>, usize);
+
+/// The machine of `services`, as its file writes them.
+fn machine_of(services: &[Drawn]) -> String {
+    let mut source = vec!["services:".to_owned()];
+    for (name, metrics, dashboards) in services {
+        source.push(format!("  - name: {name}"));
+        source.push(format!("    command: [/usr/bin/{name}]"));
+        if let Some((port, path, token)) = metrics {
+            source.push("    metrics:".to_owned());
+            source.push(format!("      port: {port}"));
+            if *path {
+                source.push("      path: /api/metrics".to_owned());
+            }
+            if *token {
+                source.push(format!("      bearer_token: vault:{name}-metrics"));
+            }
+        }
+        if *dashboards > 0 {
+            source.push("    dashboards:".to_owned());
+            source.extend(
+                (0..*dashboards).map(|index| format!("      - dashboards/{name}/{index}.json")),
+            );
+        }
+    }
+    let mut text = source.join("\n");
+    text.push('\n');
+    text
+}
+
+/// One plan held to decision 0278 sections 2, 4 and 5, its uids gathered
+/// into `uids`, each of which must be new there.
+fn holds(
+    plan: &observation::Plan,
+    one: &Observed<'_>,
+    uids: &mut BTreeSet<String>,
+) -> Result<(), TestCaseError> {
+    prop_assert_eq!(&plan.folder.0, &format!("Workloads / {}", one.name));
+    prop_assert_eq!(plan.sources.len(), 2);
+    let own: BTreeSet<&str> = plan
+        .sources
+        .iter()
+        .map(|source| source.uid.text())
+        .collect();
+    let every = plan
+        .sources
+        .iter()
+        .map(|source| &source.uid)
+        .chain([&plan.folder.1, &plan.dashboard.uid])
+        .chain(plan.people.iter().map(|(_, uid)| uid));
+    for uid in every {
+        let text = uid.text();
+        prop_assert!(text.len() <= atomos_grafana::uid::LONGEST);
+        prop_assert!(
+            text.chars()
+                .all(|character| character.is_ascii_alphanumeric() || "_-".contains(character))
+        );
+        prop_assert!(uids.insert(text.to_owned()), "{} twice", text);
+    }
+    for (_, panel) in plan.dashboard.panels() {
+        let companion = panel.companion.iter().map(|companion| &companion.query);
+        for query in panel.queries.iter().chain(companion) {
+            prop_assert!(
+                own.contains(query.source.uid.text()),
+                "{}",
+                query.expression
+            );
+        }
+    }
+    if let Some(scrape) = &plan.scrape {
+        // decision 0278 section 5: attribution is the collector's.
+        prop_assert!(!scrape.served_labels_win);
+        let mut seen = BTreeSet::new();
+        for target in &scrape.targets {
+            let names: BTreeSet<&str> = target.labels().iter().map(|(name, _)| *name).collect();
+            for name in ["workload", "job", "machine", "instance"] {
+                prop_assert!(names.contains(name), "{} unset", name);
+            }
+            prop_assert!(
+                target
+                    .labels()
+                    .contains(&("workload", observation::Label::Given(one.name.to_owned())))
+            );
+            prop_assert!(
+                seen.insert(format!("{:?}", target.labels())),
+                "two targets alike"
+            );
+        }
+    }
+    for route in &plan.routes {
+        let names: Vec<&str> = route.arguments.iter().map(|(name, _)| *name).collect();
+        let (expected, endpoints): (&[&str], &[&str]) = match route.signal {
+            Signal::Metrics => (
+                &["extra_label", "extra_filters", "extra_filters[]"],
+                observation::METRICS_ENDPOINTS,
+            ),
+            Signal::Logs => (
+                &[
+                    "extra_filters",
+                    "extra_filters[]",
+                    "extra_stream_filters",
+                    "extra_stream_filters[]",
+                ],
+                observation::LOGS_ENDPOINTS,
+            ),
+            Signal::Traces => (&[], &[]),
+        };
+        prop_assert_eq!(names.as_slice(), expected);
+        prop_assert_eq!(route.src_paths.len(), endpoints.len());
+        prop_assert!(!endpoints.is_empty(), "no workload exports traces");
+        for (path, endpoint) in route.src_paths.iter().zip(endpoints) {
+            prop_assert_eq!(path, &format!("{}{endpoint}", route.prefix));
+        }
+    }
+    sections_hold(plan, one)
+}
+
+/// `plan`'s dashboard holds a row for each section whose producer exists,
+/// and keeps the place of the exposed metrics iff `one` writes `metrics`.
+fn sections_hold(plan: &observation::Plan, one: &Observed<'_>) -> Result<(), TestCaseError> {
+    let rows: Vec<&str> = plan
+        .dashboard
+        .rows
+        .iter()
+        .map(|row| row.title.as_str())
+        .collect();
+    let present: Vec<&str> = plan
+        .sections
+        .iter()
+        .filter(|(_, presence)| *presence == Presence::Present)
+        .map(|(section, _)| section.title())
+        .collect();
+    prop_assert_eq!(rows, present);
+    let exposed = plan
+        .sections
+        .iter()
+        .find(|(section, _)| *section == Section::Exposed)
+        .map(|(_, presence)| *presence);
+    prop_assert_eq!(
+        matches!(exposed, Some(Presence::Reserved(_))),
+        one.metrics.is_some()
+    );
+    prop_assert_eq!(plan.scrape.is_some(), one.metrics.is_some());
+    Ok(())
+}
+
+/// The plans of the native services of `config`, the machine `gw`.
+fn plans_of(config: &Config) -> Vec<observation::Plan> {
+    Observed::services("gw", "gw.atomos.yaml", &config.services)
+        .iter()
+        .map(|one| observation::plan(one, "home.example.org"))
+        .collect()
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-APPOBS-1, REQ-APPOBS-2. Technique: property. Oracle: specification.
+    /// Generated declarations. Decision 0278 sections 2, 4 and 5: one folder and a data source per
+    /// signal per workload, every uid unique across the project and within Grafana's 40 characters;
+    /// every query of every generated dashboard names the workload's own sources alone; every route
+    /// sets both spellings of its filter and admits listed endpoints alone; a section appears iff
+    /// its producer exists; the same declaration gives the same bytes.
+    #[test]
+    fn every_plan_names_its_own_sources_alone_and_its_uids_once(
+        services in prop::collection::btree_map("w[a-z0-9]{0,8}", any_service(), 1..5)
+    ) {
+        let services: Vec<_> = services
+            .into_iter()
+            .map(|(name, (metrics, dashboards))| (name, metrics, dashboards))
+            .collect();
+        let config = machine_accepted(&machine_of(&services));
+        let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
+        let plans = plans_of(&config);
+        let mut uids = BTreeSet::new();
+        for (plan, one) in plans.iter().zip(&observed) {
+            holds(plan, one, &mut uids)?;
+        }
+        let again = plans_of(&machine_accepted(&machine_of(&services)));
+        prop_assert_eq!(observation::files(&plans), observation::files(&again));
+    }
+}
+
+/// Verifies: REQ-APPOBS-1. Technique: partition. Oracle: specification.
+/// The URL arguments vmauth is given. RFC 3986's percent-encoding of everything but the unreserved
+/// characters, so that the filter is one argument whatever it holds.
+#[test]
+fn a_route_s_arguments_are_percent_encoded() {
+    let config = machine_accepted(&service_one(""));
+    let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
+    let routes = observation::routes(&observed[0]);
+    assert_eq!(
+        routes[0].query(),
+        "extra_label=workload%3Done&extra_filters=%7Bworkload%3D%22one%22%7D&extra_filters%5B%5D=%7Bworkload%3D%22one%22%7D"
+    );
+    assert_eq!(routes[0].prefix, "/workloads/one/metrics/");
+    assert_eq!(routes[1].prefix, "/workloads/one/logs/");
+    assert!(observation::route(&observed[0], Signal::Traces).is_none());
+    assert_eq!(Signal::Traces.word(), "traces");
+    assert_eq!(Signal::Traces.plugin().word(), "jaeger");
+    let project = atomos_config::project::read(
+        atomos_config::project::FILE,
+        &common::projects::project_of(""),
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let without = observation::of_project(&project, atomos_config::project::FILE, &[]);
+    assert!(matches!(without, Ok(None)));
+}
+
+/// The plans of the studio example's project, its file read through
+/// `edit`.
+fn studio_plans(edit: impl Fn(String) -> String) -> Vec<observation::Plan> {
+    use atomos_config::project;
+    let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/studio");
+    let shown = format!("studio/{}", project::FILE);
+    let source = edit(std::fs::read_to_string(directory.join(project::FILE)).unwrap_or_default());
+    let read = common::variables::project(&directory, &shown, &source)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let machines: Vec<(&project::Entry, String, project::ImageFile)> = read
+        .project
+        .machines
+        .iter()
+        .map(|entry| {
+            let at = format!("studio/{}", entry.file());
+            let source = std::fs::read_to_string(directory.join(entry.file())).unwrap_or_default();
+            let machine = common::variables::machine(&directory, &at, &source, &read)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            (entry, at, machine)
+        })
+        .collect();
+    let files: Vec<(&project::Entry, &str, &project::ImageFile)> = machines
+        .iter()
+        .map(|(entry, at, machine)| (*entry, at.as_str(), machine))
+        .collect();
+    observation::of_project(&read.project, &shown, &files)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .unwrap_or_default()
+}
+
+/// Verifies: REQ-APPOBS-1, REQ-APPOBS-3. Technique: partition. Oracle: specification.
+/// A workload of the cluster that says its metrics' port alone. Decision 0278 sections 3 and 4:
+/// its pods are scraped at that port, at the assumed `/metrics`, and `validate` says both.
+#[test]
+fn a_workload_s_pods_are_scraped_at_the_assumed_path() {
+    let plans = studio_plans(|source| {
+        source.replace(
+            "  - name: wiki\n    image:",
+            "  - name: wiki\n    metrics: { port: 9100 }\n    image:",
+        )
+    });
+    let wiki = plans
+        .iter()
+        .find(|plan| plan.name == "wiki")
+        .unwrap_or_else(|| panic!("no plan of wiki"));
+    let scrape: Vec<String> = observation::said(wiki)
+        .iter()
+        .filter(|line| line.aspect == "scrape")
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(scrape.len(), 1, "{scrape:?}");
+    assert!(
+        scrape[0].contains("the pods of wiki, port 9100 at /metrics (assumed)"),
+        "{}",
+        scrape[0]
+    );
+}
+
+/// Verifies: REQ-APPOBS-3. Technique: partition. Oracle: specification.
+/// A section whose producer is not built, given as present all the same. Decision 0278 section 5:
+/// its row is kept in the page's order, with no panel until the producer's row fills it.
+#[test]
+fn a_section_without_its_producer_has_an_empty_row() {
+    let config = machine_accepted(&service_one(""));
+    let observed = Observed::services("gw", "gw.atomos.yaml", &config.services);
+    let dashboard = observation::sections::dashboard(
+        &observed[0],
+        &[
+            (Section::Traffic, Presence::Present),
+            (Section::Backups, Presence::Absent("not built")),
+        ],
+    );
+    assert_eq!(dashboard.rows.len(), 1);
+    assert_eq!(dashboard.rows[0].title, Section::Traffic.title());
+    assert_eq!(dashboard.rows[0].panels, []);
+}

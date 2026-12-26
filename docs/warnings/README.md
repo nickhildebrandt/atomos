@@ -198,6 +198,9 @@ Each held entry's own impact:
 | [`database-migrates-at-start`](database-migrates-at-start.md) | medium |
 | [`database-password`](database-password.md) | medium |
 | [`not-backed-up`](not-backed-up.md) | high |
+| [`metrics-bypasses-login`](metrics-bypasses-login.md) | high |
+| [`metrics-bearer-token`](metrics-bearer-token.md) | medium |
+| [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | low |
 | [`account-id-displaced`](account-id-displaced.md) | medium |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
@@ -207,6 +210,7 @@ Each held entry's own impact:
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | low |
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | medium |
 | [`unbuilt-workloads`](unbuilt-workloads.md) | medium |
+| [`unbuilt-observation`](unbuilt-observation.md) | low |
 | [`below-recommended-memory`](below-recommended-memory.md) | medium |
 | [`below-recommended-processors`](below-recommended-processors.md) | low |
 | [`below-recommended-capabilities`](below-recommended-capabilities.md) | medium |
@@ -360,6 +364,9 @@ rather than left to answer nothing:
 | [`database-migrates-at-start`](database-migrates-at-start.md) | security | A workload migrates its database itself, as the database's owner | held until acknowledged | workload |
 | [`database-password`](database-password.md) | security | A database takes a password from an outside system | held until acknowledged | database |
 | [`not-backed-up`](not-backed-up.md) | reliability | An entry that keeps data is written out of the backup | held until acknowledged | entry |
+| [`metrics-bypasses-login`](metrics-bypasses-login.md) | security | A workload's metrics are read past its login | held until acknowledged | workload |
+| [`metrics-bearer-token`](metrics-bearer-token.md) | security | A workload's metrics are read with a bearer token | held until acknowledged | workload |
+| [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | reliability | A workload may keep more series than the standard | held until acknowledged | workload |
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | held until acknowledged | account |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | held until acknowledged | account |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
@@ -379,6 +386,7 @@ rather than left to answer nothing:
 | [`unbuilt-telemetry`](unbuilt-telemetry.md) | not built yet | The machine does not ship its journal to the project's receiver | held until acknowledged | -- |
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | not built yet | The project's password policy is not held on the machine yet | held until acknowledged | -- |
 | [`unbuilt-workloads`](unbuilt-workloads.md) | not built yet | What runs the project's workloads and their entries is not all there yet | held until acknowledged | -- |
+| [`unbuilt-observation`](unbuilt-observation.md) | not built yet | A service's metrics and dashboards are not observed yet | held until acknowledged | -- |
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- |
 | [`makeshift-in-a-declared-service`](makeshift-in-a-declared-service.md) | security | A service the project declares runs a makeshift | operational | -- |
 | [`no-rescue-shell`](no-rescue-shell.md) | the run | The initramfs carries no rescue shell | operational | -- |

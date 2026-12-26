@@ -46,6 +46,7 @@
   - [Expose a service](guides/services/expose-a-service.md)
   - [Run a Debian service](guides/services/run-a-debian-service.md)
   - [Run a kiosk](guides/services/run-a-kiosk.md)
+  - [Observing a workload](guides/services/observe-a-workload.md)
 - [Storage](guides/storage/index.md)
   - [Add a ZFS pool](guides/storage/add-a-zfs-pool.md)
   - [Mount an existing filesystem](guides/storage/mount-an-existing-filesystem.md)

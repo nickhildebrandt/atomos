@@ -895,6 +895,11 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ the scheduler             memory                 1GiB spread over the machines that may run it:  │
 │                                                  wiki                                            │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Observation of the workloads ───────────────────────────────────────────────────────────────────┐
+...
+│ wiki      service row  verdict, open findings' count, link /d/d-b2ab21bb383e0be04efbd423070cbe94 │
+│                        (examples/studio/atomos.project.yaml, line 146)                           │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
 warning[unbuilt-workloads] acknowledged: the wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, M23)
 ```
 
@@ -911,6 +916,14 @@ each with the line of the project file it follows from. What their lines
 raise is held as a machine's findings are, until the project's file
 acknowledges it naming its subject. A workload's image is read as a
 registry names one, and refused unless pinned by its digest.
+
+Where the project names a domain, every workload's observation follows --
+each native service and each workload of the cluster, whether it writes
+`metrics` and `dashboards` or nothing: its folder in Grafana, its data
+sources and the routes that hold them to its own series, the scrape where it
+serves metrics, each section of its dashboard and whether it is there, the
+people's dashboards it names, and its row on the Service page, each with the
+line it follows from ([Observing a workload](../manual/src/guides/services/observe-a-workload.md)).
 
 ## `atomos vault <verb> [config]`
 
