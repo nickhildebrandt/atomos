@@ -439,7 +439,8 @@ pub fn servers_authority(data: &Path) -> PathBuf {
 /// down, [`Error::Untrusted`] where the servers' authority cannot be read,
 /// [`Error::NobodyAnswers`] as [`joining`] says, [`Error::Machine`] where
 /// the kernel does not say what the machine is or the kubelet's
-/// controllers cannot be enabled for it ([`crate::kubelet::delegated`]),
+/// controllers cannot be enabled for it ([`crate::kubelet::delegated`]) or
+/// for k3s's own group's children ([`crate::supervised::enabled`]),
 /// and [`Error::File`] where a policy or the workloads' objects cannot be
 /// read, or a drop-in, a policy or the objects cannot be written.
 pub fn join(
@@ -492,6 +493,7 @@ pub fn join(
         written(path, &contents, 0o600)?;
     }
     crate::kubelet::delegated(cgroups)?;
+    crate::supervised::enabled(cgroups)?;
     Ok(joining)
 }
 
@@ -637,10 +639,12 @@ mod tests {
     fn cgroups(directory: &tempfile::TempDir) -> tempfile::TempDir {
         let root = tempfile::tempdir_in(directory.path()).expect("a directory");
         let slice = root.path().join(crate::kubelet::SLICE);
-        std::fs::create_dir(&slice).expect("made");
-        for group in [root.path(), slice.as_path()] {
+        let own = root.path().join(crate::supervised::GROUP);
+        std::fs::create_dir_all(&own).expect("made");
+        for group in [root.path(), slice.as_path(), own.as_path()] {
             std::fs::write(group.join("cgroup.subtree_control"), "").expect("written");
         }
+        std::fs::write(own.join("cgroup.controllers"), "cpu memory pids\n").expect("written");
         std::fs::write(
             root.path().join("cgroup.controllers"),
             "cpuset cpu io memory hugetlb pids\n",
@@ -1118,6 +1122,13 @@ mod tests {
         }
     }
 
+    /// What the control group `group` below `cgroups` enables for its
+    /// children.
+    fn enabled_below(cgroups: &Path, group: &str) -> String {
+        std::fs::read_to_string(cgroups.join(group).join("cgroup.subtree_control"))
+            .expect("written")
+    }
+
     #[test]
     fn joining_asks_with_the_servers_authority_and_writes_the_drop_in() {
         let directory = scratch();
@@ -1210,16 +1221,16 @@ mod tests {
             assert_eq!(std::fs::read_to_string(&manifest).expect("laid"), shipped);
             assert_eq!(mode_of(&manifest), 0o600);
         }
-        // And the kubelet's controllers enabled down to the pods' slice.
+        // And the kubelet's controllers enabled down to k3s's group.
         assert_eq!(
-            std::fs::read_to_string(
-                cgroups
-                    .path()
-                    .join(crate::kubelet::SLICE)
-                    .join("cgroup.subtree_control")
-            )
-            .expect("written"),
+            enabled_below(cgroups.path(), crate::kubelet::SLICE),
             "+cpu +cpuset +hugetlb +memory +pids"
+        );
+        // And k3s's own group's controllers enabled for its children,
+        // k3s's subgroup among them, before k3s starts.
+        assert_eq!(
+            enabled_below(cgroups.path(), crate::supervised::GROUP),
+            "+cpu +memory +pids"
         );
         // Nobody answers, and it does not found: nothing written.
         std::fs::remove_file(&joined).expect("removed");

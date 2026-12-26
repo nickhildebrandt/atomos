@@ -13,7 +13,7 @@ line, which the UKI carries ([below](#the-kernels-command-line)). There is no bl
 for this in the configuration and there will not be one —
 [§12](../../CONTRIBUTING.md#12-the-hardening-maxim) says hardening is the
 default and not switchable — so every image gets one `hardening` step, and the
-configuration decides two things about it, neither by a field of its own.
+configuration decides three things about it, none by a field of its own.
 
 Every setting here is a promise the derived expectations already make. That is
 the order this project works in: the claim exists, and this module is what
@@ -26,13 +26,22 @@ the [time service](time.md) took its place, decision 0207).
 
 None. Nothing in the configuration addresses this module.
 
-The configuration decides two things, **neither by a field of its own**.
+The configuration decides three things, **none by a field of its own**.
 Whether the machine forwards packets: a machine with at least one network of
-`role: provider` runs a network of its own and is a router, so it forwards; a
-machine whose networks are all `consumer` networks — or that has none — does not,
-because a consumer-only machine that forwards is a router nobody asked for
-([networks](networks.md)). The step's name says which: `Harden kernel settings`,
+`role: provider` runs a network of its own and is a router, so it forwards, and
+so does a member of a cluster, which forwards between its pods, the pods' tunnel
+and the cluster's network ([decision 0148](../decisions/0148-k3s-the-cluster-of-a-site.md));
+a machine whose networks are all `consumer` networks — or that has none — and
+that runs no pods does not, because a consumer-only machine that forwards is a
+router nobody asked for ([networks](networks.md)). The step's name says which: `Harden kernel settings`,
 or `Harden kernel settings, and enable IP forwarding`.
+
+What the kubelet holds the kernel to, on a member of a cluster (decision 0148):
+memory overcommitted, as a container's runtime expects; the OOM killer, never a
+panic, for a container out of memory; an oops a panic; and room in root's
+keyring for a key each container's runtime asks — set beside every machine's
+settings, because the kubelet is not let change them itself
+(`protect-kernel-defaults`, CIS Kubernetes 4.2.6).
 
 And whether udisks's mount options are laid: where `packages` name `udisks2`,
 their one reader, and nowhere else ([UDF, read-only](#udf-read-only)).
