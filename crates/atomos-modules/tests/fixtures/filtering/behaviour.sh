@@ -63,8 +63,9 @@
 #              member's own pods' set in "$PODS_OWN" loaded where it is set;
 #              the pod sending as itself (10.42.0.7), as another member's
 #              pod (10.42.1.7) and as an address of no pod's (5.1.0.99),
-#              and after each how many its interface's source check has
-#              dropped: `from <source>: dropped <n>`
+#              and after each, once that check has judged it, how many its
+#              interface's source check has dropped: `from <source>:
+#              dropped <n>`
 #
 # The router's namespace runs under the per-interface IPv4 settings the
 # image applies at its start, "$3" -- its /etc/sysctl.d, in the order
@@ -73,7 +74,8 @@
 # Nothing here waits on a clock for what it needs next: each namespace is
 # used once it is the holder's own (`namespaced`, which the oracle defines
 # before this script), each server once it says it listens (`start`),
-# and the flood once it is past any threshold (`flood`). A fixed pause
+# the flood once it is past any threshold (`flood`), and a pod's packet
+# once the ruleset has judged it (`judged`). A fixed pause
 # covered each of those only on an idle machine: a card moved into a
 # namespace not yet made landed in the router's ("RTNETLINK answers: File
 # exists", every test of a run at once), and a client asking a listener not
@@ -117,11 +119,11 @@ $P/ip link set lo up
 sh -c "$PRISTINE"
 echo 1 > /proc/sys/net/ipv4/ip_forward
 settled "$3"
-namespaced world unshare --net sleep 60
-namespaced client unshare --net sleep 60
 # Everything this starts that would wait on, ended however it ends.
 servers=""
-trap 'kill "$world" "$client" $servers ${flooding:-} 2>/dev/null || :' EXIT
+trap 'kill ${world:-} ${client:-} ${provider:-} ${afar:-} ${pod:-} $servers ${flooding:-} 2>/dev/null || :' EXIT
+namespaced world unshare --net sleep 60
+namespaced client unshare --net sleep 60
 for side in "$world" "$client"; do
     nsenter --net="/proc/$side/ns/net" sh -c "$PRISTINE"
 done
@@ -439,7 +441,6 @@ ways)
     # mark names -- as it asks for a sender on the internet.
     $W $P/ip addr add 5.1.255.66/32 dev wire0
     echo "first afar $($W python3 "$H/packets.py" connect-from 5.1.255.66 "$ROUTER" 8080)"
-    kill "$provider" "$afar" 2>/dev/null || :
     ;;
 settings)
     for setting in rp_filter arp_filter arp_ignore arp_announce src_valid_mark accept_local; do
@@ -472,9 +473,7 @@ reputation)
     kill "$theirs" 2>/dev/null || :
     ;;
 pods)
-    unshare --net sleep 60 &
-    pod=$!
-    sleep 0.3
+    namespaced pod unshare --net sleep 60
     nsenter --net="/proc/$pod/ns/net" sh -c "$PRISTINE"
     $P/ip link add vethpod0 type veth peer name eth0
     $P/ip link set eth0 netns "$pod"
@@ -483,12 +482,51 @@ pods)
     D="nsenter --net=/proc/$pod/ns/net"
     $D sh -c "$P/ip link set lo up; $P/ip addr add 10.42.0.7/24 dev eth0; $P/ip link set eth0 up; $P/ip route add default via 10.42.0.1"
     [ -z "$PODS_OWN" ] || $P/nft -f "$PODS_OWN"
+    # A pod's packet is judged when the kernel takes it in, which may be
+    # after the pod's `sendto` returned: once the router has answered the
+    # pod's question for its gateway's address, and once the CPU's queue of
+    # packets taken in -- every namespace's -- reaches it. What passed the
+    # early chain is counted after it, by a table of its own that decides
+    # nothing; what its pods' check dropped, by that rule's counter. Each
+    # probe is judged once the two together count every probe sent.
+    $P/nft -f - <<'RULES'
+table ip observed {
+	chain passed {
+		type filter hook prerouting priority raw + 1; policy accept;
+		iifname "vethpod0" udp dport 53 counter
+	}
+}
+RULES
+    # Each count, 0 where its rule counts nothing or is not there.
+    dropped() {
+        counted=$($P/nft list chain inet atomos early |
+            sed -n 's/.*iifname "veth\*" ip saddr .* counter packets \([0-9]*\) .*/\1/p')
+        echo "${counted:-0}"
+    }
+    passed() {
+        counted=$($P/nft list chain ip observed passed |
+            sed -n 's/.* counter packets \([0-9]*\) .*/\1/p')
+        echo "${counted:-0}"
+    }
+    # Returns once "$1" probes were judged, either way: "$2" unjudged within
+    # 30 s by the clock -- a packet lost, or dropped by another rule -- ends
+    # the run.
+    judged() {
+        deadline=$(($(date +%s) + 30))
+        until [ $(($(passed) + $(dropped))) -ge "$1" ]; do
+            if [ "$(date +%s)" -ge "$deadline" ]; then
+                echo "from $2: unjudged within 30 s: passed $(passed), dropped $(dropped) of $1"
+                exit 1
+            fi
+            sleep 0.05
+        done
+    }
+    sent=0
     for source in 10.42.0.7 10.42.1.7 5.1.0.99; do
         $D python3 "$H/packets.py" udp "$source" 40053 192.168.10.7 53
-        sleep 0.2
-        echo "from $source: $($P/nft list chain inet atomos early |
-            sed -n 's/.*iifname "veth\*" ip saddr .* counter packets \([0-9]*\) .*/dropped \1/p')"
+        sent=$((sent + 1))
+        judged "$sent" "$source"
+        echo "from $source: dropped $(dropped)"
     done
-    kill "$pod" 2>/dev/null || :
     ;;
 esac
