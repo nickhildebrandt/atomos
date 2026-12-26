@@ -27,6 +27,7 @@ use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 
 use atomos_secret::SecretBox;
+use atomos_syscall::event::PollFlags;
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{MAX_DESCRIPTORS, RecvFlags, SendFlags};
 use atomos_syscall_process::Errno;
@@ -185,7 +186,9 @@ impl Connection {
         }
         let length = received.length.min(room);
         if length == 0 {
-            return if self.input.is_empty() {
+            // Between two messages where nothing follows the last one's
+            // end: what came whole is still there to be taken.
+            return if self.input.last().is_none_or(|byte| *byte == 0) {
                 Ok(Filled::Ended)
             } else {
                 Err(Error::EndedInMessage)
@@ -316,6 +319,18 @@ impl Connection {
     #[must_use]
     pub fn queued(&self) -> usize {
         self.queued
+    }
+
+    /// What a wait on the connection waits for (poll(2)): what comes on it,
+    /// and, where anything waits to be sent, room to send it -- never room
+    /// alone, or every wait would wake at once.
+    #[must_use]
+    pub fn interest(&self) -> PollFlags {
+        if self.queued > 0 {
+            PollFlags::IN | PollFlags::OUT
+        } else {
+            PollFlags::IN
+        }
     }
 
     /// How many messages wait to be sent, one sent in part among them.

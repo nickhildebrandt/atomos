@@ -555,11 +555,7 @@ impl Server {
     pub fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
         let mut watched = vec![(self.listener.as_fd(), PollFlags::IN)];
         for caller in self.callers.values() {
-            let mut events = PollFlags::IN;
-            if caller.connection.queued() > 0 {
-                events |= PollFlags::OUT;
-            }
-            watched.push((caller.connection.as_fd(), events));
+            watched.push((caller.connection.as_fd(), caller.connection.interest()));
         }
         watched
     }

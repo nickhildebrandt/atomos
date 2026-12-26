@@ -598,6 +598,78 @@ fn the_admission_opening_opens_no_socket_and_the_service_alone_sees_the_module_t
     );
 }
 
+/// Requirement: REQ-PERIPHERAL-132, section 12b, decision 0310 ("The unit")
+/// -- a case of root's that serves a local socket to one account alone runs
+/// in that account's group, and nothing else runs in a group in place of
+/// its user's own. Technique: equivalence partitioning -- the admission
+/// service in its relay's group and in root's, root's case of no socket and
+/// one of a socket served to no one account, a service account and a user
+/// of the moment in another's group, root's own group by name and by
+/// number, a group of people's, and an empty name. Oracle: systemd.exec(5)'s `Group=`, which
+/// the unit says once, and section 12b's account whose group holds it
+/// alone.
+#[test]
+fn a_root_case_that_serves_one_account_runs_in_its_group_and_nothing_else_in_another_s() {
+    let relayed = unit_of(&Service {
+        peer_group: Some("atomos-hotplug-relay".to_owned()),
+        ..peripherals(Network::KernelAndUnix)
+    });
+    assert_eq!(values_of(&relayed, "User"), ["root"], "{relayed}");
+    assert_eq!(
+        values_of(&relayed, "Group"),
+        ["atomos-hotplug-relay"],
+        "{relayed}"
+    );
+    let unrelayed = unit_of(&peripherals(Network::KernelAndUnix));
+    assert_eq!(values_of(&unrelayed, "Group"), ["root"], "{unrelayed}");
+    let grouped = |service: Service| Service {
+        peer_group: Some("atomos-hotplug-relay".to_owned()),
+        ..service
+    };
+    for refused_service in [
+        grouped(Service {
+            user: User::Root(Root::PeripheralsOpening),
+            kind: Kind::Oneshot,
+            restart: Restart::Never,
+            ..peripherals(Network::None)
+        }),
+        grouped(Service {
+            user: User::Fixed("atomos-hotplug-relay".to_owned()),
+            ..plain()
+        }),
+        grouped(plain()),
+        Service {
+            peer_group: Some("root".to_owned()),
+            ..peripherals(Network::KernelAndUnix)
+        },
+        Service {
+            peer_group: Some(String::new()),
+            ..peripherals(Network::KernelAndUnix)
+        },
+        // Root's group by its number, and a group of people's.
+        Service {
+            peer_group: Some("0".to_owned()),
+            ..peripherals(Network::KernelAndUnix)
+        },
+        Service {
+            peer_group: Some("users".to_owned()),
+            ..peripherals(Network::KernelAndUnix)
+        },
+        // A case of root's that serves a local socket, but to no one
+        // account alone.
+        grouped(Service {
+            user: User::Root(Root::Vault),
+            ..peripherals(Network::Unix)
+        }),
+    ] {
+        let said = refused(&refused_service);
+        assert!(
+            said.contains("in place of its user's own, which only a case of root's that serves a local socket does"),
+            "{said}"
+        );
+    }
+}
+
 /// Requirement: section 12b -- a PID namespace of its own is a service
 /// account's to ask for. Technique: equivalence partitioning over the
 /// three kinds of user. Oracle: systemd.exec(5)'s `PrivatePIDs=`, and

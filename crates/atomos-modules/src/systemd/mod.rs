@@ -241,6 +241,11 @@ pub struct Service {
     /// read or reach of another service's, by that service's group -- a
     /// positive act, as a capability is.
     pub groups: Vec<String>,
+    /// The group a case of root's runs in (`Group=`) in place of root's own,
+    /// that of the one account it serves a local socket to: what it makes is
+    /// that group's, and it judges each peer by it (§12b; decision 0310, "The
+    /// unit"). Refused but for that group of a case of root's that has one.
+    pub peer_group: Option<String>,
     /// Devices it may reach, which is the same kind of act (§12).
     pub devices: Vec<Device>,
     /// Groups of system calls it is refused by name, beside the baseline's
@@ -926,6 +931,12 @@ impl Root {
             | Self::ContainerHost
             | Self::PeripheralsOpening => None,
         }
+    }
+
+    /// The one account it serves a local socket to alone, whose group it
+    /// may run in ([`Service::peer_group`]): the admission service's relay.
+    pub(super) fn served(self) -> Option<&'static str> {
+        matches!(self, Self::Peripherals).then_some(atomos_hotplug::relay::ACCOUNT)
     }
 
     /// Whether it keeps running as the first of a PID namespace of its own,
@@ -1647,6 +1658,7 @@ impl Service {
             capabilities: Vec::new(),
             clock: ClockAccess::Closed,
             groups: Vec::new(),
+            peer_group: None,
             devices: Vec::new(),
             refused_calls: Vec::new(),
             private_devices: false,
@@ -2216,7 +2228,8 @@ fn who(out: &mut String, service: &Service) {
         User::Root(case) => {
             let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
             let _ = writeln!(out, "User=root");
-            let _ = writeln!(out, "Group=root");
+            let group = service.peer_group.as_deref().unwrap_or("root");
+            let _ = writeln!(out, "Group={group}");
             match case.shares_processes() {
                 // Among the machine's processes, and why, where the build's
                 // audit reads it.

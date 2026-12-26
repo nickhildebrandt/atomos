@@ -395,11 +395,18 @@ capability, `AF_UNIX` alone and the first of its own PID namespace,
 seeing of `/run` the system bus's socket, logind's sessions' directory and
 the service's socket's directory alone, read-only (roadmap M4.176): it
 hears logind and tells the service in Varlink on
-`/run/atomos-hotplug/relay/de.ts13.atomos.Hotplug.Presence`, and the
-service refuses every other peer. A fixed account rather than a user of the
-moment: the service asks systemd's user database for the relay's uid once
-at its start (decision 0317), seated seeing of `/run` its multiplexer's
-socket beside systemd's for its readiness. It is held under `RELAY_EXPOSURE` (1.1, scoring 0.8 with systemd
+`/run/atomos-hotplug/relay/de.ts13.atomos.Hotplug.Presence`. Seated, the
+service runs in the relay's group (`Group=atomos-hotplug-relay`, the unit
+module's `peer_group`, which only a case of root's that serves a local
+socket may say): the socket's directory is root's and the group's to enter
+alone (`0750`), the socket theirs to connect to alone (`0660`), and the
+service takes a peer for the relay only where the kernel names it of that
+group and not root -- every other peer refused and said. The group holds
+the relay's account alone, made with it; systemd names it as it starts the
+unit, so the service asks no account of anybody and sees of `/run`
+systemd's socket for its readiness alone. A fixed account rather than a
+user of the moment: its group must be the same before and after either
+unit restarts. It is held under `RELAY_EXPOSURE` (1.1, scoring 0.8 with systemd
 257). Beside it, `atomos-hotplug-sleep.service` runs `atomos-hotplug sleep`
 in the same account before `sleep.target` (`WantedBy=sleep.target`), seeing
 of `/run` the service's socket's directory alone: it asks the service for

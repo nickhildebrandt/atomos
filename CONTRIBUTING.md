@@ -8821,7 +8821,17 @@ case of the unit module's that writes the declaration itself (the rule of
 running as the first of its own PID namespace: the USB admission service,
 which reads systemd's `SIGTERM` itself from a signalfd, so the stop reaches
 it as no other signal but `SIGKILL` does (the argument `Pids::Own` gives a
-service account's program; the coordinator, 2026-12-24).
+service account's program; the coordinator, 2026-12-24). **A case of
+root's that serves a local socket to one account alone runs in that
+account's group** (`Group=`, the unit module's `peer_group`): what it makes
+-- the socket and its directory -- is that group's, so their modes let the
+account alone reach them, and its program judges each peer by the group
+the kernel names (`SO_PEERCRED`'s effective group, `atomos_peer::User::gid`)
+and refuses root, which may take any group -- no account asked of a
+database, which a start would wait on. The account's group holds it alone,
+as every service account's does. Today one: the USB admission service, in
+its relay's group (decision 0310, "The unit"; the coordinator's ruling of
+2026-12-26 on train P).
 
 **Enforcement:** the `account` module is the only place an account comes into
 existence (§5a), and a service account made through it has no shell, no home and
@@ -8843,7 +8853,8 @@ on every kind of machine (`atomos_modules::systemd::KEPT_BY_THE_UPDATER`,
 the one list) -- and a network and a PID namespace of their own, so
 that no socket of systemd's or D-Bus's is there to reach; root of the admission
 service's two cases, which hold nothing but ownership, with a capability, a
-device or the machine's `/dev`; a user of the moment that
+device or the machine's `/dev`; a group in place of a unit's user's own
+but for a case of root's that serves a local socket; a user of the moment that
 reaches ZFS or may write a path beside its own directories without its
 declaration; and, as a second guard whatever it declares, one whose commands
 — or a script of atomos's own the same step wrote — run `zpool create` or

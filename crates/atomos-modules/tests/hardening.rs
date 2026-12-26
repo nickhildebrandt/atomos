@@ -1014,14 +1014,15 @@ fn no_person_is_granted_a_graphics_card_and_udev_reads_the_rule() {
 
 // --- new hardware at a locked machine ----------------------------------
 
-/// Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit"; "The service
-/// dies"), the coordinator's rulings of 2026-12-24 03:21 and 10:05. Technique: equivalence
-/// partitioning -- a machine nobody sits at and one with a person's session. Oracle: the decision's
-/// list of what the unit is: started where the kernel holds new USB devices, in a network namespace
-/// of its own, root with no capability and no device, the readiness's socket alone of `/run` -- the
-/// system bus out of its reach (roadmap M4.176) --, kept out of the out-of-memory killer's reach,
-/// its runtime directory kept until the machine stops, started again at once and, failed for good,
-/// the unit that opens every gate.
+/// Verifies: REQ-PERIPHERAL-20, REQ-PERIPHERAL-132, decision 0310 ("The unit"; "The service
+/// dies"), the coordinator's rulings of 2026-12-24 03:21 and 10:05 and of 2026-12-26 on train P.
+/// Technique: equivalence partitioning -- a machine nobody sits at and one with a person's session.
+/// Oracle: the decision's list of what the unit is: started where the kernel holds new USB devices,
+/// in a network namespace of its own, root with no capability and no device, the readiness's socket
+/// alone of `/run` -- the system bus and systemd's user database out of its reach (roadmap M4.176)
+/// --, seated in the relay's group, which systemd names as it starts it, kept out of the
+/// out-of-memory killer's reach, its runtime directory kept until the machine stops, started again
+/// at once and, failed for good, the unit that opens every gate.
 #[test]
 fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_devices() {
     let unit_at = |image: &Rootfs, name: &str| text(image, &format!("/etc/systemd/system/{name}"));
@@ -1031,21 +1032,16 @@ fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_
          users: [ada]\n",
         &common::sandboxes::Recording::default(),
     );
-    // Of the machine's `/run`, systemd's readiness socket, and seated
-    // systemd's user database's, which names the relay's account (decision
-    // 0317).
-    let notify = "BindReadOnlyPaths=-/run/systemd/notify";
-    let user_database = "BindReadOnlyPaths=/run/systemd/userdb/io.systemd.Multiplexer";
-    for (image, start, seen) in [
+    for (image, start, group) in [
         (
             &server,
             "ExecStart=/usr/lib/atomos/atomos-hotplug serve\n",
-            &[notify][..],
+            "Group=root\n",
         ),
         (
             &desk,
             "ExecStart=/usr/lib/atomos/atomos-hotplug serve --seat seat0\n",
-            &[notify, user_database][..],
+            "Group=atomos-hotplug-relay\n",
         ),
     ] {
         let unit = unit_at(image, "atomos-hotplug.service");
@@ -1057,6 +1053,7 @@ fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_
             "Type=notify\n",
             "Restart=always\n",
             "User=root\n",
+            group,
             "PrivatePIDs=yes\n",
             "RuntimeDirectory=atomos-hotplug\n",
             "RuntimeDirectoryPreserve=yes\n",
@@ -1075,12 +1072,8 @@ fn every_image_carries_the_admission_service_started_where_the_kernel_holds_new_
             .lines()
             .filter(|line| line.starts_with("BindReadOnlyPaths="))
             .collect();
-        assert_eq!(shown, seen, "{unit}");
-        assert_eq!(
-            unit.contains("After=systemd-userdbd.socket\n"),
-            seen.len() == 2,
-            "{unit}"
-        );
+        // Of the machine's `/run`, systemd's readiness socket alone.
+        assert_eq!(shown, ["BindReadOnlyPaths=-/run/systemd/notify"], "{unit}");
         let opening = unit_at(image, "atomos-hotplug-open.service");
         for wanted in [
             "ExecStart=/usr/lib/atomos/atomos-hotplug open\n",
@@ -1177,6 +1170,61 @@ fn where_a_person_sits_the_relay_hears_logind_as_an_account_of_its_own() {
             .any(|line| line.starts_with("atomos-hotplug-relay:")),
         "{passwd}"
     );
+}
+
+/// Verifies: REQ-PERIPHERAL-132, decision 0310 ("The unit"), section 12b. Technique: the accounts
+/// a desktop machine's build generates, every one read -- its person's and every service's. Oracle:
+/// group(5), gshadow(5) and passwd(5): the relay's group, which the admission service runs in and
+/// takes a peer of for the relay, holds the relay's account alone -- as its primary group, and no
+/// member or administrator of it -- and its password is locked, so that nobody comes into it by
+/// newgrp(1); the account is the one the configuration reserves, which no person is declared as
+/// or into the group of.
+#[test]
+fn nobody_but_the_relay_s_account_is_in_the_relay_s_group() {
+    // The account the configuration reserves is the one the service names.
+    assert_eq!(
+        atomos_config::expectations::RELAY_ACCOUNT,
+        atomos_hotplug::relay::ACCOUNT
+    );
+    let desk = build(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+        &common::sandboxes::Recording::default(),
+    );
+    let entry = |file: &str| -> Vec<String> {
+        let text = text(&desk, file);
+        let line = text
+            .lines()
+            .find(|line| line.starts_with("atomos-hotplug-relay:"))
+            .unwrap_or_else(|| panic!("the relay's group in {file}:\n{text}"));
+        line.split(':').map(str::to_owned).collect()
+    };
+    // Its password in gshadow(5) ("x" here), its members none.
+    let group = entry("/etc/group");
+    assert_eq!(
+        (
+            group.get(1).map(String::as_str),
+            group.get(3).map(String::as_str)
+        ),
+        (Some("x"), Some("")),
+        "{group:?}"
+    );
+    // Locked -- `!`, which no password matches, so neither newgrp(1) nor
+    // sg(1) lets anybody into it --, no administrator and no member.
+    let shadowed = entry("/etc/gshadow");
+    assert_eq!(
+        shadowed,
+        ["atomos-hotplug-relay", "!", "", ""],
+        "{shadowed:?}"
+    );
+    let gid = group.get(2).expect("its ID");
+    let passwd = text(&desk, "/etc/passwd");
+    let primary: Vec<&str> = passwd
+        .lines()
+        .filter(|line| line.split(':').nth(3) == Some(gid.as_str()))
+        .filter_map(|line| line.split(':').next())
+        .collect();
+    assert_eq!(primary, ["atomos-hotplug-relay"], "{passwd}");
 }
 
 /// Verifies: REQ-PERIPHERAL-17, REQ-PERIPHERAL-132, roadmap M4.176. Technique: equivalence

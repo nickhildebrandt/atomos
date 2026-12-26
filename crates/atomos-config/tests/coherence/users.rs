@@ -156,6 +156,43 @@ fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
     }
 }
 
+/// Verifies: REQ-PERIPHERAL-132, decision 0310 ("The unit"), section 12b. Technique: equivalence
+/// partitioning -- a person declared into the relay's group, into another of atomos's own
+/// accounts' groups, and under the relay's name. Oracle: section 12b and decision 0310: the
+/// relay's group holds the relay's account alone, as the admission service takes a process in it
+/// for the relay; refused at the configuration, at the group's place, saying why.
+#[test]
+fn nobody_is_declared_into_the_relay_s_group_or_as_its_account() {
+    for group in ["atomos-hotplug-relay", "atomos-time"] {
+        let invalid = expect_invalid(&format!(
+            "users:\n  - name: ada\n    service: false\n    groups: [audio, {group}]\n"
+        ));
+        assert_eq!(invalid.field, "users.groups");
+        assert_eq!(invalid.location.line, 4);
+        assert_eq!(
+            invalid.problem,
+            "the group of a service account atomos makes for itself"
+        );
+        assert!(
+            invalid.remedy.contains(&format!(
+                "atomos makes the service account \"{group}\" for a service of its own, and its \
+                 group holds that account alone"
+            )),
+            "{}",
+            invalid.remedy
+        );
+    }
+    let invalid = expect_invalid("users:\n  - name: atomos-hotplug-relay\n    service: true\n");
+    assert_eq!(invalid.field, "users.name");
+    assert!(
+        invalid
+            .remedy
+            .contains("atomos makes the service account \"atomos-hotplug-relay\""),
+        "{}",
+        invalid.remedy
+    );
+}
+
 #[test]
 fn a_service_user_with_a_shell_is_refused() {
     // The marker decides six things (§12b), and a shell contradicts one of them

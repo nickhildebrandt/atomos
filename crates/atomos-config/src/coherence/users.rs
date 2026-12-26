@@ -26,6 +26,7 @@ use crate::schema::Config;
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     a_person_is_not_an_account_debian_has(path, config)?;
     an_account_is_not_one_atomos_makes(path, config)?;
+    nobody_joins_a_group_atomos_makes_for_itself(path, config)?;
     people_join_groups_the_image_has(path, config)?;
     accounts_join_no_circle_of_groups(path, config)?;
     files_belong_to_accounts_the_image_has(path, config)
@@ -172,6 +173,38 @@ fn an_account_is_not_one_atomos_makes(path: &str, config: &Config) -> Result<(),
              declared under that name would be the same account only by coincidence; choose \
              another name",
             user.name.value
+        ),
+    }
+    .at())
+}
+
+/// An account declared into the group of a service account atomos makes for
+/// itself (§12b): that group holds its account alone -- the USB admission
+/// service takes a process in the relay's for the relay (decision 0310), so
+/// a person in it could tell the service someone sits at a locked machine.
+fn nobody_joins_a_group_atomos_makes_for_itself(path: &str, config: &Config) -> Result<(), Error> {
+    let Some(group) = config
+        .users
+        .iter()
+        .flat_map(|user| &user.groups)
+        .find(|group| accounts::is_atomos(&group.value))
+    else {
+        return Ok(());
+    };
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: location(group),
+        field: "users.groups".to_owned(),
+        problem: "the group of a service account atomos makes for itself".to_owned(),
+        expected: "a group Debian has -- base-passwd's, or one a package creates -- or one \
+                   named after an account under `users`"
+            .to_owned(),
+        found: format!("{:?}", group.value),
+        remedy: format!(
+            "atomos makes the service account {:?} for a service of its own, and its group holds \
+             that account alone: a process in it is taken for that service's own; leave the \
+             group out",
+            group.value
         ),
     }
     .at())

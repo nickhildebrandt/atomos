@@ -6,7 +6,6 @@
 
 use std::io::Write as _;
 use std::os::fd::{AsFd, BorrowedFd};
-use std::os::unix::fs::MetadataExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
 use std::sync::mpsc;
@@ -159,21 +158,20 @@ pub(crate) fn socket(machine: &Machine) -> PathBuf {
     machine.runtime().join(below)
 }
 
-/// The test's own account, which the relay's thread runs as.
-pub(crate) fn own(machine: &Machine) -> u32 {
-    std::fs::metadata(machine.directory.path())
-        .expect("its directory")
-        .uid()
+/// The test's own group, the effective one, which the relay's thread runs
+/// in and the kernel tells the service of each connection it makes.
+pub(crate) fn own_group() -> u32 {
+    atomos_syscall::process::getegid().as_raw()
 }
 
-/// The places of `machine` with the seat `seat0`, the relay's account
-/// `account`.
-pub(crate) fn seated(machine: &Machine, account: Option<u32>) -> Places {
+/// The places of `machine` with the seat `seat0`, the relay's group
+/// `group`.
+pub(crate) fn seated(machine: &Machine, group: Option<u32>) -> Places {
     Places {
         relayed: Some(Relayed {
             seat: "seat0".to_owned(),
             socket: socket(machine),
-            account,
+            group,
         }),
         ..places(machine)
     }
@@ -203,14 +201,29 @@ impl Serving {
 /// saying its lines to `said`; the relay's socket bound first where a
 /// person sits at the machine, as its unit's start binds it.
 pub(crate) fn serving(places: Places, said: mpsc::Sender<Vec<u8>>) -> Serving {
+    let listener = places
+        .relayed
+        .as_ref()
+        .map(|relayed| Listener::bound(&relayed.socket).expect("the relay's socket"));
+    started(places, listener, said)
+}
+
+/// [`serving`] on the relay's socket `listener`, bound by the test.
+pub(crate) fn serving_on(
+    places: Places,
+    listener: Listener,
+    said: mpsc::Sender<Vec<u8>>,
+) -> Serving {
+    started(places, Some(listener), said)
+}
+
+/// A run of the service at `places` on a thread, listening on `listener`,
+/// once it said it is ready.
+fn started(places: Places, listener: Option<Listener>, said: mpsc::Sender<Vec<u8>>) -> Serving {
     let (wake, told) = UnixStream::pair().expect("a pair");
     let (ready, readied) = mpsc::channel();
     let thread = std::thread::spawn(move || {
         let mut journal = Journal::new(said);
-        let listener = places
-            .relayed
-            .as_ref()
-            .map(|relayed| Listener::bound(&relayed.socket).expect("the relay's socket"));
         let (_ask, stop) = UnixStream::pair().expect("a pair");
         program::serve(
             &places,

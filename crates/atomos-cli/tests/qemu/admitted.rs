@@ -27,8 +27,13 @@
 //! - its confinement, broken from inside a copy of its unit: a third
 //!   address family, the machine's disk, a forged device announcement,
 //!   systemd's private socket, the system bus and a PCI device's attribute
-//!   refused, its `/run` the relay's socket, the readiness's and the user
-//!   database's alone;
+//!   refused, its `/run` the relay's socket and the readiness's alone;
+//! - the relay's socket its group's alone: the service runs in it, the
+//!   socket's directory and the socket are that group's alone to reach --
+//!   another service and the person's session cannot connect -- and root,
+//!   in root's group or the relay's, is refused and said; started again
+//!   with systemd's user database stopped, the service binds its socket
+//!   anew and the relay is connected again;
 //! - and its end: failed for good where a device's mark is there, the unit
 //!   that opens the gates says so as loudly as the journal says anything
 //!   and opens none; without one, it opens every gate and says so, and the
@@ -641,6 +646,109 @@ fn presence_relayed(desktop: &Desktop, at: &Path, session: (&str, &str), named_b
     stands(desktop, &asleep, "0 -");
 }
 
+/// The relay's socket, `/run/atomos-hotplug/relay/<interface>`.
+const RELAY_SOCKET: &str = "/run/atomos-hotplug/relay/de.ts13.atomos.Hotplug.Presence";
+
+/// The relay's socket the relay's group's alone (decision 0310, "The unit";
+/// the coordinator's ruling of 2026-12-26 on train P): the service runs in
+/// the relay's group, its socket's directory is root's and the group's to
+/// enter alone, the socket theirs to connect to alone; a service of another
+/// account, shown the directory as the relay is, cannot reach it, nor the
+/// person's session, which the service's runtime directory keeps off before;
+/// root -- in root's group, and in the relay's -- reaches it and is refused,
+/// said; and the service started again while systemd's user database is
+/// stopped, its directory left in root's group and open to all, makes the
+/// directory and the socket the relay's group's again, and the relay is
+/// connected to it again.
+fn the_relay_s_socket_is_its_group_s_alone(desktop: &Desktop) {
+    owned_by_the_relay_s_group(desktop);
+
+    // Neither another service -- shown the socket's directory as the relay
+    // is, in a /run of its own -- nor the person's session reaches it.
+    let call = |by: &str| {
+        format!(
+            "{by} timeout 10 varlinkctl call {RELAY_SOCKET} \
+             de.ts13.atomos.Hotplug.Presence.Sleep '{{}}' 2>&1; echo \"exited $?\""
+        )
+    };
+    let another = desktop.as_root(&call(
+        "systemd-run --wait --pipe --quiet -p DynamicUser=yes \
+         -p TemporaryFileSystem=/run -p BindReadOnlyPaths=/run/atomos-hotplug/relay",
+    ));
+    let person = desktop.as_ada(&call(""));
+    for (who, said) in [
+        ("another service", &another),
+        ("the person's session", &person),
+    ] {
+        println!("{who}: {said}");
+        assert!(said.contains("Permission denied"), "{who}: {said}");
+    }
+
+    // Root, in root's group and in the relay's: refused, and said.
+    let since = cursor(desktop);
+    let as_root = desktop.as_root(&call(""));
+    let in_the_group = desktop.as_root(&call(
+        "systemd-run --wait --pipe --quiet -p Group=atomos-hotplug-relay",
+    ));
+    println!("root: {as_root}\nroot in the relay's group: {in_the_group}");
+    for count in [1, 2] {
+        line_after(desktop, &since, &format!("-o cat -u {SERVICE}"), |line| {
+            line == format!(
+                "atomos-hotplug: a connection to the relay's socket is refused, {count} so far: \
+                 root is never the relay, whatever its group"
+            )
+        });
+    }
+
+    // Started again with systemd's user database stopped and its socket's
+    // directory left in root's group and open to all: the directory and the
+    // socket made the relay's group's again, the relay connected again.
+    let since = cursor(desktop);
+    let restarted = desktop.as_root(&format!(
+        "chgrp root /run/atomos-hotplug/relay && chmod 0777 /run/atomos-hotplug/relay && \
+         systemctl mask --quiet --runtime --now systemd-userdbd.socket \
+         systemd-userdbd.service && \
+         systemctl restart {SERVICE}; echo \"restarted $?\"; \
+         systemctl is-active systemd-userdbd.socket {SERVICE}"
+    ));
+    println!("{restarted}");
+    let lines: Vec<&str> = restarted.lines().map(str::trim).collect();
+    assert_eq!(lines, ["restarted 0", "inactive", "active"], "{restarted}");
+    line_after(desktop, &since, &format!("-o cat -u {SERVICE}"), |line| {
+        line.starts_with("atomos-hotplug: the relay is connected")
+    });
+    owned_by_the_relay_s_group(desktop);
+    desktop.as_root(
+        "systemctl unmask --runtime systemd-userdbd.socket systemd-userdbd.service && \
+         systemctl start systemd-userdbd.socket",
+    );
+}
+
+/// The service runs in the relay's group, and its socket's directory and
+/// the socket are root's and that group's, `0750` and `0660`.
+fn owned_by_the_relay_s_group(desktop: &Desktop) {
+    let owned = desktop.as_root(&format!(
+        "pid=$(systemctl show -P MainPID {SERVICE}); \
+         sed -n 's/^Gid:[[:space:]]*\\([0-9]*\\).*/\\1/p' /proc/$pid/status; \
+         getent group atomos-hotplug-relay | cut -d: -f3; \
+         stat -c '%U:%G %a' /run/atomos-hotplug/relay {RELAY_SOCKET}"
+    ));
+    println!("{owned}");
+    let lines: Vec<&str> = owned.lines().map(str::trim).collect();
+    assert_eq!(lines.len(), 4, "{owned}");
+    assert_eq!(lines.first(), lines.get(1), "the service's group: {owned}");
+    assert_eq!(
+        lines.get(2..),
+        Some(
+            &[
+                "root:atomos-hotplug-relay 750",
+                "root:atomos-hotplug-relay 660"
+            ][..]
+        ),
+        "{owned}"
+    );
+}
+
 /// Its confinement, from inside a copy of its unit: what a service taken
 /// over by a device would try first, refused. The machine's disk is its
 /// virtio or `NVMe` one: an `sd` one would be the stick admitted before.
@@ -675,9 +783,8 @@ fn broken_from_inside(desktop: &Desktop) {
         "as it should be: a device announcement sent to every listener of the kernel's: refused",
         "as it should be: systemd's private socket reached: refused",
         "as it should be: the system bus reached: refused",
-        "as it should be: the sockets of its /run, the relay's, the readiness's and the user \
-         database's alone: atomos-hotplug/relay/de.ts13.atomos.Hotplug.Presence systemd/notify \
-         systemd/userdb/io.systemd.Multiplexer: allowed",
+        "as it should be: the sockets of its /run, the relay's and the readiness's alone: \
+         atomos-hotplug/relay/de.ts13.atomos.Hotplug.Presence systemd/notify: allowed",
         "as it should be: the service's Landlock domain laid: allowed",
         "as it should be: usbcore's default written in the domain: refused",
     ] {
@@ -808,6 +915,7 @@ fn at_a_locked_desktop_a_new_usb_device_gets_no_driver_and_its_confined_service_
         ],
     );
     a_session_s_state_is_said_by_its_file_alone(&desktop);
+    the_relay_s_socket_is_its_group_s_alone(&desktop);
     broken_from_inside(&desktop);
     its_end(&desktop, &interface, &while_locked);
 }
