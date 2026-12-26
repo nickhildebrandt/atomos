@@ -1841,6 +1841,11 @@ fn around_it() -> Vec<Check> {
             network: String::new(),
             port: crate::schema::firewall::Port::tcp(0),
         },
+        Check::NamesReloaded {
+            network: String::new(),
+            name: String::new(),
+            asking: String::new(),
+        },
         Check::FileMatchesSource {
             path: String::new(),
             source: String::new(),
