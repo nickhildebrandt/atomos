@@ -23,6 +23,11 @@ containment 5 10 10 20
 # Written by atomos: the receiver is given the key the project made for
 # this machine, which its vault holds (decision 0098).
 give	atomos-update-receive@.service	receiver.key	receiver_gw
+== /etc/atomos/hardware-floor  file, 0644, 0:0
+# Written by atomos: updates: the least the configuration alone holds this machine to, which the hardware's reader holds it to at every start (Q-513, decision 0099).
+# Changes here are replaced on the next build; change the configuration instead.
+hardware-minimum boot 0 memory 17179869184 cores 0 disks none nvme 256000000000 ports 0 capabilities none
+hardware-recommended boot 0 memory 17179869184 cores 0 disks none nvme 256000000000 ports 0 capabilities none
 == /etc/atomos/recovery  file, 0644, 0:0
 # Written by atomos: updates: the project's recovery key, the one signature that admits a second administrator and releases what the velocity brake blocks on its own.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -77,6 +82,7 @@ atomos-time-serve:!:::::::
 atomos-receive:!:::::::
 atomos-ingress:!:::::::
 == /etc/systemd/system-generators/atomos-trial-generator  link to /usr/lib/atomos/atomos-trial-generator, 0777, 0:0
+== /etc/systemd/system/atomos-time-synchronised.target.wants/atomos-update-raise.service  link to ../atomos-update-raise.service, 0777, 0:0
 == /etc/systemd/system/atomos-update-brake-clock.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-brake-clock service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -272,7 +278,7 @@ RestartMode=direct
 # Written by atomos: the atomos-update-hardware service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Record the hardware this machine has, and hold it to the version that runs
+Description=Record the hardware this machine has, and hold it to its floor
 StartLimitIntervalSec=0
 After=atomos-update-floor.service
 
@@ -491,7 +497,7 @@ DevicePolicy=closed
 [Unit]
 Description=Raise this machine's minimum version to the version marked good
 DefaultDependencies=no
-Requires=atomos-update-floor.service
+Requisite=atomos-update-floor.service
 Conflicts=shutdown.target
 After=atomos-update-floor.service boot-complete.target systemd-bless-boot.service
 Before=shutdown.target
@@ -499,12 +505,14 @@ Before=shutdown.target
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+RemainAfterExit=yes
 ExecCondition=/usr/lib/atomos/atomos-update marked-good
 ExecCondition=/usr/lib/atomos/atomos-time wait 0
 ExecStart=/usr/lib/atomos/atomos-update floor record
 ExecStart=/bin/sh -c "set -u; d=/run/atomos-update-floor; i=0x1a70001; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 300 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; pol() { /usr/bin/tpm2_createpolicy --policy-pcr -l sha256:7 -L \"$$d/proven-policy\" >/dev/null 2>\"$$d/said\" || return 1; /usr/bin/tpm2_flushcontext -l >/dev/null 2>&1; return 0; }; prove() { rm -f \"$$d/proven-absent\" \"$$d/proven-public\" \"$$d/proven\"; pol || return 1; if ! grep -qx \"$$p:\" \"$$d/listed\"; then : >\"$$d/proven-absent\"; return 0; fi; /usr/bin/tpm2_nvreadpublic \"$$p\" >\"$$d/proven-public\" 2>\"$$d/said\" || return 1; grep -qx \"    value: 0x22040008\" \"$$d/proven-public\" || return 0; /usr/bin/tpm2_nvread -C \"$$p\" -s 8 -o \"$$d/proven\" \"$$p\" 2>\"$$d/said\"; }; [ -f \"$$d/proven-next\" ] || exit 0; while :; do step=list; if /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\"; then if ! grep -qx \"$$p:\" \"$$d/listed\"; then step=define; pol && /usr/bin/tpm2_nvdefine \"$$p\" -C o -s 8 -a 0x2040008 -L \"$$d/proven-policy\" >/dev/null 2>\"$$d/said\" && continue; elif [ -f \"$$d/proven-replace\" ]; then step=replace; /usr/bin/tpm2_nvundefine \"$$p\" -C o 2>\"$$d/said\" && rm -f \"$$d/proven-replace\" && continue; else step=write; /usr/bin/tpm2_nvwrite -C \"$$p\" -P pcr:sha256:7 -i \"$$d/proven-next\" \"$$p\" 2>\"$$d/said\" && break; fi; fi; rest && continue; echo \"<4>atomos-update: the TPM refused to $$step the record of the last version marked good for 300 seconds of tries, and a version is held to the record before it: $$(cat \"$$d/said\")\" >&2; break; done; rm -f \"$$d/proven-next\" \"$$d/proven-replace\" \"$$d/proven-failed\"; while :; do /usr/bin/tpm2_nvreadpublic >\"$$d/listed\" 2>\"$$d/said\" && prove && break; rest && continue; { echo proven; cat \"$$d/said\"; } >\"$$d/proven-failed\"; break; done; rm -f \"$$d/said\" \"$$d/listed\"; exit 0"
 ExecStart=/bin/sh -c "set -u; d=/run/atomos-update-floor; i=0x1a70001; p=0x1a70002; waited=0; pause=1; rest() { [ \"$$waited\" -lt 300 ] || return 1; sleep \"$$pause\"; waited=$$((waited + pause)); [ \"$$pause\" -ge 8 ] || pause=$$((pause * 2)); }; target=$$(/usr/lib/atomos/atomos-update floor raise) || exit 1; first=; count=; while :; do step=read; if /usr/bin/tpm2_nvread -C \"$$i\" -s 8 -o \"$$d/count\" \"$$i\" 2>\"$$d/said\"; then count=$$(od -An -tu8 --endian=big \"$$d/count\" | tr -d \" \"); first=$${first:-$$count}; [ \"$$count\" -lt \"$$target\" ] || break; step=count; /usr/bin/tpm2_nvincrement -C \"$$i\" \"$$i\" 2>\"$$d/said\" && { pause=1; continue; }; fi; rest && continue; if [ \"$${count:-0}\" -gt \"$${first:-0}\" ]; then echo \"<4>atomos-update: the minimum version was raised by $$((count - first)) of $$((target - first)) day(s) before the TPM stopped answering, and the next start raises it on: $$(cat \"$$d/said\")\" >&2; break; fi; echo \"<3>atomos-update: the TPM refused to $$step the minimum version for 300 seconds of tries, and it is not raised: $$(cat \"$$d/said\")\" >&2; exit 1; done; rm -f \"$$d/said\"; /usr/bin/tpm2_nvreadpublic \"$$i\" >\"$$d/public\""
 ExecStart=/usr/lib/atomos/atomos-update floor held
+ExecStopPost=/usr/lib/atomos/atomos-update floor outstanding unsettable
 Restart=no
 # As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
 User=root
@@ -549,7 +557,7 @@ UMask=0077
 DevicePolicy=closed
 
 [Install]
-WantedBy=multi-user.target
+WantedBy=multi-user.target atomos-time-synchronised.target
 == /etc/systemd/system/atomos-update-reboot.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-reboot service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -836,6 +844,7 @@ enable systemd-pstore.service
 enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
 enable atomos-time.service
 
 # The units the updates module runs:

@@ -43,6 +43,12 @@
 //!   set**, as `systemd.special(7)` has a provider do it:
 //!   `atomos-time-wait.service` pulls the target in, orders itself before
 //!   it and waits, bounded, for the kernel's mark (`atomos-time wait`).
+//! - **What waits for the clock however late it comes is wanted by
+//!   `atomos-time-synchronised.target`**, reached by a path unit as the
+//!   synchronising process marks the clock synchronised -- once a start, as
+//!   a target stays active -- and never by a wait running out: the
+//!   minimum's raise, which a clock later than its own wait leaves
+//!   outstanding, is started again by it (the brief raiseunsaid).
 //! - **The image's date bounds the clock** (Q-244): no step lands before
 //!   the date the build stamps (Q-277), nor past five years after it; a
 //!   certificate is judged at no earlier moment. PID 1 reads the same date
@@ -88,7 +94,7 @@ use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::time::{
     ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, SAVED_TIME, SERVER_ACCOUNT, SERVER_TABLE, SERVER_UNIT,
-    STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
+    STEERER_UNIT, SYNCHRONISED_TARGET, SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -397,6 +403,21 @@ fn kept_by_the_time_service(
     if settable {
         systemd::install(build.image, ID, &waiter())?;
     }
+    // What is to happen once the clock is set, whenever it is set -- the
+    // minimum's raise, which a clock that came after its wait leaves
+    // outstanding -- is wanted by a target the synchronising process's
+    // marker reaches; on every machine, as a clock judged unsettable from
+    // the configuration may still be set (`settable` misjudged).
+    let marker = places.status.with_file_name(atomos_time::waiting::MARKER);
+    systemd::marked(
+        build.image,
+        ID,
+        &systemd::Marked {
+            target: SYNCHRONISED_TARGET,
+            description: "The clock synchronised by the time service",
+            file: &marker.display().to_string(),
+        },
+    )?;
     // The clock every certificate, signature and update is judged by
     // (Q-383): the process that keeps it started, its file read.
     systemd::boot_critical(
