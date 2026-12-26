@@ -48,6 +48,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Fingerprint;
+use atomos_device_simulator::port::Kept;
 use atomos_device_simulator::usb::Bus;
 use atomos_device_simulator::{
     Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request, Unstarted,
@@ -378,6 +379,20 @@ impl Scanner {
     /// where it was.
     pub fn moved_to(&mut self, address: SocketAddr) -> Result<(), Unstarted> {
         self.served.moved_to(address)
+    }
+
+    /// The scanner gone from its network, as one switched off: stopped, its
+    /// port kept so that nobody answers where it was -- the kernel refuses
+    /// a connection there -- and no other server is given it, for as long
+    /// as what is returned is held (`atomos_device_simulator::port`).
+    ///
+    /// # Errors
+    ///
+    /// [`Unstarted::Unkept`] where its port could not be kept, and
+    /// [`Unstarted::Portless`] over IPP over USB: the scanner is stopped
+    /// all the same.
+    pub fn gone(self) -> Result<Kept, Unstarted> {
+        self.served.gone()
     }
 
     /// The certificate it presents, as PEM -- the one root a client of it
@@ -1345,6 +1360,25 @@ mod tests {
         );
         let mut rest = Vec::new();
         let _ = held.read_to_end(&mut rest);
+    }
+
+    /// Verifies: M0.454 (a scanner gone from the network is answered by nobody
+    /// at its address while a test asks (M22.96's "gone altogether")).
+    /// Technique: state transition -- answering, gone. Oracle: tcp(7): a port
+    /// bound and listened on by nobody is answered with a reset
+    /// (`ECONNREFUSED`), and the port kept is the scanner's.
+    #[test]
+    fn a_scanner_gone_is_refused_where_it_was_while_its_port_is_kept() {
+        let scanner = Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
+        let at = scanner.address().expect("an address");
+        let kept = scanner.gone().expect("its port kept");
+        assert_eq!(kept.address(), at);
+        assert_eq!(
+            TcpStream::connect(at)
+                .map(drop)
+                .map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::ConnectionRefused)
+        );
     }
 
     #[test]

@@ -930,7 +930,8 @@ fn a_job_is_cancelled_once_and_gone_after() {
 fn a_scanner_gone_after_its_job_started_is_unreachable() {
     let (simulated, scanner, job) =
         started(Device::lide_400(), Faults::default(), Quirks::default());
-    drop(simulated);
+    // Its port is kept, so that no other test's server answers there.
+    let _kept = simulated.gone().expect("its port kept");
     assert!(matches!(
         scanner.next(&job, &mut Kept::default(), &endless()),
         Err(Error::Unreachable(_))

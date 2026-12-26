@@ -131,6 +131,18 @@ impl Served {
     pub fn address(&self) -> SocketAddr {
         self.server.address()
     }
+
+    /// Gone from its port until it is dropped, as an archive or a site that
+    /// was there and is not: nobody answers there -- the kernel refuses a
+    /// connection -- and no other server is given the port, which it keeps
+    /// ([`http::Server::away`]).
+    ///
+    /// # Panics
+    ///
+    /// If its port could not be kept.
+    pub fn away(&mut self) {
+        self.server.away();
+    }
 }
 
 /// The directory a server answers from.
@@ -224,6 +236,31 @@ mod tests {
             .read_to_end(&mut answer)
             .expect("the answer comes back");
         answer
+    }
+
+    /// Verifies: M0.454 (an archive that was there and is not is answered by
+    /// nobody at its address while the test asks (atomos-engine's offline
+    /// builds)). Technique: state transition -- served, away. Oracle: tcp(7): a
+    /// port bound and listened on by nobody is answered with a reset
+    /// (`ECONNREFUSED`), at the address its root names.
+    #[test]
+    fn a_directory_served_and_gone_is_refused_at_its_address() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-served-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        std::fs::write(temporary.path().join("file"), b"here").expect("a file");
+        let mut served = Served::start(temporary.path());
+        assert!(asked(&served, "GET /file HTTP/1.1\r\n\r\n").ends_with(b"here"));
+        let root = served.root();
+        served.away();
+        assert_eq!(served.root(), root);
+        assert_eq!(
+            TcpStream::connect(served.address())
+                .map(drop)
+                .map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::ConnectionRefused)
+        );
     }
 
     #[test]
