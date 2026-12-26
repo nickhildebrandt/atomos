@@ -17,6 +17,9 @@ use common::configurations;
 /// it where every atomos image or the module that asks it has it. A list that
 /// names only what is asked: one nothing asks any more comes off it.
 const PROGRAMS: &[(&str, &str)] = &[
+    // The trust claims, by its path as the instance's root's are: Debian's
+    // `ca-certificates`, which the trust module installs, depends on it.
+    ("/usr/bin/openssl", "openssl"),
     // The root's claims (decision 0061): Debian's essential shell, whose
     // `printf '%b'` writes a salt's bytes, NUL among them.
     ("bash", "bash"),

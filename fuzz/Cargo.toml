@@ -2570,6 +2570,10 @@ name = "decode_certificate"
 path = "targets/decode_certificate.rs"
 
 [[bin]]
+
+[[bin]]
+name = "read_organisation_authority"
+path = "targets/read_organisation_authority.rs"
 name = "decode_encrypted_key"
 path = "targets/decode_encrypted_key.rs"
 

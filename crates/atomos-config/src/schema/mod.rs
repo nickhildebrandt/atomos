@@ -263,6 +263,12 @@ pub struct Config {
     /// the project is assembled ([`crate::project::assemble_every`]).
     pub trust: Option<crate::project::Trust>,
 
+    /// The organisation's own authorities this machine trusts for its
+    /// project's domain alone, as the project names them: never in a
+    /// machine's file, taken from the project's as it is assembled
+    /// ([`crate::project::assemble_every`]).
+    pub authorities: Vec<crate::project::authorities::Authority>,
+
     /// The project's tests this machine asks of the others, `machine` naming
     /// it: never in a file, taken from the project's as it is assembled.
     /// Each keeps its `on`, the machine asked, where its kind does not say.
@@ -385,6 +391,98 @@ pub struct Config {
     /// its site's `cluster` block as the project is assembled.
     pub cluster: Option<crate::project::Cluster>,
 }
+
+/// [`Config::FIELDS`], every field of the configuration named once, and
+/// the names held to the struct by the compiler: a pattern that binds each
+/// field by its name and leaves none to `..` refuses a field the list does
+/// not name (E0027), a name no field has (E0026) and a name given twice
+/// (E0025). A field added to the struct is a build that fails until it is
+/// named here.
+macro_rules! fields {
+    ($($field:ident),+ $(,)?) => {
+        impl Config {
+            /// Every field of the configuration, by its name in Rust, in the
+            /// order the struct declares them: the blocks a machine's file
+            /// and its project's file write, and what assembling the machine
+            /// adds to them. Asked here by a crate that goes through them --
+            /// the pairwise variants, which vary each or say why not -- and
+            /// never read from this module's source (CONTRIBUTING.md 5d rule
+            /// 7).
+            pub const FIELDS: &'static [&'static str] = &[$(stringify!($field)),+];
+        }
+
+        // The list held to the struct, at compile time: a pattern of every
+        // field the list names and no other, evaluated by the compiler and
+        // never at run time.
+        const _: () = {
+            let none: Option<&Config> = None;
+            let (Some(Config { $($field: _),+ }) | None) = none;
+        };
+    };
+}
+
+fields!(
+    name,
+    domain,
+    description,
+    hostname,
+    timezone,
+    keyboard,
+    locale,
+    country,
+    sleep,
+    packages,
+    files,
+    users,
+    networks,
+    bonds,
+    hardware,
+    dns,
+    firewall,
+    tests,
+    kiosk,
+    desktop,
+    ssh,
+    wireguard,
+    dyndns,
+    backup,
+    services,
+    vault,
+    pools,
+    mounts,
+    retention,
+    file_cache,
+    time,
+    target,
+    acknowledge,
+    project_acknowledge,
+    machine,
+    from_the_project,
+    written_empty,
+    trust,
+    authorities,
+    asks,
+    links,
+    published,
+    updates,
+    threats,
+    location,
+    proprietary,
+    telemetry,
+    allowances,
+    administrators,
+    passwords,
+    roles,
+    brake,
+    emergency_contacts,
+    administration,
+    scale,
+    single_points,
+    pair,
+    ssh_hosts,
+    management,
+    cluster,
+);
 
 /// Whether a filesystem mounted at one of `paths` holds `person`'s home: at
 /// the home or at a directory above it -- `/home/ad` is none above

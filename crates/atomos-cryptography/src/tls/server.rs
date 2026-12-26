@@ -232,28 +232,36 @@ pub(super) fn acceptor(
     Ok(acceptor)
 }
 
-/// A certificate for `name` that `key` signs, with SHA-384: version 3, its
-/// subject and issuer `name`, and `name` its one DNS name, valid for
-/// [`VALID_DAYS`] from now.
-pub(super) fn certified(
-    name: &str,
-    key: &PKeyRef<Private>,
-) -> Result<X509, atomos_openssl::error::ErrorStack> {
-    let mut subject = X509NameBuilder::new()?;
-    subject.append_entry_by_nid(Nid::COMMONNAME, name)?;
-    let subject = subject.build()?;
-    let mut builder = X509::builder()?;
-    builder.set_version(2)?;
-    builder.set_serial_number(BigNum::from_u32(1)?.to_asn1_integer()?.as_ref())?;
-    builder.set_subject_name(&subject)?;
-    builder.set_issuer_name(&subject)?;
-    builder.set_pubkey(key)?;
-    builder.set_not_before(Asn1Time::days_from_now(0)?.as_ref())?;
-    builder.set_not_after(Asn1Time::days_from_now(VALID_DAYS)?.as_ref())?;
-    let alternative = SubjectAlternativeName::new().dns(name).build()?;
-    builder.append_extension(alternative)?;
-    builder.sign(key, MessageDigest::sha384())?;
-    Ok(builder.build())
+/// The test's server's certificate for `name`, signed by its own `key`:
+/// `name` its subject's common name and its one DNS name, a leaf, valid
+/// for [`VALID`] from now. A world's server, not one of a project's: the
+/// one encoder makes it here, below `atomos-pki`'s profiles, which this
+/// crate cannot reach (decision 0346).
+pub(super) fn certified(name: &str, key: &PrivateKey) -> Result<Certificate, Refused> {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the test world's TLS server, in the crate below atomos-pki's profiles (decision 0346)"
+    )]
+    certificate::issue(
+        &Request {
+            subject: Some(name),
+            serial: Serial::Fixed(1),
+            from: now,
+            until: now.saturating_add(VALID),
+            role: Role::Leaf,
+            usage: None,
+            names: &[AlternativeName::Dns(name)],
+            permitted: None,
+            cross: None,
+        },
+        &key.public()?,
+        Issuer::Itself(key),
+    )
 }
 
 #[cfg(test)]

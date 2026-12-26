@@ -189,7 +189,18 @@ Changed throughout:
   bytes. `X509StoreContext::{init, verify_cert}` are the owner's, not the
   borrowed form's a verification callback is handed, which could free the
   chain OpenSSL is walking. `SubjectAlternativeName::build` takes no
-  context it never read. `X509VerifyParamRef::set_auth_level` is added.
+  context it never read. `X509VerifyParamRef::set_auth_level` is added, and
+  `X509VerifyParamRef::set_purpose` over `X509_VERIFY_PARAM_set_purpose`,
+  its purposes an enum of the two TLS handshakes (`X509Purpose`), and the
+  host flag `X509CheckFlags::NEVER_CHECK_SUBJECT`; `X509Ref::extended_key_usage`
+  over `X509_get_extended_key_usage`, its TLS bits `X509ExtendedKeyUsage`
+  and `None` for the extension's absence; `X509Ref::is_authority` over
+  `X509_check_ca`, true for its answer 1 alone (`basicConstraints` an
+  authority), `X509Ref::path_length` over `X509_get_pathlen`, `None` for no
+  bound, `X509Ref::subject_key_id` over `X509_get0_subject_key_id`, and
+  `X509Ref::name_constraints` over `X509_get_ext_by_NID`, `X509_get_ext`
+  and `X509_EXTENSION_get_data`, the extension's value as written, which a
+  cross-certificate copies (21-projectroots).
 - **The error queue of a TLS call.** The thread's queue of OpenSSL's
   errors is emptied before every `SSL_connect`, `SSL_accept`,
   `SSL_read_ex`, `SSL_write_ex` and `SSL_shutdown`, as `SSL_get_error(3)`
