@@ -35,6 +35,7 @@ pub mod makeshift;
 pub mod media;
 pub mod memory;
 pub mod near;
+pub mod observation;
 pub mod openings;
 pub mod os_release;
 pub mod project;

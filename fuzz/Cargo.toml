@@ -37,6 +37,9 @@ atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
 atomos-bus = { path = "../crates/atomos-bus" }
 # A root of the cache, and a step's references (`read_cache_root`).
 atomos-cache = { path = "../crates/atomos-cache" }
+# A person's dashboard file, read as hostile input and rewritten
+# (`read_grafana_dashboard`, roadmap M5.167).
+atomos-grafana = { path = "../crates/atomos-grafana" }
 # CBOR, read once for the project (decision 0322): any item read, written
 # again in either form and read back (`read_cbor`).
 atomos-cbor = { path = "../crates/atomos-cbor" }
@@ -716,6 +719,10 @@ path = "targets/read_ruleset.rs"
 [[bin]]
 name = "read_cbor"
 path = "targets/read_cbor.rs"
+
+[[bin]]
+name = "read_grafana_dashboard"
+path = "targets/read_grafana_dashboard.rs"
 
 [[bin]]
 name = "read_cmdline"

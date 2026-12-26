@@ -562,6 +562,21 @@ workloads:
     # its roles -- which a restore of it brings back with its data.
     # Default: assumed that it does, the conservative answer.
     own_access: false
+    # The endpoint it serves its own metrics at, on its pods (roadmap
+    # M5.167). Default: none.
+    metrics:
+      # The port. Required.
+      port: 9090
+      # The path. Default: /metrics, assumed.
+      path: /internal/metrics
+      # The vault's entry of the bearer token the endpoint asks for -- the
+      # held finding metrics-bearer-token. Default: none.
+      bearer_token: vault:shop-metrics
+      # The most series one scrape keeps. Default: 20000.
+      series_limit: 8000
+    # Dashboards people made for it, each a JSON file of the repository by
+    # its path from this file. Default: none.
+    dashboards: [dashboards/shop/orders.json]
   - name: search
     image: registry.example.org/search@sha256:9e0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeef
     memory: 1GiB
@@ -648,6 +663,10 @@ acknowledge:
     subject: search-index
     digest: 6c75451296d82f5277204bb138e24fe0c2ff1fc06554bb30536e12433f7c926f
     because: the index is rebuilt from the shop's database whenever it is missing
+  - warning: metrics-bearer-token
+    subject: shop
+    digest: a428a32e51b20e864b48366830655cf28222719c6043d44a919a1d41768d10ad
+    because: the shop's metrics answer a token alone, of a role that reads nothing else
 
 # Each single machine's SSH host key, which the project's SSH host
 # authority certifies at every build of the machine, for its names (decision

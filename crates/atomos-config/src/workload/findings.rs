@@ -11,6 +11,8 @@
 //! - [`NOT_BACKED_UP`]: `backed_up: false`.
 //! - [`UNBUILT_WORKLOADS`]: anything declared at all, while nothing runs
 //!   it (§6a: a field accepted and not acted on is said).
+//! - what a workload's `metrics` raise, as a native service's do
+//!   ([`crate::observation::raised`]).
 
 use super::Platform;
 use crate::schema::at;
@@ -66,6 +68,11 @@ fn of_workloads(platform: &Platform<'_>) -> Vec<Warning> {
                 .of(name.clone()),
             );
         }
+        // What its `metrics` raise (decision 0278 sections 1 and 5).
+        raised.extend(crate::observation::raised(
+            &crate::observation::Observed::workload("", workload),
+            "workloads",
+        ));
     }
     raised
 }

@@ -738,17 +738,19 @@ impl Resolution {
 }
 
 /// What the project's workloads and their entries derive, and what their
-/// lines raise (roadmap M5.87), its machines' files read: which of them
+/// lines raise (roadmap M5.87), and every workload's observation plan
+/// (roadmap M5.167), its machines' files read: which of them
 /// provides a network, and so holds no workload's data, is the file's to
 /// say.
 ///
 /// # Errors
 ///
 /// A machine's file that does not read; a workload's placement on a
-/// machine that provides a network.
-pub(crate) fn platform(
-    project: ProjectRead,
-) -> Result<atomos_config::workload::shown::Shown, Error> {
+/// machine that provides a network; a workload's dashboard file that does
+/// not read or that its check refuses; two workloads of one name observed
+/// apart.
+pub(crate) fn platform(project: ProjectRead) -> Result<Platform, Error> {
+    let file = project.file.clone();
     let project = Resolution::of(
         &project.file,
         project.display,
@@ -764,11 +766,43 @@ pub(crate) fn platform(
         .iter()
         .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
         .collect();
-    Ok(atomos_config::workload::shown::of(
-        &project.project,
+    let shown = atomos_config::workload::shown::of(&project.project, &project.display, &read)?;
+    // Each workload's people's dashboards of the project's own file, read
+    // and checked beside it as a machine's services' are beside its file
+    // (decision 0278 section 7).
+    let domain = project
+        .project
+        .domain
+        .as_ref()
+        .map(|domain| domain.value.as_str());
+    let base = file.parent().unwrap_or_else(|| Path::new("."));
+    for observed in atomos_config::observation::Observed::workloads(
         &project.display,
-        &read,
-    )?)
+        &project.project.workloads,
+    ) {
+        atomos_config::observation::dashboards::read(&observed, "workloads", base, domain)?;
+    }
+    let observation =
+        atomos_config::observation::of_project(&project.project, &project.display, &read)?.map(
+            |plans| {
+                plans
+                    .iter()
+                    .flat_map(atomos_config::observation::said)
+                    .collect()
+            },
+        );
+    Ok(Platform { shown, observation })
+}
+
+/// What `validate` says of the project's own lines, once, after its
+/// machines.
+#[derive(Default)]
+pub(crate) struct Platform {
+    /// Its workloads and the entries that keep their data.
+    pub(crate) shown: atomos_config::workload::shown::Shown,
+    /// Every workload's observation plan (roadmap M5.167): none where the
+    /// project names no domain.
+    pub(crate) observation: Option<Vec<atomos_config::observation::Said>>,
 }
 
 /// The entries of the project's vault `vault` that no machine of the project

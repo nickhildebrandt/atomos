@@ -1,0 +1,54 @@
+{
+  "apiVersion": 1,
+  "prune": true,
+  "datasources": [
+    {
+      "name": "intranet metrics",
+      "type": "prometheus",
+      "uid": "s-bf62ec1e03b1fdc46433a49138527ddc",
+      "access": "proxy",
+      "url": "https://telemetry.studio.example.com/workloads/intranet/metrics/",
+      "isDefault": false,
+      "editable": false,
+      "jsonData": {
+        "oauthPassThru": true
+      }
+    },
+    {
+      "name": "intranet logs",
+      "type": "victoriametrics-logs-datasource",
+      "uid": "s-ae3ea4818f26ad5aa9e717eeb3a5e69b",
+      "access": "proxy",
+      "url": "https://telemetry.studio.example.com/workloads/intranet/logs/",
+      "isDefault": false,
+      "editable": false,
+      "jsonData": {
+        "oauthPassThru": true
+      }
+    },
+    {
+      "name": "wiki metrics",
+      "type": "prometheus",
+      "uid": "s-e29fc471d8d4efb47398655392864617",
+      "access": "proxy",
+      "url": "https://telemetry.studio.example.com/workloads/wiki/metrics/",
+      "isDefault": false,
+      "editable": false,
+      "jsonData": {
+        "oauthPassThru": true
+      }
+    },
+    {
+      "name": "wiki logs",
+      "type": "victoriametrics-logs-datasource",
+      "uid": "s-49a24b7f868fa0ce1b9a7f68fd6144e9",
+      "access": "proxy",
+      "url": "https://telemetry.studio.example.com/workloads/wiki/logs/",
+      "isDefault": false,
+      "editable": false,
+      "jsonData": {
+        "oauthPassThru": true
+      }
+    }
+  ]
+}

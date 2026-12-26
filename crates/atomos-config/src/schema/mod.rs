@@ -29,6 +29,7 @@ pub mod kiosk;
 pub mod location;
 pub mod mounts;
 pub mod networks;
+pub mod observation;
 pub mod operator_tests;
 mod packages;
 pub mod passwords;
@@ -1319,6 +1320,22 @@ impl Config {
             }
         }
         out.extend(self.secrets_of_dyndns_and_backup());
+        // A service's bearer token for its metrics' endpoint, which the
+        // keyring gives the machine's collector (decision 0278, roadmap
+        // M5.168): carried with the machine's vault.
+        for service in &self.services {
+            if let Some(token) = service
+                .metrics
+                .as_ref()
+                .and_then(|metrics| metrics.value.bearer_token.as_ref())
+            {
+                out.push(Reference {
+                    field: "services.metrics.bearer_token",
+                    at: at(token),
+                    entry: token.value.entry().into(),
+                });
+            }
+        }
         // A keyed feed's key, which the keyring gives the threat feeds'
         // fetcher (decision 0089): where the machine fetches it.
         for key in crate::threats::keys(self) {

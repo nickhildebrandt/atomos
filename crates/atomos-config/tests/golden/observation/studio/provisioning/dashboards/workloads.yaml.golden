@@ -1,0 +1,29 @@
+{
+  "apiVersion": 1,
+  "providers": [
+    {
+      "name": "f-a3d4d5f8d782a793cae2e2e8de3c6d16",
+      "type": "file",
+      "folder": "Workloads / intranet",
+      "folderUid": "f-a3d4d5f8d782a793cae2e2e8de3c6d16",
+      "allowUiUpdates": false,
+      "disableDeletion": false,
+      "options": {
+        "path": "/var/lib/grafana/dashboards/f-a3d4d5f8d782a793cae2e2e8de3c6d16",
+        "foldersFromFilesStructure": false
+      }
+    },
+    {
+      "name": "f-20001defc454922a32586aacaa3eaf46",
+      "type": "file",
+      "folder": "Workloads / wiki",
+      "folderUid": "f-20001defc454922a32586aacaa3eaf46",
+      "allowUiUpdates": false,
+      "disableDeletion": false,
+      "options": {
+        "path": "/var/lib/grafana/dashboards/f-20001defc454922a32586aacaa3eaf46",
+        "foldersFromFilesStructure": false
+      }
+    }
+  ]
+}
