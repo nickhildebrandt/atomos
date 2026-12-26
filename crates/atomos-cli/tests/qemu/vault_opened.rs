@@ -14,6 +14,7 @@ use atomos_config::requirements::{
 };
 use atomos_provider_simulator::{Concentrator, Proof, Refusal};
 use atomos_qemu::machine::{self, Capture, Card, Credential};
+use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timed::{POWERING_OFF, stopped_within};
 use atomos_testkit::timeout::Timeout;
@@ -23,7 +24,7 @@ use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
 use crate::acceptance::building::{
-    enrolled_firmware, its_raw_disk, on_its_floor, output, started_from,
+    enrolled_firmware, its_raw_disk, laying, on_its_floor, output, started_from,
 };
 use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
 use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
@@ -142,7 +143,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let journal = its_journal_and_powered_off(&at, &mut machine, port);
     every_secret_reaches_only_its_consumer(&at, &own, (&said, &journal));
 
-    runs_on_without_its_secrets(&at);
+    runs_on_without_its_secrets(&at, &configuration);
 
     the_vaulted_machine_as_atomos_test_tests_it(&at, &configuration);
 }
@@ -153,7 +154,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
 /// is held up by nothing it started. And its breaker: the same machine
 /// with the mend of measurement 0358 taken back holds its power-off again,
 /// which the claim says.
-fn runs_on_without_its_secrets(at: &Path) {
+fn runs_on_without_its_secrets(at: &Path, configuration: &Path) {
     // Powered off at once: nothing it started holds its stop up -- the
     // minimum's wait for the clock among them, the first process of a PID
     // namespace of its own, which systemd's SIGTERM never reached, so that
@@ -161,14 +162,15 @@ fn runs_on_without_its_secrets(at: &Path) {
     // (measurement 0358). Decision 0152 §7 took away the halt the
     // measurement timed: the power-off during the same wait is the stop
     // that is left to hold.
-    let said = ran_on_without_its_secrets(at, "wrong", Vec::new());
+    let said = ran_on_without_its_secrets(at, configuration, "wrong", &[]);
     stopped_within(&said, POWERING_OFF)
         .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 
     // The breaker: the minimum's unit stopped by SIGTERM again, by a
-    // drop-in systemd takes from a credential (`systemd.unit-dropin.`,
-    // systemd.system-credentials(7)), and the power-off waits on it again
-    // -- the claim refuses it, naming the unit its stop waited on. Whether
+    // drop-in the test image lays over the root at boot (`Fitting::Laid`;
+    // no credential reaches a machine's systemd, decision 0337), and the
+    // power-off waits on it again -- the claim refuses it, naming the unit
+    // its stop waited on. Whether
     // systemd waits depends on how it took the floor's process: as its own
     // child it waits for the SIGTERM it sent to end it, which never does;
     // taken while the process it forked first still held it ("Supervising
@@ -179,15 +181,8 @@ fn runs_on_without_its_secrets(at: &Path) {
     // BREAKER_BOOTS times; a boot that neither waits nor says so fails.
     for boot in 1..=BREAKER_BOOTS {
         let named = format!("broken-{boot}");
-        let broken = at.join(&named);
-        std::fs::create_dir_all(&broken).expect("a directory for the breaker's machine");
-        let taken_back = Credential::kept(
-            &broken.join("taken-back.credential"),
-            "systemd.unit-dropin.atomos-update-floor.service",
-            "[Service]\nKillSignal=SIGTERM\n",
-        )
-        .expect("the drop-in handed as a credential");
-        let said = ran_on_without_its_secrets(at, &named, vec![taken_back]);
+        let taken_back = drop_in(FLOOR, "[Service]\nKillSignal=SIGTERM\n");
+        let said = ran_on_without_its_secrets(at, configuration, &named, &[taken_back]);
         match stopped_within(&said, POWERING_OFF) {
             Err(held) => {
                 assert!(
@@ -218,6 +213,21 @@ fn runs_on_without_its_secrets(at: &Path) {
 /// machine whose clock nothing sets yet -- is the stop measurement 0358
 /// found held.
 const FLOOR: &str = "atomos-update-floor.service";
+
+/// What sets the clock, kept from starting for the minimum's wait: the
+/// time service and its wait, which would hold `time-sync.target`.
+const CLOCK_KEEPERS: [&str; 2] = ["atomos-time.service", "atomos-time-wait.service"];
+
+/// The drop-in the test lays over each unit it sets aside, read after the
+/// image's own.
+const SET_ASIDE: &str = "96-atomos-test-set-aside.conf";
+
+/// The drop-in `text` the test image lays over the root at boot for
+/// `unit` ([`SET_ASIDE`]), beside the image's units.
+fn drop_in(unit: &str, text: &str) -> Laid {
+    let path = format!("/etc/systemd/system/{unit}.d/{SET_ASIDE}");
+    Laid::file(&path, 0o644, text.as_bytes().to_vec()).unwrap_or_else(|why| panic!("{path}: {why}"))
+}
 
 /// How many times the breaker boots the machine with the mend taken back
 /// before it holds a power-off; each boot that does not costs a minute.
@@ -259,17 +269,40 @@ fn the_floor_still_ran(said: &str) -> bool {
             .any(|line| ended.iter().any(|end| line.contains(end.as_str())))
 }
 
-/// What the vaulted machine of `at`'s disk said, booted in `at`'s
-/// directory `named` with a credential that is not the passphrase and the
-/// `credentials` beside it, as it ran on without its secrets and was then
-/// powered off by its power button, as soon as it had reached its target
-/// and while the minimum's unit still ran -- which, the order given by
-/// what the machine said and never by a pause, the test says where it had
-/// ended first. Stopped, it holds its memory no more: gone before the test
-/// boots the next.
-fn ran_on_without_its_secrets(at: &Path, named: &str, credentials: Vec<Credential>) -> String {
+/// What the vaulted machine of `at`'s disk, built of `configuration`,
+/// said, booted in `at`'s directory `named` with a credential that is not
+/// the passphrase and `also` laid over its root, as it ran on without its
+/// secrets and was then powered off by its power button as soon as the
+/// minimum's unit had started, while it still ran -- which, the order
+/// given by what the machine said and never by a pause, the test says
+/// where it had ended first. The clock is kept unset for it: atomos-time
+/// not started, by drop-ins the test image lays over the root at boot
+/// ([`drop_in`]), so that the unit's wait for the clock takes its two
+/// minutes, as on a machine nothing has set the clock of yet; otherwise the
+/// hypervisor's clock sets it within seconds, the wait ends at once, and
+/// the unit is over before anything could stop it (the effect run of
+/// 2026-12-26). Its disk is laid out afresh around that test image
+/// ([`laying`]), so each boot starts from the same one. Stopped, it holds
+/// its memory no more: gone before the test boots the next.
+fn ran_on_without_its_secrets(
+    at: &Path,
+    configuration: &Path,
+    named: &str,
+    also: &[Laid],
+) -> String {
     let wrong = at.join(named);
     std::fs::create_dir_all(&wrong).expect("a directory for the machine");
+    let laid: Vec<Laid> = CLOCK_KEEPERS
+        .iter()
+        .map(|unit| {
+            drop_in(
+                unit,
+                "[Unit]\nConditionPathExists=/atomos-test-keeps-the-clock\n",
+            )
+        })
+        .chain(also.iter().cloned())
+        .collect();
+    laying(at, configuration, &laid);
     // On the floor of its image, a plane's, as every machine of it.
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &wrong),
@@ -280,9 +313,7 @@ fn ran_on_without_its_secrets(at: &Path, named: &str, credentials: Vec<Credentia
                 memory: atomos_qemu::machine::mebibytes(2048),
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![vaulted_card()],
-                credentials: std::iter::once(credential("atomos.vault", "not the passphrase"))
-                    .chain(credentials)
-                    .collect(),
+                credentials: vec![credential("atomos.vault", "not the passphrase")],
                 ..described(&wrong)
             },
         ),
@@ -293,12 +324,12 @@ fn ran_on_without_its_secrets(at: &Path, named: &str, credentials: Vec<Credentia
     // trial would fall back instead. No secret is handed out: what needs
     // one fails, and says why -- NetworkManager's connections that need the
     // vault's keys with the reason `no-secrets` (the run of 2026-12-24 saw
-    // the WireGuard tunnel and the line fail so).
+    // the WireGuard tunnel and the line fail so). Not `multi-user.target`:
+    // it wants the minimum's unit, and so is reached only once that ended.
     let said = plain(&machine.until(
         &[
             "atomos-keyring: the vault does not open",
             "(reason 'no-secrets'",
-            "Reached target multi-user.target",
             &format!("Starting {FLOOR}"),
         ],
         Timeout::Boot.duration(),
