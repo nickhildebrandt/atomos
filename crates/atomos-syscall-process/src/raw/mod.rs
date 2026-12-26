@@ -400,6 +400,14 @@ mod tests {
         // asked with `modes` 0, which sets nothing: the build machine's
         // requirement `build.clock` (M15.54).
         "adjtimex",
+        // a control group's device programs, as runc and KubeVirt's
+        // virt-handler change them, for the test daemon's stand-in of
+        // a hotplugged volume's grant (roadmap M11.22): a program
+        // attached in the place of another, the group's programs asked
+        // for, and one opened by its number.
+        "BPF_PROG_ATTACH",
+        "BPF_PROG_QUERY",
+        "BPF_PROG_GET_FD_BY_ID",
     ];
 
     #[test]
