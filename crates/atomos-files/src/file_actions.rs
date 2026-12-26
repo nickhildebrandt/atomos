@@ -75,7 +75,7 @@ pub fn follow(installed: &Path) {
 /// the folder shown. `None` where actions have no place: the trash, and
 /// the background of a place that is no folder or of a search's hits.
 fn chosen(window: &Window) -> Option<(Vec<gio::File>, Vec<String>)> {
-    let browser = window.browser();
+    let browser = window.browser()?;
     let place = browser.place();
     if place == Location::Trash {
         return None;

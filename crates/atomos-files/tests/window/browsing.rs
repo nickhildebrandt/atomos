@@ -39,8 +39,8 @@ use atomos_files_model::trash::Trash;
 use glib::translate::IntoGlib;
 
 use super::{
-    AtHome, act, broken_trash, drained, enabled, loaded, mended_trash, names, part, said, scratch,
-    select, until, went, window_at, window_in,
+    AtHome, act, broken_trash, browser_of, drained, enabled, loaded, mended_trash, names, part,
+    said, scratch, select, until, went, window_at, window_in,
 };
 
 /// The tests of this module, each named `browsing_...`.
@@ -102,7 +102,7 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
 
 /// A browser's place, as the window shows it.
 fn place(window: &Window) -> Location {
-    window.browser().place()
+    browser_of(window).place()
 }
 
 /// The page the window's stack shows.
@@ -147,7 +147,7 @@ fn walked_history() {
     let project = AtHome::project();
     let root = project.path().to_path_buf();
     let window = window_in(&root);
-    let browser = window.browser();
+    let browser = browser_of(&window);
     assert_eq!(window.title().as_deref(), Some("project"));
     assert_eq!(browser.location(), "/project");
     assert_eq!(browser.root_label(), "Home");
@@ -231,7 +231,7 @@ fn path_bar() {
     let project = AtHome::project();
     let root = project.path().to_path_buf();
     let window = window_in(&root);
-    let browser = window.browser();
+    let browser = browser_of(&window);
     let home = glib::home_dir();
     assert_eq!(browser.crumb("/"), Location::Folder(home.clone()));
     assert_eq!(
@@ -285,7 +285,7 @@ fn path_bar() {
 fn view_given_the_keyboard() {
     let project = AtHome::project();
     let window = window_in(project.path());
-    let browser = window.browser();
+    let browser = browser_of(&window);
     until("the items there", || browser.state() == State::Items);
     let focused = || GtkWindowExt::focus(&window);
     let pages: adw::ViewStack = part(&window, "pages");
@@ -345,7 +345,8 @@ fn typed_keys() {
         .observe_controllers()
         .iter::<glib::Object>()
         .flatten()
-        .find_map(|controller| controller.downcast::<gtk::EventControllerKey>().ok())
+        .filter_map(|controller| controller.downcast::<gtk::EventControllerKey>().ok())
+        .find(|controller| controller.name().as_deref() == Some(atomos_files::slot::TYPED_KEYS))
         .unwrap_or_else(|| panic!("no key controller on the views"));
     let pressed = |key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType| {
         let taken =
@@ -407,7 +408,7 @@ fn search() {
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
     let window = window_in(&many);
-    let browser = window.browser();
+    let browser = browser_of(&window);
     let banner: adw::Banner = part(&window, "incomplete_banner");
     browser.set_query("hit");
     until("the search is cut short", || {
@@ -462,7 +463,7 @@ fn search() {
 fn closed_while_searching(window: Window, many: &Path) {
     went(&window, Location::Folder(many.to_path_buf()));
     let piped = PipedStars::laid(browser::starred_file());
-    let browser = window.browser();
+    let browser = browser_of(&window);
     let let_go = Arc::new(OnceLock::new());
     let going = Arc::clone(&let_go);
     let _notify = browser.add_weak_ref_notify(move || {
@@ -569,13 +570,13 @@ fn made_at_recent() {
         recent.items().iter().any(|info| info.uri() == uri)
     });
     let window = window_at(Location::Recent, |_| ());
-    assert_eq!(window.browser().place(), Location::Recent);
-    assert_eq!(window.browser().state(), State::Items);
+    assert_eq!(browser_of(&window).place(), Location::Recent);
+    assert_eq!(browser_of(&window).state(), State::Items);
     assert!(names(&window).contains(&"notes.txt".to_owned()));
     // Asked again for the place it shows, the browser reads nothing anew.
-    window.browser().go(Location::Recent);
-    assert_eq!(window.browser().state(), State::Items);
-    assert!(!window.browser().can_go_back());
+    browser_of(&window).go(Location::Recent);
+    assert_eq!(browser_of(&window).state(), State::Items);
+    assert!(!browser_of(&window).can_go_back());
     let _ = recent.remove_item(&uri);
     window.destroy();
 }
@@ -608,7 +609,7 @@ fn views_of_many() {
     went(&window, Location::Recent);
     assert_eq!(window.title().as_deref(), Some("Recent"));
     assert_eq!(
-        window.browser().root_icon_name(),
+        browser_of(&window).root_icon_name(),
         "document-open-recent-symbolic"
     );
     assert!(names(&window).contains(&"notes.txt".to_owned()));
@@ -624,8 +625,7 @@ fn views_of_many() {
     went(&window, Location::Starred);
     assert_eq!(window.title().as_deref(), Some("Starred"));
     assert_eq!(names(&window), ["notes.txt"]);
-    let item = window
-        .browser()
+    let item = browser_of(&window)
         .items()
         .item(0)
         .and_downcast::<Item>()
@@ -634,10 +634,9 @@ fn views_of_many() {
     assert!(item.starred());
     // A folder's items say which of them are starred too.
     went(&window, Location::Folder(root.clone()));
-    let starred_names: Vec<String> = (0..window.browser().items().n_items())
+    let starred_names: Vec<String> = (0..browser_of(&window).items().n_items())
         .filter_map(|position| {
-            window
-                .browser()
+            browser_of(&window)
                 .items()
                 .item(position)
                 .and_downcast::<Item>()
@@ -659,8 +658,7 @@ fn views_of_many() {
     assert_eq!(window.title().as_deref(), Some("Trash"));
     assert_eq!(names(&window), ["Zebra.txt"]);
     assert!(banner.is_revealed());
-    let item = window
-        .browser()
+    let item = browser_of(&window)
         .items()
         .item(0)
         .and_downcast::<Item>()
@@ -686,7 +684,7 @@ fn views_of_many() {
 fn emptiness() {
     let root = scratch("empty-");
     let window = window_in(root.path());
-    let browser = window.browser();
+    let browser = browser_of(&window);
     let empty: adw::StatusPage = part(&window, "empty_page");
     let shown = |state: State, icon: &str, title: &str| {
         assert_eq!(browser.state(), state, "{title}");
@@ -865,7 +863,7 @@ fn hidden_and_sorted() {
         ["src", "docs", "Zebra.txt", "notes.txt", "data.bin"].map(String::from)
     );
     assert!(settings.boolean(setting::REVERSED));
-    assert_eq!(window.browser().sort(), (SortColumn::Name, true));
+    assert_eq!(browser_of(&window).sort(), (SortColumn::Name, true));
     let _ = sorted_by("type", false);
     assert_eq!(SortColumn::of(&settings), SortColumn::Type);
     let _ = sorted_by("date_modified", false);
@@ -873,12 +871,11 @@ fn hidden_and_sorted() {
     // A column the schema does not have changes nothing.
     let before = names(&window);
     assert_eq!(sorted_by("nonsense", true), before);
-    assert_eq!(window.browser().sort(), (SortColumn::Modified, false));
+    assert_eq!(browser_of(&window).sort(), (SortColumn::Modified, false));
     // The same order set again is no change.
-    window.browser().set_sort(SortColumn::Modified, false);
+    browser_of(&window).set_sort(SortColumn::Modified, false);
     // The sorter and the filter take what is no item as it comes.
-    let sorted_model = window
-        .browser()
+    let sorted_model = browser_of(&window)
         .items()
         .downcast::<gtk::SortListModel>()
         .unwrap_or_else(|_| panic!("no sorted list"));
@@ -924,9 +921,9 @@ fn views() {
     };
     assert!(column("Size").is_visible());
     assert!(!column("Location").is_visible());
-    window.browser().set_query("readme");
+    browser_of(&window).set_query("readme");
     until("the search ends", || {
-        window.browser().state() == State::Items
+        browser_of(&window).state() == State::Items
     });
     assert!(column("Location").is_visible());
     window.set_narrow(true);
@@ -982,7 +979,7 @@ fn faded_in() {
     let root = project.path().to_path_buf();
     let window = window_in(&root);
     let pages: adw::ViewStack = part(&window, "pages");
-    let browser = window.browser();
+    let browser = browser_of(&window);
     browser.go(Location::Folder(root.join("docs")));
     loaded(&window);
     assert!(pages.opacity() >= 1.0, "{}", pages.opacity());
@@ -1280,7 +1277,7 @@ fn loading() {
     let root = project.path().to_path_buf();
     let window = window_in(&root);
     let shown = pages_shown(&window);
-    window.browser().reload();
+    browser_of(&window).reload();
     past_the_delay();
     loaded(&window);
     // What it found so far stays shown: no other page.
@@ -1290,7 +1287,7 @@ fn loading() {
     let empty = scratch("loading-");
     went(&window, Location::Folder(empty.path().to_path_buf()));
     shown.borrow_mut().clear();
-    window.browser().go(Location::Folder(root.join("docs")));
+    browser_of(&window).go(Location::Folder(root.join("docs")));
     past_the_delay();
     loaded(&window);
     assert_eq!(
@@ -1300,7 +1297,7 @@ fn loading() {
         shown.borrow()
     );
     shown.borrow_mut().clear();
-    window.browser().set_query("nothing-is-called-so");
+    browser_of(&window).set_query("nothing-is-called-so");
     past_the_delay();
     loaded(&window);
     assert_eq!(
@@ -1309,7 +1306,7 @@ fn loading() {
         "{:?}",
         shown.borrow()
     );
-    window.browser().reload();
+    browser_of(&window).reload();
     window.destroy();
     drained();
 }
@@ -1323,8 +1320,7 @@ fn unthumbnailed() {
     });
     // A window in which a thumbnail would be made: none is to be.
     ran_for(Duration::from_millis(300));
-    let item = window
-        .browser()
+    let item = browser_of(&window)
         .items()
         .item(0)
         .and_downcast::<Item>()

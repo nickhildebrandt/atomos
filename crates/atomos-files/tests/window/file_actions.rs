@@ -27,7 +27,8 @@ use atomos_files::window::Window;
 use atomos_files_model::location::Location;
 
 use super::{
-    act, image, menu_closed, part, popover, said, scratch, toasted, until, window_at, window_in,
+    act, browser_of, image, menu_closed, part, popover, said, scratch, toasted, until, window_at,
+    window_in,
 };
 
 /// The fixtures' apps, by their desktop file IDs' names.
@@ -147,7 +148,7 @@ fn offered() {
     window.select_paths(&[]);
     assert_eq!(actions_offered(&window), ["Open in Terminal"]);
     // A search's hits: their background is no folder; a hit chosen is.
-    let browser = window.browser();
+    let browser = browser_of(&window);
     browser.set_query("photo");
     until("the search's hits there", || {
         browser.state() == State::Items

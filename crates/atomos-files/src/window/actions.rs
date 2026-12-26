@@ -21,34 +21,20 @@ use crate::browser::State;
 use crate::messages::{self, filled};
 use crate::name_dialog;
 use crate::settings::{SortColumn, View, keys, set_enumerated};
+use crate::slot::Slot;
 
 /// Installs the window's actions on its class.
 pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
-    class.install_action("win.back", None, |window, _, _| window.browser().back());
-    class.install_action("win.forward", None, |window, _, _| {
-        window.browser().forward();
-    });
-    class.install_action("win.up", None, |window, _, _| window.browser().up());
-    class.install_action("win.home", None, |window, _, _| {
-        let browser = window.browser();
-        browser.go(Location::Folder(browser.home()));
-    });
-    class.install_action("win.reload", None, |window, _, _| {
-        // Read again, the folder may have become or stopped being a
-        // version: a snapshot thinned, a dataset mounted over it.
-        window.imp().versions_seen.take();
-        window.browser().reload();
-    });
-    class.install_action("win.search", None, |window, _, _| {
-        window.imp().path_bar.search();
-    });
-    class.install_action("win.edit-location", None, |window, _, _| {
-        let bar = &window.imp().path_bar;
-        window.placed();
-        bar.edit_location();
-    });
+    install_places(class);
+    install_tabs(class);
     class.install_action("win.open", None, |window, _, _| {
         window.open(&window.selected());
+    });
+    class.install_action("win.open-in-new-tab", None, |window, _, _| {
+        window.open_in_new_tabs(&window.selected());
+    });
+    class.install_action("win.open-in-new-window", None, |window, _, _| {
+        window.open_in_new_windows(&window.selected());
     });
     class.install_action("win.new-folder", None, |window, _, _| {
         name_dialog::new_folder(window);
@@ -80,7 +66,9 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
         }
     });
     class.install_action("win.select-all", None, |window, _, _| {
-        window.imp().selection.0.select_all();
+        if let Some(slot) = window.slot() {
+            slot.selection().select_all();
+        }
     });
     class.install_action(
         crate::file_actions::ACTION,
@@ -93,8 +81,9 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
         },
     );
     class.install_action("win.context-menu", None, |window, _, _| {
-        let view = window.view_widget();
-        window.context_menu(&view, None);
+        if let Some(view) = window.view_widget() {
+            window.context_menu(&view, None);
+        }
     });
     class.install_action("win.toggle-view", None, |window, _, _| {
         let next = match View::of(&window.settings()) {
@@ -117,6 +106,85 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
     class.install_property_action("win.show-sidebar", "sidebar-shown");
 }
 
+/// Installs the actions that move the tab shown between places, and the
+/// path bar's.
+fn install_places(class: &mut <imp::Window as ObjectSubclass>::Class) {
+    class.install_action("win.back", None, |window, _, _| {
+        if let Some(browser) = window.browser() {
+            browser.back();
+        }
+    });
+    class.install_action("win.forward", None, |window, _, _| {
+        if let Some(browser) = window.browser() {
+            browser.forward();
+        }
+    });
+    class.install_action("win.up", None, |window, _, _| {
+        if let Some(browser) = window.browser() {
+            browser.up();
+        }
+    });
+    class.install_action("win.home", None, |window, _, _| {
+        if let Some(browser) = window.browser() {
+            browser.go(Location::Folder(browser.home()));
+        }
+    });
+    class.install_action("win.reload", None, |window, _, _| {
+        if let Some(slot) = window.slot() {
+            // Read again, the folder may have become or stopped being a
+            // version: a snapshot thinned, a dataset mounted over it.
+            slot.versions_seen().take();
+            slot.browser().reload();
+        }
+    });
+    class.install_action("win.search", None, |window, _, _| {
+        window.imp().path_bar.search();
+    });
+    class.install_action("win.edit-location", None, |window, _, _| {
+        let bar = &window.imp().path_bar;
+        window.placed();
+        bar.edit_location();
+    });
+}
+
+/// Installs the tabs' actions (R23.3): a new tab, the tab closed last
+/// opened again, the tab shown closed -- and the window with its last --,
+/// and the tab menu's, which act on the tab whose menu is open.
+fn install_tabs(class: &mut <imp::Window as ObjectSubclass>::Class) {
+    class.install_action("win.new-tab", None, |window, _, _| {
+        window.new_tab();
+    });
+    class.install_action("win.reopen-tab", None, |window, _, _| {
+        window.reopen_tab();
+    });
+    // The View Options from the primary menu, where the narrowest width
+    // leaves the tab button their room in the header.
+    class.install_action("win.view-options", None, |window, _, _| {
+        window.view_options_shown();
+    });
+    class.install_action("win.close-tab", None, |window, _, _| {
+        let view = window.tab_view();
+        if let Some(page) = view.selected_page() {
+            view.close_page(&page);
+        }
+    });
+    class.install_action("tab.move-to-new-window", None, |window, _, _| {
+        if let Some(page) = window.menu_page() {
+            window.move_to_new_window(&page);
+        }
+    });
+    class.install_action("tab.close-others", None, |window, _, _| {
+        if let Some(page) = window.menu_page() {
+            window.tab_view().close_other_pages(&page);
+        }
+    });
+    class.install_action("tab.close", None, |window, _, _| {
+        if let Some(page) = window.menu_page() {
+            window.tab_view().close_page(&page);
+        }
+    });
+}
+
 /// Installs the actions of earlier versions on the window's class: a file's
 /// versions, the folder's, and in a version the selection copied back and
 /// the folder as it is now shown.
@@ -127,26 +195,30 @@ fn install_versions(class: &mut <imp::Window as ObjectSubclass>::Class) {
         }
     });
     class.install_action("win.folder-versions", None, |window, _, _| {
-        if let Some(folder) = window.browser().folder() {
+        if let Some(folder) = window.browser().and_then(|browser| browser.folder()) {
             crate::versions_dialog::show(window, folder);
         }
     });
     class.install_action("win.restore-version", None, |window, _, _| {
         if let Some(present) = window.version_shown() {
-            window.transfer(window.selected_paths(), present.path, false);
+            window.transfer(
+                window.selected_paths(),
+                present.path,
+                false,
+                window.asking(),
+            );
         }
     });
     class.install_action("win.current-folder", None, |window, _, _| {
-        if let Some(present) = window.version_shown() {
-            window
-                .browser()
-                .go(Location::Folder(nearest(&present.path)));
+        if let (Some(present), Some(browser)) = (window.version_shown(), window.browser()) {
+            browser.go(Location::Folder(nearest(&present.path)));
         }
     });
 }
 
-/// Adds the actions that follow a setting or the browser, and keeps the
-/// enabled state of the rest.
+/// Adds the actions that follow a setting, and keeps the enabled state of
+/// the rest as the history, the tab shown, its place and its selection
+/// change.
 pub(super) fn follow(window: &Window) {
     let settings = window.settings();
     let hidden = gio::SimpleAction::new_stateful(
@@ -163,16 +235,21 @@ pub(super) fn follow(window: &Window) {
                 .and_then(|state| state.get::<bool>())
                 .unwrap_or(false);
             action.set_state(&shown.to_variant());
-            window.browser().set_show_hidden(shown);
+            for slot in window.slots() {
+                slot.browser().set_show_hidden(shown);
+            }
             window.kept(keys::SHOW_HIDDEN, &shown.to_variant());
         }
     ));
     window.add_action(&hidden);
-    let (column, reversed) = window.browser().sort();
     let sort = gio::SimpleAction::new_stateful(
         "sort",
         Some(glib::VariantTy::new("(sb)").unwrap_or(glib::VariantTy::ANY)),
-        &(column.nick(), reversed).to_variant(),
+        &(
+            SortColumn::of(&settings).nick(),
+            settings.boolean(keys::REVERSED),
+        )
+            .to_variant(),
     );
     sort.connect_activate(glib::clone!(
         #[weak]
@@ -189,29 +266,14 @@ pub(super) fn follow(window: &Window) {
                 return;
             };
             action.set_state(&(column.nick(), reversed).to_variant());
-            window.browser().set_sort(column, reversed);
+            for slot in window.slots() {
+                slot.browser().set_sort(column, reversed);
+            }
             set_enumerated(&window.settings(), keys::SORT, column.into_glib());
             window.kept(keys::REVERSED, &reversed.to_variant());
         }
     ));
     window.add_action(&sort);
-    let browser = window.browser();
-    for (action, property) in [
-        ("win.back", "can-go-back"),
-        ("win.forward", "can-go-forward"),
-        ("win.up", "can-go-up"),
-    ] {
-        window.action_set_enabled(action, browser.property::<bool>(property));
-        browser.connect_notify_local(
-            Some(property),
-            glib::clone!(
-                #[weak]
-                window,
-                move |browser, _| window
-                    .action_set_enabled(action, browser.property::<bool>(property))
-            ),
-        );
-    }
     let history = window.history();
     for (action, property) in [("win.undo", "can-undo"), ("win.redo", "can-redo")] {
         window.action_set_enabled(action, history.property::<bool>(property));
@@ -229,43 +291,94 @@ pub(super) fn follow(window: &Window) {
     keeps_enabled(window);
 }
 
-/// Keeps what is enabled as the selection, the items, the browser's state
-/// and whether it shows a folder change.
+/// The actions that go back, forward and up, each with the property of the
+/// place that enables it.
+const MOVES: [(&str, &str); 3] = [
+    ("win.back", "can-go-back"),
+    ("win.forward", "can-go-forward"),
+    ("win.up", "can-go-up"),
+];
+
+/// Keeps what is enabled as the tab shown's place, its state, whether it
+/// shows a folder, its selection and its items change.
 fn keeps_enabled(window: &Window) {
-    let selection = &window.imp().selection.0;
-    selection.connect_selection_changed(glib::clone!(
-        #[weak]
-        window,
-        move |_, _, _| enabled(&window)
-    ));
-    selection.connect_items_changed(glib::clone!(
-        #[weak]
-        window,
-        move |_, _, _, _| enabled(&window)
-    ));
+    let imp = window.imp();
+    for (action, property) in MOVES {
+        imp.browser_signals.connect_notify_local(
+            Some(property),
+            glib::clone!(
+                #[weak]
+                window,
+                move |browser, _| window
+                    .action_set_enabled(action, browser.property::<bool>(property))
+            ),
+        );
+    }
+    for property in ["state", "folder-shown"] {
+        imp.browser_signals.connect_notify_local(
+            Some(property),
+            glib::clone!(
+                #[weak]
+                window,
+                move |_, _| enabled(&window)
+            ),
+        );
+    }
+    for signal in ["selection-changed", "items-changed"] {
+        imp.selection_signals.connect_local(
+            signal,
+            false,
+            glib::clone!(
+                #[weak]
+                window,
+                #[upgrade_or]
+                None,
+                move |_| {
+                    enabled(&window);
+                    None
+                }
+            ),
+        );
+    }
+    followed(window);
+    tabs_enabled(window);
+}
+
+/// Enables what the tab shown allows, as it is selected.
+pub(super) fn followed(window: &Window) {
     let browser = window.browser();
-    browser.connect_state_notify(glib::clone!(
-        #[weak]
-        window,
-        move |_| enabled(&window)
-    ));
-    browser.connect_notify_local(
-        Some("folder-shown"),
-        glib::clone!(
-            #[weak]
-            window,
-            move |_, _| enabled(&window)
-        ),
-    );
+    for (action, property) in MOVES {
+        window.action_set_enabled(
+            action,
+            browser
+                .as_ref()
+                .is_some_and(|browser| browser.property::<bool>(property)),
+        );
+    }
     enabled(window);
 }
 
-/// Enables what the selection and the place allow.
+/// Enables what acts on the tabs: Restore Closed Tab while a tab closed is
+/// kept, and what the tab menu does to one tab of several where there are
+/// several.
+pub(super) fn tabs_enabled(window: &Window) {
+    let several = window.tab_view().n_pages() > 1;
+    window.action_set_enabled("win.reopen-tab", window.can_reopen());
+    window.action_set_enabled("tab.close-others", several);
+    window.action_set_enabled("tab.move-to-new-window", several);
+}
+
+/// Enables what the selection and the place of the tab shown allow, and
+/// reveals its banners of the trash and of an earlier version; where the
+/// window has no tab -- its last closed with the overview open -- nothing
+/// that acts on a tab's place or items.
 pub(super) fn enabled(window: &Window) {
-    let selected = window.selected();
-    let browser = window.browser();
-    let place = browser.place();
-    let in_trash = matches!(place, Location::Trash);
+    let slot = window.slot();
+    let browser = slot.as_ref().map(Slot::browser);
+    let selected = slot.as_ref().map_or_default(Slot::selected);
+    let in_trash = browser
+        .as_ref()
+        .is_some_and(|browser| browser.place() == Location::Trash);
     let some = !selected.is_empty();
     // An earlier version is read-only, and so is the directory of
     // snapshots that holds it: what would write in either is not offered,
@@ -279,10 +392,16 @@ pub(super) fn enabled(window: &Window) {
     } = window.versions_of_folder();
     let in_version = version.is_some();
     let written = !in_trash && !kept;
-    let folder_shown = browser.property::<bool>("folder-shown");
+    let folder_shown = browser
+        .as_ref()
+        .is_some_and(|browser| browser.property::<bool>("folder-shown"));
     window.action_set_enabled("win.new-folder", folder_shown && written);
-    window.action_set_enabled("win.paste", !kept);
+    window.action_set_enabled("win.paste", slot.is_some() && !kept);
     window.action_set_enabled("win.open", some);
+    // Upstream offers them where every item selected opens in a view.
+    let folders = some && selected.iter().all(crate::item::Item::folder);
+    window.action_set_enabled("win.open-in-new-tab", folders);
+    window.action_set_enabled("win.open-in-new-window", folders);
     window.action_set_enabled("win.copy", some && !in_trash);
     window.action_set_enabled("win.cut", some && written);
     window.action_set_enabled("win.rename", selected.len() == 1 && written);
@@ -294,21 +413,26 @@ pub(super) fn enabled(window: &Window) {
         .is_some_and(|present| present.path.is_dir());
     window.action_set_enabled("win.restore-version", some && back_to);
     window.action_set_enabled("win.current-folder", in_version);
-    let banner = &window.imp().version_banner;
-    if let Some(present) = &version {
-        banner.set_title(&filled(
-            messages::AS_IT_WAS,
-            &[&crate::versions_dialog::day_and_time(
-                present.moment.seconds(),
-            )],
-        ));
-    }
-    banner.set_revealed(in_version);
     window.action_set_enabled("win.restore", some && in_trash);
     window.action_set_enabled("win.delete", some && in_trash);
-    let trash_holds = in_trash && browser.state() == State::Items;
+    let items = browser
+        .as_ref()
+        .is_some_and(|browser| browser.state() == State::Items);
+    let trash_holds = in_trash && items;
     window.action_set_enabled("win.empty-trash", trash_holds);
-    window.imp().trash_banner.set_revealed(trash_holds);
+    if let Some(slot) = &slot {
+        let banner = slot.version_banner();
+        if let Some(present) = &version {
+            banner.set_title(&filled(
+                messages::AS_IT_WAS,
+                &[&crate::versions_dialog::day_and_time(
+                    present.moment.seconds(),
+                )],
+            ));
+        }
+        banner.set_revealed(in_version);
+        slot.trash_banner().set_revealed(trash_holds);
+    }
     let starred = selected.iter().any(crate::item::Item::starred);
     // Only what lies below the home folder is starred, as upstream keeps
     // its list so.
@@ -316,7 +440,7 @@ pub(super) fn enabled(window: &Window) {
     let below_home = selected.iter().all(|item| starrable(&item.path(), &home));
     window.action_set_enabled("win.star", some && written && !starred && below_home);
     window.action_set_enabled("win.unstar", some && starred);
-    window.action_set_enabled("win.select-all", browser.state() == State::Items);
+    window.action_set_enabled("win.select-all", items);
 }
 
 /// The nearest of `path` and the folders above it that is there: where a
@@ -330,7 +454,7 @@ fn nearest(path: &Path) -> PathBuf {
 
 /// What a folder is to earlier versions, read once for it.
 #[derive(Debug, Clone, Default)]
-pub(super) struct Seen {
+pub(crate) struct Seen {
     /// The folder it was read of; none for a place that is no folder.
     folder: Option<PathBuf>,
     /// Where it is now, and when it was kept, where it is a version.
@@ -354,8 +478,11 @@ impl Window {
     /// mount table a folder, kept until another is shown: nothing in
     /// Recent, Starred and the trash, or where the table cannot be read.
     fn versions_of_folder(&self) -> Seen {
-        let folder = self.browser().folder();
-        let seen = &self.imp().versions_seen;
+        let Some(slot) = self.slot() else {
+            return Seen::default();
+        };
+        let folder = slot.browser().folder();
+        let seen = slot.versions_seen();
         if let Some(known) = seen.borrow().as_ref()
             && known.folder == folder
         {
