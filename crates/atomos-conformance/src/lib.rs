@@ -66,6 +66,7 @@ mod gtk;
 mod hardening;
 mod helpers;
 mod inventory;
+mod journal_readers;
 mod language;
 mod lengths;
 mod licence_headers;
@@ -397,7 +398,8 @@ pub enum Set {
     /// the hardening of the units atomos writes, and the rules of the licence
     /// headers, the processor level, the language, the data's places and the
     /// desktop's apps, a float drawn in a property test the one way, a
-    /// window test's waits through the kit, the accuracy statement, and
+    /// window test's waits through the kit, a program that ends read by the
+    /// identifier it says its lines under, the accuracy statement, and
     /// every property test's failing cases kept beside it.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
@@ -505,6 +507,7 @@ pub const RULES: &[Rule] = &[
     specification::levels::RULE,
     float_ranges::RULE,
     window_waits::RULE,
+    journal_readers::RULE,
     lock::RULE,
     markers::RULE,
     character_database::RULE,
@@ -821,6 +824,7 @@ mod tests {
         "C-SPEC-3",
         "C-TESTCODE-6",
         "C-WAITS-1",
+        "C-JOURNAL-1",
         "R22.61",
         "C-COMMIT-1",
         "C-UNICODE-1",

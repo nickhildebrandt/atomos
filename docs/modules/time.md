@@ -28,7 +28,7 @@ certificate valid again.
 | `/etc/atomos/time.yaml` | Every machine | The time service's file, written by the program's own writer and read back by its reader before the image has it: the clocks of the machines that run its networks first, `nearby`, then the project's servers, each once; on a virtual machine `hypervisor: kvm`; and `epoch`, the image's date ([Q-277](../QUESTIONS.md#settled)), before which the clock is never set |
 | `/usr/lib/clock-epoch` | Every machine | Empty; its modification time is the image's date, which the packed image gives it: systemd's PID 1 starts no clock earlier ([Q-244](../QUESTIONS.md#settled), [below](#the-clock-at-start)) |
 | `/var/lib/systemd/timesync/` | Every machine | The directory, the synchronising account's, `0755`, the last time the clock was known synchronised is kept in -- systemd's place and form ([below](#the-clock-at-start)) |
-| `atomos-time-steer.socket`, `atomos-time-steer.service` | Every machine | The **steerer**, the one process that sets the clock, holding `CAP_SYS_TIME` and nothing else, with no network, started by its socket once a boot. The socket, `/run/atomos-time/steer`, is a sequential-packet one, `0600` and owned by the time service's account, which alone may ask it. The steerer answers at once, so an answer later than a second is a steerer gone -- except a connection's first, which waits for the steerer's start as well and is given ten seconds |
+| `atomos-time-steer.socket`, `atomos-time-steer.service` | Every machine | The **steerer**, the one process that sets the clock, holding `CAP_SYS_TIME` and nothing else, with no network, started by its socket once a boot, under an account of its own, `atomos-time-steer`, whose number the journal's retention takes its records by (decision 0295). The socket, `/run/atomos-time/steer`, is a sequential-packet one, `0600` and owned by the time service's account, which alone may ask it. The steerer answers at once, so an answer later than a second is a steerer gone -- except a connection's first, which waits for the steerer's start as well and is given ten seconds |
 | `atomos-time.service` | Every machine | The **synchronising process**, under the account `atomos-time`, with no capability at all and the internet its one reach. It asks the servers, counts agreement per operator, hands the steerer what to do, and writes what it knows to `/run/atomos-time/status`; on a virtual machine it reads the hypervisor's clock, `/dev/ptp_kvm` ([below](#a-virtual-machine)). A check of the boot's assessment (Q-383) |
 | `atomos-time-wait.service` | Every machine anything can set the clock of: a server it reaches, or its hypervisor's (`settable`) | The **waiter**, which provides `time-sync.target` once the kernel says the clock is set (`atomos-time wait`, three minutes at most), as `systemd.special(7)` has a provider do it; where nothing can set the clock there is none, as a wait that can only run out would hold the target, and every calendar timer behind it, back at every boot. Only what is ordered after the target waits for it: it has none of systemd's default dependencies, as `systemd-time-wait-sync.service` has none, so `multi-user.target` is not held back; and a wait whose time ran out -- a machine offline at its start -- is said and no failure of the unit's (`SuccessExitStatus=3`, the status `atomos-time wait` ends with then, apart from every failure), which a boot's assessment would count against the version that runs |
 | `atomos-time-serve.socket` | A machine that runs a network | For each address it serves on -- each `provider` network's own address, and a router pair's shared one ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) -- a datagram socket on 123 and, where it serves NTS, a stream socket on 4460, bound by systemd whether the machine holds the address yet or not (`FreeBind=yes`), open to the served networks alone |
@@ -45,7 +45,11 @@ retain-journal` hourly, which keeps the journal for `retention.security_evidence
 the clock as the steerer set it: the steerer's own lines of its steps,
 `atomos-time: the clock stepped by N nanoseconds`, date what journald
 stamped before them ([decision
-0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)). Those
+0295](../decisions/0295-the-journal-kept-by-the-clock-as-set.md)). A line
+is a record only where it came from the steerer's unit by its stream and
+from its account's number, which journald takes from the socket's own
+credentials: a stream's header names any unit, from a writer of root's
+that has ended. Those
 lines are a record the retention reads, so their words are one constant
 of the program's (`atomos_time::record`), written and read alike; each run
 says how the running boot's clock was set. Where the clock is
@@ -348,10 +352,15 @@ a virtual machine's step is not a real machine's.
   [`systemd-unit`](systemd-unit.md), [`apt`](apt.md) and the account
   module: the files go through the first, the units through the second,
   and the packages through the third -- `ca-certificates` and
-  `publicsuffix` on every machine. The time service's two accounts,
-  `atomos-time` and, where the machine serves time, `atomos-time-serve`,
-  are service accounts of their own; the steerer and the waiter run as
-  users of the moment (`DynamicUser=yes`). The program itself reaches the
+  `publicsuffix` on every machine. The time service's accounts,
+  `atomos-time`, `atomos-time-steer` and, where the machine serves time,
+  `atomos-time-serve`, are service accounts of their own; the waiter runs
+  as a user of the moment (`DynamicUser=yes`). The steerer's account keeps
+  the number its name leads to, 469, on every image and every update: the
+  journal's reader takes a record as the steerer's by that number, in
+  older boots' journals too, so an image on which another account holds
+  it is refused, and a reader that finds the account at another number
+  judges nothing (decision 0295, amended 2026-12-26). The program itself reaches the
   image as every program of atomos's does, built by the engine. Where its
   step runs among the others is worked out from what each reads and writes
   (Q-106).
@@ -401,7 +410,7 @@ module under its baseline (Q-091, decision 0207), and measured by
 
 | Unit | What it keeps | Scores | Ceiling |
 | --- | --- | --- | --- |
-| `atomos-time-steer.service` | `CAP_SYS_TIME` alone, and `@clock` with `ProtectClock` lifted by name -- setting the clock is what it is for -- the real-time clock's device closed to it; no network (`PrivateNetwork`, `AF_UNIX` alone); the time service's file to read; a user of the moment, 32 MiB and two tasks at most; started by its socket once a boot (`StartLimitBurst=1`, `StartLimitIntervalSec=infinity`, `Restart=no`), never restarted, as a steerer started again would grant a step anew | 1.3 | 1.6 |
+| `atomos-time-steer.service` | `CAP_SYS_TIME` alone, and `@clock` with `ProtectClock` lifted by name -- setting the clock is what it is for -- the real-time clock's device closed to it; no network (`PrivateNetwork`, `AF_UNIX` alone); the time service's file to read; its own account, `atomos-time-steer`, whose number dates the journal's records (a user of the moment until 2026-12-26: the score is the same, 1.1 measured that day before and after, the only line changed `User=`), 32 MiB and two tasks at most; started by its socket once a boot (`StartLimitBurst=1`, `StartLimitIntervalSec=infinity`, `Restart=no`), never restarted, as a steerer started again would grant a step anew | 1.1 (2026-12-26) | 1.6 |
 | `atomos-time.service` | No capability, an empty bounding set; the account `atomos-time`; `AF_INET`, `AF_INET6`, `AF_UNIX`; `@clock` to read the kernel's discipline, which `ProtectClock` refuses, with no capability to change it; its file and the Public Suffix List to read, the saved time's directory to write where it is there (`ReadWritePaths=-`); on a virtual machine the PTP clocks to read (`char-ptp r`); its runtime directory kept when it stops, as the steerer's socket is in it | 1.7, 2.0 on a virtual machine | 2.3 |
 | `atomos-time-wait.service` | No capability and no network (`RestrictAddressFamilies=none`): the kernel's state of the clock read, and nothing else | 1.0 | 1.3 |
 | `atomos-time-serve.service` | No capability, an empty bounding set; the account `atomos-time-serve`; no network of its own (`PrivateNetwork=yes`, `AF_UNIX` alone) -- its sockets systemd's, bound in the machine's namespace and handed over -- the served networks alone allowed to send; `ProtectClock=yes`; the status record read, as everyone may, the file system otherwise read-only (`ProtectSystem=strict`); its certificate and key as credentials; started again after a failure (`Restart=on-failure`), as it keeps nothing whose loss grants anything | 0.7, on a real and a virtual machine alike | 1.0 |
@@ -469,7 +478,7 @@ records what it was asked to install:
 | A machine that serves no time listens on nothing but the steerer's socket, `/run/atomos-time/steer` | Decision 0207: no listener |
 | The file written by the program's own writer, read back by its reader: the routers first, each once, then the servers; the image's date as `epoch`, the archive's day where the build knows it and Debian 13's release otherwise | What the build writes is what the program reads, one format |
 | `/usr/lib/clock-epoch` empty, `0644`, root's; `/var/lib/systemd/timesync` the synchronising account's, `0755`; the unit's `ReadWritePaths=-/var/lib/systemd/timesync` and no `StateDirectory=`; the place the state model's | The clock at start, never waited for |
-| The steerer: `CAP_SYS_TIME` alone, `@clock`, `ProtectClock` left out with why, no network, a user of the moment, started once a boot; its socket `0600` and the account's | The privileges decision 0207 splits |
+| The steerer: `CAP_SYS_TIME` alone, `@clock`, `ProtectClock` left out with why, no network, its own account `atomos-time-steer` at the number its name leads to, started once a boot; its socket `0600` and the time service account's | The privileges decision 0207 splits |
 | The synchronising process: an empty bounding set, its own account, the internet, `@clock` to read, its runtime directory kept, a check of the boot's assessment | The same |
 | The waiter: wanting and before `time-sync.target`, after the synchronising process, `atomos-time wait 180`, `TimeoutStartSec=200s`, no default dependencies, conflicting with `shutdown.target`, `SuccessExitStatus=3`, no network | systemd.special(7) |
 | A virtual machine, serving time or not: `hypervisor: kvm`, `char-ptp r`, the driver's unit, systemd's as systemd ships it, wanted and waited for; the udev rule; a real machine none of it | Round 16: the hypervisor's clock where it is KVM, and nothing anywhere else |

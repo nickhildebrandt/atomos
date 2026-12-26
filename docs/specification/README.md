@@ -716,6 +716,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/hardening.rs | critical | CONTRIBUTING §12; REQ-CI-56 | the hardening maxim as the code holds it; a false pass lets a unit relax its hardening |
 | crates/atomos-conformance/src/helpers.rs | critical | CONTRIBUTING §5d; CONTRIBUTING §13; REQ-CI-55 | the rule that a shared helper is written once; a false pass lets a second copy through |
 | crates/atomos-conformance/src/inventory/ | critical | CONTRIBUTING §7; REQ-CI-42 | the inventory of the tests held to the tables that name them; a false pass lets a test go unlisted and unrun |
+| crates/atomos-conformance/src/journal_readers.rs | critical | CONTRIBUTING §12d; [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) | the rule that a program that ends is read by its identifier, not its unit; a false pass lets a claim miss a line journald filed under no unit, green where the line was said |
 | crates/atomos-conformance/src/language.rs | critical | CONTRIBUTING §1; REQ-CI-46 | the rule of English throughout; a false pass lets the gate pass text in another language |
 | crates/atomos-conformance/src/lengths.rs | critical | CONTRIBUTING §5d; REQ-CI-51 | the rule of a file's length; a false pass lets the gate pass a file over the limit |
 | crates/atomos-conformance/src/lib.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); [0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md); REQ-CI-384; REQ-CI-411 | the registry of every rule with its breakers and passers; a rule left out of it is never run and the lint gate passes without it |
@@ -1235,6 +1236,7 @@ at the rates that measurement assumes.
 | crates/atomos-jinja/ | major | [0030](../decisions/0030-the-template-engine-is-ours.md); [0017](../decisions/0017-the-whole-template-language.md) | the Jinja2 engine atomos renders with, held to Python's Jinja2; a fault is a refused or visibly wrong render, found by the differential tests |
 | crates/atomos-journal/ | major | [0095](../decisions/0095-journal-verification-in-rust.md); [0200](../decisions/0200-the-ci-in-rust.md) | a journal line's priority, readiness, and the journal's file format |
 | crates/atomos-journal/src/accepting.rs | major | CONTRIBUTING §12d | what a serving loop says and waits after a failed accept |
+| crates/atomos-journal/src/ending.rs | major | [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) | the programs known to end before journald reads their last datagram, by unit and identifier; a program missing lets a `journal-not` hold over its line that lost its unit |
 | crates/atomos-journal/src/entry.rs | major | [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md); M0.127 | one entry as a program says it, its priority, message, fields and place in the source; a fault misnames an entry, visible in the journal |
 | crates/atomos-journal/src/file.rs | critical | [0095](../decisions/0095-journal-verification-in-rust.md); [0093](../decisions/0093-journal-verification-off-the-machine.md) | reads journal files from a machine with the checks systemd's reader makes before trusting a byte, beneath the sealed journal's verification; a misread verifies bytes other than the ones on disk |
 | crates/atomos-journal/src/lib.rs | major | [0200](../decisions/0200-the-ci-in-rust.md) | a line's priority as sd-daemon names it |
@@ -1929,6 +1931,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/floats.rs | minor | CONTRIBUTING §5d | a float drawn from a range in a property test, an integer scaled onto it |
 | crates/atomos-testkit/src/golden.rs | critical | CONTRIBUTING §5d; M0.242 | the one reading of `ATOMOS_BLESS`; a misread blesses a golden where a test must compare, and the test passes what it should fail |
 | crates/atomos-testkit/src/heard.rs | minor | CONTRIBUTING §7 | the log a test listens to |
+| crates/atomos-testkit/src/held_journald.rs | minor | CONTRIBUTING §7; [0256](../decisions/0256-one-standard-of-logging-and-diagnosis.md) | Debian's journald held while a sender ends: the oracle of testd's journal claims, of the retention's record reader and of journald's attribution of a stream and a datagram; code only those oracles reach, measured under them (`COVERAGE_ORACLES`) |
 | crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
 | crates/atomos-testkit/src/http.rs | minor | [0336](../decisions/0336-one-reader-of-http-heads.md); CONTRIBUTING §7 | the harness's one HTTP/1.1 server on the loopback, of which every server of a test's is a configuration |
 | crates/atomos-testkit/src/ipp.rs | minor | CONTRIBUTING §7 | a printer in a test's process |

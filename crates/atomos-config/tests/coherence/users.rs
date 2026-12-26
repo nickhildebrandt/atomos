@@ -172,7 +172,7 @@ fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
                     "a name none of atomos-backup, atomos-snapshot, atomos-thin, \
                      atomos-restore, atomos-receive, atomos-kiosk-screen, atomos-feeds, \
                      atomos-feeds-sets, atomos-ingress, atomos-node, atomos-time, \
-                     atomos-time-serve, atomos-wpa-supplicant, atomos-bluetoothd, atomos-realtime, \
+                     atomos-time-steer, atomos-time-serve, atomos-wpa-supplicant, atomos-bluetoothd, atomos-realtime, \
                      atomos-search-feed, atomos-drawing, atomos-scand, atomos-signer is, nor one \
                      beginning with atomos-receive-"
                 ),

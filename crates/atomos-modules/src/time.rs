@@ -88,7 +88,7 @@ use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::time::{
     ACCOUNT, CLOCK_EPOCH, NTP, NTS_KE, SAVED_TIME, SERVER_ACCOUNT, SERVER_TABLE, SERVER_UNIT,
-    STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
+    STEERER_ACCOUNT, STEERER_UNIT, SYNCHRONISER_UNIT, WAITER_UNIT,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -324,6 +324,10 @@ fn kept_by_the_time_service(
         build.image,
         &Account::service(&atomos_config::accounts::TIME_SYNCHRONISER),
     )?;
+    account::install(
+        build.image,
+        &Account::service(&atomos_config::accounts::TIME_STEERER),
+    )?;
     let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
     // The routers first, asked from every sixteen seconds on; then the
     // project's servers, each once.
@@ -434,8 +438,11 @@ fn image_date(build: &Build<'_>) -> i64 {
 /// `atomos-time-steer.service`: the one process that sets the clock
 /// (decision 0207), started by its socket's first connection and never
 /// again this boot -- whether the clock was set this boot lives in it, and
-/// one step a boot is all it grants. A user of
-/// the moment: it owns nothing that outlasts it. `CAP_SYS_TIME` and the
+/// one step a boot is all it grants. An account of its own
+/// ([`atomos_config::accounts::TIME_STEERER`]), numbered by its name: its
+/// records of the clock outlast it in the journal, where the retention
+/// takes them by that number (decision 0295), which a user of the moment
+/// would hand to the next service that starts. `CAP_SYS_TIME` and the
 /// clock's calls, nothing else; no network, local sockets alone; its
 /// configuration, for the image's dates. Its socket is the synchronising
 /// account's, `0600`, and it answers that account alone.
@@ -446,6 +453,7 @@ fn steerer(places: &Context) -> Service {
         restart: Restart::OnceABoot,
         readable: vec![places.configuration.display().to_string()],
         private_devices: true,
+        user: User::Fixed(STEERER_ACCOUNT.to_owned()),
         // One process, one thread, as the broker that wakes the machine is.
         limits: Limits {
             memory: Some("32M".to_owned()),

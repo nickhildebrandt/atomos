@@ -57,7 +57,7 @@ made through the one account module and named in the build's decisions
 | `atomos-feeds`, `atomos-feeds-sets` | [`threats`](../modules/threats.md) | a machine that fetches feeds: the fetcher, and the loader of the firewall's sets |
 | `atomos-ingress` | [`ingress`](../modules/ingress.md) | a machine with an interface to attach the XDP program to, for its pins |
 | `atomos-node` | [`telemetry`](../modules/telemetry.md) | a machine that ships its journal, for its cursor |
-| `atomos-time`, `atomos-time-serve` | [`time`](../modules/time.md) | every machine, the time service's synchronising process; a machine that serves time, its server |
+| `atomos-time`, `atomos-time-steer`, `atomos-time-serve` | [`time`](../modules/time.md) | every machine, the time service's synchronising process and its steerer -- the steerer's numbered by its name, which no other account is given, as the journal's retention takes its records by it (decision 0295); a machine that serves time, its server |
 | `atomos-wpa-supplicant` | [`drivers`](../modules/drivers.md) | a machine with a wireless card, for `wpa_supplicant` |
 | `atomos-bluetoothd` | [`drivers`](../modules/drivers.md) | a machine with a Bluetooth controller, for BlueZ's `bluetoothd` (roadmap M22.104) |
 | `atomos-realtime` | [`desktop`](../modules/desktop.md) | a machine with the desktop, for the grant of realtime scheduling (decision 0253) |

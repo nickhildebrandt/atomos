@@ -658,9 +658,11 @@ fn the_clock_starts_no_earlier_than_the_image_s_date_and_keeps_the_last_time_it_
 #[test]
 fn the_steerer_holds_the_clock_alone_and_nothing_else_and_starts_once_a_boot() {
     // Decision 0207: CAP_SYS_TIME and the clock's calls, no network but
-    // local sockets, a user of the moment, its socket the synchronising
-    // account's alone, and one start a boot -- its socket's next
-    // connection starts no second one.
+    // local sockets, its socket the synchronising account's alone, and one
+    // start a boot -- its socket's next connection starts no second one.
+    // Decision 0295 as amended 2026-12-26: an account of its own, numbered
+    // by its name, whose number the retention takes its records by -- with
+    // every wall `DynamicUser=` gave it written out.
     let image = common::build_case(LAPTOP, &Recording::default());
     let steering = text(&image, &unit(STEERER_UNIT));
     for line in [
@@ -668,7 +670,8 @@ fn the_steerer_holds_the_clock_alone_and_nothing_else_and_starts_once_a_boot() {
         "Type=exec",
         "Requires=atomos-time-steer.socket",
         "StandardInput=socket",
-        "DynamicUser=yes",
+        "User=atomos-time-steer",
+        "Group=atomos-time-steer",
         "Restart=no",
         "StartLimitIntervalSec=infinity",
         "StartLimitBurst=1",
@@ -681,12 +684,22 @@ fn the_steerer_holds_the_clock_alone_and_nothing_else_and_starts_once_a_boot() {
         "ReadOnlyPaths=/etc/atomos/time.yaml",
         "NoNewPrivileges=yes",
         "ProtectSystem=strict",
+        "ProtectHome=yes",
+        "PrivateTmp=disconnected",
+        "RemoveIPC=yes",
+        "RestrictSUIDSGID=yes",
     ] {
         assert!(
             steering.contains(&format!("\n{line}\n")),
             "{line}: {steering}"
         );
     }
+    assert!(
+        text(&image, "/etc/passwd").contains(
+            "\natomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin\n"
+        ),
+        "the steerer's account, at the number its name leads to"
+    );
     assert!(!steering.contains("ProtectClock=yes"), "{steering}");
     assert!(
         steering.contains("# ProtectClock= left out: setting the clock is what this unit is for"),

@@ -57,6 +57,11 @@ toml = { workspace = true }
 unicode-normalization = { workspace = true }
 
 [dev-dependencies]
+# The one list of the programs known to end before journald reads their
+# last datagram, which the test daemon weighs a claim's lines by: C-JOURNAL-1's
+# own list is held to it, a test's link alone (the driver links no product
+# crate).
+atomos-journal = { workspace = true }
 # A test's bound on the work over a hostile input, and the one a test of
 # the width table's generator holds its time to, are of the test kit's
 # categories of time (§7, §5d rule 35), never a literal; and the

@@ -2159,6 +2159,7 @@ dependencies = [
 name = "atomos-time"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
