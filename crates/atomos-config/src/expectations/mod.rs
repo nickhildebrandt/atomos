@@ -71,6 +71,7 @@ use crate::schema::Config;
 use crate::schema::firewall::Port;
 
 pub use desktop::{POWER_SOCKET, SCREEN_COMMAND_LINE};
+pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use hardening::{
     AS_SHIPPED, BACKEND_EXPOSURE, BASELINE_AS_SYSTEMD_SHOWS, BLUETOOTH_EXPOSURE,
     CREDENTIAL_IMPORTS, CREDENTIALS_DROP_IN, CredentialImport, DHCP_EXPOSURE, DRAWING_EXPOSURE,

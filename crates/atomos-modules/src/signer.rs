@@ -14,7 +14,10 @@
 //! TPM through its role ([`systemd::TpmRole::Signer`]) -- `/dev/tpmrm0` its
 //! one device --, local sockets alone in a network namespace of its own
 //! (`PrivateNetwork=yes`, `RestrictAddressFamilies=AF_UNIX`), under the
-//! whole baseline. Started by its socket's first connection, which listens
+//! whole baseline, in the trust layer of the base (decision 0152's layer
+//! of the machine's keys), so that the base's units it signs for
+//! never wait on what runs above the base. Started by its socket's first
+//! connection, which listens
 //! before `sysinit.target` without systemd's default dependencies, since the
 //! journal's anchor is signed in decision 0065's moment; ordered after
 //! `tpm2.target`, the TPM's device as udev leaves it, and systemd's units
@@ -25,6 +28,7 @@
 //! every caller), and the boot it runs as systemd says it
 //! ([`atomos_signer::BOOT`]), since `ProcSubset=pid` hides the kernel's.
 
+use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -63,7 +67,8 @@ const NAME: &str = "atomos-device-signer";
 const TPM_DEVICE: &str = "dev-tpmrm0.device";
 
 /// The signer's service: its program, its account in the TPM's group, the
-/// TPM through its role, its socket before `sysinit.target`.
+/// TPM through its role, its socket before `sysinit.target`, in the trust
+/// layer.
 #[must_use]
 pub fn service() -> Service {
     let mut service = Service::declared(
@@ -89,7 +94,8 @@ pub fn service() -> Service {
             .running(&[atomos_signer::PROGRAM])
             .reaching(Network::Unix)
         }),
-    );
+    )
+    .in_layer(Layer::Trust);
     service.listening = Some(Listening {
         path: atomos_signer::SOCKET.to_owned(),
         // Whoever connects is judged by the signer itself, by its pidfd
@@ -238,7 +244,8 @@ mod tests {
     /// Verifies: REQ-TPM-10, REQ-TPM-13. Technique: partition. Oracle: specification.
     /// The signer is the unit given the TPM in its role, without network, as
     /// its account in the TPM's group, socket-activated before
-    /// `sysinit.target`: each directive the brief and decision 0065 name.
+    /// `sysinit.target`, in the trust layer: each directive the brief and
+    /// decisions 0065 and 0152 name.
     #[test]
     fn the_signer_s_unit_holds_the_tpm_in_its_role_and_listens_before_sysinit() {
         let image = rendered(&admitted());
@@ -252,6 +259,9 @@ mod tests {
             "DefaultDependencies=no",
             "StandardInput=socket",
             "ExecStart=/usr/lib/atomos/atomos-device-signer",
+            // In the base's trust layer (decision 0152), below what runs
+            // above it.
+            "Slice=base-trust.slice",
         ] {
             assert!(
                 unit.lines().any(|written| written == line),

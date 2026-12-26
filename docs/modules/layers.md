@@ -13,9 +13,9 @@ has an empty workload slice, and the claims ask its base all the same.
 | --- | --- | --- |
 | Clock | the clock the machine keeps before any network: the hypervisor's, read where the machine is a guest | `base.slice` |
 | Storage | the pools, their import, their keys -- the early key's among them -- what looks after them, a restore before the datasets mount | `base-storage.slice` |
-| Network | the firewall and its sets, NetworkManager, the supplicant, the XDP ingress program, Kea, Unbound and the names of the leases, chrony | `base-network.slice` |
-| Trust | the keyring, the serial line's password agent, the SSH host key's agent | `base-trust.slice` |
-| Agent | sshd, the journal's sealing and shipping, the machine's health, its updates, its backups, its domain, the threat feeds' fetcher | `base-agent.slice` |
+| Network | the firewall and its sets, NetworkManager, the supplicant, the XDP ingress program, Kea, Unbound and the names of the leases, the reflector of multicast DNS and SSDP between a router's networks, chrony | `base-network.slice` |
+| Trust | the keyring, the serial line's password agent, the SSH host key's agent, the signer that uses the TPM's keys | `base-trust.slice` |
+| Agent | sshd, the journal's sealing and shipping, the metrics' shipping and the providers it asks for readings, the machine's health -- the grant of realtime scheduling among it, whose canary guards the processors against realtime threads --, its updates, its backups, its domain, the threat feeds' fetcher | `base-agent.slice` |
 | Workload | everything else: the operator's services, a kiosk, and k3s, databases and the plane as they come | `workload.slice` |
 
 systemd reads a dash in a slice's name as a step down its tree, so every base
@@ -42,6 +42,26 @@ base's floor and the workload's bounds below. A session's processes -- a
 kiosk's, a desktop session's -- run in their session's scope under
 `user.slice`, held by the memory module's shares, whatever slice the unit
 that started them stands in.
+
+**What serves a person's session from the system is placed by what it does,
+not by whom it serves.** The grant of realtime scheduling stands in the
+agent's layer: its canary guards the machine's processors against realtime
+threads, and in the workload a fork bomb there kept it unheard past its
+750 ms in 10 of 20 storms, demoting the person's sound with no
+realtime thread at fault
+([measurement 0424](../measurements/0424-the-realtime-grant-s-canary-beside-a-fork-bomb.md)).
+The session's own unit, the unit that finds what it draws with, the person's
+search feed, the broker that wakes the machine for a person's alarm and the
+unit that puts the consoles back on the screen stand in the workload, as
+every unit nobody placed does: the session's units are started from the
+workload and run its person's processes, the consoles' unit runs only where
+the boot failed, and the wake broker is proposed for the agent's layer
+(roadmap M22.461). The scan service stands in the workload too: it serves
+the desktop's apps a person scans with, started by its socket for them and
+ended a minute after their last call (no image carries it yet). The
+metrics' shipper and the providers it asks stand in the agent's layer
+beside the journal's shipper: the machine's readings are to go out while
+the workload is flooded.
 
 **What protects the base**, measured
 ([measurement 0140](../measurements/0140-what-protects-the-base.md)):
