@@ -51,10 +51,40 @@ pub const KEY_ESCAPE: u16 = 1;
 /// `KEY_S`, the last of the first 32 key codes: a device that has every
 /// one of them but `KEY_RESERVED` is a full keyboard to udev's `input_id`.
 pub const KEY_S: u16 = 31;
+/// `KEY_2`, the digit two above the letters.
+pub const KEY_2: u16 = 3;
 /// `KEY_TAB`.
 pub const KEY_TAB: u16 = 15;
+/// `KEY_W`.
+pub const KEY_W: u16 = 17;
+/// `KEY_E`.
+pub const KEY_E: u16 = 18;
+/// `KEY_R`.
+pub const KEY_R: u16 = 19;
+/// `KEY_I`.
+pub const KEY_I: u16 = 23;
+/// `KEY_ENTER`: the Return key.
+pub const KEY_ENTER: u16 = 28;
+/// `KEY_LEFTCTRL`.
+pub const KEY_LEFT_CTRL: u16 = 29;
+/// `KEY_D`.
+pub const KEY_D: u16 = 32;
+/// `KEY_F`.
+pub const KEY_F: u16 = 33;
+/// `KEY_G`.
+pub const KEY_G: u16 = 34;
+/// `KEY_L`.
+pub const KEY_L: u16 = 38;
+/// `KEY_LEFTSHIFT`.
+pub const KEY_LEFT_SHIFT: u16 = 42;
 /// `KEY_LEFTALT`.
 pub const KEY_LEFT_ALT: u16 = 56;
+/// `KEY_HOME`.
+pub const KEY_HOME: u16 = 102;
+/// `KEY_LEFT`: the arrow.
+pub const KEY_LEFT: u16 = 105;
+/// `KEY_RIGHT`: the arrow.
+pub const KEY_RIGHT: u16 = 106;
 /// `KEY_LEFTMETA`: the left Super key.
 pub const KEY_LEFT_META: u16 = 125;
 /// `BTN_LEFT`.
