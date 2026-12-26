@@ -75,6 +75,11 @@ pub(crate) enum Command {
     /// `endured`: the sampling stopped, and each resource judged by its
     /// slope.
     Endured,
+    /// `reloaded <name>`: the resolver reloaded, and whether it answers
+    /// the name of a lease the prober keeps as it did before, once
+    /// systemd's reload of the service that names the leases is done
+    /// (`networks:lease_names_reloaded`).
+    Reloaded(String),
     /// What the machine holds, read out.
     ReadOut(ReadOut),
     /// `coverage <unit>`, and after a tab each place of the project's files:
@@ -219,9 +224,12 @@ pub(crate) fn answered(
         | Command::Way(_)
         | Command::Woken(..)
         | Command::Step(_)
-        // Answered before, by the long run's sampling.
+        // Answered before: by the long run's sampling, and a lease's name
+        // answered still once the resolver was reloaded, asked once the
+        // prober holds it (decision 0076).
         | Command::Sample
-        | Command::Endured => String::new(),
+        | Command::Endured
+        | Command::Reloaded(_) => String::new(),
     }
 }
 
@@ -287,6 +295,7 @@ pub(crate) fn command(line: &str) -> Option<Command> {
                 "ask" => Some(Command::Ask(id)),
                 "beyond" => Some(Command::Beyond(id)),
                 "restart" => Some(Command::Step(StepCommand::Restart(id))),
+                "reloaded" => Some(Command::Reloaded(id)),
                 _ => None,
             }
         }
@@ -701,6 +710,9 @@ mod tests {
                 ))),
                 Some(Command::Sample),
                 Some(Command::Endured),
+                Some(Command::Reloaded(
+                    "atomos-reloaded.lan.example.org".to_owned()
+                )),
             ]
         );
     }
@@ -823,6 +835,8 @@ mod tests {
             "restart",
             "restart ",
             "restart a b",
+            "reloaded",
+            "reloaded a b",
         ] {
             assert_eq!(command(other), None, "{other:?}");
         }
