@@ -42,6 +42,8 @@ mod editing;
 mod history;
 #[path = "window/names.rs"]
 mod names;
+#[path = "window/provider.rs"]
+mod provider;
 #[path = "window/session.rs"]
 mod session;
 #[path = "window/small.rs"]
@@ -50,6 +52,10 @@ mod small;
 mod tabs;
 
 fn main() -> ExitCode {
+    // This binary linked under a helper's name is that helper, for the
+    // search provider's tests: the answers helper itself, confined, or one
+    // that answers nothing ([`provider`]).
+    provider::helper_by_name();
     let mut tests = vec![
         Test::new("every_view_is_drawn_and_named", every_view),
         Test::new(
@@ -122,6 +128,7 @@ fn part_tests() -> Vec<Test> {
     tests.extend(small_tests());
     tests.extend(history_tests());
     tests.extend(session_tests());
+    tests.extend(provider::provider_tests());
     tests
 }
 

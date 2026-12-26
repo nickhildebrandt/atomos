@@ -180,6 +180,13 @@ pub const SHORTCUT_NEW_TIMER: Label = Label::in_context(SHORTCUTS, "New Timer");
 /// [`crate::application::PROGRAM`]'s.
 pub const LABELS: [Label; 3] = [ABOUT, UNDO, DONE];
 
+/// The desktop entry's search keywords, which the shell's search sets
+/// aside from a place's name (decision 0262; [`crate::search_provider`]).
+pub const KEYWORDS: Message = Message::new("time;timer;alarm;world clock;stopwatch;time zone;");
+/// The word that joins a time to its place in a search, "time in Berlin":
+/// the port's.
+pub const SEARCH_IN: Message = Message::in_context("search", "in");
+
 /// Every message of the program's own code, in the order the template
 /// lists them.
 #[must_use]
@@ -253,6 +260,8 @@ pub fn all() -> Vec<Message> {
         SECTION_TIMER,
         SHORTCUT_TIMER_ESCAPE.message(),
         SHORTCUT_NEW_TIMER.message(),
+        KEYWORDS,
+        SEARCH_IN,
     ]
 }
 
@@ -267,6 +276,9 @@ pub fn note(message: Message) -> Option<&'static str> {
             Some("Translators: %s is how many were deleted, such as 3.")
         }
         SELECTED => Some("Translators: %s is how many items are selected, such as 3."),
+        SEARCH_IN => Some(
+            "Translators: the word that joins a time to its place in a search of the desktop, as in \"time in Berlin\"; one word, no spaces.",
+        ),
         ALARM_SET => {
             Some("Translators: %s is how long until the alarm rings, such as 7 hours, 30 minutes.")
         }
@@ -294,6 +306,18 @@ fn lookup(message: &Message, count: Option<u64>) -> String {
     match count {
         Some(count) => translation::counted(DOMAIN, message, count),
         None => translation::message(DOMAIN, message),
+    }
+}
+
+/// A place's name as its world clock names it, in the shell's date menu
+/// and its search too: the city, and its state where it has one, in the
+/// user's language.
+#[must_use]
+pub fn place_title(place: &atomos_places::Place) -> String {
+    let name = place_name(&place.name);
+    match place.state.as_ref().map(place_name) {
+        Some(state) => format!("{name}, {state}"),
+        None => name,
     }
 }
 

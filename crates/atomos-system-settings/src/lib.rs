@@ -22,6 +22,7 @@ pub mod portrait;
 pub mod pulse;
 pub mod resources;
 pub mod row_item;
+pub mod search_provider;
 pub mod settings;
 pub mod sources;
 pub mod varlink;

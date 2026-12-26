@@ -1,0 +1,9 @@
+# The system calls this helper makes once it is confined, @generated from its trace (decision 0139).
+# A call with a reason after it is the margin, allowed though the trace need not show it.
+brk  # the allocator grows the heap for a question whose numbers outgrow the reference's; the address-space limit bounds it
+clock_gettime  # the clock a question's deadline is read by: the vDSO answers it where the machine's clock source allows, a call where it does not (an unstable TSC, HPET)
+mmap  # the allocator maps a large number's digits, past what the reference's questions need; the address-space limit bounds it
+mremap  # the allocator grows a large number's mapping in place
+munmap  # the allocator gives a large number's mapping back
+recvfrom
+sendmsg

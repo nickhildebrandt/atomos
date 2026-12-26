@@ -779,6 +779,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // folders, chosen in Files's context menu, opens the folder in the
     // Console (decision 0329), whose host service starts ada's shell there,
     // and a command typed into the Console's window runs in it (M22.411).
+    // And the apps answer the shell's search, each started by the bus for
+    // it (decision 0262, M22.52): the Calculator through its confined
+    // answers helper, the Clocks a place, the Settings a page.
     // A change of the machine's zone followed by the Clocks and their alarm
     // service (decision 0331).
     // And through all of it no process killed for its memory, the memory's
@@ -887,6 +890,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     text_passes_between_two_apps(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
+    acceptance::search::the_apps_answer_the_search(&machine, port, &key);
     acceptance::desktop_chromium::chromium_keeps_its_app_identity(port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     let root = at.join("keys/ssh-root");

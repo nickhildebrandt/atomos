@@ -165,12 +165,25 @@ Apps can add to the shell, each in one place made for it:
   each its city and its time, and the weather of the place Weather shows.
   The menu shows what it was told last at once, and asks the apps again
   as it opens.
-- **Search results** in the overview, under the apps: your files whose
-  names match, under the Files' name and icon, and the Weather's places,
-  each app's results under its name and icon. Click a result to open it
-  in its app -- a file opens as Files opens it; click the app's name to
-  open the app's own search with what you typed. An app that does not
-  answer within a second is left out of that search.
+- **Search results** in the overview, under the apps, each app's results
+  under its name and icon:
+  - your files whose names match, under the Files' name and icon, and
+    the Weather's places;
+  - the Calculator's answer to a calculation or a conversion of units you
+    type, such as `2*(3+4)` or `1 inch in cm` -- units by their English
+    symbols, the words `in` and `to` alike; currencies are not converted
+    yet;
+  - the Clocks' places and their time there now, by a city's name, as
+    `time in Berlin` or by a time zone such as `Europe/Berlin`;
+  - the Settings' pages whose names, descriptions or search words match.
+
+  Click a result to open it in its app -- a file as Files opens it, a
+  calculation in a new tab of the Calculator, a place among the Clocks'
+  world clocks, a page of the Settings; click the app's name to open the app's own search with what
+  you typed. An app that does not answer within a second is left out of
+  that search. The Calculator works out what you typed in a helper of its
+  own that can open no file, make no connection and start no program, so
+  that nothing typed there reaches anything else.
 
 The files come from your search service, which knows the name of every
 file and folder in your home -- not what is in them -- and keeps up with

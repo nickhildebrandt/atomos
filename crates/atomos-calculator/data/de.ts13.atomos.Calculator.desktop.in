@@ -10,6 +10,7 @@ Icon=de.ts13.atomos.Calculator
 Terminal=false
 Type=Application
 DBusActivatable=true
+Implements=org.gnome.Shell.SearchProvider2;
 StartupNotify=true
 Categories=GTK;Utility;Calculator;
 X-Purism-FormFactor=Workstation;Mobile;

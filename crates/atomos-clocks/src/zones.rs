@@ -20,34 +20,41 @@ pub fn read(
     places: Vec<&'static Place>,
     then: impl FnOnce(Vec<Located>) + 'static,
 ) -> glib::JoinHandle<()> {
-    let reading = gio::spawn_blocking(move || {
-        places
-            .into_iter()
-            .map(|place| (place, place.time_zone()))
-            .collect::<Vec<Located>>()
-    });
-    glib::spawn_future_local(async move { read_back(reading.await, then) })
+    glib::spawn_future_local(async move {
+        // Nothing is handed where the reader panicked, which the journal was
+        // told.
+        located(places).await.map_or_default(then);
+    })
 }
 
-/// Hands `then` the zones read; where their reader panicked, the journal
-/// is told, and `then` is not called.
-fn read_back(
-    read: Result<Vec<Located>, Box<dyn std::any::Any + Send>>,
-    then: impl FnOnce(Vec<Located>),
-) {
-    match read {
-        Ok(located) => then(located),
-        Err(_) => journal::say(
+/// The zones of `places`, read off the main thread, in the order given;
+/// none where their reader panicked, which the journal is told.
+pub async fn located(places: Vec<&'static Place>) -> Option<Vec<Located>> {
+    read_back(
+        gio::spawn_blocking(move || {
+            places
+                .into_iter()
+                .map(|place| (place, place.time_zone()))
+                .collect::<Vec<Located>>()
+        })
+        .await,
+    )
+}
+
+/// The zones read; none where their reader panicked, which the journal is
+/// told.
+fn read_back(read: Result<Vec<Located>, Box<dyn std::any::Any + Send>>) -> Option<Vec<Located>> {
+    read.inspect_err(|_| {
+        journal::say(
             Priority::Warning,
             "the zones of the places could not be read: their reader panicked",
-        ),
-    }
+        );
+    })
+    .ok()
 }
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-
     use super::{read, read_back};
     use crate::places;
 
@@ -78,10 +85,10 @@ mod tests {
 
     #[test]
     fn a_reader_that_panicked_hands_nothing_on() {
-        let called = Cell::new(false);
-        read_back(Err(Box::new("lost")), |_| called.set(true));
-        assert!(!called.get());
-        read_back(Ok(Vec::new()), |located| called.set(located.is_empty()));
-        assert!(called.get());
+        assert!(read_back(Err(Box::new("lost"))).is_none());
+        assert_eq!(
+            read_back(Ok(Vec::new())).map(|located| located.len()),
+            Some(0)
+        );
     }
 }
