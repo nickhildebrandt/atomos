@@ -12,7 +12,11 @@ description = "atomos's own document store (decision 0334): org.freedesktop.port
 # Carried by no image until the sandbox's helper attaches an app's view
 # (roadmap M22.3, decision 0334), as the portal it stands beside.
 carried = false
+domain = "desktop/session/document-store"
 role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
 
 [[test]]
 harness = false

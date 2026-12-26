@@ -14,6 +14,12 @@ description = "The erasure code of atomos's S3: a Cauchy Reed-Solomon code over 
 harness = false
 name = "budgets"
 
+[package.metadata.atomos]
+domain = "network"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dev-dependencies]
 # The CRC-32 the golden vectors keep of the widest generators.
 atomos-crc = { workspace = true }

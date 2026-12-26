@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "What people's own test suites report, read: JUnit's XML, CTRF 0.4 and TAP 14, each by what the document is and never by its file's name, each total -- every input read or refused"
 
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A JUnit report, read by atomos's one XML reader under the bounds a
 # document from anyone is held to.

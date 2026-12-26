@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account"
 
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The test multiplexer's waits on its sockets, each a moment at most, with
 # the feature `multiplexer` alone.

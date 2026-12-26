@@ -13,8 +13,12 @@ description = "The operations service of the atomos Desktop: the long work of ev
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
 desktop = true
+domain = "desktop/session/operations"
 libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
 
 [[test]]
 # The helper's list of system calls and its breakers: the binary is the

@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The time service's interface (decision 0207), de.ts13.atomos.Time on atomos's own Varlink, its one definition: the clock's synchronisation -- how it stands, how exact, from whom, or why nothing can set it -- as the interface carries it and `atomos-time status` prints it, the one client every program that asks or waits for the clock calls, and the one server the synchronising process and atomos-testd's world serve it by, judging each caller by its user"
 
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # What the server says of a connection it ended or could not accept, with
 # every cause under it (§5d rule 39).

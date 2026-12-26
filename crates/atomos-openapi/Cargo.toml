@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "An OpenAPI 3.2 document of the atomos API Standard's profile, read (Q-355): an I-JSON text into a typed model of the specification's objects and the JSON Schema keywords the standard's rules use, what the standard forbids -- a webhook, a PUT, a discriminator, an extension it does not name -- refused where it stands by its rule; the one reader of an API's description, on atomos-error and the workspace's one matcher of patterns"
 
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # A schema's pattern, ECMA-262's, read and matched by the workspace's one
 # matcher of it, as CycloneDX's schema is: a leaf.

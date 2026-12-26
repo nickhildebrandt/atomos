@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The project CA's certificate profiles (decision 0346): one profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, and chain verification for a profile's handshake and names"
 
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The one encoder and verifier of certificates, the keys and the policy's
 # algorithms and lifetimes (decision 0074): no other crate links OpenSSL.

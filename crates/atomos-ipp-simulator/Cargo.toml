@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "An IPP Everywhere printer simulated, as real printers answer and fail, on the one simulated device's server: the print's tests' and the test daemon's printers (decision 0249) -- test code, never shipped"
 
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dependencies]
 # The fingerprint of the key a printer presents, as a person confirms it
 # (decision 0249).
