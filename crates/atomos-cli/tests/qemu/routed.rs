@@ -12,13 +12,14 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
-    every_attack_made, every_claim_it_makes_about_itself, it_handed_over, reported_at, tail,
+    began_at, every_attack_made, every_claim_it_makes_about_itself, it_handed_over, reported_at,
+    tail,
 };
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
 use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
 use crate::acceptance::router::{
-    CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, WAY_OUT, WORLD_CARD, cables_pulled_and_reset,
-    on_wires_alone, router_client_and_world_built, the_router,
+    CLIENT_CARDS, CLIENT_SLOTS, WAY_OUT, WORLD_CARD, cables_pulled_and_reset, on_wires_alone,
+    router_client_and_world_built, the_router,
 };
 
 #[test]
@@ -55,12 +56,6 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     let (router_file, own) = router_client_and_world_built(&router_at, &client_at, &world_at);
 
     let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
-    // The bond's agreement, which fails only before the client is up, is
-    // waited for -- though its first round waits out the settling time for
-    // it: what the daemon is told fails holds for the whole boot, and the
-    // round after the cables come back has to wait for the bond to agree
-    // again, which is what proves it does: told it failed, that round failed
-    // in a merge tier.
     // The router's effect test of the attacks (decision 0152):
     // its start asks their round.
     let mut its_router = the_router(&router_at, &own, the_world_s_wire(&world_at), &[]);
@@ -103,14 +98,23 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &router_at,
         &router_described,
     );
-    let (router_said, router_answered) = up_and_answered(&router);
-    // The client once the router answers, so that what it is handed is the
-    // router's and not a timeout's.
+    // The client once the router's daemon begins: systemd has reached its
+    // target before the daemon starts, so what the client is handed is the
+    // router's Kea's and Unbound's and not a timeout's. Its bond is then up
+    // while the router's first round is still asked, so the router's own
+    // bond agrees on LACP with it in that round, and the round holds whole
+    // -- the bond's agreement among its claims. Until 2026-12-26 the client
+    // started only after the router's report, and the router's first round
+    // waited out its sixty seconds' settling for a partner not there, which
+    // with the boot and the attack round did not fit one Boot bound on a
+    // host slow to hand its guests memory (qa-10's gate, 2026-12-26).
+    began_at(&router, 0, Timeout::Boot);
     let client = Machine::start(
         &enrolled_firmware(&client_at.join("keys"), &client_at),
         &client_at,
         &client_described,
     );
+    let (router_said, router_answered) = up_and_answered(&router);
     let (client_said, client_answered) = up_and_answered(&client);
 
     for said in [&router_said, &client_said] {
@@ -124,7 +128,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
             "something failed to start: {failures:?}"
         );
     }
-    every_claim_it_makes_about_itself(&router_answered, ROUTER_NOT_BUILT_YET, 30);
+    every_claim_it_makes_about_itself(&router_answered, &[], 30);
     every_attack_made(&router_answered);
     every_claim_it_makes_about_itself(&client_answered, &[], 20);
     // The world stood up whole: past its first line, the prober waits for

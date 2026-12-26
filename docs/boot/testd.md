@@ -986,7 +986,9 @@ found instead, as its answer said it. Each claim it asked says too what it
 was answered, after a tab each, escaped as a field of the claims file is:
 while it was broken, `asked=`, and once mended, `mended=` -- each the
 answer's own line, before `took=`; why and each answer cut to a kibibyte
-where longer, saying how many octets it left out, before they are escaped
+where longer -- its beginning and its end kept, since a command claim's
+why is its command first and what it printed last, and how many octets
+between them it left out said -- before they are escaped
 (`atomos_test_world::broken`, the one definition the daemon, the prober's
 breaking run in `atomos test` and every reader hold it by). A run keeps
 these lines whether it passed or failed -- `atomos test` in

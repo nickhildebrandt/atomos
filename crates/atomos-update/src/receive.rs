@@ -54,7 +54,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_cryptography::tls::admission::{Admission, Admitted};
-use atomos_cryptography::tls::{Receiver, Uninterrupted};
+use atomos_cryptography::tls::{Receiver, Stream, Uninterrupted};
 use atomos_journal::Priority;
 use atomos_syscall_process::locked::{Locked, Untaken};
 
@@ -294,22 +294,7 @@ fn serving<S: Read + Write + Bounded>(
         }
     };
     if principal == push::report_principal(&name) {
-        let socket = machine.path(crate::program::REPORTED_AT);
-        let report = reported(&socket)?;
-        // Closed as TLS closes a connection once the whole report is
-        // written, and only then: a report cut short reads to the
-        // administrator as one (decision 0261, amended 2026-12-23).
-        match tls.write_all(&report).and_then(|()| tls.flush()) {
-            Ok(()) => tls.close(),
-            Err(error) => say(
-                Priority::Notice,
-                format_args!(
-                    "{administrator} at {peer} asked for the report, and went: {}",
-                    atomos_error::said(&error)
-                ),
-            ),
-        }
-        return Ok(());
+        return report_handed(machine, &mut tls, (&administrator, peer));
     }
     let free = machine.free_slot()?;
     let socket = machine.path(&format!("{}{free}", crate::program::PUSHED_AT));
@@ -343,6 +328,31 @@ fn serving<S: Read + Write + Bounded>(
             format_args!(
                 "the push of {administrator} at {peer} ended before the writer said what it did: \
                  {}",
+                atomos_error::said(&error)
+            ),
+        ),
+    }
+    Ok(())
+}
+
+/// The machine's report handed to `administrator` at `peer` over `tls`,
+/// whole: [`serving`]'s answer to the report's principal.
+fn report_handed<S: Read + Write>(
+    machine: &Machine,
+    tls: &mut Stream<S>,
+    (administrator, peer): (&str, &str),
+) -> Result<(), Error> {
+    let socket = machine.path(crate::program::REPORTED_AT);
+    let report = reported(&socket)?;
+    // Closed as TLS closes a connection once the whole report is
+    // written, and only then: a report cut short reads to the
+    // administrator as one (decision 0261, amended 2026-12-23).
+    match tls.write_all(&report).and_then(|()| tls.flush()) {
+        Ok(()) => tls.close(),
+        Err(error) => say(
+            Priority::Notice,
+            format_args!(
+                "{administrator} at {peer} asked for the report, and went: {}",
                 atomos_error::said(&error)
             ),
         ),

@@ -52,6 +52,9 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_config::expectations::{derive, wire as wired};
 use atomos_config::schema::journal::RETENTION;
+use atomos_config::schema::time::{
+    SYNCHRONISED_TARGET, SYNCHRONISED_WAITER_UNIT, SYNCHRONISER_UNIT,
+};
 use atomos_qemu::machine::{self, Handed, Moment};
 use atomos_testkit::qemu::{
     Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
@@ -1744,6 +1747,9 @@ fn a_machine_whose_saved_time_is_a_day_ahead_is_raised_to_it_and_stepped_back_on
 /// condition let through, not one it skipped.
 const RAISE_RAN: &str = "Finished atomos-update-raise.service";
 
+/// The raise of the minimum's unit.
+const RAISE_UNIT: &str = "atomos-update-raise.service";
+
 /// Where the raise of the minimum leaves the count the TPM's counter was
 /// last read at, as `od` prints it: the counter's day.
 const COUNTED: &str = "od -An -tu8 --endian=big /run/atomos-update-floor/count | tr -d ' '";
@@ -1847,7 +1853,7 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     let journal = as_root(
         port,
         &root,
-        "journalctl --boot --no-pager -o cat --unit=atomos-update-raise.service",
+        &format!("journalctl --boot --no-pager -o cat --unit={RAISE_UNIT}"),
     );
     let ran = journal
         .rfind(RAISE_RAN)
@@ -1881,7 +1887,9 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     // cable was out -- and the clock synchronised again, which the bounded
     // wait asked on the machine ends at; within a boot's patience, under
     // the scenario's the login holds the command to.
-    machine.cable(0, true).expect("the cable plugged in once more");
+    machine
+        .cable(0, true)
+        .expect("the cable plugged in once more");
     as_root(
         port,
         &root,
@@ -1901,9 +1909,6 @@ fn a_clock_that_comes_after_the_raise_s_wait_raises_the_minimum_in_the_same_star
     drop(machine);
     drop(prober);
 }
-
-/// The raise of the minimum's unit.
-const RAISE_UNIT: &str = "atomos-update-raise.service";
 
 /// What systemd says as it reaches the target of the clock synchronised.
 fn reached() -> String {

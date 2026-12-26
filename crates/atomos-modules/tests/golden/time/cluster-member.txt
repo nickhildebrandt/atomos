@@ -111,20 +111,61 @@ Accept=no
 
 [Install]
 WantedBy=sockets.target
-== /etc/systemd/system/atomos-time-synchronised.path  file, 0644, 0:0
-# Written by atomos: what reaches atomos-time-synchronised.target.
+== /etc/systemd/system/atomos-time-synchronised.service  file, 0644, 0:0
+# Written by atomos: the atomos-time-synchronised service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=The clock synchronised by the time service, as /run/atomos-time/synchronised is there
+Description=Wait until the time service says the clock is synchronised, however late
+StartLimitIntervalSec=0
+OnSuccess=atomos-time-synchronised.target
+After=atomos-time.socket
 
-[Path]
-PathExists=/run/atomos-time/synchronised
-Unit=atomos-time-synchronised.target
+[Service]
+Type=exec
+Slice=base-network.slice
+ExecStart=/usr/lib/atomos/atomos-time wait
+Restart=on-failure
+RestartSec=1s
+RestartSteps=6
+RestartMaxDelaySec=1min
+KillSignal=SIGKILL
+DynamicUser=yes
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 
 [Install]
-WantedBy=paths.target
+WantedBy=multi-user.target
 == /etc/systemd/system/atomos-time-synchronised.target  file, 0644, 0:0
-# Written by atomos: what is reached once /run/atomos-time/synchronised is there.
+# Written by atomos: what atomos-time-synchronised reaches as it ends well.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The clock synchronised by the time service
@@ -262,9 +303,9 @@ Accept=no
 [Install]
 WantedBy=sockets.target
 == /etc/systemd/system/boot-complete.target.requires/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
+== /etc/systemd/system/multi-user.target.wants/atomos-time-synchronised.service  link to ../atomos-time-synchronised.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time-wait.service  link to ../atomos-time-wait.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
-== /etc/systemd/system/paths.target.wants/atomos-time-synchronised.path  link to ../atomos-time-synchronised.path, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-time-steer.socket  link to ../atomos-time-steer.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-time.socket  link to ../atomos-time.socket, 0777, 0:0
 == /etc/udev/rules.d/70-atomos-ptp-kvm.rules  file, 0644, 0:0
@@ -348,7 +389,7 @@ enable systemd-pstore.service
 
 # The units the time module runs:
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.path
+enable atomos-time-synchronised.service
 enable atomos-time-wait.service
 enable atomos-time.service
 enable atomos-time.socket

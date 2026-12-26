@@ -856,7 +856,7 @@ enable systemd-pstore.service
 enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
-enable atomos-time-synchronised.path
+enable atomos-time-synchronised.service
 enable atomos-time.service
 enable atomos-time.socket
 

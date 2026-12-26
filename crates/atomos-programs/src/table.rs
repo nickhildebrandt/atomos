@@ -1279,6 +1279,7 @@ pub const LINKAGE: &[Linkage] = &[
             "libcrypto.so.3",
             "libgcc_s.so.1",
             "libssl.so.3",
+            "libzstd.so.1",
         ],
     },
     Linkage {

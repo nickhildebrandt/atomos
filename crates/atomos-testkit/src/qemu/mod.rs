@@ -82,7 +82,7 @@ pub enum Unstopped {
     /// QEMU, told to quit, ended otherwise than with its status 0: it
     /// failed, killed or aborted, as it read the command or after it, and
     /// what it was to write to its disks may never have been written.
-    #[error("QEMU, told to quit, ended with {}", ended_as(.status))]
+    #[error("QEMU, told to quit, ended with {}", ended_as(*.status))]
     Failed {
         /// How it ended.
         status: ChildStatus,
@@ -91,7 +91,7 @@ pub enum Unstopped {
 
 /// How QEMU ended, as an error says it: its exit status, or the signal
 /// that ended it.
-fn ended_as(status: &ChildStatus) -> String {
+fn ended_as(status: ChildStatus) -> String {
     match status {
         ChildStatus::Exited(code) => format!("exit status: {code}"),
         ChildStatus::Killed(signal) => format!("signal: {signal}"),

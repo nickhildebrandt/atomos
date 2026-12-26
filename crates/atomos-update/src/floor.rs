@@ -397,7 +397,8 @@ pub fn target(floor: Floor, running: &str, today: Day) -> Result<u64, Error> {
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Outstanding {
     /// Something can set the clock, and has not yet: the raise's unit is
-    /// started again as the time service marks the clock synchronised.
+    /// started again once the time service says the clock synchronised,
+    /// by the waiter that reaches the target of it (decision 0207).
     #[error(
         "{version} is marked good, and this machine's TPM still holds a minimum version of \
          {floor}, not yet raised to {built}: the clock is not synchronised by a source that \

@@ -228,7 +228,7 @@ const SETTLING: (Duration, u32) = (Duration::from_millis(10), 100);
 /// of the client is bounded, as every wait of atomos's is (CONTRIBUTING.md
 /// §14), and the wait as a whole is not; the clock's changes come as the
 /// service says them, never by this.
-const READ_AGAIN_AFTER: Duration = Duration::from_secs(60 * 60);
+const READ_AGAIN_AFTER: Duration = Duration::from_hours(1);
 
 /// The clock waited for at `path` -- [`crate::SOCKET`] on the machine --
 /// until the service says it is synchronised, however long that takes:

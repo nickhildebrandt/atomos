@@ -108,7 +108,7 @@ const PROMPTLY: u64 = 5_000_000;
 /// The claims that fail where atomos-time is not started, each with why:
 /// told the daemon as failing, so that it does not wait for them, and held
 /// to fail.
-const UNSTARTED: [(&str, &str); 7] = [
+const UNSTARTED: [(&str, &str); 8] = [
     (
         "time:",
         "atomos-time is not started: the clock stays where the test began it",
@@ -142,6 +142,12 @@ const UNSTARTED: [(&str, &str); 7] = [
         "updates:recorded",
         "the minimum is recorded only once atomos-time has set the clock, which it never \
          does where it is not started",
+    ),
+    (
+        "updates:clock_wait_unprivileged",
+        "the raise's wait asks atomos-time over its interface how the clock stands, and \
+         atomos-time is not started: no service answers, so the wait says at once that it \
+         would not say (1), and there is no waiting process to find",
     ),
 ];
 

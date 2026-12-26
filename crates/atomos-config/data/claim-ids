@@ -33,6 +33,7 @@ dns:answers_on_the_loopback
 dns:asks_nowhere_else
 dns:asks_the_project/{}
 dns:everybody_may_read_where_to_ask
+dns:nothing_in_the_clear
 dns:over_tls
 dns:passes_answers_unchecked
 dns:reaches/{address}
@@ -210,6 +211,7 @@ kiosk:shows
 kiosk:watched
 layers:floor
 layers:lower_layers_serve
+layers:tasks_from_the_start
 layers:workload_bounded
 links:{id}/{device}
 manuals:not_shipped/{unit}
@@ -387,6 +389,7 @@ time:server_unprivileged
 time:steerer_alone
 time:sync_target
 time:synchronised
+time:synchronised_target
 time:synchroniser_unprivileged
 traffic:encrypted
 trust:root_installed

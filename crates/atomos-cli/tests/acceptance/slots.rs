@@ -635,8 +635,12 @@ fn version_built_braked(
             if braking.co_signer.is_some() {
                 plane_written(at, "flipped");
             }
+            // The recovery key made as a person makes it: its words typed
+            // back from the file it was written to, or nothing is made.
             if let Some(file) = braking.recovery {
-                atomos_typed(
+                let (code, said) = crate::common::exited_as(
+                    at,
+                    super::vaulted::ADMINISTRATOR_KEY.as_ref(),
                     &[
                         "--yes".as_ref(),
                         "admin".as_ref(),
@@ -647,6 +651,7 @@ fn version_built_braked(
                     ],
                     &[PASSPHRASE],
                 );
+                assert_eq!(code, Some(0), "{said}");
             }
         }
     }

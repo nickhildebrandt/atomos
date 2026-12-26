@@ -997,7 +997,9 @@ mod tests {
         assert!(
             broken(&broken_line(&long))
                 .and_then(|claim| claim.mended)
-                .is_some_and(|mended| mended.ends_with("x [22 octets more]")),
+                .is_some_and(
+                    |mended| mended.contains("x [") && mended.ends_with("octets left out] xxx")
+                ),
             "{}",
             broken_line(&long)
         );

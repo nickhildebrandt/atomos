@@ -21,7 +21,8 @@
 //! how long breaking, asking, mending and asking again took, in whole
 //! milliseconds (`took=`), which the daemon's run and the prober's both
 //! say, so that a slow breaking run shows which claim took its time. Why and each answer are
-//! cut to [`ANSWER`] octets, saying how many were left out, and escaped as
+//! cut to [`ANSWER`] octets, their beginning and their end kept and how
+//! many octets between them left out said, and escaped as
 //! a field of the claims file is ([`crate::escape`]), so that no tab or line
 //! break in what a machine said takes the line apart. The daemon writes it,
 //! the prober's breaking run in `atomos test` writes it for what the prober
@@ -42,8 +43,9 @@ const TOOK: &str = "took=";
 
 /// How many octets of why and of an answer's line a breaking run's line
 /// carries at most, before they are escaped: the beginning of a reason
-/// says why; what a command printed at length does not fit a line kept for
-/// every claim of a run that passed.
+/// says what was asked, its end what came of it -- a command claim's why is
+/// its command first and what it printed last -- and what lies between at
+/// length does not fit a line kept for every claim of a run that passed.
 pub const ANSWER: usize = 1024;
 
 /// How a claim came out of being broken.
@@ -194,20 +196,31 @@ pub fn kept(said: &str) -> String {
         })
 }
 
-/// `text` whole where it is at most `bound` octets, else its first octets,
-/// cut where a character ends, and how many it left out -- the two at most
-/// `bound` octets, so that what was cut is whole when cut again.
+/// `text` whole where it is at most `bound` octets, else its first octets
+/// and its last, each cut where a character ends, and between them how
+/// many it left out -- the three at most `bound` octets, so that what was
+/// cut is whole when cut again.
 fn cut(text: &str, bound: usize) -> String {
     if text.len() <= bound {
         return text.to_owned();
     }
     // The longest saying of what was left out is of all of it.
-    let said = format!(" [{} octets more]", text.len()).len();
-    let mut end = bound.saturating_sub(said);
+    let said = format!(" [{} octets left out] ", text.len()).len();
+    let room = bound.saturating_sub(said);
+    let mut end = room / 2;
     while !text.is_char_boundary(end) {
         end -= 1;
     }
-    format!("{} [{} octets more]", &text[..end], text.len() - end)
+    let mut start = text.len() - (room - room / 2);
+    while !text.is_char_boundary(start) {
+        start += 1;
+    }
+    format!(
+        "{} [{} octets left out] {}",
+        &text[..end],
+        start - end,
+        &text[start..]
+    )
 }
 
 #[cfg(test)]
@@ -290,6 +303,31 @@ mod tests {
         assert_eq!(Broken::read(&untouched.written()), Some(untouched));
     }
 
+    /// Verifies: REQ-TEST-850. Technique: scenario. Oracle: specification (a command claim's why -- its command first, what it printed last -- keeps its last words: the backup's moment claim, 2,481 octets on the line of 2026-12-26, and one four times as long).
+    #[test]
+    fn a_long_command_claim_s_why_keeps_what_its_command_printed_last() {
+        for command in [2_300, 9_200] {
+            let why = format!(
+                "timeout 450 sh -c {}: exited with exit status: 1: the check refused it: the \
+                 hub sent data/srv as of 20261226T193047Z as a snapshot of another moment",
+                "x".repeat(command)
+            );
+            let line = Broken {
+                why,
+                ..claim(Came::Failed)
+            }
+            .written();
+            let read = Broken::read(&line).expect("a line");
+            assert!(read.why.starts_with("timeout 450 sh -c x"), "{}", read.why);
+            assert!(
+                read.why.ends_with("as a snapshot of another moment"),
+                "{}",
+                read.why
+            );
+            assert!(read.why.len() <= ANSWER, "{}", read.why.len());
+        }
+    }
+
     /// Verifies: REQ-TEST-850. Technique: partition. Oracle: specification (what is no breaking run's line about a claim).
     #[test]
     fn what_is_no_line_about_a_claim_is_read_as_none() {
@@ -340,20 +378,28 @@ mod tests {
         };
         let whole = "x".repeat(ANSWER);
         assert_eq!(carried(&whole), whole);
-        // Cut with room to say how much: what is said is within the bound.
-        let past = format!("{whole}y");
-        let said = " [20 octets more]";
-        assert_eq!(
-            carried(&past),
-            format!("{}{said}", "x".repeat(ANSWER + 1 - 20))
+        // Cut with room to say how much: its beginning and its end kept,
+        // what is said within the bound.
+        let past = format!("a{}z", "x".repeat(ANSWER - 1));
+        let said = carried(&past);
+        assert!(said.starts_with("ax") && said.ends_with("xz"), "{said}");
+        assert!(said.contains(" octets left out] "), "{said}");
+        assert!(said.len() <= ANSWER, "{}", said.len());
+        // A character across either cut is left out whole.
+        let across = format!(
+            "{}\u{e9}{}",
+            "x".repeat(ANSWER / 2 - 12),
+            "y".repeat(ANSWER)
         );
-        assert_eq!(carried(&past).len(), ANSWER - 2);
-        // A character across the cut is left out whole.
-        let across = format!("{}\u{e9}{}", "x".repeat(ANSWER - 20), "y".repeat(40));
-        assert_eq!(
-            carried(&across),
-            format!("{} [42 octets more]", "x".repeat(ANSWER - 20))
+        let said = carried(&across);
+        assert!(!said.contains('\u{e9}') && said.ends_with('y'), "{said}");
+        let across = format!(
+            "{}\u{e9}{}",
+            "x".repeat(ANSWER),
+            "y".repeat(ANSWER / 2 - 12)
         );
+        let said = carried(&across);
+        assert!(said.starts_with('x') && !said.contains('\u{e9}'), "{said}");
         // Escaped after it is cut: a tab is two octets on the line.
         let tabs = "\t".repeat(ANSWER);
         assert_eq!(carried(&tabs), tabs);
@@ -387,10 +433,12 @@ mod tests {
                 .as_deref(),
             Some("TESTD ok a:b [c:1]")
         );
-        let end = KEPT - " [8213 octets more]".len();
-        assert_eq!(
-            lines[1],
-            format!("{} [{} octets more]", &long[..end], long.len() - end)
+        assert!(
+            lines[1].starts_with(&format!("{PREFIX}held ww"))
+                && lines[1].contains(" octets left out] ")
+                && lines[1].ends_with("ww [c:1]"),
+            "{}",
+            lines[1]
         );
         assert!(lines[1].len() <= KEPT);
         // Whole, however long, where it is a line the daemon wrote: why and
