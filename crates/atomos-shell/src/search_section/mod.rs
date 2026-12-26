@@ -24,7 +24,6 @@ impl SearchSection {
     #[must_use]
     pub fn of(provider: &Declared, terms: &[String], metas: &[Meta]) -> Self {
         let made: Self = glib::Object::builder()
-            .property("provider", &provider.bus_name)
             .property("name", &provider.name)
             .property("icon", &provider.icon)
             .build();

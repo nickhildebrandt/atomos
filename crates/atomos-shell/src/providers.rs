@@ -20,14 +20,11 @@ use atomos_activation as activation;
 use atomos_shell_interface::declaration;
 use atomos_shell_interface::interface::GET_ITEMS;
 use atomos_shell_interface::items;
-use atomos_shell_model::provided::{self, Action, Item, Kind, Malformed, Meta};
+use atomos_shell_model::provided::{self, Action, Item, Kind, Malformed, Meta, Provider};
+use atomos_shell_model::search::Question;
 use gio::prelude::*;
 
 use crate::app_item::icon_of;
-
-/// The longest a provider is waited for: a call past it is given up and
-/// the provider shows nothing for it (decision 0262, point 6).
-pub const DEADLINE_MILLISECONDS: i32 = 1000;
 
 /// An app that declares itself a provider.
 #[derive(Debug, Clone)]
@@ -67,6 +64,25 @@ impl Declared {
     pub fn provides(&self, kind: Kind) -> bool {
         self.kinds.contains(&kind)
     }
+
+    /// Its provider of `kind`: its name, at the kind's path.
+    #[must_use]
+    pub fn provider(&self, kind: Kind) -> Provider {
+        Provider::of(kind, &self.bus_name, &self.path)
+    }
+
+    /// The object of its `org.freedesktop.Application`, whose actions its
+    /// items run. It is reached as a provider is, by a name and a path, so
+    /// it is kept as a [`Provider`]: the same value as its search's, since
+    /// every kind but the commands is served at that path too (decision
+    /// 0262, point 1).
+    #[must_use]
+    pub fn application(&self) -> Provider {
+        Provider {
+            bus_name: self.bus_name.clone(),
+            path: self.path.clone(),
+        }
+    }
 }
 
 /// Every provider the entries beneath `installed` declare --
@@ -92,8 +108,8 @@ pub enum Error {
     /// not be started.
     #[error("{provider} did not answer {method}")]
     Call {
-        /// The provider's name on the bus.
-        provider: String,
+        /// The provider.
+        provider: Provider,
         /// The method.
         method: &'static str,
         /// The bus's reason.
@@ -103,8 +119,8 @@ pub enum Error {
     /// The answer did not read.
     #[error("{provider} answered {method} with what does not read")]
     Answer {
-        /// The provider's name on the bus.
-        provider: String,
+        /// The provider.
+        provider: Provider,
         /// The method.
         method: &'static str,
         /// What was wrong with it.
@@ -114,7 +130,8 @@ pub enum Error {
 }
 
 /// Calls `method` of `interface` on `provider` with `parameters`, waited
-/// for [`DEADLINE_MILLISECONDS`] at most; its answer's first value, where
+/// for the providers' deadline at most
+/// ([`provided::DEADLINE_MILLISECONDS`]); its answer's first value, where
 /// it has one.
 ///
 /// A query typed on does not cancel the call -- `SearchProvider2` has no
@@ -123,7 +140,7 @@ pub enum Error {
 /// longer shown.
 async fn called(
     bus: &gio::DBusConnection,
-    provider: &Declared,
+    provider: &Provider,
     interface: &str,
     method: &'static str,
     parameters: Option<&glib::Variant>,
@@ -137,11 +154,11 @@ async fn called(
             parameters,
             None,
             gio::DBusCallFlags::NONE,
-            DEADLINE_MILLISECONDS,
+            i32::from(provided::DEADLINE_MILLISECONDS),
         )
         .await
         .map_err(|source| Error::Call {
-            provider: provider.bus_name.clone(),
+            provider: provider.clone(),
             method,
             source,
         })?;
@@ -151,12 +168,12 @@ async fn called(
 /// `answer`, where there is one; [`Malformed::Shape`] said of `method`
 /// where there is none.
 fn answered(
-    provider: &Declared,
+    provider: &Provider,
     method: &'static str,
     answer: Option<glib::Variant>,
 ) -> Result<glib::Variant, Error> {
     answer.ok_or_else(|| Error::Answer {
-        provider: provider.bus_name.clone(),
+        provider: provider.clone(),
         method,
         source: Malformed::Shape,
     })
@@ -170,27 +187,28 @@ fn answered(
 /// where the answer does not read.
 pub async fn items_of(
     bus: &gio::DBusConnection,
-    provider: &Declared,
+    provider: &Provider,
     interface: &str,
 ) -> Result<Vec<Item>, Error> {
     let list = called(bus, provider, interface, GET_ITEMS, None).await?;
     items::read(&answered(provider, GET_ITEMS, list)?).map_err(|source| Error::Answer {
-        provider: provider.bus_name.clone(),
+        provider: provider.clone(),
         method: GET_ITEMS,
         source,
     })
 }
 
-/// Runs `action` of `provider`'s application:
-/// `org.freedesktop.Application.ActivateAction`, its string target where
+/// Runs `action` of the application whose
+/// `org.freedesktop.Application` is `application`
+/// ([`Declared::application`]): `ActivateAction`, its string target where
 /// it has one.
 ///
 /// # Errors
 ///
-/// [`Error::Call`] where the provider refused or did not answer.
+/// [`Error::Call`] where the application refused or did not answer.
 pub async fn activate_action(
     bus: &gio::DBusConnection,
-    provider: &Declared,
+    application: &Provider,
     action: &Action,
 ) -> Result<(), Error> {
     let target = action.target.as_deref().map(ToVariant::to_variant);
@@ -202,7 +220,7 @@ pub async fn activate_action(
     // `ActivateAction` answers nothing.
     called(
         bus,
-        provider,
+        application,
         activation::INTERFACE,
         method,
         Some(&parameters),
@@ -211,9 +229,9 @@ pub async fn activate_action(
     .map(drop)
 }
 
-/// The identifiers of the results for `terms`, asked of `provider`:
-/// `GetSubsearchResultSet` within `previous` where it narrows the last
-/// query, else `GetInitialResultSet`.
+/// The identifiers `provider` answers `question` with, as it sent them:
+/// `GetInitialResultSet`, or `GetSubsearchResultSet` within its last
+/// results.
 ///
 /// # Errors
 ///
@@ -221,26 +239,23 @@ pub async fn activate_action(
 /// [`Error::Answer`] where the answer is no list of strings.
 pub async fn results(
     bus: &gio::DBusConnection,
-    provider: &Declared,
-    previous: Option<(&[String], &[String])>,
-    terms: &[String],
+    provider: &Provider,
+    question: Question,
 ) -> Result<Vec<String>, Error> {
-    let (method, parameters) = match previous {
-        Some((previous_terms, previous_results)) if provided::narrows(previous_terms, terms) => (
-            "GetSubsearchResultSet",
-            (previous_results.to_vec(), terms.to_vec()).to_variant(),
-        ),
-        _ => ("GetInitialResultSet", (terms.to_vec(),).to_variant()),
+    let (method, parameters) = match question {
+        Question::Within { results, terms } => {
+            ("GetSubsearchResultSet", (results, terms).to_variant())
+        }
+        Question::Initial { terms } => ("GetInitialResultSet", (terms,).to_variant()),
     };
     let answer = called(bus, provider, provided::SEARCH, method, Some(&parameters)).await?;
-    let identifiers = answered(provider, method, answer)?
+    answered(provider, method, answer)?
         .get::<Vec<String>>()
-        .ok_or(Error::Answer {
-            provider: provider.bus_name.clone(),
+        .ok_or_else(|| Error::Answer {
+            provider: provider.clone(),
             method,
             source: Malformed::Shape,
-        })?;
-    Ok(provided::results(identifiers))
+        })
 }
 
 /// What `provider` says of `identifiers`: `GetResultMetas`.
@@ -251,7 +266,7 @@ pub async fn results(
 /// where a description does not read.
 pub async fn metas(
     bus: &gio::DBusConnection,
-    provider: &Declared,
+    provider: &Provider,
     identifiers: &[String],
 ) -> Result<Vec<Meta>, Error> {
     let method = "GetResultMetas";
@@ -264,7 +279,7 @@ pub async fn metas(
     )
     .await?;
     items::metas(&answered(provider, method, answer)?).map_err(|source| Error::Answer {
-        provider: provider.bus_name.clone(),
+        provider: provider.clone(),
         method,
         source,
     })
@@ -279,7 +294,7 @@ pub async fn metas(
 /// [`Error::Call`] where it refused or did not answer in time.
 pub async fn activate_result(
     bus: &gio::DBusConnection,
-    provider: &Declared,
+    provider: &Provider,
     identifier: Option<&str>,
     terms: &[String],
     timestamp: u32,
