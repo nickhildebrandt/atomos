@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 //
-// From hayro-syntax's `object::dict` at upstream commit abc33a272 by
+// From hayro-syntax's `object::dictionary` at upstream commit abc33a272 by
 // Laurenz Stampfl and the hayro authors, under Apache-2.0 OR MIT
 // (ATTRIBUTION.md); the one walk that reading and skipping share, the
 // first of duplicate keys chosen whatever the dictionary's size, a key
@@ -11,7 +11,7 @@
 //! Dictionaries (ISO 32000-2 section 7.3.7).
 //!
 //! A dictionary is a table of entries between `<<` and `>>`, each a name,
-//! its key, followed by any object, its value. A [`Dict`] reads its bytes
+//! its key, followed by any object, its value. A [`Dictionary`] reads its bytes
 //! once to find its `>>` and to note where each key's value starts; a
 //! value is read only when it is asked for, and a reference in it resolved
 //! then, through the file the dictionary came from. A small dictionary is
@@ -32,16 +32,21 @@
 //!
 //! The same grammar, ended by the operator `ID` instead of `>>` and
 //! holding no references, is the dictionary of an inline image in a
-//! content stream (section 8.9.7), which [`Dict::read_inline`] reads.
+//! content stream (section 8.9.7), which [`Dictionary::read_inline`] reads.
 
 use core::fmt::{Debug, Display, Formatter};
 use std::sync::Arc;
 
 use crate::context::Context;
+use crate::diagnostic::Code;
 use crate::held::HeldVec;
+use crate::object::keys::{
+    BITS_PER_COMPONENT, BPC, COLORSPACE, CS, D, DECODE, DECODE_PARMS, DP, F, FILTER, H, HEIGHT, I,
+    IM, IMAGE_MASK, INTERPOLATE, L, LENGTH, W, WIDTH,
+};
 use crate::object::name::read_text;
 use crate::object::{
-    FromObject, MaybeRef, Name, ObjRef, Object, ObjectIdentifier, Origin, Watch, enter,
+    FromObject, MaybeReference, Name, Object, ObjectIdentifier, Origin, Watch, enter, is_stray,
 };
 use crate::reader::Reader;
 
@@ -51,9 +56,9 @@ const MOST_UNSORTED: usize = 16;
 
 /// A dictionary, read lazily.
 #[derive(Clone, Default)]
-pub struct Dict<'a>(Option<Arc<Repr<'a>>>);
+pub struct Dictionary<'a>(Option<Arc<Indexed<'a>>>);
 
-impl<'a> Dict<'a> {
+impl<'a> Dictionary<'a> {
     /// The empty dictionary.
     #[must_use]
     pub fn empty() -> Self {
@@ -70,9 +75,10 @@ impl<'a> Dict<'a> {
     /// and its walks spend its work, as its other objects' do (REQ-PDF-5).
     #[must_use]
     pub fn read_inline(bytes: &'a [u8], context: &'a Context) -> Option<(Self, usize)> {
-        let mut r = Reader::new(bytes);
-        let dict = Self::read_entries(&mut r, Origin::Content { context }, 0, End::Inline)?;
-        Some((dict, r.offset()))
+        let mut reader = Reader::new(bytes);
+        let dictionary =
+            Self::read_entries(&mut reader, Origin::Content { context }, 0, End::Inline)?;
+        Some((dictionary, reader.offset()))
     }
 
     /// The bytes of the dictionary, from `<<` to `>>`, as the file holds
@@ -103,7 +109,8 @@ impl<'a> Dict<'a> {
     /// The value of `key` as a `T`, its reference resolved.
     #[must_use]
     pub fn get<T: FromObject<'a>>(&self, key: impl AsRef<[u8]>) -> Option<T> {
-        self.origin().resolve(self.get_raw(key)?)?.cast()
+        let origin = self.origin();
+        origin.cast(origin.resolve(self.value(key)?)?)
     }
 
     /// The value of `key` as a `T`, its reference resolved, read so that
@@ -120,26 +127,26 @@ impl<'a> Dict<'a> {
     {
         let origin: Origin<'w> = self.origin();
         let origin = watch.map_or(origin, |watch| origin.watched(watch));
-        let value = MaybeRef::read(
+        let value = MaybeReference::read(
             &mut Reader::new(self.data().get(self.offset(key)?..)?),
             origin,
         )?;
-        origin.resolve(value)?.cast()
+        origin.cast(origin.resolve(value)?)
     }
 
     /// The reference that is the value of `key`, where it is one.
     #[must_use]
-    pub fn get_ref(&self, key: impl AsRef<[u8]>) -> Option<ObjRef> {
-        if !self.origin().has_refs() {
+    pub fn reference(&self, key: impl AsRef<[u8]>) -> Option<ObjectIdentifier> {
+        if !self.origin().has_references() {
             return None;
         }
         let offset = self.offset(key.as_ref())?;
-        ObjRef::read(&mut Reader::new(self.data().get(offset..)?))
+        ObjectIdentifier::read_reference(&mut Reader::new(self.data().get(offset..)?))
     }
 
     /// The value of `key`, its reference left unresolved.
     #[must_use]
-    pub fn get_raw(&self, key: impl AsRef<[u8]>) -> Option<MaybeRef<'a>> {
+    pub fn value(&self, key: impl AsRef<[u8]>) -> Option<MaybeReference<'a>> {
         self.read_at(self.offset(key.as_ref())?)
     }
 
@@ -153,7 +160,7 @@ impl<'a> Dict<'a> {
     /// Listing them allocates nothing (REQ-PDF-5): a large dictionary's
     /// index is sorted already, and a small one's order is found in a
     /// fixed array of sixteen places, as many as a small one has keys.
-    pub fn entries(&self) -> impl Iterator<Item = (Name<'a>, MaybeRef<'a>)> + '_ {
+    pub fn entries(&self) -> impl Iterator<Item = (Name<'a>, MaybeReference<'a>)> + '_ {
         let offsets = self.offsets();
         let mut order = [0_usize; MOST_UNSORTED];
         let small = order.get_mut(..offsets.len());
@@ -184,8 +191,8 @@ impl<'a> Dict<'a> {
 
     /// The identifier of the indirect object the dictionary is, or is in.
     #[must_use]
-    pub fn obj_id(&self) -> Option<ObjectIdentifier> {
-        self.origin().id()
+    pub fn object_identifier(&self) -> Option<ObjectIdentifier> {
+        self.origin().identifier()
     }
 
     /// Where the dictionary was read: its file and object, or nowhere.
@@ -195,26 +202,26 @@ impl<'a> Dict<'a> {
 
     /// The dictionary at the reader, `<<` first (section 7.3.7), its
     /// values resolved through `origin`.
-    pub(crate) fn read(r: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
-        r.attempt(|r| {
-            let start = r.offset();
-            let level = enter(r, origin, 0)?;
-            r.forward_tag(b"<<")?;
-            Self::read_entries(r, origin, start, End::Dict { level })
+    pub(crate) fn read(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+        reader.attempt(|reader| {
+            let start = reader.offset();
+            let level = enter(reader, origin, 0)?;
+            reader.forward_tag(b"<<")?;
+            Self::read_entries(reader, origin, start, End::Dictionary { level })
         })
     }
 
     /// Moves over a dictionary inside `depth` containers.
-    pub(super) fn skip(r: &mut Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<()> {
-        let level = enter(r, origin, depth)?;
-        r.forward_tag(b"<<")?;
-        walk(r, origin, End::Dict { level }, |_, _| {})
+    pub(super) fn skip(reader: &mut Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<()> {
+        let level = enter(reader, origin, depth)?;
+        reader.forward_tag(b"<<")?;
+        walk(reader, origin, End::Dictionary { level }, |_, _| {})
     }
 
-    /// The entries from `r`'s position to `end`, the dictionary's bytes
+    /// The entries from `reader`'s position to `end`, the dictionary's bytes
     /// starting at `start`.
     fn read_entries(
-        r: &mut Reader<'a>,
+        reader: &mut Reader<'a>,
         origin: Origin<'a>,
         start: usize,
         end: End,
@@ -226,7 +233,7 @@ impl<'a> Dict<'a> {
         let mut offsets = budget.map_or_else(HeldVec::unheld, HeldVec::new);
         let mut held = Ok(());
         // `at` is never before `start`: the walk began there.
-        walk(r, origin, end, |key, at| {
+        walk(reader, origin, end, |key, at| {
             if held.is_ok() {
                 held = Name::decoded(key, budget)
                     .and_then(|name| offsets.push((name, at.saturating_sub(start))));
@@ -236,7 +243,10 @@ impl<'a> Dict<'a> {
             origin.refused(exhausted);
             return None;
         }
-        origin.spend_walk(r.offset().saturating_sub(start))?;
+        origin.spend_walk(reader.offset().saturating_sub(start))?;
+        if matches!(end, End::Inline) {
+            expand_abbreviations(&mut offsets);
+        }
         if offsets.len() > MOST_UNSORTED {
             // Duplicates sorted by their place: the first occurrence
             // stays. An unstable sort allocates nothing beside the index
@@ -256,15 +266,15 @@ impl<'a> Dict<'a> {
                 }
             }
         }
-        Some(Self(Some(Arc::new(Repr {
-            data: r.range(start..r.offset())?,
+        Some(Self(Some(Arc::new(Indexed {
+            data: reader.range(start..reader.offset())?,
             offsets,
             origin,
         }))))
     }
 
-    fn read_at(&self, offset: usize) -> Option<MaybeRef<'a>> {
-        MaybeRef::read(&mut Reader::new(self.data().get(offset..)?), self.origin())
+    fn read_at(&self, offset: usize) -> Option<MaybeReference<'a>> {
+        MaybeReference::read(&mut Reader::new(self.data().get(offset..)?), self.origin())
     }
 
     fn offsets(&self) -> &[(Name<'a>, usize)] {
@@ -290,13 +300,13 @@ impl<'a> Dict<'a> {
 
 /// Two dictionaries are equal where their bytes are: white space,
 /// comments and the order of entries count.
-impl PartialEq for Dict<'_> {
+impl PartialEq for Dictionary<'_> {
     fn eq(&self, other: &Self) -> bool {
         self.data() == other.data()
     }
 }
 
-impl Debug for Dict<'_> {
+impl Debug for Dictionary<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         let mut map = f.debug_map();
         for (key, value) in self.entries() {
@@ -306,7 +316,7 @@ impl Debug for Dict<'_> {
     }
 }
 
-impl Display for Dict<'_> {
+impl Display for Dictionary<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         f.write_str("<<")?;
         for (key, value) in self.entries() {
@@ -324,7 +334,7 @@ impl Display for Dict<'_> {
 enum End {
     /// `>>`, the entries `level` containers deep; garbage between entries
     /// is skipped.
-    Dict { level: usize },
+    Dictionary { level: usize },
     /// The operator `ID` of an inline image, one container deep; anything
     /// but a key where a key is expected ends the reading.
     Inline,
@@ -332,21 +342,21 @@ enum End {
 
 impl End {
     /// Moves over the end, where it is next.
-    fn read(self, r: &mut Reader<'_>) -> Option<()> {
+    fn read(self, reader: &mut Reader<'_>) -> Option<()> {
         match self {
-            Self::Dict { .. } => r.forward_tag(b">>"),
-            Self::Inline => r.read_keyword(b"ID"),
+            Self::Dictionary { .. } => reader.forward_tag(b">>"),
+            Self::Inline => reader.read_keyword(b"ID"),
         }
     }
 
     /// Whether the end is next.
-    fn is_next(self, r: &Reader<'_>) -> bool {
-        self.read(&mut r.clone()).is_some()
+    fn is_next(self, reader: &Reader<'_>) -> bool {
+        self.read(&mut reader.clone()).is_some()
     }
 
     fn level(self) -> usize {
         match self {
-            Self::Dict { level } => level,
+            Self::Dictionary { level } => level,
             Self::Inline => 1,
         }
     }
@@ -354,37 +364,88 @@ impl End {
 
 /// Walks over a dictionary's entries up to and including `end`, handing
 /// each key's text (escapes undecoded) and the offset of its value in
-/// `r`'s data to `entry`: the walk both reading and skipping make, so that
+/// `reader`'s data to `entry`: the walk both reading and skipping make, so that
 /// the two accept the same dictionaries.
 fn walk<'a>(
-    r: &mut Reader<'a>,
+    reader: &mut Reader<'a>,
     origin: Origin<'_>,
     end: End,
     mut entry: impl FnMut(&'a [u8], usize),
 ) -> Option<()> {
     loop {
-        r.skip_white_spaces_and_comments();
-        if end.read(r).is_some() {
+        reader.skip_white_spaces_and_comments();
+        if end.read(reader).is_some() {
             return Some(());
         }
-        let Some(key) = read_text(r) else {
+        let key_at = reader.offset();
+        let Some(key) = read_text(reader) else {
             if matches!(end, End::Inline) {
                 return None;
             }
-            Object::skip_nested(r, origin, end.level())?;
+            // An object where a key is expected: skipped, and said.
+            origin.record_at(Code::ValueUnreadable, reader.data(), key_at);
+            Object::skip_nested(reader, origin, end.level())?;
             continue;
         };
-        r.skip_white_spaces_and_comments();
-        if end.is_next(r) {
+        reader.skip_white_spaces_and_comments();
+        if end.is_next(reader) {
+            // A key without a value: left out, and said.
+            origin.record_at(Code::ValueUnreadable, reader.data(), key_at);
             continue;
         }
-        let at = r.offset();
-        Object::skip_nested(r, origin, end.level())?;
+        let at = reader.offset();
+        if origin.says() && is_stray(reader) {
+            origin.record_at(Code::ValueUnreadable, reader.data(), at);
+        }
+        Object::skip_nested(reader, origin, end.level())?;
         entry(key, at);
     }
 }
 
-struct Repr<'a> {
+/// The abbreviated keys of an inline image's dictionary, each with the key
+/// it stands for (ISO 32000-2 section 8.9.7, Table 91). They are an inline
+/// image's alone: in any other dictionary `/F` is a file specification
+/// and `/DP`, `/W` and the others are keys of their own.
+const ABBREVIATIONS: [(&[u8], &[u8]); 10] = [
+    (BPC, BITS_PER_COMPONENT),
+    (CS, COLORSPACE),
+    (D, DECODE),
+    (DP, DECODE_PARMS),
+    (F, FILTER),
+    (H, HEIGHT),
+    (I, INTERPOLATE),
+    (IM, IMAGE_MASK),
+    (L, LENGTH),
+    (W, WIDTH),
+];
+
+/// Gives an inline image's abbreviated keys the names they stand for, so
+/// that its dictionary is read by the same keys as any image's. Where a
+/// key is written both ways, the abbreviation is taken, as upstream does
+/// (hayro 0fa38a9): the full key is left out before the names change.
+fn expand_abbreviations(offsets: &mut HeldVec<(Name<'_>, usize)>) {
+    let written = |key: &[u8]| offsets.iter().any(|(name, _)| name.as_ref() == key);
+    let mut abbreviated = [false; ABBREVIATIONS.len()];
+    for (present, (abbreviation, _)) in abbreviated.iter_mut().zip(ABBREVIATIONS) {
+        *present = written(abbreviation);
+    }
+    offsets.retain(|(name, _)| {
+        !ABBREVIATIONS
+            .iter()
+            .zip(abbreviated)
+            .any(|((_, full), present)| present && name.as_ref() == *full)
+    });
+    for (name, _) in offsets.iter_mut() {
+        if let Some((_, full)) = ABBREVIATIONS
+            .iter()
+            .find(|(abbreviation, _)| name.as_ref() == *abbreviation)
+        {
+            *name = Name::new(full);
+        }
+    }
+}
+
+struct Indexed<'a> {
     data: &'a [u8],
     offsets: HeldVec<(Name<'a>, usize)>,
     origin: Origin<'a>,

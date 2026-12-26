@@ -6732,6 +6732,17 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `localisation` | localisation | every string translated and nothing cut | every window in a language other than English, and in a pseudo-locale that lengthens and mirrors; plural forms held to CLDR's samples | `invariant` | window tests | R15.3, M0.141 |
     | `reproducibility` | reproducibility | the same image from the same inputs, byte for byte | two builds on two machines | `reference` (the other build), diffoscope on a difference | stage 3 | §13 |
 
+    **A type a thread pool shares carries a compile-time `Send + Sync`
+    assertion and one concurrent-use test against a single-thread
+    oracle.** The assertion (`const _: () = { const fn
+    assert_send_sync<T: Send + Sync>() {} ... };` beside the crate's
+    root) makes a change that stops the sharing fail the crate's own
+    build, not a reader's elsewhere; the test starts its threads together
+    behind a barrier, each in an order of its own drawn by a property,
+    and holds every answer and every side effect -- diagnostics, counts
+    -- to what one thread reading alone gave (`relation`), as
+    `atomos-pdf-syntax`'s `tests/concurrency.rs` does.
+
 ### Escapes, flaky tests and reviews
 
 14. **Every defect that escaped its stage is an entry of [the escape

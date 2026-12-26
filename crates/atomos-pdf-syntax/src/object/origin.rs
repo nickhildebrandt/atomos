@@ -24,9 +24,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use atomos_budget::{Budget, Exhausted, Stop};
 
 use crate::context::{Context, Limits};
+use crate::cross_reference::{CrossReference, ReadObject};
 use crate::diagnostic::{Code, Diagnostic};
-use crate::object::{MaybeRef, Object, ObjectIdentifier};
-use crate::xref::{ReadObject, XRef};
+use crate::object::{FromObject, MaybeReference, Object, ObjectIdentifier};
 
 /// The bytes of a document's container walked for each work unit it
 /// spends: a container read again and again -- the resources many pages
@@ -78,9 +78,9 @@ pub(crate) enum Origin<'a> {
     /// A PDF file.
     File {
         /// The file's cross-reference data.
-        xref: &'a XRef,
+        cross_reference: &'a CrossReference,
         /// The indirect object that is being read, if any.
-        id: Option<ObjectIdentifier>,
+        identifier: Option<ObjectIdentifier>,
         /// How many object streams are being loaded around this read.
         object_stream_depth: u8,
         /// Where the reading notes the budget's stops, if its caller asks.
@@ -89,11 +89,11 @@ pub(crate) enum Origin<'a> {
 }
 
 impl<'a> Origin<'a> {
-    /// The file `xref` describes, outside any indirect object.
-    pub(crate) fn file(xref: &'a XRef) -> Self {
+    /// The file `cross_reference` describes, outside any indirect object.
+    pub(crate) fn file(cross_reference: &'a CrossReference) -> Self {
         Self::File {
-            xref,
-            id: None,
+            cross_reference,
+            identifier: None,
             object_stream_depth: 0,
             watch: None,
         }
@@ -103,13 +103,13 @@ impl<'a> Origin<'a> {
     pub(crate) fn watched(self, watch: &'a Watch) -> Self {
         match self {
             Self::File {
-                xref,
-                id,
+                cross_reference,
+                identifier,
                 object_stream_depth,
                 ..
             } => Self::File {
-                xref,
-                id,
+                cross_reference,
+                identifier,
                 object_stream_depth,
                 watch: Some(watch),
             },
@@ -128,7 +128,7 @@ impl<'a> Origin<'a> {
     /// Says that the budget stopped the reading, of the object being
     /// read: kept and said with the document, and noted in the watch.
     fn stopped(self, context: &Context, stop: Stop) {
-        context.stopped(stop, self.id());
+        context.stopped(stop, self.identifier());
         Watch::note_in(self.watch());
     }
 
@@ -136,7 +136,9 @@ impl<'a> Origin<'a> {
     /// budget, and where a refusal is kept.
     pub(crate) fn context(self) -> Option<&'a Context> {
         match self {
-            Self::File { xref, .. } => Some(xref.context()),
+            Self::File {
+                cross_reference, ..
+            } => Some(cross_reference.context()),
             Self::Content { context } => Some(context),
             Self::Detached => None,
         }
@@ -177,15 +179,21 @@ impl<'a> Origin<'a> {
     }
 
     /// The indirect object being read, if any.
-    pub(crate) fn id(self) -> Option<ObjectIdentifier> {
+    pub(crate) fn identifier(self) -> Option<ObjectIdentifier> {
         match self {
-            Self::File { id, .. } => id,
+            Self::File { identifier, .. } => identifier,
             Self::Content { .. } | Self::Detached => None,
         }
     }
 
+    /// Whether what the reading tolerates here is said: read from a file,
+    /// whose diagnostics [`Self::record_at`] records.
+    pub(crate) fn says(self) -> bool {
+        matches!(self, Self::File { .. })
+    }
+
     /// Whether `N G R` is a reference here, rather than three operands.
-    pub(crate) fn has_refs(self) -> bool {
+    pub(crate) fn has_references(self) -> bool {
         !matches!(self, Self::Content { .. })
     }
 
@@ -193,53 +201,100 @@ impl<'a> Origin<'a> {
     /// limit, or the default one where there is no document.
     pub(crate) fn nesting(self) -> usize {
         match self {
-            Self::File { xref, .. } => xref.context().limits().nesting,
-            Self::Content { context } => context.limits().nesting,
-            Self::Detached => Limits::DEFAULT.nesting,
+            Self::File {
+                cross_reference, ..
+            } => cross_reference.context().limits().nesting(),
+            Self::Content { context } => context.limits().nesting(),
+            Self::Detached => Limits::DEFAULT.nesting(),
         }
+    }
+
+    /// `object` as a `T`, if it is one: a real taken as an integer, toward
+    /// zero and within the integer's range, is said with the document read
+    /// from (section 7.3.3 keeps the two kinds apart), as
+    /// [`Code::IntegerFromReal`].
+    pub(crate) fn cast<T: FromObject<'a>>(self, object: Object<'a>) -> Option<T> {
+        let real = T::INTEGER && matches!(&object, Object::Number(number) if !number.is_integer());
+        let value = T::from_object(object)?;
+        if real && let Some(context) = self.context() {
+            context.record(Diagnostic {
+                code: Code::IntegerFromReal,
+                offset: None,
+                object: self.identifier(),
+            });
+        }
+        Some(value)
     }
 
     /// `object`, its reference resolved as an indirect object, which may
     /// be a stream.
-    pub(crate) fn resolve(self, object: MaybeRef<'a>) -> Option<Object<'a>> {
+    pub(crate) fn resolve(self, object: MaybeReference<'a>) -> Option<Object<'a>> {
         self.resolve_with(object, Object::read_indirect)
     }
 
     /// `object`, its reference resolved as a direct object only: where a
     /// stream would read the very value being resolved again (a stream's
     /// `/Length`).
-    pub(crate) fn resolve_direct(self, object: MaybeRef<'a>) -> Option<Object<'a>> {
+    pub(crate) fn resolve_direct(self, object: MaybeReference<'a>) -> Option<Object<'a>> {
         self.resolve_with(object, Object::read)
     }
 
     /// Records `code` with the document read from, if there is one, for
-    /// the object being read, at `offset` of `data`: the offset is said
-    /// where `data` is the file's own bytes (the very slice, not a copy),
-    /// and left out where it is an offset in a decoded object stream.
+    /// the object being read, at `offset` of `data`: the offset is said in
+    /// the file where `data` lies within the file's own bytes -- the file,
+    /// or the bytes of a container read again, so that a value met once at
+    /// the open and again in its container is said once -- and left out
+    /// where it is an offset in a decoded object stream.
     pub(crate) fn record_at(self, code: Code, data: &[u8], offset: usize) {
-        if let Self::File { xref, id, .. } = self {
-            let in_file = core::ptr::eq(data, xref.data());
-            xref.context().record(Diagnostic {
+        if let Self::File {
+            cross_reference,
+            identifier,
+            ..
+        } = self
+        {
+            let file = cross_reference.data();
+            let start = data
+                .as_ptr()
+                .addr()
+                .checked_sub(file.as_ptr().addr())
+                .filter(|start| start.saturating_add(data.len()) <= file.len());
+            cross_reference.context().record(Diagnostic {
                 code,
-                offset: u64::try_from(offset).ok().filter(|_| in_file),
-                object: id,
+                offset: start
+                    .and_then(|start| start.checked_add(offset))
+                    .and_then(|at| u64::try_from(at).ok()),
+                object: identifier,
             });
         }
     }
 
-    fn resolve_with(self, object: MaybeRef<'a>, read: ReadObject<'a>) -> Option<Object<'a>> {
+    /// Records `code` with the document read from, if there is one, for
+    /// the object being read, at no offset: what a value read later met --
+    /// a text string's decode -- whose place in the file the value does
+    /// not keep. A content stream's document says it too, of no object.
+    pub(crate) fn record(self, code: Code) {
+        if let Some(context) = self.context() {
+            context.record(Diagnostic {
+                code,
+                offset: None,
+                object: self.identifier(),
+            });
+        }
+    }
+
+    fn resolve_with(self, object: MaybeReference<'a>, read: ReadObject<'a>) -> Option<Object<'a>> {
         match (object, self) {
-            (MaybeRef::NotRef(object), _) => Some(object),
+            (MaybeReference::Direct(object), _) => Some(object),
             (
-                MaybeRef::Ref(reference),
+                MaybeReference::Indirect(reference),
                 Self::File {
-                    xref,
+                    cross_reference,
                     object_stream_depth,
                     watch,
                     ..
                 },
-            ) => xref.load(reference.into(), object_stream_depth, read, 0, watch),
-            (MaybeRef::Ref(_), Self::Content { .. } | Self::Detached) => None,
+            ) => cross_reference.load(reference, object_stream_depth, read, 0, watch),
+            (MaybeReference::Indirect(_), Self::Content { .. } | Self::Detached) => None,
         }
     }
 }

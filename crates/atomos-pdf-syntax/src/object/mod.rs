@@ -24,9 +24,9 @@
 //! An object borrows the file's bytes instead of copying them. Reading an
 //! array or a dictionary walks over its bytes once to find where it ends,
 //! and remembers no more than that: an [`Array`] keeps its bytes and reads
-//! its items as they are iterated; a [`Dict`] keeps its bytes and the
+//! its items as they are iterated; a [`Dictionary`] keeps its bytes and the
 //! offset of each key's value, and reads a value only when it is asked for
-//! by [`Dict::get`]. A reference is resolved only when its value is asked
+//! by [`Dictionary::get`]. A reference is resolved only when its value is asked
 //! for, through the cross-reference data of the file the object came from
 //! (its origin); bytes read on their own, by [`read`], have none, and their
 //! references stay unresolved. Only strings with escapes and names with
@@ -59,7 +59,13 @@
 //!   without its opening, a `{` -- reads as the null object, so that one
 //!   damaged item does not lose the array or dictionary around it.
 //! - *Garbage between entries.* In a dictionary, an object where a key is
-//!   expected is skipped (section 7.3.7 requires a name).
+//!   expected is skipped (section 7.3.7 requires a name), and so is a key
+//!   with no value before the closing `>>`.
+//!
+//! Read from a file, each of these two is said, as
+//! [`Code::ValueUnreadable`] with its offset where the object lies in the
+//! file's own bytes: a value read as null is a choice another reader may
+//! make otherwise (CONTRIBUTING section 6a).
 //! - *Numbers.* A sign or a period without digits reads as zero, and a `-`
 //!   after the digits ends the number (see [`Number`]).
 //! - *Names.* A `#` not followed by two hexadecimal digits stays a `#`, as
@@ -74,48 +80,80 @@ mod date;
 mod null;
 mod number;
 mod origin;
-mod rect;
-mod r#ref;
+mod rectangle;
+mod reference;
 mod string;
 
 pub(crate) mod name;
 
 pub(crate) mod array;
-pub(crate) mod dict;
+pub(crate) mod dictionary;
 pub(crate) mod stream;
 
 pub mod keys;
 
 use core::fmt::{Display, Formatter};
 
+use crate::context::Limits;
 use crate::diagnostic::Code;
 use crate::object::name::read_text;
 use crate::object::stream::skip_stream_start;
 use crate::reader::Reader;
 use crate::trivia::is_regular_character;
 
-pub use crate::object::array::{Array, ArrayIter};
+pub use crate::object::array::{Array, Items};
 pub use crate::object::date::DateTime;
-pub use crate::object::dict::Dict;
+pub use crate::object::dictionary::Dictionary;
 pub use crate::object::name::Name;
 pub use crate::object::null::Null;
 pub use crate::object::number::Number;
 pub(crate) use crate::object::origin::{BYTES_A_WORK_UNIT, Origin, Watch};
-pub use crate::object::rect::Rect;
-pub use crate::object::r#ref::{MaybeRef, ObjRef};
+pub use crate::object::rectangle::Rectangle;
+pub use crate::object::reference::MaybeReference;
 pub use crate::object::stream::Stream;
-pub use crate::object::string::String;
+pub use crate::object::string::{String, Text};
 
 /// The object at the start of `bytes`, after any white space and comments
 /// (sections 7.2.3 and 7.2.4): a direct object, or a stream where a
 /// dictionary is followed by `stream`. References in it stay unresolved,
 /// since bytes on their own have no cross-reference data; it nests at most
 /// as deep as the default limits allow.
-#[must_use]
-pub fn read(bytes: &[u8]) -> Option<Object<'_>> {
+///
+/// # Errors
+///
+/// [`Error::NoObject`] where no object of section 7.3 starts there, or
+/// where it nests deeper than the default limits allow.
+pub fn read(bytes: &[u8]) -> Result<Object<'_>, Error> {
     let mut reader = Reader::new(bytes);
     reader.skip_white_spaces_and_comments();
-    Object::read_indirect(&mut reader, Origin::Detached)
+    let offset = reader.offset();
+    Object::read_indirect(&mut reader, Origin::Detached).ok_or(Error::NoObject { offset })
+}
+
+/// Why bytes read on their own are no object, or no date.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Error {
+    /// No object of section 7.3 starts at byte `offset`, or the one that
+    /// starts there nests deeper than the default limits allow.
+    #[error(
+        "no object of ISO 32000-2 section 7.3 starts at byte {offset}, or it nests deeper than {} levels",
+        Limits::DEFAULT.nesting()
+    )]
+    NoObject {
+        /// Where the object was looked for, after white space and comments.
+        offset: usize,
+    },
+    /// A date string breaks section 7.9.4 at byte `offset`, where
+    /// `expected` should stand.
+    #[error(
+        "the date breaks ISO 32000-2 section 7.9.4 at byte {offset}, where {expected} should stand"
+    )]
+    Date {
+        /// The first byte that breaks the form.
+        offset: usize,
+        /// What the form wants there.
+        expected: &'static str,
+    },
 }
 
 /// An object of section 7.3.
@@ -132,7 +170,7 @@ pub enum Object<'a> {
     /// A name (section 7.3.5).
     Name(Name<'a>),
     /// A dictionary (section 7.3.7).
-    Dict(Dict<'a>),
+    Dictionary(Dictionary<'a>),
     /// An array (section 7.3.6).
     Array(Array<'a>),
     /// A stream (section 7.3.8).
@@ -148,54 +186,65 @@ impl<'a> Object<'a> {
 
     /// A direct object: a dictionary followed by `stream` reads as just
     /// the dictionary, since only an indirect object is a stream.
-    pub(crate) fn read(r: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
-        r.attempt(|r| match r.peek_byte()? {
-            b'/' => Name::read(r, origin).map(Self::Name),
-            b'<' if r.peek_tag(b"<<").is_some() => Dict::read(r, origin).map(Self::Dict),
-            b'<' | b'(' => String::read(r, origin).map(Self::String),
-            b'[' => Array::read(r, origin).map(Self::Array),
-            b'.' | b'+' | b'-' | b'0'..=b'9' => {
-                Number::read(r).map(Self::Number).or_else(|| read_word(r))
+    pub(crate) fn read(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+        reader.attempt(|reader| match reader.peek_byte()? {
+            b'/' => Name::read(reader, origin).map(Self::Name),
+            b'<' if reader.peek_tag(b"<<").is_some() => {
+                Dictionary::read(reader, origin).map(Self::Dictionary)
             }
-            _ => read_word(r),
+            b'<' | b'(' => String::read(reader, origin).map(Self::String),
+            b'[' => Array::read(reader, origin).map(Self::Array),
+            b'.' | b'+' | b'-' | b'0'..=b'9' => Number::read(reader)
+                .map(Self::Number)
+                .or_else(|| read_word(reader)),
+            _ => read_word(reader),
         })
     }
 
     /// An indirect object's body: a direct object, or a stream.
-    pub(crate) fn read_indirect(r: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
-        let object = Self::read(r, origin)?;
-        let Self::Dict(dict) = object else {
+    pub(crate) fn read_indirect(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+        let object = Self::read(reader, origin)?;
+        let Self::Dictionary(dictionary) = object else {
             return Some(object);
         };
-        let mut data = r.clone();
+        let mut data = reader.clone();
         if skip_stream_start(&mut data).is_none() {
-            return Some(Self::Dict(dict));
+            return Some(Self::Dictionary(dictionary));
         }
-        *r = data;
-        Stream::read(r, dict).map(Self::Stream)
+        *reader = data;
+        Stream::read(reader, dictionary).map(Self::Stream)
     }
 
     /// Moves over one object of a file read without its cross-reference
     /// data, a reference counted as one object, nested at most as deep as
     /// the default limits allow.
-    pub(crate) fn skip(r: &mut Reader<'_>) -> Option<()> {
-        Self::skip_nested(r, Origin::Detached, 0)
+    pub(crate) fn skip(reader: &mut Reader<'_>) -> Option<()> {
+        Self::skip_nested(reader, Origin::Detached, 0)
     }
 
     /// Moves over one object inside `depth` containers: the walk that
     /// decides where an object ends, by the same grammar as
     /// [`Self::read`].
-    pub(crate) fn skip_nested(r: &mut Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<()> {
-        r.attempt(|r| match r.peek_byte()? {
-            b'/' => read_text(r).map(|_| ()),
-            b'<' if r.peek_tag(b"<<").is_some() => Dict::skip(r, origin, depth),
-            b'<' | b'(' => string::skip(r),
-            b'[' => Array::skip(r, origin, depth),
-            b'0'..=b'9' if origin.has_refs() && ObjRef::read(r).is_some() => Some(()),
-            b'.' | b'+' | b'-' | b'0'..=b'9' => {
-                Number::read(r).map(|_| ()).or_else(|| skip_stray_token(r))
+    pub(crate) fn skip_nested(
+        reader: &mut Reader<'_>,
+        origin: Origin<'_>,
+        depth: usize,
+    ) -> Option<()> {
+        reader.attempt(|reader| match reader.peek_byte()? {
+            b'/' => read_text(reader).map(|_| ()),
+            b'<' if reader.peek_tag(b"<<").is_some() => Dictionary::skip(reader, origin, depth),
+            b'<' | b'(' => string::skip(reader),
+            b'[' => Array::skip(reader, origin, depth),
+            b'0'..=b'9'
+                if origin.has_references()
+                    && ObjectIdentifier::read_reference(reader).is_some() =>
+            {
+                Some(())
             }
-            _ => skip_stray_token(r),
+            b'.' | b'+' | b'-' | b'0'..=b'9' => Number::read(reader)
+                .map(|_| ())
+                .or_else(|| skip_stray_token(reader)),
+            _ => skip_stray_token(reader),
         })
     }
 }
@@ -208,7 +257,7 @@ impl Display for Object<'_> {
             Self::Number(value) => Display::fmt(value, f),
             Self::String(value) => Display::fmt(value, f),
             Self::Name(value) => Display::fmt(value, f),
-            Self::Dict(value) => Display::fmt(value, f),
+            Self::Dictionary(value) => Display::fmt(value, f),
             Self::Array(value) => Display::fmt(value, f),
             Self::Stream(value) => Display::fmt(value, f),
         }
@@ -217,6 +266,11 @@ impl Display for Object<'_> {
 
 /// A type an object converts into.
 pub trait FromObject<'a>: Sized {
+    /// Whether `Self` is an integer: a real converts to one toward zero,
+    /// within its range, and a document that has it read says so
+    /// ([`Code::IntegerFromReal`]).
+    const INTEGER: bool = false;
+
     /// The object as `Self`, or none where it is of another kind.
     fn from_object(object: Object<'a>) -> Option<Self>;
 }
@@ -229,7 +283,7 @@ pub trait FromBytes<'a>: Sized {
 
 impl<'a, T: FromObject<'a>> FromBytes<'a> for T {
     fn from_bytes(bytes: &'a [u8]) -> Option<Self> {
-        read(bytes)?.cast()
+        read(bytes).ok()?.cast()
     }
 }
 
@@ -284,10 +338,10 @@ impl<'a> FromObject<'a> for Name<'a> {
     }
 }
 
-impl<'a> FromObject<'a> for Dict<'a> {
+impl<'a> FromObject<'a> for Dictionary<'a> {
     fn from_object(object: Object<'a>) -> Option<Self> {
         match object {
-            Object::Dict(value) => Some(value),
+            Object::Dictionary(value) => Some(value),
             _ => None,
         }
     }
@@ -312,36 +366,48 @@ impl<'a> FromObject<'a> for Stream<'a> {
 }
 
 impl FromObject<'_> for u8 {
+    const INTEGER: bool = true;
+
     fn from_object(object: Object<'_>) -> Option<Self> {
         Number::from_object(object)?.as_i64().try_into().ok()
     }
 }
 
 impl FromObject<'_> for u16 {
+    const INTEGER: bool = true;
+
     fn from_object(object: Object<'_>) -> Option<Self> {
         Number::from_object(object)?.as_i64().try_into().ok()
     }
 }
 
 impl FromObject<'_> for u32 {
+    const INTEGER: bool = true;
+
     fn from_object(object: Object<'_>) -> Option<Self> {
         Number::from_object(object)?.as_i64().try_into().ok()
     }
 }
 
 impl FromObject<'_> for usize {
+    const INTEGER: bool = true;
+
     fn from_object(object: Object<'_>) -> Option<Self> {
         Number::from_object(object)?.as_i64().try_into().ok()
     }
 }
 
 impl FromObject<'_> for i32 {
+    const INTEGER: bool = true;
+
     fn from_object(object: Object<'_>) -> Option<Self> {
         Number::from_object(object)?.as_i64().try_into().ok()
     }
 }
 
 impl FromObject<'_> for i64 {
+    const INTEGER: bool = true;
+
     fn from_object(object: Object<'_>) -> Option<Self> {
         Some(Number::from_object(object)?.as_i64())
     }
@@ -387,6 +453,13 @@ pub struct ObjectIdentifier {
     pub generation: i32,
 }
 
+/// As a file refers to the object: `N G R` (section 7.3.10).
+impl Display for ObjectIdentifier {
+    fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
+        write!(f, "{} {} R", self.number, self.generation)
+    }
+}
+
 impl ObjectIdentifier {
     /// The identifier of object `number` of generation `generation`.
     #[must_use]
@@ -395,13 +468,13 @@ impl ObjectIdentifier {
     }
 
     /// The header `N G obj` that opens an indirect object.
-    pub(crate) fn read_header(r: &mut Reader<'_>) -> Option<Self> {
-        r.attempt(|r| {
-            let number = r.read_integer()?;
-            r.skip_white_spaces_and_comments();
-            let generation = r.read_integer()?;
-            r.skip_white_spaces_and_comments();
-            r.forward_tag(b"obj")?;
+    pub(crate) fn read_header(reader: &mut Reader<'_>) -> Option<Self> {
+        reader.attempt(|reader| {
+            let number = reader.read_integer()?;
+            reader.skip_white_spaces_and_comments();
+            let generation = reader.read_integer()?;
+            reader.skip_white_spaces_and_comments();
+            reader.forward_tag(b"obj")?;
             Some(Self::new(number, generation))
         })
     }
@@ -409,31 +482,47 @@ impl ObjectIdentifier {
 
 /// The dictionary of `object`, and the stream where it is one.
 #[must_use]
-pub fn dict_or_stream<'a, 'b>(
+pub fn dictionary_or_stream<'a, 'b>(
     object: &'b Object<'a>,
-) -> Option<(&'b Dict<'a>, Option<&'b Stream<'a>>)> {
+) -> Option<(&'b Dictionary<'a>, Option<&'b Stream<'a>>)> {
     match object {
-        Object::Dict(dict) => Some((dict, None)),
-        Object::Stream(stream) => Some((stream.dict(), Some(stream))),
+        Object::Dictionary(dictionary) => Some((dictionary, None)),
+        Object::Stream(stream) => Some((stream.dictionary(), Some(stream))),
         _ => None,
     }
 }
 
 /// Where a container is entered inside `depth` others: its level, or none
 /// past `origin`'s bound, which is recorded.
-fn enter(r: &Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<usize> {
+fn enter(reader: &Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<usize> {
     let level = depth.checked_add(1)?;
     if level > origin.nesting() {
-        origin.record_at(Code::NestingTooDeep, r.data(), r.offset());
+        origin.record_at(Code::NestingTooDeep, reader.data(), reader.offset());
         return None;
     }
     Some(level)
 }
 
+/// Whether the token at the reader is no object: one a dictionary's value
+/// or an array's item reads as null (the leniency of stray tokens above)
+/// -- a closing delimiter without its opening, a `{`, a malformed number,
+/// a keyword other than `null`, `true` and `false`.
+pub(crate) fn is_stray(reader: &Reader<'_>) -> bool {
+    let mut reader = reader.clone();
+    match reader.peek_byte() {
+        None | Some(b'/' | b'(' | b'[' | b'<') => false,
+        Some(b'.' | b'+' | b'-' | b'0'..=b'9') => Number::read(&mut reader).is_none(),
+        Some(_) => !matches!(
+            reader.span(skip_stray_token),
+            Some(b"null" | b"true" | b"false")
+        ),
+    }
+}
+
 /// A keyword: `null`, `true` and `false` are objects, any other token of
 /// regular characters -- or a stray delimiter -- reads as null.
-fn read_word<'a>(r: &mut Reader<'a>) -> Option<Object<'a>> {
-    let word = r.span(skip_stray_token)?;
+fn read_word<'a>(reader: &mut Reader<'a>) -> Option<Object<'a>> {
+    let word = reader.span(skip_stray_token)?;
     Some(match word {
         b"true" => Object::Boolean(true),
         b"false" => Object::Boolean(false),
@@ -444,10 +533,10 @@ fn read_word<'a>(r: &mut Reader<'a>) -> Option<Object<'a>> {
 /// Moves over a token that is no object: a run of regular characters, or
 /// a closing delimiter without its opening (but never `>>`, which closes
 /// a dictionary).
-fn skip_stray_token(r: &mut Reader<'_>) -> Option<()> {
-    match r.peek_byte()? {
-        b')' | b']' | b'{' | b'}' => r.read_byte().map(|_| ()),
-        b'>' if r.peek_tag(b">>").is_none() => r.read_byte().map(|_| ()),
-        _ => r.forward_while_1(is_regular_character),
+fn skip_stray_token(reader: &mut Reader<'_>) -> Option<()> {
+    match reader.peek_byte()? {
+        b')' | b']' | b'{' | b'}' => reader.read_byte().map(|_| ()),
+        b'>' if reader.peek_tag(b">>").is_none() => reader.read_byte().map(|_| ()),
+        _ => reader.forward_while_1(is_regular_character),
     }
 }

@@ -4,6 +4,7 @@
 //! and a person read it (CONTRIBUTING section 6a: nothing silent), and the
 //! limits a document is read with.
 
+use std::collections::BTreeSet;
 use std::fmt::Write;
 use std::sync::Arc;
 
@@ -12,6 +13,7 @@ use atomos_pdf_syntax::context::Limits;
 use atomos_pdf_syntax::diagnostic::{Class, Code, Diagnostic, Diagnostics, MOST_DIAGNOSTICS};
 use atomos_pdf_syntax::object::ObjectIdentifier;
 use atomos_pdf_syntax::{Bytes, Error, SecurityHandler};
+use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
 
 /// Verifies: REQ-PDF-2. Technique: equivalence partitioning (with and
 /// without an object and an offset). Oracle: specification (the
@@ -102,21 +104,85 @@ fn diagnostics_are_kept_once_and_counted_past_their_bound() {
     }
     assert_eq!(diagnostics.kept().len(), MOST_DIAGNOSTICS);
     assert_eq!(diagnostics.not_kept(), 0);
+    let last = Diagnostic::new(Code::FilterBroken)
+        .at(u64::try_from(MOST_DIAGNOSTICS).expect("a small bound"));
+    diagnostics.record(last);
+    diagnostics.record(Diagnostic::new(Code::PredictorBroken));
+    assert_eq!(diagnostics.not_kept(), 1, "after the last kept: counted");
     diagnostics.record(Diagnostic::new(Code::FilterUnknown));
     diagnostics.record(first);
-    assert_eq!(diagnostics.kept().len(), MOST_DIAGNOSTICS);
-    assert_eq!(diagnostics.not_kept(), 1);
+    let kept = diagnostics.kept();
+    assert_eq!(kept.len(), MOST_DIAGNOSTICS);
+    assert_eq!(kept.first(), Some(&Diagnostic::new(Code::FilterUnknown)));
+    assert!(!kept.contains(&last));
+    assert_eq!(
+        diagnostics.not_kept(),
+        3,
+        "before the last kept: kept, and the last's two recordings counted"
+    );
+}
+
+/// The distinct diagnostics the order property records: half again as
+/// many as are kept, at offsets in an order unlike the catalogue's.
+fn past_the_bound() -> Vec<Diagnostic> {
+    let codes = [
+        Code::ValueUnreadable,
+        Code::FilterBroken,
+        Code::HeaderMissing,
+    ];
+    (0..MOST_DIAGNOSTICS * 3 / 2)
+        .map(|index| {
+            let offset = u64::try_from(index.wrapping_mul(7919) % 10_007).expect("a small offset");
+            Diagnostic::new(codes[index % codes.len()]).at(offset)
+        })
+        .collect()
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-PDF-207, REQ-PDF-2. Technique: property (the
+    /// recordings of more distinct diagnostics than are kept, each made
+    /// one to three times, in a drawn order). Oracle: specification (the
+    /// first `MOST_DIAGNOSTICS` in the catalogue's order are kept, and the
+    /// recordings of the others are counted, whatever the order; without
+    /// it, which are kept is the order of arrival, as two threads make it).
+    #[test]
+    fn past_the_bound_the_same_diagnostics_are_kept_in_any_order(
+        recordings in proptest::collection::vec(1_u64..4, MOST_DIAGNOSTICS * 3 / 2)
+            .prop_flat_map(|times| {
+                let mut each = Vec::new();
+                for (diagnostic, times) in past_the_bound().into_iter().zip(times) {
+                    for _ in 0..times {
+                        each.push(diagnostic);
+                    }
+                }
+                Just(each).prop_shuffle()
+            }),
+    ) {
+        let diagnostics = Diagnostics::new();
+        for diagnostic in &recordings {
+            diagnostics.record(*diagnostic);
+        }
+        let mut distinct = past_the_bound();
+        distinct.sort_unstable();
+        let (first, rest) = distinct.split_at(MOST_DIAGNOSTICS);
+        prop_assert_eq!(diagnostics.kept(), first);
+        let rest: BTreeSet<Diagnostic> = rest.iter().copied().collect();
+        let others = recordings.iter().filter(|each| rest.contains(each)).count();
+        prop_assert_eq!(diagnostics.not_kept(), u64::try_from(others).expect("a count"));
+    }
 }
 
 /// Verifies: REQ-PDF-8. Technique: equivalence partitioning. Oracle:
-/// specification (the refusal names the handler and the row that builds
-/// it, M22.189).
+/// specification (the refusal names the handler and what is missing: its
+/// security handlers, not built yet).
 #[test]
 fn every_refusal_says_why() {
     assert_eq!(
         Error::Encrypted(SecurityHandler::Standard).to_string(),
         "the document is encrypted with the standard security handler, and atomos reads no \
-         encrypted document yet (M22.189)"
+         encrypted document yet: its security handlers are not built"
     );
     assert_eq!(
         SecurityHandler::PublicKey.to_string(),
@@ -154,13 +220,13 @@ fn every_refusal_says_why() {
 fn a_streams_limit_is_its_ratio_between_floor_and_ceiling() {
     let limits = Limits::default();
     assert_eq!(limits, Limits::DEFAULT);
-    assert_eq!(limits.nesting, 64);
-    assert_eq!(limits.stream_limit(0), limits.stream_floor);
-    assert_eq!(limits.stream_limit(953), limits.stream_floor);
+    assert_eq!(limits.nesting(), 64);
+    assert_eq!(limits.stream_limit(0), limits.stream_floor());
+    assert_eq!(limits.stream_limit(953), limits.stream_floor());
     assert_eq!(limits.stream_limit(954), 954 * 1100);
     assert_eq!(limits.stream_limit(976_128), 976_128 * 1100);
-    assert_eq!(limits.stream_limit(976_129), limits.stream_bytes);
-    assert_eq!(limits.stream_limit(usize::MAX), limits.stream_bytes);
+    assert_eq!(limits.stream_limit(976_129), limits.stream_bytes());
+    assert_eq!(limits.stream_limit(usize::MAX), limits.stream_bytes());
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning. Oracle:
@@ -171,4 +237,43 @@ fn a_files_bytes_arrive_owned_or_shared() {
     let shared = Bytes::from(Arc::new(*b"%PDF"));
     assert_eq!(owned.as_ref(), shared.as_ref());
     assert_eq!(format!("{owned:?}"), "Bytes(4)");
+}
+
+/// Verifies: REQ-PDF-9. Technique: boundary (each limit asked below its
+/// default, at it, and above it, up to the largest value its type holds).
+/// Oracle: specification (the defaults are ceilings: a reader tightens a
+/// limit and never lifts it past its default; PostScript's procedures
+/// nest as deep as the objects do).
+#[test]
+fn a_limit_tightens_to_its_ceiling_and_no_further_up() {
+    let ceiling = Limits::DEFAULT;
+    for (below, at, above) in [(3, 64, 65), (1, 64, usize::MAX)] {
+        assert_eq!(ceiling.with_nesting(below).nesting(), below);
+        assert_eq!(ceiling.with_nesting(at).nesting(), 64);
+        assert_eq!(ceiling.with_nesting(above).nesting(), 64);
+    }
+    assert_eq!(ceiling.with_sections(2).sections(), 2);
+    assert_eq!(ceiling.with_sections(4096).sections(), 4096);
+    assert_eq!(ceiling.with_sections(4097).sections(), 4096);
+    assert_eq!(ceiling.with_stream_bytes(1).stream_bytes(), 1);
+    assert_eq!(ceiling.with_stream_bytes(1 << 30).stream_bytes(), 1 << 30);
+    assert_eq!(ceiling.with_stream_bytes(u64::MAX).stream_bytes(), 1 << 30);
+    assert_eq!(ceiling.with_stream_ratio(1).stream_ratio(), 1);
+    assert_eq!(ceiling.with_stream_ratio(1101).stream_ratio(), 1100);
+    assert_eq!(ceiling.with_stream_floor(0).stream_floor(), 0);
+    assert_eq!(
+        ceiling.with_stream_floor((1 << 20) + 1).stream_floor(),
+        1 << 20
+    );
+    let tightened = ceiling.with_nesting(3).with_nesting(10);
+    assert_eq!(
+        tightened.nesting(),
+        3,
+        "a tightened limit is not loosened again"
+    );
+    assert_eq!(
+        atomos_pdf_syntax::postscript::NESTING,
+        ceiling.nesting(),
+        "procedures nest as deep as objects"
+    );
 }

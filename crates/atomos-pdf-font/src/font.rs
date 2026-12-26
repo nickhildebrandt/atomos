@@ -23,7 +23,7 @@ use atomos_pdf_syntax::diagnostic::{Code, Diagnostic};
 use atomos_pdf_syntax::object::keys::{
     MM_TYPE1, OPEN_TYPE, SUBTYPE, TO_UNICODE, TRUE_TYPE, TYPE0, TYPE1, TYPE3,
 };
-use atomos_pdf_syntax::object::{Dict, Name, ObjectIdentifier, Stream};
+use atomos_pdf_syntax::object::{Dictionary, Name, ObjectIdentifier, Stream};
 use kurbo::{BezPath, Vec2};
 
 use crate::cmap::{self, BfString, CMap, CMapName};
@@ -58,27 +58,33 @@ impl Fonts {
         Self { context, system }
     }
 
-    /// The font `dict` describes, by its `/Subtype`: none where it names
+    /// The font `dictionary` describes, by its `/Subtype`: none where it names
     /// no font type, or where a composite font's encoding or CIDFont
     /// cannot be read -- each said as a diagnostic.
     #[must_use]
-    pub fn read<'a>(&self, dict: &Dict<'a>) -> Option<Font<'a>> {
-        let Some(subtype) = dict.get::<Name<'_>>(SUBTYPE) else {
-            self.said(Code::FontTypeUnknown, dict);
+    pub fn read<'a>(&self, dictionary: &Dictionary<'a>) -> Option<Font<'a>> {
+        let Some(subtype) = dictionary.get::<Name<'_>>(SUBTYPE) else {
+            self.said(Code::FontTypeUnknown, dictionary);
             return None;
         };
         let font = match &*subtype {
-            TYPE1 | MM_TYPE1 => OutlineFont::Type1(Arc::new(Type1Font::new(dict, self))),
+            TYPE1 | MM_TYPE1 => OutlineFont::Type1(Arc::new(Type1Font::new(dictionary, self))),
             // Viewers accept OpenType where a simple font names TrueType
             // (PDFBOX-5463).
-            TRUE_TYPE | OPEN_TYPE if CompositeFont::is_code_page_936(dict) => {
-                OutlineFont::Composite(Arc::new(CompositeFont::code_page_936(dict, self)?))
+            TRUE_TYPE | OPEN_TYPE if CompositeFont::is_code_page_936(dictionary) => {
+                OutlineFont::Composite(Arc::new(CompositeFont::code_page_936(dictionary, self)?))
             }
-            TRUE_TYPE | OPEN_TYPE => OutlineFont::TrueType(Arc::new(TrueTypeFont::new(dict, self))),
-            TYPE0 => OutlineFont::Composite(Arc::new(CompositeFont::new(dict, self)?)),
-            TYPE3 => return Some(Font(Kind::Type3(Arc::new(Type3Font::new(dict, self))))),
+            TRUE_TYPE | OPEN_TYPE => {
+                OutlineFont::TrueType(Arc::new(TrueTypeFont::new(dictionary, self)))
+            }
+            TYPE0 => OutlineFont::Composite(Arc::new(CompositeFont::new(dictionary, self)?)),
+            TYPE3 => {
+                return Some(Font(Kind::Type3(Arc::new(Type3Font::new(
+                    dictionary, self,
+                )))));
+            }
             _ => {
-                self.said(Code::FontTypeUnknown, dict);
+                self.said(Code::FontTypeUnknown, dictionary);
                 return None;
             }
         };
@@ -99,10 +105,10 @@ impl Fonts {
         &self.system
     }
 
-    /// Records `code` of the font `dict`.
-    pub(crate) fn said(&self, code: Code, dict: &Dict<'_>) {
+    /// Records `code` of the font `dictionary`.
+    pub(crate) fn said(&self, code: Code, dictionary: &Dictionary<'_>) {
         let diagnostic = Diagnostic::new(code);
-        self.context.record(match dict.obj_id() {
+        self.context.record(match dictionary.object_identifier() {
             Some(object) => diagnostic.of(object),
             None => diagnostic,
         });
@@ -113,7 +119,7 @@ impl Fonts {
     /// for as long as any font holds it; none where the budget stopped its
     /// decode or `skrifa` cannot read it.
     pub(crate) fn load(&self, stream: &Stream<'_>) -> Option<FontProgram> {
-        let key = stream.obj_id().map(store_key);
+        let key = stream.object_identifier().map(store_key);
         if let Some(key) = &key
             && let Some(program) = self.context.store().get::<Program>(key)
         {
@@ -131,13 +137,17 @@ impl Fonts {
     }
 
     /// The program of the machine's face `face`, which a substitute for
-    /// the font `dict` is drawn from: its file read once for the document
+    /// the font `dictionary` is drawn from: its file read once for the document
     /// and kept in its store, its bytes reserved from the document's budget
     /// for as long as any font holds the program (decision 0254 section 1).
     /// None where the file cannot be read or holds no font any more, or
     /// where the budget refuses its bytes even after the store's eviction
     /// -- said, as every refusal of the budget is.
-    pub(crate) fn system_face(&self, face: &Face, dict: &Dict<'_>) -> Option<FontProgram> {
+    pub(crate) fn system_face(
+        &self,
+        face: &Face,
+        dictionary: &Dictionary<'_>,
+    ) -> Option<FontProgram> {
         let key = Key {
             kind: EntryKind::SystemFace,
             object: u64::try_from(face.place).ok()?,
@@ -149,7 +159,7 @@ impl Fonts {
         let file = File::open(&face.path).ok()?;
         let length = file.metadata().ok()?.len();
         let Ok(mut reservation) = self.context.budget().reserve(length) else {
-            self.said(Code::BudgetExhausted, dict);
+            self.said(Code::BudgetExhausted, dictionary);
             return None;
         };
         let mut bytes = Vec::with_capacity(usize::try_from(length).ok()?);
@@ -195,16 +205,16 @@ impl Fonts {
     }
 
     /// `map`, or none where it was refused: a broken map said of the font
-    /// `dict`, one the budget stopped said already.
+    /// `dictionary`, one the budget stopped said already.
     pub(crate) fn said_unless_read(
         &self,
         map: Result<Shared<CMap>, Refusal>,
-        dict: &Dict<'_>,
+        dictionary: &Dictionary<'_>,
     ) -> Option<Shared<CMap>> {
         match map {
             Ok(map) => Some(map),
             Err(Refusal::Broken) => {
-                self.said(Code::CMapBroken, dict);
+                self.said(Code::CMapBroken, dictionary);
                 None
             }
             Err(Refusal::Stopped) => None,
@@ -230,7 +240,7 @@ impl Fonts {
         part: u64,
         read: impl FnOnce(&[u8], &Budget) -> Result<(T, usize), Option<Stop>>,
     ) -> Result<Shared<T>, Refusal> {
-        let key = stream.obj_id().map(|object| Key {
+        let key = stream.object_identifier().map(|object| Key {
             part,
             ..store_key(object)
         });
@@ -266,25 +276,25 @@ impl Fonts {
     fn stopped(&self, stop: Stop, stream: &Stream<'_>) {
         if let Stop::Exhausted(_) = stop {
             let diagnostic = Diagnostic::new(Code::BudgetExhausted);
-            self.context.record(match stream.obj_id() {
+            self.context.record(match stream.object_identifier() {
                 Some(object) => diagnostic.of(object),
                 None => diagnostic,
             });
         }
     }
 
-    /// `dict`'s `/ToUnicode`: a stream, or -- as some files have it
+    /// `dictionary`'s `/ToUnicode`: a stream, or -- as some files have it
     /// (PDFJS-11915) -- the name of a predefined `CMap`; one that cannot
     /// be read is said and left out.
-    pub(crate) fn to_unicode(&self, dict: &Dict<'_>) -> Option<Shared<CMap>> {
-        if let Some(stream) = dict.get::<Stream<'_>>(TO_UNICODE) {
+    pub(crate) fn to_unicode(&self, dictionary: &Dictionary<'_>) -> Option<Shared<CMap>> {
+        if let Some(stream) = dictionary.get::<Stream<'_>>(TO_UNICODE) {
             let map = self.cmap(&stream, CMapUse::ToUnicode, CMap::read);
-            return self.said_unless_read(map, dict);
+            return self.said_unless_read(map, dictionary);
         }
-        let name = dict.get::<Name<'_>>(TO_UNICODE)?;
+        let name = dictionary.get::<Name<'_>>(TO_UNICODE)?;
         let map = CMap::predefined(CMapName::from_bytes(&name));
         if map.is_none() {
-            self.said(Code::CMapUnknown, dict);
+            self.said(Code::CMapUnknown, dictionary);
         }
         map.map(Shared::Process)
     }
@@ -632,7 +642,7 @@ mod tests {
     use atomos_budget::{Budget, Cancelled, Exhausted, Limits as BudgetLimits, Resource, Stop};
     use atomos_pdf_syntax::context::{Context, Limits};
     use atomos_pdf_syntax::diagnostic::Code;
-    use atomos_pdf_syntax::object::{Dict, Stream};
+    use atomos_pdf_syntax::object::{Dictionary, Stream};
 
     use super::{CMapUse, CharacterCode, Fonts, GlyphId, Shared, stretch_factor};
     use crate::StandardFont;
@@ -653,10 +663,10 @@ mod tests {
             Context::new(budget.clone(), Limits::DEFAULT),
             Arc::new(SystemFonts::empty()),
         );
-        let program = Stream::new(StandardFont::Courier.face(), Dict::empty());
+        let program = Stream::new(StandardFont::Courier.face(), Dictionary::empty());
         let cmap = Stream::new(
             b"1 begincodespacerange <00> <FF> endcodespacerange",
-            Dict::empty(),
+            Dictionary::empty(),
         );
         let read = |stream: &Stream<'_>| fonts.cmap(stream, CMapUse::ToUnicode, CMap::read).ok();
         let rest = budget
@@ -685,7 +695,7 @@ mod tests {
         let context = Context::new(budget.clone(), Limits::DEFAULT);
         let fonts = Fonts::new(context.clone(), Arc::new(SystemFonts::empty()));
         let data = [7_u8; 64];
-        let stream = Stream::new(&data, Dict::empty());
+        let stream = Stream::new(&data, Dictionary::empty());
         let read = || fonts.kept(&stream, 9, |data, _| Ok((data.len(), 1))).ok();
         let rest = budget
             .reserve(budget.available(Resource::Bytes) - 64)
@@ -712,7 +722,7 @@ mod tests {
         let context = Context::new(Budget::new(BudgetLimits::UNLIMITED), Limits::DEFAULT);
         let fonts = Fonts::new(context.clone(), Arc::new(SystemFonts::empty()));
         let data = [7_u8; 64];
-        let stream = Stream::new(&data, Dict::empty());
+        let stream = Stream::new(&data, Dictionary::empty());
         let said = || -> Vec<Code> {
             context
                 .diagnostics()

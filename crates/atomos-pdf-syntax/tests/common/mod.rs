@@ -18,7 +18,7 @@ use atomos_pdf_syntax::object::ObjectIdentifier;
 use atomos_pdf_syntax::{Error, diagnostic::Code};
 
 /// Object `number` of generation 0.
-pub(crate) fn id(number: u32) -> ObjectIdentifier {
+pub(crate) fn identifier(number: u32) -> ObjectIdentifier {
     ObjectIdentifier::new(number, 0)
 }
 
@@ -86,14 +86,14 @@ impl Writer {
         offset
     }
 
-    /// Appends object `number` 0 as a stream of `data` with `dict` entries
+    /// Appends object `number` 0 as a stream of `data` with `dictionary` entries
     /// beside its `/Length`.
-    pub(crate) fn stream(&mut self, number: u32, dict: &str, data: &[u8]) -> usize {
+    pub(crate) fn stream(&mut self, number: u32, dictionary: &str, data: &[u8]) -> usize {
         let offset = self.bytes.len();
         self.offsets.insert(number, offset);
         self.raw(
             format!(
-                "{number} 0 obj\n<< {dict} /Length {} >>\nstream\n",
+                "{number} 0 obj\n<< {dictionary} /Length {} >>\nstream\n",
                 data.len()
             )
             .as_bytes(),
@@ -155,7 +155,7 @@ impl Writer {
     /// `entries` with field widths 1, 4 and 2, its dictionary holding
     /// `trailer`'s entries; returns its offset. [`Self::end`] closes the
     /// revision.
-    pub(crate) fn xref_stream(
+    pub(crate) fn cross_reference_stream(
         &mut self,
         number: u32,
         entries: &[(u32, Place)],
@@ -188,11 +188,11 @@ impl Writer {
             }
         }
         self.offsets.insert(number, offset);
-        let dict = format!(
+        let dictionary = format!(
             "/Type /XRef /W [1 4 2] /Index [{}] {trailer}",
             index.trim_end()
         );
-        self.stream(number, &dict, &data);
+        self.stream(number, &dictionary, &data);
         offset
     }
 
@@ -268,4 +268,19 @@ pub(crate) fn deflated(data: &[u8]) -> Vec<u8> {
     let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
     encoder.write_all(data).expect("deflate into memory");
     encoder.finish().expect("deflate into memory")
+}
+
+/// Object `identifier` of `document` in PDF syntax, as its `Display`
+/// writes it; a stream, whose own `Display` gives only its length, as its
+/// dictionary and its bytes. None where the object is not read.
+pub(crate) fn syntax_of(document: &Document, identifier: ObjectIdentifier) -> Option<String> {
+    document
+        .cross_reference()
+        .get::<atomos_pdf_syntax::object::Object<'_>>(identifier)
+        .map(|object| match object {
+            atomos_pdf_syntax::object::Object::Stream(stream) => {
+                format!("{} stream {:?}", stream.dictionary(), stream.raw_data())
+            }
+            object => object.to_string(),
+        })
 }

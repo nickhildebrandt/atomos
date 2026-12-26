@@ -27,7 +27,7 @@ use atomos_pdf_font::substitute::SystemFonts;
 use atomos_pdf_font::{FontGlyph, Fonts};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::document::Document;
-use atomos_pdf_syntax::object::Dict;
+use atomos_pdf_syntax::object::Dictionary;
 
 /// The keys of the descriptor the selector chooses from.
 const PROGRAM_KEYS: [&str; 5] = [
@@ -48,7 +48,7 @@ const PROGRAM_SUBTYPES: [&str; 5] = [
 ];
 
 /// A one-page document of the font `dict` and its program.
-fn document(selector: u8, dict: &[u8], program: &[u8]) -> Vec<u8> {
+fn document(selector: u8, dictionary: &[u8], program: &[u8]) -> Vec<u8> {
     let choice = usize::from(selector) % PROGRAM_KEYS.len();
     let mut file = b"%PDF-1.7\n".to_vec();
     file.extend_from_slice(b"1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n");
@@ -58,7 +58,7 @@ fn document(selector: u8, dict: &[u8], program: &[u8]) -> Vec<u8> {
           /Resources << /Font << /F1 4 0 R >> >> >> endobj\n",
     );
     file.extend_from_slice(b"4 0 obj ");
-    file.extend_from_slice(dict);
+    file.extend_from_slice(dictionary);
     file.extend_from_slice(b" endobj\n");
     file.extend_from_slice(
         format!(
@@ -86,8 +86,8 @@ fn document(selector: u8, dict: &[u8], program: &[u8]) -> Vec<u8> {
 }
 
 /// Every code of `string` read, mapped, drawn and asked for its text.
-fn show(fonts: &Fonts, dict: &Dict<'_>, string: &[u8]) {
-    let Some(font) = fonts.read(dict) else {
+fn show(fonts: &Fonts, dictionary: &Dictionary<'_>, string: &[u8]) {
+    let Some(font) = fonts.read(dictionary) else {
         return;
     };
     let mut rest = string;
@@ -130,7 +130,7 @@ fn exercise(data: &[u8]) {
     let Some((&selector, rest)) = data.split_first() else {
         return;
     };
-    let (dict, program) = match rest.iter().position(|byte| *byte == 0) {
+    let (dictionary, program) = match rest.iter().position(|byte| *byte == 0) {
         Some(end) => (&rest[..end], &rest[end + 1..]),
         None => (rest, &[][..]),
     };
@@ -139,7 +139,7 @@ fn exercise(data: &[u8]) {
         work: WORK,
     });
     let context = Context::new(budget, Limits::DEFAULT);
-    let Ok(document) = Document::read(document(selector, dict, program), context) else {
+    let Ok(document) = Document::read(document(selector, dictionary, program), context) else {
         return;
     };
     let Some(page) = document.page(0) else {
@@ -147,8 +147,8 @@ fn exercise(data: &[u8]) {
     };
     let Some(font) = page
         .resources()
-        .get::<Dict<'_>>(b"Font")
-        .and_then(|fonts| fonts.get::<Dict<'_>>(b"F1"))
+        .get::<Dictionary<'_>>(b"Font")
+        .and_then(|fonts| fonts.get::<Dictionary<'_>>(b"F1"))
     else {
         return;
     };

@@ -59,9 +59,9 @@ impl<'a> Name<'a> {
         core::str::from_utf8(self.as_ref()).unwrap_or("{non-utf-8 name}")
     }
 
-    /// The name at `r`, its escapes decoded, held of `origin`'s budget.
-    pub(crate) fn read(r: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
-        match Self::decoded(read_text(r)?, origin.budget()) {
+    /// The name at `reader`, its escapes decoded, held of `origin`'s budget.
+    pub(crate) fn read(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+        match Self::decoded(read_text(reader)?, origin.budget()) {
             Ok(name) => Some(name),
             Err(exhausted) => {
                 origin.refused(exhausted);
@@ -81,9 +81,9 @@ impl<'a> Name<'a> {
             return Ok(Self::new(text));
         }
         let mut value = HeldVec::with_capacity(budget, text.len())?;
-        let mut r = Reader::new(text);
-        while let Some(byte) = r.read_byte() {
-            let escaped = match r.peek_bytes(2) {
+        let mut reader = Reader::new(text);
+        while let Some(byte) = reader.read_byte() {
+            let escaped = match reader.peek_bytes(2) {
                 Some(&[high, low]) if byte == b'#' => {
                     decode_hex_digit(high).zip(decode_hex_digit(low))
                 }
@@ -91,7 +91,7 @@ impl<'a> Name<'a> {
             };
             match escaped {
                 Some((high, low)) => {
-                    r.skip_bytes(2);
+                    reader.skip_bytes(2);
                     value.push((high << 4) | low)?;
                 }
                 None => value.push(byte)?,
@@ -167,12 +167,12 @@ impl Display for Name<'_> {
     }
 }
 
-/// The text of the name at `r`: the regular characters after its
+/// The text of the name at `reader`: the regular characters after its
 /// solidus, escapes undecoded.
-pub(crate) fn read_text<'a>(r: &mut Reader<'a>) -> Option<&'a [u8]> {
-    r.forward_tag(b"/")?;
-    r.span(|r| {
-        r.forward_while(is_regular_character);
+pub(crate) fn read_text<'a>(reader: &mut Reader<'a>) -> Option<&'a [u8]> {
+    reader.forward_tag(b"/")?;
+    reader.span(|reader| {
+        reader.forward_while(is_regular_character);
         Some(())
     })
 }

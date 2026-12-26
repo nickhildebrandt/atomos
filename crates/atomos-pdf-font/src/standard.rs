@@ -24,7 +24,7 @@ use std::sync::OnceLock;
 
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::object::keys::{BASE_FONT, FONT_DESC};
-use atomos_pdf_syntax::object::{Dict, Name};
+use atomos_pdf_syntax::object::{Dictionary, Name};
 
 use crate::cmap::{BfString, CMap};
 use crate::descriptor::{Described, strip_subset_prefix, style_from_name_and_descriptor};
@@ -279,7 +279,7 @@ pub(crate) struct Substituted {
 }
 
 impl Substituted {
-    /// The face for `dict`, a simple font that embeds no program it can
+    /// The face for `dictionary`, a simple font that embeds no program it can
     /// use: its standard font where its name is one and that face has a
     /// glyph for each letter its codes show; else a face of the machine's
     /// fonts for the script of the letters the standard face lacks, or of
@@ -287,16 +287,18 @@ impl Substituted {
     /// embeds a program that could not be read: its widths are then the
     /// glyphs' whatever its name.
     pub(crate) fn new(
-        dict: &Dict<'_>,
+        dictionary: &Dictionary<'_>,
         fonts: &Fonts,
         to_unicode: Option<&CMap>,
         broken: bool,
     ) -> Self {
-        let descriptor = dict.get::<Dict<'_>>(FONT_DESC).unwrap_or_default();
-        let widths = Widths::new(dict, &descriptor);
-        let encoding = SimpleEncoding::new(dict);
-        let selected = select_standard_font(dict, &descriptor);
-        let mut described = Described::new(dict, &descriptor, widths.stated());
+        let descriptor = dictionary
+            .get::<Dictionary<'_>>(FONT_DESC)
+            .unwrap_or_default();
+        let widths = Widths::new(dictionary, &descriptor);
+        let encoding = SimpleEncoding::new(dictionary);
+        let selected = select_standard_font(dictionary, &descriptor);
+        let mut described = Described::new(dictionary, &descriptor, widths.stated());
         let pick = selected.map_or_else(|| pick_standard_font(&described), |(font, _)| font);
         let characters = characters(&encoding, &widths, to_unicode, pick);
         let script =
@@ -318,7 +320,7 @@ impl Substituted {
                 let Some(script) = lacked else {
                     let fitted = broken || kind != StandardMatch::Exact;
                     return Self::with_face(
-                        dict,
+                        dictionary,
                         pick,
                         pick.program(),
                         widths,
@@ -333,18 +335,18 @@ impl Substituted {
         if selected.is_some() {
             described.style_as(pick);
         }
-        fonts.said(Code::FontSubstituted, dict);
+        fonts.said(Code::FontSubstituted, dictionary);
         if !pick.is_symbolic() {
             let request = described.request(script);
             if let Some(face) = fonts.system().find_covering(&request, &characters)
-                && let Some(program) = fonts.system_face(&face, dict)
+                && let Some(program) = fonts.system_face(&face, dictionary)
             {
                 let synthesis = Synthesis::for_face(&request, &face);
-                return Self::with_face(dict, pick, Some(program), widths, true, synthesis);
+                return Self::with_face(dictionary, pick, Some(program), widths, true, synthesis);
             }
         }
         Self::with_face(
-            dict,
+            dictionary,
             pick,
             pick.program(),
             widths,
@@ -355,9 +357,9 @@ impl Substituted {
 
     /// One of the standard 14 by itself, as `Fonts::standard` gives it.
     pub(crate) fn standard(font: StandardFont) -> Self {
-        let dict = Dict::empty();
+        let dictionary = Dictionary::empty();
         Self::with_face(
-            &dict,
+            &dictionary,
             font,
             font.program(),
             Widths::none(),
@@ -367,14 +369,14 @@ impl Substituted {
     }
 
     fn with_face(
-        dict: &Dict<'_>,
+        dictionary: &Dictionary<'_>,
         base_font: StandardFont,
         program: Option<FontProgram>,
         widths: Widths,
         fitted: bool,
         synthesis: Synthesis,
     ) -> Self {
-        let mut encoding = SimpleEncoding::new(dict);
+        let mut encoding = SimpleEncoding::new(dictionary);
         // PDFJS-16464: a non-embedded symbol font's encoding is its own.
         if base_font.is_symbolic() {
             encoding = encoding.with_builtin_base();
@@ -509,10 +511,10 @@ fn characters(
 
 /// The standard font a document's name for its font says, and how well.
 pub(crate) fn select_standard_font(
-    dict: &Dict<'_>,
-    descriptor: &Dict<'_>,
+    dictionary: &Dictionary<'_>,
+    descriptor: &Dictionary<'_>,
 ) -> Option<(StandardFont, StandardMatch)> {
-    let base_font = dict.get::<Name<'_>>(BASE_FONT)?;
+    let base_font = dictionary.get::<Name<'_>>(BASE_FONT)?;
     let name = strip_subset_prefix(base_font.as_str());
     if let Some(font) = StandardFont::ALL
         .into_iter()
@@ -563,7 +565,7 @@ mod tests {
 
     use atomos_budget::{Budget, Limits as BudgetLimits};
     use atomos_pdf_syntax::context::{Context, Limits};
-    use atomos_pdf_syntax::object::{Dict, FromBytes};
+    use atomos_pdf_syntax::object::{Dictionary, FromBytes};
 
     use super::{
         Family, StandardFont, StandardMatch, Substituted, pick_standard_font, select_standard_font,
@@ -574,8 +576,8 @@ mod tests {
     use crate::simple::Widths;
     use crate::substitute::{Synthesis, SystemFonts};
 
-    fn dict(text: &str) -> Dict<'_> {
-        Dict::from_bytes(text.as_bytes()).unwrap_or_default()
+    fn dictionary(text: &str) -> Dictionary<'_> {
+        Dictionary::from_bytes(text.as_bytes()).unwrap_or_default()
     }
 
     /// The fonts of a document with no budget limit, on a machine without
@@ -666,14 +668,17 @@ mod tests {
         ];
         for (name, chosen) in rows {
             let text = format!("<< /BaseFont /{name} >>");
-            let font = dict(&text);
+            let font = dictionary(&text);
             assert_eq!(
-                select_standard_font(&font, &Dict::empty()),
+                select_standard_font(&font, &Dictionary::empty()),
                 chosen,
                 "{name}"
             );
         }
-        assert_eq!(select_standard_font(&Dict::empty(), &Dict::empty()), None);
+        assert_eq!(
+            select_standard_font(&Dictionary::empty(), &Dictionary::empty()),
+            None
+        );
     }
 
     /// Verifies: REQ-PDF-41. Technique: partition. Oracle: specification
@@ -688,7 +693,8 @@ mod tests {
             ("<< /Flags 32 >>", StandardFont::Helvetica),
         ];
         for (flags, font) in rows {
-            let described = Described::new(&Dict::empty(), &dict(flags), [600.0, 600.0]);
+            let described =
+                Described::new(&Dictionary::empty(), &dictionary(flags), [600.0, 600.0]);
             assert_eq!(pick_standard_font(&described), font, "{flags}");
         }
     }
@@ -699,7 +705,7 @@ mod tests {
     /// as it is where the document states no width for it).
     #[test]
     fn a_font_the_machine_has_no_face_for_is_drawn_by_its_standard_face() {
-        let font = dict("<< /BaseFont /Garamond >>");
+        let font = dictionary("<< /BaseFont /Garamond >>");
         let substituted = Substituted::new(&font, &without_machine_faces(), None, false);
         assert_eq!(substituted.base_font, StandardFont::Helvetica);
         assert!(substituted.fitted);
@@ -717,7 +723,7 @@ mod tests {
     /// `ZapfDingbats` code 0x21 the glyph `a1`).
     #[test]
     fn a_font_named_for_dingbats_is_drawn_by_the_standard_dingbats_face() {
-        let font = dict("<< /BaseFont /ITCDingbats >>");
+        let font = dictionary("<< /BaseFont /ITCDingbats >>");
         let substituted = Substituted::new(&font, &without_machine_faces(), None, false);
         assert_eq!(substituted.base_font, StandardFont::ZapfDingbats);
         assert!(substituted.fitted);
@@ -733,7 +739,7 @@ mod tests {
     #[test]
     fn a_face_that_could_not_be_read_maps_every_code_to_notdef() {
         let font = Substituted::with_face(
-            &Dict::empty(),
+            &Dictionary::empty(),
             StandardFont::Helvetica,
             None,
             Widths::none(),
@@ -752,7 +758,7 @@ mod tests {
     /// face without that glyph draws the text's first letter).
     #[test]
     fn a_ligature_name_the_face_lacks_draws_its_first_letter() {
-        let font = dict("<< /Encoding << /Differences [65 /f_i] >> >>");
+        let font = dictionary("<< /Encoding << /Differences [65 /f_i] >> >>");
         let program = StandardFont::Helvetica.program();
         let substituted = Substituted::with_face(
             &font,

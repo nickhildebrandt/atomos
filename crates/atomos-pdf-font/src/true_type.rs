@@ -21,7 +21,7 @@
 
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::object::keys::{FONT_DESC, FONT_FILE2, FONT_FILE3};
-use atomos_pdf_syntax::object::{Dict, Stream};
+use atomos_pdf_syntax::object::{Dictionary, Stream};
 
 use crate::cmap::{BfString, CMap};
 use crate::descriptor::FontFlags;
@@ -58,14 +58,17 @@ struct Embedded {
 }
 
 impl TrueTypeFont {
-    /// The font `dict` describes: its embedded program, or a substitute.
-    pub(crate) fn new(dict: &Dict<'_>, fonts: &Fonts) -> Self {
-        let to_unicode = fonts.to_unicode(dict);
-        let kind = match Embedded::new(dict, fonts) {
+    /// The font `dictionary` describes: its embedded program, or a substitute.
+    pub(crate) fn new(dictionary: &Dictionary<'_>, fonts: &Fonts) -> Self {
+        let to_unicode = fonts.to_unicode(dictionary);
+        let kind = match Embedded::new(dictionary, fonts) {
             Ok(embedded) => Kind::Embedded(embedded),
-            Err(broken) => {
-                Kind::Substituted(Substituted::new(dict, fonts, to_unicode.as_deref(), broken))
-            }
+            Err(broken) => Kind::Substituted(Substituted::new(
+                dictionary,
+                fonts,
+                to_unicode.as_deref(),
+                broken,
+            )),
         };
         Self { kind, to_unicode }
     }
@@ -127,12 +130,14 @@ impl TrueTypeFont {
 }
 
 impl Embedded {
-    /// The embedded program of `dict`: `/FontFile2`, else `/FontFile3`,
+    /// The embedded program of `dictionary`: `/FontFile2`, else `/FontFile3`,
     /// as an OpenType program (ISO 32000-2 Table 124); `Err(true)` where
     /// it names one that cannot be read as an SFNT, `Err(false)` where it
     /// names none.
-    fn new(dict: &Dict<'_>, fonts: &Fonts) -> Result<Self, bool> {
-        let descriptor = dict.get::<Dict<'_>>(FONT_DESC).unwrap_or_default();
+    fn new(dictionary: &Dictionary<'_>, fonts: &Fonts) -> Result<Self, bool> {
+        let descriptor = dictionary
+            .get::<Dictionary<'_>>(FONT_DESC)
+            .unwrap_or_default();
         let stream = descriptor
             .get::<Stream<'_>>(FONT_FILE2)
             .or_else(|| descriptor.get::<Stream<'_>>(FONT_FILE3))
@@ -141,18 +146,18 @@ impl Embedded {
             .load(&stream)
             .filter(|program| program.kind() == ProgramKind::Sfnt)
         else {
-            fonts.said(Code::FontProgramBroken, dict);
+            fonts.said(Code::FontProgramBroken, dictionary);
             return Err(true);
         };
-        let widths = Widths::new(dict, &descriptor);
+        let widths = Widths::new(dictionary, &descriptor);
         let mut font = Self {
             program,
             widths,
             flags: FontFlags::of(&descriptor),
-            encoding: SimpleEncoding::new(dict),
+            encoding: SimpleEncoding::new(dictionary),
             code_to_glyph: Box::new([GlyphId::NOTDEF; 256]),
             zapf_dingbats: matches!(
-                select_standard_font(dict, &descriptor),
+                select_standard_font(dictionary, &descriptor),
                 Some((StandardFont::ZapfDingbats, _))
             ),
         };

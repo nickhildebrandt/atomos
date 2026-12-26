@@ -20,7 +20,7 @@ use atomos_pdf_font::substitute::{EMBOLDENING_PER_300, OBLIQUE_SHEAR, Script, Sy
 use atomos_pdf_font::{Font, FontGlyph, Fonts, GlyphId, StandardFont};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
-use atomos_pdf_syntax::object::{Dict, FromBytes, ObjectIdentifier, Stream};
+use atomos_pdf_syntax::object::{Dictionary, FromBytes, ObjectIdentifier, Stream};
 use kurbo::{Affine, BezPath, Vec2};
 use proptest::prelude::*;
 
@@ -617,12 +617,12 @@ fn a_cid_to_gid_map_is_kept_in_the_store_and_held_by_the_budget() {
     let design = letters();
     let (document, length) = cid_to_gid_of_every_cid(&design);
     let fonts = fonts_of(&document, SystemFonts::empty());
-    let dict = font_dict(&document, "F1");
-    let first = fonts.read(&dict).unwrap();
+    let dictionary = font_dict(&document, "F1");
+    let first = fonts.read(&dictionary).unwrap();
     assert_eq!(first.map_code(pair(5)), GlyphId::new(2));
     let budget = document.context().budget();
     let held = budget.drawn(Resource::Bytes);
-    let again = fonts.read(&dict).unwrap();
+    let again = fonts.read(&dictionary).unwrap();
     assert_eq!(again.map_code(pair(4)), GlyphId::new(1));
     assert_eq!(budget.drawn(Resource::Bytes), held);
     assert!(document.context().store().remove(&CID_TO_GID_KEY));
@@ -753,21 +753,21 @@ fn a_to_unicode_map_larger_than_the_budget_is_refused_by_the_budget_s_code() {
     .stream(8, "", &to_unicode)
     .open();
     let fonts = fonts_of(&document, SystemFonts::empty());
-    let dict = font_dict(&document, "F1");
-    fonts.read(&dict).unwrap();
+    let dictionary = font_dict(&document, "F1");
+    fonts.read(&dictionary).unwrap();
     let context = document.context();
     assert!(context.store().remove(&TO_UNICODE_KEY));
     let budget = context.budget();
     let rest = budget
         .reserve(budget.available(Resource::Bytes) - decode - decode / 8)
         .expect("all but the decode's bytes and an eighth of them");
-    let refused = fonts.read(&dict).unwrap();
+    let refused = fonts.read(&dictionary).unwrap();
     assert_eq!(refused.unicode(pair(7)), None);
     assert_eq!(refused.unicode(pair(4095)), None);
     assert_eq!(codes(&document), [Code::BudgetExhausted]);
     assert!(!context.store().remove(&TO_UNICODE_KEY));
     drop((refused, rest));
-    let read = fonts.read(&dict).unwrap();
+    let read = fonts.read(&dictionary).unwrap();
     assert_eq!(read.unicode(pair(4095)), Some(char_text('a')));
 }
 
@@ -781,15 +781,15 @@ fn a_cid_to_gid_map_the_budget_cannot_hold_maps_by_identity_and_is_said() {
     let design = letters();
     let (document, length) = cid_to_gid_of_every_cid(&design);
     let fonts = fonts_of(&document, SystemFonts::empty());
-    let dict = font_dict(&document, "F1");
-    fonts.read(&dict).unwrap();
+    let dictionary = font_dict(&document, "F1");
+    fonts.read(&dictionary).unwrap();
     let context = document.context();
     assert!(context.store().remove(&CID_TO_GID_KEY));
     let budget = context.budget();
     let rest = budget
         .reserve(budget.available(Resource::Bytes) - length - length / 4)
         .expect("all but the decode's bytes and a quarter of them");
-    let refused = fonts.read(&dict).unwrap();
+    let refused = fonts.read(&dictionary).unwrap();
     assert_eq!(refused.map_code(pair(5)), GlyphId::new(5));
     assert_eq!(codes(&document), [Code::BudgetExhausted]);
     assert!(!context.store().remove(&CID_TO_GID_KEY));
@@ -1192,14 +1192,14 @@ fn a_machine_face_the_budget_cannot_hold_leaves_the_font_to_its_standard_face() 
     let (_directory, system) = machine(&[&face]);
     let document = Pdf::with_font(GARAMOND_DIRECT).open();
     let fonts = fonts_of(&document, system);
-    let dict = font_dict(&document, "F1");
+    let dictionary = font_dict(&document, "F1");
     let a = byte(b'A');
     let glyph = face.glyph('A');
     let drawn_from_machine = |font: &Font<'_>| {
         font.map_code(a) == GlyphId::new(glyph)
             && same_box(drawn_box(font, a).unwrap(), rectangle(glyph))
     };
-    assert!(drawn_from_machine(&fonts.read(&dict).unwrap()));
+    assert!(drawn_from_machine(&fonts.read(&dictionary).unwrap()));
     let context = document.context();
     assert!(context.store().remove(&machine_face_key(0)));
     let besides = context.store().bytes();
@@ -1208,7 +1208,7 @@ fn a_machine_face_the_budget_cannot_hold_leaves_the_font_to_its_standard_face() 
     let rest = budget
         .reserve(budget.available(Resource::Bytes))
         .expect("the rest of the budget");
-    let refused = fonts.read(&dict).unwrap();
+    let refused = fonts.read(&dictionary).unwrap();
     // Said of the font's object, beside any read the store's eviction
     // left to the budget.
     let refusal = (Code::BudgetExhausted, Some(ObjectIdentifier::new(4, 0)));
@@ -1231,7 +1231,7 @@ fn a_machine_face_the_budget_cannot_hold_leaves_the_font_to_its_standard_face() 
     );
     assert!(!context.store().remove(&machine_face_key(0)));
     drop(rest);
-    assert!(drawn_from_machine(&fonts.read(&dict).unwrap()));
+    assert!(drawn_from_machine(&fonts.read(&dictionary).unwrap()));
     assert!(context.store().remove(&machine_face_key(0)));
 }
 
@@ -1298,7 +1298,7 @@ fn a_type3_glyph_is_the_procedure_of_its_encoding_s_name() {
             panic!("a Type 3 font's glyph is a procedure");
         };
         assert_eq!(
-            drawn.procedure().and_then(Stream::obj_id),
+            drawn.procedure().and_then(Stream::object_identifier),
             Some(ObjectIdentifier::new(number, 0))
         );
         assert_eq!(drawn.unicode(), Some(char_text(c)));
@@ -1714,7 +1714,7 @@ fn a_font_s_diagnostic_names_its_object_where_it_has_one() {
     let document = Pdf::with_font(font).open();
     let fonts = fonts_of(&document, SystemFonts::empty());
     assert!(fonts.read(&font_dict(&document, "F1")).is_none());
-    let detached = Dict::from_bytes(font.as_bytes()).unwrap();
+    let detached = Dictionary::from_bytes(font.as_bytes()).unwrap();
     assert!(fonts.read(&detached).is_none());
     let said: Vec<_> = document
         .context()
