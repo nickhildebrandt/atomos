@@ -1278,10 +1278,14 @@ mod tests {
 
     mod outcomes {
         use std::collections::{BTreeMap, BTreeSet};
+        use std::time::Duration;
 
         use super::super::{Asker, Entry, Kept, Outcome, Phase, Whose, kinds};
         use super::{CLAIMS, answered, kept_run, subject};
         use crate::testing::report::{self, Broken, BrokenClaim};
+
+        /// How long a break the tests' lines tell took: none.
+        const NO_TIME: Duration = Duration::ZERO;
 
         /// The outcome, who asked, the reason and the values of the entry
         /// `id` among `entries`.
@@ -1580,7 +1584,7 @@ mod tests {
             // reads its console.
             let said: String = came
                 .iter()
-                .map(|(id, origin, broken)| report::broken_line(id, origin, broken) + "\n")
+                .map(|(id, origin, broken)| report::broken_line(id, origin, broken, NO_TIME) + "\n")
                 .collect();
             let broken: Vec<BrokenClaim> = report::every_broken(&said);
             let unbroken = BTreeMap::from([(
@@ -1831,6 +1835,7 @@ mod tests {
                 "system:hostname/live",
                 "hostname:4",
                 &Broken::Held("given back".to_owned()),
+                Duration::from_secs(30),
             );
             let entry = subject
                 .heard(Phase::Breaking, &line, &kinds)
