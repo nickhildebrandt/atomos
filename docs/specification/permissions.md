@@ -5,7 +5,7 @@ accounts and groups an image holds (`atomos-modules` account.rs, users.rs;
 `atomos-config` accounts.rs), service users and the closed cases of root
 (CONTRIBUTING §12b), the owners and modes of every file an image ships and
 the build's umask (`atomos-modulekit` sources.rs, `atomos-engine` audit.rs,
-integrity.rs, sandbox/tree.rs), the capabilities and devices a unit is
+sandbox/tree.rs), the capabilities and devices a unit is
 granted, the privileged programs (`atomos-wake`, `atomos-search-feed`),
 set-user-ID and elevation (run0, polkit, `atomos-polkit-agent`), the D-Bus
 broker's name ownership and monitoring (`atomos-bus`), the judgement of a
@@ -70,8 +70,8 @@ levels of the modules that implement it are the README's.
 | REQ-PERM-40 | If an entry of the finished image belongs to a user or group the image does not define, then the build's audit shall refuse the image. | M15.6 | in force | security.integrity | critical | test: partition, fault-injection |
 | REQ-PERM-41 | The image shall carry every owner, mode and file capability of a package's files as dpkg installs them in a user namespace of subordinate ids. | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md); Q-375; M15.23 | in force | security.integrity | critical | test: differential, scenario, fault-injection |
 | REQ-PERM-42 | The build shall give an image's files the owners and modes Debian's packaging gives them while mapping one id alone and keeping every other owner as data. | [0050](../decisions/0050-owners-as-data.md); Q-302; M15.1 | superseded by [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md), REQ-PERM-41 | security.integrity | critical | test: differential |
-| REQ-PERM-43 | The package audit shall hold each path a package installed to its verified .deb's owner, group and mode, a statoverride or a diversion being believed and each entry named in the build report. | Q-310; M15.6 | in force | security.integrity | critical | test: differential, decision-table, fault-injection |
-| REQ-PERM-44 | The build report shall list every deviation of the image from its packages, new setuid or setgid bits and changes of owner to root above all, even where wanted. | Q-311 | in force | security.accountability | critical | test: decision-table, fault-injection |
+| REQ-PERM-43 | The package audit shall hold each path a package installed to its verified .deb's owner, group and mode, a statoverride or a diversion being believed and each entry named in the build report. | Q-310; M15.6 | superseded by M24.69 | security.integrity | critical | test: differential, decision-table, fault-injection |
+| REQ-PERM-44 | The build report shall list every deviation of the image from its packages, new setuid or setgid bits and changes of owner to root above all, even where wanted. | Q-311 | superseded by M24.69, REQ-SEC-3 | security.accountability | critical | test: decision-table, fault-injection |
 | REQ-PERM-45 | The build sandbox shall answer `chmod` itself, keeping each file's last explicit request, and the package audit shall hold a file to its .deb, a statoverride or that request. | Q-311 | superseded by Q-375, REQ-PERM-43 | security.integrity | critical | test: differential |
 | REQ-PERM-46 | If a setuid or setgid bit in the image comes from neither a package nor the configuration, then the build's integrity check shall refuse the image. | M15.16 | in force | security.integrity | critical | test: decision-table, fault-injection |
 | REQ-PERM-47 | The image shall carry no `sudo`, no `su` and no set-user-ID program, elevation being `run0` and polkit. | Q-364; [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md); [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md), amended 2026-12-22 | in force | security.integrity | critical | test: scenario, fault-injection; analysis: the build's audit of every mode of the finished image |

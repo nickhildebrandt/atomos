@@ -9,10 +9,14 @@
 //!
 //! Read for what it says of each file -- its kind, its mode, its owner and
 //! group by name and by id -- which is what dpkg gives the file when it
-//! unpacks it, and what the integrity check after a sandbox run holds the
-//! image to (M15.6). The bytes are the archive's, held to the size and the
-//! sha256 a signed index names before they are read here; still read as
-//! somebody else's, with every length checked.
+//! unpacks it. An environment's layer zero is laid from what [`contents`]
+//! reads ([`crate::bootstrap`]), with each member's kind, mode and owner
+//! ids, and the rescue shell's program is taken out of it
+//! ([`crate::rescue`]); [`read`] lists every file whole, which the tests of
+//! atomos's own `.deb` writer hold its packages to. The bytes are the
+//! archive's, held to the size and the sha256 a signed index names before
+//! they are read here; still read as somebody else's, with every length
+//! checked.
 
 use std::io::Read;
 

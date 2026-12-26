@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Against a real registry.
+//! The registry client against a real, public registry.
 //!
-//! Everything else about the pull is pure and tested without a network. What
-//! is left is the conversation, and the only thing that can answer it
-//! faithfully is a registry: the challenge a real one sends, the token it
-//! issues, and whether the blob it serves hashes to its own name.
+//! It is the client by which atomos is to take the images a configuration's
+//! workloads name, each pinned by its digest (Q-401, roadmap M5.35); no root
+//! starts from such an image (Q-400). Everything else about the pull is
+//! pure and tested without a network. What is left is the conversation, and
+//! the only thing that can answer it faithfully is a registry: the challenge
+//! a real one sends, the token it issues, and whether the blob it serves
+//! hashes to its own name.
 //!
 //! Behind the `network` feature, so an ordinary test run needs no network. The
 //! `mechanism` stage turns it on when the registry is reachable and reports a
@@ -19,10 +22,16 @@ use atomos_oci::digest::Digest;
 use atomos_oci::manifest::Document;
 use atomos_oci::reference::{Reference, Version};
 
-/// The base image atomos builds on. Not configurable (§11b): which
-/// distribution the image is built from is a decision the project made, and a
-/// field for it would be a field for a combination nobody has tested.
-const BASE: &str = "debian:trixie-slim";
+/// The image asked for: Docker's own `hello-world`, a workload image as
+/// small as one comes, published on Docker Hub for several machines as an
+/// index -- the shape a maker's official image has -- and named by a tag,
+/// which the walk below resolves to a digest. Not an image atomos runs: the
+/// conversation is the same for every image, and a small one costs the
+/// registry least.
+const IMAGE: &str = "hello-world:latest";
+
+/// A tag of the same repository that does not exist.
+const ABSENT: &str = "hello-world:no-such-tag-exists-here";
 
 /// Walk from a tag to the manifest for this machine, once.
 ///
@@ -32,7 +41,7 @@ const BASE: &str = "debian:trixie-slim";
 /// repetition. Two manifests are fetched here.
 fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::manifest::Manifest {
     let Version::Tag(tag) = &reference.version else {
-        panic!("the base image is named by a tag");
+        panic!("the image is named by a tag");
     };
     // What a build asks first, and the only thing a warm one asks: the
     // digest, from the headers alone.
@@ -46,15 +55,15 @@ fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::manifest::Man
         named.digest
     );
 
-    // An index, because Debian is published for several machines -- and the
-    // same one the headers named, fetched the way a registry that does not
-    // say the digest is asked.
+    // An index, because the image is published for several machines -- and
+    // the same one the headers named, fetched the way a registry that does
+    // not say the digest is asked.
     let (document, digest, _) = client
         .document(&reference.version)
         .expect("the registry answers");
     assert_eq!(digest, named.digest, "the headers name what the tag serves");
     let Document::Index(index) = document else {
-        panic!("debian is published as an index; a manifest here means the shape changed");
+        panic!("hello-world is published as an index; a manifest here means the shape changed");
     };
     let entry = index.for_this_machine().expect("amd64 is published");
 
@@ -69,8 +78,8 @@ fn walk(client: &mut Client, reference: &Reference) -> atomos_oci::manifest::Man
 }
 
 #[test]
-fn the_base_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
-    let reference = Reference::read(BASE).expect("a usable reference");
+fn a_workload_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
+    let reference = Reference::read(IMAGE).expect("a usable reference");
     let mut client = Client::new(&reference);
     let image = walk(&mut client, &reference);
 
@@ -99,7 +108,7 @@ fn the_base_image_can_be_fetched_and_its_blobs_are_what_they_claim() {
 
 #[test]
 fn asking_for_something_that_is_not_there_says_what_the_registry_answered() {
-    let reference = Reference::read("debian:no-such-tag-exists-here").expect("a usable reference");
+    let reference = Reference::read(ABSENT).expect("a usable reference");
     let mut client = Client::new(&reference);
 
     let Err(error) = client.document(&reference.version) else {
@@ -120,7 +129,7 @@ fn asking_for_something_that_is_not_there_says_what_the_registry_answered() {
 fn where_tokens_come_from_is_learned_once_and_asked_first_after_that() {
     // A tag that is not there: the conversation is the same, and an answer of
     // "no such manifest" is not one a registry counts against a quota.
-    let reference = Reference::read("debian:no-such-tag-exists-here").expect("a usable reference");
+    let reference = Reference::read(ABSENT).expect("a usable reference");
     let mut first = Client::new(&reference);
     let _ = first.document(&reference.version);
     let source = first

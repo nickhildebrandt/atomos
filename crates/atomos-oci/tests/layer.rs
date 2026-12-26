@@ -288,8 +288,8 @@ fn the_order_of_a_layer_is_the_order_it_comes_back_in() {
 #[test]
 fn something_the_image_cannot_carry_is_refused_and_named() {
     // The build sandbox cannot create a device node and the packer cannot
-    // describe one, so a base image that shipped one would produce an image
-    // quietly missing it.
+    // describe one, so an image that shipped one would be taken quietly
+    // missing it.
     // A GNU sparse file: no data, a size of a kilobyte, all of it a hole.
     let mut sparse = raw_block(b"./dev/thing", b'S', 0, b"", 0);
     sparse[257..265].copy_from_slice(b"ustar  \0");
@@ -479,7 +479,7 @@ fn a_global_header_is_refused_by_its_own_name() {
 
 #[test]
 fn an_extended_attribute_survives_the_pax_header_it_travels_in() {
-    // The capability on a binary is the case that matters: a base image ships
+    // The capability on a binary is the case that matters: an image ships
     // them, and an image that dropped them would fail at runtime in a way
     // nothing in the build could explain.
     let entries = read(
