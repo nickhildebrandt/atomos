@@ -505,7 +505,7 @@ mod tests {
     use crate::accounts::Accounts;
     use crate::cache::Cache;
     use crate::fetch::{Fetcher, configuration};
-    use crate::journal::Journal;
+    use crate::journal::{Journal, PROGRAM};
     use crate::service::Service;
 
     /// How long a test lets a quiet caller or a slow reader be.
@@ -554,7 +554,7 @@ mod tests {
                 counting.fetch_add(1, Ordering::SeqCst);
                 1_000
             }),
-            Journal::new(Vec::new()),
+            Journal::new(PROGRAM, Vec::new()),
         );
         // Its start read it once.
         read.store(0, Ordering::SeqCst);
@@ -677,7 +677,7 @@ mod tests {
             connection(ours),
             &Arc::new(service(directory.path()).0),
             &open,
-            &Journal::new(said.clone()),
+            &Journal::new(PROGRAM, said.clone()),
             |_| Err(std::io::Error::from_raw_os_error(11)),
         );
         assert!(answer_of(theirs).contains("de.ts13.atomos.Forecasts.TooMany"));
@@ -732,7 +732,7 @@ mod tests {
             connection(taken),
             &Arc::new(service(directory.path()).0),
             &open,
-            &Journal::new(said.clone()),
+            &Journal::new(PROGRAM, said.clone()),
             |_| {
                 started = true;
                 Ok(())
@@ -756,7 +756,7 @@ mod tests {
             connection(stream),
             &Arc::new(service(directory.path()).0),
             &open,
-            &Journal::new(said.clone()),
+            &Journal::new(PROGRAM, said.clone()),
             |_| panic!("no thread for a caller not named"),
         );
         assert!(
@@ -780,7 +780,7 @@ mod tests {
             connection(ours),
             &Arc::new(service(directory.path()).0),
             &open,
-            &Journal::new(Vec::new()),
+            &Journal::new(PROGRAM, Vec::new()),
             |_| panic!("no thread past the bound"),
         );
         assert!(answer_of(theirs).contains("de.ts13.atomos.Forecasts.TooMany"));
