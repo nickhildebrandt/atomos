@@ -46,6 +46,10 @@ enable atomos-time-retain-journal.timer
 enable console-setup.service
 enable keyboard-setup.service
 
+# The units the power module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
 # The units the systemd-unit module runs:
 enable getty@.service tty1
 enable remote-fs.target
