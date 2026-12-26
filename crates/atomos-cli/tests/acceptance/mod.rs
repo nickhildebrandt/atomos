@@ -15,6 +15,7 @@ pub(crate) mod caches;
 pub(crate) mod console;
 pub(crate) mod desktop;
 pub(crate) mod desktop_chromium;
+pub(crate) mod desktop_force_quit;
 pub(crate) mod desktop_hostile;
 pub(crate) mod desktop_logout;
 pub(crate) mod desktop_memory;
