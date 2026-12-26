@@ -2,8 +2,8 @@
 
 //! A module page's table of parameters says of each field what
 //! docs/schema/fields.md says of its absence. The table of fields is the one
-//! statement of it, held to the schema by `tests/field_kinds.rs` and
-//! `tests/defaults.rs`; a page that says it again, in its `Default` and
+//! statement of it, the schema registry's, generated from the descriptions
+//! beside the reader's types (decision 0320); a page that says it again, in its `Default` and
 //! `Required` columns, says the same: absence means nothing, never
 //! something (decision 0100), and a page that names a default for a choice
 //! tells its reader what the reader refuses.
@@ -233,7 +233,8 @@ fn disagreement(parameter: &Parameter, path: &str, row: &Row) -> Option<String> 
 /// it names by its path what docs/schema/fields.md says of its absence
 /// (decision 0100; rules.md D7). Technique: specification-based
 /// conformance, one judgement per class of absence. Oracle: the table of
-/// fields, held to the schema by `tests/field_kinds.rs` and `tests/defaults.rs`.
+/// fields, the schema registry's, generated from the descriptions beside
+/// the reader's types.
 #[test]
 fn every_module_page_s_parameters_say_what_the_table_says_of_absence() {
     let rows = common::fields::rows();

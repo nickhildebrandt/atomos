@@ -53,6 +53,7 @@ use serde::Deserialize;
 use super::at;
 use super::removed::{ClientGroups, FeedsKey, Removed, ThreatProtection};
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 
 /// How many resolvers a machine that serves DNS needs.
 ///
@@ -228,6 +229,99 @@ pub struct Dns {
     pub feeds_key: Removed<FeedsKey>,
 }
 
+impl Described for Dns {
+    const BLOCK: &'static Block = {
+        let (upstream, dnssec, tls_name, allowances, feeds_key) = match None::<&Self> {
+            Some(Self {
+                upstream,
+                dnssec,
+                tls_name,
+                allowances,
+                feeds_key,
+            }) => (
+                Some(upstream),
+                Some(dnssec),
+                Some(tls_name),
+                Some(allowances),
+                Some(feeds_key),
+            ),
+            None => (None, None, None, None, None),
+        };
+        &Block {
+            name: "Dns",
+            help: "Where queries go that this machine cannot answer itself.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    upstream,
+                    "upstream",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "which resolvers; `dns` written is written for them, and atomos cannot \
+                            know whose the operator trusts",
+                    ),
+                    "The resolvers to forward to, each asked by how fast it answers, never by the \
+                        order written (docs/modules/unbound.md). At least `RESILIENT` of them.",
+                ),
+                Field::of(
+                    dnssec,
+                    "dnssec",
+                    Kind::Standard,
+                    Absence::Standard(
+                        "true, the standard: every answer checked against the root's keys; written \
+                            only as `false`, which passes answers on unchecked \
+                            (`dns-without-dnssec`); `true` written states nothing, and is turned \
+                            away",
+                    ),
+                    "`false`: answers are passed on without their signatures checked, and the \
+                        build warns (Q-151, Q-220). Absent means every answer is checked against \
+                        the root's keys before this machine passes it on, the standard; `true` \
+                        written states the standard, and is refused.",
+                ),
+                Field::of(
+                    tls_name,
+                    "tls_name",
+                    Kind::Fact,
+                    Absence::Derived(
+                        "derived where every resolver `upstream` names is one atomos knows -- \
+                            Quad9's, Cloudflare's, DNS4EU's, Google's -- and all prove one name; \
+                            refused where atomos knows not every one (D4, M3.55); `none` asks in \
+                            the clear (`dns-in-the-clear`)",
+                    ),
+                    "The name the resolvers prove with their certificates, as they are asked over \
+                        TLS (DNS over TLS, RFC 7858): `dns.quad9.net` -- a fact of the resolvers, \
+                        derived where atomos knows them (`KNOWN`), required otherwise; \
+                        `IN_THE_CLEAR` for resolvers asked in the clear, a weakening. Read it \
+                        through `Dns::proven_name`.",
+                ),
+                Field::of(
+                    allowances,
+                    "allowances",
+                    Kind::List,
+                    Absence::Nothing(
+                        "none: every name a threat feed lists is refused, but those the machine \
+                            and atomos need and those the project lets through (decision 0089)",
+                    ),
+                    "The names the threat feeds never block here, each with why it is safe, for \
+                        the networks it names -- every client of the machine where it names none \
+                        (decision 0089). Absent, every name a feed lists is refused but those \
+                        atomos needs itself and those the project allows.",
+                ),
+                Field::of(
+                    feeds_key,
+                    "feeds_key",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written: a keyed feed's key is its entry's \
+                            `key` in the project's `threats` (Q-518, decision 0100)",
+                    ),
+                    "abuse.ch's key: removed, and refused where written (`FeedsKey`).",
+                ),
+            ],
+        }
+    };
+}
+
 /// The project's `dns` block: what holds for the resolver of every machine
 /// of it (decision 0089).
 #[derive(Debug, Clone, Deserialize)]
@@ -244,6 +338,46 @@ pub struct ProjectDns {
     /// ([`ThreatProtection`]).
     #[serde(default)]
     pub threat_protection: Removed<ThreatProtection>,
+}
+
+impl Described for ProjectDns {
+    const BLOCK: &'static Block = {
+        let (allowances, threat_protection) = match None::<&Self> {
+            Some(Self {
+                allowances,
+                threat_protection,
+            }) => (Some(allowances), Some(threat_protection)),
+            None => (None, None),
+        };
+        &Block {
+            name: "ProjectDns",
+            help: "The project's `dns` block: what holds for the resolver of every machine of it \
+                (decision 0089).",
+            closed: true,
+            fields: &[
+                Field::of(
+                    allowances,
+                    "allowances",
+                    Kind::List,
+                    Absence::Nothing("none"),
+                    "The names the threat feeds never block on any machine of the project, each \
+                        with why it is safe -- for every client, or for the clients of the \
+                        project's networks it names. Said among each machine's decisions.",
+                ),
+                Field::of(
+                    threat_protection,
+                    "threat_protection",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written: the feeds a machine that asks \
+                            upstream takes are the project's `threats` (Q-518, decision 0100)",
+                    ),
+                    "The threat protection's switch: removed, and refused where written \
+                        (`ThreatProtection`).",
+                ),
+            ],
+        }
+    };
 }
 
 /// A name the threat feeds never block, for whom, and why: a machine's,
@@ -264,6 +398,76 @@ pub struct Allowance {
     /// where written ([`ClientGroups`]).
     #[serde(default)]
     pub client_groups: Removed<ClientGroups>,
+}
+
+impl Described for Allowance {
+    const BLOCK: &'static Block = {
+        let (name, because, networks, client_groups) = match None::<&Self> {
+            Some(Self {
+                name,
+                because,
+                networks,
+                client_groups,
+            }) => (
+                Some(name),
+                Some(because),
+                Some(networks),
+                Some(client_groups),
+            ),
+            None => (None, None, None, None),
+        };
+        &Block {
+            name: "Allowance",
+            help: "A name the threat feeds never block, for whom, and why: a machine's, for the \
+                networks it serves, and the project's, on every machine of it, for the project's \
+                networks.",
+            closed: true,
+            fields: &[
+                Field::of(
+                    name,
+                    "name",
+                    Kind::Identity,
+                    Absence::Refused(
+                        "the name let through, with every name below it, on every machine the \
+                            block is written for",
+                    ),
+                    "The name, which lets every name below it through too.",
+                ),
+                Field::of(
+                    because,
+                    "because",
+                    Kind::Fact,
+                    Absence::Refused(
+                        "why the name is safe; a name a security list blocks is let through only \
+                            for a reason somebody can read later",
+                    ),
+                    "Why it is safe: a sentence, required, as an acknowledgement's is.",
+                ),
+                Field::of(
+                    networks,
+                    "networks",
+                    Kind::Narrowing,
+                    Absence::Nothing(
+                        "every network the machine serves; in the project's block, every client of \
+                            every machine",
+                    ),
+                    "The networks whose clients it is let through for. Absent, every client's.",
+                ),
+                Field::of(
+                    client_groups,
+                    "client_groups",
+                    Kind::Removed,
+                    Absence::Nothing(
+                        "none: refused wherever it is written -- atomos manages networks alone, \
+                            and a device's network comes from its 802.1X certificate or its port \
+                            (the owner's decision of 2026-12-16)",
+                    ),
+                    "A scope of named clients inside a network: removed, and refused where written \
+                        (`ClientGroups`).",
+                ),
+            ],
+        }
+    };
 }
 
 impl Dns {

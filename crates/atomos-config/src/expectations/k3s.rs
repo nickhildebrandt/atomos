@@ -290,7 +290,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     .chain(
         LISTENERS
             .iter()
-            .map(|listener| tls(cluster, listener, origin("sites.cluster.network"))),
+            .map(|listener| tls(cluster, listener, origin("sites.cluster.advertised_on"))),
     )
     .chain([
         pod_security(origin("sites.cluster")),
