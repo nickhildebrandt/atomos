@@ -884,7 +884,8 @@ fn asked_until(
 }
 
 /// The breaking run over `claims`, each beside whether it held, by the
-/// breakers `breakers` declares: a line each, and a summary, `manager`
+/// breakers `breakers` declares: a line each, with how long breaking,
+/// asking, mending and asking it again took, and a summary, `manager`
 /// asking systemd's manager -- each
 /// operator's test asked with the files it places placed just before each
 /// ask and removed after it (roadmap M3.151). True when no claim held while
@@ -902,6 +903,7 @@ pub(crate) fn run_over(
     let declared = declared(breakers);
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
     for (claim, _) in claims.iter().zip(held).filter(|(_, held)| **held) {
+        let began = Instant::now();
         let came = broken(
             claim,
             declared.get(&claim.id),
@@ -909,6 +911,7 @@ pub(crate) fn run_over(
             machine,
             &crate::fixtures::ask,
         );
+        let took = began.elapsed().as_millis();
         let detail = match &came {
             Broken::Failed(why) => {
                 failed += 1;
@@ -923,9 +926,8 @@ pub(crate) fn run_over(
                 why
             }
         };
-        let separator = if detail.is_empty() { "" } else { "\t" };
         println!(
-            "TESTD broken {} {} [{}]{separator}{detail}",
+            "TESTD broken {} {} [{}]\t{detail}\ttook={took}",
             came.word(),
             claim.id,
             claim.origin

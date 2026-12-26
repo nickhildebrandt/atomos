@@ -18,6 +18,9 @@ crates/atomos-calculator-model/tests/number_paths.rs	Duration::from_secs(2)	the 
 crates/atomos-cli/src/testing/building.rs	Duration::from_hours(24)	a day, the age a kept run is set to and the clock is moved by
 crates/atomos-cli/src/testing/record/mod.rs	Duration::from_millis(1500)	a moment after the epoch, which a record's milliseconds say
 crates/atomos-cli/src/testing/record/mod.rs	Duration::from_secs(1)	a moment before the epoch, which a record's milliseconds say as none
+crates/atomos-cli/src/testing/record/mod.rs	Duration::from_secs(30)	how long a claim's break took, which its line says after took=
+crates/atomos-cli/src/testing/report.rs	Duration::from_millis(4021)	how long a claim's break took, which its line says after took=
+crates/atomos-cli/src/testing/report.rs	Duration::from_millis(12)	how long a claim's break took, which its line says after took=
 crates/atomos-cli/src/testing/switch.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a window: no frame is to arrive within it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(4)	until: 2027-01-31	row: M0.162	a window: the screen is still once it stays the same for it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(200)	a pause between two pictures of a screen settling, shorter than the caret's shorter phase so that no state of a timer goes unseen

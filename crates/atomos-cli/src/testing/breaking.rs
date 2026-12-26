@@ -203,7 +203,7 @@ fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
 
 /// Each of `asked` broken from the networks while the prober asks it, and
 /// mended -- where `unbroken` does not leave it so -- told, counted, as it
-/// comes: a line each, as the daemon would say it.
+/// comes: a line each, as the daemon would say it, with how long it took.
 fn each_from_a_network(
     (output, counting): (&Output, &Counting),
     (asked, unbroken, horizons): (
@@ -216,10 +216,10 @@ fn each_from_a_network(
 ) -> Result<String, Error> {
     let mut lines = String::new();
     for (id, origin) in asked {
-        let came = unless_unbroken(unbroken, id, || {
+        let (came, took) = unless_unbroken(unbroken, id, || {
             broken_from_a_network(image, prober, (id, horizons.contains(id)))
         })?;
-        let line = report::broken_line(id, origin, &came);
+        let line = report::broken_line(id, origin, &came, took);
         if let Some(told) = broken_told(&line) {
             output.outcome(told.outcome, &counting.next(&told.what), &told.why);
         }
@@ -317,17 +317,24 @@ fn broken_from_a_network(
 }
 
 /// What `broken` makes of claim `id`, unless the run leaves it unbroken:
-/// answered, and not broken again, where `unbroken` says so.
+/// answered, and not broken again, where `unbroken` says so -- with how
+/// long breaking it took, no time where it was not broken.
 fn unless_unbroken(
     unbroken: &BTreeMap<String, String>,
     id: &str,
     broken: impl FnOnce() -> Result<Broken, Error>,
-) -> Result<Broken, Error> {
+) -> Result<(Broken, Duration), Error> {
     match unbroken.get(id) {
-        Some(selector) => Ok(Broken::None(format!(
-            "answered, and not broken in this run: --unbroken {selector}"
-        ))),
-        None => broken(),
+        Some(selector) => Ok((
+            Broken::None(format!(
+                "answered, and not broken in this run: --unbroken {selector}"
+            )),
+            Duration::ZERO,
+        )),
+        None => {
+            let began = std::time::Instant::now();
+            broken().map(|came| (came, began.elapsed()))
+        }
     }
 }
 
@@ -461,6 +468,7 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::time::Duration;
 
     use atomos_output::{Output, Summary};
 
@@ -579,13 +587,18 @@ mod tests {
         let left = unless_unbroken(&unbroken, "a:one", || panic!("not broken"));
         assert_eq!(
             left.ok(),
-            Some(Broken::None(
-                "answered, and not broken in this run: --unbroken a:*".to_owned()
+            Some((
+                Broken::None("answered, and not broken in this run: --unbroken a:*".to_owned()),
+                Duration::ZERO
             ))
         );
         let failed = Broken::Failed("it found nothing".to_owned());
         let broken = unless_unbroken(&unbroken, "a:two", || Ok(failed.clone()));
-        assert_eq!(broken.ok(), Some(failed));
+        assert_eq!(broken.ok().map(|(came, _)| came), Some(failed));
+        let refused = unless_unbroken(&unbroken, "a:three", || {
+            Err(anyhow::anyhow!("the prober is gone"))
+        });
+        assert!(refused.is_err());
     }
 
     #[test]
