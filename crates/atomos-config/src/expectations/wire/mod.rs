@@ -828,7 +828,14 @@ fn check(check: &Check) -> Vec<String> {
         } => two("xdp-vlan-remade", interface, remaking),
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
-        Check::MemoryPeak { unit, most } => two("memory-peak", unit, &most.to_string()),
+        Check::MemoryPeak {
+            unit,
+            subgroup,
+            most,
+        } => match subgroup {
+            Some(subgroup) => three("memory-peak", unit, &most.to_string(), subgroup),
+            None => two("memory-peak", unit, &most.to_string()),
+        },
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
         }
@@ -2216,9 +2223,18 @@ mod tests {
         assert!(
             write(&[claim(Check::MemoryPeak {
                 unit: "k3s.service".to_owned(),
+                subgroup: None,
                 most: 2 << 30,
             })])
             .ends_with("\tmemory-peak\tk3s.service\t2147483648\n")
+        );
+        assert!(
+            write(&[claim(Check::MemoryPeak {
+                unit: "k3s.service".to_owned(),
+                subgroup: Some("supervisor".to_owned()),
+                most: 2 << 30,
+            })])
+            .ends_with("\tmemory-peak\tk3s.service\t2147483648\tsupervisor\n")
         );
     }
 
@@ -2539,6 +2555,7 @@ mod tests {
             },
             Check::MemoryPeak {
                 unit: String::new(),
+                subgroup: None,
                 most: 0,
             },
             Check::WiresEncrypted(declaring_nothing()),

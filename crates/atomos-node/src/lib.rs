@@ -36,4 +36,5 @@ pub mod records;
 pub mod selection;
 pub mod settings;
 pub mod shipping;
+pub mod supervised;
 pub mod watching;

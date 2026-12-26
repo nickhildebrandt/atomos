@@ -2094,8 +2094,10 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // the API server, the kubelet and etcd's two ports, k3s and its pods in
     // the workload's slice below the base, which serves while k3s is frozen
     // and killed, no namespace labelled below the restricted standard,
-    // its pods held to its own subnet, and how it started, read back from
-    // its journal. Then the
+    // its pods held to its own subnet, a device granted to a container as
+    // KubeVirt grants a hotplugged volume kept through what makes systemd
+    // apply its units' groups again and a restart of k3s (roadmap M11.22),
+    // and how it started, read back from its journal. Then the
     // founder is stopped where it is a minute, and every claim is asked
     // again while it is gone: two of three keep the quorum. Each claim is
     // broken and mended, k3s stopped and started again from its data each
@@ -2160,6 +2162,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         "k3s:tls/etcd_peers",
         "k3s:pod_security_labels",
         "k3s:pod_sources",
+        "k3s:granted_devices",
         "storage:owned/var/lib/rancher/k3s",
     ];
     for claim in claims {
@@ -2169,9 +2172,10 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         );
     }
     // Each claim of the running cluster broken -- k3s stopped, the labels'
-    // policy bound to warn alone, or the pods' set emptied -- asked
-    // failing, and mended: k3s started again, from etcd's data, the policy
-    // bound to refuse, or the set loaded again.
+    // policy bound to warn alone, the pods' set emptied, or k3s put back on
+    // systemd's driver -- asked failing, and mended: k3s started again,
+    // from etcd's data, the policy bound to refuse, the set loaded again,
+    // or k3s on its own driver again.
     broken_and_mended(
         &said,
         &[
@@ -2184,7 +2188,25 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:tls/etcd",
             "k3s:pod_security_labels",
             "k3s:pod_sources",
+            "k3s:granted_devices",
         ],
+    );
+    // And the device claim failed under systemd's driver because the grant
+    // was lost when systemd applied the container's scope again -- not at
+    // the driver's change, the container's start or k3s's readiness: the
+    // claim prints why it failed, alone, after its one-line command.
+    let broken = said
+        .split_once("each said as it is broken")
+        .map_or("", |(_, broken)| broken);
+    let granted = broken
+        .lines()
+        .find(|line| line.contains("\u{2713} k3s:granted_devices ["))
+        .unwrap_or_default();
+    assert!(
+        granted.contains(
+            "exited with exit status: 1: the grant was lost after a property of its own unit set"
+        ),
+        "{granted}"
     );
     // And rebooted: the member that joined starts again from etcd's data,
     // and every claim holds after.

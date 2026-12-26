@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `memory-peak <unit> <bytes>` (docs/boot/testd.md, decision 0148): the
-//! memory a service has taken at its most since it started -- what its
-//! control group says as `memory.peak`, every process of it counted, the
-//! containers a container host runs among them -- is no more than the
-//! bytes the image's hardware requirements say it needs at the least
-//! (Q-505). The answer is the peak, measured, held or not: what a
+//! `memory-peak <unit> <bytes> [<subgroup>]` (docs/boot/testd.md, decision
+//! 0148): the memory a service has taken at its most since it started --
+//! what its control group says as `memory.peak`, every process of it
+//! counted, or, where it delegates its group and its own processes run in a
+//! subgroup of it (`DelegateSubgroup=`), what that subgroup says, the
+//! groups it makes beside it for others not counted (a container host's
+//! pods, roadmap M11.22) -- is no more than the bytes the image's hardware
+//! requirements say it needs at the least (Q-505). The answer is the peak, measured, held or not: what a
 //! requirement written before it was measured is checked against, and
 //! what a measurement reads.
 
@@ -24,11 +26,12 @@ const GROUPS: &str = "/sys/fs/cgroup";
 /// A mebibyte, which the answer says the bytes in as well.
 const MEBIBYTE: u64 = 1 << 20;
 
-/// `memory-peak` asked with `fields`: none where they are not a unit and a
-/// number of bytes.
+/// `memory-peak` asked with `fields`: none where they are not a unit, a
+/// number of bytes and perhaps a subgroup.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
     match (kind, fields) {
-        (KIND, [unit, most]) => Some(peak(Path::new(GROUPS), unit, most)),
+        (KIND, [unit, most]) => Some(peak(Path::new(GROUPS), unit, None, most)),
+        (KIND, [unit, most, subgroup]) => Some(peak(Path::new(GROUPS), unit, Some(subgroup), most)),
         _ => None,
     }
 }
@@ -54,10 +57,11 @@ fn group_of(groups: &Path, unit: &str) -> PathBuf {
     groups.join(unit)
 }
 
-/// The peak of `unit`'s control group below `groups`, held to `most`
-/// bytes -- refused, nothing read, where the unit is no service's name of
-/// one part or `most` no number.
-fn peak(groups: &Path, unit: &str, most: &str) -> Answer {
+/// The peak of `unit`'s control group below `groups`, or of its
+/// `subgroup` where one is given, held to `most` bytes -- refused, nothing
+/// read, where the unit is no service's name of one part, the subgroup no
+/// name of one part, or `most` no number.
+fn peak(groups: &Path, unit: &str, subgroup: Option<&str>, most: &str) -> Answer {
     let named = unit.ends_with(".service")
         && !unit.starts_with('.')
         && !unit.contains(['/', '\0'])
@@ -67,10 +71,24 @@ fn peak(groups: &Path, unit: &str, most: &str) -> Answer {
             "`{unit}` is no service's unit, whose control group is one directory of a slice"
         ));
     }
+    if let Some(subgroup) = subgroup
+        && (subgroup.is_empty() || subgroup.starts_with('.') || subgroup.contains(['/', '\0']))
+    {
+        return Answer::Failed(format!(
+            "`{subgroup}` is no subgroup of a unit's, one directory of its group"
+        ));
+    }
     let Ok(most) = most.parse::<u64>() else {
         return Answer::Failed(format!("`{most}` is no number of bytes"));
     };
-    let file = group_of(groups, unit).join("memory.peak");
+    let group = group_of(groups, unit);
+    let (file, unit) = match subgroup {
+        Some(subgroup) => (
+            group.join(subgroup).join("memory.peak"),
+            format!("{unit}'s {subgroup}"),
+        ),
+        None => (group.join("memory.peak"), unit.to_owned()),
+    };
     let read = match std::fs::read_to_string(&file) {
         Ok(read) => read,
         Err(why) => {
@@ -109,6 +127,11 @@ mod tests {
     use super::{KIND, about, peak};
     use crate::answer::Answer;
 
+    /// [`peak`] of a whole unit.
+    fn whole(groups: &std::path::Path, unit: &str, most: &str) -> Answer {
+        peak(groups, unit, None, most)
+    }
+
     /// A tree of control groups of the test's own, `unit`'s group in the
     /// system slice saying `said`.
     fn slice(unit: &str, said: Option<&str>) -> tempfile::TempDir {
@@ -126,7 +149,7 @@ mod tests {
     fn a_peak_within_the_most_is_measured_and_one_above_it_fails() {
         let services = slice("k3s.service", Some("1073741824\n"));
         assert_eq!(
-            peak(services.path(), "k3s.service", "2147483648"),
+            whole(services.path(), "k3s.service", "2147483648"),
             Answer::Measured(
                 "k3s.service took 1073741824 bytes (1024 MiB) at its most, of 2147483648 \
                  (2048 MiB) it may"
@@ -135,10 +158,10 @@ mod tests {
         );
         // The most, to the byte, is within it.
         assert!(matches!(
-            peak(services.path(), "k3s.service", "1073741824"),
+            whole(services.path(), "k3s.service", "1073741824"),
             Answer::Measured(_)
         ));
-        let Answer::Failed(why) = peak(services.path(), "k3s.service", "1073741823") else {
+        let Answer::Failed(why) = whole(services.path(), "k3s.service", "1073741823") else {
             panic!("a byte above the most");
         };
         assert!(
@@ -177,7 +200,7 @@ mod tests {
             groups.join("absent.service")
         );
         assert!(matches!(
-            peak(groups, "k3s.service", "5"),
+            whole(groups, "k3s.service", "5"),
             Answer::Measured(_)
         ));
         // A slice that cannot be read is passed over, and the walk goes on
@@ -200,7 +223,7 @@ mod tests {
     #[test]
     fn what_is_no_peak_or_no_unit_is_said_and_never_held() {
         let services = slice("k3s.service", Some("a lot\n"));
-        let failed = |unit: &str, most: &str| match peak(services.path(), unit, most) {
+        let failed = |unit: &str, most: &str| match whole(services.path(), unit, most) {
             Answer::Failed(why) => why,
             other => panic!("{unit} {most}: {other:?}"),
         };
@@ -226,14 +249,58 @@ mod tests {
         );
         let silent = slice("k3s.service", None);
         assert!(matches!(
-            peak(silent.path(), "k3s.service", "1"),
+            whole(silent.path(), "k3s.service", "1"),
+            Answer::Failed(_)
+        ));
+    }
+
+    /// A unit that delegates its group is asked of its own processes'
+    /// subgroup: the pods beside it not counted; a subgroup that is no
+    /// name of one part refused before anything is read.
+    ///
+    /// Technique: equivalence classes, error guessing.
+    #[test]
+    fn a_subgroup_s_peak_is_its_own() {
+        let services = slice("k3s.service", Some("9999\n"));
+        let own = services.path().join("system.slice/k3s.service/supervisor");
+        std::fs::create_dir(&own).expect("its subgroup");
+        std::fs::write(own.join("memory.peak"), "1048576\n").expect("written");
+        assert_eq!(
+            peak(
+                services.path(),
+                "k3s.service",
+                Some("supervisor"),
+                "1048576"
+            ),
+            Answer::Measured(
+                "k3s.service's supervisor took 1048576 bytes (1 MiB) at its most, of 1048576 \
+                 (1 MiB) it may"
+                    .to_owned()
+            )
+        );
+        for subgroup in ["", ".", "..", "a/b", "a\0"] {
+            assert_eq!(
+                peak(services.path(), "k3s.service", Some(subgroup), "1"),
+                Answer::Failed(format!(
+                    "`{subgroup}` is no subgroup of a unit's, one directory of its group"
+                )),
+                "{subgroup:?}"
+            );
+        }
+        assert!(matches!(
+            peak(services.path(), "k3s.service", Some("absent"), "1"),
             Answer::Failed(_)
         ));
     }
 
     #[test]
-    fn only_its_kind_with_two_fields_is_answered() {
+    fn only_its_kind_with_two_or_three_fields_is_answered() {
         assert!(about(KIND, &["k3s.service"]).is_none());
+        assert!(about(KIND, &["k3s.service", "1", "supervisor", "more"]).is_none());
+        assert!(matches!(
+            about(KIND, &["atomos-never-started.service", "1", "supervisor"]),
+            Some(Answer::Failed(_))
+        ));
         assert!(about("hardware-seen", &["k3s.service", "1"]).is_none());
         // A unit this machine has never started: read where systemd keeps
         // it, and not there.
