@@ -1,13 +1,41 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| loupe | git+https://gitlab.gnome.org/GNOME/loupe | 48.1 | 48.1 | GPL-3.0-or-later |
+
 This crate is the model of the Image Viewer of the atomos Desktop, whose
 program is a port of **GNOME Image Viewer** (Loupe, by Christopher Davis
 and Sophie Herold, <https://gitlab.gnome.org/GNOME/loupe>), roadmap row
-M22.27. Loupe has no editor; this crate's first slice is the editor's
-model the owner asked for on 2026-12-21 (`research/image-editor.md` of the
-coordination), and it takes **no code of Loupe's yet**: the version of
-Loupe ported is recorded here when M22.27 takes Loupe's model parts in.
-GNOME is named here as the origin of the program only.
+M22.27. This crate's first slice is the editor's model the owner asked
+for on 2026-12-21 (`research/image-editor.md` of the coordination), which
+takes no code of Loupe's.
+
+## Ported from Loupe
+
+The view mode, `src/view/`, is ported from **Loupe 48.1** (tag `48.1`,
+GPL-3.0-or-later), its files' own notices kept here: Copyright (c)
+2020-2023 Christopher Davis; Copyright (c) 2022-2025 Sophie Herold;
+Copyright (c) 2023 Lubosz Sarnecki; Copyright (c) 2022 Maximiliano
+Sandoval R:
+
+- `src/view/viewport.rs`: the zoom's bounds and steps, the best fit, the
+  zoom kept around a point and the snap to the best fit
+  (`src/widgets/image/zoom.rs`), the scrolling's bounds
+  (`src/widgets/image/scrollable.rs`), the turns (`rotation.rs`), and the
+  constants `MAX_ZOOM_LEVEL`, `ZOOM_FACTOR_BUTTON` and
+  `ZOOM_FACTOR_SCROLL_WHEEL` (`src/widgets/image.rs`), from Loupe's GTK
+  adjustments into one value;
+- `src/view/folder.rs`: the pictures of a folder sorted by name, the
+  hidden ones left out (`src/file_model.rs`), and the steps between them
+  without wrapping round (`src/widgets/image_view.rs`).
+
+What changed: the zoom is one value without a widget; a folder's pictures
+are told by the extensions of the formats the decode helper reads rather
+than by GIO's content types, and sorted by the desktop's one order of
+names (`atomos-name-order`), which ports GLib's filename collation key
+Loupe sorts by; a folder of more than 100,000 entries shows its picture
+alone (the rulebook's R4.6).
 
 ## Licence
 
