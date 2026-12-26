@@ -134,15 +134,10 @@ impl Clock {
         }
     }
 
-    /// How many times as long anything is waited for: once on the real
-    /// clock; on the virtual one twenty times, as a boot took eight times
-    /// as long idle (measurement 0061) and a busy machine emulated takes
-    /// longer still.
+    /// How many times as long anything is waited for: as long as its
+    /// accelerator says ([`Accelerator::slower`]).
     pub(crate) fn slower(self) -> u32 {
-        match self {
-            Self::Real => 1,
-            Self::Virtual => 20,
-        }
+        self.accelerator().slower()
     }
 }
 
