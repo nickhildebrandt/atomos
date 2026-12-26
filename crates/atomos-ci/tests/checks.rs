@@ -475,32 +475,13 @@ fn the_driver_s_jobs_run_every_check_the_shell_ran() {
             .insert((*check).to_owned());
     }
     // Blessed from the shell at f5c315f82, which had none of them.
-    let blessing = atomos_testkit::golden::Mode::asked().blesses();
     for (stage, check) in ADDED {
         let set = sets.get_mut(*stage).expect("a stage of the driver's");
-        assert!(
-            set.remove(*check) || blessing,
-            "{stage} no longer reaches {check}"
-        );
+        assert!(set.remove(*check), "{stage} no longer reaches {check}");
     }
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/checks/stages.txt");
-    let said = written(&sets);
-    if blessing {
-        std::fs::write(&path, &said).expect("the golden file written");
-    }
-    let kept = std::fs::read_to_string(&path).unwrap_or_default();
-    let lost: Vec<String> = kept
-        .lines()
-        .zip(said.lines())
-        .filter(|(kept, said)| kept != said)
-        .map(|(kept, said)| format!("  the shell: {kept}\n  the jobs:  {said}"))
-        .collect();
-    assert!(
-        kept == said,
-        "{} is not the checks the driver's jobs run; a check lost is a regression, one added is \
-         written with ATOMOS_BLESS=1:\n{}",
-        path.display(),
-        lost.join("\n")
+    atomos_testkit::golden::held(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/checks/stages.txt"),
+        written(&sets),
     );
 }
 

@@ -435,10 +435,11 @@ fn unkept() {
     );
     let said = atomos_error::said(&differs);
     assert!(
-        said.ends_with(
-            "look at the difference: the pictures could not be kept: its directory could not be \
-             made: Not a directory (os error 20)"
-        ),
+        said.ends_with(&format!(
+            "{}: the pictures could not be kept: its directory could not be made: Not a \
+             directory (os error 20)",
+            atomos_testkit::golden::REMEDY
+        )),
         "{said}"
     );
 }
@@ -558,14 +559,21 @@ fn kept_by_each_test() {
 
 fn missing_reference() {
     let directory = directory();
-    let unreadable = picture::compare(&label("atomos"), &directory.path().join("none.png"))
+    let missing = picture::compare(&label("atomos"), &directory.path().join("none.png"))
         .map(|()| "the same")
         .expect_err("no reference");
     assert!(
-        matches!(unreadable, picture::Error::Unreadable { .. }),
-        "{unreadable:?}"
+        matches!(
+            missing,
+            picture::Error::Golden(atomos_testkit::golden::Error::Missing { .. })
+        ),
+        "{missing:?}"
     );
-    assert!(atomos_error::said(&unreadable).contains("write it with ATOMOS_BLESS=1"));
+    let said = atomos_error::said(&missing);
+    assert!(
+        said.contains("none.png is not there; if the change is meant, ATOMOS_BLESS=1 writes it"),
+        "{said}"
+    );
 }
 
 fn nothing_drawn() {
@@ -686,11 +694,49 @@ fn unsettled() {
     window.destroy();
 }
 
+/// `reference` blessed by this target run again as a child with
+/// `ATOMOS_BLESS=1`, its test `blessing_writes_the_reference` alone: whether
+/// it succeeded, and what it said.
+fn blessed(reference: &Path) -> (bool, String) {
+    let binary =
+        std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let output = atomos_testkit::run::command(binary)
+        .args(["--exact", "blessing_writes_the_reference"])
+        .env(atomos_testkit::golden::VARIABLE, "1")
+        .env(REFERENCE, reference)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+    )
+}
+
+/// The bytes and the time of `reference`.
+fn kept(reference: &Path) -> (Vec<u8>, std::time::SystemTime) {
+    std::fs::read(reference)
+        .and_then(|bytes| Ok((bytes, std::fs::metadata(reference)?.modified()?)))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// `reference` dated to the epoch: its bytes and its time then.
+fn dated_back(reference: &Path) -> (Vec<u8>, std::time::SystemTime) {
+    let back = std::time::SystemTime::UNIX_EPOCH;
+    std::fs::File::options()
+        .write(true)
+        .open(reference)
+        .and_then(|file| file.set_modified(back))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    kept(reference)
+}
+
 /// Writes the reference `REFERENCE` names -- a picture, or a tree where it
 /// ends in `.txt` -- with `ATOMOS_BLESS=1`, in the process this test
 /// starts; and in this one, starts it for references in a new directory,
-/// under a file, that are a directory and that are the root, and holds
-/// what each did.
+/// for the same again, which are then their outputs byte for byte and are
+/// left as they are, their times too, and for references under a file,
+/// that are a directory, that are the root and that are links into a
+/// directory that is not there, and holds what each did.
 fn blessing() {
     if let Some(reference) = std::env::var_os(REFERENCE) {
         let reference = Path::new(&reference);
@@ -709,20 +755,6 @@ fn blessing() {
     let directory = directory();
     let file = directory.path().join("file");
     std::fs::write(&file, "").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let blessed = |reference: &Path| {
-        let binary = std::env::current_exe()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let output = atomos_testkit::run::command(binary)
-            .args(["--exact", "blessing_writes_the_reference"])
-            .env("ATOMOS_BLESS", "1")
-            .env(REFERENCE, reference)
-            .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        (
-            output.status.success(),
-            String::from_utf8_lossy(&output.stdout).into_owned(),
-        )
-    };
     let picture = directory.path().join("new/label.png");
     let (blessed_picture, said) = blessed(&picture);
     assert!(blessed_picture, "{said}");
@@ -733,20 +765,60 @@ fn blessing() {
     assert!(blessed_tree, "{said}");
     accessibility::compare("Generic GtkBox\n", &tree)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    for (reference, expected) in [
-        (file.join("label.png"), "its directory could not be made"),
+    // Blessed again, each is its output byte for byte, and is left as it
+    // is: its bytes, and its time, dated to the epoch first, which a write
+    // would move to now.
+    for reference in [&picture, &tree] {
+        let before = dated_back(reference);
+        let (blessed_again, said) = blessed(reference);
+        assert!(blessed_again, "{said}");
+        assert!(
+            kept(reference) == before,
+            "{} was written again",
+            reference.display()
+        );
+    }
+    // Links to a place in a directory that is not there: no reference to
+    // read, and none to be written through them.
+    let [linked_picture, linked_tree] = ["linked.png", "linked.txt"].map(|name| {
+        let link = directory.path().join(name);
+        std::os::unix::fs::symlink(directory.path().join("nowhere").join(name), &link)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        link
+    });
+    let unread = "could not be read";
+    let unwritten = "could not be written";
+    for (reference, failed, why) in [
+        (
+            file.join("label.png"),
+            unread,
+            "Not a directory (os error 20)",
+        ),
         (
             directory.path().to_owned(),
-            "GDK could not write it as a PNG file",
+            unread,
+            "Is a directory (os error 21)",
         ),
-        (PathBuf::from("/"), "GDK could not write it as a PNG file"),
-        (file.join("tree.txt"), "the tree could not be written to"),
+        (PathBuf::from("/"), unread, "Is a directory (os error 21)"),
+        (
+            file.join("tree.txt"),
+            unread,
+            "Not a directory (os error 20)",
+        ),
+        (
+            linked_picture,
+            unwritten,
+            "No such file or directory (os error 2)",
+        ),
+        (
+            linked_tree,
+            unwritten,
+            "No such file or directory (os error 2)",
+        ),
     ] {
         let (succeeded, said) = blessed(&reference);
-        assert!(
-            !succeeded && said.contains("could not be written to") && said.contains(expected),
-            "{said}"
-        );
+        let expected = format!("{} {failed}: {why}", reference.display());
+        assert!(!succeeded && said.contains(&expected), "{expected}: {said}");
     }
 }
 
@@ -1006,41 +1078,48 @@ fn tree_golden() {
         .map(|()| "the same")
         .expect_err("no golden");
     assert!(
-        matches!(missing, accessibility::Error::Unreadable { .. }),
+        matches!(
+            missing,
+            accessibility::Error::Golden(atomos_testkit::golden::Error::Missing { .. })
+        ),
         "{missing:?}"
     );
     std::fs::write(&golden, "Generic GtkBox\n  Button GtkButton\n")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     accessibility::compare("Generic GtkBox\n  Button GtkButton\n", &golden)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    for (tree, line, written, expected) in [
+    // A line changed, a line cut off, and the last line's end: each shown
+    // as `diff -u` shows it, the golden the old text.
+    for (tree, hunk) in [
         (
             "Generic GtkBox\n  Label GtkLabel\n",
-            2,
-            "  Label GtkLabel",
-            "  Button GtkButton",
+            "@@ -1,2 +1,2 @@\n Generic GtkBox\n-  Button GtkButton\n+  Label GtkLabel\n",
         ),
-        ("Generic GtkBox\n", 2, "", "  Button GtkButton"),
-        ("Generic GtkBox\n  Button GtkButton", 3, "", ""),
+        (
+            "Generic GtkBox\n",
+            "@@ -1,2 +1 @@\n Generic GtkBox\n-  Button GtkButton\n",
+        ),
+        (
+            "Generic GtkBox\n  Button GtkButton",
+            "@@ -1,2 +1,2 @@\n Generic GtkBox\n-  Button GtkButton\n+  Button GtkButton\n\
+             \\ No newline at end of file\n",
+        ),
     ] {
         let differs = accessibility::compare(tree, &golden)
             .map(|()| "the same")
             .expect_err(tree);
-        let accessibility::Error::Differs {
-            line: at,
-            written: ours,
-            golden: theirs,
-            ..
-        } = &differs
+        let accessibility::Error::Golden(atomos_testkit::golden::Error::Differs {
+            difference, ..
+        }) = &differs
         else {
             panic!("{differs:?}");
         };
         assert_eq!(
-            (*at, ours.as_str(), theirs.as_str()),
-            (line, written, expected),
+            difference.as_str(),
+            format!("--- {}\n+++ the output\n{hunk}", golden.display()),
             "{tree:?}"
         );
-        assert!(atomos_error::said(&differs).contains("ATOMOS_BLESS=1"));
+        assert!(atomos_error::said(&differs).contains("ATOMOS_BLESS=1 writes it"));
     }
 }
 

@@ -4,9 +4,9 @@
 //! (decision 0109): GtkSourceView language definitions of nftables,
 //! systemd's units and OpenSSH's configuration, which GtkSourceView 5.16
 //! lacks (roadmap M12.22), and upstream's printing style scheme, in
-//! `data/resources/text-editor.gresource`, which
-//! `data/resources/make-resource.sh` compiles once and a test holds to
-//! GLib's compiler.
+//! `data/resources/text-editor.gresource`, which GLib's
+//! compiler makes in the oracle test that holds it, and `ATOMOS_BLESS=1`
+//! writes there.
 //!
 //! GtkSourceView 5.4 and later read a search path given as a
 //! `resource://` URI from the registered resources, as they read their own

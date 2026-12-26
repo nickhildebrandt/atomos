@@ -530,7 +530,8 @@ Schema `de.ts13.atomos.TextEditor`, path `/de/ts13/atomos/TextEditor/`,
 
 Each setting is written when it changes (rules §8); upstream does the
 same. A compiled fixture for the window tests is
-`tests/fixtures/settings/gschemas.compiled`, made by `make-fixtures.sh`.
+`tests/fixtures/settings/gschemas.compiled`, made by GLib's compiler in
+the oracle test that holds it (rules R8.4).
 
 ## 5. Actions and keys
 

@@ -790,22 +790,10 @@ fn command_line() {
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the schema.
 fn compiled_schema() {
-    let scratch = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)));
-    let status = atomos_testkit::run::command("/usr/bin/glib-compile-schemas")
-        .arg("--strict")
-        .arg("--targetdir")
-        .arg(scratch.path())
-        .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join("data"))
-        .status()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert!(status.success());
-    let made = std::fs::read(scratch.path().join("gschemas.compiled"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let kept = std::fs::read(fixture("settings").join("gschemas.compiled"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(
-        made, kept,
-        "tests/fixtures/settings/make-fixtures.sh makes it anew"
+    atomos_desktop_testkit::compiled::schemas(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("data"),
+        &fixture("settings"),
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
     );
 }
 

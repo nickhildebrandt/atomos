@@ -8,7 +8,8 @@
 //! The first test holds the shipped file to that record, on every run. The
 //! second builds the list again from the lists themselves, downloaded into
 //! the directory `ATOMOS_PASSWORD_LISTS` names, each held to its SHA-256
-//! first; with `ATOMOS_BLESS=1` it writes the file and the record.
+//! first, and holds the file and the record to what it makes; with
+//! `ATOMOS_BLESS=1` it writes them.
 
 use atomos_password_policy::blocklist::{BUCKETS, Blocklist, MAGIC, build};
 
@@ -114,21 +115,15 @@ fn the_shipped_list_is_built_from_its_sources() {
             .flat_map(|text| text.lines().map(|line| line.trim_end_matches('\r'))),
     );
     let count = Blocklist::read(&made).expect("the list made reads").len();
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        let text = std::fs::read_to_string(SOURCES_PATH).expect("the record reads");
-        let mut written: Vec<String> = text
-            .lines()
-            .filter(|line| line.starts_with('#'))
-            .map(str::to_owned)
-            .collect();
-        written.extend(lines);
-        written.push(format!("built\t{}\t{count}", digest(&made)));
-        std::fs::write(SOURCES_PATH, written.join("\n") + "\n").expect("the record written");
-        std::fs::write(LIST_PATH, &made).expect("the list written");
-    }
-    let shipped = std::fs::read(LIST_PATH).expect("the list reads");
-    assert!(
-        shipped == made,
-        "data/blocklist is not what its sources make; ATOMOS_BLESS=1 writes it"
-    );
+    // The record made keeps the comments of the one kept.
+    let text = std::fs::read_to_string(SOURCES_PATH).expect("the record reads");
+    let mut recorded: Vec<String> = text
+        .lines()
+        .filter(|line| line.starts_with('#'))
+        .map(str::to_owned)
+        .collect();
+    recorded.extend(lines);
+    recorded.push(format!("built\t{}\t{count}", digest(&made)));
+    atomos_testkit::golden::held(SOURCES_PATH, recorded.join("\n") + "\n");
+    atomos_testkit::golden::held(LIST_PATH, &made);
 }

@@ -35,6 +35,7 @@ use atomos_syscall::process::{ChildStatus, Resource};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::{Pid, Signal};
+use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -803,31 +804,38 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
     if after.is_empty() || trace.numbers().len() <= after.len() {
         return Err(format!("no confinement in the trace: {:?}", trace.numbers()).into());
     }
+    // The list compiled into the probe, whose margin the list made again
+    // from the trace keeps.
     let list = AllowList::read(LIST).map_err(|error| atomos_error::said(&error))?;
-    let comparison = list.compared(&after);
-    if comparison.agrees() {
-        return Ok(());
-    }
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE);
-        std::fs::write(&path, list.regenerated(&after).to_string()).expect("written");
-        return Ok(());
-    }
-    Err(format!(
-        "the probe's work made calls its list does not hold: {:?}; and the list holds calls it \
-         no longer made: {:?}; ATOMOS_BLESS=1 writes {LIST_FILE} from the trace",
-        comparison
-            .new
-            .iter()
-            .map(|call| call.word())
-            .collect::<Vec<_>>(),
-        comparison
-            .unused
-            .iter()
-            .map(|call| call.word())
-            .collect::<Vec<_>>(),
-    )
-    .into())
+    // The list file held to the trace: alike where it holds the same calls,
+    // however it is written.
+    atomos_testkit::golden::held_by(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE),
+        list.regenerated(&after).to_string(),
+        |golden| {
+            let golden = AllowList::read(std::str::from_utf8(golden).ok()?).ok()?;
+            let comparison = golden.compared(&after);
+            Some(if comparison.agrees() {
+                Judged::Alike("the same calls, written otherwise".to_owned())
+            } else {
+                Judged::Differs(format!(
+                    "the probe's work made calls its list does not hold: {:?}; and the list \
+                     holds calls it no longer made: {:?}",
+                    comparison
+                        .new
+                        .iter()
+                        .map(|call| call.word())
+                        .collect::<Vec<_>>(),
+                    comparison
+                        .unused
+                        .iter()
+                        .map(|call| call.word())
+                        .collect::<Vec<_>>(),
+                ))
+            })
+        },
+    );
+    Ok(())
 }
 
 fn landlock_refuses_a_path_and_without_it_the_path_opens() -> Result<(), Failed> {

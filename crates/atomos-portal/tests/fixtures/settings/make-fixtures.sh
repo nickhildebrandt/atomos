@@ -5,7 +5,8 @@
 # into schemas/gschemas.compiled, as GLib reads them, and the person's and
 # the site's settings compiled into the dconf databases user and site, as
 # dconf's service and `dconf update` write them. The portal's oracle test
-# compiles them again and holds the committed files to the result.
+# reads them with gsettings and holds the portal's reading to it; no test
+# compiles them, so they are made here and not by the golden function.
 set -eu
 cd "$(dirname "$0")"
 /usr/bin/glib-compile-schemas --strict schemas

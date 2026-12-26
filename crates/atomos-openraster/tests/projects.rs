@@ -190,18 +190,7 @@ fn the_sample_project_reads_back_as_itself_and_is_the_same_bytes_each_time() {
 #[test]
 fn the_sample_project_is_written_as_its_golden_bytes() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden/project/project.ora");
-    let bytes = written(&project());
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(path.parent().expect("a directory")).expect("a golden directory");
-        std::fs::write(&path, &bytes).expect("a golden written");
-        return;
-    }
-    let golden = std::fs::read(&path)
-        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
-    assert!(
-        golden == bytes,
-        "the sample project's bytes differ from its golden; bless them with ATOMOS_BLESS=1 if meant"
-    );
+    atomos_testkit::golden::held(path, written(&project()));
 }
 
 #[test]

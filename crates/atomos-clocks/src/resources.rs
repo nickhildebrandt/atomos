@@ -3,9 +3,9 @@
 //! The Clocks' own icons and sounds, compiled into the program as one
 //! GResource (decision 0109): the in-window symbolic icons of GNOME Clocks
 //! 51.0 (`data/gtk/icons/`), its 22 alarm sounds and the timer's sound
-//! (`data/sounds/`), in `data/resources/clocks.gresource`, which
-//! `data/resources/make-resource.sh` compiles once and a test holds to
-//! GLib's compiler.
+//! (`data/sounds/`), in `data/resources/clocks.gresource`, which GLib's
+//! compiler makes in the oracle test that holds it, and `ATOMOS_BLESS=1`
+//! writes there.
 
 use std::sync::Once;
 

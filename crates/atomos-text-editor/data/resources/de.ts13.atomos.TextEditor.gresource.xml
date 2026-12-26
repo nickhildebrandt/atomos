@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- The Text Editor's own data, compiled by make-resource.sh into
+<!-- The Text Editor's own data, compiled by GLib in its oracle test into
      text-editor.gresource (decision 0109): GtkSourceView language
      definitions of nftables, systemd's units and OpenSSH's configuration,
      which GtkSourceView 5.16 lacks (roadmap M12.22), and upstream's

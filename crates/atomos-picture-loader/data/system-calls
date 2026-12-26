@@ -1,4 +1,4 @@
-# The system calls this helper makes once it is confined, from its trace (decision 0139).
+# The system calls this helper makes once it is confined, @generated from its trace (decision 0139).
 # A call with a reason after it is the margin, allowed though the trace need not show it.
 brk
 clone

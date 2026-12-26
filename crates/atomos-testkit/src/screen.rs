@@ -10,12 +10,13 @@
 //!
 //! Nothing here asserts.
 
+use std::cell::Cell;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::monitor::{self, Qmp};
 
-use crate::golden;
+use crate::golden::{self, Judged};
 
 /// Why a screen could not be read, or keys not pressed.
 #[derive(Debug, thiserror::Error)]
@@ -62,7 +63,11 @@ pub enum Error {
         /// The height.
         height: usize,
     },
-    /// A reference picture could not be read or written.
+    /// A reference picture a test writes is not there, or could not be read
+    /// or written ([`held_to`]).
+    #[error(transparent)]
+    Golden(#[from] golden::Error),
+    /// A reference picture could not be read, or is no gzip.
     #[error("the reference picture {}: {why}; {remedy}", file.display())]
     Reference {
         /// The picture.
@@ -317,19 +322,22 @@ impl std::fmt::Display for Held {
 
 /// `picture` held to its reference at `file`, a binary PPM compressed by
 /// gzip: how many of its pixels differ from the reference's by more than
-/// `slack` in some channel. Where the run blesses ([`golden::Mode`]), a
-/// picture that is not its reference byte for byte -- by one pixel within
-/// the slack too, or with no reference to be held to -- is then written as
-/// its reference, so that every reference is one real capture. Blessing
-/// only writes: the picture is taken before, and held to the reference at
-/// the slack as a run that does not bless holds it, so that both say the
-/// same count of it, and a reference that is the picture is left as it is.
+/// `slack` in some channel. The reference is a golden of the one
+/// compare-or-bless ([`golden::compared`]), in the mode the run was asked
+/// for: where the run blesses, a picture that is not its reference byte for
+/// byte -- by one pixel within the slack too, or with no reference to be
+/// held to -- is written as its reference, so that every reference is one
+/// real capture. Blessing only writes: the picture is held to the
+/// reference at the slack as a run that does not bless holds it, so that
+/// both say the same count of it, and a reference that is the picture is
+/// left as it is.
 ///
 /// # Errors
 ///
-/// Not blessing, [`Error::Reference`] where the reference cannot be read,
-/// and what reading a PPM can say of one that is no picture. Blessing,
-/// [`Error::Reference`] where the picture cannot be written.
+/// Not blessing, [`Error::Golden`] where there is no reference or it cannot
+/// be read, [`Error::Reference`] where it is no gzip, and what reading a PPM
+/// can say of one that is no picture. Blessing, [`Error::Golden`] where the
+/// picture cannot be written.
 pub fn held_to(picture: &Picture, file: &Path, slack: u8) -> Result<Held, Error> {
     held_or_blessed(picture, file, slack, golden::Mode::asked())
 }
@@ -341,38 +349,79 @@ fn held_or_blessed(
     slack: u8,
     mode: golden::Mode,
 ) -> Result<Held, Error> {
-    let (differing, exact) = match reference(file, BLESS) {
-        Ok(reference) => (picture.differing(&reference, slack), reference == *picture),
-        // No reference to read is one more way to differ from it.
-        Err(_) if mode.blesses() => (None, false),
-        Err(error) => return Err(error),
+    let compressed = encoded(picture).map_err(unreadable(file, BLESS))?;
+    // What the judgement found of the reference, carried out of it: how
+    // many pixels differ beyond the slack, or why it is no picture.
+    let counted: Cell<Option<Result<Option<usize>, Error>>> = Cell::new(None);
+    let judge = |kept: &[u8]| {
+        let (found, judged) = match decoded(file, kept, BLESS) {
+            Ok(reference) if reference == *picture => (
+                Ok(Some(0)),
+                Judged::Alike("the same pixels, compressed otherwise".to_owned()),
+            ),
+            Ok(reference) => match picture.differing(&reference, slack) {
+                Some(0) => (
+                    Ok(Some(0)),
+                    Judged::Alike(format!("no pixel differs by more than {slack}")),
+                ),
+                differing => (
+                    Ok(differing),
+                    Judged::Differs(Held::Differing(differing).to_string()),
+                ),
+            },
+            Err(error) => {
+                let said = format!("it is no picture: {}", atomos_error::said(&error));
+                (Err(error), Judged::Differs(said))
+            }
+        };
+        counted.set(Some(found));
+        Some(judged)
     };
-    if exact || (!mode.blesses() && differing == Some(0)) {
-        return Ok(Held::Same);
+    match golden::compared(mode, file, &compressed, judge) {
+        Ok(golden::Held { written: false, .. }) => Ok(Held::Same),
+        Ok(golden::Held {
+            found: golden::Found::Missing,
+            ..
+        }) => Ok(Held::Written(None)),
+        // Written over a reference that is no picture, or one that is.
+        Ok(_) => Ok(Held::Written(counted.take().and_then(Result::ok).flatten())),
+        // Not blessing, a picture that differs is a count, and a reference
+        // that is no picture is said as such.
+        // The judgement runs wherever a reference differs, so the count is
+        // there.
+        Err(differs @ golden::Error::Differs { .. }) => counted
+            .take()
+            .map_or_else(|| Err(differs.into()), |found| found.map(Held::Differing)),
+        Err(error) => Err(error.into()),
     }
-    if !mode.blesses() {
-        return Ok(Held::Differing(differing));
-    }
-    written(picture, file)?;
-    Ok(Held::Written(differing))
 }
 
-/// `picture` written as the reference at `file`, compressed by gzip, its
-/// directory made where there is none.
-fn written(picture: &Picture, file: &Path) -> Result<(), Error> {
+/// `picture` as a reference is written: a binary PPM compressed by gzip.
+fn encoded(picture: &Picture) -> Result<Vec<u8>, std::io::Error> {
     use std::io::Write as _;
 
-    let failed = |why| Error::Reference {
-        file: file.to_owned(),
-        why,
-        remedy: BLESS,
-    };
-    if let Some(directory) = file.parent() {
-        std::fs::create_dir_all(directory).map_err(failed)?;
-    }
-    let mut written = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
-    written.write_all(&picture.ppm()).map_err(failed)?;
-    std::fs::write(file, written.finish().map_err(failed)?).map_err(failed)
+    let mut encoded = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::best());
+    encoded.write_all(&picture.ppm())?;
+    encoded.finish()
+}
+
+/// The picture of `compressed`, the bytes of the reference at `file`;
+/// where it is no gzip, `remedy` says how the reference is made.
+fn decoded(file: &Path, compressed: &[u8], remedy: &'static str) -> Result<Picture, Error> {
+    use std::io::Read as _;
+
+    let mut ppm = Vec::new();
+    flate2::read::GzDecoder::new(compressed)
+        .read_to_end(&mut ppm)
+        .map_err(unreadable(file, remedy))?;
+    Picture::from_ppm(&ppm)
+}
+
+/// The error of a reference at `file` that cannot be read, written or
+/// decompressed, with `remedy`, which says how it is made.
+fn unreadable(file: &Path, remedy: &'static str) -> impl FnOnce(std::io::Error) -> Error {
+    let file = file.to_owned();
+    move |why| Error::Reference { file, why, remedy }
 }
 
 /// The reference picture at `file`, a binary PPM compressed by gzip, as
@@ -385,18 +434,8 @@ fn written(picture: &Picture, file: &Path) -> Result<(), Error> {
 /// [`Error::Reference`] where it cannot be read or is no gzip, and what
 /// reading a PPM can say of one that is no picture.
 pub fn reference(file: &Path, remedy: &'static str) -> Result<Picture, Error> {
-    use std::io::Read as _;
-
-    let failed = |why| Error::Reference {
-        file: file.to_owned(),
-        why,
-        remedy,
-    };
-    let mut ppm = Vec::new();
-    flate2::read::GzDecoder::new(std::fs::File::open(file).map_err(failed)?)
-        .read_to_end(&mut ppm)
-        .map_err(failed)?;
-    Picture::from_ppm(&ppm)
+    let compressed = std::fs::read(file).map_err(unreadable(file, remedy))?;
+    decoded(file, &compressed, remedy)
 }
 
 /// Press each key once, in order, as QEMU names keys: `y`, `ret`, `shift`.
@@ -807,7 +846,7 @@ mod tests {
     use proptest::prelude::{any, prop_assert_eq, proptest};
 
     use super::{Held, Picture, Region, qcode};
-    use crate::golden::Mode;
+    use crate::golden::{self, Mode};
 
     /// A picture `width` by `height` big, its pixels the first of `pixels`.
     fn sized(width: usize, height: usize, pixels: &[[u8; 3]]) -> Picture {
@@ -830,7 +869,8 @@ mod tests {
         /// that blesses says the count the plain run says, and writes the
         /// picture wherever it is not the reference pixel for pixel -- one
         /// within the slack too, which the plain run calls the same -- so
-        /// that the reference then is the picture; a reference that is the
+        /// that the reference then is the picture, which a plain run at no
+        /// slack finds the same; a reference that is the
         /// picture is left byte for byte, and one that is not there is
         /// written by the blessing run alone.
         #[test]
@@ -846,8 +886,9 @@ mod tests {
             let file = directory.path().join("reference.ppm.gz");
             let picture = sized(width, height, &drawn);
             let kept = before.map(|(width, height, pixels)| {
-                super::written(&sized(width, height, &pixels), &file).expect("a reference");
-                std::fs::read(&file).expect("its bytes")
+                let bytes = super::encoded(&sized(width, height, &pixels)).expect("encoded");
+                std::fs::write(&file, &bytes).expect("a reference");
+                bytes
             });
             let identical = super::reference(&file, super::BLESS).ok().as_ref() == Some(&picture);
             let plain = super::held_or_blessed(&picture, &file, slack, Mode::Compare);
@@ -863,7 +904,15 @@ mod tests {
             if blessed == Held::Same {
                 prop_assert_eq!(Some(std::fs::read(&file).expect("its bytes")), kept);
             } else {
-                prop_assert_eq!(super::reference(&file, super::BLESS).expect("read"), picture);
+                prop_assert_eq!(
+                    super::reference(&file, super::BLESS).expect("read"),
+                    picture.clone()
+                );
+                // Where it was written, a plain run finds it exactly.
+                prop_assert_eq!(
+                    super::held_or_blessed(&picture, &file, 0, Mode::Compare).expect("held"),
+                    Held::Same
+                );
             }
         }
     }
@@ -907,19 +956,27 @@ mod tests {
         let nowhere = super::held_or_blessed(&picture, std::path::Path::new(""), 0, Mode::Bless)
             .expect_err("nothing is written to no file");
         assert!(
-            matches!(&nowhere, super::Error::Reference { file, .. } if file.as_os_str().is_empty()),
+            matches!(
+                &nowhere,
+                super::Error::Golden(golden::Error::Unwritten { path, .. })
+                    if path.as_os_str().is_empty()
+            ),
             "{}",
             atomos_error::said(&nowhere)
         );
-        // Its directory where a file is.
+        // A link to a place in a directory that is not there: no reference
+        // to read, and none to be written through it.
         let directory = tempfile::tempdir().expect("a directory");
-        let taken = directory.path().join("taken");
-        std::fs::write(&taken, b"a file").expect("written");
-        let file = taken.join("reference.ppm.gz");
+        let file = directory.path().join("reference.ppm.gz");
+        std::os::unix::fs::symlink(directory.path().join("nowhere/reference.ppm.gz"), &file)
+            .expect("a link");
         let blocked = super::held_or_blessed(&picture, &file, 0, Mode::Bless)
-            .expect_err("no directory under a file");
+            .expect_err("nothing is written through the link");
         assert!(
-            matches!(&blocked, super::Error::Reference { file: said, .. } if *said == file),
+            matches!(
+                &blocked,
+                super::Error::Golden(golden::Error::Unwritten { path, .. }) if *path == file
+            ),
             "{}",
             atomos_error::said(&blocked)
         );
@@ -937,7 +994,11 @@ mod tests {
         let unread =
             super::held_or_blessed(&picture, &file, 0, Mode::Compare).expect_err("no reference");
         assert!(
-            unread.to_string().contains("write it with ATOMOS_BLESS=1"),
+            matches!(&unread, super::Error::Golden(golden::Error::Missing { path }) if *path == file),
+            "{unread:?}"
+        );
+        assert!(
+            unread.to_string().contains("ATOMOS_BLESS=1 writes it"),
             "{}",
             atomos_error::said(&unread)
         );
@@ -1016,6 +1077,48 @@ mod tests {
             Held::Same
         );
         assert_eq!(std::fs::read(&file).expect("its bytes"), bytes);
+    }
+
+    /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_reference_compressed_otherwise_holds_and_a_missing_one_is_said() {
+        use std::io::Write as _;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("reference.ppm.gz");
+        let picture = super::Picture {
+            width: 1,
+            height: 1,
+            pixels: vec![[36, 31, 49]],
+        };
+        let mut fast = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        fast.write_all(&picture.ppm()).expect("compressed");
+        let fast = fast.finish().expect("compressed");
+        assert_ne!(fast, super::encoded(&picture).expect("encoded"));
+        std::fs::write(&file, &fast).expect("written");
+        assert_eq!(
+            super::held_or_blessed(&picture, &file, 0, Mode::Compare).expect("held"),
+            Held::Same
+        );
+        assert_eq!(std::fs::read(&file).expect("its bytes"), fast);
+        let missing = directory.path().join("none.ppm.gz");
+        let unread = super::reference(&missing, "take it with the tool").expect_err("missing");
+        assert!(
+            matches!(&unread, super::Error::Reference { file, .. } if *file == missing),
+            "{unread:?}"
+        );
+    }
+
+    /// Verifies: REQ-CI-796. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_reference_that_is_no_picture_is_said_and_written_over_by_blessing() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join("reference.ppm.gz");
+        let other = super::Picture {
+            width: 1,
+            height: 1,
+            pixels: vec![[255, 31, 49]],
+        };
         std::fs::write(&file, b"not gzip").expect("written");
         assert!(matches!(
             super::held_or_blessed(&other, &file, 8, Mode::Compare),

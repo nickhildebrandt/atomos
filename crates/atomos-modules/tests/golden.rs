@@ -672,5 +672,5 @@ fn the_modules_run_in_levels_each_after_what_it_names() {
         written.push_str(&names.join(" "));
         written.push('\n');
     }
-    common::golden_text("the registry's levels", "registry/levels", &written);
+    common::golden_text("registry/levels", &written);
 }

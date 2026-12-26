@@ -222,3 +222,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-trial-generator | yes | yes | no -- a decision over a few files, each state of it enumerated by the unit tests; what it parses -- the boot counter's variable, the ESP's names, a unit's `FailureAction=` -- atomos-init's `slot` and `esp` read, and their own tests hold | no -- it parses nothing of its own: the boot counter's variable, the ESP's names and a unit's `FailureAction=` are read by atomos-init's `slot` and `esp`, the boot count fuzzed there (`read_boot_count`, `read_esp`) |
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
+| atomos-diff | yes | yes | yes | no -- it parses nothing: it compares two sequences and writes their difference, held by its property tests, which apply each difference back as `patch` does |

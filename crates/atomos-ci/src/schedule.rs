@@ -956,16 +956,7 @@ mod tests {
         let (begin, end) = ("<!-- schedule: begin -->\n", "<!-- schedule: end -->");
         let start = text.find(begin).expect("the table's first marker") + begin.len();
         let stop = start + text[start..].find(end).expect("the table's last marker");
-        let wanted = table();
-        if atomos_testkit::golden::Mode::asked().blesses() {
-            let blessed = format!("{}{wanted}{}", &text[..start], &text[stop..]);
-            std::fs::write(&page, blessed).expect("blessed");
-            return;
-        }
-        assert_eq!(
-            &text[start..stop],
-            wanted,
-            "docs/ci.md's table of scheduled jobs; ATOMOS_BLESS=1 writes it"
-        );
+        let made = format!("{}{}{}", &text[..start], table(), &text[stop..]);
+        atomos_testkit::golden::held(&page, made);
     }
 }

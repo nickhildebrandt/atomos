@@ -5,7 +5,6 @@
 pub(crate) mod administrator;
 pub(crate) mod command_lines;
 pub(crate) mod fixtures;
-pub(crate) mod golden;
 pub(crate) mod guarding;
 pub(crate) mod manual;
 pub(crate) mod released;

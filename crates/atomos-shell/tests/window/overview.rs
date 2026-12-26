@@ -690,27 +690,9 @@ fn the_favourites_come_first_in_their_order() {
 /// The committed compiled schema is what `glib-compile-schemas` makes of
 /// the shell's schema.
 fn the_shell_s_schema_is_the_compiled_fixture_s() {
-    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let output = atomos_testkit::run::Run::new("/usr/bin/glib-compile-schemas")
-        .args([
-            std::ffi::OsStr::new("--strict"),
-            std::ffi::OsStr::new("--targetdir"),
-            directory.path().as_os_str(),
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("data")
-                .as_os_str(),
-        ])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(output.status.success(), "glib-compile-schemas: {output:?}");
-    let compiled = |path: &std::path::Path| {
-        std::fs::read(path)
-            .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)))
-    };
-    assert!(
-        compiled(&directory.path().join("gschemas.compiled"))
-            == compiled(&crate::fixture("settings").join("gschemas.compiled")),
-        "the committed gschemas.compiled is not the schema's: run tests/fixtures/settings/make-fixtures.sh"
+    atomos_desktop_testkit::compiled::schemas(
+        &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data"),
+        &crate::fixture("settings"),
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
     );
 }

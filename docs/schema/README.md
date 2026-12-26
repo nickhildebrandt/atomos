@@ -890,8 +890,11 @@ of that kind
 ([`reference.rs`](../../crates/atomos-config/tests/reference.rs)). The
 reference passes the check with every example; the administrators' keys are
 a year's (Q-389), a test fails a month before their day, and
-[`make-administrators.sh`](reference/make-administrators.sh) writes them anew
-with the commands that write them in every project.
+`cargo xtask bless atomos-cli admin
+the_reference_s_administrators_are_those_atomos_admin_writes` writes them
+anew with the commands that write them in every project, run by the test
+([`admin.rs`](../../crates/atomos-cli/tests/admin.rs)) that holds them
+whenever it does not bless.
 
 ## A kiosk shows one thing
 

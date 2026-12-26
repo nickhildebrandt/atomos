@@ -53,6 +53,7 @@ use atomos_syscall::process::{ChildStatus, sched_getaffinity, sched_setaffinity}
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::process::Signal;
+use atomos_testkit::golden::Judged;
 use atomos_testkit::run::{Bound, Overrun};
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
@@ -579,32 +580,39 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
         made.extend(after);
     }
     let made: Vec<SystemCall> = made.into_iter().collect();
+    // The list compiled into the helper, whose margin the list made again
+    // from the trace keeps.
     let list = AllowList::read(atomos_picture_loader::SYSTEM_CALLS)
         .map_err(|error| atomos_error::said(&error))?;
-    let comparison = list.compared(&made);
-    if comparison.agrees() {
-        return Ok(());
-    }
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE);
-        std::fs::write(&path, list.regenerated(&made).to_string()).expect("written");
-        return Ok(());
-    }
-    Err(format!(
-        "the helper's work made calls its list does not hold: {:?}; and the list holds calls \
-         it no longer made: {:?}; ATOMOS_BLESS=1 writes {LIST_FILE} from the trace",
-        comparison
-            .new
-            .iter()
-            .map(|call| call.word())
-            .collect::<Vec<_>>(),
-        comparison
-            .unused
-            .iter()
-            .map(|call| call.word())
-            .collect::<Vec<_>>(),
-    )
-    .into())
+    // The list file held to the trace: alike where it holds the same calls,
+    // however it is written.
+    atomos_testkit::golden::held_by(
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(LIST_FILE),
+        list.regenerated(&made).to_string(),
+        |golden| {
+            let golden = AllowList::read(std::str::from_utf8(golden).ok()?).ok()?;
+            let comparison = golden.compared(&made);
+            Some(if comparison.agrees() {
+                Judged::Alike("the same calls, written otherwise".to_owned())
+            } else {
+                Judged::Differs(format!(
+                    "the helper's work made calls its list does not hold: {:?}; and the list \
+                     holds calls it no longer made: {:?}",
+                    comparison
+                        .new
+                        .iter()
+                        .map(|call| call.word())
+                        .collect::<Vec<_>>(),
+                    comparison
+                        .unused
+                        .iter()
+                        .map(|call| call.word())
+                        .collect::<Vec<_>>(),
+                ))
+            })
+        },
+    );
+    Ok(())
 }
 
 fn landlock_refuses_the_helper_a_file_and_without_it_the_file_opens() -> Result<(), Failed> {
