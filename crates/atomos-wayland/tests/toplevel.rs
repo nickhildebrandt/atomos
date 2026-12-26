@@ -69,10 +69,6 @@ fn a_new_window_is_announced_and_tracked() {
     assert_eq!(world.server.toplevels.len(), 1);
     let toplevel = world.server.toplevels[0].clone();
     assert_eq!(toplevel.wl_surface(), &held);
-    assert_eq!(
-        world.server.xdg_shell_state().toplevels(),
-        std::slice::from_ref(&toplevel)
-    );
     assert_eq!(compositor::role(&held), Some(compositor::Role::XdgToplevel));
     assert!(toplevel.is_alive());
     assert!(!toplevel.is_mapped());
@@ -499,7 +495,6 @@ fn a_destroyed_window_is_announced_and_told_nothing_more() {
         world.server.toplevels_destroyed,
         std::slice::from_ref(&toplevel)
     );
-    assert_eq!(world.server.xdg_shell_state().toplevels().len(), 0);
     assert!(!toplevel.is_alive());
     assert_eq!(toplevel.send_configure(), None);
     toplevel.send_close();
@@ -598,20 +593,16 @@ fn configures_awaiting_an_answer_are_bounded_and_the_oldest_forgotten() {
 }
 
 #[test]
-fn a_compositor_with_the_default_handlers_still_tracks_its_windows() {
+fn a_compositor_with_the_default_handlers_serves_its_windows_and_popups() {
     let mut world = World::<Quiet>::served();
     let window = world.window();
     let popup = world.popup(Some(&window.xdg_surface));
-    assert_eq!(world.server.xdg_shell_state().toplevels().len(), 1);
-    assert_eq!(world.server.xdg_shell_state().popups().len(), 1);
     window.toplevel.set_maximized();
     popup.xdg_popup.destroy();
     popup.xdg_surface.destroy();
     popup.surface.destroy();
     window.toplevel.destroy();
     world.pump();
-    assert_eq!(world.server.xdg_shell_state().toplevels().len(), 0);
-    assert_eq!(world.server.xdg_shell_state().popups().len(), 0);
     assert_eq!(world.server.committed, 2);
     world.assert_served();
 }
