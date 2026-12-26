@@ -17,7 +17,7 @@ use super::booted::{reported, tail};
 /// it, read back as the machine's test daemon `answered` them on its own
 /// line (`Machine::answered`): every page answered with its search index,
 /// and text/html opening in Chromium.
-pub(crate) fn the_manual_and_its_browser_answered(answered: &str) {
+pub(crate) fn the_manual_and_its_browser_answered(answered: &atomos_testkit::qemu::Answered) {
     // Every page of the desktop part, and the browser, answered -- each line
     // read back as the daemon said it: what a page loads, its search index,
     // and what text/html opens in. The part is the manual's desktop
