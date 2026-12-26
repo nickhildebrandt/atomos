@@ -38,11 +38,12 @@
 use std::collections::BTreeMap;
 
 use atomos_hardware::capability::Capability;
-use atomos_hardware::fitness::{Configuration, Finding, RULES};
+use atomos_hardware::fitness::{Configuration, Finding, RULES, Uses};
 use atomos_hardware::inventory::Inventory;
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 
+use crate::schema::hardware::Hardware;
 use crate::schema::{Config, Target};
 use crate::warnings::{self, Said, Warning};
 
@@ -393,8 +394,10 @@ pub fn disk(fixed: u64, members: u64) -> u64 {
 /// as the installer does.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Acknowledged {
-    /// Each `below-recommended-*` the configuration acknowledges, by its
-    /// identifier, with its reason.
+    /// Each finding of the hardware's the configuration acknowledges, with
+    /// its reason: by its identifier, and one with a subject by its
+    /// identifier, ` of ` and the subject -- `device-without-driver of
+    /// 0000:02:00.0`.
     pub reasons: BTreeMap<String, String>,
 }
 
@@ -423,25 +426,114 @@ fn of_rule(id: &str) -> Option<&'static atomos_catalogue::Entry> {
 pub fn configuration(config: &Config) -> Configuration {
     Configuration {
         microcode: crate::proprietary::parts(config).microcode_and_firmware,
+        uses: uses(config),
+        sockets: sockets(config).into_iter().map(str::to_owned).collect(),
+    }
+}
+
+/// The sockets `config` binds its wired networks to, as it names them --
+/// a hardware address, a PCI slot, a bond's own each -- in order, each
+/// once; a wired network whose socket the machine's settings say names
+/// none here.
+fn sockets(config: &Config) -> Vec<&str> {
+    let mut named: Vec<&str> = Vec::new();
+    for socket in config
+        .networks
+        .iter()
+        .filter(|network| network.wifi.is_none())
+        .filter_map(|network| network.socket.as_ref())
+    {
+        let bundled = config
+            .bonds
+            .iter()
+            .find(|bond| bond.name.value == socket.value)
+            .map_or_else(
+                || vec![socket.value.as_str()],
+                |bond| {
+                    bond.sockets
+                        .iter()
+                        .map(|socket| socket.value.as_str())
+                        .collect()
+                },
+            );
+        for socket in bundled {
+            if !named.contains(&socket) {
+                named.push(socket);
+            }
+        }
+    }
+    named
+}
+
+/// The functions of a machine's devices `config` uses beyond its disks and
+/// its wired sockets (M8.46), derived from what it contains as the firmware
+/// and drivers an image carries are (Q-466): a screen where a person's
+/// session or a kiosk draws on one; sound and a camera where a person's
+/// session is; and each hardware category it names -- until roadmap M3.51
+/// derives the categories, they are what decides (M3.51 as changed
+/// 2026-12-20): Wi-Fi by its category, which a wireless network joined
+/// needs (the coherence of networks), and Bluetooth only by its category,
+/// which a session does not derive (decision 0226). The categories read
+/// are those the drivers module carries drivers for; once M3.51's
+/// derivation of them lands (M24.15), this is a call of it, never a second
+/// derivation beside it.
+#[must_use]
+pub fn uses(config: &Config) -> Uses {
+    let named = |category: Hardware| config.hardware.iter().any(|named| named.value == category);
+    let session = config.desktop.is_some();
+    Uses {
+        wireless: named(Hardware::Wifi),
+        display: session
+            || config.kiosk.is_some()
+            || config
+                .hardware
+                .iter()
+                .any(|named| named.value.is_graphics()),
+        sound: session || named(Hardware::Audio),
+        camera: session,
+        bluetooth: named(Hardware::Bluetooth),
     }
 }
 
 /// The reasons the configuration `config` acknowledges its hardware's
 /// findings with: of each dimension below its recommended level, and of
-/// each rule's finding.
+/// each rule's finding -- of an entry with subjects, each subject the
+/// configuration acknowledges, one acknowledgement a subject (decision
+/// 0154).
 #[must_use]
 pub fn acknowledged(config: &Config) -> Acknowledged {
+    let subjects = |entry: &'static atomos_catalogue::Entry| -> Vec<Warning> {
+        if entry.subject.is_none() {
+            return vec![Warning::new(entry, String::new())];
+        }
+        config
+            .acknowledge
+            .iter()
+            .filter(|acknowledged| acknowledged.warning.value == entry.id)
+            .filter_map(|acknowledged| acknowledged.subject.as_ref())
+            .map(|subject| Warning::new(entry, String::new()).of(subject.value.clone()))
+            .collect()
+    };
     let raised = Dimension::ALL
         .into_iter()
         .map(entry)
         .chain(RULES.iter().filter_map(|rule| of_rule(rule.id)))
-        .map(|entry| Warning::new(entry, String::new()))
+        .flat_map(subjects)
         .collect();
     Acknowledged {
         reasons: warnings::said(config, raised, None)
             .into_iter()
-            .filter_map(|said| Some((said.warning.id().to_owned(), said.because?)))
+            .filter_map(|said| Some((reason_key(&said.warning), said.because?)))
             .collect(),
+    }
+}
+
+/// Where [`Acknowledged::reasons`] keeps the reason of `warning`: its
+/// identifier, and where it is about a subject, ` of ` and the subject.
+fn reason_key(warning: &Warning) -> String {
+    match &warning.subject {
+        None => warning.id().to_owned(),
+        Some(subject) => format!("{} of {subject}", warning.id()),
     }
 }
 
@@ -460,7 +552,13 @@ pub enum Unmet {
          mend it, or say why this machine is right anyway, `acknowledge: [{}]`",
         .0.iter().map(|warning| warning.text.as_str()).collect::<Vec<_>>().join("; "),
         .0.iter()
-            .map(|warning| format!("{{ warning: {}, because: <the reason> }}", warning.id()))
+            .map(|warning| match &warning.subject {
+                None => format!("{{ warning: {}, because: <the reason> }}", warning.id()),
+                Some(subject) => format!(
+                    "{{ warning: {}, subject: {subject:?}, because: <the reason> }}",
+                    warning.id()
+                ),
+            })
             .collect::<Vec<_>>()
             .join(", ")
     )]
@@ -537,7 +635,13 @@ pub fn below_recommended(shortfall: &Shortfall) -> Warning {
 /// [`RULES`] is.
 #[must_use]
 pub fn of_finding(finding: &Finding) -> Option<Warning> {
-    of_rule(finding.rule().id).map(|entry| Warning::new(entry, finding.said()))
+    of_rule(finding.rule().id).map(|entry| {
+        let warning = Warning::new(entry, finding.said());
+        match finding.subject() {
+            Some(subject) => warning.of(subject),
+            None => warning,
+        }
+    })
 }
 
 /// What of a machine's hardware `judgement` needed and could not read: one
@@ -568,7 +672,7 @@ pub fn said(acknowledged: &Acknowledged, judgement: &Judgement) -> Vec<Said> {
         .chain(unread(judgement))
         .map(|warning| {
             Said {
-                because: acknowledged.reasons.get(warning.id()).cloned(),
+                because: acknowledged.reasons.get(&reason_key(&warning)).cloned(),
                 // What lapsed was left out of the reasons as they were read
                 // (`warnings::said`).
                 lapsed: None,
@@ -666,31 +770,11 @@ fn storage(config: &Config, image: &Image) -> Contribution {
     }
 }
 
-/// The wired ports the machine's networks are on.
+/// The wired ports the machine's networks are on: each socket the
+/// configuration names, and one at least where a wired network is.
 fn networks(config: &Config, _: &Image) -> Contribution {
-    let mut named = std::collections::BTreeSet::new();
-    let mut wired = false;
-    for network in config
-        .networks
-        .iter()
-        .filter(|network| network.wifi.is_none())
-    {
-        wired = true;
-        let Some(socket) = &network.socket else {
-            continue;
-        };
-        match config
-            .bonds
-            .iter()
-            .find(|bond| bond.name.value == socket.value)
-        {
-            Some(bond) => named.extend(bond.sockets.iter().map(|socket| socket.value.as_str())),
-            None => {
-                named.insert(socket.value.as_str());
-            }
-        }
-    }
-    let ports = u32::try_from(named.len())
+    let wired = config.networks.iter().any(|network| network.wifi.is_none());
+    let ports = u32::try_from(sockets(config).len())
         .unwrap_or(u32::MAX)
         .max(u32::from(wired));
     Contribution {
@@ -751,7 +835,8 @@ fn nothing(_: &Config, _: &Image) -> Contribution {
 #[cfg(test)]
 mod tests {
     use atomos_hardware::capability::Capability;
-    use atomos_hardware::fitness::{self, Running};
+    use atomos_hardware::fact::Reading;
+    use atomos_hardware::fitness::{self, Running, Uses};
     use atomos_hardware::level::BASELINE;
 
     use super::{
@@ -854,10 +939,17 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(derived(&wired, &image()).minimum.ports, 3);
+        // The build's record carries them, a bond's each, the shared one
+        // once: what `atomos doctor` holds the machine's drivers to.
+        assert_eq!(
+            super::configuration(&wired).sockets,
+            ["pci-0000:01:00.0", "pci-0000:01:00.1", "pci-0000:02:00.0"]
+        );
         // A wired network whose socket the settings name: one port at least.
         let unnamed = crate::recommended::on(lans, "networks:\n  - network: lan\n")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(derived(&unnamed, &image()).minimum.ports, 1);
+        assert_eq!(super::configuration(&unnamed).sockets, Vec::<String>::new());
     }
 
     /// A machine as its hardware's record says it, read as the writer reads
@@ -888,8 +980,13 @@ mod tests {
 
     /// An image that takes the processors' microcode.
     const TAKEN: Option<&fitness::Image> = Some(&fitness::Image {
-        configuration: Configuration { microcode: true },
+        configuration: &Configuration {
+            microcode: true,
+            uses: Uses::NONE,
+            sockets: Vec::new(),
+        },
         running: Running::Another,
+        drivers: &Reading::Host,
     });
 
     #[test]
@@ -961,6 +1058,25 @@ mod tests {
         );
     }
 
+    /// `said` held to its golden copy, `tests/golden/<entry>/held.txt`, as
+    /// a person reads it; `ATOMOS_BLESS=1` writes it again.
+    fn held_as_written(entry: &str, said: &str) {
+        let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden")
+            .join(entry)
+            .join("held.txt");
+        if std::env::var_os("ATOMOS_BLESS").is_some_and(|bless| bless == "1") {
+            std::fs::create_dir_all(golden.parent().expect("a directory")).expect("made");
+            std::fs::write(&golden, format!("{said}\n")).expect("the golden copy written");
+        } else {
+            assert!(
+                std::fs::read_to_string(&golden).unwrap_or_default() == format!("{said}\n"),
+                "{} is not what is held: ATOMOS_BLESS=1 writes it again\n{said}",
+                golden.display()
+            );
+        }
+    }
+
     /// Requirement: D-20261224-0220 item 4 -- a processor's flaw is held as
     /// `processor-vulnerable` until acknowledged; a flaw lacking microcode
     /// lacks the one running now, which is `proprietary-left-out`'s where
@@ -996,18 +1112,7 @@ mod tests {
             ) && said.contains("`acknowledge: [{ warning: processor-vulnerable"),
             "{said}"
         );
-        let golden = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("tests/golden/processor-vulnerable/held.txt");
-        if std::env::var_os("ATOMOS_BLESS").is_some_and(|bless| bless == "1") {
-            std::fs::create_dir_all(golden.parent().expect("a directory")).expect("made");
-            std::fs::write(&golden, format!("{said}\n")).expect("the golden copy written");
-        } else {
-            assert!(
-                std::fs::read_to_string(&golden).unwrap_or_default() == format!("{said}\n"),
-                "{} is not what is held: ATOMOS_BLESS=1 writes it again\n{said}",
-                golden.display()
-            );
-        }
+        held_as_written("processor-vulnerable", &said);
         let acknowledging = config(
             "acknowledge:\n  - warning: processor-vulnerable\n    because: the maker's newest \
              firmware brings no fix\n",
@@ -1024,12 +1129,13 @@ mod tests {
         let mut free = config("");
         free.proprietary.value = false;
         let without = super::configuration(&free);
-        assert_eq!(without, Configuration { microcode: false });
+        assert_eq!((without.microcode, without.uses), (false, Uses::NONE));
         let judgement = judged(
             &needs,
             Some(&fitness::Image {
-                configuration: without,
+                configuration: &without,
                 running: Running::Another,
+                drivers: &Reading::Host,
             }),
             &vulnerable,
         );
@@ -1040,10 +1146,8 @@ mod tests {
             "{}",
             said[0].warning.text
         );
-        assert_eq!(
-            super::configuration(&config("")),
-            Configuration { microcode: true }
-        );
+        let with = super::configuration(&config(""));
+        assert_eq!((with.microcode, with.uses), (true, Uses::NONE));
         // A list that could not be read: warned of, operational, never held
         // (decision 0308, detect and warn).
         let unread = recorded(
@@ -1067,6 +1171,169 @@ mod tests {
             "the processor's flaws, for processor-vulnerable: could not be read: sys/x cannot be \
              read"
         );
+    }
+
+    /// Requirement: M8.46 (Q-466; the study hardwarefitness §4.2) -- the
+    /// functions a configuration uses are derived from what it contains: a
+    /// person's session uses a screen, sound and a camera, a kiosk a screen,
+    /// each hardware category its own; Bluetooth only by its category
+    /// (decision 0226); nothing else. Technique: equivalence partitioning
+    /// over what a configuration contains. Oracle: §4.2's "Used where"
+    /// column.
+    #[test]
+    fn what_a_configuration_uses_is_derived_from_what_it_contains() {
+        assert_eq!(super::uses(&config("")), Uses::NONE);
+        let session = config(
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: \
+             [ada]\n",
+        );
+        assert_eq!(
+            super::uses(&session),
+            Uses {
+                display: true,
+                sound: true,
+                camera: true,
+                ..Uses::NONE
+            }
+        );
+        let kiosk = config(
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+             https://example.com/\n",
+        );
+        assert_eq!(
+            super::uses(&kiosk),
+            Uses {
+                display: true,
+                ..Uses::NONE
+            }
+        );
+        // Wi-Fi's category needs a site whose country is known: the
+        // machine's integration test
+        // (`a_machine_that_joins_a_wireless_network_uses_wi_fi`).
+        for (category, used) in [
+            (
+                "audio",
+                Uses {
+                    sound: true,
+                    ..Uses::NONE
+                },
+            ),
+            (
+                "bluetooth",
+                Uses {
+                    bluetooth: true,
+                    ..Uses::NONE
+                },
+            ),
+            (
+                "amd_graphics",
+                Uses {
+                    display: true,
+                    ..Uses::NONE
+                },
+            ),
+        ] {
+            assert_eq!(
+                super::uses(&config(&format!("hardware: [{category}]\n"))),
+                used,
+                "{category}"
+            );
+        }
+        assert_eq!(super::configuration(&session).uses, super::uses(&session));
+    }
+
+    /// Requirement: M8.46 and decision 0154 (one acknowledgement a subject)
+    /// -- a device without a driver is held until the machine's file
+    /// acknowledges that device, by where it sits; an acknowledgement of
+    /// another device answers nothing of it. Technique: decision table over
+    /// the acknowledgement's subject; golden file of the refusal as the
+    /// installer says it (`tests/golden/device-without-driver/held.txt`,
+    /// `ATOMOS_BLESS=1` writes it again). Oracle: the catalogue's entry and
+    /// decision 0154.
+    #[test]
+    fn a_device_without_a_driver_is_held_until_that_device_is_acknowledged() {
+        use atomos_hardware::judged::judged;
+
+        let root = tempfile::tempdir().expect("a directory");
+        let put = |path: &str, said: &str| {
+            let at = root.path().join(path);
+            std::fs::create_dir_all(at.parent().expect("a parent")).expect("made");
+            std::fs::write(at, said).expect("written");
+        };
+        put("proc/sys/kernel/osrelease", "6.12.63+deb13-amd64\n");
+        put("usr/lib/modules/6.12.63+deb13-amd64/modules.alias", "");
+        for (file, said) in [
+            ("class", "0x028000\n"),
+            ("vendor", "0x14c3\n"),
+            ("device", "0x0616\n"),
+            ("revision", "0x00\n"),
+            (
+                "modalias",
+                "pci:v000014C3d00000616sv000014C3sd0000E0CCbc02sc80i00\n",
+            ),
+        ] {
+            put(&format!("sys/bus/pci/devices/0000:03:00.0/{file}"), said);
+        }
+        let drivers = atomos_hardware::devices::read(root.path());
+        let judged_for = fitness::Image {
+            configuration: &Configuration {
+                microcode: true,
+                uses: Uses {
+                    wireless: true,
+                    ..Uses::NONE
+                },
+                sockets: Vec::new(),
+            },
+            running: Running::TheImage,
+            drivers: &drivers,
+        };
+        let needs = derived(&config(""), &image());
+        let machine = recorded(4 * GIB, 4, ("none", "known"));
+        let judgement = judged(&needs, Some(&judged_for), &machine);
+        let refused = super::held(&super::acknowledged(&config("")), &judgement)
+            .expect_err("held")
+            .to_string();
+        assert!(
+            refused.contains(
+                "`acknowledge: [{ warning: device-without-driver, subject: \"0000:03:00.0\", \
+                 because: <the reason> }]`"
+            ),
+            "{refused}"
+        );
+        held_as_written("device-without-driver", &refused);
+        // Another device acknowledged: still held.
+        let another = config(
+            "acknowledge:\n  - warning: device-without-driver\n    subject: 0000:04:00.0\n    \
+             because: its card is taken out\n",
+        );
+        assert!(super::held(&super::acknowledged(&another), &judgement).is_err());
+        // That device acknowledged: said, with its reason.
+        let acknowledging = config(
+            "acknowledge:\n  - warning: device-without-driver\n    subject: 0000:03:00.0\n    \
+             because: the machine is on a wire\n",
+        );
+        let acknowledged = super::acknowledged(&acknowledging);
+        assert_eq!(
+            acknowledged
+                .reasons
+                .get("device-without-driver of 0000:03:00.0")
+                .map(String::as_str),
+            Some("the machine is on a wire")
+        );
+        let held = super::held(&acknowledged, &judgement).expect("acknowledged");
+        assert_eq!(held.len(), 1);
+        assert_eq!(held[0].warning.id(), "device-without-driver");
+        assert_eq!(held[0].warning.subject.as_deref(), Some("0000:03:00.0"));
+        assert_eq!(held[0].because.as_deref(), Some("the machine is on a wire"));
+        assert_eq!(
+            held[0].warning.text,
+            "the image has no driver for the Wi-Fi controller 14c3:0616 at PCI 0000:03:00.0: no \
+             module of its kernel matches it, so Wi-Fi does not work on this machine -- a limit \
+             of the kernel's support for the hardware, not of this machine"
+        );
+        // Never stale: a driver a later image brings mends it.
+        let stale = super::stale(&acknowledging, &judged(&needs, TAKEN, &machine), &machine);
+        assert_eq!(stale, Vec::new());
     }
 
     /// Requirement: every rule of the hardware's raises its catalogue's

@@ -589,6 +589,14 @@ entries! {
     /// its host's.
     PROCESSOR_VULNERABLE = "processor-vulnerable", Hardware, Held(High), Hardware, None,
         "The processor has a flaw the kernel leaves unmitigated";
+    /// A device of a function the configuration uses -- Wi-Fi, a screen,
+    /// sound, a camera, Bluetooth -- that no driver of the image's takes,
+    /// where no device of its function works (M8.46, D-20261224-0220; the
+    /// rule `atomos_hardware::fitness::DEVICE_WITHOUT_DRIVER`): a limit of
+    /// the kernel's support for the hardware, one finding a device.
+    DEVICE_WITHOUT_DRIVER = "device-without-driver", Hardware, Held(Medium), Hardware,
+        Some("device, by where it sits -- `0000:02:00.0` on PCI, `1-2` on USB"),
+        "The image has no driver for a device the machine uses";
     /// A fact of the machine's hardware an image or a rule needed was
     /// there and could not be read, or said what its writer never writes
     /// (decision 0308's `unread`: detected and warned of, never repaired;

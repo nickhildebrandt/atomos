@@ -17,6 +17,9 @@ role = "service"
 # 0150).
 atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
+# The image's driver tables, by family, which an interface's `modalias`
+# is matched against: the one reader of them (decision 0310, M8.46).
+atomos-hardware = { workspace = true }
 # The decision and the kernel's switches, the same PID 1 decides by while
 # it looks for the system (decision 0310).
 atomos-init = { workspace = true }

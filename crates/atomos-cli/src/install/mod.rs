@@ -288,7 +288,12 @@ pub(crate) fn install(
         )
     });
     let whose = destination(another, carried);
-    hardware_held(&config, &built, (&whose, this_machine()), output)?;
+    hardware_held(
+        (&config, &sockets_named(&settings)),
+        &built,
+        (&whose, this_machine()),
+        output,
+    )?;
     // The hardware the settings select, said where it is not this
     // machine's: installed from the build PC onto a disk it carries to the
     // machine, nothing of the selection was found here (decision 0133).
@@ -493,8 +498,12 @@ pub(super) fn destination(
 /// recommended level, or at a finding of the hardware's rules, where
 /// `config` does not acknowledge it ([`atomos_config::requirements::held`],
 /// decision 0154), and where `config` acknowledges a finding this machine
-/// is known not to raise ([`atomos_config::requirements::stale`]). What the
-/// image needed and could not be judged is said once, neutrally.
+/// is known not to raise ([`atomos_config::requirements::stale`]). A socket
+/// the settings name, `named`, that is an Ethernet controller the image has
+/// no driver for is short of the minimum where the image runs: the network
+/// bound to it cannot come up (M8.46). What the image needed and could not
+/// be judged -- those sockets where another system runs among it -- is said
+/// once, neutrally.
 /// Another machine's is said to be checked by nothing here, and why: by its
 /// own updates, which refuse what it cannot carry, and `atomos doctor` on
 /// it. Its build is held to saying what it needs all the same.
@@ -504,7 +513,7 @@ pub(super) fn destination(
 /// A record that says nothing of the requirements, hardware that does not
 /// read, or a machine that falls short: each with nothing written.
 fn hardware_held(
-    config: &atomos_config::schema::Config,
+    (config, named): (&atomos_config::schema::Config, &[String]),
     built: &Path,
     (destination, (root, processor)): (&Destination, Hardware<'_>),
     output: &Output,
@@ -522,11 +531,15 @@ fn hardware_held(
         "reading this machine's hardware, which the image is held to before anything is \
                  written: nothing has been written",
     )?;
+    let drivers = atomos_hardware::devices::read(root);
+    let configuration = atomos_config::requirements::configuration(config);
     let image = atomos_hardware::fitness::Image {
-        configuration: atomos_config::requirements::configuration(config),
+        configuration: &configuration,
         running: crate::doctor::running(root, built),
+        drivers: &drivers,
     };
-    let judgement = atomos_hardware::judged::judged(&requirements, Some(&image), &inventory);
+    let judgement = atomos_hardware::judged::judged(&requirements, Some(&image), &inventory)
+        .with_named_sockets(named, &image);
     let said = atomos_config::requirements::held(
         &atomos_config::requirements::acknowledged(config),
         &judgement,
@@ -1216,7 +1229,7 @@ mod tests {
                     destination: &super::Destination,
                     machine: &std::path::Path| {
             super::hardware_held(
-                config,
+                (config, &[]),
                 &built,
                 (destination, (machine, crate::doctor::tests::processor())),
                 &output,
@@ -1358,7 +1371,7 @@ mod tests {
         let machine = at.join("machine");
         let held = || {
             super::hardware_held(
-                &config,
+                (&config, &[]),
                 &built,
                 (
                     &super::Destination::This,
@@ -1430,7 +1443,7 @@ mod tests {
         let nothing = directory.path().join("no hardware here");
         assert_eq!(
             super::hardware_held(
-                &config,
+                (&config, &[]),
                 &built,
                 (
                     &super::destination(false, [(true, Some("its disk is on USB"))]),

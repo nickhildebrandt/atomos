@@ -1268,7 +1268,7 @@ can test.
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-recipe` | The recipes of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its check, its outputs and its watch -- read from atomos's configuration language, planned and keyed; and the effective switches, each build system's record of what it took, read and held to what the recipe asks |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308) |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and which drivers of an image's tables would take a device, and the devices a machine uses that it has no driver for (decision 0310, M8.46) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, and the test daemons' answer line with its values: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-removal` | A directory taken away whole -- renamed out of its name, the rename synced, and only then removed -- and a directory's names sorted out into what such removals left and the rest, each in order (§5d rule 41) |
 | `atomos-cargo` | Cargo's files as the workspace reads them -- a manifest and the lock, on a small reading of TOML, the features cargo resolves in each build root as the CI's driver writes them down, and what `cargo tree` answers they are read from -- and FNV-1a, the hash the cache epochs are made of: a leaf, which the cache epochs' crate, the CI's driver and the recipes read with |
@@ -1636,7 +1636,9 @@ inherited from the workspace, each by the crate it is:
   interface of a USB device gets its driver and whose reading and writing
   of the kernel's switches PID 1 makes too, so that one decision holds
   before and after the root is entered (decision 0310) -- as
-  `atomos-pools` and `atomos-update` take its readers; on `atomos-dbus`,
+  `atomos-pools` and `atomos-update` take its readers; on
+  `atomos-hardware`, whose one matcher of an image's driver tables both
+  decide by (M8.46); on `atomos-dbus`,
   over which it hears logind; on `atomos-journal`, `atomos-error` and
   `atomos-version`; and on `atomos-syscall` and `atomos-syscall-process`,
   whose netlink socket of the kernel's announcements and `poll(2)` it
@@ -2032,7 +2034,12 @@ inherited from the workspace, each by the crate it is:
   which is no atomos machine, and an operator's error message -- a list
   that only shrinks.
   The product holds it, and the harness uses it (§5d rule 3).
-- `atomos-hardware` depends on nothing of this project, and is handed the
+- `atomos-hardware` depends on nothing of this project but
+  `atomos-kernel-modules`, pure as it is, whose tables of an image's
+  drivers it matches a device's `modalias` against: the one matcher, which
+  PID 1 and `atomos-hotplug` decide by which interface of a USB device
+  gets its driver (decision 0310) and the judgement of a device a machine
+  uses without a driver reads (M8.46). It is handed the
   one cryptography library's SHA-256 by the program that reads a machine's
   parts (decision 0308) rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line

@@ -9,10 +9,10 @@ mod common;
 
 use std::cell::Cell;
 
+use atomos_hardware::drivers::Families;
 use atomos_hotplug::service::Service;
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
-use atomos_init::peripherals::drivers::Families;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use common::{COMPOSITE, HUB, KEYBOARD, LYING, LYING_HUB, Machine, STICK};

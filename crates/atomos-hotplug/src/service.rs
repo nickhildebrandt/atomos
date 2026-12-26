@@ -34,8 +34,8 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use atomos_error::said;
+use atomos_hardware::drivers::Families;
 use atomos_init::peripherals::bus::{Bus, Device};
-use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::{Facts, Origin, State, Verdict, decide};
 use atomos_journal::Priority;
 use atomos_syscall_process::replacement::{Existing, Name, moved};

@@ -14,11 +14,15 @@
 //!
 //! The machine so read is then judged by the hardware's rules
 //! ([`atomos_hardware::fitness::RULES`]) as the image that runs, which
-//! takes the processors' microcode -- the strictest reading, every flaw
-//! the kernel says judged (D-20261224-0220): a virtual machine -- any sign
-//! of a hypervisor -- holds no finding, and its processor's flaws are its
-//! host's, or the claim fails; the answer names the machine a virtual one
-//! by its signs, or one of its own with what was found.
+//! takes the processors' microcode and uses every function of a device --
+//! the strictest reading, every flaw the kernel says and every device the
+//! image's drivers do not take judged (D-20261224-0220, M8.46): a virtual
+//! machine -- any sign of a hypervisor -- holds no finding of its
+//! processor's flaws, and they are its host's, or the claim fails; the
+//! answer names the machine a virtual one by its signs, or one of its own,
+//! with what was found, what was not judged, and each device the image has
+//! no driver for, as its drivers were read here
+//! ([`atomos_hardware::devices`]).
 
 use std::path::Path;
 use std::time::Duration;
@@ -123,6 +127,7 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
         judged(
             &atomos_hardware::hypervisor::signs(asking.root, processor.hypervisor),
             &inventory,
+            &atomos_hardware::devices::read(asking.root),
         )
     } else if recorded_only.is_empty() && read_only.is_empty() {
         Answer::Failed(format!(
@@ -139,21 +144,29 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
     }
 }
 
-/// The machine `inventory` says, whose signs of a hypervisor are `signs`,
-/// judged by the hardware's rules as the image that runs and takes the
-/// processors' microcode: a virtual machine fails where it holds a finding
-/// or its flaws are not its host's -- what only a host can have -- and is
-/// named a virtual one by its signs; a machine of its own is named so,
-/// with what was found, which is its acknowledgement's to answer, not
-/// this claim's.
+/// The machine `inventory` says, whose signs of a hypervisor are `signs`
+/// and whose devices the running system's drivers make `devices` of,
+/// judged by the hardware's rules as the image that runs, takes the
+/// processors' microcode and uses every function of a device: a virtual
+/// machine fails where it holds a finding of its processor's flaws or they
+/// are not its host's -- what only a host can have -- and is named a
+/// virtual one by its signs; a machine of its own is named so. Either says
+/// what was found, which is its acknowledgement's to answer, not this
+/// claim's, what was not judged, and each device without a driver.
 fn judged(
     signs: &[atomos_hardware::hypervisor::Sign],
     inventory: &atomos_hardware::inventory::Inventory,
+    devices: &atomos_hardware::fact::Reading<atomos_hardware::devices::Devices>,
 ) -> Answer {
-    use atomos_hardware::fitness::{self, Configuration, Image, Running};
+    use atomos_hardware::fitness::{self, Configuration, Image, Running, Uses};
     let image = Image {
-        configuration: Configuration { microcode: true },
+        configuration: &Configuration {
+            microcode: true,
+            uses: Uses::ALL,
+            sockets: Vec::new(),
+        },
         running: Running::TheImage,
+        drivers: devices,
     };
     let (findings, not_judged) = fitness::judged_by(fitness::RULES, &image, inventory);
     let found: Vec<String> = findings.iter().map(fitness::Finding::said).collect();
@@ -165,15 +178,28 @@ fn judged(
             said.join("; ")
         }
     };
+    let driverless = match (devices.known(), devices.why_not()) {
+        (Some(known), _) if known.driverless.is_empty() => "none".to_owned(),
+        (Some(known), _) => known
+            .driverless
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", "),
+        (None, why) => why.unwrap_or_default(),
+    };
     if signs.is_empty() {
         return Answer::Measured(format!(
-            "judged a machine of its own: found {}; not judged {}",
+            "judged a machine of its own: found {}; not judged {}; without a driver {driverless}",
             listed(&found),
             listed(&unknown)
         ));
     }
     let named: Vec<String> = signs.iter().map(ToString::to_string).collect();
-    if !found.is_empty() || !matches!(inventory.flaws, atomos_hardware::fact::Reading::Host) {
+    let flaws_found = findings
+        .iter()
+        .any(|finding| finding.rule().id == fitness::PROCESSOR_VULNERABLE.id);
+    if flaws_found || !matches!(inventory.flaws, atomos_hardware::fact::Reading::Host) {
         return Answer::Failed(format!(
             "judged a virtual machine ({}) by what only its host can have: its processor's flaws \
              read `{}` where they are `host`, and found {}",
@@ -183,8 +209,9 @@ fn judged(
         ));
     }
     Answer::Measured(format!(
-        "judged a virtual machine ({}): found nothing; not judged {}",
+        "judged a virtual machine ({}): found {}; not judged {}; without a driver {driverless}",
         named.join(", "),
+        listed(&found),
         listed(&unknown)
     ))
 }
@@ -263,19 +290,24 @@ mod tests {
     fn a_virtual_machine_is_named_so_and_holds_no_finding_only_its_host_can_have() {
         use atomos_hardware::hypervisor::Sign;
         let virtual_machine = [Sign::Processor, Sign::Firmware("sys_vendor")];
+        let drivers = devices(&["alias pci:v00001234d00001111sv*sd*bc*sc*i* bochs\n"]);
         assert_eq!(
-            super::judged(&virtual_machine, &of_flaws("host")),
+            super::judged(&virtual_machine, &of_flaws("host"), &drivers),
             Answer::Measured(
                 "judged a virtual machine (the processor's hypervisor bit, the firmware's \
                  sys_vendor): found nothing; not judged the processor's flaws, for \
                  processor-vulnerable: a virtual machine: its host has it, and lets the guest \
-                 see it only in part"
+                 see it only in part; without a driver none"
                     .to_owned()
             )
         );
         // The breaker: the same virtual machine with its flaws read as its
         // own -- what a reader blind to the signs would make of it.
-        let read_as_its_own = super::judged(&virtual_machine, &of_flaws("known mds:Vulnerable"));
+        let read_as_its_own = super::judged(
+            &virtual_machine,
+            &of_flaws("known mds:Vulnerable"),
+            &drivers,
+        );
         let Answer::Failed(why) = &read_as_its_own else {
             panic!("{read_as_its_own:?}");
         };
@@ -286,7 +318,8 @@ mod tests {
             ),
             "{why}"
         );
-        let Answer::Failed(why) = super::judged(&virtual_machine, &of_flaws("not-reported:none"))
+        let Answer::Failed(why) =
+            super::judged(&virtual_machine, &of_flaws("not-reported:none"), &drivers)
         else {
             panic!("held");
         };
@@ -297,12 +330,101 @@ mod tests {
         // A machine of its own: named so, and what was found said, never
         // failed -- a finding is its acknowledgement's to answer.
         assert_eq!(
-            super::judged(&[], &of_flaws("known mds:Vulnerable")),
+            super::judged(&[], &of_flaws("known mds:Vulnerable"), &drivers),
             Answer::Measured(
                 "judged a machine of its own: found the kernel says the processor is affected, \
-                 and no mitigation in effect, by mds (Vulnerable); not judged nothing"
+                 and no mitigation in effect, by mds (Vulnerable); not judged nothing; without a \
+                 driver none"
                     .to_owned()
             )
+        );
+        // Drivers not read: not judged, and said so.
+        let Answer::Measured(said) = super::judged(
+            &[],
+            &of_flaws("known"),
+            &atomos_hardware::fact::Reading::NotReported("no tables".into()),
+        ) else {
+            panic!("measured");
+        };
+        assert_eq!(
+            said,
+            "judged a machine of its own: found nothing; not judged the devices' drivers, for \
+             device-without-driver: not reported: no tables; without a driver not reported: no \
+             tables"
+        );
+    }
+
+    /// The drivers of a machine whose one device is a display function of
+    /// QEMU's standard VGA, 1234:1111, and whose running kernel's
+    /// `modules.alias` says `aliases`, as the reader reads them under a
+    /// root of the test's own.
+    fn devices(
+        aliases: &[&str],
+    ) -> atomos_hardware::fact::Reading<atomos_hardware::devices::Devices> {
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let put = |path: &str, said: &str| {
+            let at = root.path().join(path);
+            std::fs::create_dir_all(at.parent().expect("a parent")).expect("made");
+            std::fs::write(at, said).expect("written");
+        };
+        put("proc/sys/kernel/osrelease", "6.12.63+deb13-amd64\n");
+        put(
+            "usr/lib/modules/6.12.63+deb13-amd64/modules.alias",
+            &aliases.concat(),
+        );
+        let vga = "sys/bus/pci/devices/0000:00:01.0";
+        for (file, said) in [
+            ("class", "0x030000\n"),
+            ("vendor", "0x1234\n"),
+            ("device", "0x1111\n"),
+            ("revision", "0x02\n"),
+            (
+                "modalias",
+                "pci:v00001234d00001111sv00001AF4sd00001100bc03sc00i00\n",
+            ),
+        ] {
+            put(&format!("{vga}/{file}"), said);
+        }
+        atomos_hardware::devices::read(root.path())
+    }
+
+    /// Requirement: M8.46 (a device the image has no module for is held
+    /// where its function is used) -- the QEMU claim's breaker
+    /// (`judged::a_virtual_machine_judges_itself_one_and_holds_no_finding_only_its_host_can_have`
+    /// asks "found nothing" of a guest whose devices the image drives).
+    /// Technique: the claim's judgement over a machine with QEMU's standard
+    /// VGA and the running kernel's `modules.alias` with its alias, then
+    /// without it. Oracle: Debian 6.12's alias of `bochs` for it, and the
+    /// rule table's `device-without-driver`.
+    #[test]
+    fn a_device_the_image_has_no_module_for_is_found_and_one_it_has_is_not() {
+        use atomos_hardware::hypervisor::Sign;
+        let guest = [Sign::Processor];
+        let driven = super::judged(
+            &guest,
+            &of_flaws("host"),
+            &devices(&["alias pci:v00001234d00001111sv*sd*bc*sc*i* bochs\n"]),
+        );
+        let Answer::Measured(said) = &driven else {
+            panic!("{driven:?}");
+        };
+        assert!(
+            said.contains("): found nothing; not judged ")
+                && said.ends_with("without a driver none"),
+            "{said}"
+        );
+        // The breaker: the fixture's table without the alias.
+        let blind = super::judged(&guest, &of_flaws("host"), &devices(&[]));
+        let Answer::Measured(said) = &blind else {
+            panic!("{blind:?}");
+        };
+        assert!(
+            said.contains(
+                "): found the image has no driver for the display controller 1234:1111 at PCI \
+                 0000:00:01.0: no module of its kernel matches it"
+            ) && said
+                .ends_with("without a driver the display controller 1234:1111 at PCI 0000:00:01.0"),
+            "{said}"
         );
     }
 

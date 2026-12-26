@@ -11,7 +11,8 @@ use std::path::{Path, PathBuf};
 use super::{Field, Kind, LARGEST, Parts, SYSTEM};
 use crate::cpuid::Identity;
 use crate::inventory::{
-    BLOCKS, TPMS, Unread, bytes, entries, escaped, malformed, said, text, trimmed, unescaped,
+    BLOCKS, TPMS, Unread, bytes, entries, escaped, linked, malformed, parsed, said, text, trimmed,
+    unescaped,
 };
 use crate::smbios::{self, Size};
 use crate::sysfs;
@@ -276,7 +277,7 @@ fn processors(root: &Path, processor: &Identity, found: &mut Found) -> Result<()
     numbered.sort();
     for (_, name) in numbered {
         let cpu = at.join(name);
-        let Some(package) = number(&cpu.join("topology/physical_package_id"), sysfs::count)? else {
+        let Some(package) = parsed(&cpu.join("topology/physical_package_id"), sysfs::count)? else {
             continue;
         };
         packages.entry(package).or_insert(cpu);
@@ -287,7 +288,7 @@ fn processors(root: &Path, processor: &Identity, found: &mut Found) -> Result<()
             Kind::Processor,
             package.to_string().as_bytes(),
             || {
-                let microcode = number(&cpu.join("microcode/version"), sysfs::microcode)?;
+                let microcode = parsed(&cpu.join("microcode/version"), sysfs::microcode)?;
                 Ok(vec![
                     (Field::Vendor, Some(processor.vendor.clone())),
                     (Field::Brand, Some(processor.brand.clone())),
@@ -397,7 +398,7 @@ fn pci(root: &Path, found: &mut Found) -> Result<(), Unread> {
     for name in entries(&at, true)? {
         let function = at.join(&name);
         let word = |file: &str| -> Result<Option<Vec<u8>>, Unread> {
-            Ok(number(&function.join(file), sysfs::pci_word)?
+            Ok(parsed(&function.join(file), sysfs::pci_word)?
                 .map(|value| hex::encode(value.to_be_bytes()).into()))
         };
         let plugged = plugged(root, &function);
@@ -413,14 +414,14 @@ fn pci(root: &Path, found: &mut Found) -> Result<(), Unread> {
                 (Field::SubsystemDevice, word("subsystem_device")?),
                 (
                     Field::Class,
-                    number(&function.join("class"), sysfs::pci_class)?.map(|class| {
+                    parsed(&function.join("class"), sysfs::pci_class)?.map(|class| {
                         let [_, high, middle, low] = class.to_be_bytes();
                         hex::encode([high, middle, low]).into()
                     }),
                 ),
                 (
                     Field::Revision,
-                    number(&function.join("revision"), sysfs::pci_byte)?
+                    parsed(&function.join("revision"), sysfs::pci_byte)?
                         .map(|revision| hex::encode([revision]).into()),
                 ),
                 (Field::Driver, linked(&function.join("driver"))?),
@@ -446,7 +447,7 @@ fn usb(root: &Path, found: &mut Found) -> Result<(), Unread> {
             continue;
         }
         let word = |file: &str| -> Result<Option<Vec<u8>>, Unread> {
-            Ok(number(&device.join(file), sysfs::usb_word)?
+            Ok(parsed(&device.join(file), sysfs::usb_word)?
                 .map(|value| hex::encode(value.to_be_bytes()).into()))
         };
         found.part(&device, Kind::Usb, bytes, || {
@@ -457,7 +458,7 @@ fn usb(root: &Path, found: &mut Found) -> Result<(), Unread> {
                 (Field::Release, word("bcdDevice")?),
                 (
                     Field::Class,
-                    number(&device.join("bDeviceClass"), sysfs::byte)?
+                    parsed(&device.join("bDeviceClass"), sysfs::byte)?
                         .map(|class| hex::encode([class]).into()),
                 ),
                 (Field::Manufacturer, said(&device.join("manufacturer"))?),
@@ -539,7 +540,7 @@ fn batteries(root: &Path, found: &mut Found) -> Result<(), Unread> {
             continue;
         }
         let design = |file: &str| -> Result<Option<Vec<u8>>, Unread> {
-            Ok(number(&supply.join(file), sysfs::count)?.map(|value| value.to_string().into()))
+            Ok(parsed(&supply.join(file), sysfs::count)?.map(|value| value.to_string().into()))
         };
         found.part(&supply, Kind::Battery, name.as_encoded_bytes(), || {
             system?;
@@ -569,7 +570,7 @@ fn tpms(root: &Path, found: &mut Found) -> Result<(), Unread> {
             Ok(vec![
                 (
                     Field::Version,
-                    number(&tpm.join("tpm_version_major"), sysfs::count)?
+                    parsed(&tpm.join("tpm_version_major"), sysfs::count)?
                         .map(|version| version.to_string().into()),
                 ),
                 (Field::Driver, linked(&tpm.join("device/driver"))?),
@@ -656,11 +657,11 @@ fn firmware(root: &Path, found: &mut Found) -> Result<(), Unread> {
             continue;
         };
         let decimal = |file: &str| -> Result<Option<Vec<u8>>, Unread> {
-            Ok(number(&entry.join(file), sysfs::count)?.map(|value| value.to_string().into()))
+            Ok(parsed(&entry.join(file), sysfs::count)?.map(|value| value.to_string().into()))
         };
         found.part(entry, Kind::Firmware, class.as_bytes(), || {
             // UEFI 2.10, 23.4: ESRT's firmware types.
-            let kind = number(&entry.join("fw_type"), sysfs::count)?.map(|kind| {
+            let kind = parsed(&entry.join("fw_type"), sysfs::count)?.map(|kind| {
                 match kind {
                     0 => "unknown".to_owned(),
                     1 => "system".to_owned(),
@@ -706,33 +707,6 @@ fn settings(root: &Path, found: &mut Found) -> Result<(), Unread> {
         }
     }
     Ok(())
-}
-
-/// What `reader` reads in the file at `path`; none where there is no file
-/// -- a device gone while it was read among them.
-fn number<T>(path: &Path, reader: impl Fn(&str) -> Option<T>) -> Result<Option<T>, Unread> {
-    let Some(read) = bytes(path)? else {
-        return Ok(None);
-    };
-    let said = String::from_utf8_lossy(&read);
-    reader(&said)
-        .map(Some)
-        .ok_or_else(|| malformed(path, &said))
-}
-
-/// The name of what the link at `path` points to -- a driver's, a bus
-/// device's; none where there is no link.
-fn linked(path: &Path) -> Result<Option<Vec<u8>>, Unread> {
-    match std::fs::read_link(path) {
-        Ok(target) => Ok(target
-            .file_name()
-            .map(|name| name.as_encoded_bytes().to_vec())),
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
-        Err(source) => Err(Unread::File {
-            path: path.to_path_buf(),
-            source,
-        }),
-    }
 }
 
 #[cfg(test)]

@@ -6,9 +6,13 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308)"
+description = "What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and which drivers of an image's tables would take a device, and the devices a machine uses that it has no driver for (decision 0310, M8.46)"
 
 [dependencies]
+# The image's driver tables -- `modules.alias` and its siblings -- read by
+# the one reader of the kernel's modules (roadmap M15.71), which a
+# device's `modalias` is matched against (decision 0310, M8.46).
+atomos-kernel-modules = { workspace = true }
 # The hardware's parts as their record writes identifiers and digests, in
 # lowercase hexadecimal (decision 0053: the one place).
 hex = { workspace = true }

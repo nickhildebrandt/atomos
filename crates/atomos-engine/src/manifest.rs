@@ -995,7 +995,11 @@ pub(crate) mod tests {
             reasons: [("below-recommended-memory".to_owned(), "a lab".to_owned())].into(),
         };
         let requirements = atomos_hardware::requirements::Requirements::default();
-        let configuration = atomos_hardware::fitness::Configuration { microcode: true };
+        let configuration = atomos_hardware::fitness::Configuration {
+            microcode: true,
+            uses: atomos_hardware::fitness::Uses::ALL,
+            sockets: Vec::new(),
+        };
         let record = serde_json::json!({
             "requirements": requirements,
             "hardware_warnings": acknowledged,

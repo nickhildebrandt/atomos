@@ -16,9 +16,9 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
+use atomos_hardware::drivers::Families;
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
-use atomos_init::peripherals::drivers::Families;
 use atomos_journal::Priority;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;

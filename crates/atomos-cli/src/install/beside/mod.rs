@@ -343,7 +343,12 @@ pub(super) fn finished(
         selected,
     } = prepared;
     let (uki, slot) = crate::slot::read(built)?;
-    super::hardware_held(&config, built, (&hardware, super::this_machine()), output)?;
+    super::hardware_held(
+        (&config, &super::sockets_named(&selected)),
+        built,
+        (&hardware, super::this_machine()),
+        output,
+    )?;
     super::selection_said(output, &selected, &hardware, Path::new("/"));
     let system = slot.in_its_slot();
     let proof = super::proof_beside(&config, built, &uki, (system.version, system.proof))?;

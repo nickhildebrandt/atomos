@@ -23,7 +23,9 @@
 //! configuration: each finding is held as a shortfall of the recommended
 //! level is, and what a level or a rule needed and could not judge -- not
 //! reported, unread, a virtual machine's host's -- is said once, neutrally,
-//! and carried in `--json` as `not_judged`.
+//! and carried in `--json` as `not_judged`. What the running system's
+//! drivers make of the machine's devices ([`atomos_hardware::devices`]) is
+//! said beside what it has, and carried in `--json` as `devices`.
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -32,6 +34,8 @@ use anyhow::{Context as _, Error};
 use atomos_config::requirements::Acknowledged;
 use atomos_config::warnings::Said;
 use atomos_hardware::cpuid::Processor;
+use atomos_hardware::devices::Devices;
+use atomos_hardware::fact::Reading;
 use atomos_hardware::fitness::{self, Configuration, Image, NotJudged, Running};
 use atomos_hardware::inventory::Inventory;
 use atomos_hardware::judged::{self, Judgement, Shortfall};
@@ -58,14 +62,16 @@ pub(crate) fn command(arguments: &DoctorArguments, output: &Output) -> Result<Ex
     examined(arguments, (Path::new("/"), Processor::detected()), output)
 }
 
-/// What the doctor finds of a machine: what it has, what the image needs
-/// where one is named, with what its record acknowledges of the hardware
-/// and says of its configuration, how the machine is judged against it, and
-/// each held finding as it is said.
+/// What the doctor finds of a machine: what it has, what the running
+/// system's drivers make of its devices, what the image needs where one is
+/// named, with what its record acknowledges of the hardware and says of its
+/// configuration and whether it runs, how the machine is judged against
+/// it, and each held finding as it is said.
 #[derive(Debug)]
 struct Found {
     inventory: Inventory,
-    image: Option<(Requirements, Acknowledged, Image)>,
+    devices: Reading<Devices>,
+    image: Option<(Requirements, Acknowledged, Configuration, Running)>,
     judgement: Judgement,
     said: Vec<Said>,
 }
@@ -86,24 +92,35 @@ fn found(
         .map(|built| {
             let requirements = required(built)?;
             let (acknowledged, configuration) = acknowledged(built)?;
-            let image = Image {
+            Ok::<_, anyhow::Error>((
+                requirements,
+                acknowledged,
                 configuration,
-                running: running(root, built),
-            };
-            Ok::<_, anyhow::Error>((requirements, acknowledged, image))
+                running(root, built),
+            ))
         })
         .transpose()?;
     let inventory = Inventory::of(root, &processor).context("reading this machine's hardware")?;
-    let (judgement, said) =
-        image
-            .as_ref()
-            .map_or_else(Default::default, |(requirements, acknowledged, image)| {
-                let judgement = judged::judged(requirements, Some(image), &inventory);
-                let said = atomos_config::requirements::said(acknowledged, &judgement);
-                (judgement, said)
-            });
+    let devices = atomos_hardware::devices::read(root);
+    let (judgement, said) = image.as_ref().map_or_else(
+        Default::default,
+        |(requirements, acknowledged, configuration, running)| {
+            let image = Image {
+                configuration,
+                running: *running,
+                drivers: &devices,
+            };
+            // The sockets the build recorded, held to the drivers where the
+            // image runs, as the installer holds the settings' (M8.46).
+            let judgement = judged::judged(requirements, Some(&image), &inventory)
+                .with_named_sockets(&configuration.sockets, &image);
+            let said = atomos_config::requirements::said(acknowledged, &judgement);
+            (judgement, said)
+        },
+    );
     Ok(Found {
         inventory,
+        devices,
         image,
         judgement,
         said,
@@ -121,11 +138,13 @@ fn examined(
     let requirements = found
         .image
         .as_ref()
-        .map(|(requirements, _, _)| requirements);
+        .map(|(requirements, _, _, _)| requirements);
     if arguments.json {
         atomos_output::answer(&answered(&found)?);
     } else {
-        output.summary(&table("This machine", &found.inventory.rows()));
+        let mut rows = found.inventory.rows();
+        rows.push(driverless(&found.devices));
+        output.summary(&table("This machine", &rows));
         match requirements {
             Some(requirements) => {
                 output.summary(&table(crate::build::NEEDS, &requirements.rows()));
@@ -161,6 +180,23 @@ fn examined(
         return Ok(ExitCode::from(SHORT));
     }
     Ok(ExitCode::SUCCESS)
+}
+
+/// The row of the devices the running system has no driver for: each as a
+/// person finds it, `none` where every device of a function a
+/// configuration may use has one, and why not where it is not known.
+fn driverless(devices: &Reading<Devices>) -> [String; 2] {
+    let said = match (devices.known(), devices.why_not()) {
+        (Some(devices), _) if devices.driverless.is_empty() => "none".to_owned(),
+        (Some(devices), _) => devices
+            .driverless
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>()
+            .join(", "),
+        (None, why) => why.unwrap_or_default(),
+    };
+    ["Without a driver".to_owned(), said]
 }
 
 /// What the image needed of the machine and could not be judged, as one
@@ -277,12 +313,14 @@ fn table(title: &str, rows: &[[String; 2]]) -> Summary {
     summary
 }
 
-/// What the doctor found: what the machine has, what the image needs where
-/// one is named (`null` where none is), every shortfall, every finding of
-/// the hardware's rules, and what could not be judged.
+/// What the doctor found: what the machine has, what the running system's
+/// drivers make of its devices, what the image needs where one is named
+/// (`null` where none is), every shortfall, every finding of the
+/// hardware's rules, and what could not be judged.
 #[derive(serde::Serialize)]
 struct Examined<'a> {
     machine: &'a Inventory,
+    devices: &'a Reading<Devices>,
     requirements: Option<&'a Requirements>,
     shortfalls: &'a [Shortfall],
     raised: &'a [fitness::Finding],
@@ -311,10 +349,11 @@ fn answered(found: &Found) -> Result<String, Error> {
         .collect();
     let result = Examined {
         machine: &found.inventory,
+        devices: &found.devices,
         requirements: found
             .image
             .as_ref()
-            .map(|(requirements, _, _)| requirements),
+            .map(|(requirements, _, _, _)| requirements),
         shortfalls: &found.judgement.shortfalls,
         raised: &found.judgement.findings,
         not_judged: &found.judgement.not_judged,
@@ -334,7 +373,7 @@ pub(crate) mod tests {
     use atomos_hardware::requirements::{Level, Requirements};
     use atomos_hardware::sysfs::SecureBoot;
 
-    use super::{SHORT, answered, examined, found, required, running, unenforced};
+    use super::{SHORT, answered, driverless, examined, found, required, running, unenforced};
     use crate::command_line::arguments::DoctorArguments;
 
     const GIB: u64 = 1 << 30;
@@ -716,7 +755,7 @@ pub(crate) mod tests {
         let at = uki.with_extension("manifest.json");
         let mut record: serde_json::Value =
             serde_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
-        record["hardware_configuration"] = serde_json::json!({ "microcode": true });
+        record["hardware_configuration"]["microcode"] = serde_json::json!(true);
         std::fs::write(&at, record.to_string()).expect("written");
         let name = record["configuration"].as_str().expect("named").to_owned();
         let version = record["version"].as_str().expect("versioned").to_owned();
@@ -784,5 +823,128 @@ pub(crate) mod tests {
         // A build whose record does not read is not the one that runs.
         std::fs::write(&at, "not JSON").expect("written");
         assert_eq!(running(&root, &uki), Running::Another);
+    }
+
+    /// Requirement: M8.46 (brief item 2; the study hardwarefitness §4.2,
+    /// the Ethernet row) -- the sockets the build's record carries are held
+    /// to the drivers where the image runs, as the installer holds the
+    /// settings': a recorded socket whose Ethernet controller no module
+    /// matches is short of the minimum's ports; where another system runs,
+    /// not judged; a record naming no socket, nothing. Technique: decision
+    /// table over the recorded sockets and where the image runs. Oracle:
+    /// the record's `hardware_configuration.sockets`, os-release(5)'s
+    /// `IMAGE_ID` and `IMAGE_VERSION`, and the sysfs-bus-pci ABI's files.
+    #[test]
+    fn a_recorded_socket_without_a_driver_is_short_where_the_image_runs() {
+        let directory = tempfile::tempdir().expect("directory");
+        let root = directory.path().join("root");
+        a_machine(&root, 8);
+        let put = |path: &str, contents: &str| {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a parent")).expect("directories");
+            std::fs::write(at, contents).expect("written");
+        };
+        put("proc/sys/kernel/osrelease", "6.12.63+deb13-amd64\n");
+        put("usr/lib/modules/6.12.63+deb13-amd64/modules.alias", "");
+        let card = "sys/bus/pci/devices/0000:04:00.0";
+        put(&format!("{card}/class"), "0x020000\n");
+        put(&format!("{card}/vendor"), "0x8086\n");
+        put(&format!("{card}/device"), "0x15f3\n");
+        put(
+            &format!("{card}/modalias"),
+            "pci:v00008086d000015F3sv00008086sd00000000bc02sc00i00\n",
+        );
+        let uki = directory.path().join("machine.efi");
+        a_build(&uki, Some(&needing(GIB, 1)), Some(&acknowledging(false)));
+        let at = uki.with_extension("manifest.json");
+        let mut record: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(&at).expect("read")).expect("JSON");
+        let name = record["configuration"].as_str().expect("named").to_owned();
+        let version = record["version"].as_str().expect("versioned").to_owned();
+        let mut ports = |sockets: serde_json::Value, image_id: &str| {
+            record["hardware_configuration"]["sockets"] = sockets;
+            std::fs::write(&at, record.to_string()).expect("written");
+            put(
+                "etc/os-release",
+                &format!(
+                    "NAME=atomos\nIMAGE_ID={image_id}\nIMAGE_VERSION=\"{}\"\n",
+                    version.to_ascii_lowercase()
+                ),
+            );
+            let found = found(&told(Some(uki.clone()), true), (&root, processor())).expect("found");
+            (
+                found
+                    .judgement
+                    .shortfalls
+                    .iter()
+                    .map(ToString::to_string)
+                    .filter(|said| said.starts_with("network ports"))
+                    .collect::<Vec<_>>(),
+                found
+                    .judgement
+                    .not_judged
+                    .iter()
+                    .map(|unknown| unknown.subject.clone())
+                    .filter(|subject| subject.contains("sockets"))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        let (short, unknown) = ports(serde_json::json!(["pci-0000:04:00.0"]), &name);
+        assert_eq!(
+            short,
+            [
+                "network ports: the socket pci-0000:04:00.0 a network is bound to at the minimum, and \
+              the machine has the Ethernet controller 8086:15f3 at PCI 0000:04:00.0 there, which \
+              the running system has no driver for, so its network sockets do not come up"
+            ]
+        );
+        assert!(unknown.is_empty(), "{unknown:?}");
+        let (short, unknown) = ports(serde_json::json!(["pci-0000:04:00.0"]), "another");
+        assert!(short.is_empty(), "{short:?}");
+        assert_eq!(
+            unknown,
+            ["the drivers of the sockets the networks are bound to"]
+        );
+        let (short, unknown) = ports(serde_json::json!([]), &name);
+        assert!(
+            short.is_empty() && unknown.is_empty(),
+            "{short:?} {unknown:?}"
+        );
+    }
+
+    /// Requirement: M8.46 -- `atomos doctor` says the devices the running
+    /// system has no driver for, none where every device has one, and why
+    /// where they are not known. Technique: partition by the reading's
+    /// state. Oracle: the sysfs-bus-pci ABI's files of a Wi-Fi card no
+    /// module matches, laid out as the kernel lays them.
+    #[test]
+    fn the_devices_without_a_driver_are_said_or_why_they_are_not_known() {
+        let root = tempfile::tempdir().expect("a directory");
+        let put = |path: &str, contents: &str| {
+            let at = root.path().join(path);
+            std::fs::create_dir_all(at.parent().expect("a parent")).expect("directories");
+            std::fs::write(at, contents).expect("written");
+        };
+        let [title, said] = driverless(&atomos_hardware::devices::read(root.path()));
+        assert_eq!(title, "Without a driver");
+        assert!(said.contains("says no release"), "{said}");
+        put("proc/sys/kernel/osrelease", "6.12.63+deb13-amd64\n");
+        put("usr/lib/modules/6.12.63+deb13-amd64/modules.alias", "");
+        assert_eq!(
+            driverless(&atomos_hardware::devices::read(root.path()))[1],
+            "none"
+        );
+        let card = "sys/bus/pci/devices/0000:03:00.0";
+        put(&format!("{card}/class"), "0x028000\n");
+        put(&format!("{card}/vendor"), "0x14c3\n");
+        put(&format!("{card}/device"), "0x0616\n");
+        put(
+            &format!("{card}/modalias"),
+            "pci:v000014C3d00000616sv000014C3sd00000616bc02sc80i00\n",
+        );
+        assert_eq!(
+            driverless(&atomos_hardware::devices::read(root.path()))[1],
+            "the Wi-Fi controller 14c3:0616 at PCI 0000:03:00.0"
+        );
     }
 }

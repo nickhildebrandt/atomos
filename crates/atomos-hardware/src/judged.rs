@@ -44,7 +44,9 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use crate::capability::Capability;
-use crate::fitness::{Finding, Image, NotJudged};
+use crate::devices::{Bus, Devices, Function};
+use crate::fact::Reading;
+use crate::fitness::{Finding, Image, NotJudged, Running};
 use crate::inventory::Inventory;
 use crate::requirements::{
     Bound, Level, Requirements, gigabytes, gigabytes_down, mebibytes, mebibytes_down,
@@ -159,6 +161,72 @@ impl Judgement {
             .filter(move |shortfall| shortfall.bound == bound)
     }
 
+    /// This judgement with each socket of `named` -- a socket a network is
+    /// bound to, as the machine's settings or its build's record
+    /// (`Configuration::sockets`) name it by its PCI slot,
+    /// `pci-0000:03:00.0` -- that is an
+    /// Ethernet controller the image has no driver for, as its drivers read
+    /// in `image` say, a shortfall of the minimum's ports: the network
+    /// bound to it cannot come up (M8.46; the study hardwarefitness §4.2).
+    /// The drivers read are the image's only where the image runs; where
+    /// another system runs, the sockets are said as not judged, never
+    /// refused by another kernel's drivers. A socket named by its hardware
+    /// address names none: a controller without a driver makes no
+    /// interface to have one, and the installer says such a socket is not
+    /// on the machine.
+    #[must_use]
+    pub fn with_named_sockets(mut self, named: &[String], image: &Image<'_>) -> Self {
+        if !named.iter().any(|socket| socket.starts_with("pci-")) {
+            return self;
+        }
+        if image.running != Running::TheImage {
+            self.not_judged.push(NotJudged::of(
+                "the drivers of the sockets the networks are bound to",
+                Bound::Minimum.word(),
+                &Reading::<()>::NotReported(
+                    "the drivers read are those of the system that runs, and the image's own \
+                     are read only where it runs: Setup on the image's own medium, or `atomos \
+                     doctor --image` on the machine once it runs the image, judges them"
+                        .into(),
+                ),
+            ));
+            return self;
+        }
+        let Some(devices) = image.drivers.known() else {
+            self.not_judged.push(NotJudged::of(
+                "the drivers of the sockets the networks are bound to",
+                Bound::Minimum.word(),
+                image.drivers,
+            ));
+            return self;
+        };
+        let mut at = self.below(Bound::Minimum).count();
+        for socket in named {
+            let Some(slot) = socket.strip_prefix("pci-") else {
+                continue;
+            };
+            for device in devices
+                .without_a_driver(Function::Ethernet)
+                .filter(|device| device.bus == Bus::Pci && device.slot == slot)
+            {
+                self.shortfalls.insert(
+                    at,
+                    Shortfall {
+                        dimension: Dimension::Ports,
+                        bound: Bound::Minimum,
+                        needed: format!("the socket {socket} a network is bound to"),
+                        found: format!(
+                            "{device} there, which the running system has no driver for, so {}",
+                            Function::Ethernet.costs()
+                        ),
+                    },
+                );
+                at += 1;
+            }
+        }
+        self
+    }
+
     /// Each shortfall, a line a sentence, for a person or the journal.
     #[must_use]
     pub fn said(&self) -> String {
@@ -173,15 +241,19 @@ impl Judgement {
 /// `inventory` held to `requirements`: what it falls short of, the
 /// minimum's shortfalls first, and of the recommended level each dimension
 /// in which it meets the minimum and not the recommended; what each rule
-/// that applies to `image` -- what its configuration says, and whether it
-/// runs -- finds; and what neither could judge. A place that knows no
-/// image -- the unit that reads the hardware at every start, which
-/// holds the machine to the minimum of the version that runs -- passes
-/// none, and no rule is judged there.
+/// that applies to `image` -- what its configuration says, whether it
+/// runs, and what the running system's drivers make of the machine's
+/// devices -- finds; and what neither could judge. A shortfall of disks or
+/// ports names each storage or Ethernet controller the running system has
+/// no driver for: what the kernel does not drive, it does not show, and
+/// the shortfall is likely behind it. A place that knows no image -- the
+/// unit that reads the hardware at every start, which holds the machine to
+/// the minimum of the version that runs -- passes none, and no rule is
+/// judged there.
 #[must_use]
 pub fn judged(
     requirements: &Requirements,
-    image: Option<&Image>,
+    image: Option<&Image<'_>>,
     inventory: &Inventory,
 ) -> Judgement {
     let unknown = not_known(inventory);
@@ -205,8 +277,33 @@ pub fn judged(
             crate::fitness::judged_by(crate::fitness::RULES, image, inventory);
         judgement.findings = findings;
         judgement.not_judged.extend(not_judged);
+        if let Some(devices) = image.drivers.known() {
+            for shortfall in &mut judgement.shortfalls {
+                explained(shortfall, devices);
+            }
+        }
     }
     judgement
+}
+
+/// `shortfall` with the controllers the running system has no driver for
+/// named beside what the machine has, where they explain it: a storage
+/// controller a shortfall of disks, an Ethernet controller one of ports.
+fn explained(shortfall: &mut Shortfall, devices: &Devices) {
+    let function = match shortfall.dimension {
+        Dimension::Disks => Function::Storage,
+        Dimension::Ports => Function::Ethernet,
+        Dimension::Memory | Dimension::Processors | Dimension::Capabilities => return,
+    };
+    for device in devices.without_a_driver(function) {
+        use std::fmt::Write as _;
+        let _ = write!(
+            shortfall.found,
+            ", and likely more behind {device}, which the running system has no driver for, \
+             so {}",
+            function.costs()
+        );
+    }
 }
 
 /// The capabilities of `inventory` whose reading is not known.
@@ -394,7 +491,7 @@ mod tests {
     use super::{Dimension, Judgement, Shortfall, Update, for_an_update, judged};
     use crate::capability::Capability;
     use crate::fact::{Known, Reading};
-    use crate::fitness::{Configuration, Image, NotJudged, Running};
+    use crate::fitness::{Configuration, Image, NotJudged, Running, Uses};
     use crate::inventory::tests::known;
     use crate::inventory::{Disk, Inventory};
     use crate::requirements::{Bound, Level, Requirements};
@@ -403,9 +500,14 @@ mod tests {
     const GIB: u64 = 1 << 30;
 
     /// An image that takes the processors' microcode.
-    const TAKEN: Image = Image {
-        configuration: Configuration { microcode: true },
+    const TAKEN: Image<'static> = Image {
+        configuration: &Configuration {
+            microcode: true,
+            uses: Uses::NONE,
+            sockets: Vec::new(),
+        },
         running: Running::Another,
+        drivers: &Reading::Host,
     };
     const GB: u64 = 1_000_000_000;
 
@@ -455,6 +557,183 @@ mod tests {
             ],
             ports: vec!["eno1".to_owned(), "eno2".to_owned()],
             flaws: Reading::Known(Known::read(Vec::new())),
+        }
+    }
+
+    /// The drivers of a machine with a RAID controller and an Ethernet
+    /// controller no module matches, the storage controller of its disks
+    /// bound.
+    fn without_drivers() -> Reading<crate::devices::Devices> {
+        use crate::devices::tests::driverless;
+        use crate::devices::{Bus, Devices, Function};
+        let raid = driverless(
+            Function::Storage,
+            Bus::Pci,
+            "0000:03:00.0",
+            [0x1000, 0x0097],
+        );
+        let ethernet = driverless(
+            Function::Ethernet,
+            Bus::Pci,
+            "0000:04:00.0",
+            [0x8086, 0x15f3],
+        );
+        Reading::Known(Known::read(Devices {
+            working: [Function::Storage].into(),
+            driverless: vec![raid, ethernet],
+        }))
+    }
+
+    /// Requirement: M8.46 (the study hardwarefitness §4.2 and §5.3) -- a
+    /// shortfall of disks names each storage controller the running system
+    /// has no driver for, one of ports each such Ethernet controller, as
+    /// its likely reason; nothing is said beside it without an image or
+    /// with its drivers not known. Technique: decision table over the
+    /// dimension short and the controller's function. Oracle: §4.2's table,
+    /// the storage and Ethernet rows.
+    #[test]
+    fn a_controller_without_a_driver_explains_the_disks_and_ports_it_hides() {
+        let drivers = without_drivers();
+        let image = Image {
+            drivers: &drivers,
+            running: Running::TheImage,
+            ..TAKEN
+        };
+        let mut short = machine();
+        short.disks.truncate(1);
+        short.ports.truncate(1);
+        let judgement = judged(&requirements(), Some(&image), &short);
+        let said: Vec<String> = judgement
+            .shortfalls
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "disks: 2 disks of 30.0 GB, 20.0 GB at the minimum, and the machine has 1 disk of \
+                 20.0 GB, and likely more behind the storage controller 1000:0097 at PCI \
+                 0000:03:00.0, which the running system has no driver for, so the disks behind it \
+                 are not seen",
+                "network ports: 2 at the minimum, and the machine has 1, and likely more behind \
+                 the Ethernet controller 8086:15f3 at PCI 0000:04:00.0, which the running system \
+                 has no driver for, so its network sockets do not come up",
+            ]
+        );
+        // Without an image, or with the drivers not known, nothing is said
+        // beside the shortfall.
+        assert!(
+            !judged(&requirements(), None, &short)
+                .said()
+                .contains("likely")
+        );
+        let unknown = Reading::NotReported("no tables".into());
+        let blind = Image {
+            drivers: &unknown,
+            ..image
+        };
+        assert!(
+            !judged(&requirements(), Some(&blind), &short)
+                .said()
+                .contains("likely")
+        );
+    }
+
+    /// Requirement: M8.46 (the study hardwarefitness §4.2) -- a socket the
+    /// settings name by its PCI slot, an Ethernet controller the image has
+    /// no driver for, is a shortfall of the minimum's ports where the image
+    /// runs, and not judged where another system runs or the drivers are
+    /// not known; a socket named by its address, or a controller with a
+    /// driver, is none. Technique: decision table over the socket's form,
+    /// where the image runs and the reading's state. Oracle: §4.2's table,
+    /// the Ethernet row.
+    #[test]
+    fn a_named_socket_without_a_driver_is_short_where_the_image_runs() {
+        let drivers = without_drivers();
+        let image = Image {
+            drivers: &drivers,
+            running: Running::TheImage,
+            ..TAKEN
+        };
+        let unknown = Reading::NotReported("no tables".into());
+        let blind = Image {
+            drivers: &unknown,
+            ..image
+        };
+        // A socket the settings name by its slot, without a driver: short
+        // of the minimum, after the minimum's other shortfalls.
+        let named = [
+            "pci-0000:04:00.0".to_owned(),
+            "pci-0000:03:00.0".to_owned(),
+            "52:54:00:12:34:56".to_owned(),
+        ];
+        let judgement =
+            judged(&requirements(), Some(&image), &machine()).with_named_sockets(&named, &image);
+        assert!(judgement.refuses());
+        assert_eq!(
+            judgement.said(),
+            "network ports: the socket pci-0000:04:00.0 a network is bound to at the minimum, and the \
+             machine has the Ethernet controller 8086:15f3 at PCI 0000:04:00.0 there, which the \
+             running system has no driver for, so its network sockets do not come up"
+        );
+        let mut both = machine();
+        both.memory = GIB;
+        let judgement =
+            judged(&requirements(), Some(&image), &both).with_named_sockets(&named, &image);
+        assert_eq!(
+            judgement
+                .shortfalls
+                .iter()
+                .map(|shortfall| (shortfall.dimension, shortfall.bound))
+                .collect::<Vec<_>>(),
+            [
+                (Dimension::Memory, Bound::Minimum),
+                (Dimension::Ports, Bound::Minimum)
+            ]
+        );
+        // Not known, or read where another system runs: not judged, and
+        // nothing refused; no socket named by its slot: nothing said.
+        let another = Image {
+            running: Running::Another,
+            ..image
+        };
+        for (judging, why) in [
+            (&blind, "no tables"),
+            (&another, "Setup on the image's own medium"),
+        ] {
+            let judgement = judged(&requirements(), Some(judging), &machine())
+                .with_named_sockets(&named, judging);
+            assert!(judgement.shortfalls.is_empty(), "{judgement:?}");
+            assert_eq!(
+                judgement
+                    .not_judged
+                    .iter()
+                    .map(|not| (not.subject.as_str(), not.needed_by.as_str()))
+                    .collect::<Vec<_>>(),
+                [(
+                    "the drivers of the sockets the networks are bound to",
+                    "minimum"
+                )]
+            );
+            assert!(judgement.not_judged[0].why.contains(why), "{judgement:?}");
+        }
+        assert_eq!(
+            judged(&requirements(), Some(&another), &machine())
+                .with_named_sockets(&named[2..], &another),
+            Judgement::default()
+        );
+        // Where the image runs: a socket named by its address, or by the
+        // slot of a controller that has its driver, is silent.
+        for silent in [
+            ["52:54:00:12:34:56".to_owned()],
+            ["pci-0000:05:00.0".to_owned()],
+        ] {
+            assert_eq!(
+                judged(&requirements(), Some(&image), &machine())
+                    .with_named_sockets(&silent, &image),
+                Judgement::default(),
+                "{silent:?}"
+            );
         }
     }
 

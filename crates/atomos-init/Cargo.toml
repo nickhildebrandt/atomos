@@ -16,6 +16,11 @@ role = "service"
 
 [dependencies]
 atomos-error = { workspace = true }
+# The image's driver tables, by family, which an interface's `modalias`
+# is matched against while the system is looked for: the one reader of
+# them, which Setup and `atomos doctor` judge a device's driver by too
+# (decision 0310, M8.46).
+atomos-hardware = { workspace = true }
 atomos-journal = { workspace = true }
 # The kernel's modules as `depmod` describes them, read as the build lays
 # them into the initramfs: one reader, and the order `modprobe` loads a

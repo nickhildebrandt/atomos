@@ -1365,6 +1365,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-error",
+ "atomos-kernel-modules",
  "atomos-syscall-process",
  "atomos-testkit",
  "hex",
@@ -1406,6 +1407,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-dbus",
  "atomos-error",
+ "atomos-hardware",
  "atomos-init",
  "atomos-journal",
  "atomos-namespace",
@@ -1492,6 +1494,7 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-hardware",
  "atomos-image",
  "atomos-journal",
  "atomos-kernel-modules",

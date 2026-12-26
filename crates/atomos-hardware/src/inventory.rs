@@ -219,6 +219,16 @@ pub enum Unread {
         #[source]
         source: crate::signatures::Error,
     },
+    /// The image's driver tables, one of which is of no form its reader
+    /// knows ([`crate::drivers`]).
+    #[error("the driver tables in {} could not be read", path.display())]
+    Tables {
+        /// Where.
+        path: PathBuf,
+        /// Which, and why not.
+        #[source]
+        source: crate::drivers::Unformed,
+    },
     /// A part whose key or a value is longer than a record of the parts
     /// writes one ([`crate::parts`]).
     #[error("{} says more of a part than a record of the parts writes", path.display())]
@@ -254,7 +264,8 @@ impl Unread {
             | Self::Malformed { path, .. }
             | Self::MemoryDevice { path, .. }
             | Self::SignatureLists { path, .. }
-            | Self::Oversized { path, .. } => path,
+            | Self::Oversized { path, .. }
+            | Self::Tables { path, .. } => path,
         }
     }
 }
@@ -1036,6 +1047,36 @@ pub(crate) fn text(path: &Path) -> Result<String, Unread> {
         .read_to_string(&mut said)
         .map_err(unread)?;
     Ok(said)
+}
+
+/// What `reader` reads in the file at `path`; none where there is no file
+/// -- a device gone while it was read among them.
+pub(crate) fn parsed<T>(
+    path: &Path,
+    reader: impl Fn(&str) -> Option<T>,
+) -> Result<Option<T>, Unread> {
+    let Some(read) = bytes(path)? else {
+        return Ok(None);
+    };
+    let said = String::from_utf8_lossy(&read);
+    reader(&said)
+        .map(Some)
+        .ok_or_else(|| malformed(path, &said))
+}
+
+/// The name of what the link at `path` points to -- a driver's, a bus
+/// device's; none where there is no link.
+pub(crate) fn linked(path: &Path) -> Result<Option<Vec<u8>>, Unread> {
+    match std::fs::read_link(path) {
+        Ok(target) => Ok(target
+            .file_name()
+            .map(|name| name.as_encoded_bytes().to_vec())),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(None),
+        Err(source) => Err(Unread::File {
+            path: path.to_path_buf(),
+            source,
+        }),
+    }
 }
 
 /// [`Unread::Malformed`] for `said` at `path`.

@@ -12,7 +12,8 @@
 //! that is what lets it draw more than 100 mA, so charging works in every
 //! state -- and the decision is made per interface, on what the kernel
 //! itself made of the device's descriptors: the interface's class and the
-//! drivers its `modalias` matches ([`drivers`]). There is no second reading
+//! drivers its `modalias` matches ([`atomos_hardware::drivers`], the one
+//! reader of the image's driver tables). There is no second reading
 //! of the descriptors here: the kernel splits a configuration by the length
 //! it found, not the one the device claims, so a reader of our own could be
 //! made to see interfaces the kernel never made.
@@ -46,8 +47,9 @@
 //! unlocked, the device is decided as any other that came while locked.
 
 pub mod bus;
-pub mod drivers;
 pub mod search;
+
+use atomos_hardware::drivers;
 
 /// An interface's class code for a hub (USB 2.0, 11.23.1).
 pub const HUB: u8 = 0x09;

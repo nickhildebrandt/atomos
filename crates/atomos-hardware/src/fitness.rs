@@ -27,6 +27,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::devices::{Device, Devices, Function};
 use crate::fact::{Known, Reading};
 use crate::inventory::Inventory;
 use crate::vulnerability::Vulnerability;
@@ -37,13 +38,81 @@ use crate::vulnerability::Vulnerability;
 /// installer, `atomos doctor`, which reads the record and no configuration
 /// -- judges it by the same: never a role (D-20261223-0828), only what the
 /// configuration contains.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 pub struct Configuration {
     /// Whether the image takes the processors' microcode -- `proprietary:
     /// true` on a machine of its own (Q-521): where it does not, a flaw the
     /// kernel says lacks microcode is `proprietary-left-out`'s, the one root
     /// cause (decision 0154), and no finding of the hardware's.
     pub microcode: bool,
+    /// The functions of a machine's devices the configuration uses beyond
+    /// its disks and its wired sockets, which every machine uses and the
+    /// requirements' minimum holds it to ([`Uses`]).
+    pub uses: Uses,
+    /// The sockets the configuration binds its wired networks to, as it
+    /// names them -- a hardware address, a PCI slot (`pci-0000:04:00.0`),
+    /// a bond's own each -- in order, each once: the sockets the minimum's
+    /// ports are counted from, which a controller without a driver leaves
+    /// short (M8.46, [`crate::judged::Judgement::with_named_sockets`]).
+    pub sockets: Vec<String>,
+}
+
+/// The functions of a machine's devices a configuration uses beyond its
+/// disks and its wired sockets: derived from what it contains, as the
+/// firmware and the drivers an image carries are (Q-466, roadmap M3.51) --
+/// a joined wireless network, a person's session, a hardware category
+/// named -- never from a role.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each a function a configuration uses or not, apart from the others: a record of them"
+)]
+pub struct Uses {
+    /// Wi-Fi: its category named, which a wireless network joined needs.
+    pub wireless: bool,
+    /// A screen drawn on: a person's session, a kiosk, a graphics
+    /// category named.
+    pub display: bool,
+    /// Sound: a person's session, the audio category named.
+    pub sound: bool,
+    /// A camera: a person's session.
+    pub camera: bool,
+    /// Bluetooth: the category named (decision 0226).
+    pub bluetooth: bool,
+}
+
+impl Uses {
+    /// No function beyond the disks and sockets: a configuration without a
+    /// wireless network, a person's session, a kiosk or a hardware category.
+    pub const NONE: Self = Self {
+        wireless: false,
+        display: false,
+        sound: false,
+        camera: false,
+        bluetooth: false,
+    };
+
+    /// Every function a configuration may use beyond its disks and sockets.
+    pub const ALL: Self = Self {
+        wireless: true,
+        display: true,
+        sound: true,
+        camera: true,
+        bluetooth: true,
+    };
+
+    /// The functions it uses, in the order [`Function`] lists them.
+    pub fn functions(self) -> impl Iterator<Item = Function> {
+        [
+            (Function::Wireless, self.wireless),
+            (Function::Display, self.display),
+            (Function::Sound, self.sound),
+            (Function::Camera, self.camera),
+            (Function::Bluetooth, self.bluetooth),
+        ]
+        .into_iter()
+        .filter_map(|(function, used)| used.then_some(function))
+    }
 }
 
 /// Whether the system that runs while a machine is read is the image it is
@@ -63,14 +132,18 @@ pub enum Running {
     Another,
 }
 
-/// The image a machine is judged for: what its configuration says, and
-/// whether it is the system that runs while the machine is read.
+/// The image a machine is judged for: what its configuration says,
+/// whether it is the system that runs while the machine is read, and what
+/// the drivers of the system that runs make of the machine's devices --
+/// the image's own drivers where it runs ([`crate::devices`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Image {
+pub struct Image<'a> {
     /// What its configuration says.
-    pub configuration: Configuration,
+    pub configuration: &'a Configuration,
     /// Whether it runs.
     pub running: Running,
+    /// What the running system's drivers make of the machine's devices.
+    pub drivers: &'a Reading<Devices>,
 }
 
 /// Where a rule comes from: a work, the place in it, and its words.
@@ -120,7 +193,7 @@ pub struct Applies {
     pub when: &'static str,
     /// Whether it applies to the image whose configuration says
     /// `configuration`.
-    pub to: fn(Configuration) -> bool,
+    pub to: fn(&Configuration) -> bool,
 }
 
 /// What a rule makes of a machine: its finding, from what it read known,
@@ -128,8 +201,9 @@ pub struct Applies {
 /// is known and fine.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Outcome {
-    /// Its finding: made only by [`Finding::raised`], from a known fact.
-    pub raised: Option<Finding>,
+    /// Its findings, a subject each: made only by [`Finding::raised`],
+    /// from a known fact.
+    pub raised: Vec<Finding>,
     /// What it could not judge.
     pub not_judged: Option<NotJudged>,
 }
@@ -157,11 +231,11 @@ pub struct Rule {
     pub contradicts: fn(&Inventory) -> bool,
     /// Its judgement of a machine for an image: what its configuration
     /// says, and whether it runs.
-    pub judge: fn(&'static Rule, Image, &Inventory) -> Outcome,
+    pub judge: fn(&'static Rule, Image<'_>, &Inventory) -> Outcome,
 }
 
 /// Every rule, in the order the documentation lists them.
-pub static RULES: &[Rule] = &[PROCESSOR_VULNERABLE];
+pub static RULES: &[Rule] = &[PROCESSOR_VULNERABLE, DEVICE_WITHOUT_DRIVER];
 
 /// The processor's flaws mitigated (the study hardwarefitness, table row
 /// 17): every machine of its own runs programs that must not read each
@@ -198,13 +272,109 @@ pub const PROCESSOR_VULNERABLE: Rule = Rule {
     judge: flaws,
 };
 
+/// A device the image uses and has no driver for (the study
+/// hardwarefitness, table row 16 and section 4.2): Wi-Fi, a screen, sound,
+/// a camera or Bluetooth the configuration uses, and no device of the
+/// machine's of it with a driver. What the disks and the sockets of the
+/// minimum need is the minimum's: a controller without a driver is named
+/// beside the shortfall it explains ([`crate::judged`]).
+pub const DEVICE_WITHOUT_DRIVER: Rule = Rule {
+    id: "device-without-driver",
+    source: Source {
+        work: "the Linux kernel's ABI, `Documentation/ABI/testing/sysfs-bus-pci`, v6.12",
+        place: "`/sys/bus/pci/devices/.../modalias`",
+        quotation: "This attribute indicates the PCI ID of the device object.",
+    },
+    applies: Applies {
+        when: "an image whose configuration uses Wi-Fi (its category, which a wireless network \
+               joined needs), a screen (a person's session, a kiosk, a graphics category), sound \
+               (a person's session, the audio category), a camera (a person's session) or \
+               Bluetooth (its category): what it derives the firmware and drivers it carries \
+               from (Q-466)",
+        to: uses_beyond_the_minimum,
+    },
+    reads: "each PCI function and USB interface of a function the configuration uses: known \
+            without a driver only where none is bound, no module of the running kernel's -- \
+            `modules.alias`, the built-in modules' aliases -- matches its `modalias`, a PCI \
+            function is not in D3cold nor answers 0xff, and a USB interface is not held by \
+            decision 0310 (`authorized` 0), read once udev handled the kernel's announcements; \
+            a module that matches and did not bind is not reported, and a firmware's line in \
+            the kernel's log is never read. A function works where any of \
+            its devices has a driver, or the kernel made its phy, sound card, video device or \
+            Bluetooth controller: a second display function behind a bound one is no finding; \
+            a board management controller's VGA (ASPEED, Matrox G200 of servers) is no display, \
+            bound or not; nor is a function driven from user space (a fingerprint reader, a smart card's reader). Judged where \
+            the image runs -- Setup on its own medium, `atomos doctor --image` on the machine \
+            that runs it -- and not reported where another system runs",
+    kind: Effect::Held,
+    says: "the image has no driver for",
+    // A driver that a later image brings mends it: never contradicted.
+    contradicts: never,
+    judge: driverless,
+};
+
+/// Whether `configuration` uses a function of a device beyond its disks
+/// and sockets.
+fn uses_beyond_the_minimum(configuration: &Configuration) -> bool {
+    configuration.uses.functions().next().is_some()
+}
+
+/// What [`DEVICE_WITHOUT_DRIVER`] makes of the devices the image's drivers
+/// were read to make of: for each function the configuration uses and no
+/// device of the machine's has a driver for, each of its devices without
+/// one, a finding each. Where another system runs, its drivers are not the
+/// image's, and nothing is judged.
+fn driverless(rule: &'static Rule, image: Image<'_>, _: &Inventory) -> Outcome {
+    let not_judged = |reading: &Reading<()>| Outcome {
+        raised: Vec::new(),
+        not_judged: Some(NotJudged::of("the devices' drivers", rule.id, reading)),
+    };
+    let Reading::Known(devices) = image.drivers else {
+        return Outcome {
+            raised: Vec::new(),
+            not_judged: Some(NotJudged::of(
+                "the devices' drivers",
+                rule.id,
+                image.drivers,
+            )),
+        };
+    };
+    if image.running != Running::TheImage {
+        return not_judged(&Reading::NotReported(
+            "the drivers read are those of the system that runs, and the image's own are read \
+             only where it runs: Setup on the image's own medium, or `atomos doctor --image` on \
+             the machine once it runs the image, judges them"
+                .into(),
+        ));
+    }
+    let raised = image
+        .configuration
+        .uses
+        .functions()
+        .filter(|function| !devices.value().working.contains(function))
+        .flat_map(|function| devices.value().without_a_driver(function))
+        .map(|device| {
+            Finding::raised(
+                rule,
+                devices
+                    .clone()
+                    .map(|_| Evidence::DeviceWithoutDriver(device.clone())),
+            )
+        })
+        .collect();
+    Outcome {
+        raised,
+        not_judged: None,
+    }
+}
+
 /// Never: no reading contradicts the finding.
 fn never(_: &Inventory) -> bool {
     false
 }
 
 /// Every image.
-fn every(_: Configuration) -> bool {
+fn every(_: &Configuration) -> bool {
     true
 }
 
@@ -215,10 +385,10 @@ fn every(_: Configuration) -> bool {
 /// is loaded and the flaw still open -- a finding like any other; where
 /// another system runs, the image's microcode is not loaded, and the flaw
 /// is not judged until `atomos doctor --image` runs on the image.
-fn flaws(rule: &'static Rule, image: Image, inventory: &Inventory) -> Outcome {
+fn flaws(rule: &'static Rule, image: Image<'_>, inventory: &Inventory) -> Outcome {
     let Reading::Known(flaws) = &inventory.flaws else {
         return Outcome {
-            raised: None,
+            raised: Vec::new(),
             not_judged: Some(NotJudged::of(
                 "the processor's flaws",
                 rule.id,
@@ -249,7 +419,9 @@ fn flaws(rule: &'static Rule, image: Image, inventory: &Inventory) -> Outcome {
         )
     });
     let raised = (!theirs.is_empty())
-        .then(|| Finding::raised(rule, flaws.clone().map(|_| Evidence::Flaws(theirs))));
+        .then(|| Finding::raised(rule, flaws.clone().map(|_| Evidence::Flaws(theirs))))
+        .into_iter()
+        .collect();
     Outcome { raised, not_judged }
 }
 
@@ -259,6 +431,9 @@ fn flaws(rule: &'static Rule, image: Image, inventory: &Inventory) -> Outcome {
 pub enum Evidence {
     /// The processor's flaws the kernel says are unmitigated.
     Flaws(Vec<Vulnerability>),
+    /// A device of a function the configuration uses, which no driver of
+    /// the image's takes, and no device of its function works.
+    DeviceWithoutDriver(Device),
 }
 
 /// As a person reads it: each flaw, and where one lacks microcode the
@@ -278,6 +453,12 @@ impl std::fmt::Display for Evidence {
                 }
                 Ok(())
             }
+            Self::DeviceWithoutDriver(device) => write!(
+                formatter,
+                "{device}: no module of its kernel matches it, so {} on this machine -- a limit \
+                 of the kernel's support for the hardware, not of this machine",
+                device.function.costs()
+            ),
         }
     }
 }
@@ -328,6 +509,17 @@ impl Finding {
     #[must_use]
     pub fn evidence(&self) -> &Evidence {
         &self.evidence
+    }
+
+    /// Which of its entry's subjects it is about, where its rule has them:
+    /// a device, by where it sits. One acknowledgement answers one subject
+    /// (decision 0154).
+    #[must_use]
+    pub fn subject(&self) -> Option<&str> {
+        match &self.evidence {
+            Evidence::Flaws(_) => None,
+            Evidence::DeviceWithoutDriver(device) => Some(&device.slot),
+        }
     }
 
     /// What it says, as a sentence: its rule's words, then its evidence.
@@ -391,7 +583,7 @@ impl std::fmt::Display for NotJudged {
 #[must_use]
 pub fn judged_by(
     rules: &'static [Rule],
-    image: &Image,
+    image: &Image<'_>,
     inventory: &Inventory,
 ) -> (Vec<Finding>, Vec<NotJudged>) {
     let (mut findings, mut not_judged) = (Vec::new(), Vec::new());
@@ -443,9 +635,11 @@ pub(crate) mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Configuration, Effect, Evidence, Finding, Image, NotJudged, Outcome, RULES, Rule, Running,
-        judged_by,
+        Configuration, DEVICE_WITHOUT_DRIVER, Effect, Evidence, Finding, Image, NotJudged, Outcome,
+        RULES, Rule, Running, Uses, judged_by,
     };
+    use crate::devices::tests::driverless;
+    use crate::devices::{Bus, Device, Devices, Function};
     use crate::fact::{Known, Reading};
     use crate::inventory::Inventory;
     use crate::vulnerability::Vulnerability;
@@ -516,7 +710,11 @@ pub(crate) mod tests {
             };
             let machine = Inventory { flaws: reading.clone(), ..Inventory::default() };
             let running = if runs { Running::TheImage } else { Running::Another };
-            let image = Image { configuration: Configuration { microcode }, running };
+            let image = Image {
+                configuration: &Configuration { microcode, uses: Uses::NONE, sockets: Vec::new() },
+                running,
+                drivers: &Reading::Host,
+            };
             let (findings, not_judged) = judged_by(RULES, &image, &machine);
             let theirs: Vec<Vulnerability> = listed
                 .iter()
@@ -579,8 +777,13 @@ pub(crate) mod tests {
             ..Inventory::default()
         };
         let requirements = Image {
-            configuration: Configuration { microcode: true },
+            configuration: &Configuration {
+                microcode: true,
+                uses: Uses::NONE,
+                sockets: Vec::new(),
+            },
             running: Running::Another,
+            drivers: &Reading::Host,
         };
         for rules in [
             std::slice::from_ref(&NEVER),
@@ -675,8 +878,13 @@ pub(crate) mod tests {
                 ..Inventory::default()
             };
             let image = Image {
-                configuration: Configuration { microcode },
+                configuration: &Configuration {
+                    microcode,
+                    uses: Uses::NONE,
+                    sockets: Vec::new(),
+                },
                 running,
+                drivers: &Reading::Host,
             };
             let (findings, not_judged) = judged_by(RULES, &image, &machine);
             (
@@ -756,5 +964,360 @@ pub(crate) mod tests {
             std::fs::read_to_string(&golden).expect("the golden file"),
             documented
         );
+    }
+
+    /// What [`DEVICE_WITHOUT_DRIVER`] makes of a machine whose devices the
+    /// drivers make `drivers` of, for an image that uses `uses` and runs as
+    /// `running`: each finding's words and subject, and each line not
+    /// judged.
+    fn devices_judged(
+        uses: Uses,
+        running: Running,
+        drivers: &Reading<Devices>,
+    ) -> (Vec<(String, Option<String>)>, Vec<String>) {
+        let image = Image {
+            configuration: &Configuration {
+                microcode: true,
+                uses,
+                sockets: Vec::new(),
+            },
+            running,
+            drivers,
+        };
+        let (findings, not_judged) = judged_by(
+            std::slice::from_ref(&DEVICE_WITHOUT_DRIVER),
+            &image,
+            &Inventory::default(),
+        );
+        (
+            findings
+                .iter()
+                .map(|finding| (finding.said(), finding.subject().map(str::to_owned)))
+                .collect(),
+            not_judged.iter().map(ToString::to_string).collect(),
+        )
+    }
+
+    /// Requirement: M8.46 (the study hardwarefitness §4.2, the display
+    /// row) -- read from a machine, not drawn by hand: on a laptop whose
+    /// bound graphics works, a second display function (03h 80h) without a
+    /// driver raises nothing, nor does a second Wi-Fi card beside a working
+    /// one; the camera no module matches is held, said once. Technique:
+    /// the reader's fixture judged by the rule, every function used.
+    /// Oracle: §4.2's table (never a second function behind a bound one)
+    /// and the sysfs-bus-pci ABI's files the fixture lays.
+    #[test]
+    fn a_laptop_read_raises_only_the_function_none_of_whose_devices_works() {
+        let root = tempfile::tempdir().expect("a directory");
+        crate::devices::tests::laptop(root.path());
+        let drivers = crate::devices::read(root.path());
+        let (held, unknown) = devices_judged(Uses::ALL, Running::TheImage, &drivers);
+        assert_eq!(
+            held.into_iter()
+                .map(|(_, subject)| subject)
+                .collect::<Vec<_>>(),
+            [Some("3-3".to_owned())]
+        );
+        assert!(unknown.is_empty(), "{unknown:?}");
+        // The breaker: the bound graphics gone, the second function is
+        // the screen's only one, and held.
+        std::fs::remove_file(root.path().join("sys/bus/pci/devices/0000:00:02.0/driver"))
+            .expect("unbound");
+        std::fs::write(
+            root.path().join("sys/bus/pci/devices/0000:00:02.0/class"),
+            "0x060000\n",
+        )
+        .expect("no display");
+        let drivers = crate::devices::read(root.path());
+        let (held, _) = devices_judged(Uses::ALL, Running::TheImage, &drivers);
+        assert_eq!(
+            held.into_iter()
+                .map(|(_, subject)| subject)
+                .collect::<Vec<_>>(),
+            [Some("0000:00:02.1".to_owned()), Some("3-3".to_owned())]
+        );
+    }
+
+    /// The devices `driverless` without a driver, the functions `working`
+    /// with one, known.
+    fn known_devices(working: &[Function], driverless: Vec<Device>) -> Reading<Devices> {
+        Reading::Known(Known::read(Devices {
+            working: working.iter().copied().collect(),
+            driverless,
+        }))
+    }
+
+    /// Requirement: M8.46 (D-20261224-0220; the study hardwarefitness
+    /// §4.2) -- a device without a driver is held only where its function
+    /// is one the configuration uses and no device of it works; never a
+    /// second display function behind a bound one, a disk's controller or
+    /// a socket's, which the minimum
+    /// holds; judged where the image runs and not judged elsewhere, nor
+    /// where the drivers are not known. Technique: decision table over the
+    /// function used, the function working, where the image runs and the reading's state. Oracle: §4.2's table,
+    /// row by row.
+    #[test]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "a decision table, one row a case with the finding it raises"
+    )]
+    fn a_device_without_a_driver_is_held_where_its_function_is_used_and_none_works() {
+        let wifi = driverless(
+            Function::Wireless,
+            Bus::Pci,
+            "0000:03:00.0",
+            [0x14c3, 0x0616],
+        );
+        let gpu = driverless(
+            Function::Display,
+            Bus::Pci,
+            "0000:01:00.0",
+            [0x1002, 0x7480],
+        );
+        let sound = driverless(Function::Sound, Bus::Pci, "0000:00:1f.3", [0x8086, 0x51ca]);
+        let camera = driverless(Function::Camera, Bus::Usb, "3-3", [0x0c45, 0x6366]);
+        let bluetooth = driverless(Function::Bluetooth, Bus::Usb, "3-2", [0x8087, 0x0033]);
+        let storage = driverless(
+            Function::Storage,
+            Bus::Pci,
+            "0000:05:00.0",
+            [0x1000, 0x0097],
+        );
+        let ethernet = driverless(
+            Function::Ethernet,
+            Bus::Pci,
+            "0000:06:00.0",
+            [0x8086, 0x15f3],
+        );
+        let wireless = Uses {
+            wireless: true,
+            ..Uses::NONE
+        };
+        // Wi-Fi used, no Wi-Fi device working: held, the device its
+        // subject.
+        assert_eq!(
+            devices_judged(
+                wireless,
+                Running::TheImage,
+                &known_devices(&[], vec![wifi.clone()])
+            ),
+            (
+                vec![(
+                    "the image has no driver for the Wi-Fi controller 14c3:0616 at PCI \
+                     0000:03:00.0: no module of its kernel matches it, so Wi-Fi does not work on \
+                     this machine -- a limit of the kernel's support for the hardware, not of this \
+                     machine"
+                        .to_owned(),
+                    Some("0000:03:00.0".to_owned())
+                )],
+                vec![]
+            )
+        );
+        // Another Wi-Fi device works: nothing.
+        assert_eq!(
+            devices_judged(
+                wireless,
+                Running::TheImage,
+                &known_devices(&[Function::Wireless], vec![wifi.clone()])
+            ),
+            (vec![], vec![])
+        );
+        // Wi-Fi not used: the rule does not apply.
+        assert_eq!(
+            devices_judged(
+                Uses::NONE,
+                Running::TheImage,
+                &known_devices(&[], vec![wifi.clone()])
+            ),
+            (vec![], vec![])
+        );
+        // A screen used: a graphics card without a driver is held, unless
+        // a display function works already (a board management
+        // controller's VGA is none: the reader's).
+        let display = Uses {
+            display: true,
+            ..Uses::NONE
+        };
+        assert_eq!(
+            devices_judged(
+                display,
+                Running::TheImage,
+                &known_devices(&[Function::Display], vec![gpu.clone()])
+            ),
+            (vec![], vec![])
+        );
+        let (held, _) = devices_judged(display, Running::TheImage, &known_devices(&[], vec![gpu]));
+        assert_eq!(held.len(), 1);
+        assert!(
+            held[0].0.ends_with(
+                "the screen is drawn by the firmware's framebuffer alone, unaccelerated, at the \
+                 resolution the firmware set on this machine -- a limit of the kernel's support \
+                 for the hardware, not of this machine"
+            ),
+            "{held:?}"
+        );
+        // Every function used: sound, a camera and Bluetooth, each its own
+        // finding; a disk's controller and a socket's are the minimum's.
+        let (held, _) = devices_judged(
+            Uses::ALL,
+            Running::TheImage,
+            &known_devices(&[], vec![storage, ethernet, sound, camera, bluetooth]),
+        );
+        assert_eq!(
+            held.iter()
+                .map(|(_, subject)| subject.clone())
+                .collect::<Vec<_>>(),
+            [
+                Some("0000:00:1f.3".to_owned()),
+                Some("3-3".to_owned()),
+                Some("3-2".to_owned())
+            ]
+        );
+        // Another system runs: its drivers are not the image's, and nothing
+        // is judged -- said once, naming what judges it.
+        let (held, unknown) =
+            devices_judged(wireless, Running::Another, &known_devices(&[], vec![wifi]));
+        assert_eq!(held, vec![]);
+        assert_eq!(unknown.len(), 1);
+        assert!(
+            unknown[0]
+                .starts_with("the devices' drivers, for device-without-driver: not reported:")
+                && unknown[0].contains("Setup on the image's own medium"),
+            "{unknown:?}"
+        );
+        // The drivers not known: not judged, in their state.
+        assert_eq!(
+            devices_judged(
+                wireless,
+                Running::TheImage,
+                &Reading::NotReported("no tables".into())
+            ),
+            (
+                vec![],
+                vec![
+                    "the devices' drivers, for device-without-driver: not reported: no tables"
+                        .to_owned()
+                ]
+            )
+        );
+        // The rule's finding as a record names it; a flaw's has no subject.
+        let found = known_devices(
+            &[],
+            vec![driverless(
+                Function::Bluetooth,
+                Bus::Usb,
+                "1-4",
+                [0x8087, 0x0026],
+            )],
+        );
+        let image = Image {
+            configuration: &Configuration {
+                microcode: true,
+                uses: Uses::ALL,
+                sockets: Vec::new(),
+            },
+            running: Running::TheImage,
+            drivers: &found,
+        };
+        let (findings, _) = judged_by(RULES, &image, &Inventory::default());
+        assert_eq!(
+            serde_json::to_string(&findings).expect("JSON"),
+            r#"[{"rule":"device-without-driver","evidence":{"kind":"device-without-driver","facts":{"function":"bluetooth","bus":"usb","slot":"1-4","vendor":"8087","product":"0026"}}}]"#
+        );
+        let flaw = Finding::raised(
+            &super::PROCESSOR_VULNERABLE,
+            Known::read(Evidence::Flaws(vec![])),
+        );
+        assert_eq!(flaw.subject(), None);
+        assert!(!(DEVICE_WITHOUT_DRIVER.contradicts)(&Inventory::default()));
+        assert_eq!(
+            Uses::ALL.functions().collect::<Vec<_>>(),
+            [
+                Function::Wireless,
+                Function::Display,
+                Function::Sound,
+                Function::Camera,
+                Function::Bluetooth
+            ]
+        );
+        assert_eq!(Uses::NONE.functions().count(), 0);
+        assert_eq!(Uses::default(), Uses::NONE);
+    }
+
+    /// A machine as the property draws it: its devices without a driver,
+    /// each the index of its function, its maker and its model; whether
+    /// each function has a device that works; and the five switches of
+    /// what the configuration uses.
+    type Drawn = (Vec<(usize, u16, u16)>, Vec<bool>, Vec<bool>);
+
+    /// The devices of a machine as the property draws them: each a
+    /// function, a maker and a model.
+    fn machines_devices() -> impl Strategy<Value = Drawn> {
+        (
+            proptest::collection::vec((0..Function::ALL.len(), any::<u16>(), any::<u16>()), 0..8),
+            proptest::collection::vec(any::<bool>(), Function::ALL.len()),
+            proptest::collection::vec(any::<bool>(), 5),
+        )
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Requirement: M8.46 and D-20261224-0220 (no false alarm, by
+        /// construction) -- a finding only for a function the configuration
+        /// uses, of a device without a driver, where no device of its
+        /// function works; one a device. Technique: property over
+        /// generated machines and configurations. Oracle: §4.2's table as
+        /// predicates over the generator's own draws -- the functions used
+        /// by the five switches drawn, the working functions drawn.
+        #[test]
+        fn a_finding_is_only_of_a_used_function_none_of_whose_devices_works(
+            (drawn, working, used) in machines_devices(),
+        ) {
+            let uses = Uses {
+                wireless: used[0],
+                display: used[1],
+                sound: used[2],
+                camera: used[3],
+                bluetooth: used[4],
+            };
+            let working: Vec<Function> = Function::ALL
+                .into_iter()
+                .zip(&working)
+                .filter_map(|(function, works)| works.then_some(function))
+                .collect();
+            let devices: Vec<Device> = drawn
+                .iter()
+                .enumerate()
+                .map(|(at, (function, vendor, product))| {
+                    driverless(Function::ALL[*function], Bus::Pci, &format!("0000:{at:02x}:00.0"), [*vendor, *product])
+                })
+                .collect();
+            let used_by = |function: Function| match function {
+                Function::Wireless => used[0],
+                Function::Display => used[1],
+                Function::Sound => used[2],
+                Function::Camera => used[3],
+                Function::Bluetooth => used[4],
+                Function::Storage | Function::Ethernet => false,
+            };
+            let mut expected: Vec<Option<String>> = devices
+                .iter()
+                .filter(|device| {
+                    used_by(device.function) && !working.contains(&device.function)
+                })
+                .map(|device| Some(device.slot.clone()))
+                .collect();
+            let (held, unknown) = devices_judged(
+                uses,
+                Running::TheImage,
+                &known_devices(&working, devices),
+            );
+            let mut subjects: Vec<Option<String>> =
+                held.into_iter().map(|(_, subject)| subject).collect();
+            subjects.sort();
+            expected.sort();
+            prop_assert_eq!(subjects, expected);
+            prop_assert!(unknown.is_empty());
+        }
     }
 }

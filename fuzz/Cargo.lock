@@ -899,6 +899,7 @@ dependencies = [
 name = "atomos-hardware"
 version = "0.1.0"
 dependencies = [
+ "atomos-kernel-modules",
  "hex",
  "serde",
  "thiserror",
@@ -978,6 +979,7 @@ name = "atomos-init"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-hardware",
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-syscall",

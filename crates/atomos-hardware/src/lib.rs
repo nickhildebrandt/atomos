@@ -22,6 +22,10 @@
 //!   [`fitness`] beyond the dimensions -- the processor's flaws
 //!   ([`vulnerability`]), judged only on a machine of its own
 //!   ([`hypervisor`]);
+//! - [`devices`]: the devices a configuration may use, and which of them
+//!   the system that runs has no driver for, by the image's driver tables
+//!   ([`drivers`], the one reader of them, which decision 0310's choice of
+//!   a USB interface's driver reads too);
 //! - [`parts`]: what each part of a machine is -- maker, model, serial,
 //!   firmware -- the record of its hardware every machine keeps and what
 //!   changed between two of them (Q-594, M17.3), with the two structures
@@ -36,7 +40,9 @@
 //! The build side derives requirements and the target side holds an update
 //! to them, and §5 lets neither reach the other: no crate both may reach
 //! held the responsibility (§5d rule 28). It depends on nothing of this
-//! project, and on nothing that reaches a process or the network: what it
+//! project but the one reader of the kernel's module tables
+//! (`atomos-kernel-modules`, pure as it is), and on nothing that reaches a
+//! process or the network: what it
 //! reads, it reads under a root it is handed, and the processor's answer to
 //! CPUID; the one cryptography library's SHA-256, which [`parts`] takes a
 //! digest with, it is handed by its caller.
@@ -46,6 +52,8 @@
 pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
+pub mod devices;
+pub mod drivers;
 pub mod fact;
 pub mod fitness;
 pub mod hypervisor;
