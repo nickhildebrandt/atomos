@@ -390,7 +390,11 @@ fn a_stop_reaches_the_first_process_of_a_pid_namespace_by_the_signal_it_takes() 
         // A program that answers `SIGTERM` is sent it, in either namespace:
         // its handler lets it reach the first of one, which the unit says,
         // there alone, for the build's audit.
-        for stopped in [Stopped::AsAnSshAgent, Stopped::WithinSeconds] {
+        for stopped in [
+            Stopped::AsAnSshAgent,
+            Stopped::WithinSeconds,
+            Stopped::HeldOff,
+        ] {
             let unit = unit_of(&service(stopped));
             assert_eq!(values_of(&unit, "KillSignal"), Vec::<&str>::new(), "{unit}");
             let said = values_of(&unit, "X-AtomosStopAnswered");

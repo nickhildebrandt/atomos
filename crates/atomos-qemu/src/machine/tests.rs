@@ -101,6 +101,7 @@ fn disk(file: &str, bus: Bus) -> Disk {
         written: Written::Kept,
         boot_order: None,
         block: BLOCK,
+        physical: BLOCK,
     }
 }
 
@@ -1397,6 +1398,59 @@ fn more_sata_disks_than_ports_an_nvme_disk_without_a_serial_and_large_sata_secto
             .join(" ")
             .contains("logical_block_size=32768,physical_block_size=32768")
     );
+}
+
+#[test]
+fn a_physical_block_above_the_logical_is_told_and_one_qemu_takes_for_no_disk_refused() {
+    // A physical block larger than the logical one, as a disk of
+    // 512-byte sectors and 8 KiB pages says it; one not larger is the
+    // logical block; one QEMU takes for no disk refused.
+    let paged = Machine {
+        disks: vec![Disk {
+            physical: 8 << 10,
+            ..disk("/run/m/paged.raw", Bus::Virtio)
+        }],
+        ..bare()
+    };
+    assert!(
+        paged
+            .arguments()
+            .expect("taken")
+            .join(" ")
+            .contains(",logical_block_size=512,physical_block_size=8192")
+    );
+    let below = Machine {
+        disks: vec![Disk {
+            block: 4096,
+            ..disk("/run/m/below.raw", Bus::Virtio)
+        }],
+        ..bare()
+    };
+    assert!(
+        below
+            .arguments()
+            .expect("taken")
+            .join(" ")
+            .contains(",logical_block_size=4096,physical_block_size=4096")
+    );
+    for physical in [3000, 64 << 10] {
+        let odd = Machine {
+            disks: vec![Disk {
+                physical,
+                ..disk("/run/m/odd.raw", Bus::Virtio)
+            }],
+            ..bare()
+        };
+        let refused = odd.arguments().expect_err("no physical block QEMU takes");
+        assert_eq!(refused, Error::Physical { disk: 0, physical });
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "disk 0 says it writes blocks of {physical} bytes whole, and QEMU takes a \
+                 power of two to 32768"
+            )
+        );
+    }
 }
 
 /// A machine of each kind of path, `odd` that path.

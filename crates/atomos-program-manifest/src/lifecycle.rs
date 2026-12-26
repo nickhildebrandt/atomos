@@ -73,6 +73,16 @@ pub enum Stopped {
     /// `SIGKILL` does -- and whose stop stands between a screen and the next
     /// start: a kiosk's program, stopped with its compositor.
     WithinSeconds,
+    /// `SIGTERM`, which the program holds off: blocked, and read from a
+    /// signal descriptor of its own (`signalfd(2)`), which the kernel lets
+    /// reach the first process of a PID namespace too, at the points where
+    /// its act may end -- so that a stop systemd waits for never cuts what
+    /// a cut would leave half done -- and then ends; bounded by systemd's
+    /// stop timeout of the unit, a minute and a half, after which
+    /// `SIGKILL`. For a program whose act the next start finishes where a
+    /// power cut or a kill cut it, but which a stop need not cut: the
+    /// creation of a pool at the machine's first start.
+    HeldOff,
 }
 
 impl Stopped {
@@ -89,6 +99,11 @@ impl Stopped {
             Self::WithinSeconds => Some(
                 "its program, which the operator chooses, may end at SIGTERM by a handler of its \
                  own, and what is left of it is killed five seconds after",
+            ),
+            Self::HeldOff => Some(
+                "it blocks SIGTERM and reads it from a signal descriptor of its own \
+                 (signalfd(2)), which the kernel lets reach the first process of a PID \
+                 namespace, and ends at it once its act may end",
             ),
         }
     }
