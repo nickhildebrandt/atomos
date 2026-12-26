@@ -705,6 +705,7 @@ pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
     // the keys the compositor alone keeps.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: &["crates/"],
     check: window_state,
     breakers: &[Case {

@@ -24,7 +24,8 @@
 //! never by default (desktop-quality FL-9). A flip sets one property, the
 //! primary plane's framebuffer ([`flip`]).
 
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_MONITOR_SHOWN;
+use atomos_journal::{Priority, Said};
 use atomos_wayland::output::Scale;
 
 use crate::monitor::edid::Edid;
@@ -591,7 +592,7 @@ pub fn describe(
 /// said again into `said` where what it says changed, so that what a
 /// person's monitor is shown at is said whenever it changes.
 pub fn kept(
-    said: &mut Vec<(Priority, String)>,
+    said: &mut Vec<Said>,
     was: &crate::session::Head,
     connector: &Connector,
     described: impl FnOnce(u64) -> crate::session::Head,
@@ -599,7 +600,7 @@ pub fn kept(
     let now = described(was.serial);
     let line = introduction(&now, connector.built_in);
     if line != introduction(was, connector.built_in) {
-        said.push((Priority::Info, line));
+        said.push((Priority::Info, &COMPOSITOR_MONITOR_SHOWN, line));
     }
     now
 }
@@ -1210,7 +1211,14 @@ mod tests {
             describe(monitor, &rescaled, (3840, 2160), &timing, serial)
         });
         assert_eq!(now.serial, was.serial);
-        assert_eq!(said, [(Priority::Info, introduction(&now, false))]);
-        assert!(said[0].1.ends_with(", scale 1"), "{}", said[0].1);
+        assert_eq!(
+            said,
+            [(
+                Priority::Info,
+                &super::COMPOSITOR_MONITOR_SHOWN,
+                introduction(&now, false)
+            )]
+        );
+        assert!(said[0].2.ends_with(", scale 1"), "{}", said[0].2);
     }
 }

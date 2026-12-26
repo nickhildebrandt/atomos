@@ -15,6 +15,7 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{Session, listen_on_sandboxes};
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_SANDBOX_SOCKET_LOST;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
@@ -455,9 +456,10 @@ fn a_sandbox_s_socket_the_loop_refuses_is_given_up_and_the_others_still_served()
             .map(drop)
     });
     assert_eq!(
-        world.session.take_said(),
+        common::named(world.session.take_said()),
         [(
             Priority::Warning,
+            COMPOSITOR_SANDBOX_SOCKET_LOST.name,
             String::from(
                 "the sandbox's socket of an unnamed app is given up, as the loop refused it: \
                  the kernel refused the event loop's epoll_ctl: No space left on device \

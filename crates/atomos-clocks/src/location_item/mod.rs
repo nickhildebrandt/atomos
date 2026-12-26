@@ -11,8 +11,8 @@ mod imp;
 use atomos_clocks_model::TimeZone;
 use atomos_clocks_model::difference;
 use atomos_clocks_model::world;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_PLACE_DIFFERENCE_NOT_SHOWN;
 use atomos_places::{Place, UnknownZone};
 use glib::subclass::prelude::*;
 
@@ -53,10 +53,14 @@ impl LocationItem {
                 format!("{zone_name} \u{2022} {text}")
             }
             Err(error) => {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Warning,
-                    &format!("the difference to {} is not shown", place.identifier),
-                    error,
+                    &CLOCKS_PLACE_DIFFERENCE_NOT_SHOWN,
+                    format_args!(
+                        "the difference to {} is not shown: {}",
+                        place.identifier,
+                        atomos_error::said(error)
+                    ),
                 );
                 zone_name
             }

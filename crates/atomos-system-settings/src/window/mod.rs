@@ -38,10 +38,10 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_desktop_kit::search::Search;
 use atomos_desktop_kit::sidebar::{SidebarItem, SidebarSection};
 use atomos_journal::Priority;
+use atomos_journal::message::system_settings::SYSTEM_SETTINGS_CHANGE_REFUSED;
 use atomos_system_settings_model::panel::{self, ALL, Category, Panel, Searched};
 
 use crate::feeds;
@@ -123,7 +123,10 @@ impl Window {
     /// with the sidebar in front in a narrow window, as upstream starts.
     pub fn opened_at(&self, panel: Panel) {
         self.navigated(panel);
-        crate::settings::written(self.settings().set_string(keys::LAST_PANEL, panel.word()));
+        crate::settings::written(
+            self.settings().set_string(keys::LAST_PANEL, panel.word()),
+            &mut atomos_journal::Process,
+        );
     }
 
     /// Opens the window at the first panel that shows the machine, where no
@@ -252,7 +255,14 @@ impl Window {
     /// Says that a change was refused, `error` the reason, to the journal
     /// and to the person (the rulebook, R13.2).
     pub fn refused(&self, error: &dyn std::error::Error) {
-        journal::failed(Priority::Warning, "a setting could not be changed", error);
+        atomos_journal::say(
+            Priority::Warning,
+            &SYSTEM_SETTINGS_CHANGE_REFUSED,
+            format_args!(
+                "a setting could not be changed: {}",
+                atomos_error::said(error)
+            ),
+        );
         self.imp()
             .toasts
             .add_toast(adw::Toast::new(&messages::translated(messages::REFUSED)));

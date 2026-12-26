@@ -21,6 +21,13 @@ use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::paint::View;
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
 use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_FIRST_FRAME,
+    COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT, COMPOSITOR_SCREEN_NOT_OFF,
+    COMPOSITOR_SCREEN_OFF, COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_AWAY,
+    COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_MADE,
+};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_toplevel, xdg_wm_base};
@@ -319,10 +326,11 @@ fn the_administrator_s_chord_asks_logind_for_the_login_prompt_s_console_and_reac
         "{:?}",
         stand_in.calls()
     );
-    let said = world.session.take_said();
+    let said = common::named(world.session.take_said());
     assert!(
         said.contains(&(
             Priority::Warning,
+            COMPOSITOR_SWITCH_NOT_MADE.name,
             "no switch to virtual terminal 2: logind did not switch the virtual terminal: \
              the call was refused as org.freedesktop.DBus.Error.InvalidArgs: Invalid virtual \
              terminal"
@@ -382,19 +390,28 @@ impl Screen for Stubborn {
     }
 }
 
-/// The lines the session said, with `wanted` among them, waited for.
-fn said_until<S: Screen>(world: &mut World<S>, wanted: &str) -> Vec<(Priority, String)> {
+/// The entries the session said, as [`common::named`] gives them, waited
+/// for until one of them is an instance of `wanted` whose text starts with
+/// `opening`.
+fn said_until<S: Screen>(
+    world: &mut World<S>,
+    wanted: &Message,
+    opening: &str,
+) -> Vec<(Priority, &'static str, String)> {
     let mut said = Vec::new();
     let started = Instant::now();
     while !said
         .iter()
-        .any(|(_, line): &(Priority, String)| line == wanted)
+        .any(|(_, message, line): &(Priority, &str, String)| {
+            *message == wanted.name && line.starts_with(opening)
+        })
     {
         world.pump();
-        said.extend(world.session.take_said());
+        said.extend(common::named(world.session.take_said()));
         assert!(
             started.elapsed() < Timeout::Answer.duration(),
-            "never said {wanted:?}: {said:?}"
+            "never said {} as {opening:?}: {said:?}",
+            wanted.name
         );
         world.rest();
     }
@@ -538,16 +555,22 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     // Refused, it is tried again after another such time.
     let said = said_until(
         &mut world,
+        &COMPOSITOR_SCREEN_NOT_OFF,
         "the screen could not be turned off: the display's file descriptor failed: the monitor \
          refused",
     );
     assert!(!world.session.is_blanked(), "{said:?}");
     world.session.screen().refusing = false;
-    let said = said_until(&mut world, "the screen is off: 1 s without input");
+    let said = said_until(
+        &mut world,
+        &COMPOSITOR_SCREEN_OFF,
+        "the screen is off: 1 s without input",
+    );
     assert_eq!(
         said.last(),
         Some(&(
             Priority::Info,
+            COMPOSITOR_SCREEN_OFF.name,
             "the screen is off: 1 s without input".to_owned()
         ))
     );
@@ -557,9 +580,10 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     world.tap(KEY_A);
     assert_eq!(keys(&mut world), Vec::<String>::new());
     assert_eq!(
-        world.session.take_said(),
+        common::named(world.session.take_said()),
         [(
             Priority::Info,
+            COMPOSITOR_SCREEN_ON.name,
             "the screen is on again: input woke it".to_owned()
         )]
     );
@@ -574,7 +598,11 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     world.tap(KEY_A);
     assert_eq!(keys(&mut world), heard(&[KEY_A]));
     // A button that wakes it presses nothing.
-    said_until(&mut world, "the screen is off: 1 s without input");
+    said_until(
+        &mut world,
+        &COMPOSITOR_SCREEN_OFF,
+        "the screen is off: 1 s without input",
+    );
     world.button(BTN_LEFT, true);
     world.button(BTN_LEFT, false);
     assert!(!world.session.is_blanked());
@@ -589,14 +617,19 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
     // and reaches the client, which would hear it held for ever otherwise.
     world.key(KEY_A, true);
     assert_eq!(keys(&mut world), [format!("key {KEY_A} pressed")]);
-    said_until(&mut world, "the screen is off: 1 s without input");
+    said_until(
+        &mut world,
+        &COMPOSITOR_SCREEN_OFF,
+        "the screen is off: 1 s without input",
+    );
     world.key(KEY_A, false);
     assert_eq!(keys(&mut world), [format!("key {KEY_A} released")]);
     assert!(!world.session.is_blanked());
     assert_eq!(
-        world.session.take_said(),
+        common::named(world.session.take_said()),
         [(
             Priority::Info,
+            COMPOSITOR_SCREEN_ON.name,
             "the screen is on again: input woke it".to_owned()
         )]
     );
@@ -616,25 +649,38 @@ fn a_session_back_in_front_turns_its_blank_screen_on() {
         },
         clock,
     );
-    said_until(&mut world, "the screen is off: 1 s without input");
+    said_until(
+        &mut world,
+        &COMPOSITOR_SCREEN_OFF,
+        "the screen is off: 1 s without input",
+    );
     // Away, it does not blank; back, it is on again at once.
     stand_in.say(common::logind::Say::Active(false, true));
-    let said = common::logind::said_by_logind(&mut world.session);
+    let said = common::named(common::logind::said_by_logind(&mut world.session));
     assert_eq!(
         said,
-        [(Priority::Notice, "the session left the front".to_owned())]
+        [(
+            Priority::Notice,
+            COMPOSITOR_SESSION_AWAY.name,
+            "the session left the front".to_owned()
+        )]
     );
     assert_eq!(world.session.deadline(), None);
     stand_in.say(common::logind::Say::Active(true, false));
-    let said = common::logind::said_by_logind(&mut world.session);
+    let said = common::named(common::logind::said_by_logind(&mut world.session));
     assert_eq!(
         said,
         [
             (
                 Priority::Info,
+                COMPOSITOR_SCREEN_ON.name,
                 "the screen is on again: the session is in front".to_owned()
             ),
-            (Priority::Notice, "the session is in front again".to_owned()),
+            (
+                Priority::Notice,
+                COMPOSITOR_SESSION_IN_FRONT.name,
+                "the session is in front again".to_owned()
+            ),
         ]
     );
     assert!(!world.session.is_blanked());
@@ -655,7 +701,7 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
             .session
             .take_said()
             .iter()
-            .any(|(_, line)| line.contains("first frame")),
+            .any(|(_, message, _)| message.name == COMPOSITOR_KIOSK_FIRST_FRAME.name),
     );
     // The program leaves and connects again: its first frame since is
     // said again.
@@ -671,7 +717,7 @@ fn the_kiosk_s_program_s_first_frame_is_said_once_a_connection_with_the_time_sin
     while !session
         .take_said()
         .iter()
-        .any(|(_, line)| line.starts_with("the kiosk's program left"))
+        .any(|(_, message, _)| message.name == COMPOSITOR_KIOSK_PROGRAM_LEFT.name)
     {
         session
             .dispatch_clients(session.now_us().expect("the clock"))
@@ -689,8 +735,13 @@ fn first_frame_said(world: &mut World) {
     let window = world.window();
     let (width, height, _) = last_configure(world);
     world.show(&window.surface, width, height, GREY);
-    let mut said = said_until_prefix(world, "the kiosk's program showed its first frame, ");
-    let line = said.pop().expect("the line").1;
+    let mut said = said_until(
+        world,
+        &COMPOSITOR_KIOSK_FIRST_FRAME,
+        "the kiosk's program showed its first frame, ",
+    );
+    let (priority, _, line) = said.pop().expect("the entry");
+    assert_eq!(priority, Priority::Info);
     let milliseconds: i64 = line
         .strip_prefix("the kiosk's program showed its first frame, ")
         .and_then(|rest| rest.strip_suffix(" ms after it connected"))
@@ -704,25 +755,6 @@ fn first_frame_said(world: &mut World) {
     assert!((0..patience).contains(&milliseconds), "{line}");
 }
 
-/// The lines the session said up to the first that starts with `prefix`.
-fn said_until_prefix(world: &mut World, prefix: &str) -> Vec<(Priority, String)> {
-    let mut said = Vec::new();
-    let started = Instant::now();
-    while !said
-        .iter()
-        .any(|(_, line): &(Priority, String)| line.starts_with(prefix))
-    {
-        world.pump();
-        said.extend(world.session.take_said());
-        assert!(
-            started.elapsed() < Timeout::Answer.duration(),
-            "never said {prefix:?}: {said:?}"
-        );
-        world.rest();
-    }
-    said
-}
-
 #[test]
 fn a_kiosk_client_that_cannot_be_served_is_said() {
     let mut session = Session::new(screen_of_the_tests_size().0, us(), None).expect("a session");
@@ -734,11 +766,14 @@ fn a_kiosk_client_that_cannot_be_served_is_said() {
         stream: UnixStream::from(file),
         process: None,
     });
-    let said = session.take_said();
+    let said = common::named(session.take_said());
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Warning, COMPOSITOR_CLIENT_NOT_SERVED.name)
+    );
     assert!(
-        said[0].1.starts_with("a client could not be served: "),
+        said[0].2.starts_with("a client could not be served: "),
         "{said:?}"
     );
 }
@@ -779,15 +814,20 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
     session.set_kiosk(Kiosk::default(), session.now_us().expect("the clock"));
     let first = connected(&mut session);
     assert_eq!(
-        session.take_said(),
-        [(Priority::Info, "the kiosk's program connected".to_owned())]
+        common::named(session.take_said()),
+        [(
+            Priority::Info,
+            COMPOSITOR_KIOSK_PROGRAM_CONNECTED.name,
+            "the kiosk's program connected".to_owned()
+        )]
     );
     // A second while the first is connected: closed at once, and said.
     let second = connected(&mut session);
     assert_eq!(
-        session.take_said(),
+        common::named(session.take_said()),
         [(
             Priority::Warning,
+            COMPOSITOR_KIOSK_CLIENT_REFUSED.name,
             "refused a second client of the kiosk, while one is connected".to_owned()
         )]
     );
@@ -801,21 +841,26 @@ fn a_kiosk_serves_one_client_at_a_time_and_the_next_once_it_left() {
         session
             .dispatch_clients(session.now_us().expect("the clock"))
             .expect("the clients read");
-        said = session.take_said();
+        said = common::named(session.take_said());
         assert!(started.elapsed() < Timeout::Answer.duration(), "never left");
     }
     assert_eq!(
         said,
         [(
             Priority::Info,
+            COMPOSITOR_KIOSK_PROGRAM_LEFT.name,
             "the kiosk's program left; waiting for it to connect again".to_owned()
         )]
     );
     // The next is served, and held open.
     let third = connected(&mut session);
     assert_eq!(
-        session.take_said(),
-        [(Priority::Info, "the kiosk's program connected".to_owned())]
+        common::named(session.take_said()),
+        [(
+            Priority::Info,
+            COMPOSITOR_KIOSK_PROGRAM_CONNECTED.name,
+            "the kiosk's program connected".to_owned()
+        )]
     );
     session
         .dispatch_clients(session.now_us().expect("the clock"))
@@ -834,17 +879,26 @@ fn a_client_that_left_before_the_next_connects_is_said_to_have_left_first() {
         .dispatch_clients(session.now_us().expect("the clock"))
         .expect("the clients read");
     let _second = connected(&mut session);
-    let said: Vec<String> = session
+    let said: Vec<(&str, String)> = session
         .take_said()
         .into_iter()
-        .map(|(_, line)| line)
+        .map(|(_, message, line)| (message.name, line))
         .collect();
     assert_eq!(
         said,
         [
-            "the kiosk's program connected",
-            "the kiosk's program left; waiting for it to connect again",
-            "the kiosk's program connected",
+            (
+                COMPOSITOR_KIOSK_PROGRAM_CONNECTED.name,
+                "the kiosk's program connected".to_owned()
+            ),
+            (
+                COMPOSITOR_KIOSK_PROGRAM_LEFT.name,
+                "the kiosk's program left; waiting for it to connect again".to_owned()
+            ),
+            (
+                COMPOSITOR_KIOSK_PROGRAM_CONNECTED.name,
+                "the kiosk's program connected".to_owned()
+            ),
         ]
     );
 }

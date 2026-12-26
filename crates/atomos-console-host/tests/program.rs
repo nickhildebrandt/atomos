@@ -13,6 +13,7 @@ use std::process::Stdio;
 use atomos_console_model::interface;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
+use atomos_journal::message::console_host::CONSOLE_HOST_ENDED;
 use atomos_testkit::bus::Bus;
 use atomos_testkit::run::{Run, ended};
 use atomos_testkit::timeout::Timeout;
@@ -21,6 +22,15 @@ use systemd::{Fault, State, Systemd, owner_until};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-console-host");
 
+/// Whether `said`, the program's standard error, is the one entry of its
+/// end, at error priority, as a stream shows it -- `<3>[name] text` --
+/// naming `data`.
+fn ended_saying(said: &str, data: &str) -> bool {
+    said.lines().count() == 1
+        && said.starts_with(&format!("<3>[{}] ", CONSOLE_HOST_ENDED.name))
+        && said.contains(data)
+}
+
 #[test]
 fn without_a_session_bus_it_says_so() {
     let output = Run::new(PROGRAM)
@@ -28,10 +38,8 @@ fn without_a_session_bus_it_says_so() {
         .output()
         .expect("it ran");
     assert_eq!(output.status.code(), Some(1));
-    assert_eq!(
-        String::from_utf8_lossy(&output.stderr),
-        "<3>atomos-console-host: no session bus is named (DBUS_SESSION_BUS_ADDRESS)\n"
-    );
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(ended_saying(&said, "DBUS_SESSION_BUS_ADDRESS"), "{said}");
 }
 
 #[test]
@@ -46,7 +54,7 @@ fn a_bus_it_cannot_reach_ends_it_with_the_reason() {
     assert_eq!(output.status.code(), Some(1));
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(
-        said.starts_with("<3>atomos-console-host: the session bus failed: the bus at "),
+        ended_saying(&said, "the session bus failed: the bus at "),
         "{said}"
     );
 }
@@ -168,12 +176,14 @@ fn a_manager_that_leaves_once_it_answered_is_said_gone_by_the_bus_s_word() {
         .output()
         .expect("it ran");
     assert_eq!(output.status.code(), Some(1));
-    assert_eq!(
-        String::from_utf8_lossy(&output.stderr),
-        "<3>atomos-console-host: the service manager could not be followed: the service \
-         manager could not be asked: the call was refused as \
-         org.freedesktop.DBus.Error.ServiceUnknown: the name has no owner and is not \
-         activatable\n"
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        ended_saying(
+            &said,
+            "the service manager could not be followed: the service manager could not be \
+             asked: the call was refused as org.freedesktop.DBus.Error.ServiceUnknown"
+        ),
+        "{said}"
     );
     drop(systemd);
     bus.stop();

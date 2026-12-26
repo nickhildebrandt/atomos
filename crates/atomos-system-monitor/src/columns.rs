@@ -199,6 +199,7 @@ impl Kept {
             self.inner
                 .settings
                 .set_value(table::COLUMN_WIDTHS, &widths.to_variant()),
+            &mut atomos_journal::Process,
         );
     }
 
@@ -372,7 +373,10 @@ impl Kept {
     /// Writes `shown` as the columns shown.
     fn write_columns(&self, shown: &[String]) {
         let words: Vec<&str> = shown.iter().map(String::as_str).collect();
-        settings::kept(self.inner.settings.set_strv(table::COLUMNS, words));
+        settings::kept(
+            self.inner.settings.set_strv(table::COLUMNS, words),
+            &mut atomos_journal::Process,
+        );
     }
 
     /// Sets each action's state to whether its column is shown.
@@ -436,10 +440,16 @@ impl Kept {
         let descending = order == gtk::SortType::Descending;
         let settings = &inner.settings;
         if settings.string(table::SORT_COLUMN) != word {
-            settings::kept(settings.set_string(table::SORT_COLUMN, &word));
+            settings::kept(
+                settings.set_string(table::SORT_COLUMN, &word),
+                &mut atomos_journal::Process,
+            );
         }
         if settings.boolean(table::SORT_DESCENDING) != descending {
-            settings::kept(settings.set_boolean(table::SORT_DESCENDING, descending));
+            settings::kept(
+                settings.set_boolean(table::SORT_DESCENDING, descending),
+                &mut atomos_journal::Process,
+            );
         }
     }
 }

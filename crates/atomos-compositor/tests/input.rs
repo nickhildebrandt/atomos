@@ -19,6 +19,10 @@ use atomos_compositor::input::Event;
 use atomos_compositor::session::{Seat, Session, watch_seat};
 use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_GRAB_REFUSED, COMPOSITOR_INPUT_DEVICE_ADDED, COMPOSITOR_SESSION_AWAY,
+    COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_MADE,
+};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::Point;
 use atomos_wayland::output::Scale;
@@ -38,6 +42,7 @@ use common::keyboard::de;
 use common::logind::{
     Keeping, LogindStandIn, Say, libinput_seat, said_by_logind, seat, seat_with, system_bus,
 };
+use common::named;
 use common::world::{
     Window, World, covers, cursor_drawn, drawn, heard_by, id, location, stepped_headless,
 };
@@ -890,8 +895,9 @@ fn control_alt_f2_without_a_seat_says_so() {
     world.key(KEY_LEFTCTRL, true);
     world.key(KEY_LEFTALT, true);
     world.tap(KEY_F2);
-    assert!(world.session.take_said().contains(&(
+    assert!(named(world.session.take_said()).contains(&(
         Priority::Info,
+        COMPOSITOR_SWITCH_NOT_MADE.name,
         "no switch to virtual terminal 2: the session has no seat".to_owned()
     )));
     assert!(!world.session.is_stopping());
@@ -1501,15 +1507,15 @@ fn a_key_s_release_after_a_click_is_judged_by_the_keyboard_s_focus() {
     );
 }
 
-/// The lines the session said of popups' grabs since it was last asked;
-/// every line said taken.
+/// The lines the session said of popups' grabs refused since it was last
+/// asked; every line said taken.
 fn said_lines(world: &mut World) -> Vec<String> {
     world
         .session
         .take_said()
         .into_iter()
-        .map(|(_, line)| line)
-        .filter(|line| line.starts_with("a popup's grab"))
+        .filter(|(_, message, _)| *message == &COMPOSITOR_GRAB_REFUSED)
+        .map(|(_, _, line)| line)
         .collect()
 }
 
@@ -1822,9 +1828,31 @@ fn seated_on(seat: Seat) -> (World, Seated) {
 
 /// What the session said once it read that it left the front
 /// (`active` false), or came back to it.
-fn following(world: &mut World, stand_in: &LogindStandIn, active: bool) -> Vec<(Priority, String)> {
+fn following(
+    world: &mut World,
+    stand_in: &LogindStandIn,
+    active: bool,
+) -> Vec<(Priority, &'static str, String)> {
     stand_in.say(Say::Active(active, !active));
-    said_by_logind(&mut world.session)
+    named(said_by_logind(&mut world.session))
+}
+
+/// What the session says once it left the front.
+fn away() -> (Priority, &'static str, String) {
+    (
+        Priority::Notice,
+        COMPOSITOR_SESSION_AWAY.name,
+        "the session left the front".to_owned(),
+    )
+}
+
+/// What the session says once it is in front again.
+fn said_in_front() -> (Priority, &'static str, String) {
+    (
+        Priority::Notice,
+        COMPOSITOR_SESSION_IN_FRONT.name,
+        "the session is in front again".to_owned(),
+    )
 }
 
 #[test]
@@ -1838,9 +1866,10 @@ fn the_devices_found_when_the_seat_is_taken_are_read_at_once() {
     let (mut world, _seated) = seated_on(seat_with(&bus, devices));
     assert_eq!(played.borrow().calls, ["read", "set touchpad"]);
     assert_eq!(
-        world.session.take_said(),
+        named(world.session.take_said()),
         [(
             Priority::Info,
+            COMPOSITOR_INPUT_DEVICE_ADDED.name,
             "the input device touchpad is found".to_owned()
         )]
     );
@@ -1881,10 +1910,7 @@ fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_b
         })
         .collect();
     played.borrow_mut().found = vec![Queued::Found("touchpad")];
-    assert_eq!(
-        following(&mut world, &stand_in, false),
-        [(Priority::Notice, "the session left the front".to_owned())]
-    );
+    assert_eq!(following(&mut world, &stand_in, false), [away()]);
     assert!(!world.session.is_in_front());
     world.pump();
     let surface = id(&window.surface);
@@ -1916,9 +1942,10 @@ fn leaving_the_front_hands_on_the_releases_then_the_clients_hear_they_left_and_b
         [
             (
                 Priority::Info,
+                COMPOSITOR_INPUT_DEVICE_ADDED.name,
                 "the input device touchpad is found".to_owned()
             ),
-            (Priority::Notice, "the session is in front again".to_owned()),
+            said_in_front(),
         ]
     );
     assert!(world.session.is_in_front());
@@ -2066,10 +2093,7 @@ fn logind_leaving_the_bus_ends_the_session_and_a_forged_word_of_it_does_not() {
     // From anybody but the bus, it is no word of logind's leaving.
     stand_in.say(Say::ForgedOwner);
     stand_in.say(Say::Active(false, true));
-    assert_eq!(
-        said_by_logind(&mut world.session),
-        [(Priority::Notice, "the session left the front".to_owned())]
-    );
+    assert_eq!(named(said_by_logind(&mut world.session)), [away()]);
     stand_in.say(Say::Leave);
     let started = std::time::Instant::now();
     let error = loop {
@@ -2097,8 +2121,8 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
         .read_devices(world.now_us())
         .expect("the devices read");
     for (active, said) in [
-        (false, "the session left the front"),
-        (true, "the session is in front again"),
+        (false, COMPOSITOR_SESSION_AWAY.name),
+        (true, COMPOSITOR_SESSION_IN_FRONT.name),
     ] {
         stand_in.say(Say::Active(active, !active));
         let started = std::time::Instant::now();
@@ -2106,7 +2130,7 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
             .session
             .take_said()
             .iter()
-            .any(|(_, line)| line == said)
+            .any(|(_, message, _)| message.name == said)
         {
             world
                 .session
@@ -2133,10 +2157,7 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
     world.tap(KEY_TAB);
     assert!(world.session.input_state().is_switching());
     world.told.take_heard();
-    assert_eq!(
-        following(&mut world, &stand_in, false),
-        [(Priority::Notice, "the session left the front".to_owned())]
-    );
+    assert_eq!(following(&mut world, &stand_in, false), [away()]);
     assert!(!world.session.input_state().is_switching());
     world.pump();
     // The keyboard was the compositor's: no client hears it come or go.
@@ -2158,10 +2179,7 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
             "never acknowledged"
         );
     }
-    assert_eq!(
-        following(&mut world, &stand_in, true),
-        [(Priority::Notice, "the session is in front again".to_owned())]
-    );
+    assert_eq!(following(&mut world, &stand_in, true), [said_in_front()]);
     world.pump();
     assert_eq!(
         keyboard(&mut world),
@@ -2186,9 +2204,12 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
     world.tap(KEY_F4);
     let said = world.session.take_said();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Warning, &COMPOSITOR_SWITCH_NOT_MADE)
+    );
     assert!(
-        said[0].1.starts_with("no switch to virtual terminal 4: "),
+        said[0].2.starts_with("no switch to virtual terminal 4: "),
         "{said:?}"
     );
     // Its own terminal, the second, is in front already: logind is not
@@ -2219,10 +2240,7 @@ fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_it
         }
         assert!(started.elapsed() < Timeout::Answer.duration(), "never said");
     };
-    assert_eq!(
-        said,
-        [(Priority::Notice, "the session left the front".to_owned())]
-    );
+    assert_eq!(named(said), [away()]);
 }
 
 #[test]

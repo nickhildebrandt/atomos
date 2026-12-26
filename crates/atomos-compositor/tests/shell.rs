@@ -247,10 +247,11 @@ fn without_a_bar_a_held_window_is_placed_at_the_wait_s_end() {
         held(&world, &application).location,
         Some(Point::new(110, 80))
     );
-    let said = world.session.take_said();
+    let said = common::named(world.session.take_said());
     assert!(
         said.contains(&(
             atomos_journal::Priority::Warning,
+            atomos_journal::message::compositor::COMPOSITOR_BAR_LATE.name,
             "no top bar was shown within 3000 ms: the windows are placed without its room"
                 .to_owned()
         )),

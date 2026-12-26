@@ -25,8 +25,9 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_FILE_ACTION_NOT_OFFERED;
+use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_READ;
 use atomos_shell_interface::file_actions::Catalogue;
 use atomos_text_editor_model::session as model;
 
@@ -86,7 +87,11 @@ impl Windows {
             .file_actions
             .get_or_init(|| {
                 Catalogue::follow(self.0.installed.clone(), |refusal| {
-                    journal::failed(Priority::Warning, "a file action was refused", refusal);
+                    atomos_journal::say(
+                        Priority::Warning,
+                        &APP_FILE_ACTION_NOT_OFFERED,
+                        format_args!("a file action was refused: {}", atomos_error::said(refusal)),
+                    );
                 })
             })
             .clone()
@@ -373,10 +378,13 @@ impl Windows {
         window.raise(&page);
         async move {
             if let Err(error) = document.load_stream(&stream).await {
-                atomos_desktop_kit::journal::failed(
-                    atomos_journal::Priority::Warning,
-                    "reading standard input",
-                    &error,
+                atomos_journal::say(
+                    Priority::Warning,
+                    &TEXT_EDITOR_DOCUMENT_NOT_READ,
+                    format_args!(
+                        "standard input could not be read: {}",
+                        atomos_error::said(&error)
+                    ),
                 );
             }
         }

@@ -32,9 +32,10 @@ use std::time::Duration;
 use adw::prelude::*;
 use atomos_clocks_interface::messages::{PAUSE, RESET, START};
 use atomos_clocks_model::stopwatch::State;
-use atomos_desktop_kit::{journal, settings};
+use atomos_desktop_kit::settings;
 use atomos_gettext::Message;
-use atomos_journal::Priority;
+use atomos_journal::message::clocks::{CLOCKS_SHELL_LISTS_NOT_SERVED, CLOCKS_SHELL_NOT_TOLD};
+use atomos_journal::{Journal, Priority};
 use atomos_label_colour::Colour;
 use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
@@ -110,9 +111,9 @@ impl Provider {
             .filter_map(|stopwatch| stopwatch_item(&stopwatch))
             .take(provided::ITEMS)
             .collect();
-        journal::failed_if(
+        told(
+            &mut atomos_journal::Process,
             self.live.set(items),
-            Priority::Warning,
             "the stopwatches could not be said to the shell",
         );
     }
@@ -120,9 +121,9 @@ impl Provider {
     /// Says the date menu's entries of the world clocks `identifiers`.
     pub fn world_changed(&self, identifiers: &glib::StrV) {
         let identifiers: Vec<String> = identifiers.iter().map(ToString::to_string).collect();
-        journal::failed_if(
+        told(
+            &mut atomos_journal::Process,
             self.entries.set(world_items(&identifiers)),
-            Priority::Warning,
             "the world clocks could not be said to the shell",
         );
     }
@@ -145,10 +146,13 @@ pub fn provided(
     let provider = Rc::new(
         Provider::on(&connection, &path)
             .inspect_err(|error| {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Error,
-                    "the Clocks could not be served to the shell",
-                    error,
+                    &CLOCKS_SHELL_LISTS_NOT_SERVED,
+                    format_args!(
+                        "the Clocks could not be served to the shell: {}",
+                        atomos_error::said(error)
+                    ),
                 );
             })
             .ok()?,
@@ -166,10 +170,13 @@ pub fn provided(
             );
             let _ = provider.watched.set(settings);
         }
-        Err(error) => journal::failed(
+        Err(error) => atomos_journal::say(
             Priority::Warning,
-            "the world clocks are not said to the shell",
-            &error,
+            &CLOCKS_SHELL_LISTS_NOT_SERVED,
+            format_args!(
+                "the world clocks are not served to the shell: {}",
+                atomos_error::said(&error)
+            ),
         ),
     }
     application.connect_window_added(glib::clone!(
@@ -294,4 +301,46 @@ fn button(label: Message, action: &str, id: &str) -> Button {
 /// `i64`'s, some 292 years, at its largest.
 fn nanoseconds(duration: Duration) -> i64 {
     i64::try_from(duration.as_nanos()).unwrap_or(i64::MAX)
+}
+
+/// Says in `journal` that the shell was not told a change, after `what`,
+/// where `result` is a failure: one the Clocks only report, which no test
+/// makes on a working bus.
+#[track_caller]
+fn told(journal: &mut dyn Journal, result: Result<bool, glib::Error>, what: &str) {
+    if let Err(error) = result {
+        journal.say(
+            Priority::Warning,
+            &CLOCKS_SHELL_NOT_TOLD,
+            format_args!("{what}: {}", atomos_error::said(&error)),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_journal::Recording;
+    use atomos_journal::message::clocks::CLOCKS_SHELL_NOT_TOLD;
+
+    use super::told;
+
+    /// Equivalence: a change told, or none to tell, says nothing; one not
+    /// told is said with what it was and why, as an instance of its
+    /// message.
+    #[test]
+    fn a_change_the_shell_was_not_told_is_said() {
+        let mut journal = Recording::default();
+        told(&mut journal, Ok(true), "the stopwatches");
+        told(&mut journal, Ok(false), "the stopwatches");
+        assert_eq!(journal.said(), Vec::<&str>::new());
+        let closed = glib::Error::new(gio::IOErrorEnum::Closed, "The connection is closed");
+        told(&mut journal, Err(closed), "the world clocks");
+        assert_eq!(journal.said(), [CLOCKS_SHELL_NOT_TOLD.name]);
+        assert!(journal.entries[0].text.starts_with("the world clocks"));
+        assert!(
+            journal.entries[0]
+                .text
+                .ends_with("The connection is closed")
+        );
+    }
 }

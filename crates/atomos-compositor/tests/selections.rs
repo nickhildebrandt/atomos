@@ -12,6 +12,9 @@ mod common;
 
 use std::os::fd::AsFd as _;
 
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED,
+};
 use atomos_wayland_protocols::primary_selection::client::{
     zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
     zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1,
@@ -114,14 +117,16 @@ fn host_heard(world: &mut World) -> Vec<String> {
     transfers(world.told.take_heard())
 }
 
-/// Whether the session said each of `lines` since it was last asked;
-/// every line said taken.
-fn said(world: &mut World, lines: &[&str]) -> bool {
-    let said = world.session.take_said();
-    let found = lines
-        .iter()
-        .all(|line| said.iter().any(|(_, held)| held == line));
-    assert!(found, "{lines:?} not among {said:?}");
+/// Whether the session said each of `entries` since it was last asked,
+/// each an instance of the message named first with the text after it;
+/// every entry said taken.
+fn said(world: &mut World, entries: &[(&str, &str)]) -> bool {
+    let said = common::named(world.session.take_said());
+    let found = entries.iter().all(|(message, line)| {
+        said.iter()
+            .any(|(_, of, held)| of == message && held == line)
+    });
+    assert!(found, "{entries:?} not among {said:?}");
     found
 }
 
@@ -476,7 +481,13 @@ fn a_drag_follows_the_pointer_to_another_client_s_window_its_icon_drawn_and_drop
     world.button(BTN_LEFT, false);
     assert_eq!(guest_heard(&mut world, &mut guest), ["drop"]);
     assert_eq!(host_heard(&mut world), ["dnd_drop_performed"]);
-    assert!(said(&mut world, &["a drag began", "a drag was dropped"]));
+    assert!(said(
+        &mut world,
+        &[
+            (COMPOSITOR_DRAG_STARTED.name, "a drag began"),
+            (COMPOSITOR_DRAG_ENDED.name, "a drag was dropped"),
+        ]
+    ));
     let (asked, read) = passed(
         &mut world,
         &mut guest,
@@ -527,12 +538,15 @@ fn a_drag_for_a_press_let_go_is_refused_and_one_let_go_over_nothing_or_left_away
     let let_go = world.told.pressed.expect("the press's serial");
     drag_for(&mut world, &host, &origin, let_go);
     assert_eq!(host_heard(&mut world), ["cancelled"], "a press let go");
-    let refused = world.session.take_said();
+    let refused = common::named(world.session.take_said());
+    let why = format!(
+        "a drag was refused: it named the serial {let_go}, the last press of a button was \
+         {let_go}, 0 button(s) are held"
+    );
     assert!(
-        refused.iter().any(|(_, line)| line.starts_with(&format!(
-            "a drag was refused: it named the serial {let_go}, the last press of a button was \
-             {let_go}, 0 button(s) are held"
-        ))),
+        refused.iter().any(|(_, message, line)| {
+            *message == COMPOSITOR_DRAG_REFUSED.name && line.starts_with(&why)
+        }),
         "{refused:?}"
     );
     assert_eq!(guest_heard(&mut world, &mut guest), Vec::<String>::new());
@@ -555,8 +569,11 @@ fn a_drag_for_a_press_let_go_is_refused_and_one_let_go_over_nothing_or_left_away
     assert!(said(
         &mut world,
         &[
-            "a drag began",
-            "a drag was cancelled, let go over no window"
+            (COMPOSITOR_DRAG_STARTED.name, "a drag began"),
+            (
+                COMPOSITOR_DRAG_ENDED.name,
+                "a drag was cancelled, let go over no window"
+            )
         ]
     ));
     // Held, dragged over the guest's window, which takes nothing, and let
@@ -574,7 +591,10 @@ fn a_drag_for_a_press_let_go_is_refused_and_one_let_go_over_nothing_or_left_away
     );
     assert!(said(
         &mut world,
-        &["a drag was cancelled, its target took no type or no action"]
+        &[(
+            COMPOSITOR_DRAG_ENDED.name,
+            "a drag was cancelled, its target took no type or no action"
+        )]
     ));
     let _ = guest_heard(&mut world, &mut guest);
     // Held again over the host's window, and the session leaves the front
@@ -699,7 +719,10 @@ fn a_drag_holds_every_button_ends_with_its_source_and_is_never_granted_for_a_key
     );
     assert!(said(
         &mut world,
-        &["a drag began", "a drag ended: its source went"]
+        &[
+            (COMPOSITOR_DRAG_STARTED.name, "a drag began"),
+            (COMPOSITOR_DRAG_ENDED.name, "a drag ended: its source went")
+        ]
     ));
     world.button(BTN_LEFT, false);
     let guest_lines = heard_by(&mut world, &mut guest);
@@ -727,11 +750,14 @@ fn a_drag_holds_every_button_ends_with_its_source_and_is_never_granted_for_a_key
     let key = world.told.pressed.expect("the key's serial");
     drag_for(&mut world, &host, &origin, key);
     assert_eq!(host_heard(&mut world), ["cancelled"], "a key's press");
-    let refused = world.session.take_said();
+    let refused = common::named(world.session.take_said());
+    let why = format!(
+        "a drag was refused: it named the serial {key}, the last press of a button was none"
+    );
     assert!(
-        refused.iter().any(|(_, line)| line.starts_with(&format!(
-            "a drag was refused: it named the serial {key}, the last press of a button was none"
-        ))),
+        refused.iter().any(|(_, message, line)| {
+            *message == COMPOSITOR_DRAG_REFUSED.name && line.starts_with(&why)
+        }),
         "{refused:?}"
     );
 }

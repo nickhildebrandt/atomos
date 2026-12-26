@@ -19,9 +19,10 @@
 //!
 //! Everything the machine said from the logout to the second login is
 //! printed, under lines that start [`READ`]: the service manager's word on
-//! the session's unit, the compositor's own lines, logind's, the person's
-//! service manager's, every line of warning or worse, and the session's
-//! scope afterwards -- so that a run is read back, not only judged.
+//! the session's unit, the compositor's own entries, each with its
+//! message, logind's, the person's service manager's, every line of
+//! warning or worse, and the session's scope afterwards -- so that a run
+//! is read back, not only judged.
 //!
 //! And the compositor's crash (decision 0361): killed with a window tiled to
 //! the left, it is started again by the session's unit, reads the record of
@@ -31,15 +32,25 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_journal::message::Message;
+use atomos_journal::message::camera::CAMERA_PORTAL_ABSENT;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENTS_LEFT, COMPOSITOR_CLIENTS_LEFT_CONNECTED, COMPOSITOR_CONCEALED_LATE,
+    COMPOSITOR_CONTENT_CONCEALED, COMPOSITOR_CONTENT_REVEALED, COMPOSITOR_LAYOUTS_NOT_READ,
+    COMPOSITOR_MANAGER_SILENT, COMPOSITOR_PASSAGE_JUDGED, COMPOSITOR_SERVING,
+    COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING, COMPOSITOR_SESSION_STARTED,
+    COMPOSITOR_STOPPING,
+};
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
+use super::compositor::{self, CompositorEntry, IDENTIFIER, ON_THE_CONSOLE};
 use super::desktop::{
-    PASSAGE, SERVING, app_units, as_ada, as_ada_until, every_app_stopped, first_screen_that,
-    quoted, the_session_s_apps_run,
+    OVER, app_units, as_ada, as_ada_until, every_app_stopped, first_screen_that, quoted,
+    the_session_s_apps_run,
 };
 use super::pooled::as_root;
 
@@ -49,51 +60,84 @@ pub(crate) const READ: &str = "READ logout";
 /// The session's unit, which logs the person in.
 const UNIT: &str = "atomos-desktop.service";
 
-/// What the compositor says as its session ends, in the order it does
-/// them (`atomos_compositor::ending`), each with what it then waits for:
-/// asked to stop, it conceals its content behind the handover frame
-/// (decision 0269), asks the person's manager to end the graphical
-/// session, waits for its clients, and exits. Each step is bounded in the
-/// compositor itself -- the concealing by `STOP_BOUND_US`, the manager's
-/// answer and the clients' leaving by `ending::ASKING` and
-/// `ending::ENDING` -- so a run that never gets past one is named by it.
-const ENDING_STEPS: [(&[&str], &str); 4] = [
-    (&["stopping, as "], "to be asked to stop"),
+/// The entries the compositor says as its session ends, in the order it
+/// does them (`atomos_compositor::ending`), each step any of its messages,
+/// with what it then waits for: asked to stop, it conceals its content
+/// behind the handover frame (decision 0269), asks the person's manager to
+/// end the graphical session, waits for its clients, and exits. Each step
+/// is bounded in the compositor itself -- the concealing by
+/// `STOP_BOUND_US`, the manager's answer and the clients' leaving by
+/// `ending::ASKING` and `ending::ENDING` -- so a run that never gets past
+/// one is named by it.
+const ENDING_STEPS: [(&[&Message], &str); 4] = [
+    (&[&COMPOSITOR_STOPPING], "to be asked to stop"),
     (
-        &[
-            "the content was concealed over ",
-            "the screen did not show the content concealed within ",
-        ],
+        &[&COMPOSITOR_CONTENT_CONCEALED, &COMPOSITOR_CONCEALED_LATE],
         "its content concealed behind the handover frame",
     ),
     (
         &[
-            "the person's graphical session ends: ",
-            "the person's graphical session could not be asked to end",
-            "the person's service manager did not answer within ",
+            &COMPOSITOR_SESSION_ENDING,
+            &COMPOSITOR_SESSION_END_NOT_ASKED,
+            &COMPOSITOR_MANAGER_SILENT,
         ],
         "the person's manager's answer to the end of the graphical session",
     ),
     (
         &[
-            "client(s) left within ",
-            "client(s) still connected after ",
-            "the person's graphical session could not be asked to end",
-            "the person's service manager did not answer within ",
+            &COMPOSITOR_CLIENTS_LEFT,
+            &COMPOSITOR_CLIENTS_LEFT_CONNECTED,
+            &COMPOSITOR_SESSION_END_NOT_ASKED,
+            &COMPOSITOR_MANAGER_SILENT,
         ],
         "its clients to leave",
     ),
 ];
 
 /// What the compositor still waited for, by the first step of its ending
-/// that `lines` does not say ([`ENDING_STEPS`]): its exit once they say
+/// that `entries` hold none of ([`ENDING_STEPS`]): its exit once they hold
 /// them all. A refusal, or no answer, of the person's manager ends the
 /// wait for the clients too: they end with the compositor.
-fn waiting_for(lines: &str) -> &'static str {
+fn waiting_for(entries: &[CompositorEntry]) -> &'static str {
     ENDING_STEPS
         .iter()
-        .find(|(said, _)| !said.iter().any(|step| lines.contains(step)))
+        .find(|(steps, _)| {
+            !entries
+                .iter()
+                .any(|entry| steps.iter().any(|step| entry.is(step)))
+        })
         .map_or("its exit", |(_, waited)| waited)
+}
+
+/// How many entries of `message` the compositors of this boot said, as
+/// root reads them.
+fn how_many(port: u16, root: &Path, message: &Message) -> usize {
+    compositor::read_through(&|script| as_root(port, root, script), &[message]).len()
+}
+
+/// The entries the compositor `leader` said after `cursor`, of every
+/// message, as root reads them.
+fn said_by(port: u16, root: &Path, cursor: &str, leader: u32) -> Vec<CompositorEntry> {
+    compositor::written_entries(&as_root(
+        port,
+        root,
+        &compositor::query_where(&format!("--after-cursor='{cursor}' _PID={leader}"), &[]),
+    ))
+}
+
+/// The `short-unix` lines of the compositor's entries of `message` after
+/// `cursor` ([`journal`]): a line each, its program named.
+fn lines_of(port: u16, root: &Path, cursor: &str, message: &Message) -> Vec<String> {
+    journal(
+        port,
+        root,
+        cursor,
+        &format!("MESSAGE_ID={} SYSLOG_IDENTIFIER={IDENTIFIER}", message.id()),
+    )
+    .lines()
+    .filter(|line| line.contains(ON_THE_CONSOLE))
+    .map(str::to_owned)
+    .collect()
 }
 
 /// The person's session as root reads it from logind and the service
@@ -192,7 +236,7 @@ pub(crate) fn the_person_logs_out_and_back_in(
     );
     the_session_s_apps_run(machine, port, key);
     the_camera_warned_once_a_login(machine, port, root);
-    let revealed = plain(&machine.said()).matches(PASSAGE).count();
+    let revealed = how_many(port, root, &COMPOSITOR_CONTENT_REVEALED);
     let logout = logged_out_and_in(machine, port, (key, root));
     let said = Readout::read(port, root, &logout, at);
     the_session_ended_cleanly(&logout, &said);
@@ -204,15 +248,18 @@ pub(crate) fn the_person_logs_out_and_back_in(
     // frame, and an app is shown: its window covers some of the
     // background. Not waited still -- the System Monitor, on top where it
     // started last, redraws its graphs each second.
-    let said = plain(&machine.waiting_for(
-        &format!("{PASSAGE:?} more than {revealed} times"),
+    let said = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_CONTENT_REVEALED],
         Timeout::Boot.duration(),
-        |said| plain(said).matches(PASSAGE).count() > revealed,
-    ));
+        |entries| entries.len() > revealed,
+    );
     assert!(
-        said.matches(PASSAGE).count() > revealed,
-        "the session logged in to again revealed nothing\n{}",
-        tail(&said)
+        said.len() > revealed,
+        "the session logged in to again revealed nothing\n{}\n{}",
+        compositor::Listing(&said),
+        tail(&plain(&machine.said()))
     );
     first_screen_that(
         machine,
@@ -259,21 +306,24 @@ pub(crate) fn the_compositor_killed_comes_back_with_every_app(
         .unwrap_or_else(|| panic!("the journal named no cursor: {cursor}"))
         .trim()
         .to_owned();
-    let served = plain(&machine.said()).matches(SERVING).count();
+    let served = how_many(port, root, &COMPOSITOR_SERVING);
     as_root(
         port,
         root,
         &format!("systemctl kill --signal=SIGKILL {UNIT}"),
     );
-    let said = plain(&machine.waiting_for(
-        &format!("{SERVING:?} more than {served} times"),
+    let said = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_SERVING],
         Timeout::Boot.duration(),
-        |said| plain(said).matches(SERVING).count() > served,
-    ));
+        |entries| entries.len() > served,
+    );
     assert!(
-        said.matches(SERVING).count() > served,
-        "no compositor served again after the one killed\n{}",
-        tail(&said)
+        said.len() > served,
+        "no compositor served again after the one killed\n{}\n{}",
+        compositor::Listing(&said),
+        tail(&plain(&machine.said()))
     );
     println!("{READ} the compositor killed: another serves");
     the_session_s_apps_run(machine, port, key);
@@ -431,22 +481,25 @@ pub(crate) fn the_windows_outlive_the_compositor_s_crash(
         .unwrap_or_else(|| panic!("the journal named no cursor: {cursor}"))
         .trim()
         .to_owned();
-    let served = plain(&machine.said()).matches(SERVING).count();
+    let served = how_many(port, root, &COMPOSITOR_SERVING);
     as_ada(
         port,
         key,
         "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor could not be killed",
     );
-    let said = plain(&machine.waiting_for(
-        &format!("{SERVING:?} more than {served} times"),
+    let said = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_SERVING],
         Timeout::Boot.duration(),
-        |said| plain(said).matches(SERVING).count() > served,
-    ));
+        |entries| entries.len() > served,
+    );
     assert!(
-        said.matches(SERVING).count() > served,
-        "the compositor killed was not started again\n{}",
-        tail(&said)
+        said.len() > served,
+        "the compositor killed was not started again\n{}\n{}",
+        compositor::Listing(&said),
+        tail(&plain(&machine.said()))
     );
     // The session starts every app again with its compositor (M0.203):
     // once they run, all but the Calculator are stopped, so that its window
@@ -473,21 +526,27 @@ pub(crate) fn the_windows_outlive_the_compositor_s_crash(
         tiled_left(&record).iter().any(|app| app == APP),
         "the Calculator is not kept tiled after the compositor's crash: {record}"
     );
-    let journal = journal(port, root, &cursor, "");
-    let unread: Vec<&str> = journal
-        .lines()
-        .filter(|line| line.contains("the windows open as new ones"))
-        .collect();
+    let unread = lines_of(port, root, &cursor, &COMPOSITOR_LAYOUTS_NOT_READ);
     assert_eq!(
         unread,
-        Vec::<&str>::new(),
+        Vec::<String>::new(),
         "the record was not read after the compositor's crash"
     );
 }
 
-/// What the Camera says where the session bus has no Camera portal, as no
-/// image has one yet (M22.44): the start of its one line.
-const UNSERVED: &str = "the camera is shown once the system has a camera portal: ";
+/// The portal's bus name, which the Camera's warning that the session bus
+/// has no Camera portal (`camera-portal-absent`), as no image has one yet
+/// (M22.44), names: how the console, which shows no entry's identity,
+/// shows the warning among the Camera's lines.
+const PORTAL: &str = "org.freedesktop.portal.Desktop";
+
+/// The Camera's lines on the console, `said`, that name the portal's bus
+/// name: its warnings of a missing portal ([`PORTAL`]).
+fn unserved(said: &str) -> usize {
+    said.lines()
+        .filter(|line| line.contains(" atomos-camera[") && line.contains(PORTAL))
+        .count()
+}
 
 /// The journal's mark of a unit's run started, said by its service manager
 /// once the run's start job is done (systemd's `SD_MESSAGE_UNIT_STARTED`).
@@ -500,8 +559,9 @@ const STARTED: &str = "MESSAGE_ID=39f53479d3a045ac8e11786248231fbf";
 const ENDED: &str = "MESSAGE_ID=ae8f7b866b0347b9af31fe1c80b127c0";
 
 /// What the machine's journal recorded this boot of the Camera's warnings
-/// that the session bus has no Camera portal, and of the runs they fall
-/// in: each a time in microseconds of the boot's monotonic clock, which
+/// that the session bus has no Camera portal -- its entries of
+/// `camera-portal-absent`, found by their `MESSAGE_ID` -- and of the runs
+/// they fall in: each a time in microseconds of the boot's monotonic clock, which
 /// no step of the real-time clock -- the time service's first set among
 /// them -- moves ([`monotonic`]).
 #[derive(Debug, Default)]
@@ -533,11 +593,14 @@ impl Warnings {
             || panic!("the Camera has no app ID"),
             atomos_peer::unit::app_unit,
         );
-        let lines: Vec<String> = journal("-p warning..warning")
-            .lines()
-            .filter(|line| line.contains(UNSERVED))
-            .map(str::to_owned)
-            .collect();
+        let lines: Vec<String> = journal(&format!(
+            "-p warning..warning MESSAGE_ID={}",
+            CAMERA_PORTAL_ABSENT.id()
+        ))
+        .lines()
+        .filter(|line| monotonic(line).is_some())
+        .map(str::to_owned)
+        .collect();
         let record = Self {
             sessions: stamps(&journal(&format!("{STARTED} UNIT={UNIT}"))),
             ended: stamps(&journal(&format!("{ENDED} USER_UNIT={camera}"))),
@@ -619,9 +682,12 @@ fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path) {
     let last = before.sessions.iter().max().copied().unwrap_or_default();
     let earlier = before.warned.iter().filter(|at| **at < last).count();
     let said = plain(&machine.waiting_for(
-        &format!("{UNSERVED:?} {} times", earlier + 1),
+        &format!(
+            "the Camera's warning of a missing portal, naming {PORTAL}, {} times",
+            earlier + 1
+        ),
         Timeout::Boot.duration(),
-        |said| plain(said).matches(UNSERVED).count() > earlier,
+        |said| unserved(&plain(said)) > earlier,
     ));
     let (record, lines) = Warnings::read(port, root);
     println!(
@@ -644,22 +710,23 @@ fn the_camera_warned_once_a_login(machine: &Machine, port: u16, root: &Path) {
         ),
     }
     assert_eq!(
-        said.matches(UNSERVED).count(),
+        unserved(&said),
         record.warned.len(),
         "the console and the journal do not say the Camera's warnings alike\n{}",
         tail(&said)
     );
     assert!(
-        lines.iter().all(|line| line.contains(" atomos-camera[")
-            && line.contains("no connection owns org.freedesktop.portal.Desktop")),
+        lines
+            .iter()
+            .all(|line| line.contains(" atomos-camera[") && line.contains(PORTAL)),
         "a warning of a missing portal is not the Camera's naming the portal"
     );
 }
 
-/// What the compositor says once it asked ada's manager to start her
-/// session (`atomos_compositor::starting`).
-const STARTS: &str =
-    "the person's graphical session starts: atomos-desktop.target starts in their service manager";
+/// The target the compositor's entry that it asked ada's manager to start
+/// her session ([`COMPOSITOR_SESSION_STARTED`]) names
+/// (`atomos_compositor::starting`).
+const STARTS: &str = "atomos-desktop.target";
 
 /// The compositor that served after `cursor` asked ada's manager to start
 /// her session (M0.203), and how long after it served her manager started
@@ -674,8 +741,10 @@ const STARTS: &str =
 fn the_apps_followed_the_compositor(port: u16, root: &Path, cursor: &str) {
     let said = journal(port, root, cursor, "");
     // The journal after the cursor holds this login's alone.
-    let served = said.lines().find(|line| line.contains(SERVING));
-    let asked = said.lines().find(|line| line.contains(STARTS));
+    let served = lines_of(port, root, cursor, &COMPOSITOR_SERVING);
+    let served = served.first().map(String::as_str);
+    let asked = lines_of(port, root, cursor, &COMPOSITOR_SESSION_STARTED);
+    let asked = asked.first().map(String::as_str);
     let first = said
         .lines()
         .find(|line| line.contains("Starting app-") || line.contains("Started app-"));
@@ -697,8 +766,8 @@ fn the_apps_followed_the_compositor(port: u16, root: &Path, cursor: &str) {
         after(reached)
     );
     assert!(
-        asked.is_some(),
-        "the compositor did not say it asked for the session's start\n{said}"
+        asked.is_some_and(|line| line.contains(STARTS)),
+        "the compositor did not say it asked for the session's start of {STARTS}\n{said}"
     );
 }
 
@@ -711,6 +780,51 @@ struct Logout {
     /// When the logout was asked, in microseconds of the machine's
     /// real-time clock.
     asked_at: u64,
+}
+
+/// Fails the wait of [`logged_out_and_in`] for ada's next session: whether
+/// the compositor logged out of exited or still waits, with what the wait
+/// asked as it stands -- the session in front, and the entries of serving
+/// by their identity alone, with the program the journal names for each.
+fn not_logged_in_again(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    (first, cursor, served): (&Session, &str, usize),
+) -> ! {
+    let compositor = said_by(port, root, cursor, first.leader);
+    let unit = journal(
+        port,
+        root,
+        cursor,
+        &format!("_PID=1 UNIT={UNIT} INVOCATION_ID={}", first.invocation),
+    );
+    let stage = if unit.contains("Main process exited") {
+        String::from("the compositor logged out of exited, and no session came again")
+    } else {
+        format!(
+            "the compositor logged out of still waited for {}",
+            waiting_for(&compositor)
+        )
+    };
+    let front = in_front(port, root);
+    let serving = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl -q --no-pager --all -b -o json \
+             --output-fields=SYSLOG_IDENTIFIER,_EXE,_COMM,_PID,_UID,MESSAGE MESSAGE_ID={} || true",
+            COMPOSITOR_SERVING.id()
+        ),
+    );
+    panic!(
+        "ada was not logged in again: {stage}\nin front: {front:?}\nthe compositors \
+         served {served} times before the logout, {} times now; every entry of {}:\n\
+         {serving}\n{}\n{unit}\n{}",
+        how_many(port, root, &COMPOSITOR_SERVING),
+        COMPOSITOR_SERVING.name,
+        compositor::Listing(&compositor),
+        tail(&plain(&machine.said()))
+    );
 }
 
 /// `ada` logs out of the session in front, the service manager's level
@@ -748,10 +862,10 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
         .unwrap_or_else(|| panic!("the journal named no cursor: {cursor}"))
         .trim()
         .to_owned();
-    // How often a compositor served on the screen so far -- a restart of the
-    // session's unit before this step served once more -- so that the
-    // second login is its next serving line, not any second one.
-    let served = plain(&machine.said()).matches(SERVING).count();
+    // How often a compositor served so far -- a restart of the session's
+    // unit before this step served once more -- so that the second login is
+    // its next entry that it serves, not any second one.
+    let served = how_many(port, root, &COMPOSITOR_SERVING);
     // The logout: the person's own word to logind, on her own session.
     let asked = as_ada(
         port,
@@ -766,34 +880,15 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
         .unwrap_or_else(|| panic!("the machine's clock was not read: {asked}"));
     let deadline = Instant::now() + Timeout::Boot.duration();
     let second = loop {
-        let serving = plain(&machine.said()).matches(SERVING).count();
         if let Some(now) = in_front(port, root)
             && now.invocation != first.invocation
             && now.id != first.id
-            && serving > served
+            && how_many(port, root, &COMPOSITOR_SERVING) > served
         {
             break now;
         }
         if Instant::now() >= deadline {
-            let compositor = journal(port, root, &cursor, &format!("_PID={}", first.leader));
-            let unit = journal(
-                port,
-                root,
-                &cursor,
-                &format!("_PID=1 UNIT={UNIT} INVOCATION_ID={}", first.invocation),
-            );
-            let stage = if unit.contains("Main process exited") {
-                String::from("the compositor logged out of exited, and no session came again")
-            } else {
-                format!(
-                    "the compositor logged out of still waited for {}",
-                    waiting_for(&compositor)
-                )
-            };
-            panic!(
-                "ada was not logged in again: {stage}\n{compositor}\n{unit}\n{}",
-                tail(&plain(&machine.said()))
-            );
+            not_logged_in_again(machine, (port, root), (&first, &cursor, served));
         }
         #[expect(
             clippy::disallowed_methods,
@@ -822,8 +917,8 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
 struct Readout {
     /// The service manager on the run of the session's unit logged out of.
     unit: String,
-    /// The compositor of that session.
-    compositor: String,
+    /// The compositor of that session: its entries.
+    compositor: Vec<CompositorEntry>,
     /// logind, and the service manager on logind's descriptors.
     logind: String,
     /// The person's processes and her service manager.
@@ -866,8 +961,11 @@ impl Readout {
             &format!("_PID=1 UNIT={UNIT} INVOCATION_ID={}", first.invocation),
         );
         println!("{READ} the service manager on {UNIT}'s run logged out of\n{unit}");
-        let compositor = journal(port, root, cursor, &format!("_PID={}", first.leader));
-        println!("{READ} the compositor logged out of\n{compositor}");
+        let compositor = said_by(port, root, cursor, first.leader);
+        println!(
+            "{READ} the compositor logged out of\n{}",
+            compositor::Listing(&compositor)
+        );
         let logind = journal(port, root, cursor, "-u systemd-logind.service");
         println!("{READ} logind\n{logind}");
         let person = journal(port, root, cursor, &format!("_UID={}", first.uid));
@@ -920,32 +1018,27 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
         ..
     } = said;
     assert_eq!(errors.trim(), "", "the machine said errors at the logout");
+    let shown = compositor::Listing(compositor);
     // Every step of its end said, each bounded by the compositor itself.
-    assert_eq!(waiting_for(compositor), "its exit", "{compositor}");
-    let lines: Vec<&str> = compositor
-        .lines()
-        .filter_map(|line| line.split_once("]: ").map(|(_, said)| said))
-        .collect();
+    assert_eq!(waiting_for(compositor), "its exit", "{shown}");
     // logind's scope is sent SIGTERM and SIGHUP, and the compositor says
-    // each it reads, once, wherever it stands among its lines (`asked`).
+    // each it reads, once, wherever it stands among its entries (`asked`).
     assert_eq!(
-        asked(&lines),
-        [STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM],
-        "the compositor did not say it was asked to stop:\n{compositor}"
+        asked(compositor),
+        ["SIGHUP", "SIGTERM"],
+        "the compositor did not say it was asked to stop:\n{shown}"
     );
     assert!(
-        lines.contains(
-            &"the person's graphical session ends: graphical-session.target stops in their \
-              service manager"
-        ),
-        "the compositor did not end the graphical session:\n{compositor}"
+        compositor::first(compositor, &COMPOSITOR_SESSION_ENDING)
+            .is_some_and(|entry| entry.text.contains("graphical-session.target")),
+        "the compositor did not end the graphical session:\n{shown}"
     );
     let apps = app_units();
     assert!(
-        lines
-            .iter()
-            .any(|line| line.starts_with(&format!("its {} client(s) left within ", apps.len()))),
-        "the session's apps did not all leave the compositor:\n{compositor}"
+        compositor::first(compositor, &COMPOSITOR_CLIENTS_LEFT).is_some_and(|entry| entry
+            .text
+            .starts_with(&format!("its {} client(s) left within ", apps.len()))),
+        "the session's apps did not all leave the compositor:\n{shown}"
     );
     for unit in apps {
         assert!(
@@ -979,11 +1072,10 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
     // machine's speed: drawn at once as it started, in its one frame;
     // judged to fade, through the passage -- or, judged too slow at one of
     // its frames, ended there, in two frames or more.
-    let concealed = lines
-        .iter()
-        .find_map(|line| line.strip_prefix(CONCEALED))
-        .unwrap_or_else(|| panic!("the compositor did not say its concealing:\n{compositor}"));
-    let judged = judgments(&lines);
+    let concealed = compositor::first(compositor, &COMPOSITOR_CONTENT_CONCEALED)
+        .and_then(|entry| Some(entry.text.split_once(OVER)?.1))
+        .unwrap_or_else(|| panic!("the compositor did not say its concealing:\n{shown}"));
+    let judged = judgments(compositor);
     for line in &judged {
         println!("{READ} {line}");
     }
@@ -991,52 +1083,51 @@ fn the_session_ended_cleanly(logout: &Logout, said: &Readout) {
     match judged.as_slice() {
         [started] if started.starts_with(DRAWN_AT_ONCE) => assert_eq!(
             concealed, "0 ms in 1 frames",
-            "the concealing took more than its one frame:\n{compositor}"
+            "the concealing took more than its one frame:\n{shown}"
         ),
         [_] => assert!(
             faded_through_the_passage(concealed),
-            "the concealing did not fade through the passage:\n{compositor}"
+            "the concealing did not fade through the passage:\n{shown}"
         ),
         [started, cut] if started.starts_with(FADES) && cut.starts_with(DRAWN_AT_ONCE) => {
             assert!(
                 frames(concealed).is_some_and(|frames| frames >= 2),
-                "the concealing was not ended at a frame of its own:\n{compositor}"
+                "the concealing was not ended at a frame of its own:\n{shown}"
             );
         }
         _ => panic!(
             "the compositor did not judge its concealing once as it started, and at most once \
-             more as a frame ended it:\n{compositor}"
+             more as a frame ended it:\n{shown}"
         ),
     }
     it_left_nothing(&logout.first, said);
 }
 
-/// What the compositor says of a concealing that ended, before its time
-/// and frames.
-const CONCEALED: &str = "the content was concealed over ";
-
-/// What the compositor says of a passage it judged too slow for its
-/// screen, as it starts or at one of its frames, before why
-/// (`atomos_compositor::desktop::handover::Judged`).
+/// How the compositor's entry of a passage it judged
+/// ([`COMPOSITOR_PASSAGE_JUDGED`]) starts where it judged it too slow for
+/// its screen, as it starts or at one of its frames, before why
+/// (`atomos_compositor::desktop::handover::Judged`): one message holds both
+/// judgments, told apart by their text alone.
 const DRAWN_AT_ONCE: &str = "the passage is drawn at once: ";
 
-/// What it says of one it judged to fade, as it starts.
+/// How it starts where it judged one to fade, as it starts.
 const FADES: &str = "the passage fades through its ";
 
-/// How the compositor said it judged its concealing, among its `lines`:
-/// every judgment after it was first asked to stop, the one as the
-/// concealing started first, and the one of a frame that ended it after.
-fn judgments<'a>(lines: &[&'a str]) -> Vec<&'a str> {
-    lines
+/// The texts of the compositor's judgments of its concealing, among its
+/// `entries` ([`COMPOSITOR_PASSAGE_JUDGED`]): every judgment after it was
+/// first asked to stop, the one as the concealing started first, and the
+/// one of a frame that ended it after.
+fn judgments(entries: &[CompositorEntry]) -> Vec<&str> {
+    entries
         .iter()
-        .copied()
-        .skip_while(|line| !line.starts_with("stopping, as "))
-        .filter(|line| line.starts_with(DRAWN_AT_ONCE) || line.starts_with(FADES))
+        .skip_while(|entry| !entry.is(&COMPOSITOR_STOPPING))
+        .filter(|entry| entry.is(&COMPOSITOR_PASSAGE_JUDGED))
+        .map(|entry| entry.text.as_str())
         .collect()
 }
 
-/// The frames of `concealed`, what the compositor said after
-/// [`CONCEALED`].
+/// The frames of `concealed`, what the compositor's entry of its
+/// concealing ([`COMPOSITOR_CONTENT_CONCEALED`]) says after [`OVER`].
 fn frames(concealed: &str) -> Option<u32> {
     concealed
         .split_once(" ms in ")?
@@ -1046,32 +1137,33 @@ fn frames(concealed: &str) -> Option<u32> {
         .ok()
 }
 
-/// What the compositor says as logind's SIGHUP asks it to stop.
-const STOPPING_AT_SIGHUP: &str = "stopping, as SIGHUP asked";
-
-/// What the compositor says as logind's SIGTERM asks it to stop.
-const STOPPING_AT_SIGTERM: &str = "stopping, as SIGTERM asked";
-
-/// What the compositor said of being asked to stop, among its `lines`,
-/// sorted: every line of it, wherever it stands. The two signals need not
-/// come together: systemd sends the scope's processes SIGTERM and then
-/// SIGHUP, each a signal of its own, and the compositor may read the first
-/// before the second is sent -- and, asked, begin concealing, which on a
-/// slow screen draws a whole frame before it reads its signals again. So
-/// a line of the concealing may stand between them. A signal said twice,
-/// or one not said, stays a failure of the comparison with both once.
-fn asked<'a>(lines: &[&'a str]) -> Vec<&'a str> {
-    let mut asked: Vec<&str> = lines
-        .iter()
-        .copied()
-        .filter(|line| line.starts_with("stopping, as "))
+/// The signals the compositor said it was asked to stop by, among its
+/// `entries` ([`COMPOSITOR_STOPPING`], each naming its signal), sorted:
+/// every entry of it, wherever it stands; `-` for one that names none.
+/// The two signals need not come together: systemd sends the scope's
+/// processes SIGTERM and then SIGHUP, each a signal of its own, and the
+/// compositor may read the first before the second is sent -- and, asked,
+/// begin concealing, which on a slow screen draws a whole frame before it
+/// reads its signals again. So an entry of the concealing may stand
+/// between them. A signal said twice, or one not said, stays a failure of
+/// the comparison with both once.
+fn asked(entries: &[CompositorEntry]) -> Vec<&str> {
+    let mut asked: Vec<&str> = compositor::of(entries, &COMPOSITOR_STOPPING)
+        .into_iter()
+        .map(|entry| {
+            entry
+                .text
+                .split_whitespace()
+                .find(|word| word.starts_with("SIG"))
+                .unwrap_or("-")
+        })
         .collect();
     asked.sort_unstable();
     asked
 }
 
-/// Whether `concealed`, what the compositor said after [`CONCEALED`], is a
-/// fade through the passage: its 200 ms or more, in two frames or more --
+/// Whether `concealed`, what the compositor's entry of its concealing says
+/// after [`OVER`], is a fade through the passage: its 200 ms or more, in two frames or more --
 /// its start and its end.
 fn faded_through_the_passage(concealed: &str) -> bool {
     let passage = atomos_motion::MICROSECONDS / 1000;
@@ -1128,31 +1220,109 @@ fn it_left_nothing(first: &Session, said: &Readout) {
     );
 }
 
+/// The compositor's entry that `signal` asked it to stop
+/// ([`COMPOSITOR_STOPPING`]), as `atomos_compositor::session` says it.
+#[cfg(test)]
+fn stopping(signal: &str) -> CompositorEntry {
+    CompositorEntry::said(
+        &COMPOSITOR_STOPPING,
+        &format!("stopping, as {signal} asked"),
+    )
+}
+
+/// Verifies: the logout's judgment that the compositor said each of
+/// logind's two signals once. Technique: examples -- both together, both
+/// apart with the concealing between them as a VM read them, one alone,
+/// one twice, and the text of the message in an entry of another.
+/// Oracle: the signals of the entries of [`COMPOSITOR_STOPPING`], sorted.
 #[test]
 fn the_signals_that_stop_the_compositor_are_read_wherever_they_stand() {
     // Both together, SIGHUP first, as they are read where both are pending.
     let together = [
-        STOPPING_AT_SIGHUP,
-        STOPPING_AT_SIGTERM,
-        "the content was concealed over 200 ms in 3 frames",
+        stopping("SIGHUP"),
+        stopping("SIGTERM"),
+        CompositorEntry::said(
+            &COMPOSITOR_CONTENT_CONCEALED,
+            "the content was concealed over 200 ms in 3 frames",
+        ),
     ];
-    assert_eq!(asked(&together), [STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM]);
+    assert_eq!(asked(&together), ["SIGHUP", "SIGTERM"]);
     // A run on a VM (2026-12-23): SIGTERM read alone, the concealing drawn
     // at once in a slow frame, SIGHUP read after it.
     let apart = [
-        STOPPING_AT_SIGTERM,
-        "the passage is drawn at once: a frame of the whole screen takes 438 ms to draw, the \
-         median of the last 5, the passage's 200 ms or longer",
-        "the content was concealed over 0 ms in 1 frames",
-        STOPPING_AT_SIGHUP,
-        "the handover frame is left on the screen for its next holder",
+        stopping("SIGTERM"),
+        CompositorEntry::said(
+            &COMPOSITOR_PASSAGE_JUDGED,
+            "the passage is drawn at once: a frame of the whole screen takes 438 ms to draw, the \
+             median of the last 5, the passage's 200 ms or longer",
+        ),
+        CompositorEntry::said(
+            &COMPOSITOR_CONTENT_CONCEALED,
+            "the content was concealed over 0 ms in 1 frames",
+        ),
+        stopping("SIGHUP"),
     ];
-    assert_eq!(asked(&apart), [STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM]);
+    assert_eq!(asked(&apart), ["SIGHUP", "SIGTERM"]);
     // One alone, or one twice: not both once.
-    let alone = [STOPPING_AT_SIGTERM, "its 10 client(s) left within 160 ms"];
-    assert_ne!(asked(&alone), [STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM]);
-    let twice = [STOPPING_AT_SIGTERM, STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM];
-    assert_ne!(asked(&twice), [STOPPING_AT_SIGHUP, STOPPING_AT_SIGTERM]);
+    let alone = [
+        stopping("SIGTERM"),
+        CompositorEntry::said(&COMPOSITOR_SESSION_ENDING, "stopping, as SIGHUP asked"),
+    ];
+    assert_eq!(asked(&alone), ["SIGTERM"]);
+    let twice = [stopping("SIGTERM"), stopping("SIGHUP"), stopping("SIGTERM")];
+    assert_eq!(asked(&twice), ["SIGHUP", "SIGTERM", "SIGTERM"]);
+}
+
+/// Verifies: the logout's naming of the step of its ending a compositor
+/// is stuck in. Technique: decision table over the steps said, the
+/// clients' leaving said either way. Oracle: [`ENDING_STEPS`]' order, its
+/// exit past them all.
+#[test]
+fn the_step_a_compositor_waits_in_is_the_first_it_did_not_say() {
+    let concealed = CompositorEntry::said(
+        &COMPOSITOR_CONTENT_CONCEALED,
+        "the content was concealed over 0 ms in 1 frames",
+    );
+    let ending = CompositorEntry::said(
+        &COMPOSITOR_SESSION_ENDING,
+        "the person's graphical session ends: graphical-session.target stops in their service \
+         manager",
+    );
+    assert_eq!(waiting_for(&[]), "to be asked to stop");
+    assert_eq!(
+        waiting_for(&[stopping("SIGTERM")]),
+        "its content concealed behind the handover frame"
+    );
+    assert_eq!(
+        waiting_for(&[stopping("SIGTERM"), concealed.clone()]),
+        "the person's manager's answer to the end of the graphical session"
+    );
+    let ended = [stopping("SIGTERM"), concealed.clone(), ending.clone()];
+    assert_eq!(waiting_for(&ended), "its clients to leave");
+    for leaving in [
+        CompositorEntry::said(
+            &COMPOSITOR_CLIENTS_LEFT,
+            "its 3 client(s) left within 160 ms",
+        ),
+        CompositorEntry::said(
+            &COMPOSITOR_CLIENTS_LEFT_CONNECTED,
+            "1 of its 3 client(s) still connected after 5 s end with the compositor",
+        ),
+    ] {
+        let left = [
+            stopping("SIGTERM"),
+            concealed.clone(),
+            ending.clone(),
+            leaving,
+        ];
+        assert_eq!(waiting_for(&left), "its exit");
+    }
+    // The text of a step in an entry of another message is no step.
+    let prose = [CompositorEntry::said(
+        &COMPOSITOR_SERVING,
+        "stopping, as SIGTERM asked",
+    )];
+    assert_eq!(waiting_for(&prose), "to be asked to stop");
 }
 
 #[test]
@@ -1175,26 +1345,60 @@ fn the_judgments_of_the_concealing_are_those_after_the_stop_was_asked() {
     // a reveal at the login cut by a late frame, then the concealing judged
     // to fade as it started, by too few whole frames, and drawn at once at
     // a frame that came late.
-    let lines = [
-        "the passage is drawn at once: a frame came 812 ms after the one before, the passage's \
-         200 ms or longer",
-        STOPPING_AT_SIGTERM,
-        "the passage fades through its 200 ms: the screen's pace is not known: 2 frame(s) of \
-         the whole screen timed, 3 wanted, and 5 of a part, none of which tells it too slow",
-        STOPPING_AT_SIGHUP,
-        "the passage is drawn at once: a frame came 1965 ms after the one before, the \
-         passage's 200 ms or longer",
-        "the content was concealed over 1972 ms in 3 frames",
+    let judged = |text: &str| CompositorEntry::said(&COMPOSITOR_PASSAGE_JUDGED, text);
+    let entries = [
+        judged(
+            "the passage is drawn at once: a frame came 812 ms after the one before, the \
+             passage's 200 ms or longer",
+        ),
+        stopping("SIGTERM"),
+        judged(
+            "the passage fades through its 200 ms: the screen's pace is not known: 2 frame(s) \
+             of the whole screen timed, 3 wanted, and 5 of a part, none of which tells it too \
+             slow",
+        ),
+        stopping("SIGHUP"),
+        judged(
+            "the passage is drawn at once: a frame came 1965 ms after the one before, the \
+             passage's 200 ms or longer",
+        ),
+        CompositorEntry::said(
+            &COMPOSITOR_CONTENT_CONCEALED,
+            "the content was concealed over 1972 ms in 3 frames",
+        ),
+        // The text of a judgment in an entry of another message is none.
+        CompositorEntry::said(
+            &COMPOSITOR_SERVING,
+            "the passage is drawn at once: of no message's of the passage",
+        ),
     ];
-    let judged = judgments(&lines);
-    assert_eq!(judged, [lines[2], lines[4]]);
+    assert_eq!(
+        judgments(&entries),
+        [entries[2].text.as_str(), entries[4].text.as_str()]
+    );
     assert_eq!(frames("1972 ms in 3 frames"), Some(3));
     assert_eq!(frames("1972 ms"), None);
     assert_eq!(
-        judgments(&lines[..1]),
+        judgments(&entries[..1]),
         Vec::<&str>::new(),
         "not asked to stop"
     );
+}
+
+#[test]
+fn the_camera_s_lines_naming_the_portal_are_counted_as_its_warnings() {
+    // Requirement: the console's lines of the Camera's that name the
+    // portal's bus name are its warnings of a missing portal; another
+    // program's line naming it, and the Camera's other lines, are not.
+    // Technique: equivalence. Oracle: the count.
+    let said = "[ 1.0] atomos-camera[812]: the session bus has no Camera portal: no connection \
+                owns org.freedesktop.portal.Desktop, and the bus can start none\n\
+                [ 1.1] atomos-camera[812]: the window's state: unserved\n\
+                [ 1.2] dbus-broker[300]: org.freedesktop.portal.Desktop is activatable\n\
+                [ 9.0] atomos-camera[915]: the session bus has no Camera portal: no connection \
+                owns org.freedesktop.portal.Desktop, and the bus can start none\n";
+    assert_eq!(unserved(said), 2);
+    assert_eq!(unserved(""), 0);
 }
 
 #[test]

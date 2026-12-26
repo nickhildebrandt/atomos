@@ -31,6 +31,13 @@ use atomos_graphics::{
     Colour, Display, Error as GraphicsError, Frame, Offscreen, Rect, Renderer, Size,
 };
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_DAMAGE_CHECK,
+    COMPOSITOR_DAMAGE_DIFFERS, COMPOSITOR_FRAME_DROPPED, COMPOSITOR_INPUT_DEVICE_ADDED,
+    COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_DONE,
+    COMPOSITOR_SWITCH_NOT_MADE,
+};
+use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
 use atomos_wayland::socket::Accepted;
@@ -43,6 +50,7 @@ use common::keyboard::us;
 use common::logind::{
     Calls, Keeping, LogindStandIn, Say, said_by_logind, seat, seat_with, system_bus,
 };
+use common::named;
 use common::screen::headless;
 use common::world::{Feedback, Window, World, background, covers, cursor_drawn, near};
 
@@ -462,32 +470,43 @@ fn what_the_socket_brings_is_served_or_said() {
     });
     session.accept(Accepted::Refused {
         pause: Duration::from_millis(10),
-        said: Some((Priority::Error, String::from("refused"))),
+        said: Some((
+            Priority::Error,
+            &CONNECTION_NOT_ACCEPTED,
+            String::from("refused"),
+        )),
     });
-    session.accept(Accepted::Resumed((Priority::Info, String::from("again"))));
+    session.accept(Accepted::Resumed((
+        Priority::Info,
+        &ACCEPTING_AGAIN,
+        String::from("again"),
+    )));
     let (client, server) = UnixStream::pair().expect("a socket pair");
     session.accept(Accepted::Client {
         stream: server,
         process: None,
     });
-    let said = session.take_said();
+    let said = named(session.take_said());
     // The file's peer cannot be told by the kernel: it is judged a public
-    // client, and said so, before the display refuses to watch it.
-    assert_eq!(said.len(), 4, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
-    assert!(
-        said[0]
-            .1
-            .starts_with("a client is served as a public one, as its unit could not be told: "),
+    // client, and said so, before the display refuses to watch it; then
+    // the socket's refusal and its accepting again, as the socket said
+    // them, with the catalogue's messages the socket's loop named.
+    let messages: Vec<(Priority, &str)> = said
+        .iter()
+        .map(|(priority, message, _)| (*priority, *message))
+        .collect();
+    assert_eq!(
+        messages,
+        [
+            (Priority::Warning, COMPOSITOR_CLIENT_UNIT_UNKNOWN.name),
+            (Priority::Warning, COMPOSITOR_CLIENT_NOT_SERVED.name),
+            (Priority::Error, CONNECTION_NOT_ACCEPTED.name),
+            (Priority::Info, ACCEPTING_AGAIN.name),
+        ],
         "{said:?}"
     );
-    assert_eq!(said[1].0, Priority::Warning);
-    assert!(
-        said[1].1.starts_with("a client could not be served: "),
-        "{said:?}"
-    );
-    assert_eq!(said[2], (Priority::Error, String::from("refused")));
-    assert_eq!(said[3], (Priority::Info, String::from("again")));
+    assert_eq!(said[2].2, "refused");
+    assert_eq!(said[3].2, "again");
     // The pair's client is served: the display answers its sync.
     let connection = wayland_client::Connection::from_socket(client).expect("a client");
     let mut queue = connection.new_event_queue::<Synced>();
@@ -536,8 +555,8 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
     assert_eq!(session.clock().state(), State::DispatchedOne);
     // Away and back before its flip came: it never will.
     for (active, said) in [
-        (false, "the session left the front"),
-        (true, "the session is in front again"),
+        (false, &COMPOSITOR_SESSION_AWAY),
+        (true, &COMPOSITOR_SESSION_IN_FRONT),
     ] {
         stand_in.say(Say::Active(active, !active));
         let started = std::time::Instant::now();
@@ -545,10 +564,18 @@ fn a_frame_whose_flip_was_lost_away_from_the_front_is_presented_on_coming_back()
             session
                 .read_logind(now_us().expect("the clock"))
                 .expect("logind read");
-            if session.take_said().iter().any(|(_, line)| line == said) {
+            if session
+                .take_said()
+                .iter()
+                .any(|(_, message, _)| *message == said)
+            {
                 break;
             }
-            assert!(started.elapsed() < Timeout::Answer.duration(), "{said}");
+            assert!(
+                started.elapsed() < Timeout::Answer.duration(),
+                "{}",
+                said.name
+            );
         }
     }
     session
@@ -588,9 +615,10 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     assert_eq!(world.session.screen().told, [false]);
     assert_eq!(world.session.screen().renders, renders);
     assert_eq!(
-        world.session.take_said(),
+        named(world.session.take_said()),
         [(
             Priority::Notice,
+            COMPOSITOR_FRAME_DROPPED.name,
             "a frame was dropped: the screen is another session's now".to_owned()
         )]
     );
@@ -599,14 +627,22 @@ fn a_frame_refused_for_want_of_drm_s_master_is_dropped_and_answered_on_coming_ba
     assert_eq!(world.told.done.len(), frames);
     stand_in.say(Say::Active(false, true));
     assert_eq!(
-        said_by_logind(&mut world.session),
-        [(Priority::Notice, "the session left the front".to_owned())]
+        named(said_by_logind(&mut world.session)),
+        [(
+            Priority::Notice,
+            COMPOSITOR_SESSION_AWAY.name,
+            "the session left the front".to_owned()
+        )]
     );
     world.session.screen().master = true;
     stand_in.say(Say::Active(true, false));
     assert_eq!(
-        said_by_logind(&mut world.session),
-        [(Priority::Notice, "the session is in front again".to_owned())]
+        named(said_by_logind(&mut world.session)),
+        [(
+            Priority::Notice,
+            COMPOSITOR_SESSION_IN_FRONT.name,
+            "the session is in front again".to_owned()
+        )]
     );
     world.until(
         |told| told.done.len() > frames,
@@ -638,14 +674,16 @@ fn starts_away(seat: Seat, stand_in: &LogindStandIn, played: &Rc<RefCell<Played>
         ["read", "set keyboard", "suspend", "read"]
     );
     assert_eq!(
-        session.take_said(),
+        named(session.take_said()),
         [
             (
                 Priority::Info,
+                COMPOSITOR_INPUT_DEVICE_ADDED.name,
                 "the input device keyboard is found".to_owned()
             ),
             (
                 Priority::Notice,
+                COMPOSITOR_SESSION_AWAY.name,
                 "the session starts away from the front".to_owned()
             ),
         ]
@@ -671,8 +709,12 @@ fn starts_away(seat: Seat, stand_in: &LogindStandIn, played: &Rc<RefCell<Played>
     ));
     stand_in.say(Say::Active(true, true));
     assert_eq!(
-        said_by_logind(&mut session),
-        [(Priority::Notice, "the session is in front again".to_owned())]
+        named(said_by_logind(&mut session)),
+        [(
+            Priority::Notice,
+            COMPOSITOR_SESSION_IN_FRONT.name,
+            "the session is in front again".to_owned()
+        )]
     );
     assert!(session.is_in_front());
     assert_eq!(session.screen().told, [false, true]);
@@ -733,9 +775,10 @@ fn a_screen_that_draws_no_check_says_none_with_the_check_on() {
     assert!(session.is_checking());
     assert_eq!(session.screen().check(0), Check::Off);
     assert_eq!(
-        session.take_said(),
+        named(session.take_said()),
         [(
             Priority::Notice,
+            COMPOSITOR_DAMAGE_CHECK.name,
             "the check of every frame against it drawn whole is on".to_owned()
         )]
     );
@@ -1244,22 +1287,21 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
             "the changed frame never checked"
         );
     }
-    let said = world.session.take_said();
+    let said = named(world.session.take_said());
     let differs = said
         .iter()
-        .find(|(priority, line)| {
-            *priority == Priority::Error
-                && line.starts_with("a frame drawn by its damage differs from it drawn whole in ")
+        .find(|(priority, message, _)| {
+            *priority == Priority::Error && *message == COMPOSITOR_DAMAGE_DIFFERS.name
         })
         .unwrap_or_else(|| panic!("no difference said: {said:?}"));
     assert!(
-        differs.1.ends_with(": the next is drawn whole"),
+        differs.2.ends_with(": the next is drawn whole"),
         "{differs:?}"
     );
     // Said by its count: the next frame, which the session asks for at
     // once, may have been checked already.
     let pixels: u64 = differs
-        .1
+        .2
         .trim_start_matches("a frame drawn by its damage differs from it drawn whole in ")
         .split(' ')
         .next()
@@ -1293,9 +1335,10 @@ fn a_frame_drawn_on_a_buffer_older_than_it_says_is_caught_by_the_check() {
     world.session.set_checking(false);
     assert!(!world.session.is_checking());
     assert_eq!(
-        world.session.take_said(),
+        named(world.session.take_said()),
         [(
             Priority::Notice,
+            COMPOSITOR_DAMAGE_CHECK.name,
             "the check of every frame against it drawn whole is off".to_owned()
         )]
     );
@@ -1320,11 +1363,15 @@ fn a_switch_logind_refuses_changes_nothing_and_one_it_accepts_lets_go_of_the_pic
     world.tap(KEY_F4);
     assert_eq!(world.session.screen().told, Vec::<bool>::new());
     assert_eq!(world.session.screen().invalidated, invalidated);
-    let said = world.session.take_said();
+    let said = named(world.session.take_said());
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Warning, COMPOSITOR_SWITCH_NOT_MADE.name)
+    );
+    // The terminal asked for.
     assert!(
-        said[0].1.starts_with("no switch to virtual terminal 4: "),
+        said[0].2.starts_with("no switch to virtual terminal 4: "),
         "{said:?}"
     );
     // Accepted: the picture let go once logind had been asked.
@@ -1341,13 +1388,21 @@ fn a_switch_logind_refuses_changes_nothing_and_one_it_accepts_lets_go_of_the_pic
     assert_eq!(world.session.screen().renders, renders);
     stand_in.say(Say::Active(false, true));
     assert_eq!(
-        said_by_logind(&mut world.session),
-        [(Priority::Notice, "the session left the front".to_owned())]
+        named(said_by_logind(&mut world.session)),
+        [(
+            Priority::Notice,
+            COMPOSITOR_SESSION_AWAY.name,
+            "the session left the front".to_owned()
+        )]
     );
     stand_in.say(Say::Active(true, false));
     assert_eq!(
-        said_by_logind(&mut world.session),
-        [(Priority::Notice, "the session is in front again".to_owned())]
+        named(said_by_logind(&mut world.session)),
+        [(
+            Priority::Notice,
+            COMPOSITOR_SESSION_IN_FRONT.name,
+            "the session is in front again".to_owned()
+        )]
     );
     assert_eq!(world.session.screen().told, [false, false, true]);
     world.key(KEY_LEFTALT, false);
@@ -1388,9 +1443,10 @@ fn a_session_with_no_terminal_of_its_own_keeps_its_picture_and_logind_is_not_ask
     assert_eq!(world.session.screen().told, Vec::<bool>::new());
     assert_eq!(world.session.screen().invalidated, invalidated);
     assert_eq!(
-        world.session.take_said(),
+        named(world.session.take_said()),
         [(
             Priority::Warning,
+            COMPOSITOR_SWITCH_NOT_MADE.name,
             "no switch to virtual terminal 3: the session has no virtual terminal to switch from"
                 .to_owned()
         )]
@@ -1432,14 +1488,11 @@ fn a_switch_logind_accepts_but_never_makes_shows_the_session_again() {
         waited.as_micros() >= u128::try_from(SWITCH_WAIT_US).expect("positive"),
         "shown again after {waited:?}"
     );
-    let said = world.session.take_said();
+    let said = named(world.session.take_said());
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
-    assert!(
-        said[0]
-            .1
-            .starts_with("logind accepted a switch of the virtual terminal"),
-        "{said:?}"
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Warning, COMPOSITOR_SWITCH_NOT_DONE.name)
     );
     while world.session.screen().renders == renders {
         world.pump();

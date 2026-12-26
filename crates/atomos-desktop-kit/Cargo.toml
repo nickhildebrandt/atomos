@@ -74,11 +74,13 @@ adw = { workspace = true }
 # Who sent a message on the bus: the bus's answer read into the one type
 # every program judges a caller by, GLib's or not (rulebook R22.35).
 atomos-dbus = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The one message type of the desktop, which a key table and the kit's own
 # messages are named by, and its printf filler (decision 0105).
 atomos-gettext = { workspace = true }
-# What a failure is said as, with every cause under it (§5d rule 39).
+# The journal's one say and the messages every app says alike, of its
+# catalogue (§5d rule 27, decision 0256), and GLib's writer's entries.
 atomos-journal = { workspace = true }
 # The desktop's label colours, which the kit draws as libadwaita's accent
 # colours (decision 0267).

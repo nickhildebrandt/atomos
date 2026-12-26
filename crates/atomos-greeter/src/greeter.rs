@@ -26,8 +26,8 @@
 //!
 //! **What is lost is said.** A reply that is not one the call awaited can
 //! be answered with, and a connection lost, are said to the journal with
-//! why, and end the greeter once the person has read "Authentication
-//! error" (`Finish::Unavailable`).
+//! why, as the catalogue's `greeter-connection-lost`, and end the greeter
+//! once the person has read "Authentication error" (`Finish::Unavailable`).
 
 use std::cell::{Cell, RefCell};
 use std::os::unix::net::UnixStream;
@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 use atomos_greeter_model::conversation::{Conversation, Event, Finish, Page, Reaction};
 use atomos_greeter_model::reply::{self, Request};
 use atomos_journal::Priority;
+use atomos_journal::message::greeter::GREETER_CONNECTION_LOST;
 use atomos_login_client::connection::{Heard, Login, removed};
 use atomos_login_client::prompt;
 
@@ -173,7 +174,9 @@ impl Inner {
     /// the call awaited, or as the connection lost.
     fn heard(self: &Rc<Self>, heard: Heard) {
         let refused = |why: &str| {
-            (self.journal)(Priority::Error, why);
+            self.journal
+                .borrow_mut()
+                .say(Priority::Error, &GREETER_CONNECTION_LOST, why);
             Event::Lost
         };
         // A reply read, which the model may still take for the daemon's
@@ -211,7 +214,9 @@ impl Inner {
         self.on(event);
         let now = self.model.borrow().unavailable();
         if let Some(read) = read.filter(|_| now && !was) {
-            (self.journal)(Priority::Error, &read);
+            self.journal
+                .borrow_mut()
+                .say(Priority::Error, &GREETER_CONNECTION_LOST, read);
         }
     }
 

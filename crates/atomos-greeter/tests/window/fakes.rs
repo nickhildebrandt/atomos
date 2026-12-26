@@ -20,7 +20,7 @@ use atomos_greeter::greeter::Greeter;
 use atomos_greeter::program;
 use atomos_greeter::window::{Journal, Window};
 use atomos_greeter_model::conversation::Finish;
-use atomos_journal::Priority;
+use atomos_journal::{Recorded, Recording};
 use atomos_login::caller::Caller;
 use atomos_login::server::{self, Daemon as Served};
 use atomos_login::session::Sessions;
@@ -36,25 +36,35 @@ use crate::{settled, until};
 /// The interface's name, before each method's and each error's.
 pub(crate) const INTERFACE: &str = "de.ts13.atomos.Login";
 
-/// What the journal was told, in order.
+/// What the journal was told, in order: each entry with the message of the
+/// catalogue it is an instance of, by which the tests read it (decision
+/// 0256).
 #[derive(Clone, Default)]
-pub(crate) struct Said(Rc<RefCell<Vec<(Priority, String)>>>);
+pub(crate) struct Said(Rc<RefCell<Recording>>);
 
 impl Said {
     /// The journal that records here.
     pub(crate) fn journal(&self) -> Journal {
-        let lines = self.0.clone();
-        Rc::new(move |priority, text| lines.borrow_mut().push((priority, text.to_owned())))
+        self.0.clone()
     }
 
-    /// Every line said.
-    pub(crate) fn lines(&self) -> Vec<(Priority, String)> {
-        self.0.borrow().clone()
+    /// Every entry said.
+    pub(crate) fn entries(&self) -> Vec<Recorded> {
+        self.0.borrow().entries.clone()
     }
 
-    /// Whether a line said holds `part`.
-    pub(crate) fn holds(&self, part: &str) -> bool {
-        self.0.borrow().iter().any(|(_, line)| line.contains(part))
+    /// The names of the messages said, in order.
+    pub(crate) fn said(&self) -> Vec<&'static str> {
+        self.0.borrow().said()
+    }
+
+    /// Whether an entry of `message` said names `datum`.
+    pub(crate) fn holds(&self, message: &atomos_journal::message::Message, datum: &str) -> bool {
+        self.0
+            .borrow()
+            .of(message)
+            .iter()
+            .any(|entry| entry.text.contains(datum))
     }
 }
 

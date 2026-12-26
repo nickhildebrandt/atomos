@@ -30,8 +30,8 @@ fn a_hundred_crashes_of_an_app_leave_the_compositor_holding_what_it_held() {
     // found as a leak by the same reading.
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
-    served(&machine);
     let root = at.join("keys/ssh-root");
+    served(&machine, port, &root);
     starts::a_hundred_crashes_leave_the_compositor_as_it_was(&machine, port, (&key, &root), &at);
     machine
         .power_off(Timeout::Boot.duration())
@@ -50,8 +50,8 @@ fn the_desktop_s_apps_starts_measured_warm_cold_and_under_load() {
     // background and another app's unit, against the quiet median.
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
-    served(&machine);
     let root = at.join("keys/ssh-root");
+    served(&machine, port, &root);
     starts::the_app_starts_measured(&machine, port, (&key, &root));
     machine
         .power_off(Timeout::Boot.duration())

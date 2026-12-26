@@ -32,8 +32,8 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
+use atomos_journal::message::shell::SHELL_REQUEST_NOT_SENT;
+use atomos_journal::{Journal, Priority};
 use atomos_shell_model::desktop::{Area, Changes, Client, Desktop, Event};
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
 use atomos_wayland_protocols::{InteriorNul, WireString};
@@ -246,7 +246,7 @@ impl Shell {
             Request::SetOverview(shown) => shell.set_overview(u32::from(*shown)),
             Request::ActivateApplication(app_id) => match WireString::new(app_id) {
                 Ok(app_id) => shell.activate_application(app_id),
-                Err(error) => journal::say(Priority::Warning, &dropped(app_id, error)),
+                Err(error) => dropped(app_id, error, &mut atomos_journal::Process),
             },
             Request::ActivateWindow(window) => shell.activate_window(*window),
             Request::CloseWindow(window) => shell.close_window(*window),
@@ -449,13 +449,17 @@ impl Dispatch<AtomosShellV1, ()> for Heard {
     }
 }
 
-/// The journal's line that says the request to activate the application
-/// `app_id` is dropped, the wire refusing its identifier with `error`.
-fn dropped(app_id: &str, error: InteriorNul) -> String {
-    journal::failure(
-        &format!("the application {app_id:?} is not asked to be activated"),
-        &error,
-    )
+/// Says to `journal` that the request to activate the application `app_id`
+/// is dropped, the wire refusing its identifier with `error`.
+fn dropped(app_id: &str, error: InteriorNul, journal: &mut dyn Journal) {
+    journal.say(
+        Priority::Warning,
+        &SHELL_REQUEST_NOT_SENT,
+        format_args!(
+            "the application {app_id:?} is not asked to be activated: {}",
+            atomos_error::said(&error)
+        ),
+    );
 }
 
 /// Two groups' changes as one.
@@ -475,6 +479,8 @@ const fn merged(one: Changes, other: Changes) -> Changes {
 mod tests {
     use std::os::unix::net::UnixStream;
 
+    use atomos_journal::message::shell::SHELL_REQUEST_NOT_SENT;
+    use atomos_journal::{Priority, Recording};
     use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{AtomosShellV1, Request};
     use atomos_wayland_protocols::{InteriorNul, WireString};
     use wayland_client::backend::WaylandError;
@@ -503,10 +509,17 @@ mod tests {
         let refused = WireString::new(app_id);
         assert_eq!(refused, Err(InteriorNul { at: 11 }));
         let error = refused.expect_err("a NUL refused");
-        assert_eq!(
-            dropped(app_id, error),
-            "the application \"test.atomos\\0Files\" is not asked to be activated: \
-             the text holds a NUL at byte 11, which no Wayland string can carry"
+        let mut journal = Recording::default();
+        dropped(app_id, error, &mut journal);
+        assert_eq!(journal.said(), ["shell-request-not-sent"]);
+        let said = &journal.of(&SHELL_REQUEST_NOT_SENT)[0];
+        assert_eq!(said.priority, Priority::Warning);
+        // The identifier, as the journal can carry it, and where the wire
+        // refused it.
+        assert!(
+            said.text.contains("\"test.atomos\\0Files\"") && said.text.contains("byte 11"),
+            "{}",
+            said.text
         );
     }
 

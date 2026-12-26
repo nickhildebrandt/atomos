@@ -235,19 +235,39 @@ impl Row {
 pub const UNKNOWN: &str = "unknown";
 
 /// The systemd unit the session's compositor runs in, whose journal holds
-/// the line that names its renderer.
+/// the entry that names its renderer.
 pub const SESSION_UNIT: &str = "atomos-desktop.service";
 
-/// What the compositor's line naming its renderer begins with
-/// (`atomos_compositor::kms`'s `DRAWS_WITH`, written again here: the driver
-/// links nothing of the product).
-const DRAWS_WITH: &str = "draws with ";
+/// The identifier of the compositor's entry where it draws on a GPU's own
+/// driver: `atomos_journal::message::compositor`'s
+/// `COMPOSITOR_DRAWS_ON_THE_GPU`, written again here, as the driver links
+/// nothing of the product; atomos-xtask's tests, which link both, hold it
+/// to the catalogue.
+pub const DRAWS_ON_THE_GPU: &str = "9b46257fa9d644dcaea644799095ce78";
 
-/// How that line ends, after the renderer and its node, for a GPU's own
-/// driver.
+/// The identifier of the compositor's entry where it draws with a software
+/// rasteriser: the catalogue's `COMPOSITOR_DRAWS_IN_SOFTWARE`, written
+/// again here as [`DRAWS_ON_THE_GPU`] is.
+pub const DRAWS_IN_SOFTWARE: &str = "1b93588ec870468681fcd53150ee436b";
+
+/// The field of those entries that names the renderer: the catalogue's
+/// `RENDERER`, written again here as [`DRAWS_ON_THE_GPU`] is.
+pub const RENDERER_FIELD: &str = "ATOMOS_COMPOSITOR_RENDERER";
+
+/// The field of those entries that names the DRM node drawn on: the
+/// catalogue's `NODE`, written again here as [`DRAWS_ON_THE_GPU`] is.
+pub const NODE_FIELD: &str = "ATOMOS_COMPOSITOR_NODE";
+
+/// The fields of the session's unit's entries [`renderer`] reads, as
+/// `journalctl --output=export --output-fields=` is asked for them: none
+/// written as binary.
+pub const FIELDS: &str = "MESSAGE_ID,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE";
+
+/// How a row's renderer ends, after the renderer and its node, for a GPU's
+/// own driver.
 const ON_THE_GPU: &str = ", on the GPU";
 
-/// How it goes on for a software rasteriser, before why that is a warning.
+/// How it ends for a software rasteriser.
 const IN_SOFTWARE: &str = ", in software";
 
 /// The claims that judge what a GPU draws: a pointer's and a touchpad's way
@@ -265,27 +285,42 @@ pub enum Drawn {
     Unknown,
 }
 
-/// The renderer the session's compositor last named in `journal`, its
-/// unit's lines of one boot: the last line that begins with the
-/// compositor's words, up to and with how it drew -- `softpipe on
-/// /dev/dri/card1, in software` -- and [`UNKNOWN`] where no line names one
-/// in those words. Nothing is guessed: a line of any other form names none.
+/// The renderer the session's compositor last named in `exported`, its
+/// unit's entries of one boot as `journalctl --output=export` writes them
+/// with [`FIELDS`]: of the last entry that is an instance of one of the
+/// compositor's two messages that name it -- found by its `MESSAGE_ID`,
+/// never by its prose (decision 0256) -- the renderer and the node its
+/// fields name and how it drew, `softpipe on /dev/dri/card1, in software`;
+/// [`UNKNOWN`] where no such entry names both. Nothing is guessed.
 #[must_use]
-pub fn renderer(journal: &str) -> String {
-    journal
-        .lines()
-        .rev()
-        .find_map(|line| line.trim_end().strip_prefix(DRAWS_WITH))
-        .and_then(|named| {
-            if named.ends_with(ON_THE_GPU) {
-                Some(named)
-            } else {
-                named
-                    .find(&format!("{IN_SOFTWARE}:"))
-                    .map(|at| &named[..at + IN_SOFTWARE.len()])
-            }
+pub fn renderer(exported: &str) -> String {
+    let field = |entry: &str, name: &str| {
+        entry
+            .lines()
+            .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+            .map(str::to_owned)
+    };
+    // The last entry of either message, then its fields: an entry that
+    // lacks one names nothing, and no earlier entry is taken for it.
+    exported
+        .split("\n\n")
+        .filter_map(|entry| {
+            let how = match field(entry, "MESSAGE_ID")?.as_str() {
+                DRAWS_ON_THE_GPU => ON_THE_GPU,
+                DRAWS_IN_SOFTWARE => IN_SOFTWARE,
+                _ => return None,
+            };
+            Some((entry, how))
         })
-        .map_or_else(|| UNKNOWN.to_owned(), str::to_owned)
+        .last()
+        .and_then(|(entry, how)| {
+            Some(format!(
+                "{} on {}{how}",
+                field(entry, RENDERER_FIELD)?,
+                field(entry, NODE_FIELD)?
+            ))
+        })
+        .unwrap_or_else(|| UNKNOWN.to_owned())
 }
 
 /// What drew the frames, by a row's `renderer`.
@@ -501,40 +536,54 @@ mod tests {
         assert_eq!(record.measured(), "tries-done 1 count");
     }
 
-    /// The compositor's line for a GPU's driver and for a software
-    /// rasteriser (`atomos_compositor::kms`'s `drawn_with`).
-    const GPU: &str =
-        "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU";
-    const SOFTWARE: &str =
-        "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor";
+    /// The compositor's entries for a GPU's driver and for a software
+    /// rasteriser, as `journalctl --output=export` writes them with
+    /// [`super::FIELDS`] (`atomos_compositor::kms`'s `drawn_with`), each
+    /// with the export's own fields before it and an empty line after it.
+    const GPU: &str = "__CURSOR=s=1\n__REALTIME_TIMESTAMP=1\nMESSAGE_ID=9b46257fa9d644dcaea644799095ce78\n\
+                       ATOMOS_COMPOSITOR_RENDERER=Mesa Intel(R) Graphics (ADL GT2)\n\
+                       ATOMOS_COMPOSITOR_NODE=/dev/dri/renderD128\n\n";
+    const SOFTWARE: &str = "__CURSOR=s=2\nMESSAGE_ID=1b93588ec870468681fcd53150ee436b\n\
+                            ATOMOS_COMPOSITOR_RENDERER=softpipe\n\
+                            ATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n";
+    /// An entry of the unit of no message of those.
+    const OTHER: &str = "__CURSOR=s=3\nMESSAGE_ID=0123456789abcdef0123456789abcdef\n\n";
 
     /// Verifies: a row names what drew the frames, never a guess.
-    /// Technique: equivalence classes of the session's lines -- a GPU's
-    /// driver, a software rasteriser, the last of several, a line of
-    /// another form after a known one, none; oracle: the compositor's own
-    /// words, or `unknown`.
+    /// Technique: equivalence classes of the session's entries -- a GPU's
+    /// driver, a software rasteriser, the last of several, an entry of
+    /// another message after a known one, a last one lacking a field after
+    /// a whole one, one with no identity, none; oracle: the compositor's own
+    /// fields, or `unknown`.
     #[test]
     fn the_renderer_is_the_compositor_s_last_word_or_unknown() {
         assert_eq!(
-            renderer(&format!("serving wayland-1\n{GPU}\n")),
+            renderer(&format!("__CURSOR=s=0\n\n{GPU}")),
             "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
         );
         assert_eq!(
-            renderer(&format!("{SOFTWARE}\n")),
+            renderer(SOFTWARE),
             "softpipe on /dev/dri/card1, in software"
         );
         assert_eq!(
-            renderer(&format!("{SOFTWARE}\n{GPU}\nsomething else\n")),
+            renderer(&format!("{SOFTWARE}{GPU}{OTHER}")),
             "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
         );
         assert_eq!(
-            renderer(&format!("{GPU}\ndraws with softpipe on /dev/dri/card1\n")),
-            UNKNOWN
+            renderer(&format!(
+                "{GPU}MESSAGE_ID=1b93588ec870468681fcd53150ee436b\n\
+                 ATOMOS_COMPOSITOR_RENDERER=softpipe\n\n"
+            )),
+            UNKNOWN,
+            "the last entry lacks its node: it names nothing, and the GPU's before it is no guess"
         );
         assert_eq!(
-            renderer("draws with softpipe on /dev/dri/card1, in software"),
+            renderer(
+                "ATOMOS_COMPOSITOR_RENDERER=softpipe\nATOMOS_COMPOSITOR_NODE=/dev/dri/card1\n\n"
+            ),
             UNKNOWN
         );
+        assert_eq!(renderer(OTHER), UNKNOWN);
         assert_eq!(renderer(""), UNKNOWN);
         assert_eq!(drawn(&renderer(GPU)), Drawn::OnTheGpu);
         assert_eq!(drawn(&renderer(SOFTWARE)), Drawn::InSoftware);

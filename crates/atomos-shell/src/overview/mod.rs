@@ -15,9 +15,9 @@
 
 mod imp;
 
-use atomos_desktop_kit::journal;
 use atomos_gettext::filled;
 use atomos_journal::Priority;
+use atomos_journal::message::shell::SHELL_APP_NOT_STARTED;
 use atomos_shell_model::desktop::Area;
 use glib::subclass::prelude::*;
 use gtk::prelude::*;
@@ -151,7 +151,15 @@ impl Overview {
             self,
             async move {
                 if let Err(error) = state.activate(&item, context.upcast_ref()).await {
-                    journal::failed(Priority::Warning, "the app could not be launched", &error);
+                    atomos_journal::say(
+                        Priority::Warning,
+                        &SHELL_APP_NOT_STARTED,
+                        format_args!(
+                            "the app {} could not be launched: {}",
+                            item.id(),
+                            atomos_error::said(&error)
+                        ),
+                    );
                     if let Some(overview) =
                         overview.filter(|overview| overview.is_open_since(opened))
                     {

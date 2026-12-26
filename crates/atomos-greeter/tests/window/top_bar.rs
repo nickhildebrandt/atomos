@@ -17,6 +17,7 @@ use atomos_greeter::clock;
 use atomos_greeter::power::Act;
 use atomos_greeter::window::{GROUP, HIGH_CONTRAST, Journal, LARGE_TEXT, Window};
 use atomos_journal::Priority;
+use atomos_journal::message::greeter::GREETER_POWER_ACTION_REFUSED;
 
 use crate::fakes::{Logind, Said, connection, fixed_clock, styled};
 use crate::{descendants, for_a_while, settled, until};
@@ -183,7 +184,7 @@ fn power_off_is_confirmed_then_asked() {
     respond(&window, "Restart");
     until("logind is asked", || !logind.done.borrow().is_empty());
     assert_eq!(*logind.done.borrow(), [("Reboot".to_owned(), false)]);
-    assert_eq!(said.lines(), []);
+    assert_eq!(said.entries(), []);
     window.destroy();
 }
 
@@ -196,13 +197,14 @@ fn a_refusal_is_said_to_the_journal() {
     WidgetExt::activate_action(&window, &format!("{GROUP}.power-off"), None)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     respond(&window, "Power Off");
-    until("the refusal is said", || !said.lines().is_empty());
-    let lines = said.lines();
-    assert_eq!(lines[0].0, Priority::Error);
+    until("the refusal is said", || !said.entries().is_empty());
+    // An entry of the refusal, naming the action asked and logind's why.
+    let entries = said.entries();
+    assert_eq!(said.said(), [GREETER_POWER_ACTION_REFUSED.name]);
+    assert_eq!(entries[0].priority, Priority::Error);
     assert!(
-        lines[0].1.starts_with("logind did not power-off: ")
-            && lines[0].1.contains("refused by the test"),
-        "{lines:?}"
+        entries[0].text.contains("power-off") && entries[0].text.contains("refused by the test"),
+        "{entries:?}"
     );
     window.destroy();
 }

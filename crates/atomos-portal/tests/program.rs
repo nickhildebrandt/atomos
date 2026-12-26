@@ -12,6 +12,8 @@ use std::num::NonZeroU32;
 
 use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::value::Value;
+use atomos_journal::message::Message as Catalogued;
+use atomos_journal::message::portal::{PORTAL_ENDED, PORTAL_MESSAGES_LET_GO};
 use atomos_testkit::bus::{Client, Scripted};
 use atomos_testkit::run::Run;
 
@@ -44,6 +46,15 @@ fn ended(run: Run) -> (Option<i32>, String) {
         out.status.code(),
         String::from_utf8_lossy(&out.stderr).into_owned(),
     )
+}
+
+/// Whether `said`, the program's standard error, holds an entry of
+/// `message` at `level` -- a stream shows it as `<level>[name] text` --
+/// that names `data`.
+fn entry(said: &str, message: &Catalogued, level: u8, data: &str) -> bool {
+    let start = format!("<{level}>[{}] ", message.name);
+    said.lines()
+        .any(|line| line.starts_with(&start) && line.contains(data))
 }
 
 /// The portal's questions before its name read and answered -- the rules
@@ -115,14 +126,27 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
 fn the_program_without_a_session_bus_says_so_and_ends() {
     let (code, said) = ended(program("").env_remove("DBUS_SESSION_BUS_ADDRESS"));
     assert_eq!(code, Some(1));
-    assert!(said.ends_with("<3>atomos-portal: the session's bus is not named: DBUS_SESSION_BUS_ADDRESS is not set\n"), "{said}");
+    assert!(
+        entry(
+            &said,
+            &PORTAL_ENDED,
+            3,
+            "DBUS_SESSION_BUS_ADDRESS is not set"
+        ),
+        "{said}"
+    );
     let (code, said) = ended(program(atomos_testkit::bus::CLOSED));
     assert_eq!(code, Some(1));
     assert!(
-        said.contains(&format!(
-            "<3>atomos-portal: the session's bus could not be reached: the bus at {} could not be connected to",
-            atomos_testkit::bus::CLOSED
-        )),
+        entry(
+            &said,
+            &PORTAL_ENDED,
+            3,
+            &format!(
+                "the bus at {} could not be connected to",
+                atomos_testkit::bus::CLOSED
+            )
+        ),
         "{said}"
     );
 }
@@ -137,8 +161,11 @@ fn the_program_whose_name_another_holds_or_is_refused_ends() {
     held.ended();
     assert_eq!(code, Some(1));
     assert!(
-        said.ends_with(
-            "<3>atomos-portal: org.freedesktop.portal.Desktop is held by another program\n"
+        entry(
+            &said,
+            &PORTAL_ENDED,
+            3,
+            "org.freedesktop.portal.Desktop is held by another program"
         ),
         "{said}"
     );
@@ -151,7 +178,15 @@ fn the_program_whose_name_another_holds_or_is_refused_ends() {
     let (code, said) = ended(program(refused.address()));
     refused.ended();
     assert_eq!(code, Some(1));
-    assert!(said.contains("<3>atomos-portal: org.freedesktop.portal.Desktop could not be taken: the call was refused as org.freedesktop.DBus.Error.AccessDenied: no"), "{said}");
+    assert!(
+        entry(
+            &said,
+            &PORTAL_ENDED,
+            3,
+            "org.freedesktop.portal.Desktop could not be taken: the call was refused as org.freedesktop.DBus.Error.AccessDenied: no"
+        ),
+        "{said}"
+    );
 }
 
 #[test]
@@ -165,7 +200,15 @@ fn the_program_refused_dconf_s_notices_ends() {
     let (code, said) = ended(program(refused.address()));
     refused.ended();
     assert_eq!(code, Some(1));
-    assert!(said.contains("<3>atomos-portal: dconf could not be followed: the session's bus failed: the call was refused as org.freedesktop.DBus.Error.AccessDenied: no"), "{said}");
+    assert!(
+        entry(
+            &said,
+            &PORTAL_ENDED,
+            3,
+            "dconf could not be followed: the session's bus failed: the call was refused as org.freedesktop.DBus.Error.AccessDenied: no"
+        ),
+        "{said}"
+    );
 }
 
 #[test]
@@ -189,7 +232,7 @@ fn messages_let_go_while_the_program_waited_make_it_ask_dconf_s_holder_again() {
     let (code, said) = ended(program(bus.address()));
     bus.ended();
     assert_eq!(code, Some(0), "{said}");
-    assert!(said.contains(" message(s) were let go while the portal waited for an answer; who holds dconf's name is asked again and the settings read again\n"), "{said}");
+    assert!(entry(&said, &PORTAL_MESSAGES_LET_GO, 4, ""), "{said}");
 }
 
 #[test]
@@ -210,7 +253,15 @@ fn the_program_serves_until_the_bus_closes_and_ends_where_it_breaks() {
     let (code, said) = ended(program(breaking.address()));
     breaking.ended();
     assert_eq!(code, Some(1));
-    assert!(said.contains("<3>atomos-portal: the session's bus failed: the session's bus failed: a message broke the protocol"), "{said}");
+    assert!(
+        entry(
+            &said,
+            &PORTAL_ENDED,
+            3,
+            "the session's bus failed: a message broke the protocol"
+        ),
+        "{said}"
+    );
 }
 
 #[test]

@@ -67,7 +67,22 @@ use std::time::Duration;
 
 use atomos_event_loop::LoopHandle;
 use atomos_graphics::{Readbacks, Rect, Renderer, Ticket};
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::compositor::{
+    BOUND, CLIENT_PID, COMPOSITOR_CLIENT_DISCONNECTED, COMPOSITOR_CLIENT_NOT_SERVED,
+    COMPOSITOR_CONCEALED_LATE, COMPOSITOR_DAMAGE_DIFFERS, COMPOSITOR_FIRMWARE_LOGO,
+    COMPOSITOR_FLIP_OVERDUE, COMPOSITOR_FRAME_DROPPED, COMPOSITOR_FRAME_FAULT,
+    COMPOSITOR_FRAMES_TIMED_BY_COMMITS, COMPOSITOR_FRAMES_TIMED_BY_FENCES,
+    COMPOSITOR_HANDOVER_FRAME_LEFT, COMPOSITOR_HANDOVER_FRAME_NOT_LEFT, COMPOSITOR_IMAGE_NOT_DRAWN,
+    COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_FIRST_FRAME,
+    COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT,
+    COMPOSITOR_MONITORS_LAID_OUT, COMPOSITOR_OUTPUT_NOT_TOLD, COMPOSITOR_SANDBOX_SOCKET_LOST,
+    COMPOSITOR_SCREEN_FAILURE, COMPOSITOR_SCREEN_NOT_OFF, COMPOSITOR_SCREEN_OFF,
+    COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
+    COMPOSITOR_STOPPING, COMPOSITOR_SWITCH_NOT_DONE, COMPOSITOR_SWITCH_NOT_MADE,
+    COMPOSITOR_WINDOW_FIRST_PRESENTED,
+};
+use atomos_journal::{Priority, Said};
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
@@ -348,7 +363,7 @@ pub trait Screen: Debug {
     }
 
     /// The lines the screen said since the last call, taken.
-    fn take_said(&mut self) -> Vec<(Priority, String)> {
+    fn take_said(&mut self) -> Vec<Said> {
         Vec::new()
     }
 
@@ -682,7 +697,10 @@ pub struct Session<S> {
     render_us: Option<i64>,
     statistics: Statistics,
     switched: Switched,
-    said: Vec<(Priority, String)>,
+    said: Vec<Said>,
+    /// The clients disconnected for what they did since the last
+    /// [`Session::say_said`], said with their fields.
+    dropped: Vec<clients::Dropped>,
     /// The applications' windows' first presentations, said apart from the
     /// other lines ([`Session::take_presented`]).
     presented: Vec<String>,
@@ -762,6 +780,7 @@ impl<S: Screen> Session<S> {
             statistics: Statistics::new(),
             switched: Switched::default(),
             said: untold,
+            dropped: Vec::new(),
             presented: Vec::new(),
             stopping: false,
             stop_asked_us: None,
@@ -807,7 +826,7 @@ impl<S: Screen> Session<S> {
     /// screen's renderer imports ([`Desktop::serve_dmabuf`]): what a
     /// compositor serving clients does before its first client comes.
     /// Returns the line that says what is served.
-    pub fn serve_dmabuf(&mut self) -> (Priority, String) {
+    pub fn serve_dmabuf(&mut self) -> Said {
         let importer = self.screen.renderer().importer();
         self.desktop.serve_dmabuf(&self.display.handle(), importer)
     }
@@ -826,6 +845,7 @@ impl<S: Screen> Session<S> {
             self.leave_front(now_us)?;
             self.said.push((
                 Priority::Notice,
+                &COMPOSITOR_SESSION_AWAY,
                 String::from("the session starts away from the front"),
             ));
         }
@@ -910,8 +930,11 @@ impl<S: Screen> Session<S> {
     /// ([`Session::may_stop`]).
     pub fn ask_to_stop(&mut self, who: &str) {
         self.stopping = true;
-        self.said
-            .push((Priority::Notice, format!("stopping, as {who} asked")));
+        self.said.push((
+            Priority::Notice,
+            &COMPOSITOR_STOPPING,
+            format!("stopping, as {who} asked"),
+        ));
     }
 
     /// Takes the screen from its last holder (decision 0269): the handover
@@ -946,6 +969,7 @@ impl<S: Screen> Session<S> {
             Ok(Some(logo)) => {
                 self.said.push((
                     Priority::Info,
+                    &COMPOSITOR_FIRMWARE_LOGO,
                     format!(
                         "the firmware's logo, {}x{} at {},{}, is the handover frame's",
                         logo.image.width, logo.image.height, logo.x, logo.y
@@ -956,6 +980,7 @@ impl<S: Screen> Session<S> {
             Ok(None) => {
                 self.said.push((
                     Priority::Info,
+                    &COMPOSITOR_FIRMWARE_LOGO,
                     String::from("the firmware describes no logo: the handover frame is black"),
                 ));
                 None
@@ -963,6 +988,7 @@ impl<S: Screen> Session<S> {
             Err(error) => {
                 self.said.push((
                     Priority::Warning,
+                    &COMPOSITOR_IMAGE_NOT_DRAWN,
                     format!(
                         "the firmware's logo is not drawn: {}",
                         atomos_error::said(&error)
@@ -1008,6 +1034,7 @@ impl<S: Screen> Session<S> {
         if bounded {
             self.said.push((
                 Priority::Warning,
+                &COMPOSITOR_CONCEALED_LATE,
                 format!(
                     "the screen did not show the content concealed within {} ms of the stop: it \
                      is given up as it is",
@@ -1035,10 +1062,12 @@ impl<S: Screen> Session<S> {
         let said = match self.screen.leave_shown() {
             Ok(()) => (
                 Priority::Info,
+                &COMPOSITOR_HANDOVER_FRAME_LEFT,
                 "the handover frame is left on the screen for its next holder".to_owned(),
             ),
             Err(error) => (
                 Priority::Warning,
+                &COMPOSITOR_HANDOVER_FRAME_NOT_LEFT,
                 format!(
                     "cannot leave the handover frame on the screen: {}",
                     atomos_error::said(&error)
@@ -1092,19 +1121,33 @@ impl<S: Screen> Session<S> {
         self.seat.is_some()
     }
 
-    /// Says the lines said since the last call through `say`, and the
+    /// Says through `record` the entries said since the last call, the
+    /// clients disconnected since, each with its process and the bound it
+    /// passed as fields of their own ([`CLIENT_PID`], [`BOUND`]), and the
     /// windows' first presentations since ([`Session::take_presented`]).
-    pub fn say_said(&mut self, say: &mut impl FnMut(Priority, &str)) {
-        for (priority, line) in self.take_said() {
-            say(priority, &line);
+    pub fn say_said(&mut self, record: &mut impl FnMut(&Entry<'_>)) {
+        for (priority, message, line) in self.take_said() {
+            record(&Entry::new(priority, message, &line));
+        }
+        for dropped in std::mem::take(&mut self.dropped) {
+            let line = dropped.to_string();
+            let pid = dropped.pid().map(|pid| pid.to_string());
+            record(
+                &Entry::new(Priority::Warning, &COMPOSITOR_CLIENT_DISCONNECTED, &line)
+                    .with(&disconnection(&dropped, pid.as_deref())),
+            );
         }
         for line in self.take_presented() {
-            say(Priority::Info, &line);
+            record(&Entry::new(
+                Priority::Info,
+                &COMPOSITOR_WINDOW_FIRST_PRESENTED,
+                &line,
+            ));
         }
     }
 
-    /// The lines said since the last call, taken.
-    pub fn take_said(&mut self) -> Vec<(Priority, String)> {
+    /// The entries said since the last call, taken.
+    pub fn take_said(&mut self) -> Vec<Said> {
         let mut said = std::mem::take(&mut self.said);
         said.append(&mut self.screen.take_said());
         said.append(&mut self.desktop.take_said());
@@ -1226,6 +1269,7 @@ impl<S: Screen> Session<S> {
             if let Err(error) = listen(source) {
                 self.said.push((
                     Priority::Warning,
+                    &COMPOSITOR_SANDBOX_SOCKET_LOST,
                     format!(
                         "the sandbox's socket of {app} is given up, as the loop refused it: {}",
                         atomos_error::said(&error)
@@ -1276,6 +1320,7 @@ impl<S: Screen> Session<S> {
     fn client_refused(&mut self, error: &io::Error) {
         self.said.push((
             Priority::Warning,
+            &COMPOSITOR_CLIENT_NOT_SERVED,
             format!(
                 "a client could not be served: {}",
                 atomos_error::said(error)
@@ -1292,6 +1337,7 @@ impl<S: Screen> Session<S> {
             drop(stream);
             self.said.push((
                 Priority::Warning,
+                &COMPOSITOR_KIOSK_CLIENT_REFUSED,
                 "refused a second client of the kiosk, while one is connected".to_owned(),
             ));
             return;
@@ -1315,8 +1361,11 @@ impl<S: Screen> Session<S> {
                     since_us: connected_us,
                     shown: false,
                 });
-                self.said
-                    .push((Priority::Info, "the kiosk's program connected".to_owned()));
+                self.said.push((
+                    Priority::Info,
+                    &COMPOSITOR_KIOSK_PROGRAM_CONNECTED,
+                    "the kiosk's program connected".to_owned(),
+                ));
             }
             Err(error) => self.client_refused(&error),
         }
@@ -1332,6 +1381,7 @@ impl<S: Screen> Session<S> {
         {
             self.said.push((
                 Priority::Info,
+                &COMPOSITOR_KIOSK_PROGRAM_LEFT,
                 "the kiosk's program left; waiting for it to connect again".to_owned(),
             ));
         }
@@ -1352,9 +1402,7 @@ impl<S: Screen> Session<S> {
         self.desktop.dispatched_us = now_us;
         self.clients
             .dispatch(&mut self.display, &mut self.desktop)?;
-        for dropped in self.clients.take_dropped() {
-            self.said.push((Priority::Warning, dropped.to_string()));
-        }
+        self.dropped.extend(self.clients.take_dropped());
         let ended = self.clients.take_ended();
         let pictures_gone = self.desktop.take_pictures_gone();
         self.kiosk_client_left();
@@ -1580,13 +1628,17 @@ impl<S: Screen> Session<S> {
                         self.come_to_front(now_us)?;
                         self.said.push((
                             Priority::Notice,
+                            &COMPOSITOR_SESSION_IN_FRONT,
                             String::from("the session is in front again"),
                         ));
                     }
                     Change::Active(false) if self.in_front => {
                         self.leave_front(now_us)?;
-                        self.said
-                            .push((Priority::Notice, String::from("the session left the front")));
+                        self.said.push((
+                            Priority::Notice,
+                            &COMPOSITOR_SESSION_AWAY,
+                            String::from("the session left the front"),
+                        ));
                     }
                     Change::Paused {
                         device,
@@ -1630,6 +1682,7 @@ impl<S: Screen> Session<S> {
                 let Some(seat) = &self.seat else {
                     self.said.push((
                         Priority::Info,
+                        &COMPOSITOR_SWITCH_NOT_MADE,
                         format!(
                             "no switch to virtual terminal {terminal}: the session has no seat"
                         ),
@@ -1658,6 +1711,7 @@ impl<S: Screen> Session<S> {
                     }
                     Err(error) => self.said.push((
                         Priority::Warning,
+                        &COMPOSITOR_SWITCH_NOT_MADE,
                         format!(
                             "no switch to virtual terminal {terminal}: {}",
                             atomos_error::said(&error)
@@ -1770,7 +1824,8 @@ impl<S: Screen> Session<S> {
         self.screen.invalidate();
         self.desktop.redraw();
         self.want_frames(now_us);
-        self.said.push((Priority::Info, said.to_owned()));
+        self.said
+            .push((Priority::Info, &COMPOSITOR_SCREEN_ON, said.to_owned()));
     }
 
     /// Every monitor turned off at `now_us`, once their time without input
@@ -1793,6 +1848,7 @@ impl<S: Screen> Session<S> {
                 blanking.blank();
                 self.said.push((
                     Priority::Info,
+                    &COMPOSITOR_SCREEN_OFF,
                     format!("the screen is off: {seconds} s without input"),
                 ));
             }
@@ -1801,6 +1857,7 @@ impl<S: Screen> Session<S> {
                 blanking.show(now_us);
                 self.said.push((
                     Priority::Warning,
+                    &COMPOSITOR_SCREEN_NOT_OFF,
                     format!(
                         "the screen could not be turned off: {}",
                         atomos_error::said(&error)
@@ -1840,6 +1897,7 @@ impl<S: Screen> Session<S> {
             self.show_again(now_us);
             self.said.push((
                 Priority::Warning,
+                &COMPOSITOR_SWITCH_NOT_DONE,
                 format!(
                     "logind accepted a switch of the virtual terminal, but the session was \
                      still in front {} ms later: its screen is drawn again",
@@ -1988,6 +2046,7 @@ impl<S: Screen> Session<S> {
                 {
                     self.said.push((
                         Priority::Warning,
+                        &COMPOSITOR_FRAME_FAULT,
                         format!("a frame of {} {fault}", head.name),
                     ));
                 }
@@ -2017,6 +2076,7 @@ impl<S: Screen> Session<S> {
                     waiting.overdue_said = true;
                     self.said.push((
                         Priority::Warning,
+                        &COMPOSITOR_FLIP_OVERDUE,
                         format!(
                             "a frame of {} has waited {} ms for its page flip: the GPU has \
                              not finished drawing it, or the display has not shown it; \
@@ -2040,6 +2100,7 @@ impl<S: Screen> Session<S> {
     pub fn say_failure(&mut self, what: &str, error: &Error) {
         self.said.push((
             Priority::Warning,
+            &COMPOSITOR_SCREEN_FAILURE,
             format!("{what}: {}", atomos_error::said(error)),
         ));
     }
@@ -2102,6 +2163,7 @@ impl<S: Screen> Session<S> {
         let names: Vec<String> = self.desktop.output_names();
         self.said.push((
             Priority::Notice,
+            &COMPOSITOR_MONITORS_LAID_OUT,
             format!("the monitors are {}", names.join(", ")),
         ));
         self.want_frames(now_us);
@@ -2332,6 +2394,7 @@ impl<S: Screen> Session<S> {
             Check::Differs { pixels, within } => {
                 self.said.push((
                     Priority::Error,
+                    &COMPOSITOR_DAMAGE_DIFFERS,
                     format!(
                         "a frame drawn by its damage differs from it drawn whole in \
                          {pixels} pixel(s), within {within}: the next is drawn whole"
@@ -2434,6 +2497,7 @@ impl<S: Screen> Session<S> {
         });
         self.said.push((
             Priority::Notice,
+            &COMPOSITOR_FRAME_DROPPED,
             String::from("a frame was dropped: the screen is another session's now"),
         ));
     }
@@ -2463,6 +2527,7 @@ impl<S: Screen> Session<S> {
         if let Some(connected_us) = waiting.first_frame {
             self.said.push((
                 Priority::Info,
+                &COMPOSITOR_KIOSK_FIRST_FRAME,
                 format!(
                     "the kiosk's program showed its first frame, {} ms after it connected",
                     (at_us - connected_us) / 1000
@@ -2601,10 +2666,11 @@ fn drawn(waiting: &mut Waiting, flip: Flip, statistics: &mut Statistics) -> Opti
 /// of their buffers, or, where those cannot be read, their commits alone,
 /// which leaves a GPU's drawing out of the frame clock's estimate, a
 /// fallback said rather than kept silent.
-fn timing_said(name: &str, drawing: Drawing) -> (Priority, String) {
+fn timing_said(name: &str, drawing: Drawing) -> Said {
     if drawing == Drawing::Unknown {
         (
             Priority::Warning,
+            &COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
             format!(
                 "the frames of {name} are timed by their commits alone: their buffers' \
                  fences cannot be read, so the time a GPU takes to draw them is not counted"
@@ -2613,6 +2679,7 @@ fn timing_said(name: &str, drawing: Drawing) -> (Priority, String) {
     } else {
         (
             Priority::Notice,
+            &COMPOSITOR_FRAMES_TIMED_BY_FENCES,
             format!("the frames of {name} are timed by the fences of their buffers"),
         )
     }
@@ -2635,7 +2702,7 @@ fn screen_space(heads: &[Driven]) -> Rectangle<Logical> {
 /// which no Wayland string carries. The screens' texts are a connector's
 /// name and an EDID's printable ASCII, so none holds one; the line says it
 /// where a screen ever gives one.
-fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<(Priority, String)>) {
+fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<Said>) {
     let mut left = 0_i32;
     let mut driven = Vec::new();
     let mut outputs = Vec::new();
@@ -2695,6 +2762,7 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<(Priority, String)
             )),
             Err(refused) => untold.push((
                 Priority::Warning,
+                &COMPOSITOR_OUTPUT_NOT_TOLD,
                 format!(
                     "the head {:?} is drawn and told of to no client: {}",
                     head.name,
@@ -2738,12 +2806,28 @@ pub const SLOW_FRAME_US: i64 = 1_500_000;
 /// in progress showed the content concealed at about 4.0 s.
 pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_FRAME_US;
 
+/// The fields of the entry of a client `dropped`: the bound it passed
+/// ([`BOUND`]) and, where the kernel said it, its process, `pid`
+/// ([`CLIENT_PID`]).
+fn disconnection<'a>(
+    dropped: &clients::Dropped,
+    pid: Option<&'a str>,
+) -> Vec<(FieldName, &'a str)> {
+    let mut fields = vec![(BOUND, dropped.word())];
+    if let Some(pid) = pid {
+        fields.push((CLIENT_PID, pid));
+    }
+    fields
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::{BOUND, CLIENT_PID, COMPOSITOR_OUTPUT_NOT_TOLD};
+    use atomos_wayland::clients::Dropped;
     use atomos_wayland::output::Scale;
 
-    use super::{Head, Output, laid_out};
+    use super::{Head, Output, disconnection, laid_out};
 
     /// A head of `name` and `model`, 320x240 at 60 Hz.
     fn head(name: &str, model: &str, serial: u64) -> Head {
@@ -2778,14 +2862,46 @@ mod tests {
             outputs.iter().map(Output::name).collect::<Vec<_>>(),
             ["LEFT-1"]
         );
+        assert_eq!(untold.len(), 1, "{untold:?}");
+        let (priority, message, line) = &untold[0];
         assert_eq!(
-            untold,
-            [(
-                Priority::Warning,
-                "the head \"RIGHT-1\" is drawn and told of to no client: the text holds a NUL \
-                 at byte 2, which no Wayland string can carry"
-                    .to_owned()
-            )]
+            (*priority, message.name),
+            (Priority::Warning, COMPOSITOR_OUTPUT_NOT_TOLD.name)
+        );
+        // The head, and why.
+        assert_eq!(
+            line,
+            "the head \"RIGHT-1\" is drawn and told of to no client: the text holds a NUL \
+             at byte 2, which no Wayland string can carry"
+        );
+    }
+
+    /// Requirement: a disconnected client's entry names its bound as a
+    /// field, and its process where the kernel said it, and no process
+    /// where it did not (decision 0256 §2). Technique: the two cases of a
+    /// process. Oracle: the fields written out.
+    #[test]
+    fn a_disconnection_names_its_process_only_where_the_kernel_said_it() {
+        let dropped = Dropped::Objects {
+            pid: None,
+            objects: 65_537,
+        };
+        let names = |fields: Vec<(atomos_journal::entry::FieldName, &str)>| {
+            fields
+                .into_iter()
+                .map(|(name, value)| (name.word().to_owned(), value.to_owned()))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            names(disconnection(&dropped, None)),
+            [(BOUND.word().to_owned(), "objects".to_owned())]
+        );
+        assert_eq!(
+            names(disconnection(&dropped, Some("7"))),
+            [
+                (BOUND.word().to_owned(), "objects".to_owned()),
+                (CLIENT_PID.word().to_owned(), "7".to_owned())
+            ]
         );
     }
 }

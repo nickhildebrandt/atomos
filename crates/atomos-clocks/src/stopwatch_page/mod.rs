@@ -22,8 +22,8 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_clocks_model::export;
 use atomos_clocks_model::stopwatch::State;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_LAPS_NOT_EXPORTED;
 use atomos_label_colour::Colour;
 
 use crate::binding;
@@ -273,7 +273,14 @@ impl StopwatchPage {
                     Ok(file) => page.export_to(&file).await,
                     Err(error) if error.matches(gtk::DialogError::Dismissed) => {}
                     Err(error) => {
-                        journal::failed(Priority::Warning, "no file to export to", &error);
+                        atomos_journal::say(
+                            Priority::Warning,
+                            &CLOCKS_LAPS_NOT_EXPORTED,
+                            format_args!(
+                                "no file to export the laps to: {}",
+                                atomos_error::said(&error)
+                            ),
+                        );
                     }
                 }
             }
@@ -296,7 +303,14 @@ impl StopwatchPage {
             )
             .await;
         if let Err((_, error)) = written {
-            journal::failed(Priority::Warning, "the laps could not be written", &error);
+            atomos_journal::say(
+                Priority::Warning,
+                &CLOCKS_LAPS_NOT_EXPORTED,
+                format_args!(
+                    "the laps could not be written: {}",
+                    atomos_error::said(&error)
+                ),
+            );
             self.toast(messages::LAPS_NOT_WRITTEN);
         }
     }

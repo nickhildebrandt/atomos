@@ -50,12 +50,14 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_frametrace::suites::{GUARD, Held, Leak, Load, Runs, first_presented, launched, leaks};
+use atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED;
 use atomos_programs::Program;
 use atomos_testkit::contention::Contention;
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
+use super::compositor::{self, CompositorEntry};
 use super::desktop::{as_ada, kit_apps};
 use super::pooled::as_root;
 
@@ -222,13 +224,45 @@ fn numeric_property(said: &str, key: &str) -> Option<i64> {
         .and_then(|value| value.trim().parse().ok())
 }
 
-/// The presentation's time and the processor time of the compositor's line
-/// of the first presentation of a window of `pid`, in microseconds: `line`
-/// as the console carries it.
-fn presented_of(line: &str, pid: i64) -> Option<(i64, i64)> {
-    first_presented(line)
+/// The presentation's time and the processor time of the compositor's
+/// entry of the first presentation of a window of `pid`
+/// ([`COMPOSITOR_WINDOW_FIRST_PRESENTED`]), in microseconds: `text` the
+/// entry's.
+fn presented_of(text: &str, pid: i64) -> Option<(i64, i64)> {
+    first_presented(text)
         .filter(|presented| presented.pid == pid)
         .map(|presented| (presented.at_us, presented.processor_us))
+}
+
+/// How many first presentations of a window the compositors of this boot
+/// said, as root reads them.
+fn presentations(port: u16, root: &Path) -> usize {
+    compositor::read_through(
+        &|script| as_root(port, root, script),
+        &[&COMPOSITOR_WINDOW_FIRST_PRESENTED],
+    )
+    .len()
+}
+
+/// The compositor's entries of a first presentation past the `since` the
+/// boot held ([`presentations`]), read again as its lines come on the
+/// console within a start's bound until `found` finds what it looks for.
+fn presented_after(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    since: usize,
+    found: impl Fn(&[CompositorEntry]) -> bool,
+) -> Vec<CompositorEntry> {
+    compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_WINDOW_FIRST_PRESENTED],
+        Timeout::Start.duration(),
+        |entries| found(entries.get(since..).unwrap_or_default()),
+    )
+    .into_iter()
+    .skip(since)
+    .collect()
 }
 
 /// Where the guest's tracefs is, and the script that empties its trace and
@@ -276,7 +310,7 @@ pub(crate) fn app_started(
             Cache::Cold => format!("sync && echo 3 > /proc/sys/vm/drop_caches && {TRACE_STARTED}"),
         },
     );
-    let since = machine.said().lines().count();
+    let since = presentations(port, root);
     let said = as_ada(
         port,
         key,
@@ -297,21 +331,19 @@ pub(crate) fn app_started(
             app.name
         );
     };
-    let found = |said: &str| {
-        said.lines()
-            .skip(since)
-            .find_map(|line| presented_of(&plain(line), pid))
+    let found = |entries: &[CompositorEntry]| {
+        entries
+            .iter()
+            .find_map(|entry| presented_of(&entry.text, pid))
     };
-    let console = machine.waiting_for(
-        &format!("{}'s first picture, process {pid}", app.name),
-        Timeout::Start.duration(),
-        |said| found(said).is_some(),
-    );
-    let Some((at, processor_us)) = found(&console) else {
+    let presented = presented_after(machine, (port, root), since, |entries| {
+        found(entries).is_some()
+    });
+    let Some((at, processor_us)) = found(&presented) else {
         panic!(
             "{}, process {pid}, presented no window:\n{}",
             app.name,
-            tail(&plain(&console))
+            compositor::Listing(&presented)
         );
     };
     let after = as_ada(
@@ -478,13 +510,13 @@ pub(crate) fn a_hundred_crashes_leave_the_compositor_as_it_was(
 ) {
     let (app, unit) = kit_apps().remove(0);
     super::desktop::every_app_stopped(machine, port, key);
-    crashed(machine, port, key, (app, &unit));
+    crashed(machine, port, (key, root), (app, &unit));
     let before = compositor_held(port, (key, root), at);
     let started = Instant::now();
     let mut left = Vec::new();
     let mut after = before;
     for crash in 2..=CRASHES {
-        crashed(machine, port, key, (app, &unit));
+        crashed(machine, port, (key, root), (app, &unit));
         after = compositor_held(port, (key, root), at);
         println!(
             "{MEASURED}: after crash {crash}: the compositor holds {} descriptors and {} KiB",
@@ -516,10 +548,15 @@ pub(crate) fn a_hundred_crashes_leave_the_compositor_as_it_was(
 /// gone, and cancels the restart its unit's `Restart=always` would make
 /// two seconds on -- its unit's failure forgotten, so that the manager's
 /// limit on starts does not count it.
-fn crashed(machine: &Machine, port: u16, key: &Path, (app, unit): (&Program, &str)) {
+fn crashed(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+    (app, unit): (&Program, &str),
+) {
     let name = app.identifier.expect("an app of the kit has an identifier");
     let path = atomos_activation::object_path(name);
-    let since = machine.said().lines().count();
+    let since = presentations(port, root);
     let said = as_ada(
         port,
         key,
@@ -532,21 +569,17 @@ fn crashed(machine: &Machine, port: u16, key: &Path, (app, unit): (&Program, &st
     let pid = numeric_property(&said, "MainPID")
         .filter(|pid| *pid > 0)
         .unwrap_or_else(|| panic!("{} has no process:\n{said}", app.name));
-    let presented = |said: &str| {
-        said.lines()
-            .skip(since)
-            .any(|line| presented_of(&plain(line), pid).is_some())
+    let presented = |entries: &[CompositorEntry]| {
+        entries
+            .iter()
+            .any(|entry| presented_of(&entry.text, pid).is_some())
     };
-    let console = machine.waiting_for(
-        &format!("{}'s picture, process {pid}", app.name),
-        Timeout::Start.duration(),
-        presented,
-    );
+    let said = presented_after(machine, (port, root), since, presented);
     assert!(
-        presented(&console),
+        presented(&said),
         "{} presented no window:\n{}",
         app.name,
-        tail(&plain(&console))
+        compositor::Listing(&said)
     );
     let ended = as_ada(
         port,

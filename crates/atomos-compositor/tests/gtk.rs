@@ -2086,7 +2086,7 @@ fn a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_
         .session
         .take_said()
         .into_iter()
-        .map(|(_, line)| line)
+        .map(|(_, _, line)| line)
         .collect();
     let lines = std::mem::take(&mut hand.lines);
     let ended = ended(child);

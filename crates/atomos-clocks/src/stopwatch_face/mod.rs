@@ -36,8 +36,10 @@ use atomos_clocks_interface::files;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::record;
 use atomos_clocks_model::stopwatch::{LIMIT, Named};
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::{
+    CLOCKS_STOPWATCH_LEFT_OUT, CLOCKS_STOPWATCHES_NOT_KEPT, CLOCKS_STOPWATCHES_NOT_WRITTEN,
+};
 use atomos_label_colour::Colour;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -299,17 +301,21 @@ impl StopwatchFace {
         let boot = match boot.load_contents_future().await {
             Ok((bytes, _)) => files::boot(&bytes),
             Err(error) => {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Warning,
-                    "the boot's identity could not be read, so the stopwatches are not kept",
-                    &error,
+                    &CLOCKS_STOPWATCHES_NOT_KEPT,
+                    format_args!(
+                        "the boot's identity could not be read, so the stopwatches are not kept: {}",
+                        atomos_error::said(&error)
+                    ),
                 );
                 return;
             }
         };
         let Some(boot) = boot else {
-            journal::say(
+            atomos_journal::say(
                 Priority::Warning,
+                &CLOCKS_STOPWATCHES_NOT_KEPT,
                 "the boot's identity is no UUID, so the stopwatches are not kept",
             );
             return;
@@ -321,10 +327,13 @@ impl StopwatchFace {
         match read {
             Ok((bytes, _)) => match stopwatches::read(&bytes) {
                 Ok(kept) => self.restored(kept),
-                Err(error) => journal::failed(
+                Err(error) => atomos_journal::say(
                     Priority::Warning,
-                    "the stopwatches kept are left out",
-                    &error,
+                    &CLOCKS_STOPWATCH_LEFT_OUT,
+                    format_args!(
+                        "the stopwatches kept are left out: {}",
+                        atomos_error::said(&error)
+                    ),
                 ),
             },
             Err(error) if error.matches(gio::IOErrorEnum::NotFound) => {}
@@ -332,10 +341,13 @@ impl StopwatchFace {
                 // Not kept this time, rather than an empty list written
                 // over the file that could not be read.
                 self.imp().keeping.replace(None);
-                journal::failed(
+                atomos_journal::say(
                     Priority::Warning,
-                    "the stopwatches kept could not be read, so none are kept",
-                    &error,
+                    &CLOCKS_STOPWATCHES_NOT_KEPT,
+                    format_args!(
+                        "the stopwatches kept could not be read, so none are kept: {}",
+                        atomos_error::said(&error)
+                    ),
                 );
                 return;
             }
@@ -357,8 +369,9 @@ impl StopwatchFace {
         }
         for named in kept {
             if self.store().n_items() as usize >= LIMIT {
-                journal::say(
+                atomos_journal::say(
                     Priority::Warning,
+                    &CLOCKS_STOPWATCH_LEFT_OUT,
                     "a stopwatch kept is left out: the stopwatches are at their limit",
                 );
                 break;
@@ -366,7 +379,11 @@ impl StopwatchFace {
             match named {
                 Ok(named) => self.append(&StopwatchItem::restored(&named, &now, &clock)),
                 Err(error) => {
-                    journal::failed(Priority::Warning, "a stopwatch is left out", &error);
+                    atomos_journal::say(
+                        Priority::Warning,
+                        &CLOCKS_STOPWATCH_LEFT_OUT,
+                        format_args!("a stopwatch is left out: {}", atomos_error::said(&error)),
+                    );
                 }
             }
         }
@@ -475,10 +492,13 @@ impl StopwatchFace {
             async move {
                 let storing = gio::spawn_blocking(move || stored(&file, &bytes)).await;
                 if let Err(error) = joined(storing) {
-                    journal::failed(
+                    atomos_journal::say(
                         Priority::Warning,
-                        "the stopwatches could not be kept",
-                        &error,
+                        &CLOCKS_STOPWATCHES_NOT_WRITTEN,
+                        format_args!(
+                            "the stopwatches could not be written: {}",
+                            atomos_error::said(&error)
+                        ),
                     );
                 }
                 face.imp().writing.set(false);
@@ -533,10 +553,13 @@ impl StopwatchFace {
         }
         let bytes = stopwatches::written(&self.kept(&now));
         if let Err(error) = stored(&file, &bytes) {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Warning,
-                "the stopwatches could not be kept",
-                &error,
+                &CLOCKS_STOPWATCHES_NOT_WRITTEN,
+                format_args!(
+                    "the stopwatches could not be written: {}",
+                    atomos_error::said(&error)
+                ),
             );
         }
     }

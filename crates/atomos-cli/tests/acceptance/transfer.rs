@@ -12,12 +12,17 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED,
+};
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::screen::{Button, click, drag, hold_button, point};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
+use super::compositor;
 use super::desktop::{PARKED, SCREEN, as_ada, settled};
+use super::pooled::as_root;
 
 /// What the Calculator shows as [`super::desktop_overview::the_overview_and_the_switcher`]
 /// leaves it: 6 x 7 worked out.
@@ -70,7 +75,11 @@ const STEPS: u32 = 16;
 /// Editor's text; and dragged from the Calculator, where it is still
 /// selected, and dropped in the Text Editor's text. The Text Editor is
 /// stopped after.
-pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &Path) {
+pub(crate) fn text_passes_between_two_apps(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
     machine
         .press_together(&["ctrl", "c"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -104,7 +113,7 @@ pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &P
     machine
         .press_together(&["ctrl", "v"])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let held = drafted(machine, port, key, 0, "the copied answer pasted");
+    let held = drafted(machine, port, (key, root), 0, "the copied answer pasted");
     // The primary selection.
     click(&mut monitor(machine), THE_ANSWER, SCREEN, Button::Left, 2)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -114,15 +123,15 @@ pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &P
     let held = drafted(
         machine,
         port,
-        key,
+        (key, root),
         held,
         "the selected answer pasted by the middle button",
     );
-    dragged(machine);
+    dragged(machine, port, root);
     drafted(
         machine,
         port,
-        key,
+        (key, root),
         held,
         "the selected answer dragged and dropped",
     );
@@ -154,13 +163,14 @@ pub(crate) fn text_passes_between_two_apps(machine: &Machine, port: u16, key: &P
 /// The answer, still selected in the Calculator, dragged to the Text
 /// Editor's text and dropped there, paced as a person drags: the button
 /// held past the toolkit's threshold until the compositor says the drag
-/// began -- GTK asks for it once it has read the motion, which under
+/// began ([`COMPOSITOR_DRAG_STARTED`], read again as its lines come on the
+/// console) -- GTK asks for it once it has read the motion, which under
 /// software rendering comes a second or more late, and a drag asked for
 /// after the release is refused, as Mutter refuses it -- then moved over
 /// the Text Editor, and let go only once the screen is still there, the
 /// Text Editor having read where the drag is and taken it.
-fn dragged(machine: &Machine) {
-    let began = drags_begun(machine);
+fn dragged(machine: &Machine, port: u16, root: &Path) {
+    let earlier = drags_begun(port, root);
     // Pointed at the answer and let rest, then pressed there.
     point(&mut monitor(machine), THE_ANSWER, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -174,20 +184,18 @@ fn dragged(machine: &Machine) {
     let start = (THE_ANSWER.0 + NUDGE, THE_ANSWER.1);
     point(&mut monitor(machine), start, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let deadline = Instant::now() + Timeout::Start.duration();
-    while drags_begun(machine) == began {
-        assert!(
-            Instant::now() < deadline,
-            "the drag of the selected answer never began; what the compositor said of \
-             drags:\n{}",
-            drags_said(machine)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the compositor's journal read every 200 ms until the drag began; the event it should wait on instead: its line of the drag, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    let begun = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_DRAG_STARTED],
+        Timeout::Start.duration(),
+        |entries| entries.len() > earlier,
+    );
+    assert!(
+        begun.len() > earlier,
+        "the drag of the selected answer never began; what the compositor said of drags:\n{}",
+        drags_said(port, root)
+    );
     for step in 1..=STEPS {
         let between = |from: u32, to: u32| {
             let moved = (i64::from(to) - i64::from(from)) * i64::from(step) / i64::from(STEPS);
@@ -210,19 +218,28 @@ fn dragged(machine: &Machine) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
-/// How many drags the compositor said began, by the console.
-fn drags_begun(machine: &Machine) -> usize {
-    plain(&machine.said()).matches("a drag began").count()
+/// How many drags the compositor said began ([`COMPOSITOR_DRAG_STARTED`]),
+/// as root reads its entries.
+fn drags_begun(port: u16, root: &Path) -> usize {
+    compositor::read_through(
+        &|script| as_root(port, root, script),
+        &[&COMPOSITOR_DRAG_STARTED],
+    )
+    .len()
 }
 
-/// Every line of the console that tells of a drag: the compositor's
-/// journal says each begun, refused, dropped or cancelled.
-fn drags_said(machine: &Machine) -> String {
-    plain(&machine.said())
-        .lines()
-        .filter(|line| line.contains("a drag "))
-        .collect::<Vec<_>>()
-        .join("\n")
+/// Every entry of the compositor's that tells of a drag, as root reads
+/// them: each begun, refused, dropped or cancelled.
+fn drags_said(port: u16, root: &Path) -> String {
+    let said = compositor::read_through(
+        &|script| as_root(port, root, script),
+        &[
+            &COMPOSITOR_DRAG_STARTED,
+            &COMPOSITOR_DRAG_REFUSED,
+            &COMPOSITOR_DRAG_ENDED,
+        ],
+    );
+    compositor::Listing(&said).to_string()
 }
 
 /// QMP, asked anew for each use: it takes one client at a time.
@@ -247,7 +264,13 @@ const SAVED: Duration = Duration::from_secs(6);
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn drafted(machine: &Machine, port: u16, key: &Path, before: usize, what: &str) -> usize {
+fn drafted(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+    before: usize,
+    what: &str,
+) -> usize {
     let deadline = Instant::now() + Timeout::Start.duration();
     let mut last = (String::new(), Instant::now());
     loop {
@@ -264,7 +287,7 @@ fn drafted(machine: &Machine, port: u16, key: &Path, before: usize, what: &str) 
             Instant::now() < deadline,
             "{what}: the Text Editor's draft holds {draft:?}, the answer {held} time(s), not \
              more than {before}; what the compositor said of drags:\n{}\n{}",
-            drags_said(machine),
+            drags_said(port, root),
             tail(&plain(&machine.said()))
         );
         #[expect(

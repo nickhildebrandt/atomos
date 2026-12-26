@@ -23,8 +23,10 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{settings, translation};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
+use atomos_journal::message::system_monitor::SYSTEM_MONITOR_SYSTEM_UNREAD;
 use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source;
 
@@ -89,10 +91,10 @@ pub fn run() -> glib::ExitCode {
 /// messages stay English.
 pub fn translate_from(directory: &Path) {
     if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
+        atomos_journal::say(
             Priority::Warning,
-            "the translations could not be bound",
-            &error,
+            &APP_TRANSLATIONS_NOT_BOUND,
+            atomos_error::said(&error),
         );
     }
 }
@@ -105,7 +107,15 @@ pub fn machine(root: &Path) -> Option<Box<dyn Source>> {
     match Reader::open(root) {
         Ok(reader) => Some(Box::new(reader)),
         Err(error) => {
-            journal::failed(Priority::Error, "the system could not be read", &error);
+            atomos_journal::say(
+                Priority::Error,
+                &SYSTEM_MONITOR_SYSTEM_UNREAD,
+                format_args!(
+                    "the system under {} could not be read: {}",
+                    root.display(),
+                    atomos_error::said(&error)
+                ),
+            );
             None
         }
     }

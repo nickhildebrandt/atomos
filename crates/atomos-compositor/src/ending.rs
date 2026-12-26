@@ -58,7 +58,12 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_event_loop::{EventLoop, Received, RegistrationToken};
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENTS_LEFT, COMPOSITOR_CLIENTS_LEFT_CONNECTED, COMPOSITOR_MANAGER_SILENT,
+    COMPOSITOR_NESTED, COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING,
+};
+use atomos_journal::{Priority, Said};
 use atomos_systemd_client::manager::{self, Mode};
 
 use crate::session::{self, Screen, Session};
@@ -108,7 +113,7 @@ enum Answer {
 
 /// The manager's answer once it came, with the line that says it: taken by
 /// the wait.
-type Told = Rc<RefCell<Option<(Answer, (Priority, String))>>>;
+type Told = Rc<RefCell<Option<(Answer, Said)>>>;
 
 /// What the wait does next.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -116,7 +121,7 @@ enum Next {
     /// The loop turns on.
     Turn,
     /// The wait is over, the line said where there is one.
-    End(Option<(Priority, String)>),
+    End(Option<Said>),
 }
 
 /// Asks the person's service manager on the bus at `address` to end the
@@ -136,7 +141,7 @@ pub fn ask(address: &str) -> Result<(), Error> {
 /// `listening` socket removed, where it has one -- a greeter's has none --,
 /// its graphical session asked to end through the session's bus at `bus`
 /// where there is one, once `start` is closed, and its clients waited for;
-/// every line said through `say`.
+/// every entry said through `record`.
 ///
 /// # Errors
 ///
@@ -147,7 +152,7 @@ pub fn end<S: Screen + 'static>(
     event_loop: &mut EventLoop<Session<S>>,
     listening: Option<RegistrationToken>,
     (bus, start): (Option<&str>, &Interlock),
-    mut say: impl FnMut(Priority, &str),
+    mut record: impl FnMut(&Entry<'_>),
 ) -> Result<(), session::Error> {
     if let Some(listening) = listening {
         event_loop.handle().remove(listening)?;
@@ -156,7 +161,7 @@ pub fn end<S: Screen + 'static>(
         return Ok(());
     };
     if !session.is_display_server() {
-        say(Priority::Info, NESTED);
+        record(&Entry::new(Priority::Info, &COMPOSITOR_NESTED, NESTED));
         return Ok(());
     }
     let told = asked(event_loop, address.to_owned(), start.clone())?;
@@ -164,9 +169,9 @@ pub fn end<S: Screen + 'static>(
     let asked_us = now_us()?;
     let mut answer = None;
     loop {
-        session.say_said(&mut say);
-        if let Some((state, (priority, line))) = told.borrow_mut().take() {
-            say(priority, &line);
+        session.say_said(&mut record);
+        if let Some((state, (priority, message, line))) = told.borrow_mut().take() {
+            record(&Entry::new(priority, message, &line));
             answer = Some(state);
         }
         let waited_us = now_us()?.saturating_sub(asked_us);
@@ -177,8 +182,8 @@ pub fn end<S: Screen + 'static>(
                 session::turn(event_loop, session, rest)?;
             }
             Next::End(line) => {
-                if let Some((priority, line)) = line {
-                    say(priority, &line);
+                if let Some((priority, message, line)) = line {
+                    record(&Entry::new(priority, message, &line));
                 }
                 return Ok(());
             }
@@ -189,13 +194,15 @@ pub fn end<S: Screen + 'static>(
 /// What the wait does next, the manager's `answer` had where it came, the
 /// session having had `connected` clients when it was asked to end and
 /// `left` now, `waited_us` microseconds on: it ends once the answer came
-/// and every client left, or at once on a refusal, or at [`ENDING`].
+/// and every client left, saying how long they took, or at once on a
+/// refusal, or at [`ENDING`], saying then what it did not wait out.
 fn next(answer: Option<Answer>, connected: usize, left: usize, waited_us: i64) -> Next {
     let took = waited_us / 1000;
     if answer.is_some() && left == 0 {
         return Next::End((connected > 0).then(|| {
             (
                 Priority::Info,
+                &COMPOSITOR_CLIENTS_LEFT,
                 format!("its {connected} client(s) left within {took} ms"),
             )
         }));
@@ -206,21 +213,26 @@ fn next(answer: Option<Answer>, connected: usize, left: usize, waited_us: i64) -
     if u128::try_from(waited_us).unwrap_or(0) < ENDING.as_micros() {
         return Next::Turn;
     }
-    Next::End(Some((
-        Priority::Notice,
-        if answer.is_none() {
+    Next::End(Some(if answer.is_none() {
+        (
+            Priority::Notice,
+            &COMPOSITOR_MANAGER_SILENT,
             format!(
                 "the person's service manager did not answer within {} s",
                 ENDING.as_secs()
-            )
-        } else {
+            ),
+        )
+    } else {
+        (
+            Priority::Notice,
+            &COMPOSITOR_CLIENTS_LEFT_CONNECTED,
             format!(
                 "{left} of its {connected} client(s) still connected after {} s end with the \
                  compositor",
                 ENDING.as_secs()
-            )
-        },
-    )))
+            ),
+        )
+    }))
 }
 
 /// Asks, on a thread of its own, the person's service manager on the bus
@@ -257,12 +269,13 @@ fn asked<S: Screen + 'static>(
 
 /// What the manager's answer `asked` means for the wait, and the line that
 /// says it.
-fn answered_as(asked: Result<(), Error>) -> (Answer, (Priority, String)) {
+fn answered_as(asked: Result<(), Error>) -> (Answer, Said) {
     match asked {
         Ok(()) => (
             Answer::Ending,
             (
                 Priority::Info,
+                &COMPOSITOR_SESSION_ENDING,
                 format!(
                     "the person's graphical session ends: {TARGET} stops in their service manager"
                 ),
@@ -272,6 +285,7 @@ fn answered_as(asked: Result<(), Error>) -> (Answer, (Priority, String)) {
             Answer::Refused,
             (
                 Priority::Notice,
+                &COMPOSITOR_SESSION_END_NOT_ASKED,
                 format!(
                     "the person's graphical session could not be asked to end, and its clients \
                      end with the compositor: {}",
@@ -286,32 +300,42 @@ fn answered_as(asked: Result<(), Error>) -> (Answer, (Priority, String)) {
 mod tests {
     use atomos_dbus::connection;
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::{
+        COMPOSITOR_CLIENTS_LEFT, COMPOSITOR_CLIENTS_LEFT_CONNECTED, COMPOSITOR_MANAGER_SILENT,
+        COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING,
+    };
 
-    use super::{Answer, ENDING, Error, Next, answered_as, next};
+    use super::{Answer, ENDING, Error, Next, TARGET, answered_as, next};
 
     #[test]
     fn an_answer_ends_the_session_or_says_why_it_cannot() {
+        let (answer, (priority, message, line)) = answered_as(Ok(()));
         assert_eq!(
-            answered_as(Ok(())),
+            (answer, priority, message.name),
             (
                 Answer::Ending,
-                (
-                    Priority::Info,
-                    String::from(
-                        "the person's graphical session ends: graphical-session.target stops in \
-                         their service manager"
-                    )
-                )
+                Priority::Info,
+                COMPOSITOR_SESSION_ENDING.name
             )
         );
+        // The target it stops.
+        assert!(line.contains(TARGET), "{line}");
         let refused = Error::Manager(atomos_systemd_client::Error::from(
             connection::Error::Refused {
                 name: String::from("org.freedesktop.DBus.Error.ServiceUnknown"),
                 text: String::from("no manager"),
             },
         ));
-        let (answer, (priority, line)) = answered_as(Err(refused));
-        assert_eq!((answer, priority), (Answer::Refused, Priority::Notice));
+        let (answer, (priority, message, line)) = answered_as(Err(refused));
+        assert_eq!(
+            (answer, priority, message.name),
+            (
+                Answer::Refused,
+                Priority::Notice,
+                COMPOSITOR_SESSION_END_NOT_ASKED.name
+            )
+        );
+        // The refusal, with every cause.
         assert_eq!(
             line,
             "the person's graphical session could not be asked to end, and its clients end with \
@@ -321,7 +345,7 @@ mod tests {
         );
         let unreached = Error::Bus(connection::Error::Closed);
         assert_eq!(
-            answered_as(Err(unreached)).1.1,
+            answered_as(Err(unreached)).1.2,
             "the person's graphical session could not be asked to end, and its clients end with \
              the compositor: the session's bus could not be reached: the bus closed the connection"
         );
@@ -330,46 +354,53 @@ mod tests {
     #[test]
     fn the_wait_ends_once_answered_and_every_client_left_or_at_its_bound() {
         let bound = i64::try_from(ENDING.as_micros()).expect("micros");
-        // Answered, and every client gone: said, with how long it took.
-        assert_eq!(
-            next(Some(Answer::Ending), 6, 0, 312_400),
-            Next::End(Some((
+        // Answered, and every client gone: said, with how many and how
+        // long they took.
+        let left = |answer, connected, waited_us| match next(Some(answer), connected, 0, waited_us)
+        {
+            Next::End(Some((priority, message, line))) => Some((priority, message.name, line)),
+            Next::End(None) | Next::Turn => None,
+        };
+        let said = |count: usize, took: i64| {
+            Some((
                 Priority::Info,
-                String::from("its 6 client(s) left within 312 ms")
-            )))
-        );
+                COMPOSITOR_CLIENTS_LEFT.name,
+                format!("its {count} client(s) left within {took} ms"),
+            ))
+        };
+        assert_eq!(left(Answer::Ending, 6, 312_400), said(6, 312));
         // No client to wait for: nothing said.
         assert_eq!(next(Some(Answer::Ending), 0, 0, 10), Next::End(None));
         // A refusal ends the wait, the clients left as they are.
         assert_eq!(next(Some(Answer::Refused), 2, 2, 10), Next::End(None));
         // A refusal, and every client gone of its own: how long they took is
         // said all the same, after the line that said the refusal.
-        assert_eq!(
-            next(Some(Answer::Refused), 2, 0, 4_000),
-            Next::End(Some((
-                Priority::Info,
-                String::from("its 2 client(s) left within 4 ms")
-            )))
-        );
+        assert_eq!(left(Answer::Refused, 2, 4_000), said(2, 4));
         // Every client gone, but no answer yet; or an answer, and clients
         // still there: the loop turns on, up to the bound.
         assert_eq!(next(None, 1, 0, 10), Next::Turn);
         assert_eq!(next(Some(Answer::Ending), 3, 1, bound - 1), Next::Turn);
+        // At the bound: what was not waited out, by its message, with the
+        // clients still there and the bound.
+        let Next::End(Some((priority, message, line))) = next(Some(Answer::Ending), 3, 1, bound)
+        else {
+            panic!("the wait ends at its bound");
+        };
         assert_eq!(
-            next(Some(Answer::Ending), 3, 1, bound),
-            Next::End(Some((
-                Priority::Notice,
-                String::from(
-                    "1 of its 3 client(s) still connected after 5 s end with the compositor"
-                )
-            )))
+            (priority, message.name),
+            (Priority::Notice, COMPOSITOR_CLIENTS_LEFT_CONNECTED.name)
         );
+        assert!(
+            line.starts_with("1 of its 3 ") && line.contains(" 5 s "),
+            "{line}"
+        );
+        let Next::End(Some((priority, message, line))) = next(None, 3, 0, bound) else {
+            panic!("the wait ends at its bound");
+        };
         assert_eq!(
-            next(None, 3, 0, bound),
-            Next::End(Some((
-                Priority::Notice,
-                String::from("the person's service manager did not answer within 5 s")
-            )))
+            (priority, message.name),
+            (Priority::Notice, COMPOSITOR_MANAGER_SILENT.name)
         );
+        assert!(line.ends_with(" 5 s"), "{line}");
     }
 }

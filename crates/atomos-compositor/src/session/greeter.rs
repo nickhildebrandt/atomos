@@ -9,6 +9,9 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_GREETER_ENDED, COMPOSITOR_GREETER_NOT_STARTED, COMPOSITOR_GREETER_STARTED,
+};
 use atomos_syscall::process::ChildStatus;
 
 use super::{Screen, Session, SessionLocations};
@@ -49,12 +52,14 @@ impl<S: Screen> Session<S> {
                 self.greeter = Some(greeter);
                 self.said.push((
                     Priority::Info,
+                    &COMPOSITOR_GREETER_STARTED,
                     format!("started the greeter from {}", program.display()),
                 ));
             }
             Err(error) => {
                 self.said.push((
                     Priority::Error,
+                    &COMPOSITOR_GREETER_NOT_STARTED,
                     format!(
                         "the greeter could not be started from {}: {}; the compositor ends",
                         program.display(),
@@ -102,6 +107,7 @@ impl<S: Screen> Session<S> {
             .unwrap_or(Ended(ChildStatus::Exited(1)));
         self.greeter_ended = Some(ended);
         self.stopping = true;
-        self.said.push((Priority::Notice, ended.said()));
+        self.said
+            .push((Priority::Notice, &COMPOSITOR_GREETER_ENDED, ended.said()));
     }
 }

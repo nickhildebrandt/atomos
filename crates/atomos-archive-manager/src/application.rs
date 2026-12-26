@@ -22,9 +22,13 @@ use atomos_archive_manager_model::format::TYPES;
 use atomos_archive_manager_model::reading::Reader;
 use atomos_archive_manager_model::register::Register;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{settings, translation};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
+use atomos_journal::message::archive_manager::{
+    ARCHIVE_MANAGER_LEFTOVERS_NOT_REMOVED, ARCHIVE_MANAGER_PARTIAL_REMOVED,
+};
+use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 
 use crate::batch::{self, Batch};
 use crate::keys;
@@ -117,10 +121,10 @@ pub fn run_with(reader: &Reader) -> glib::ExitCode {
 /// messages stay English.
 pub fn translate_from(directory: &Path) {
     if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
+        atomos_journal::say(
             Priority::Warning,
-            "the translations could not be bound",
-            &error,
+            &APP_TRANSLATIONS_NOT_BOUND,
+            atomos_error::said(&error),
         );
     }
 }
@@ -367,18 +371,22 @@ pub fn register(cache: &Path) -> Register {
 pub fn swept(cache: &Path) {
     match register(cache).swept() {
         Ok(removed) => removed.iter().for_each(|partial| {
-            journal::say(
+            atomos_journal::say(
                 Priority::Notice,
-                &format!(
+                &ARCHIVE_MANAGER_PARTIAL_REMOVED,
+                format_args!(
                     "a partial file an ended process left was removed: {}",
                     partial.display()
                 ),
             );
         }),
-        Err(error) => journal::failed(
+        Err(error) => atomos_journal::say(
             Priority::Warning,
-            "the partial files ended processes left could not be looked for",
-            &error,
+            &ARCHIVE_MANAGER_LEFTOVERS_NOT_REMOVED,
+            format_args!(
+                "the partial files ended processes left could not be looked for: {}",
+                atomos_error::said(&error)
+            ),
         ),
     }
     let Ok(entries) = std::fs::read_dir(cache) else {
@@ -389,10 +397,13 @@ pub fn swept(cache: &Path) {
         .filter(|entry| is_left(&entry.file_name()))
         .for_each(|entry| {
             let _ = std::fs::remove_dir_all(entry.path()).inspect_err(|error| {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Warning,
-                    "a folder members were opened into could not be removed",
-                    error,
+                    &ARCHIVE_MANAGER_LEFTOVERS_NOT_REMOVED,
+                    format_args!(
+                        "a folder members were opened into could not be removed: {}",
+                        atomos_error::said(error)
+                    ),
                 );
             });
         });

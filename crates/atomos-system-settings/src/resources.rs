@@ -8,8 +8,8 @@
 
 use std::sync::Once;
 
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 
 /// Where the resource's icons are, as GTK's icon theme looks a resource
 /// path through: `scalable/apps/<name>.svg` under it.
@@ -37,14 +37,17 @@ pub fn register() -> Result<(), glib::Error> {
     Ok(())
 }
 
-/// Says in the journal a resource that could not be registered: the panels
+/// Says to `journal` a resource that could not be registered: the panels
 /// then show no icons.
-pub fn registered(result: Result<(), glib::Error>) {
+pub fn registered(result: Result<(), glib::Error>, journal: &mut dyn atomos_journal::Journal) {
     if let Err(error) = result {
-        journal::failed(
+        journal.say(
             Priority::Warning,
-            "the icons could not be registered",
-            &error,
+            &APP_RESOURCES_NOT_REGISTERED,
+            format_args!(
+                "the icons could not be registered: {}",
+                atomos_error::said(&error)
+            ),
         );
     }
 }
@@ -58,6 +61,8 @@ pub fn icons() {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
+    use atomos_journal::{Priority, Recording};
     use atomos_system_settings_model::panel::ALL;
 
     use super::{ICONS, register, registered};
@@ -83,10 +88,22 @@ mod tests {
 
     #[test]
     fn a_resource_not_registered_is_said() {
-        registered(Err(glib::Error::new(
-            gio::ResourceError::Internal,
-            "the bundle is no resource",
-        )));
-        registered(Ok(()));
+        let mut journal = Recording::default();
+        registered(
+            Err(glib::Error::new(
+                gio::ResourceError::Internal,
+                "the bundle is no resource",
+            )),
+            &mut journal,
+        );
+        registered(Ok(()), &mut journal);
+        let said = journal.of(&APP_RESOURCES_NOT_REGISTERED);
+        assert_eq!(journal.entries.len(), 1, "{journal:?}");
+        assert_eq!(said[0].priority, Priority::Warning);
+        assert!(
+            said[0].text.ends_with("the bundle is no resource"),
+            "{}",
+            said[0].text
+        );
     }
 }

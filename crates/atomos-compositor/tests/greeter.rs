@@ -22,6 +22,8 @@ use atomos_compositor::session::{self, Session, SessionLocations};
 use atomos_compositor::shell::greeter::{Ended, Greeter};
 use atomos_compositor::time::Monotonic;
 use atomos_event_loop::EventLoop;
+use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_GREETER_ENDED;
 use atomos_syscall::process::ChildStatus;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
@@ -126,11 +128,13 @@ fn the_greeter_is_the_session_s_one_client_and_the_session_stops_with_its_status
     std::io::Write::write_all(&mut &daemon, b"go\n").expect("answered");
     until_stopping(&mut session, &mut event_loop);
     assert_eq!(session.greeter_ended(), Some(Ended(ChildStatus::Exited(5))));
-    let said = session.take_said();
+    let said = common::named(session.take_said());
+    // Said by its message, with the greeter's status.
     assert!(
         said.iter()
-            .any(|(_, line)| line
-                == "the greeter ended (exit status: 5); the compositor ends with it"),
+            .any(|(priority, message, line)| *priority == Priority::Notice
+                && *message == COMPOSITOR_GREETER_ENDED.name
+                && line.contains("(exit status: 5)")),
         "{said:?}"
     );
 }

@@ -10,6 +10,8 @@ use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 
 use atomos_desktop_testkit::harness::Test;
+use atomos_journal::Priority;
+use atomos_journal::message::shell::SHELL_COMPONENT_NOT_STARTED;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
 use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
@@ -59,27 +61,39 @@ fn run(arguments: &[&str], environment: &[(&str, &str)]) -> (Option<i32>, String
     )
 }
 
+/// The entry a component that could not start says, as its standard error
+/// shows it -- its priority and its message's name, `<3>[name] ` -- then
+/// `why`: an entry read by its identity, never by its prose (decision
+/// 0256).
+fn not_started(why: &str) -> String {
+    format!(
+        "<{}>[{}] {why}",
+        Priority::Error.level(),
+        SHELL_COMPONENT_NOT_STARTED.name
+    )
+}
+
 fn an_unknown_role_is_refused() {
     let (code, said) = run(&["dock"], &[]);
     assert_eq!(code, Some(1));
     assert!(
-        said.contains(
-            "atomos-shell: \"dock\" is no role of the shell: it is one of panel, overview, \
-             switcher or close-dialog"
-        ),
+        said.contains(&not_started(
+            "\"dock\" is no role of the shell: it is one of panel, overview, switcher or \
+             close-dialog"
+        )),
         "{said}"
     );
     let (code, said) = run(&[], &[]);
     assert_eq!(code, Some(1));
     assert!(
-        said.contains("usage: atomos-shell panel|overview|switcher"),
+        said.contains(&not_started("usage: atomos-shell panel|overview|switcher")),
         "{said}"
     );
 }
 
 /// A command line that names no role is refused before anything starts:
 /// with no compositor's socket named, it is the role the program says is
-/// wrong, in its one line and nothing else -- no display, font or bus
+/// wrong, in its one entry and nothing else -- no display, font or bus
 /// opened, whose messages a unit failing at every start would put in the
 /// journal at each start.
 fn a_wrong_command_line_is_refused_before_anything_opens() {
@@ -87,8 +101,13 @@ fn a_wrong_command_line_is_refused_before_anything_opens() {
     assert_eq!(code, Some(1));
     assert_eq!(
         said,
-        "atomos-shell: \"dock\" is no role of the shell: it is one of panel, overview, switcher \
-         or close-dialog\n"
+        format!(
+            "{}\n",
+            not_started(
+                "\"dock\" is no role of the shell: it is one of panel, overview, switcher or \
+                 close-dialog"
+            )
+        )
     );
 }
 
@@ -151,7 +170,9 @@ fn a_socket_not_named_is_refused() {
     let (code, said) = run(&["panel"], &[("WAYLAND_DISPLAY", "")]);
     assert_eq!(code, Some(1));
     assert!(
-        said.contains("atomos-shell: WAYLAND_DISPLAY names no socket of the compositor's"),
+        said.contains(&not_started(
+            "WAYLAND_DISPLAY names no socket of the compositor's"
+        )),
         "{said}"
     );
     // A name without the directory it is in.
@@ -164,10 +185,10 @@ fn a_socket_not_named_is_refused() {
     );
     assert_eq!(code, Some(1));
     assert!(
-        said.contains(
-            "atomos-shell: WAYLAND_DISPLAY=\"wayland-9\" is a name in XDG_RUNTIME_DIR, which is \
-             unset or no absolute path"
-        ),
+        said.contains(&not_started(
+            "WAYLAND_DISPLAY=\"wayland-9\" is a name in XDG_RUNTIME_DIR, which is unset or no \
+             absolute path"
+        )),
         "{said}"
     );
 }
@@ -181,11 +202,10 @@ fn a_socket_not_there_is_refused() {
     );
     assert_eq!(code, Some(1));
     assert!(
-        said.contains(&format!(
-            "atomos-shell: the compositor's socket {} could not be connected to: No such file or \
-             directory",
+        said.contains(&not_started(&format!(
+            "the compositor's socket {} could not be connected to: No such file or directory",
             socket.display()
-        )),
+        ))),
         "{said}"
     );
 }

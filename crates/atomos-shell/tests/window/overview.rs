@@ -10,7 +10,10 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{activation, typing};
-use atomos_journal::Priority;
+use atomos_journal::message::shell::{
+    SHELL_BUS_NOT_REACHED, SHELL_FAVOURITES_NOT_READ, SHELL_LAUNCHER_UPDATE_REFUSED,
+};
+use atomos_journal::{Priority, Recording};
 use atomos_shell::app_item::AppItem;
 use atomos_shell::caption_item::CaptionItem;
 use atomos_shell::connection::Request;
@@ -456,18 +459,32 @@ fn launcher_entries_arrive_on_the_bus() {
     let item = games().unwrap_or_else(|| panic!("no Games"));
     assert_eq!(item.count_label(), "7");
     assert!(item.urgent());
-    // Neither a wrong signature nor a refused update changes anything.
+    // Neither a wrong signature nor a refused update changes anything; each
+    // is said, naming its sender.
     let named = sender
         .unique_name()
         .unwrap_or_else(|| panic!("the app's connection has no name"));
-    launcher_entry::heard(&state, &bus, &named, &"x".to_variant());
+    let mut journal = Recording::default();
+    launcher_entry::heard(&state, &bus, &named, &"x".to_variant(), &mut journal);
     launcher_entry::heard(
         &state,
         &bus,
         &named,
         &launcher_update("test.atomos.Games", &[("progress", f64::NAN.to_variant())]),
+        &mut journal,
     );
     assert!(!item.progress_visible());
+    assert_eq!(
+        journal.said(),
+        [
+            "shell-launcher-update-refused",
+            "shell-launcher-update-refused"
+        ]
+    );
+    for entry in journal.of(&SHELL_LAUNCHER_UPDATE_REFUSED) {
+        assert_eq!(entry.priority, Priority::Notice);
+        assert!(entry.text.contains(named.as_str()), "{}", entry.text);
+    }
     // The app Games sets the entry of the app Music: ignored. Its own next
     // update, heard after it, shows that it was heard.
     let music = || {
@@ -507,6 +524,7 @@ fn launcher_entries_arrive_on_the_bus() {
             &bus,
             &unnamed,
             &launcher_update("test.atomos.Games", &[("count", count.to_variant())]),
+            &mut journal,
         );
     }
     until("the waiting update merged after the first", || {
@@ -535,7 +553,9 @@ fn launcher_entries_leave_with_their_sender() {
     let (state, _) = state();
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
-    atomos_shell::application::listen_on(&state, Ok(bus.clone()));
+    let mut journal = Recording::default();
+    atomos_shell::application::listen_on(&state, Ok(bus.clone()), &mut journal);
+    assert_eq!(journal, Recording::default(), "a bus reached says nothing");
     // Each sender is told once, at its first update: as Music, then -- the
     // files changed between -- as Pictures.
     let directory = tempfile::tempdir().unwrap_or_else(|error| panic!("{}", crate::said(&error)));
@@ -690,12 +710,21 @@ fn the_state_alone() {
     // Without a session bus, the dock shows no progress, said to the
     // journal.
     let refused = glib::Error::new(gio::IOErrorEnum::NotFound, "no session bus");
-    atomos_shell::application::listen_on(&state, Err(refused));
+    let mut journal = Recording::default();
+    atomos_shell::application::listen_on(&state, Err(refused), &mut journal);
     assert!(
         state
             .dock()
             .iter::<AppItem>()
             .all(|item| item.is_ok_and(|item| !item.progress_visible()))
+    );
+    assert_eq!(journal.said(), ["shell-bus-not-reached"]);
+    let unreached = &journal.of(&SHELL_BUS_NOT_REACHED)[0];
+    assert_eq!(unreached.priority, Priority::Warning);
+    assert!(
+        unreached.text.contains("no session bus"),
+        "{}",
+        unreached.text
     );
 }
 
@@ -764,8 +793,9 @@ fn the_favourites_come_first_in_their_order() {
     // default, none of it installed here.
     let settings = atomos_desktop_kit::settings::open(atomos_shell::application::IDENTIFIER)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut journal = Recording::default();
     assert_eq!(
-        atomos_shell::application::favourites(Ok(settings.clone())),
+        atomos_shell::application::favourites(Ok(settings.clone()), &mut journal),
         [
             "org.gnome.Epiphany.desktop",
             "org.gnome.Calendar.desktop",
@@ -797,9 +827,18 @@ fn the_favourites_come_first_in_their_order() {
     let missing = Err(atomos_desktop_kit::settings::Error::Missing {
         schema: atomos_shell::application::IDENTIFIER.to_owned(),
     });
+    assert_eq!(journal, Recording::default(), "favourites read say nothing");
     assert_eq!(
-        atomos_shell::application::favourites(missing),
+        atomos_shell::application::favourites(missing, &mut journal),
         Vec::<String>::new()
+    );
+    assert_eq!(journal.said(), ["shell-favourites-not-read"]);
+    let unread = &journal.of(&SHELL_FAVOURITES_NOT_READ)[0];
+    assert_eq!(unread.priority, Priority::Warning);
+    assert!(
+        unread.text.contains(atomos_shell::application::IDENTIFIER),
+        "{}",
+        unread.text
     );
 }
 

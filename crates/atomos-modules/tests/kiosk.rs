@@ -788,7 +788,7 @@ fn served() -> u16 {
                 });
             },
             std::thread::sleep,
-            |_, line| eprintln!("{line}"),
+            |_, _, line| eprintln!("{line}"),
         );
     });
     port

@@ -9,8 +9,8 @@
 //! size and whether it is maximised are the compositor's to keep, as every
 //! window's (decision 0361).
 
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
 
 /// The schema's identifier: the application's.
 pub const SCHEMA: &str = "de.ts13.atomos.SystemSettings";
@@ -27,29 +27,49 @@ pub mod keys {
     pub const CLOCK_FORMAT: &str = "clock-format";
 }
 
-/// Says in the journal a panel that could not be kept as the last shown.
-pub fn written(result: Result<(), glib::BoolError>) {
+/// Says to `journal` a panel that could not be kept as the last shown.
+pub fn written(result: Result<(), glib::BoolError>, journal: &mut dyn atomos_journal::Journal) {
     if let Err(error) = result {
-        journal::failed(
+        journal.say(
             Priority::Warning,
-            "the last panel could not be kept",
-            &error,
+            &APP_SETTING_NOT_WRITTEN,
+            format_args!(
+                "the last panel could not be kept ({}): {}",
+                keys::LAST_PANEL,
+                atomos_error::said(&error)
+            ),
         );
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
+    use atomos_journal::{Priority, Recording};
+
     use super::written;
 
     #[test]
     fn a_last_panel_not_written_is_said() {
-        written(Err(glib::BoolError::new(
-            "the key is not writable",
-            file!(),
-            "a_last_panel_not_written_is_said",
-            line!(),
-        )));
-        written(Ok(()));
+        let mut journal = Recording::default();
+        written(
+            Err(glib::BoolError::new(
+                "the key is not writable",
+                file!(),
+                "a_last_panel_not_written_is_said",
+                line!(),
+            )),
+            &mut journal,
+        );
+        written(Ok(()), &mut journal);
+        let said = journal.of(&APP_SETTING_NOT_WRITTEN);
+        assert_eq!(journal.entries.len(), 1, "{journal:?}");
+        assert_eq!(said[0].priority, Priority::Warning);
+        assert!(
+            said[0].text.contains("last-panel")
+                && said[0].text.ends_with("the key is not writable"),
+            "{}",
+            said[0].text
+        );
     }
 }

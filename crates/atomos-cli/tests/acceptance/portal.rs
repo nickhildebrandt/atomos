@@ -14,6 +14,11 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{
+    CALLER, COMPOSITOR_CALL_REFUSED, COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_SCREENSHOT_TAKEN,
+    PICTURE_SIZE, REFUSAL,
+};
 use atomos_modules::systemd::person;
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
@@ -21,6 +26,7 @@ use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
+use super::compositor::{self, CompositorEntry};
 use super::desktop::{BAR_HEIGHT, SLACK, as_ada, every_app_stopped, settled, timeless};
 use super::login::{logged_in, logged_in_as};
 
@@ -52,9 +58,9 @@ fn portal_unit() -> String {
     format!("{}/atomos-portal.service", person::DIRECTORY)
 }
 
-/// What the compositor says once its privileged interfaces are served.
-const INTERFACES_SERVED: &str =
-    "the privileged interfaces are served as de.ts13.atomos.Compositor on the session's bus";
+/// The name the compositor's privileged interfaces are served as, which its
+/// entry of their being served names.
+const INTERFACES_NAME: &str = "de.ts13.atomos.Compositor";
 
 /// The portal's call, as `ada` makes it from a login of hers: in no unit.
 const ASKED: &str = "busctl --user call de.ts13.atomos.Compositor /de/ts13/atomos/Compositor \
@@ -99,68 +105,52 @@ fn background(pixel: [u8; 3]) -> bool {
         .all(|(&shown, under)| shown.abs_diff(under) <= 2)
 }
 
-/// The console's line that says `what`, waited for within the boot's
-/// bound.
-fn console_line(machine: &Machine, what: &str) -> String {
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    loop {
-        let said = plain(&machine.said());
-        if let Some(line) = said.lines().find(|line| line.contains(what)) {
-            return line.to_owned();
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the console never said {what:?}\n{}",
-            tail(&said)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a line on the serial console, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
+/// What the compositor said this boot of `message`, read from the journal
+/// as root (`root` its key) by the message's identity
+/// ([`compositor::read_by_root`]).
+fn compositor_said(port: u16, root: &Path, message: &Message) -> Vec<CompositorEntry> {
+    compositor::read_by_root(port, root, &[message])
+        .unwrap_or_else(|| panic!("the session's journal could not be read"))
 }
 
-/// What the compositor said this boot, read from
-/// the journal as root (`root` its key): every line of it, where the
-/// console, under the load of a booting desktop, may carry fewer.
-fn compositor_said(port: u16, root: &Path) -> String {
-    let (read, said) = logged_in_as(
-        "root",
-        port,
-        root,
-        // By its program: its process leaves the unit for logind's scope of
-        // the session, and its lines are the scope's.
-        "journalctl -b -q --no-pager -o cat _EXE=/usr/lib/atomos/atomos-compositor",
-    );
-    assert!(read, "the session's journal could not be read: {said}");
-    said
+/// The compositor's entry of `message` that is `the_one` -- by its fields
+/// --, waited for within the answer's bound as the console grows by the
+/// compositor's lines ([`compositor::awaited`]), read as root (`root` its
+/// key) through `port`.
+#[track_caller]
+fn compositor_entry(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    message: &Message,
+    the_one: impl Fn(&CompositorEntry) -> bool,
+) -> CompositorEntry {
+    compositor::awaited(
+        machine,
+        (port, root),
+        &[message],
+        Timeout::Answer.duration(),
+        |entries| entries.iter().any(&the_one),
+    )
+    .into_iter()
+    .find(|entry| the_one(entry))
+    .unwrap_or_else(|| panic!("the compositor said no such entry of {}", message.name))
 }
 
-/// The compositor's line that says `what` ([`compositor_said`]), waited
-/// for within the answer's bound.
-fn compositor_line(port: u16, root: &Path, what: &str) -> String {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    loop {
-        let said = compositor_said(port, root);
-        if let Some(line) = said.lines().find(|line| line.contains(what)) {
-            return line.to_owned();
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the compositor never said {what:?}:\n{said}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a line of the compositor's in the journal, read again over ssh every half second; the event it should wait on instead: the line as journald writes it, followed by one `journalctl --follow` over a single ssh session whose output is read until the line"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
+/// Whether the compositor's `entry` names the caller it is of, its field
+/// [`CALLER`], by a unique bus name.
+fn names_its_caller(entry: &CompositorEntry) -> bool {
+    matches!(entry.field(&CALLER).as_slice(), [caller] if caller.starts_with(":1."))
+}
+
+/// Whether the compositor refused a call in `entry` for `why`, its field
+/// [`REFUSAL`], naming its caller ([`names_its_caller`]).
+fn refused_for(entry: &CompositorEntry, why: &str) -> bool {
+    entry.field(&REFUSAL) == [why] && names_its_caller(entry)
 }
 
 /// The compositor's privileged interfaces on `ada`'s bus, as the portal
-/// and everybody else finds them (decision 0219): served, said on the
-/// console; a call of hers from a login refused, and of the portal's name
+/// and everybody else finds them (decision 0219): served, said in the
+/// journal; a call of hers from a login refused, and of the portal's name
 /// from a unit file in her home; and the portal's own unit, laid under
 /// `/usr` by root (`root` its key), given its picture, which flashes on the
 /// screen and is gone. The pictures of the screen before, during and after
@@ -171,7 +161,20 @@ pub(crate) fn only_the_portal_takes_a_picture(
     (key, root): (&Path, &Path),
     pictures: &Path,
 ) {
-    println!("{}", console_line(machine, INTERFACES_SERVED));
+    let served = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_INTERFACES_SERVED],
+        Timeout::Boot.duration(),
+        |entries| !entries.is_empty(),
+    );
+    assert!(
+        served
+            .iter()
+            .all(|entry| entry.text.contains(INTERFACES_NAME)),
+        "{served:?}"
+    );
+    println!("{served:?}");
     let until = Instant::now() + Timeout::Boot.duration();
     while !logged_in(port, key, "true").0 {
         assert!(
@@ -213,8 +216,10 @@ pub(crate) fn only_the_portal_takes_a_picture(
         "{refused}"
     );
     println!(
-        "{}",
-        compositor_line(port, root, "is in none of the units that may ask")
+        "{:?}",
+        compositor_entry(machine, (port, root), &COMPOSITOR_CALL_REFUSED, |entry| {
+            refused_for(entry, "outside-the-units")
+        })
     );
     // The portal's name, from a unit file of hers that shadows the image's.
     let shadowed = as_ada(
@@ -234,18 +239,17 @@ pub(crate) fn only_the_portal_takes_a_picture(
     println!("a unit file in the home: {shadowed}");
     assert!(shadowed.contains("Access denied"), "{shadowed}");
     println!(
-        "{}",
-        compositor_line(
-            port,
-            root,
-            "unit atomos-portal.service is read from \"/home/ada/.config/systemd/user/\
-             atomos-portal.service\", not from under /usr"
-        )
+        "{:?}",
+        compositor_entry(machine, (port, root), &COMPOSITOR_CALL_REFUSED, |entry| {
+            refused_for(entry, "uninstalled")
+        })
     );
     // Neither was given a picture: the compositor took none.
+    let taken = compositor_said(port, root, &COMPOSITOR_SCREENSHOT_TAKEN);
     assert!(
-        !compositor_said(port, root).contains("took a picture"),
-        "a refused call was given a picture"
+        taken.is_empty(),
+        "a refused call was given a picture\n{}",
+        compositor::Listing(&taken)
     );
 
     // The apps out of the way, stopped once her manager's reloads are
@@ -306,7 +310,7 @@ fn the_portal_s_picture_flashes(
     assert!(
         ran && answered.starts_with("uuh 640 400 "),
         "the portal's unit was given no picture: {answered}\nthe compositor said:\n{}",
-        compositor_said(port, root)
+        compositor::Listing(&compositor_said(port, root, &COMPOSITOR_CALL_REFUSED))
     );
     let (at, flash) = shown
         .iter()
@@ -350,7 +354,12 @@ fn the_portal_s_picture_flashes(
     }
     // The compositor said it, naming who asked.
     println!(
-        "{}",
-        compositor_line(port, root, "took a picture of 640x400 for :1.")
+        "{:?}",
+        compositor_entry(
+            machine,
+            (port, root),
+            &COMPOSITOR_SCREENSHOT_TAKEN,
+            |entry| entry.field(&PICTURE_SIZE) == ["640x400"] && names_its_caller(entry)
+        )
     );
 }

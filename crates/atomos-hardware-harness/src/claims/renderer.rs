@@ -4,22 +4,25 @@
 //! the render node it was given, and Mesa keeps no shader cache for it
 //! (roadmap M22.285, measurement 0237; the rulebook's R22.57).
 //!
-//! The compositor says at its start how it draws -- `draws with <renderer>
-//! on /dev/dri/renderD<n>` where it made its renderer on the render node,
-//! `cannot draw on <node>, so draws on the card's own open: <why>` where
-//! that failed, and `draws in software, with <renderer>: every frame costs
-//! the processor` where Mesa named no GPU's driver -- and Mesa says in the
-//! same stream whatever it does with a shader cache: `Failed to create
-//! <directory> for shader cache (<why>)---disabling.` where it was refused
-//! a directory, `disk shader cache: hits = <n>, misses = <n>` where it kept
-//! one. The confinement of every compositor says
-//! `MESA_SHADER_CACHE_DISABLE=true` (`atomos_modules::systemd::
+//! The compositor says at its start how it draws, as entries of the
+//! journal's catalogue (decision 0256), found by their `MESSAGE_ID`, never
+//! by their prose: `compositor-draws-on-the-gpu` where it made its renderer
+//! on a GPU's own driver, the node it draws on in its field
+//! `ATOMOS_COMPOSITOR_NODE` -- `/dev/dri/renderD<n>` where that is the
+//! render node --, `compositor-render-node-failed` where the render node
+//! could not be opened or drawn on, and `compositor-draws-in-software`
+//! where Mesa's software rasteriser draws. Mesa says in the same stream,
+//! as text of its own with no identity, whatever it does with a shader
+//! cache: `Failed to create <directory> for shader cache (<why>)---disabling.`
+//! where it was refused a directory, `disk shader cache: hits = <n>,
+//! misses = <n>` where it kept one. The confinement of every compositor
+//! says `MESA_SHADER_CACHE_DISABLE=true` (`atomos_modules::systemd::
 //! MESA_ENVIRONMENT`), so none of Mesa's lines about a cache is ever said.
 //!
-//! The claim reads the lines each running compositor wrote to the journal
-//! in this boot, by its process id and the boot's id, with the journal's
-//! one reader of its format -- the shipper's, `atomos_node::journal` -- and
-//! judges them alone ([`judged`]):
+//! The claim reads the entries each running compositor wrote to the
+//! journal in this boot, by its process id and the boot's id, with the
+//! journal's one reader of its format -- the shipper's,
+//! `atomos_node::journal` -- and judges them alone ([`judged`]):
 //!
 //! - any line of Mesa's about a shader cache fails it: the disabling did
 //!   not reach the compositor;
@@ -27,9 +30,9 @@
 //! - one drawn by the processor leaves it unmet, the reason said: a
 //!   software renderer neither keeps a cache nor names a GPU, so the claim
 //!   is answered elsewhere, on a machine with one -- never held here;
-//! - one whose renderer line the journal does not hold -- removed with an
+//! - one whose renderer entry the journal does not hold -- removed with an
 //!   old file, or not read -- leaves it invalid;
-//! - and it holds where every compositor's line names its renderer on a
+//! - and it holds where every compositor's entry names its renderer on a
 //!   render node.
 //!
 //! QEMU's machines draw with softpipe, which makes no cache, so only a
@@ -37,6 +40,10 @@
 
 use std::collections::BTreeMap;
 
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_RENDER_NODE_FAILED, NODE,
+};
 use atomos_node::journal::Journal;
 use atomos_node::journal::cursor::Cursor;
 use atomos_node::journal::file::Entry;
@@ -52,18 +59,9 @@ pub const CLAIM: &str = "renderer";
 /// What the claim traces to.
 pub const REQUIREMENTS: [&str; 4] = ["M22.285", "R22.57", "0237", "0263"];
 
-/// How the compositor's line begins where its renderer is made.
-pub const DRAWS_WITH: &str = "draws with ";
-
-/// What that line ends with where the renderer is made on a render node:
-/// ` on ` and the node's path.
-pub const ON_A_RENDER_NODE: &str = " on /dev/dri/renderD";
-
-/// How its line begins where its render node failed it.
-pub const NOT_ON_THE_NODE: &str = "cannot draw on ";
-
-/// How its line begins where it draws in software.
-pub const IN_SOFTWARE: &str = "draws in software, with ";
+/// How a render node's path begins, where the compositor's renderer is
+/// made on one.
+pub const RENDER_NODE: &str = "/dev/dri/renderD";
 
 /// What every line of Mesa's about a shader cache holds, in lower case:
 /// `Failed to create ... for shader cache`, `Cannot use ... for shader
@@ -84,7 +82,7 @@ pub const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
 pub const JOURNALS: [&str; 2] = ["/var/log/journal", "/run/log/journal"];
 
 /// The most entries one batch of the reader hands over: the compositor's
-/// lines, a few dozen a start, fit in the first.
+/// entries, a few dozen a start, fit in the first.
 pub const BATCH: usize = 1024;
 
 /// The most batches read of one directory: a bound on a journal journald
@@ -107,11 +105,33 @@ pub enum Error {
     NoJournal,
 }
 
+/// One entry a compositor's process said, as far as the claim reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Said {
+    /// The process that said it.
+    pub pid: u32,
+    /// The identifier of the catalogue's message it is an instance of,
+    /// `MESSAGE_ID`, as the journal writes it; none for a line a library
+    /// wrote, as Mesa's.
+    pub message: Option<String>,
+    /// The DRM node it names in its field [`NODE`], where it names one.
+    pub node: Option<String>,
+    /// Its text, `MESSAGE`.
+    pub text: String,
+}
+
+impl Said {
+    /// Whether it is an instance of `message`.
+    fn is(&self, message: &Message) -> bool {
+        self.message.as_deref() == Some(message.id().as_str())
+    }
+}
+
 /// What the journal held of the compositors' processes in this boot.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Read {
-    /// Each line, by the process that said it, oldest first.
-    pub lines: Vec<(u32, String)>,
+    /// Each entry, oldest first.
+    pub lines: Vec<Said>,
     /// What of the journal could not be read, a line each.
     pub unread: Vec<String>,
 }
@@ -136,7 +156,7 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
     }
 }
 
-/// The lines the processes `pids` wrote to `machine`'s journal in this
+/// The entries the processes `pids` wrote to `machine`'s journal in this
 /// boot, oldest first, read `batch` entries a time and in `batches` at
 /// most a directory: [`BATCH`] and [`BATCHES`] on a machine.
 ///
@@ -169,7 +189,7 @@ pub fn read(
             .filter(|pid| pids.contains(pid))
     };
     let mut read = Read::default();
-    let mut entries: Vec<(u64, u32, String)> = Vec::new();
+    let mut entries: Vec<(u64, Said)> = Vec::new();
     for directory in directories {
         let mut journal = Journal::of(&machine.path(&directory));
         read.unread.extend(journal.looked_at());
@@ -181,10 +201,20 @@ pub fn read(
             // Each entry handed over was selected by its process.
             entries.extend(held.entries.into_iter().filter_map(|entry| {
                 let pid = said_by(&entry)?;
-                let message = entry.field("MESSAGE").map_or_else(String::new, |message| {
-                    String::from_utf8_lossy(message).into_owned()
-                });
-                Some((entry.realtime, pid, message))
+                let text = |name: &str| {
+                    entry
+                        .field(name)
+                        .map(|value| String::from_utf8_lossy(value).into_owned())
+                };
+                Some((
+                    entry.realtime,
+                    Said {
+                        pid,
+                        message: text("MESSAGE_ID"),
+                        node: text(NODE.word()),
+                        text: text("MESSAGE").unwrap_or_default(),
+                    },
+                ))
             }));
             cursor = held.cursor;
             read_batches += 1;
@@ -201,11 +231,8 @@ pub fn read(
     }
     // The two directories hold an entry once: journald moves what it kept
     // in memory to the storage.
-    entries.sort_by_key(|(realtime, _, _)| *realtime);
-    read.lines = entries
-        .into_iter()
-        .map(|(_, pid, line)| (pid, line))
-        .collect();
+    entries.sort_by_key(|(realtime, _)| *realtime);
+    read.lines = entries.into_iter().map(|(_, said)| said).collect();
     Ok(read)
 }
 
@@ -219,7 +246,7 @@ pub fn identity(text: &str) -> Option<[u8; 16]> {
     Some(bytes)
 }
 
-/// How one compositor draws, as its lines say.
+/// How one compositor draws, as its entries say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Drawn {
     /// On a GPU's own driver, through a render node.
@@ -228,7 +255,7 @@ enum Drawn {
     NotOnTheNode,
     /// By the processor.
     InSoftware,
-    /// The journal holds no line of how.
+    /// The journal holds no entry of how.
     Unsaid,
 }
 
@@ -238,27 +265,38 @@ pub fn judged(pids: &[u32], read: &Read) -> Record {
     let mut drawn: BTreeMap<u32, Drawn> = pids.iter().map(|pid| (*pid, Drawn::Unsaid)).collect();
     let mut evidence = Vec::new();
     let mut cached = 0i64;
-    for (pid, line) in &read.lines {
-        let Some(how) = drawn.get_mut(pid) else {
+    for said in &read.lines {
+        let Some(how) = drawn.get_mut(&said.pid) else {
             continue;
         };
-        if line.to_lowercase().contains(SHADER_CACHE) {
+        let (pid, text) = (said.pid, &said.text);
+        if said.message.is_none() && text.to_lowercase().contains(SHADER_CACHE) {
             cached += 1;
-            evidence.push(format!("process {pid} said: {line}"));
-        } else if line.starts_with(NOT_ON_THE_NODE) {
+            evidence.push(format!("process {pid} said: {text}"));
+            continue;
+        }
+        let named = if said.is(&COMPOSITOR_RENDER_NODE_FAILED) {
             *how = Drawn::NotOnTheNode;
-            evidence.push(format!("process {pid} said: {line}"));
-        } else if line.starts_with(IN_SOFTWARE) {
+            &COMPOSITOR_RENDER_NODE_FAILED
+        } else if said.is(&COMPOSITOR_DRAWS_IN_SOFTWARE) {
             if *how != Drawn::NotOnTheNode {
                 *how = Drawn::InSoftware;
             }
-            evidence.push(format!("process {pid} said: {line}"));
-        } else if line.starts_with(DRAWS_WITH) && line.contains(ON_A_RENDER_NODE) {
+            &COMPOSITOR_DRAWS_IN_SOFTWARE
+        } else if said.is(&COMPOSITOR_DRAWS_ON_THE_GPU)
+            && said
+                .node
+                .as_deref()
+                .is_some_and(|node| node.starts_with(RENDER_NODE))
+        {
             if *how == Drawn::Unsaid {
                 *how = Drawn::OnTheNode;
             }
-            evidence.push(format!("process {pid} said: {line}"));
-        }
+            &COMPOSITOR_DRAWS_ON_THE_GPU
+        } else {
+            continue;
+        };
+        evidence.push(format!("process {pid} said [{}] {text}", named.name));
     }
     evidence.extend(read.unread.iter().cloned());
     let measures = vec![
@@ -296,7 +334,7 @@ pub fn judged(pids: &[u32], read: &Read) -> Record {
         (
             Verdict::Invalid,
             format!(
-                "the journal holds no line of how processes {:?} draw: it says nothing of \
+                "the journal holds no entry of how processes {:?} draw: it says nothing of \
                  their renderer",
                 of(Drawn::Unsaid)
             ),
@@ -337,54 +375,102 @@ fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Re
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::message::Message;
+    use atomos_journal::message::compositor::{
+        COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_RENDER_NODE_FAILED,
+        COMPOSITOR_SERVING,
+    };
     use atomos_node::journal::file::File;
     use proptest::prelude::*;
 
     use super::{
-        BATCH, BATCHES, BOOT_ID, JOURNALS, MACHINE_ID, Read, identity, judged, read, record, run,
+        BATCH, BATCHES, BOOT_ID, JOURNALS, MACHINE_ID, NODE, Read, Said, identity, judged, read,
+        record, run,
     };
     use crate::command::Settings;
     use crate::machine::Machine;
     use crate::record::{Measure, Unit, Verdict};
     use crate::session::COMPOSITOR;
 
+    /// One entry: an instance of `message` -- none for a line of Mesa's --
+    /// naming `node`, where it names one, and saying `text`.
+    #[derive(Clone, Copy)]
+    struct Line(Option<&'static Message>, Option<&'static str>, &'static str);
+
+    /// The compositor's entry of how it draws on a GPU's driver, on `node`.
+    const fn gpu(node: &'static str, text: &'static str) -> Line {
+        Line(Some(&COMPOSITOR_DRAWS_ON_THE_GPU), Some(node), text)
+    }
+
+    /// A line of Mesa's own, of no message.
+    const fn mesa(text: &'static str) -> Line {
+        Line(None, None, text)
+    }
+
     /// The test laptop's compositor's start, as its journal held it on
     /// 2026-12-23 (measurement 0237), with the confinement's disabling.
-    const ON_THE_GPU: [&str; 2] = [
-        "draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/renderD128",
-        "frames: 412 drawn, 3 late",
+    const ON_THE_GPU: [Line; 2] = [
+        gpu(
+            "/dev/dri/renderD128",
+            "draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/renderD128, on the GPU",
+        ),
+        Line(
+            Some(&COMPOSITOR_SERVING),
+            None,
+            "serving wayland-1 on eDP-1",
+        ),
     ];
 
     /// The same start before it: Mesa refused the home it would keep its
     /// cache in, once for each of the two iris screens it made.
-    const REFUSED_A_CACHE: [&str; 3] = [
-        "Failed to create /home/a-person for shader cache (Permission denied)---disabling.",
-        "Failed to create /home/a-person for shader cache (Permission denied)---disabling.",
-        "draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/renderD128",
+    const REFUSED_A_CACHE: [Line; 3] = [
+        mesa("Failed to create /home/a-person for shader cache (Permission denied)---disabling."),
+        mesa("Failed to create /home/a-person for shader cache (Permission denied)---disabling."),
+        ON_THE_GPU[0],
     ];
 
     /// A start whose cache was kept, its statistics said.
-    const KEPT_A_CACHE: [&str; 2] = [
-        "draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/renderD128",
-        "disk shader cache:  hits = 9, misses = 0",
+    const KEPT_A_CACHE: [Line; 2] = [
+        ON_THE_GPU[0],
+        mesa("disk shader cache:  hits = 9, misses = 0"),
     ];
 
-    /// A QEMU machine's start: softpipe on the virtual GPU's render node.
-    const IN_SOFTWARE: [&str; 2] = [
-        "draws with softpipe on /dev/dri/renderD128",
-        "draws in software, with softpipe: every frame costs the processor",
+    /// A QEMU machine's start: Mesa has no driver for the virtual GPU, and
+    /// softpipe draws on the card.
+    const IN_SOFTWARE: [Line; 1] = [Line(
+        Some(&COMPOSITOR_DRAWS_IN_SOFTWARE),
+        Some("/dev/dri/card0"),
+        "draws with softpipe on /dev/dri/card0, in software: every frame costs the processor",
+    )];
+
+    /// A start whose render node failed it, and its card drawn on.
+    const NOT_ON_THE_NODE: [Line; 2] = [
+        Line(
+            Some(&COMPOSITOR_RENDER_NODE_FAILED),
+            None,
+            "cannot draw on /dev/dri/renderD128, so draws on the card's own open: EGL has no \
+             display",
+        ),
+        gpu(
+            "/dev/dri/card1",
+            "draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/card1, on the GPU",
+        ),
     ];
 
-    /// A start whose render node failed it.
-    const NOT_ON_THE_NODE: [&str; 2] = [
-        "cannot draw on /dev/dri/renderD128, so draws on the card's own open: EGL has no \
-         display",
-        "draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on /dev/dri/card1",
-    ];
+    /// `line` as said by `pid`.
+    fn by(pid: u32, line: Line) -> Said {
+        let Line(message, node, text) = line;
+        Said {
+            pid,
+            message: message.map(Message::id),
+            node: node.map(str::to_owned),
+            text: text.to_owned(),
+        }
+    }
 
-    fn said(pid: u32, lines: &[&str]) -> Read {
+    fn said(pid: u32, lines: &[Line]) -> Read {
         Read {
-            lines: lines.iter().map(|line| (pid, (*line).to_owned())).collect(),
+            lines: lines.iter().map(|line| by(pid, *line)).collect(),
             unread: Vec::new(),
         }
     }
@@ -404,8 +490,8 @@ mod tests {
         assert_eq!(
             record.evidence,
             [
-                "process 52384 said: draws with Mesa Intel(R) Iris(R) Xe Graphics (RPL-U) on \
-                 /dev/dri/renderD128",
+                "process 52384 said [compositor-draws-on-the-gpu] draws with Mesa Intel(R) Iris(R) \
+                 Xe Graphics (RPL-U) on /dev/dri/renderD128, on the GPU",
                 "processes [52384] draw on a GPU's driver through their render node, and Mesa \
                  said nothing of a shader cache"
             ]
@@ -434,7 +520,7 @@ mod tests {
         }
         // Also beside a compositor drawn by the processor.
         let mut lines = said(7, &IN_SOFTWARE);
-        lines.lines.push((7, KEPT_A_CACHE[1].to_owned()));
+        lines.lines.push(by(7, KEPT_A_CACHE[1]));
         assert_eq!(judged(&[7], &lines).verdict, Verdict::Failed);
     }
 
@@ -449,13 +535,13 @@ mod tests {
                  names no GPU: the claim is answered elsewhere, on a machine with one"
             )
         );
-        // Whichever line the journal held first.
-        let mut reversed = IN_SOFTWARE;
-        reversed.reverse();
-        assert_eq!(
-            judged(&[903], &said(903, &reversed)).verdict,
-            Verdict::Unmet
-        );
+        // Whichever entry the journal held first, beside the drawing step's
+        // GPU's on the render node.
+        let mut two = said(903, &IN_SOFTWARE);
+        two.lines.insert(0, by(903, ON_THE_GPU[0]));
+        assert_eq!(judged(&[903], &two).verdict, Verdict::Unmet);
+        two.lines.reverse();
+        assert_eq!(judged(&[903], &two).verdict, Verdict::Unmet);
         // And with a second compositor on a GPU beside it.
         let mut both = said(903, &IN_SOFTWARE);
         both.lines.extend(said(904, &ON_THE_GPU).lines);
@@ -472,16 +558,16 @@ mod tests {
         );
         // Drawn in software on the card's open after it: still failed.
         let mut lines = said(44, &NOT_ON_THE_NODE);
-        lines.lines.push((44, IN_SOFTWARE[1].to_owned()));
+        lines.lines.push(by(44, IN_SOFTWARE[0]));
         assert_eq!(judged(&[44], &lines).verdict, Verdict::Failed);
     }
 
     #[test]
-    fn a_compositor_whose_renderer_line_is_not_in_the_journal_leaves_it_invalid() {
+    fn a_compositor_whose_renderer_entry_is_not_in_the_journal_leaves_it_invalid() {
         let mut lines = said(52_384, &ON_THE_GPU);
-        // Another process's lines, and one of a compositor no longer
+        // Another process's entries, and one of a compositor no longer
         // running, are not its.
-        lines.lines.push((1, IN_SOFTWARE[1].to_owned()));
+        lines.lines.push(by(1, IN_SOFTWARE[0]));
         lines
             .unread
             .push("system@1.journal~: the file could not be read".to_owned());
@@ -491,7 +577,7 @@ mod tests {
             record.evidence[1..],
             [
                 "system@1.journal~: the file could not be read".to_owned(),
-                "the journal holds no line of how processes [60000] draw: it says nothing of \
+                "the journal holds no entry of how processes [60000] draw: it says nothing of \
                  their renderer"
                     .to_owned()
             ]
@@ -500,9 +586,13 @@ mod tests {
             record.measures[1],
             Measure::new("lines-read", 3, Unit::Count)
         );
-        // A renderer line on no render node is none.
+        // A renderer's entry on no render node is none; nor is its prose
+        // without its identity.
         let card = judged(&[5], &said(5, &[NOT_ON_THE_NODE[1]]));
         assert_eq!(card.verdict, Verdict::Invalid, "{card:?}");
+        let Line(_, node, text) = ON_THE_GPU[0];
+        let prose = judged(&[5], &said(5, &[Line(None, node, text)]));
+        assert_eq!(prose.verdict, Verdict::Invalid, "{prose:?}");
     }
 
     #[test]
@@ -537,9 +627,9 @@ mod tests {
         machine
     }
 
-    /// The process, boot and line of the first entry of a journal file
-    /// journald wrote that a process said a message in.
-    fn first_message(bytes: &[u8]) -> (u32, [u8; 16], String) {
+    /// The boot and entry of the first entry of a journal file journald
+    /// wrote that a process said a message in.
+    fn first_message(bytes: &[u8]) -> ([u8; 16], Said) {
         let mut file = File::open(bytes).expect("a journal file");
         (0..file.entries())
             .map(|index| file.entry(index).expect("an entry"))
@@ -548,16 +638,29 @@ mod tests {
                     .ok()?
                     .parse()
                     .ok()?;
-                let message = String::from_utf8_lossy(entry.field("MESSAGE")?).into_owned();
-                Some((pid, entry.boot_id, message))
+                let text = |name: &str| {
+                    entry
+                        .field(name)
+                        .map(|value| String::from_utf8_lossy(value).into_owned())
+                };
+                Some((
+                    entry.boot_id,
+                    Said {
+                        pid,
+                        message: text("MESSAGE_ID"),
+                        node: text(NODE.word()),
+                        text: text("MESSAGE")?,
+                    },
+                ))
             })
             .expect("a process's message")
     }
 
     #[test]
-    fn the_compositor_s_lines_are_read_from_the_journal_journald_wrote() {
+    fn the_compositor_s_entries_are_read_from_the_journal_journald_wrote() {
         let written = atomos_testkit::journal_files::ARCHIVED;
-        let (pid, boot, message) = first_message(written);
+        let (boot, message) = first_message(written);
+        let pid = message.pid;
         let directory = tempfile::tempdir().expect("a directory");
         // The boot id as the kernel writes it, in groups.
         let hex = hex::encode(boot);
@@ -575,8 +678,8 @@ mod tests {
         std::fs::write(journal.join("system.journal"), written).expect("written");
         let held = read(&machine, &[pid], (BATCH, BATCHES)).expect("read");
         assert!(held.unread.is_empty(), "{held:?}");
-        assert_eq!(held.lines.first(), Some(&(pid, message.clone())));
-        assert!(held.lines.iter().all(|(said_by, _)| *said_by == pid));
+        assert_eq!(held.lines.first(), Some(&message));
+        assert!(held.lines.iter().all(|said| said.pid == pid));
         // Read an entry a batch, the same lines, oldest first.
         assert_eq!(
             read(&machine, &[pid], (1, BATCHES)).expect("read").lines,
@@ -586,7 +689,7 @@ mod tests {
         // what was read is kept.
         assert!(held.lines.len() > 1, "{held:?}");
         let bounded = read(&machine, &[pid], (1, 1)).expect("read");
-        assert_eq!(bounded.lines, [(pid, message)]);
+        assert_eq!(bounded.lines, [message]);
         assert_eq!(
             bounded.unread,
             [format!(
@@ -647,7 +750,7 @@ mod tests {
         std::fs::create_dir_all(&journal).expect("made");
         std::fs::write(journal.join("system.journal"), b"no journal").expect("written");
         let held = read(&machine, &[10], (BATCH, BATCHES)).expect("read");
-        assert_eq!(held.lines, Vec::<(u32, String)>::new());
+        assert_eq!(held.lines, Vec::<Said>::new());
         assert_eq!(held.unread.len(), 1, "{held:?}");
         assert!(held.unread[0].starts_with("system.journal: "), "{held:?}");
         assert_eq!(
@@ -663,15 +766,32 @@ mod tests {
         /// cache is among a compositor's.
         #[test]
         fn any_lines_are_judged_and_a_cache_line_never_holds(
-            lines in proptest::collection::vec((0u32..4, ".{0,80}"), 0..12),
+            lines in proptest::collection::vec(
+                (0u32..4, 0usize..4, proptest::option::of("/dev/dri/[a-zD0-9]{0,10}"), ".{0,80}"),
+                0..12,
+            ),
             cached in any::<bool>(),
         ) {
+            let messages = [
+                None,
+                Some(&COMPOSITOR_DRAWS_ON_THE_GPU),
+                Some(&COMPOSITOR_DRAWS_IN_SOFTWARE),
+                Some(&COMPOSITOR_RENDER_NODE_FAILED),
+            ];
             let mut read = Read {
-                lines,
+                lines: lines
+                    .into_iter()
+                    .map(|(pid, message, node, text)| Said {
+                        pid,
+                        message: messages[message].map(Message::id),
+                        node,
+                        text,
+                    })
+                    .collect(),
                 unread: Vec::new(),
             };
             if cached {
-                read.lines.push((1, KEPT_A_CACHE[1].to_owned()));
+                read.lines.push(by(1, KEPT_A_CACHE[1]));
             }
             let record = judged(&[1, 2], &read);
             prop_assert!(!record.evidence.is_empty());

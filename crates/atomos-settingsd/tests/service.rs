@@ -24,6 +24,7 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use atomos_dbus::value::Value;
+use atomos_journal::message::settingsd::SETTINGSD_POWER_SERVICE_ABSENT;
 use atomos_journal::notify::Supervisor;
 use atomos_power::program::{Kernel, Pace, Places, serve};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -86,7 +87,9 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         power: false,
         ..Setup::laptop()
     });
-    machine.journal.awaited("the power service at ");
+    machine
+        .journal
+        .awaited(&SETTINGSD_POWER_SERVICE_ABSENT, "the power service at ");
     // The service on the machine: at 15 % on battery, the seat the test's.
     let root = machine.directory.path().to_owned();
     let sysfs = root.join("sys");

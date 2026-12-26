@@ -11,9 +11,9 @@ use std::path::PathBuf;
 use atomos_dbus::connection::Connection;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::portal::PORTAL_ENDED;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_portal::dconf;
-use atomos_portal::say;
 use atomos_portal::service::{NAME, PATIENCE, Places, Portal};
 
 /// `RequestName`'s `DO_NOT_QUEUE`: the name now, or not at all.
@@ -28,11 +28,11 @@ fn main() -> std::process::ExitCode {
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return std::process::ExitCode::from(status);
     }
-    let journal = &mut atomos_journal::Process;
+    let journal: &mut dyn atomos_journal::Journal = &mut atomos_journal::Process;
     let Some(address) = std::env::var("DBUS_SESSION_BUS_ADDRESS").ok() else {
-        say(
-            journal,
+        journal.say(
             Priority::Error,
+            &PORTAL_ENDED,
             "the session's bus is not named: DBUS_SESSION_BUS_ADDRESS is not set",
         );
         return std::process::ExitCode::FAILURE;
@@ -41,18 +41,18 @@ fn main() -> std::process::ExitCode {
     let mut connection = match Connection::open(&address, PATIENCE) {
         Ok(connection) => connection,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &PORTAL_ENDED,
                 format_args!("the session's bus could not be reached: {}", said(&error)),
             );
             return std::process::ExitCode::FAILURE;
         }
     };
     if let Err(error) = portal.follow(&mut connection, journal) {
-        say(
-            journal,
+        journal.say(
             Priority::Error,
+            &PORTAL_ENDED,
             format_args!("dconf could not be followed: {}", said(&error)),
         );
         return std::process::ExitCode::FAILURE;
@@ -64,17 +64,17 @@ fn main() -> std::process::ExitCode {
     ) {
         Ok(PRIMARY_OWNER) => {}
         Ok(_) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &PORTAL_ENDED,
                 format_args!("{NAME} is held by another program"),
             );
             return std::process::ExitCode::FAILURE;
         }
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &PORTAL_ENDED,
                 format_args!("{NAME} could not be taken: {}", said(&error)),
             );
             return std::process::ExitCode::FAILURE;
@@ -83,9 +83,9 @@ fn main() -> std::process::ExitCode {
     match portal.serve(&mut connection, journal) {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
+                &PORTAL_ENDED,
                 format_args!("the session's bus failed: {}", said(&error)),
             );
             std::process::ExitCode::FAILURE
