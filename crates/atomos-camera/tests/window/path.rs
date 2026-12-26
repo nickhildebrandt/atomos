@@ -108,6 +108,8 @@ pub(crate) fn path_tests() -> Vec<Test> {
         Test::new(
             "a_paintable_without_an_orientation_is_not_turned",
             unturnable,
+        ),
+        Test::new(
             "the_viewfinder_shows_the_camera_s_frames_in_their_order_each_once",
             in_order,
         ),
