@@ -218,6 +218,7 @@ EVP_PKEY_KEYPAIR
 EVP_PKEY_KEY_PARAMETERS
 EVP_PKEY_PUBLIC_KEY
 EVP_PKEY_RSA
+EVP_PKEY_RSA_PSS
 EVP_PKEY_X25519
 EVP_PKEY_decapsulate
 EVP_PKEY_decapsulate_init
@@ -273,6 +274,7 @@ NID_ecdsa_with_SHA384
 NID_ext_key_usage
 NID_key_usage
 NID_md5
+NID_name_constraints
 NID_secp384r1
 NID_sha1
 NID_subject_alt_name
@@ -465,6 +467,7 @@ X509_CRL
 X509_EXTENSION
 X509_EXTENSION_create_by_OBJ
 X509_EXTENSION_free
+X509_EXTENSION_get_data
 X509_NAME
 X509_NAME_ENTRY
 X509_NAME_ENTRY_get_data
@@ -509,14 +512,19 @@ X509_VERIFY_PARAM_st
 X509_V_OK
 X509_add_ext
 X509_algor_st
+X509_check_ca
 X509_crl_st
 X509_digest
 X509_extension_st
 X509_free
 X509_get0_signature
+X509_get0_subject_key_id
+X509_get_ext
+X509_get_ext_by_NID
 X509_get_ext_d2i
 X509_get_extended_key_usage
 X509_get_issuer_name
+X509_get_pathlen
 X509_get_pubkey
 X509_get_serialNumber
 X509_get_subject_name
