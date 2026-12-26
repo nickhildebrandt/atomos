@@ -14,10 +14,12 @@
 //! `handle_req`, of Unbound 1.26).
 //!
 //! - [`command`]: the commands atomos gives -- a zone read again, records
-//!   added and taken away -- each written as the one line Unbound reads as
-//!   that command, and a line for each record it carries, and nothing else:
-//!   a name's every byte that is no letter, digit, `-` or `_` escaped, so
-//!   that no space or line ends it early, within the lines Unbound reads.
+//!   added and taken away, the configuration read again and the status
+//!   that answers once it is, a zone of a view's set and taken away --
+//!   each written as the one line Unbound reads as that command, and a
+//!   line for each record it carries, and nothing else: a name's every
+//!   byte that is no letter, digit, `-` or `_` escaped, so that no space or
+//!   line ends it early, within the lines Unbound reads.
 //! - [`reply`]: Unbound's answer read: done, said, or refused with its
 //!   reason.
 //! - [`tell`]: one command given and its answer read, once connected
@@ -52,6 +54,18 @@ use crate::reply::{Malformed, Reply};
 /// configuration names (`control-interface:`) and its unit's runtime
 /// directory holds; its group's members reach it.
 pub const SOCKET: &str = "/run/unbound/control";
+
+/// Unbound's configuration on every atomos machine, which reads
+/// [`FRAGMENTS`] last: named here for its writer and for the reload, which
+/// names it where Unbound could not read it again.
+pub const CONFIGURATION: &str = "/etc/unbound/unbound.conf";
+
+/// The directory of fragments Unbound's configuration on every atomos
+/// machine reads last (`include-toplevel:`): a served network's file, and
+/// on a test image the world's key and a breaker's moment. Named here, as
+/// the socket is, for the configuration's writer and for the reload, which
+/// names it where Unbound could not read what it was told to read again.
+pub const FRAGMENTS: &str = "/etc/unbound/atomos.d";
 
 /// Why a command was not given, or its answer not read. A refusal of
 /// Unbound's is no error here, but the [`Reply`] it gave.
