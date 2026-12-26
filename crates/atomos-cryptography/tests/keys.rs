@@ -137,6 +137,7 @@ fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
     let every = [
         Place::ProjectVault,
         Place::Compartment,
+        Place::SigningCompartment,
         Place::MachineVault,
         Place::RuntimeVault,
         Place::PoolProperty,
@@ -161,7 +162,14 @@ fn a_kind_kept_outside_its_home_today_names_what_brings_it_home() {
             Home::Person,
             &[Place::AdministratorFile, Place::Paper, Place::PersonHome][..],
         ),
-        (Home::Vault, &[Place::ProjectVault, Place::Compartment][..]),
+        (
+            Home::Vault,
+            &[
+                Place::ProjectVault,
+                Place::Compartment,
+                Place::SigningCompartment,
+            ][..],
+        ),
         (Home::Tpm, &[Place::TpmSealed, Place::TpmWrapped][..]),
         (Home::Memory, &[Place::Memory][..]),
         (Home::Undecided { question: "q" }, &[][..]),
