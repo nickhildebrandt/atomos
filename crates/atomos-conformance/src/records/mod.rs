@@ -179,7 +179,8 @@ const SECOND_LEVEL: &str = "# 0002 -- The second\n\n**Date:** 2026-12-02 · **St
 pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}8 records",
-    holds: "the records are level: one id a row of an index, one number a rule of a paragraph, \
+    holds: "the records are level: one id a row of an index, one heading a milestone of the \
+            roadmap, one number a rule of a paragraph, \
             the decisions agree with their index and with one another, and every reference to a \
             decision or a numbered rule resolves",
     // Positive (decision 0279): each id, number, relation and reference
@@ -297,6 +298,22 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "one milestone's heading twice",
+            files: &[
+                (RULEBOOK, CONTRIBUTING_LEVEL),
+                (INDEX, INDEX_LEVEL),
+                ("docs/decisions/0001-first.md", FIRST_LEVEL),
+                ("docs/decisions/0002-second.md", SECOND_LEVEL),
+                ("docs/QUESTIONS.md", QUESTIONS_LEVEL),
+                ("docs/measurements/README.md", MEASUREMENTS_LEVEL),
+                (
+                    "docs/planning/roadmap.md",
+                    "## M0 -- A\n| M0.1 | a |\n## M0 -- A\n| M0.2 | b |\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[Case {
         name: "records level with one another",
@@ -401,6 +418,14 @@ mod tests {
             [
                 "ci/x.py:1:0: names §5d rule 47, which is no numbered rule of §5d in \
               CONTRIBUTING.md (C-RECORDS-1, \u{a7}8 records)"
+            ]
+        );
+        assert_eq!(
+            said(7),
+            [
+                "docs/planning/roadmap.md:3:1: the milestone M0 has 2 headings, lines 1, 3: a \
+              milestone is one section -- move the later section's rows into the first one's \
+              table by their numbers, and drop the later heading (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
     }

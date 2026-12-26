@@ -108,6 +108,28 @@ pub(crate) fn done(text: &str) -> BTreeMap<String, Option<String>> {
     done
 }
 
+/// The heading of each milestone of the roadmap `text` -- a line of level
+/// two whose first word is `M` and the milestone's number, as `## M24 --
+/// The own base` -- as the milestone's id with its line from one: the
+/// milestones' part alone, above the table of what was dropped or changed
+/// (CONTRIBUTING §8, "An index's id names one row").
+pub(crate) fn milestone_headings(text: &str) -> Vec<(&str, usize)> {
+    let mut headings = Vec::new();
+    for (index, line) in text.lines().enumerate() {
+        if line.starts_with(DROPPED_OR_CHANGED) {
+            break;
+        }
+        let Some(heading) = line.strip_prefix("## ") else {
+            continue;
+        };
+        let milestone = heading.split(' ').next().unwrap_or(heading);
+        if milestone.strip_prefix('M').is_some_and(digits) {
+            headings.push((milestone, index + 1));
+        }
+    }
+    headings
+}
+
 /// The cells of the table row `line`: its text cut at every bar that does
 /// not follow a backslash -- the empty text before a leading bar and after
 /// a closing one among them.

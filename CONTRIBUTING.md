@@ -7041,7 +7041,10 @@ the brain; §8a binds the manual.
   the first cell of its row, and the roadmap read up to its table of what
   was dropped or changed, which names ids again on purpose. Two rows with
   one id are two things under one name, and a fold that keeps both sides'
-  rows makes them (§9).
+  rows makes them (§9). A milestone of the roadmap is one section in the
+  same way: its heading stands once and its rows are the one table under
+  it, by their numbers, so that a row is found where its number says
+  (C-RECORDS-1).
 - **The records are level with one another** (C-RECORDS-1; the architecture review of
   2026-12-22): the decisions and this rulebook's numbered rules are read
   by their numbers, as the indices' ids are, so a number names one thing
