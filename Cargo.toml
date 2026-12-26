@@ -201,6 +201,7 @@ members = [
     "crates/atomos-unbound-control",
     "crates/atomos-lease-names",
     "crates/atomos-lease-names-definition",
+    "crates/atomos-unbound-reload",
     "crates/atomos-hardware-harness",
     "crates/atomos-qr",
     "crates/atomos-microphones",
