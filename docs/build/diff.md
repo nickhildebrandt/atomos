@@ -72,40 +72,40 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 ┌─ Changes to gw ──────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     docs/listings/diff/baseline/gw.atomos.yaml                                          │
 │ Project      docs/listings/diff/project/gw.atomos.yaml                                           │
-│ Build steps  13 run anew, 0 gone; 14 keep their keys, and a build takes their results from the   │
+│ Build steps  13 run anew, 0 gone; 15 keep their keys, and a build takes their results from the   │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Step  Does                          Why                           From                           │
-│ 15.   Install packages: tcpdump     a new step                    packages:10                    │
-│ 16.   Set hostname: gw              built on "Install packages:                                  │
+│ 16.   Install packages: tcpdump     a new step                    packages:10                    │
+│ 17.   Set hostname: gw              built on "Install packages:                                  │
 │                                     tcpdump", which is new                                       │
-│ 17.   Configure the journal: in     the step changed; was                                        │
+│ 18.   Configure the journal: in     the step changed; was                                        │
 │       memory, 30 days               "Configure the journal: in                                   │
 │                                     memory, 90 days"                                             │
-│ 18.   Write atomos Setup's target,  built on "Install packages:                                  │
+│ 19.   Write atomos Setup's target,  built on "Install packages:                                  │
 │       its install program's         tcpdump", which is new                                       │
 │       service and what the image                                                                 │
 │       declares its installation                                                                  │
 │       lays out                                                                                   │
-│ 19.   Install the power service:    built on "Install packages:                                  │
+│ 20.   Install the power service:    built on "Install packages:                                  │
 │       the power profiles and the    tcpdump", which is new                                       │
 │       empty battery's power-off                                                                  │
-│ 20.   Serve the machine's status    built on "Install packages:                                  │
+│ 21.   Serve the machine's status    built on "Install packages:                                  │
 │       (atomos-node serve-status)    tcpdump", which is new                                       │
-│ 21.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
+│ 22.   Write OS identification: gw   built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        machines.name:15               │
-│ 22.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
+│ 23.   Set system locale: C.UTF-8    built on "Install packages:   locale:6                       │
 │                                     tcpdump", which is new                                       │
-│ 23.   Sleep: the way to sleep and   built on "Install packages:   sleep:7                        │
+│ 24.   Sleep: the way to sleep and   built on "Install packages:   sleep:7                        │
 │       back held in memory           tcpdump", which is new                                       │
-│ 24.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
+│ 25.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        sites.timezone:8               │
-│ 25.   Load the enforced AppArmor    built on "Install packages:                                  │
+│ 26.   Load the enforced AppArmor    built on "Install packages:                                  │
 │       profiles at each start        tcpdump", which is new                                       │
-│ 26.   Place the base and the        built on "Install packages:                                  │
+│ 27.   Place the base and the        built on "Install packages:                                  │
 │       workload in slices, PID 1     tcpdump", which is new                                       │
 │       beside the base                                                                            │
-│ 27.   Hold every program's TLS to   built on "Install packages:                                  │
+│ 28.   Hold every program's TLS to   built on "Install packages:                                  │
 │       the cryptography standard     tcpdump", which is new                                       │
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Change  Package  From                                                                            │
@@ -135,7 +135,7 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
         "steps": [
           {
             "change": "added",
-            "position": 15,
+            "position": 16,
             "module": "packages",
             "summary": "Install packages: tcpdump",
             "declared": {
@@ -146,7 +146,7 @@ $ atomos diff -p docs/listings/diff/project --baseline docs/listings/diff/baseli
           },
 ...
         ],
-        "kept": 14,
+        "kept": 15,
         "packages": [
           {
             "change": "added",
