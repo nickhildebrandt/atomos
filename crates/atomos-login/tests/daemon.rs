@@ -712,6 +712,13 @@ fn a_reply_to_a_client_gone_ends_the_connection() {
         ..Made::default()
     });
     let mut greeter = bed.connect(Caller::Greeter);
+    // The greeter reads nothing more before it asks, so that its reply is
+    // refused whenever the daemon writes it (EPIPE, as the socket's other
+    // end will read no more): not only where the client was gone first.
+    greeter
+        .stream
+        .shutdown(std::net::Shutdown::Read)
+        .expect("its reading ended");
     greeter.send(&common::frame("Begin", &json!({"account": "alice"})));
     drop(greeter);
     // The daemon's reply finds nobody, and its place is given back: as
