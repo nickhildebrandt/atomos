@@ -917,20 +917,12 @@ fn in_this_zone(zone: &str) -> Answer {
 /// line a program wrote into the kernel's log and keeps it as the line's
 /// identifier, so the line it shows is what came after.
 fn id_kept() -> Answer {
-    let journal = match output_of(&[
-        "journalctl",
-        "--boot",
-        "--identifier",
-        "atomos-init",
-        "--output",
-        "cat",
-    ]) {
-        Ok(Ran {
-            worked: true,
-            printed,
-            ..
-        }) => printed,
-        Ok(Ran { said, .. }) => return Answer::Failed(format!("journalctl failed: {said}")),
+    let journal = match crate::journal::read_synchronised(
+        crate::journal::JOURNALCTL,
+        &["--boot", "--identifier", "atomos-init", "--output", "cat"],
+        PATIENCE,
+    ) {
+        Ok(printed) => printed,
         Err(why) => return Answer::Failed(why),
     };
     match std::fs::read_to_string("/etc/machine-id") {

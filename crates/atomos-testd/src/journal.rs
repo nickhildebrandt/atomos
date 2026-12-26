@@ -64,7 +64,7 @@ pub(crate) const PAUSE: Duration = Duration::from_secs(1);
 const AGAIN: Duration = PAUSE;
 
 /// The program read.
-const JOURNALCTL: &str = "journalctl";
+pub(crate) const JOURNALCTL: &str = "journalctl";
 
 /// What `journalctl --show-cursor` prints before the cursor.
 const CURSOR: &str = "-- cursor: ";
@@ -122,6 +122,60 @@ fn left_a_file_out(argv: &[&str], ran: &Ran) -> bool {
         .and_then(|program| std::path::Path::new(program).file_name())
         .is_some_and(|name| name == JOURNALCTL);
     journalctl && ran.complained().contains(", ignoring file")
+}
+
+/// `journalctl` with `arguments` run within `patience`: journald
+/// synchronised first ([`synced`]) where `synchronising`, so that the read
+/// holds what was written before it is asked, and then the journal read
+/// whole ([`read_whole`]) -- how it ended and what it said, or why it shows
+/// nothing that can be relied on: a synchronisation that failed, a
+/// `journalctl` that could not be run, or a read that left a file out in
+/// each of its reads. The one way every read of what was written goes:
+/// [`read_synchronised`] and `read-journal`.
+fn ran_read(
+    journalctl: &str,
+    arguments: &[&str],
+    patience: Duration,
+    synchronising: bool,
+) -> Result<Ran, String> {
+    if synchronising {
+        synced(journalctl, patience)?;
+    }
+    let argv: Vec<&str> = std::iter::once(journalctl)
+        .chain(arguments.iter().copied())
+        .collect();
+    let ran = read_whole(&argv, patience, PAUSE)?;
+    if ran.whole {
+        Ok(ran)
+    } else {
+        Err(format!(
+            "{} left a journal file out in each of its {READS} reads, so what it did not print \
+             says nothing: {}",
+            argv.join(" "),
+            crate::answer::shorten(ran.complained().trim())
+        ))
+    }
+}
+
+/// What `journalctl` with `arguments` prints of what was written before it
+/// is asked ([`ran_read`], synchronised) -- or why not, a `journalctl` that
+/// ended otherwise than well among the reasons.
+pub(crate) fn read_synchronised(
+    journalctl: &str,
+    arguments: &[&str],
+    patience: Duration,
+) -> Result<String, String> {
+    let ran = ran_read(journalctl, arguments, patience, true)?;
+    if ran.worked {
+        Ok(ran.printed)
+    } else {
+        Err(format!(
+            "{journalctl} {} exited with {}: {}",
+            arguments.join(" "),
+            ran.status(),
+            crate::answer::shorten(ran.said.trim())
+        ))
+    }
 }
 
 /// What a line has to be to be the one looked for.
@@ -200,6 +254,7 @@ pub(crate) fn says(
 /// Where the journal ends now: the cursor of its last entry, read whole,
 /// from which [`says`] and `--after-cursor=` read what came after.
 pub(crate) fn cursor(journalctl: &str, patience: Duration) -> Result<String, String> {
+    synced(journalctl, patience)?;
     let argv = [
         journalctl,
         "--quiet",
@@ -491,7 +546,8 @@ fn says_asked(rest: &[String]) -> Result<SaysAsked, String> {
 }
 
 /// `atomos-testd read-journal ARGUMENTS`: what `journalctl ARGUMENTS`
-/// printed and complained of, and how it ended -- or, where each read left
+/// printed and complained of, journald synchronised first ([`ran_read`]),
+/// and how it ended -- or, where the synchronisation failed or each read left
 /// a file out, nothing printed and a failure, so that a script that takes
 /// it into a variable fails there and one that looks for a line in it finds
 /// none.
@@ -502,23 +558,11 @@ fn says_asked(rest: &[String]) -> Result<SaysAsked, String> {
 pub(crate) fn read_verb(rest: &[String]) -> ExitCode {
     use std::io::Write as _;
 
-    let argv: Vec<&str> = std::iter::once(JOURNALCTL)
-        .chain(rest.iter().map(String::as_str))
-        .collect();
-    let ran = match read_whole(&argv, crate::answer::PATIENCE, PAUSE) {
+    let arguments: Vec<&str> = rest.iter().map(String::as_str).collect();
+    let ran = match ran_read(JOURNALCTL, &arguments, crate::answer::PATIENCE, true) {
         Ok(ran) => ran,
         Err(why) => return refused("read-journal", &why),
     };
-    if !ran.whole {
-        return refused(
-            "read-journal",
-            &format!(
-                "{} left a journal file out in each of its {READS} reads: {}",
-                argv.join(" "),
-                crate::answer::shorten(ran.complained().trim())
-            ),
-        );
-    }
     let written = std::io::stdout()
         .write_all(ran.printed.as_bytes())
         .and_then(|()| std::io::stderr().write_all(ran.complained().as_bytes()));
