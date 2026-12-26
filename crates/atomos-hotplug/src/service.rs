@@ -28,10 +28,20 @@
 //!
 //! **The state is asked again before every admission** (the study's B5.3):
 //! a lock that came while the round ran is heard before the next write.
+//!
+//! **What comes while nobody tells the state** (the coordinator's ruling of
+//! 2026-12-26 on the review's finding 2): a device plugged while no relay
+//! told the service anything is held and remembered as come unheard; the
+//! first call the relay then makes judges it -- absent where it begins or
+//! where it ends, it counts as come while locked and waits for the
+//! person's answer; present in both, it goes its ordinary way. Nobody's
+//! word begins no lock.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use atomos_error::said;
 use atomos_init::peripherals::bus::{Bus, Device};
@@ -73,6 +83,20 @@ const INTERFACES: &str = "interfaces";
 /// The ending of the mark kept while a device is being decided.
 const DECIDING: &str = ".deciding";
 
+/// Whose word the state asked of a round is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Told {
+    /// Nobody's yet: no relay told the service anything.
+    Untold,
+    /// The relay's, as it told before.
+    Told,
+    /// The relay's first call after nobody's word, and the state that
+    /// judges what came unheard by it: absent where the call began or ended
+    /// absent, present only where both were present -- though later calls
+    /// read with it changed the state again.
+    First(State),
+}
+
 /// A device as the service tells it apart: its port and what it says it is.
 type Key = (String, Vec<u8>);
 
@@ -96,6 +120,19 @@ pub struct Service {
     lock_kept: bool,
     said: BTreeMap<String, (Verdict, &'static str)>,
     last: Option<State>,
+    /// Whether the state asked last is nobody's word -- no relay told the
+    /// service anything yet: absent, but no lock begins, and what is
+    /// admitted is not taken as what was there at a lock.
+    untold: Rc<Cell<bool>>,
+    /// The state the first call after nobody's word left, once told, until
+    /// the round judges what came unheard by it.
+    first: Rc<Cell<Option<State>>>,
+    /// What came while nobody told the state, by mark, each with its
+    /// device's name: held, and judged by the first state told.
+    unheard: BTreeMap<String, String>,
+    /// Whether the state said last was untold: the first told absence
+    /// after it is a lock's beginning, though nothing is said again.
+    said_untold: bool,
 }
 
 impl Service {
@@ -158,6 +195,10 @@ impl Service {
             lock_kept: at_the_lock.is_some(),
             at_the_lock: at_the_lock.unwrap_or_default(),
             said: BTreeMap::new(),
+            untold: Rc::new(Cell::new(false)),
+            first: Rc::new(Cell::new(None)),
+            unheard: BTreeMap::new(),
+            said_untold: false,
             last: None,
         })
     }
@@ -233,6 +274,40 @@ impl Service {
         }
     }
 
+    /// One round as [`Self::reconcile`]'s, `now` saying with the state
+    /// whether it was told -- by the relay, where a person sits at the
+    /// machine -- or is nobody's word yet ([`Told`]): an untold absence
+    /// holds what it must as a lock does, but begins none, and what comes
+    /// in it waits for the first state told.
+    pub fn reconcile_told(
+        &mut self,
+        now: &mut dyn FnMut() -> (State, Told),
+        journal: &mut dyn Write,
+    ) {
+        let untold = Rc::clone(&self.untold);
+        let first = Rc::clone(&self.first);
+        let mut asked = move || {
+            let (state, told) = now();
+            untold.set(told == Told::Untold);
+            if let Told::First(state) = told {
+                first.set(Some(state));
+            }
+            state
+        };
+        self.reconcile(&mut asked, journal);
+    }
+
+    /// What came unheard, judged by `first`, the first state told after
+    /// nobody's word: come while locked where it is absent, nothing where
+    /// it is present.
+    fn judge_unheard(&mut self, first: State, journal: &mut dyn Write) {
+        for (mark, name) in std::mem::take(&mut self.unheard) {
+            if first == State::Absent {
+                self.remember_while_locked(&mark, &name, journal);
+            }
+        }
+    }
+
     /// One round in `state`; the state it changed to, where it did.
     fn round(
         &mut self,
@@ -240,6 +315,10 @@ impl Service {
         now: &mut dyn FnMut() -> State,
         journal: &mut dyn Write,
     ) -> Option<State> {
+        if let Some(first) = self.first.take() {
+            self.judge_unheard(first, journal);
+        }
+        let untold = self.untold.get();
         // Listed before the controllers are held: a controller that comes
         // after the listing has none of its devices among them.
         let devices = self.bus.devices();
@@ -251,7 +330,13 @@ impl Service {
             })
             .collect();
         self.entered(state, &keyed, journal);
-        // What is gone is said again when it comes back.
+        // What is gone is said again when it comes back, and was not there
+        // unheard.
+        let marks: BTreeSet<String> = keyed
+            .iter()
+            .filter_map(|(_, key)| key.as_ref().map(Self::mark))
+            .collect();
+        self.unheard.retain(|mark, _| marks.contains(mark));
         let here: BTreeSet<&str> = keyed.iter().map(|(device, _)| device.name()).collect();
         self.said
             .retain(|name, _| here.contains(name.split(':').next().unwrap_or(name)));
@@ -285,31 +370,47 @@ impl Service {
                 continue;
             }
             if state == State::Absent && !device.built_in() && !self.at_the_lock.contains_key(key) {
-                self.remember_while_locked(&mark, device, journal);
+                if !untold {
+                    self.remember_while_locked(&mark, device.name(), journal);
+                } else if !device
+                    .interfaces()
+                    .iter()
+                    .any(|interface| interface.admitted().unwrap_or(false))
+                {
+                    // Admitted before nobody's word, it was there for the
+                    // person.
+                    self.unheard
+                        .entry(mark.clone())
+                        .or_insert_with(|| device.name().to_owned());
+                }
             }
             if let Some(changed) = self.decide_device(device, key, state, now, journal) {
                 return Some(changed);
+            }
+            if self.untold.get() != untold || self.first.get().is_some() {
+                // Told at last, or untold again: the same state, but the
+                // round starts again in it.
+                return Some(state);
             }
         }
         None
     }
 
-    /// `device`, marked `mark`, remembered as come while the machine was
-    /// locked; a memory that cannot be kept is said.
-    fn remember_while_locked(&mut self, mark: &str, device: &Device, journal: &mut dyn Write) {
+    /// The device `name`, marked `mark`, remembered as come while the
+    /// machine was locked; a memory that cannot be kept is said.
+    fn remember_while_locked(&mut self, mark: &str, name: &str, journal: &mut dyn Write) {
         self.remembered.insert(mark.to_owned());
         let path = self.while_locked.join(mark);
         if path.exists() {
             return;
         }
-        if let Err(error) = std::fs::write(&path, device.name()) {
+        if let Err(error) = std::fs::write(&path, name) {
             say(
                 journal,
                 Priority::Error,
                 format_args!(
-                    "that the USB device {} came while the machine was locked cannot be kept, so \
-                     a restart of the service would forget it: {}",
-                    device.name(),
+                    "that the USB device {name} came while the machine was locked cannot be kept, \
+                     so a restart of the service would forget it: {}",
                     said(&error)
                 ),
             );
@@ -349,10 +450,16 @@ impl Service {
                 }
             }
         }
-        if self.last == Some(state) {
+        let untold = state == State::Absent && self.untold.get();
+        let begun = self.last == Some(state) && (!self.said_untold || untold);
+        if begun {
             return;
         }
-        if state == State::Absent && std::mem::take(&mut self.lock_kept) {
+        let said_already = self.last == Some(state);
+        self.said_untold = untold;
+        if untold {
+            // Nobody's word: no lock begins, nor ends.
+        } else if state == State::Absent && std::mem::take(&mut self.lock_kept) {
             // A lock a run before this one kept: what it remembered holds.
         } else if state == State::Absent {
             // What has no interface admitted was not there for the person:
@@ -387,11 +494,13 @@ impl Service {
                 );
             }
         }
-        say(
-            journal,
-            Priority::Info,
-            format_args!("the machine is {}", state.word()),
-        );
+        if !said_already {
+            say(
+                journal,
+                Priority::Info,
+                format_args!("the machine is {}", state.word()),
+            );
+        }
         self.last = Some(state);
     }
 

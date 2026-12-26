@@ -1183,6 +1183,7 @@ atomos-cli	atomos-git-configuration 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
 atomos-cli	atomos-graph 0.1.0	-
 atomos-cli	atomos-hardware 0.1.0	-
+atomos-cli	atomos-hotplug 0.1.0	-
 atomos-cli	atomos-http 0.1.0	-
 atomos-cli	atomos-https 0.1.0	-
 atomos-cli	atomos-image 0.1.0	-
@@ -1365,6 +1366,7 @@ atomos-manual-build	atomos-git-configuration 0.1.0	-
 atomos-manual-build	atomos-grafana 0.1.0	-
 atomos-manual-build	atomos-graph 0.1.0	-
 atomos-manual-build	atomos-hardware 0.1.0	-
+atomos-manual-build	atomos-hotplug 0.1.0	-
 atomos-manual-build	atomos-http 0.1.0	-
 atomos-manual-build	atomos-https 0.1.0	-
 atomos-manual-build	atomos-image 0.1.0	-
