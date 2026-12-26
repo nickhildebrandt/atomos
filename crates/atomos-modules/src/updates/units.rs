@@ -15,8 +15,8 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
     BRAKE_CLOCK, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, PROGRAM, RAISE, RAISE_TIMEOUT, REBOOT,
-    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_KEY, REPORTED_AT, REPORTER, RESTART, SLOTS,
-    SOCKETS, TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
+    RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING,
+    REPORTED_AT, REPORTER, RESTART, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_WINDOW, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -30,14 +30,6 @@ use crate::systemd::{Accepting, Address, Answers, Deadline, Service, Starts};
 /// The variable the velocity brake's clock is handed the boot's identifier
 /// in ([`ProgramManifest::boot_in`]).
 const BOOT: &str = "ATOMOS_BOOT";
-
-/// How many connections the receiver takes at once, and how many from one
-/// address: a push and the reports an administrator's `atomos publish`
-/// asks while it waits are one connection each, one after the other, so
-/// four from one address leave room for a second administrator, a client
-/// whose last connection is still closing, and nothing an address alone
-/// can hold the rest of (§12, a limit counted per source).
-const RECEIVER_CONNECTIONS: (u32, u32) = (16, 4);
 
 /// The memory one instance of the receiver may take: the program, OpenSSL
 /// and a piece of a file in flight are a few megabytes; a connection that
@@ -151,8 +143,11 @@ fn reaching_the_tpm(mut program: ProgramManifest, directory: &str) -> ProgramMan
 /// serves -- and a PID namespace of its own, so that one taken over before
 /// its handshake cannot signal another administrator's push away; opening
 /// local sockets alone, the push's and the report's, the one directory of
-/// `/run` it sees; given the key its project made for the machine by the
-/// keyring, in memory; and for a day at most, as long as a push is written.
+/// `/run` it sees beside its own; given the key its project made for the
+/// machine by the keyring, in memory; and for a day at most, as long as a
+/// push is written. Its own, [`RECEIVING`], kept past each instance's run
+/// and shared by all, holds the lock one publication at a time is carried
+/// under (decision 0098, amended 2026-12-26).
 fn receiver() -> Service {
     let (connections, per_source) = RECEIVER_CONNECTIONS;
     let name = name_of(RECEIVER, "@.service");
@@ -170,6 +165,8 @@ fn receiver() -> Service {
         path: SOCKETS.to_owned(),
         needed: true,
     }]);
+    program.directories.runtime = vec![RECEIVING.trim_start_matches("/run/").to_owned()];
+    program.directories.runtime_preserved = true;
     program.limits.time = Some(A_PUSH.to_owned());
     program.limits.memory = Some(RECEIVER_MEMORY.to_owned());
     program.limits.tasks = Some(RECEIVER_TASKS);
@@ -1067,6 +1064,10 @@ mod tests {
             "PrivatePIDs=yes",
             "TemporaryFileSystem=/run",
             "BindReadOnlyPaths=/run/atomos-update",
+            // Its own directory, shared by every instance and kept past
+            // each: the lock of the one publication carried at a time.
+            "RuntimeDirectory=atomos-update-receiving",
+            "RuntimeDirectoryPreserve=yes",
             "MemoryMax=64M",
             "TasksMax=4",
             "RuntimeMaxSec=1d",

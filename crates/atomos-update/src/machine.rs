@@ -56,6 +56,14 @@ pub const EFIVARS: &str = "sys/firmware/efi/efivars";
 /// it in success, and start the machine again whatever it decided.
 pub const RESTART: &str = "run/atomos-update-restart";
 
+/// The lock one publication at a time is carried under, under the root
+/// (decision 0098, amended 2026-12-26): the one file of the receiver's
+/// runtime directory (`atomos_config::schema::update::RECEIVING`), which
+/// every instance of it shares and none removes. The receiver that holds
+/// it writes the name of the administrator whose publication it carries
+/// in it, and empties it as it lets it go ([`crate::receive`]).
+pub const PUBLICATION: &str = "run/atomos-update-receiving/publication";
+
 /// A reason to start the machine again ([`Machine::restart_for`]), each a
 /// file of [`RESTART`] of its own.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
