@@ -1871,3 +1871,127 @@ mod rounds {
         assert_eq!(memory("TESTD memory done"), None, "no line's end");
     }
 }
+
+mod quitting {
+    use std::io::{BufRead as _, BufReader, Read as _, Write as _};
+    use std::net::Shutdown;
+    use std::os::unix::net::UnixListener;
+    use std::process::{ChildStdin, Stdio};
+    use std::time::Duration;
+
+    use atomos_qemu::directory::Directory;
+    use atomos_qemu::verdict::Verdict;
+    use atomos_syscall_process::process::{Pid, Signal, kill_process};
+
+    use crate::qemu::{Machine, Unstopped};
+    use crate::timeout::Timeout;
+
+    /// How QEMU, played, takes its `quit`.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Taken {
+        /// It answers, and ends with its status 0.
+        Answered,
+        /// It is killed as it reads the command, its monitor reset with
+        /// the line half read -- an abort, an out-of-memory kill.
+        Killed,
+        /// It answers, and runs on.
+        Ignored,
+    }
+
+    /// A machine whose QEMU is played: its process `cat`, which ends with
+    /// its status 0 when its input is closed, its serial line a file that
+    /// says one line, and its monitor a thread that takes the quit as
+    /// `taken` says, and joins with the input where it was not closed.
+    fn played(
+        taken: Taken,
+    ) -> (
+        tempfile::TempDir,
+        Machine,
+        std::thread::JoinHandle<Option<ChildStdin>>,
+    ) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let socket = directory.path().join("qmp.sock");
+        let serial = directory.path().join("serial.log");
+        std::fs::write(&serial, "said\n").expect("its serial line");
+        let listener = UnixListener::bind(&socket).expect("bound");
+        let mut qemu = crate::run::command("cat")
+            .stdin(Stdio::piped())
+            .stdout(Stdio::null())
+            .spawn()
+            .expect("cat runs");
+        let input = qemu.stdin.take();
+        let pid = Pid::from_child(qemu.id()).expect("a process's ID");
+        let monitor = std::thread::spawn(move || {
+            let (stream, _) = listener.accept().expect("connected");
+            let mut writer = stream.try_clone().expect("cloned");
+            let mut reader = BufReader::new(stream);
+            writer
+                .write_all(b"{\"QMP\": {\"version\": {}}}\n")
+                .expect("greeted");
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("negotiated");
+            writer.write_all(b"{\"return\": {}}\n").expect("answered");
+            if taken == Taken::Killed {
+                // Read past the buffer, which holds nothing: one byte.
+                let read = reader.get_mut().read(&mut [0; 1]).expect("its first byte");
+                assert_eq!(read, 1);
+                kill_process(pid, Signal::KILL).expect("killed");
+                return input;
+            }
+            line.clear();
+            reader.read_line(&mut line).expect("heard");
+            assert_eq!(line, "{\"execute\":\"quit\"}\n");
+            writer.write_all(b"{\"return\": {}}\n").expect("answered");
+            writer.shutdown(Shutdown::Both).expect("ended");
+            (taken == Taken::Ignored).then_some(input).flatten()
+        });
+        let machine = Machine {
+            guest: qemu,
+            serial,
+            // A machine started on firmware without Secure Boot.
+            secure_boot: (Verdict::Disabled, directory.path().join("variables.fd")),
+            line: None,
+            qmp: socket,
+            asked: None,
+            picture: directory.path().join("screen.ppm"),
+            tpm: None,
+            _directory: Directory::open(directory.path()).expect("its directory"),
+        };
+        (directory, machine, monitor)
+    }
+
+    /// Verifies: a machine told to quit has quit only once QEMU has ended
+    /// with its status 0 (the TEST area's rows are owed, roadmap M0.129;
+    /// measurement 0417: an end of QEMU's monitor answers `quit` as much
+    /// as its answer does). Technique: partition, fault-injection.
+    /// Oracle: specification.
+    #[test]
+    fn a_qemu_told_to_quit_has_quit_only_once_it_ended_with_its_status_0() {
+        let patience = Timeout::Answer.duration();
+        // Answered, and ended with 0: quit, and what it said.
+        let (_directory, mut machine, monitor) = played(Taken::Answered);
+        assert_eq!(machine.quit(patience).expect("quit"), "said\n");
+        assert!(monitor.join().expect("its monitor").is_none());
+        // Killed as it read the command: its monitor's end is its leave
+        // taken, and its status says it failed.
+        let (_directory, mut machine, monitor) = played(Taken::Killed);
+        let failed = machine.quit(patience).expect_err("killed");
+        assert!(
+            matches!(&failed, Unstopped::Failed { status } if !status.success()),
+            "{failed:?}"
+        );
+        assert_eq!(
+            failed.to_string(),
+            "QEMU, told to quit, ended with signal: 9 (SIGKILL)"
+        );
+        drop(monitor.join().expect("its monitor"));
+        // Answered, and running on when the time is up.
+        let (_directory, mut machine, monitor) = played(Taken::Ignored);
+        let unended = machine.quit(Duration::ZERO).expect_err("running");
+        assert_eq!(
+            unended.to_string(),
+            "QEMU did not end within 0ns of its quit"
+        );
+        drop(monitor.join().expect("its monitor"));
+    }
+}
