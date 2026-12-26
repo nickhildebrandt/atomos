@@ -322,6 +322,7 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
         purpose: Some(Purpose::Server),
         names: &address.map_or_else(|| vec![name], |address| vec![name, address]),
         permitted: None,
+        cross: None,
     };
     certificate::issue(
         &request,

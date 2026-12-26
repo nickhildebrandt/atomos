@@ -19,6 +19,7 @@
 //! plane -- each in a module of its own.
 
 mod assemble;
+pub mod authorities;
 mod backups;
 mod check;
 mod cluster;

@@ -8,6 +8,7 @@ manuals	Install manual page viewer (man-db)
 nss	Find the accounts systemd makes up by name (libnss-systemd)
 setup	Install the libraries atomos Setup's install program links
 time	Configure time synchronisation over NTS (atomos-time)
+trust	Trust the instance's root and the organisation's authorities
 updates	Count a new version's boots
 keyboard	Set keyboard layout: de
 locale	Set system locale: de_DE.UTF-8
