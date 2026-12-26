@@ -223,3 +223,50 @@ source outputs (`Request::Recordings`, `recordings`), whose applications
 show the input's slider, the subscription's events named by the caller
 (`Events`), and a device's active port and form factor, which say
 headphones.
+
+## Amended 2026-12-25: the rest of the Sound page, and the page's own streams
+
+Roadmap M22.137 builds the rest of upstream's Sound page over the same
+protocol and the same connection, still without libpulse or libpipewire
+in the Settings' process. The crate gained the cards and their profiles
+and ports (`cards`), the applications' streams (`streams`, the sink inputs
+beside the source outputs, which replace `recordings`), their volumes and
+muting, a sink's or source's port, a card's profile, and the channel map
+with libpulse's balance, fade and position arithmetic (`channels`),
+reimplemented from its documented behaviour. A stream's volume not yet
+written is replaced by a later one of the same stream, as a device's is.
+
+Two kinds of stream are the page's own, on its one connection: a meter --
+one record stream per direction of the device shown, a mono float at
+25 Hz whose fragments the server reduces to their peak, as upstream's
+level bar asks for it (an output's through its monitor, `<sink>.monitor`,
+not keeping the output awake) -- and the speaker test, a playback stream
+of one channel at the position tested, written as the server asks for
+it, drained and closed. The test's sound is a second of pink noise made
+by the model, not upstream's spoken names from Ogg Vorbis files: those
+need a Vorbis decoder, and GSound or a GStreamer sink would load libpulse,
+which point 1 keeps out. A meter's audio is read as the server sends it,
+bounded as every packet, and the page shows each direction's last peak.
+A stream's opening and its drain are held to a bound of the page's own
+rather than to the connection's ten seconds of point 2: the server
+answers them once the session manager has linked the stream and once its
+sound has played, which says nothing of whether the server is there.
+The page's bound is ten seconds as well (`Sources::linked`); once it has
+passed, the journal says so, the page says that the meter or the test
+could not start, and a late answer is taken -- the stream it opened
+closed by the channel it names -- so that a session manager that hangs
+leaves the page following the server, and no opening waits for ever. An
+opening whose reply cannot be read drops that stream alone, closed by its
+channel where the reply names it, never the connection. The page knows
+its own streams by the index the server gave its client as it named
+itself, as every stream's listing names its client, never by the
+`application.id` a program gives itself, which any program can take;
+the shell's input indicator filters no stream, and shows the microphone
+in use while the Settings' meter records it.
+
+Volume above 100 percent is not built: the owner's ruling D-20261224-0550
+(point 3) removes over-amplification from the desktop. The alert sounds'
+chooser waits until a program of the session plays an alert sound
+(roadmap M22.437); until then the settings portal says `event-sounds`
+false to the apps that ask it, as sandboxed apps do -- an app outside a
+sandbox reads the key through GSettings itself.
