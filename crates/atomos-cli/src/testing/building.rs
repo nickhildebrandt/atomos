@@ -1603,16 +1603,18 @@ mod tests {
 
         use crate::program::Where;
 
-        let (project, named, cache, keys, init, time, other) = (
+        let (project, named, cache, keys, init, time, power, other) = (
             PathBuf::from("/project/keys"),
             PathBuf::from("/cache/prober/prober"),
             PathBuf::from("/cache/prober/cache"),
             PathBuf::from("/cache/prober/prober.atomos.keys"),
             PathBuf::from("/bin/init"),
             PathBuf::from("/bin/time"),
+            PathBuf::from("/bin/power"),
             PathBuf::from("/project/elsewhere"),
         );
-        // Every program elsewhere, the init and the time service where each is.
+        // Every program elsewhere, the init, the time service and the power
+        // service where each is.
         let programs: Vec<_> = crate::program::every_program_at(&other)
             .into_iter()
             .map(|mut given| {
@@ -1620,6 +1622,8 @@ mod tests {
                     given.path.clone_from(&init);
                 } else if given.program == &atomos_programs::TIME {
                     given.path.clone_from(&time);
+                } else if given.program == &atomos_programs::POWER {
+                    given.path.clone_from(&power);
                 }
                 given
             })
@@ -1648,9 +1652,10 @@ mod tests {
             (
                 prober.program(atomos_programs::INIT.name),
                 prober.program(atomos_programs::TIME.name),
+                prober.program(atomos_programs::POWER.name),
                 prober.cache_size
             ),
-            (Some(&init), Some(&time), Some(7))
+            (Some(&init), Some(&time), Some(&power), Some(7))
         );
         for program in atomos_programs::beside() {
             if !every_image().contains(&program) {

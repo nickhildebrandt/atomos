@@ -85,6 +85,10 @@ enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 
+# The units the power module runs:
+enable atomos-power.service
+enable atomos-power.socket
+
 # The units the services module runs:
 enable releases.service
 

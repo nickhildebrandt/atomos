@@ -494,8 +494,8 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  168                                                                                │
-│ Build steps   19                                                                                 │
+│ Expectations  171                                                                                │
+│ Build steps   20                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
 │ revision  [..]          from /usr/bin/git rev-parse --short=12 HEAD                              │
@@ -556,8 +556,8 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ Description   Gateway for the Berlin office                                                      │
 │ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  407                                                                                │
-│ Build steps   38                                                                                 │
+│ Expectations  410                                                                                │
+│ Build steps   39                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │
@@ -1588,7 +1588,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | Option | |
 | --- | --- |
 | `--output`, `-o` | What to name the files, before their endings: the UKI, `gw.efi`, the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, for a machine that takes updates the manifest that proves its version, `gw.update-manifest`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. The UKI's ending is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
-| `--program <name>=<path>` | Where a program of atomos's own the image is built with is, by its name: `atomos-init`, the program that becomes PID 1 inside the image; `atomos-time`, the time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)); `atomos-keyring`, which opens the machine's vault at boot and holds it ([the keyring](boot/atomos-keyring.md)); `atomos-dyndns`, which keeps the instance's domain pointing at the machine ([dyndns](modules/dyndns.md)); `atomos-node`, which ships the machine's journal to the project's telemetry receiver; `atomos-pools`, which looks at a pool's disks before the machine creates the pool at its first start ([atomos-pools](boot/atomos-pools.md)); `atomos-update`, which writes a newer version into the machine's free slot and receives what an administrator pushes ([updates](modules/updates.md)); `atomos-trial-generator`, the systemd generator that lays a version on trial's drop-ins over the units that stop the machine ([updates](modules/updates.md)); `atomos-connection-table`, which sizes the connection table by the machine's memory at every start; `atomos-feeds`, which fetches the DNS threat feeds; `atomos-ingress`, which loads, pins and attaches the XDP ingress program; `atomos-reflect`, which reflects multicast DNS and SSDP between the networks a router provides, one way along its routes; and `atomos-testd`, the daemon laid over the image for its test and over the prober, with `--test` alone. Each one not given is the one beside this program. Given again for each, once each: a name of no such program, and one given twice, are refused, naming it. The form is interim until roadmap M3.41, which makes these paths one `--programs <directory>` |
+| `--program <name>=<path>` | Where a program of atomos's own the image is built with is, by its name: `atomos-init`, the program that becomes PID 1 inside the image; `atomos-time`, the time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)); `atomos-keyring`, which opens the machine's vault at boot and holds it ([the keyring](boot/atomos-keyring.md)); `atomos-dyndns`, which keeps the instance's domain pointing at the machine ([dyndns](modules/dyndns.md)); `atomos-node`, which ships the machine's journal to the project's telemetry receiver; `atomos-pools`, which looks at a pool's disks before the machine creates the pool at its first start ([atomos-pools](boot/atomos-pools.md)); `atomos-update`, which writes a newer version into the machine's free slot and receives what an administrator pushes ([updates](modules/updates.md)); `atomos-trial-generator`, the systemd generator that lays a version on trial's drop-ins over the units that stop the machine ([updates](modules/updates.md)); `atomos-connection-table`, which sizes the connection table by the machine's memory at every start; `atomos-power`, the power service every image carries, which keeps the power profiles and powers the machine off on an empty battery ([power](modules/power.md)); `atomos-feeds`, which fetches the DNS threat feeds; `atomos-ingress`, which loads, pins and attaches the XDP ingress program; `atomos-reflect`, which reflects multicast DNS and SSDP between the networks a router provides, one way along its routes; and `atomos-testd`, the daemon laid over the image for its test and over the prober, with `--test` alone. Each one not given is the one beside this program. Given again for each, once each: a name of no such program, and one given twice, are refused, naming it. The form is interim until roadmap M3.41, which makes these paths one `--programs <directory>` |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The command collects once it ends, whatever became of its builds, and its `Cache collected` summary says what that freed and under which cap; where a cap is set it makes room once more, as its first build begins: never between two of its machines, and what its project's earlier builds reached is held until it ends |
 | `--keys` | Where the cryptographic material this build produces is kept, and read from again. Defaults to the machine's own directory in the project's keys, `atomos.project.keys/<machine>/` -- two machines of a project are two identities |
@@ -1698,14 +1698,14 @@ RHEL 9 and Arch are what their documentation and their kernels say.
 
 **Where `atomos-init` comes from**, and `atomos-time`, `atomos-testd`,
 `atomos-keyring`, `atomos-dyndns`, `atomos-node`, `atomos-pools`,
-`atomos-update`, `atomos-trial-generator` and `atomos-connection-table` with it. They are this project's own programs, so they cannot
+`atomos-update`, `atomos-trial-generator`, `atomos-connection-table` and `atomos-power` with it. They are this project's own programs, so they cannot
 come out of a Debian archive the way the kernel and the EFI stub do. The
 release's package puts them beside the `atomos` binary, in `/usr/lib/atomos`,
 and that is where this looks -- `/usr/bin/atomos` is a link to the binary
 there; a working
 copy builds them the way they ship — `cargo build -p atomos-init --release` —
-and passes `--program atomos-init=target/release/atomos-init`, one `--program` for each. The init and
-the time service every build reads; each other is asked for only by a
+and passes `--program atomos-init=target/release/atomos-init`, one `--program` for each. The init, the
+time service and the power service every build reads; each other is asked for only by a
 configuration that needs it. Each is checked before it is used: a
 program for another machine, or not a program at all, is refused here rather
 than at boot. They are linked against Debian's libraries, as everything is

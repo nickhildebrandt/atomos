@@ -256,3 +256,41 @@ settings daemon waited and asked again while it was not there. Now:
   its image is roadmap M12.104, opened with this amendment.
 - **The kept profile** under `/var/lib/atomos-power` is a gap of the
   state model (decision 0094): lost at a start until a place keeps it.
+
+## Amended 2026-12-25: on every machine, whatever its image (roadmap M12.104)
+
+Q-631 decided power management by what the hardware has, never by a
+machine's role, and D-20261223-0828 that whether a machine is a server, a
+desktop or a kiosk cannot be known. The service is now laid on every
+machine:
+
+- **Where it is laid:** by the module `power`
+  (`crates/atomos-modules/src/power.rs`, [its
+  page](../modules/power.md)), on every machine and for no configuration's
+  word -- a kiosk, a router, a server and a desktop session's machine alike,
+  its units the same bytes on each. One way: the desktop module lays it no
+  more.
+- **What carries the program:** the base of every image
+  (`atomos_programs::every_image`, beside the init and the time service).
+  The Settings' and the settings daemon's need edges stay -- they say what
+  each needs --, but the Desktop root takes nothing every image carries
+  already: the program is shipped beside the command line, as the image
+  programs are, never a second time with the desktop.
+- **What it does is still the hardware's** ("When" above): a machine
+  without a battery that nobody switched -- a server, a virtual machine --
+  writes nothing, and its state says `defaults`.
+- **Its layer:** the agent's (`base-agent.slice`, decision 0152), beside
+  the health watchers -- on every machine the empty battery's guard looks
+  after the machine, so it stands under the base's floor and is never
+  throttled or reclaimed with the workload a kiosk or k3s fills. While only
+  a desktop carried it, it stood in the workload, as an undeclared unit
+  does. The floor holds it with room: on a kiosk's virtual machine of
+  3.8 GiB the service held at most 2.7 MiB, and the whole base 58 MiB of
+  its 485 MiB floor -- 2 % of the least floor of 128 MiB -- which the
+  kiosk's QEMU test asks at every run.
+- **The order at boot:** the desktop's session unit starts after the
+  service (`After=atomos-power.service`), so that its row is written before
+  the desktop's first frame; the service names no unit of a desktop's.
+- **Its claims are every machine's:** `power:answers` (until now
+  `desktop:power/answers`), and the unit's ceiling,
+  `hardening:confined/atomos-power.service`, on every image.
