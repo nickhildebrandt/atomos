@@ -126,6 +126,10 @@ adw = { workspace = true }
 # A bus whose policy refuses the compositor's name, as a system bus's does:
 # atomos's own broker, on a thread of the test's own (decision 0319).
 atomos-bus = { workspace = true }
+# The frame records the compositor says read by their one definition's
+# reader, the fluidity harness's (FL-15, decision 0225), which the
+# compositor's copy of their definition is held to.
+atomos-compositor-interface = { workspace = true }
 # The desktop's context menu, as every app opens it, shown by the context
 # menu test's client (R23.18).
 atomos-desktop-kit = { workspace = true }
