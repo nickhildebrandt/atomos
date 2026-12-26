@@ -1229,6 +1229,45 @@ mod tests {
         assert_eq!(own.tests[0].class, Some(Class::Unrepeated));
     }
 
+    /// Verifies: REQ-CI-799. Technique: equivalence partitioning of a red
+    /// asked of the base -- a test that failed unnamed, and one whose
+    /// program's start was not kept. Oracle: the module's rule that the
+    /// base is asked of a named test by its program's start alone: neither
+    /// is asked, and each stays as it was judged.
+    #[test]
+    fn a_red_without_a_name_or_a_start_is_not_asked_of_the_base() {
+        let red = |file: &str, test: Option<&str>| super::Judged {
+            krate: Some("atomos-files".to_owned()),
+            target: Target::of("test/window"),
+            file: file.to_owned(),
+            test: test.map(str::to_owned),
+            outcome: "failed".to_owned(),
+            signature: Some(signature(SITE, MESSAGE)),
+            causes: vec![signature(SITE, MESSAGE)],
+            class: Some(Class::Broken),
+            runs: REPETITIONS,
+            failures: REPETITIONS,
+            quarantine: None,
+            repeated_for: 0.0,
+            evidence: None,
+            based_for: 0.0,
+        };
+        let mut tests = vec![red(PROGRAM, None), red("/w/unkept-01", Some("closes"))];
+        let before = tests.clone();
+        let foreign = super::based(
+            &mut tests,
+            &judging(Path::new("/nowhere"), "2026-12-24"),
+            &started(),
+            &Asking {
+                repeated: &|_, _| Vec::new(),
+                listed: &|_| None,
+                evidence: &|_, name, _| panic!("{name} was asked of the base"),
+            },
+        );
+        assert_eq!(foreign, Vec::<String>::new());
+        assert_eq!(tests, before);
+    }
+
     /// Verifies: REQ-CI-603. Technique: decision table of the job's
     /// outcome as its program ended and the verdict. Oracle: 0259 §9 -- quarantined only where every failure
     /// was a quarantined test's, never a pass made of a failure.
