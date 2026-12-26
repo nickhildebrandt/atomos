@@ -56,6 +56,7 @@ bitflags! {
     }
 }
 
+mod authority;
 pub mod extension;
 pub mod request;
 pub mod store;
@@ -700,19 +701,6 @@ impl X509Ref {
         // `EXTENDED_KEY_USAGE`, a stack of `ASN1_OBJECT`, whose one
         // reference is ours.
         Ok(Some(unsafe { Stack::from_ptr(purposes.cast()) }))
-    }
-
-    /// `X509_get_extension_flags()` (`openssl/x509v3.h`): whether the
-    /// certificate is an authority's: its `basicConstraints` says `cA` (RFC
-    /// 5280, 4.2.1.9; the flag `EXFLAG_CA`), whatever its key usage says.
-    #[doc(alias = "X509_get_extension_flags")]
-    #[must_use]
-    pub fn is_authority(&self) -> bool {
-        // SAFETY: OS-3: the certificate is live for the borrow; OpenSSL
-        // decodes its extensions into the certificate's own cache once,
-        // under the certificate's lock, and reads it.
-        let flags = unsafe { ffi::X509_get_extension_flags(self.as_ptr()) };
-        flags & ffi::EXFLAG_CA.cast_unsigned() != 0
     }
 
     /// `X509_get_extended_key_usage()` (`openssl/x509v3.h`): the TLS
@@ -2009,7 +1997,7 @@ mod tests {
     /// A root and a leaf it signed, of the names `example.org`,
     /// `https://example.org/`, `192.0.2.1` and `2001:db8::1`, with their
     /// keys.
-    fn chain() -> (X509, PKey<Private>, X509, PKey<Private>) {
+    pub(super) fn chain() -> (X509, PKey<Private>, X509, PKey<Private>) {
         let root_key = key();
         let root = certificate("root", &root_key, None, None);
         let leaf_key = key();
@@ -2025,14 +2013,14 @@ mod tests {
 
     /// A certificate of no field but the extension of `oid`, its value the
     /// DER `value`.
-    fn with_extension(oid: &str, value: &[u8]) -> X509 {
+    pub(super) fn with_extension(oid: &str, value: &[u8]) -> X509 {
         with_extensions(&[(oid, false, value)])
     }
 
     /// A certificate of no field but its validity, which DER cannot leave
     /// out, and `extensions`, in their order: each its object identifier,
     /// whether it is critical, and its value's DER.
-    fn with_extensions(extensions: &[(&str, bool, &[u8])]) -> X509 {
+    pub(super) fn with_extensions(extensions: &[(&str, bool, &[u8])]) -> X509 {
         let key = key();
         let mut builder = X509Builder::new().expect("a builder");
         let start = Asn1Time::from_unix(START).expect("the start");

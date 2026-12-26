@@ -29,6 +29,14 @@
 //!   directory hashed or not: Fedora's and openSUSE's are written by
 //!   another program than the names a person may have made beside them.
 //!
+//! **On an atomos machine** the store is atomos's own, [`ATOMOS`], which
+//! the trust module writes on every image, read whole, and no directory is
+//! looked in: the distribution's roots and the
+//! instance's own, and never an organisation's authority a project names,
+//! which the machine's people trust and its directory links -- atomos's own
+//! fetches validate against the public roots alone (Q-568). Where a
+//! variable names a store, that store is taken, as everywhere.
+//!
 //! Each variable replaces its half alone, as OpenSSL's own defaults do:
 //! `SSL_CERT_FILE` alone is that file and the directory. A variable set
 //! empty counts as not set. A program running with raised privileges
@@ -87,6 +95,11 @@ pub(crate) const DIRECTORY: &str = "/etc/ssl/certs";
 /// check tells a chain to it by it, which the register's standing answers
 /// for (decision 0415 item 6; `atomos-config`'s `Trust::FILE`).
 pub const PROJECT_ROOT: &str = "/usr/local/share/ca-certificates/atomos-instance.crt";
+
+/// atomos's own store on an atomos machine, which its trust module writes:
+/// the distribution's roots and the instance's own, without the
+/// authorities of an organisation the machine's people trust (Q-568).
+pub const ATOMOS: &str = "/etc/atomos/roots.pem";
 
 /// `AT_SECURE`, the auxiliary vector's entry that says the kernel started
 /// the program with raised privileges (`<linux/auxvec.h>`).
@@ -369,7 +382,9 @@ pub fn looked_up_by(name: &str) -> bool {
 /// where `secure`, the program running with raised privileges: the
 /// directories a variable names or else the one where it holds hashed
 /// roots, and the file a variable names or else the first bundle there,
-/// but Debian's where its own directory is among them.
+/// but Debian's where its own directory is among them -- on an atomos
+/// machine, where no variable names another, [`ATOMOS`] alone and no
+/// directory.
 ///
 /// # Errors
 ///
@@ -388,6 +403,9 @@ pub(crate) fn found(
             .flatten()
             .filter(|value: &OsString| !value.is_empty())
     };
+    // On an atomos machine, its own file and no directory, each where no
+    // variable names another.
+    let atomos = exists(Path::new(ATOMOS));
     let named_file = match set(FILE_VARIABLE) {
         Some(named) => {
             let place = Place::named(named, FILE_VARIABLE);
@@ -396,6 +414,7 @@ pub(crate) fn found(
             }
             Some(place)
         }
+        None if atomos => Some(Place::found(ATOMOS)),
         None => None,
     };
     let directories = match set(DIRECTORY_VARIABLE) {
@@ -412,7 +431,7 @@ pub(crate) fn found(
         }
         None => [DIRECTORY]
             .into_iter()
-            .filter(|directory| hashed(Path::new(directory)))
+            .filter(|directory| !atomos && hashed(Path::new(directory)))
             .map(Place::found)
             .collect(),
     };
@@ -446,8 +465,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        AT_SECURE, BUNDLES, DIRECTORY, DIRECTORY_VARIABLE, FILE_VARIABLE, Hashed, LARGEST_ROOT,
-        Place, Store, Unhashable, found, hashed, raised,
+        AT_SECURE, ATOMOS, BUNDLES, DIRECTORY, DIRECTORY_VARIABLE, FILE_VARIABLE, Hashed,
+        LARGEST_ROOT, Place, Store, Unhashable, found, hashed, raised,
     };
     use crate::tls::Client;
     use crate::tls::revocation::Authority;
@@ -486,6 +505,42 @@ mod tests {
 
     fn named_directory(path: &str) -> Place {
         Place::named(path, DIRECTORY_VARIABLE)
+    }
+
+    /// Verifies: on an atomos machine its own store is taken alone -- its
+    /// file, and no directory, whatever bundles and hashed directory are
+    /// there -- and a variable naming another half replaces that half
+    /// alone.
+    /// Technique: decision table over atomos's store there or not, and
+    /// each variable set or not. Oracle: Q-568 (atomos's own fetches by
+    /// the public roots alone) and OpenSSL's variables.
+    #[test]
+    fn on_an_atomos_machine_its_own_store_is_taken_alone_unless_a_variable_names_another() {
+        let mut there = BUNDLES.to_vec();
+        there.push(ATOMOS);
+        assert_eq!(
+            store(&[], &there, &[DIRECTORY]),
+            Ok(of(Some(Place::found(ATOMOS)), &[]))
+        );
+        assert_eq!(
+            store(
+                &[(FILE_VARIABLE, "/srv/roots.pem")],
+                &[ATOMOS, "/srv/roots.pem"],
+                &[DIRECTORY]
+            ),
+            Ok(of(Some(named_file("/srv/roots.pem")), &[]))
+        );
+        assert_eq!(
+            store(
+                &[(DIRECTORY_VARIABLE, "/srv/hashed")],
+                &[ATOMOS],
+                &["/srv/hashed"]
+            ),
+            Ok(of(
+                Some(Place::found(ATOMOS)),
+                &[named_directory("/srv/hashed")]
+            ))
+        );
     }
 
     /// Verifies: without a directory of hashed roots, the first bundle
