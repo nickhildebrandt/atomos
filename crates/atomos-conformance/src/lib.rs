@@ -86,6 +86,7 @@ mod module_contract;
 mod motion;
 mod names;
 pub mod obsolete;
+mod oracles;
 pub mod order;
 pub mod origin;
 pub mod owners;
@@ -596,6 +597,8 @@ pub const RULES: &[Rule] = &[
     testing::MODULES,
     testing::HELPERS,
     testing::GATES,
+    oracles::PINS,
+    oracles::ASKED,
     licence_headers::RULE,
     processor::RULE,
     language::RULE,
@@ -901,6 +904,8 @@ mod tests {
         "C-TESTCODE-2",
         "C-TESTCODE-3",
         "C-TESTCODE-4",
+        "C-ORACLES-1",
+        "C-ORACLES-2",
         "C-LICENCE-2",
         "C-PROCESSOR-1",
         "C-LANGUAGE-1",

@@ -220,6 +220,7 @@ impl Fixture {
             ("CONTRIBUTING.md", "# Contributing\n"),
             ("docs/QUESTIONS.md", "| Q-1 | a question |\n"),
             ("ci/oracles/packages.lock", "# The oracles' lock list.\n"),
+            ("ci/oracles/packages", "# The packages it is pinned from.\n"),
             ("docs/planning/roadmap.md", "# Roadmap\n"),
             ("docs/decisions/README.md", DECISIONS),
             ("docs/measurements/README.md", "# Measurements\n"),

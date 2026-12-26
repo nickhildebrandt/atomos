@@ -13,7 +13,9 @@
 # Python's (oracle_tests in ci/legacy.sh). Read by the mechanism stage, which
 # runs every group (oracle_groups in ci/legacy.sh), and by the lint stage's
 # rule of 5d rule 33 (atomos-conformance), which finds an oracle test that
-# no group of its crate names.
+# no group of its crate names, and its rule C-ORACLES-2, which finds an
+# oracle test that asks the pinned environment in a group without `pinned`,
+# and a `pinned` group none of whose tests asks it.
 # Data: each row a group of oracle tests.
 # kind: data
 # columns:	crate	programs	[filter:]	why
