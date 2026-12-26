@@ -386,3 +386,8 @@ fn started_and_asked(
     }
     (said, keys.into_iter().next(), client)
 }
+
+// An organisation's own authority, held to the project's domain (Q-568):
+// its certificates, as this file's are the project's own.
+#[path = "certified_organised.rs"]
+mod organised;

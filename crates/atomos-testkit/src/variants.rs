@@ -809,6 +809,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "taken from the project's acknowledgements as it is assembled, never written",
     ),
     (
+        "authorities",
+        "the project's organisation's roots, taken from it as it is assembled, never written by \
+         a machine's file: an authority needs its pair bound, which an in-process build has \
+         none of; the trust module's goldens and the organised QEMU test vary it (decision 0391)",
+    ),
+    (
         "emergency_contacts",
         "the project's contacts, taken from it as it is assembled, never written by a machine's \
          file: they change no image, only the release document's part, which the document's \

@@ -218,6 +218,12 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             ),
         ));
     }
+    // An organisation's authority near its end: named on the build host,
+    // where the project names the one that follows it.
+    out.extend(crate::risk::ending_authorities(
+        &config.authorities,
+        crate::project::authorities::now(),
+    ));
     out.extend(state_in_memory(config));
     out.extend(zfs_device_open(config));
     // Raised at a line of the project's file: of that project alone.

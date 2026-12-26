@@ -149,6 +149,12 @@ impl Project {
         if let Some(domain) = &self.domain {
             crate::schema::validate_domain(path, domain)?;
         }
+        super::authorities::read(
+            path,
+            &self.authorities,
+            self.domain.as_ref(),
+            super::authorities::now(),
+        )?;
         self.check_sites(path)?;
         self.check_networks(path)?;
         self.check_machines(path)?;

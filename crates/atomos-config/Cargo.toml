@@ -189,7 +189,9 @@ atomos-password-policy = { workspace = true }
 atomos-peer = { workspace = true }
 # The names of the CA's vault entries -- a router pair's authority, a
 # machine's issuing intermediate -- and a telemetry receiver's root held to
-# be one (Q-485, decision 0128).
+# be one (Q-485, decision 0128); and an organisation's authority a project
+# names, judged by the one reader of one (D-20261223-0652-4,
+# D-20261224-1413-11).
 atomos-pki = { workspace = true }
 # A PPPoE session's frame and the PPP packet in it, read as far as a
 # capture kept them by the one codec of PPPoE and PPP (decision 0145): a
@@ -270,6 +272,10 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The tests' projects, every choice they leave out written as recommended.
 atomos-config = { features = ["recommended"], workspace = true }
+# An organisation's authority of a test's own, its key of an algorithm the
+# test names (C-CRYPTO-3): the `probe` feature a dev-dependency alone turns
+# on.
+atomos-cryptography = { features = ["probe"], workspace = true }
 # The language a test's project recovery key is written in, as the vault
 # makes one by the recovery engine (decision 0060, amended 2026-12-24).
 atomos-recovery = { workspace = true }

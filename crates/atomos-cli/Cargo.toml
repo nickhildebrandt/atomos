@@ -259,9 +259,11 @@ atomos-output = { workspace = true }
 atomos-password-policy = { workspace = true }
 # The project's CA (Q-485): its root made and kept in the vault's
 # compartment, each machine's issuing intermediate and the telemetry
-# certificates issued from it at a build -- the root's ceremony; in its
-# tests, a Secure Boot signer's certificate and a receiver's pinned one, as
-# their profiles make them (decision 0346).
+# certificates issued from it at a build -- the root's ceremony; the anchor
+# and cross-certificate an organisation's authority is held to the
+# project's domain by, made once beside the project's keys
+# (D-20261224-1413-11); in its tests, a Secure Boot signer's certificate and
+# a receiver's pinned one, as their profiles make them (decision 0346).
 atomos-pki = { workspace = true }
 # The machine's view of its disks (Q-370): what carries a disk `atomos
 # install` writes is read where the machine reads it again when it takes the

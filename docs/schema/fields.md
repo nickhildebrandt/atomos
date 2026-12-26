@@ -360,6 +360,7 @@ it is one of a closed set, `block` where it holds others.
 | `variables.timeout` | tool | limit | 60s |
 | `variables.parse` | fact | `yaml` | none: the value is the text as it is |
 | `domain` | fact | text | none: the instance has no name of its own, and a router pair, which needs one, is refused |
+| `authorities` | fact | list of text | none: the machines trust the distribution's roots and the instance's own alone |
 | `sites` | list | list of block | choice-not-written: a project writes its sites, each its clock |
 | `sites.name` | identity | text | Refused: the site's name, which a machine's `site` names |
 | `sites.timezone` | fact | text | Refused: the site's clock, the one thing a site is for |

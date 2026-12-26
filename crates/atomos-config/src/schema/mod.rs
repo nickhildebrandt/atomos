@@ -278,6 +278,12 @@ pub struct Config {
     /// the project is assembled ([`crate::project::assemble_every`]).
     pub trust: Option<crate::project::Trust>,
 
+    /// The organisation's own authorities this machine trusts for its
+    /// project's domain alone, as the project names them: never in a
+    /// machine's file, taken from the project's as it is assembled
+    /// ([`crate::project::assemble_every`]).
+    pub authorities: Vec<crate::project::authorities::Authority>,
+
     /// The project's tests this machine asks of the others, `machine` naming
     /// it: never in a file, taken from the project's as it is assembled.
     /// Each keeps its `on`, the machine asked, where its kind does not say.

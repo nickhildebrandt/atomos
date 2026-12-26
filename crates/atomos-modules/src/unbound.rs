@@ -86,10 +86,6 @@ pub const FRAGMENTS: &str = "/etc/unbound/atomos.d";
 /// The root's keys, as Debian's `dns-root-data` ships them.
 const ROOT_KEYS: &str = "/usr/share/dns/root.key";
 
-/// What a TLS connection to an upstream resolver is checked against: the
-/// machine's own trust store ([`crate::trust`]).
-const TRUST_STORE: &str = "/etc/ssl/certs/ca-certificates.crt";
-
 /// What the package is called, and what reads these files.
 const PACKAGE: &str = "unbound";
 
@@ -253,6 +249,19 @@ pub struct Upstream {
     pub project: Vec<Zone>,
 }
 
+/// How a resolver upstream is asked over TLS: the name it proves, and the
+/// store of roots that proof is checked against -- atomos's own, never an
+/// organisation's authority the machine's people trust (Q-568;
+/// [`atomos_cryptography::tls::trust::ATOMOS`], which the trust module
+/// writes on every image).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tls {
+    /// The name.
+    pub name: String,
+    /// The store, a file of roots in PEM.
+    pub store: String,
+}
+
 /// The resolvers every name this machine does not answer itself is asked
 /// of: the operator's, in the `dns` block. Said in the step of each module
 /// that writes a zone Unbound forwards -- the networks', for the root's,
@@ -264,8 +273,9 @@ pub struct Resolvers {
     pub addresses: Vec<String>,
     /// The name each resolver proves over TLS, where it is asked over TLS
     /// (`dns.tls_name`, or following from resolvers atomos knows): port 853,
-    /// TLS 1.3 alone. None only where `tls_name: none` asks in the clear.
-    pub tls: Option<String>,
+    /// TLS 1.3 alone, with the store of roots that proof is checked
+    /// against. None only where `tls_name: none` asks in the clear.
+    pub tls: Option<Tls>,
 }
 
 /// The input of a step that names the resolvers, apart by spaces.
@@ -273,6 +283,10 @@ const RESOLVERS: &str = "upstream";
 
 /// The input of a step that names the name they prove over TLS.
 const PROVEN: &str = "tls";
+
+/// The input of a step that names the store of roots that proof is
+/// checked against ([`Tls::store`]).
+const TRUST_STORE: &str = "trust_store";
 
 impl Resolvers {
     /// As `dns` names them.
@@ -284,7 +298,10 @@ impl Resolvers {
                 .iter()
                 .map(|resolver| resolver.value.clone())
                 .collect(),
-            tls: dns.proven_name().map(|name| name.value),
+            tls: dns.proven_name().map(|name| Tls {
+                name: name.value,
+                store: atomos_cryptography::tls::trust::ATOMOS.to_owned(),
+            }),
         }
     }
 
@@ -293,23 +310,48 @@ impl Resolvers {
     pub fn told(&self, step: Step) -> Step {
         let step = step.with(RESOLVERS, self.addresses.join(" "));
         match &self.tls {
-            Some(name) => step.with(PROVEN, name),
+            Some(Tls { name, store }) => step.with(PROVEN, name).with(TRUST_STORE, store),
             None => step,
         }
     }
 
     /// As [`Resolvers::told`] told `step` them; none where it was not.
-    #[must_use]
-    pub fn of_step(step: &Step) -> Option<Self> {
-        let addresses = step.inputs.get(RESOLVERS)?;
-        Some(Self {
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unsupported`] where it names a name to prove over TLS and
+    /// no store of roots to check it against, which the planner does not
+    /// produce: never a default store, where an organisation's authority
+    /// the machine's people trust could answer for a resolver (Q-568).
+    pub fn of_step(step: &Step) -> Result<Option<Self>, Error> {
+        let Some(addresses) = step.inputs.get(RESOLVERS) else {
+            return Ok(None);
+        };
+        let tls = match step.inputs.get(PROVEN) {
+            Some(name) => Some(Tls {
+                name: name.clone(),
+                store: step
+                    .inputs
+                    .get(TRUST_STORE)
+                    .ok_or_else(|| Error::Unsupported {
+                        module: step.module,
+                        problem: format!(
+                            "a step with no {TRUST_STORE} in it, which the planner does not \
+                             produce"
+                        ),
+                    })?
+                    .clone(),
+            }),
+            None => None,
+        };
+        Ok(Some(Self {
             addresses: addresses
                 .split(' ')
                 .filter(|address| !address.is_empty())
                 .map(str::to_owned)
                 .collect(),
-            tls: step.inputs.get(PROVEN).cloned(),
-        })
+            tls,
+        }))
     }
 }
 
@@ -490,14 +532,15 @@ pub fn configuration(upstream: &Upstream) -> String {
         );
     }
     project_held(&mut out, upstream);
-    if upstream.resolvers.tls.is_some() {
+    if let Some(Tls { store, .. }) = &upstream.resolvers.tls {
         let _ = writeln!(
             out,
-            "    # The resolvers are asked over TLS, each proving its name against the\n\
-             \x20   # machine's trust store; its version, suites and groups are the machine's\n\
+            "    # The resolvers are asked over TLS, each proving its name against\n\
+             \x20   # atomos's own store, never an organisation's authority; its version,\n\
+             \x20   # suites and groups are the machine's\n\
              \x20   # ({}): tls-protocols and tls-ciphersuites hold only\n\
              \x20   # the TLS Unbound serves.\n\
-             \x20   tls-cert-bundle: \"{TRUST_STORE}\"",
+             \x20   tls-cert-bundle: \"{store}\"",
             crate::openssl::CONFIGURATION,
         );
     }
@@ -570,7 +613,7 @@ fn forwarded(out: &mut String, name: &str, why: &str, resolvers: &Resolvers) {
     }
     for address in &resolvers.addresses {
         match &resolvers.tls {
-            Some(name) => {
+            Some(Tls { name, .. }) => {
                 let _ = writeln!(out, "    forward-addr: {address}@853#{name}");
             }
             None => {

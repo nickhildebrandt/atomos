@@ -380,6 +380,13 @@ entries! {
     /// and what needs one does not start.
     VAULT_NOT_OPENED = "vault-not-opened", Security, Operational, Operation, None,
         "The machine's vault did not open: it runs without its secrets";
+    /// An organisation's authority the project names ends within
+    /// `Trust::WARNED_DAYS` (D-20261223-0652-4): the day it ends, every
+    /// certificate it signed is refused on the project's machines, the
+    /// organisation's own sites among them, until the project names the
+    /// authority that follows it.
+    AUTHORITY_ENDING = "authority-ending", Security, Operational, Configuration, None,
+        "An organisation's authority the project names ends within two months";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, Held(High), Configuration, None,
         "Root may log in over SSH, by key";

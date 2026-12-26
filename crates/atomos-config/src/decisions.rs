@@ -53,6 +53,7 @@ pub fn derive(config: &Config) -> Vec<Decision> {
     out.extend(way_out(config));
     out.extend(neighbours(config));
     out.extend(trust(config));
+    out.extend(authorities(config));
     out.extend(ways_out(config));
     out.extend(exposure(config));
     out.extend(filtering(config));
@@ -1196,6 +1197,45 @@ fn trust(config: &Config) -> Option<Decision> {
         },
         because: trust.because(),
     })
+}
+
+/// Each organisation's authority the project names (D-20261223-0652-4): its
+/// name, fingerprint and end, and the names it counts for -- the project's
+/// domain and every name below it, or the narrower subtrees within it its
+/// own constraints permit (D-20261224-1413-11) -- never atomos's own
+/// fetches (Q-568), nor Java's, which ignores the constraint (decision
+/// 0391).
+fn authorities(config: &Config) -> impl Iterator<Item = Decision> + '_ {
+    config.authorities.iter().map(|authority| Decision {
+        about: "authority",
+        decided: format!(
+            "{}, SHA-256 {}, until {}: trusted by the people's programs here for {}, and never by \
+             atomos's own nor by Java's keystore, which would trust it for every name",
+            authority.name,
+            authority.fingerprint,
+            atomos_cryptography::certificate::written(authority.ends)
+                .unwrap_or_else(|_| format!("{} seconds after 1970", authority.ends)),
+            counted(&authority.names)
+        ),
+        because: "the project names it among its `authorities`; an organisation that holds its \
+                  key can read the encrypted traffic of these names on this machine, and of \
+                  no others (D-20261224-1413-11, Q-568)"
+            .to_owned(),
+    })
+}
+
+/// The names an authority counts for, as a person reads them: each subtree
+/// and every name below it, or the names below it alone where it is
+/// written with a leading dot (RFC 5280, 4.2.1.10).
+fn counted(names: &[String]) -> String {
+    names
+        .iter()
+        .map(|name| match name.strip_prefix('.') {
+            Some(below) => format!("every name below {below}"),
+            None => format!("{name} and every name below it"),
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 /// The order a machine with several ways out takes them in (Q-272,

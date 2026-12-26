@@ -2761,6 +2761,75 @@ their sessions' programs -- leave the machine only from a warning up; the
 system's leave in full ([the telemetry module](../modules/telemetry.md),
 [decision 0122](../decisions/0122-the-journal-shipped-by-atomos-node.md)).
 
+## The organisation's own authorities, for its domain alone
+
+An organisation that runs a certificate authority of its own -- for its
+intranet, its own services, a proxy that its own policy has look into
+encrypted traffic -- names it in the project file, and every machine of the
+project trusts it:
+
+```yaml
+# atomos.project.yaml
+domain: office.example.com
+variables:
+  - name: office-root
+    file: authorities/office-root.pem
+authorities:
+  - ${office-root}
+```
+
+Each entry is the authority's certificate in PEM, written in the file or
+read from the project's PEM file by a variable's `file`, as every value
+given from a file is. `atomos validate` refuses, at its line and saying
+why, what is no authority to trust: text that is not one certificate
+alone, a private key beside it, a certificate that is no authority, one
+whose days are over, and one whose key is weaker than 128 bits of security
+-- RSA of 3072 bits, or a curve of 256 -- the cryptography policy's floor
+(whether an organisation's own authority may go below it awaits the
+owner's answer). The plan says each one's name, fingerprint and end, and
+the names it counts for.
+
+**It counts for the project's domain alone**, the owner's rule
+(D-20261224-1413-11), however far the authority's own name constraints
+reach or whether it carries any: `office.example.com` and every name below
+it, which is why the project needs its `domain`. Constraints of its own
+that are narrower hold as well, and the plan names what the two leave in
+common -- an authority that permits `dev.office.example.com` alone counts
+for that and every name below it; one whose own constraints leave no name
+of the domain is refused by `validate`, at its line. A public domain the
+organisation owns may be that domain; a name outside it is never vouched
+for, so that an organisation's authority cannot stand in for a bank's or a
+mail provider's. atomos holds it there itself, not by trusting the
+authority as it is: the first build that needs it makes an anchor of its
+own that permits the domain alone, certifies the authority's own key and
+name anew under it, with the domain's constraints narrowed by the
+authority's own, and drops the anchor's key once it has signed, so that
+nothing can sign under the anchor again. The two certificates are kept
+beside the project's keys, `authorities/<fingerprint>.<domain>.pem`, and
+every later build of every machine ships the same two; a pair whose
+constraints are not those is refused when it is read back. Every verifier
+that reads the machine's store -- OpenSSL's, GnuTLS's, NSS's, Go's and
+webpki -- holds a chain to the constraints of each certificate on it,
+whichever of the two it takes for its anchor, so whatever the authority
+signs is taken for the domain and refused elsewhere. The browser reads no
+store of the machine's: it is told each authority and the names it counts
+for by its managed policy, `CACertificatesWithConstraints`, with the
+instance's own root beside them. Java's keystore never holds it: Java's
+verifier ignores name constraints, and would trust it for every name.
+
+**It counts for the machine's people, never for atomos.** Their programs
+and their browser trust it. Containers -- a development environment among
+them -- do not get it yet: the one way they are to take it is roadmap
+M18.53's, to come. atomos's own fetches -- updates, feeds, certificates
+from ACME -- trust the public roots alone and never an authority of a
+customer's (Q-568): on every image they read a store of their own,
+`/etc/atomos/roots.pem`, which holds the distribution's roots and the
+instance's own and nothing else. Two months before an authority ends,
+`validate` and `build` say so
+([`authority-ending`](../warnings/authority-ending.md)). An
+organisation that holds the authority's key can read the encrypted traffic
+of the domain's names on these machines, and of no other names.
+
 ## Where your own assertions fit
 
 Derivation covers what the file *says*. It cannot cover what you know about
