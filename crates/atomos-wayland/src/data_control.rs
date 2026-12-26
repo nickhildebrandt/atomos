@@ -61,6 +61,7 @@ use crate::access::{Privilege, permits};
 use crate::data_device::Clipboard;
 use crate::locking::locked;
 use crate::primary_selection::Primary;
+use crate::retained::RetainedHandler;
 use crate::seat::{Inner, SeatData};
 use crate::selection::{self, Offered, Protocol, SelectionHandler, Source};
 
@@ -275,10 +276,10 @@ where
 
 impl<D> Dispatch<ExtDataControlSourceV1, ControlSourceData, D> for DataControlState
 where
-    D: Dispatch<ExtDataControlSourceV1, ControlSourceData> + 'static,
+    D: Dispatch<ExtDataControlSourceV1, ControlSourceData> + RetainedHandler + 'static,
 {
     fn request(
-        _state: &mut D,
+        state: &mut D,
         client: &Client,
         source: &ExtDataControlSourceV1,
         request: ext_data_control_source_v1::Request,
@@ -297,7 +298,9 @@ where
                     );
                     return;
                 }
-                let _kept = held.offered.offer(client, handle, mime_type);
+                let _kept = held
+                    .offered
+                    .offer(state.retained(), client, handle, mime_type);
             }
             // What the source said goes with it.
             ext_data_control_source_v1::Request::Destroy => {}
