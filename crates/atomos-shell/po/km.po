@@ -292,3 +292,11 @@ msgstr "បិទ​សំឡេង"
 
 msgid "Unmute"
 msgstr "បើក​សំឡេង"
+
+msgctxt "Why an action of the power menu cannot be taken"
+msgid "Not allowed on this computer"
+msgstr ""
+
+msgctxt "Why an action of the power menu cannot be taken"
+msgid "The computer did not answer"
+msgstr ""

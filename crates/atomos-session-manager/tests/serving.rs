@@ -56,6 +56,7 @@ fn the_places_are_the_buses_the_environment_names() {
             session_bus: "unix:path=/run/session/bus".to_owned(),
             uid: 1000,
             asked_at_most: ASKED_AT_MOST,
+            processes: "/proc".into(),
         }
     );
     let named = Places::of(
@@ -82,6 +83,7 @@ fn a_second_service_finds_the_name_held_and_ends() {
         session_bus: session.bus.address().to_owned(),
         uid: 1000,
         asked_at_most: ASKED_AT_MOST,
+        processes: "/proc".into(),
     };
     let mut journal = Journal::default();
     assert!(matches!(
@@ -99,6 +101,7 @@ fn a_bus_that_cannot_be_reached_ends_the_start() {
         session_bus: "unix:path=/nonexistent/atomos-session-manager/bus".to_owned(),
         uid: 1000,
         asked_at_most: ASKED_AT_MOST,
+        processes: "/proc".into(),
     };
     assert!(matches!(
         Service::start(&places, &mut Journal::default()),
@@ -143,6 +146,10 @@ fn the_objects_introspect_as_their_interfaces_with_each_inhibition_a_child() {
         "<arg name=\"toplevel_xid\" type=\"u\" direction=\"in\"/>",
         "<signal name=\"InhibitorAdded\">",
         "<property name=\"InhibitedActions\" type=\"u\" access=\"read\"/>",
+        "<method name=\"Suspend\"/>",
+        "<method name=\"CanSuspend\">\n      <arg name=\"availability\" type=\"u\" direction=\"out\"/>",
+        "<method name=\"CanShutdown\">\n      <arg name=\"availability\" type=\"u\" direction=\"out\"/>",
+        "<method name=\"CanReboot\">\n      <arg name=\"availability\" type=\"u\" direction=\"out\"/>",
         &format!("<node name=\"Inhibitor{cookie}\"/>"),
     ] {
         assert!(manager.contains(part), "{part} in {manager}");
@@ -297,6 +304,7 @@ fn served(system: &Scripted, session: &Scripted) -> mpsc::Receiver<Error> {
         session_bus: session.address().to_owned(),
         uid: 1000,
         asked_at_most: ASKED_AT_MOST,
+        processes: "/proc".into(),
     };
     let (ended, end) = mpsc::channel();
     std::thread::spawn(move || {
