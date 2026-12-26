@@ -11,7 +11,7 @@ use adw::prelude::*;
 use crate::application::{self, Application};
 use crate::operations::{self, Operations};
 use crate::shortcuts::{self, Shortcut};
-use crate::{about, help, menu, translation};
+use crate::{about, help, menu, pointer, translation};
 
 /// A licence a program, its upstream or a library it links is conveyed
 /// under, by its SPDX identifier, with the text Debian's `base-files`
@@ -276,9 +276,10 @@ impl Program {
 /// `app.quit`, `app.about`, `app.shortcuts`, `app.help`, `app.preferences`
 /// where it has preferences, and the program's close action -- and their keys,
 /// the keys of its table, the standard group of its primary menu added to
-/// every window it opens before the window is first drawn, and its
-/// stylesheet put on the display when it starts. The program's window is
-/// its own to make, in `activate`.
+/// every window it opens before the window is first drawn, every motion GTK
+/// makes up itself stopped at each window
+/// ([`pointer`](mod@crate::pointer)), and its stylesheet put on the display
+/// when it starts. The program's window is its own to make, in `activate`.
 #[must_use]
 pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> adw::Application {
     let application: adw::Application = Application::new(program, flags).upcast();
@@ -327,8 +328,10 @@ pub fn application(program: &'static Program, flags: gio::ApplicationFlags) -> a
     // menu is completed when it is realized, before its first frame. Its
     // closing asks first while work that writes runs (R23.5), before the
     // window's own close request, its class handler, runs; as the last
-    // shown goes, the app's work for views stops.
+    // shown goes, the app's work for views stops. No widget of it sees a
+    // motion GTK made up after a layout (R22.11).
     application.connect_window_added(move |_, window| {
+        pointer::synthetic_motion_stopped(window);
         window.connect_realize(move |window| menu::complete(window, program));
         window.connect_close_request(operations::closing::requested);
         window.connect_visible_notify(operations::closing::hidden);

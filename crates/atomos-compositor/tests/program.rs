@@ -542,6 +542,26 @@ fn sigusr1_switches_the_check_of_every_frame_on_and_off_again() {
     );
 }
 
+/// SIGUSR2 switches the attribution of frames on; the program's stop
+/// switches it off, so that what it counted last is said.
+///
+/// Verifies: M22.426. Technique: scenario. Oracle: the program's own
+/// lines.
+#[test]
+fn sigusr2_switches_the_attribution_on_and_the_stop_switches_it_off() {
+    let mut program = started();
+    let pid = Pid::from_raw(i32::try_from(program.child.0.id()).expect("a pid")).expect("a pid");
+    kill_process(pid, Signal::USR2).expect("SIGUSR2 sent");
+    let on = "<5>the attribution of frames to whom they are for is on";
+    assert_eq!(line_after(&mut program.lines, on), on);
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(
+        said.contains("<5>the attribution of frames to whom they are for is off\n"),
+        "{said}"
+    );
+}
+
 #[test]
 fn sigusr2_switches_the_diagnosis_of_ends_and_frames_on_and_off_again() {
     let mut program = started();

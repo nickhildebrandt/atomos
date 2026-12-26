@@ -418,6 +418,52 @@ fn a_change_is_drawn_on_every_monitor_each_from_its_own_corner() {
     assert_eq!(clock_states(&world), waiting);
 }
 
+/// The attribution of frames (roadmap M22.426) waits for no monitor
+/// unplugged -- its index names no head once the heads are laid out anew --
+/// and for no surface destroyed, whose change no frame will show.
+///
+/// Verifies: M22.426. Technique: scenario. Oracle: specification.
+#[test]
+fn the_attribution_waits_for_no_monitor_unplugged_and_no_surface_destroyed() {
+    let mut world = pair();
+    world.session.set_attributing(true);
+    let second = world.session.screen().drawn[1];
+    let window = world.shown(40, 30, 0xff00_ff00);
+    assert!(
+        world.session.screen().drawn[1] > second,
+        "the second monitor drew while the attribution counted"
+    );
+    // The second unplugged, the first draws a change alone: nothing waits
+    // for the second.
+    world.session.screen().wiring.plugged = false;
+    let now = world.now_us();
+    world
+        .session
+        .hotplugged(now)
+        .expect("the monitors read again");
+    world.until(|told| outputs(told) == 1, "the second's global gone");
+    world.show(&window.surface, 40, 30, 0xff00_00ff);
+    assert_eq!(world.session.desktop().attribution_waiting(), 0);
+    // The frames held: the window's next change waits for one, and with
+    // the window destroyed, for none.
+    let _answered = hold_a_frame(&mut world, &window);
+    let buffer = world.buffer(40, 30, 0xff00_ff00);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, 40, 30);
+    window.surface.commit();
+    world.until_session(
+        |session| session.desktop().attribution_waiting() == 1,
+        "the change waiting for a frame",
+    );
+    window.toplevel.destroy();
+    window.xdg_surface.destroy();
+    window.surface.destroy();
+    world.until_session(
+        |session| session.desktop().attribution_waiting() == 0,
+        "nothing waiting for the window destroyed",
+    );
+}
+
 #[test]
 fn a_window_opens_on_the_monitor_the_pointer_is_on() {
     let mut world = pair();

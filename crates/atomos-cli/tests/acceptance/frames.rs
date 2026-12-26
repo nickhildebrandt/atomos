@@ -97,7 +97,7 @@ pub(crate) fn said_after(
 
 /// `signal` sent to the compositor by `ada`, whose session it is, logged in
 /// over SSH at `port` with `key`.
-fn signalled(port: u16, key: &Path, signal: &str) {
+pub(crate) fn signalled(port: u16, key: &Path, signal: &str) {
     as_ada(
         port,
         key,

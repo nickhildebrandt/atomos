@@ -50,6 +50,9 @@
 //!   curves;
 //! - [`search`]: a search entry's search and its Enter, in one order:
 //!   Enter acts on what is typed, though GTK says the text changed later;
+//! - [`pointer`](mod@pointer): the pointer's motion as a person makes it:
+//!   no motion GTK makes up after a layout reaches a window's widgets, so
+//!   that a value changing under a resting pointer shows no scrollbar;
 //! - [`toast`]: a toast in the window's own overlay;
 //! - [`worker`]: work on a worker thread that tells the main thread as it
 //!   goes, which holds no GObject of the app's, strong or weak;
@@ -80,6 +83,7 @@ pub mod menu;
 pub mod motion;
 pub mod numbers;
 pub mod operations;
+pub mod pointer;
 pub mod program;
 pub mod search;
 pub mod settings;

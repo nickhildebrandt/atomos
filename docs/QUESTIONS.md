@@ -42,6 +42,39 @@ costs more than software decoding of two formats on a consenting machine.
 No recipe builds either variant until this is answered (03-chromiumbuild,
 05-mesarecipe).
 
+## Q-703 -- How is a program's detail switched at run time: a signal, or systemd's LogControl1?
+
+The owner's, open (2026-12-25). [Decision
+0256](decisions/0256-one-standard-of-logging-and-diagnosis.md) leaves it
+open ("Open (the owner's)"): its standard is a switch at run time, never
+a rebuild and never on by default. The compositor now has the first
+entry below info: its attribution of frames (`frames-attributed`, roadmap
+M22.426). SIGUSR2 switches it for now, and 0256's amendment says so,
+waiting for this answer.
+
+- **(a) A signal of the program's own (SIGUSR2 now).** Nothing new is
+  served. Whoever may signal the process, its own user or root, switches
+  it, and SIGUSR1 already switches the compositor's frame check this way.
+  - It has no level and no standard tool: a person must know which
+    signal does what.
+  - A program has only two such signals, and the compositor has now used
+    both.
+- **(b) systemd's `org.freedesktop.LogControl1`.** This is what
+  `systemctl service-log-level <unit> debug` speaks, and systemd's own
+  services take it. One tool and one level work for every program.
+  - The interface's three properties would be written once in
+    atomos-journal, for every program.
+  - Each unit names a bus name (`BusName=`), and a bus policy lets the
+    program own it.
+  - For the compositor this is its first connection to the system bus:
+    its unit is the system's, and its interfaces are on the person's bus
+    ([decision 0219](decisions/0219-the-compositor-s-privileged-interfaces.md)).
+
+Recommended: (b), written once for every program, with the signal removed
+when it lands. It is the standard tool, it scales past two switches, and
+it is what 0256's open item already points to. Until it is answered,
+SIGUSR2 stays.
+
 ## Settled
 
 | | Decision, and where it now lives |

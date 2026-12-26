@@ -143,10 +143,38 @@ pub static UNIT_MEMORY_PEAK: Message = Message {
              again and find what it holds.",
 };
 
+/// The compositor's frames of an interval, each attributed to what wanted
+/// it (roadmap M22.426): the first message of debug priority, said only
+/// for an interval in which a frame was dispatched or a surface committed.
+pub static FRAMES_ATTRIBUTED: Message = Message {
+    id: 0x996d_9470_1898_4783_ae23_9a1c_3580_746d,
+    name: "frames-attributed",
+    subject: "The compositor's frames, and whom they were for",
+    explanation: "The compositor counted the frames its monitors drew, and \
+                  those it found to change nothing, over an interval, and \
+                  attributed each to what wanted it: a client's surface by \
+                  its damage or by a frame callback it asked for, or the \
+                  compositor's own pointer, animation or scene. \
+                  ATOMOS_INTERVAL_US is the interval's length, \
+                  ATOMOS_FRAMES_DRAWN and ATOMOS_FRAMES_UNCHANGED the \
+                  frames, each ATOMOS_COMPOSITOR_ field the compositor's own \
+                  frames of one cause, and each ATOMOS_FRAME_SOURCE one \
+                  surface: its client, the surface, whether it was seen, its \
+                  commits and its frames by cause and outcome. No title and \
+                  nothing a client shows is said. A desktop at rest says \
+                  none.",
+    remedy: "Nothing while a person works at the machine. Where frames are \
+             drawn with nobody at it, the surface with the most frames is \
+             the one that draws: a client asking for a frame callback at \
+             every refresh without changing anything animates something \
+             nobody sees.",
+};
+
 /// Every message of the catalogue, in the order of their names.
 pub static MESSAGES: &[&Message] = &[
     &ACCESS_DECISION,
     &ENTRIES_LEFT_OUT,
+    &FRAMES_ATTRIBUTED,
     &HARDWARE_CLAIM,
     &HARDWARE_STEP,
     &UNIT_MEMORY_PEAK,

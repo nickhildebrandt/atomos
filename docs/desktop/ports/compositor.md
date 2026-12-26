@@ -412,6 +412,23 @@ Every **F** has a test that pins it, in the crate named.
   session's frames checked while its apps draw and a sentence is typed.
   A GBM back buffer's age, read by hand on a render node, and every
   decision around EGL's question (`atomos-graphics::age`).
+- Whom the frames are for (roadmap M22.426, `attribution`): SIGUSR2, the
+  one switch of the compositor's detail, with the diagnosis above,
+  switches on the attribution of every frame a head dispatches -- drawn,
+  or found to change nothing -- to a client's surface by its damage or by
+  a frame callback alone, or to the compositor's own pointer, animation or
+  scene, said each ten seconds in which anything was drawn or committed as
+  the catalogue's `frames-attributed` at debug priority (decision 0256's
+  amendment of 2026-12-25). Held by its unit and property tests (two
+  heads among them), the headless session's windows tests (a window that
+  draws and a hidden one that only asks; how each client and surface is
+  named), the program's test of the signal, the GTK tests of a page whose
+  value changes under a resting pointer (a commit a sample, the kit's
+  stopper of GTK's own motion, R22.11) and of what the stopper keeps
+  (hover, cursor, tooltip), and in the desktop's QEMU suite a rest between
+  two turns of the bar's minute with every app open, the System Monitor
+  raised on its Resources page under the resting pointer, its breaker the
+  kit without the stopper.
 - The frame time on the headless renderer against rules §20 is
   measurement 0106; with damage tracking, on the headless renderer and
   in the QEMU desktop,

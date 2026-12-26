@@ -114,6 +114,14 @@ One line of the program's source said more entries within the interval than the 
 
 What to do: Read the entries of the same program just before this one: the first of the run says what failed. Mend that cause; the entries stop by themselves.
 
+-- 996d947018984783ae239a1c3580746d
+Subject: The compositor's frames, and whom they were for
+Defined-By: atomos
+
+The compositor counted the frames its monitors drew, and those it found to change nothing, over an interval, and attributed each to what wanted it: a client's surface by its damage or by a frame callback it asked for, or the compositor's own pointer, animation or scene. ATOMOS_INTERVAL_US is the interval's length, ATOMOS_FRAMES_DRAWN and ATOMOS_FRAMES_UNCHANGED the frames, each ATOMOS_COMPOSITOR_ field the compositor's own frames of one cause, and each ATOMOS_FRAME_SOURCE one surface: its client, the surface, whether it was seen, its commits and its frames by cause and outcome. No title and nothing a client shows is said. A desktop at rest says none.
+
+What to do: Nothing while a person works at the machine. Where frames are drawn with nobody at it, the surface with the most frames is the one that draws: a client asking for a frame callback at every refresh without changing anything animates something nobody sees.
+
 -- 7d7c86db3e4546c5a5ce95cbb7efa89f
 Subject: A claim of the hardware measured on this machine
 Defined-By: atomos
