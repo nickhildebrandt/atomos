@@ -5,35 +5,43 @@
 //!
 //! Stated, never read: the tooling that starts a build computes the revision
 //! with Git itself (`ci/revision.py`) and states it in `ATOMOS_COMMIT` and
-//! `ATOMOS_COMMIT_DATE`; this script reads the two through
+//! `ATOMOS_COMMIT_DATE` -- and, for a build from a record to hold the atomos
+//! that builds to (Q-328), the compiler in `ATOMOS_TOOLCHAIN`; this script
+//! reads them through
 //! `atomos-revision`, which holds them to their form, and runs no command and
-//! reads no repository (§3). Neither set, and the build says `unknown`
-//! beside the version; one without the other, or either written otherwise,
-//! stops it.
+//! reads no repository (§3). Neither commit nor date set, and the build says
+//! `unknown` beside the version; one without the other, or any written
+//! otherwise, stops it.
 //!
-//! The two variables are all it depends on, and all it says to Cargo it
+//! The three variables are all it depends on, and all it says to Cargo it
 //! depends on: an edit to a file of the working tree runs it again for no
 //! reason and builds no program anew; a new statement -- a new commit, a
-//! tree turned dirty -- does. Nothing of the moment it runs at goes into
+//! tree turned dirty, another compiler, which builds every program anew
+//! whatever is stated -- does. Nothing of the moment it runs at goes into
 //! what it says: the same statement says the same thing on any machine, on
 //! any day.
 
 #![forbid(unsafe_code)]
 
-use atomos_revision::{COMMIT, DATE};
+use atomos_revision::{COMMIT, DATE, Statement, TOOLCHAIN};
 
 fn main() {
-    println!("cargo:rerun-if-env-changed={COMMIT}");
-    println!("cargo:rerun-if-env-changed={DATE}");
-    let built_from =
-        atomos_revision::stated(variable(COMMIT).as_deref(), variable(DATE).as_deref())
-            .unwrap_or_else(|error| {
-                panic!(
-                    "no build says the revision stated: {} (decision 0068)",
-                    atomos_error::said(&error)
-                )
-            });
-    for line in built_from.directives(env!("CARGO_PKG_VERSION")) {
+    for name in [COMMIT, DATE, TOOLCHAIN] {
+        println!("cargo:rerun-if-env-changed={name}");
+    }
+    let (commit, date, toolchain) = (variable(COMMIT), variable(DATE), variable(TOOLCHAIN));
+    let stated = atomos_revision::stated(Statement {
+        commit: commit.as_deref(),
+        date: date.as_deref(),
+        toolchain: toolchain.as_deref(),
+    })
+    .unwrap_or_else(|error| {
+        panic!(
+            "no build says the revision stated: {} (decision 0068)",
+            atomos_error::said(&error)
+        )
+    });
+    for line in stated.directives(env!("CARGO_PKG_VERSION")) {
         println!("{line}");
     }
 }

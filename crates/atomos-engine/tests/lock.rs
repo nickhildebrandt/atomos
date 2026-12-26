@@ -825,6 +825,7 @@ fn a_build_that_installs_nothing_or_from_a_record_takes_no_lock_list_s_state() {
     let record = Recorded {
         atomos: env!("CARGO_PKG_VERSION").to_owned(),
         commit: None,
+        toolchain: None,
         configuration: "gw".to_owned(),
         archive: None,
         variables: Vec::new(),

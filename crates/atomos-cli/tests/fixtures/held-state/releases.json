@@ -1,0 +1,80 @@
+[
+  {
+    "url": "http://deb.debian.org/debian/dists/trixie/InRelease",
+    "date": 1795252544,
+    "indexes": [
+      {
+        "path": "main/binary-amd64/Packages",
+        "sha256": "2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac",
+        "size": 56634892
+      },
+      {
+        "path": "contrib/binary-amd64/Packages",
+        "sha256": "a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22",
+        "size": 234277
+      },
+      {
+        "path": "non-free/binary-amd64/Packages",
+        "sha256": "c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402",
+        "size": 618338
+      },
+      {
+        "path": "non-free-firmware/binary-amd64/Packages",
+        "sha256": "58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27",
+        "size": 30773
+      }
+    ]
+  },
+  {
+    "url": "http://deb.debian.org/debian/dists/trixie-updates/InRelease",
+    "date": 1797905620,
+    "indexes": [
+      {
+        "path": "main/binary-amd64/Packages",
+        "sha256": "7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041",
+        "size": 2351
+      },
+      {
+        "path": "contrib/binary-amd64/Packages",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      },
+      {
+        "path": "non-free/binary-amd64/Packages",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      },
+      {
+        "path": "non-free-firmware/binary-amd64/Packages",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      }
+    ]
+  },
+  {
+    "url": "http://deb.debian.org/debian-security/dists/trixie-security/InRelease",
+    "date": 1797900760,
+    "indexes": [
+      {
+        "path": "main/binary-amd64/Packages",
+        "sha256": "102836bb8e06f810f52d92729f3672c191ee5fc48ba49369da08dbe4febf937f",
+        "size": 2267390
+      },
+      {
+        "path": "contrib/binary-amd64/Packages",
+        "sha256": "7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0",
+        "size": 12938
+      },
+      {
+        "path": "non-free/binary-amd64/Packages",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "size": 0
+      },
+      {
+        "path": "non-free-firmware/binary-amd64/Packages",
+        "sha256": "365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86",
+        "size": 693
+      }
+    ]
+  }
+]
