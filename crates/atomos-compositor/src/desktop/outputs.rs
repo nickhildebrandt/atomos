@@ -125,6 +125,16 @@ impl Desktop {
         self.output_at(point).map_or_default(area_of)
     }
 
+    /// One refresh of the output `point` is on, or else of the one nearest
+    /// it, in microseconds; nought where there is no output, or its mode
+    /// names no rate.
+    pub(super) fn refresh_period_us_at(&self, point: (f64, f64)) -> i64 {
+        self.output_at(point)
+            .map(|output| output.state().mode.refresh)
+            .filter(|millihertz| *millihertz > 0)
+            .map_or(0, |millihertz| 1_000_000_000 / i64::from(millihertz))
+    }
+
     /// The output `point` is on, or else the one nearest it; the first of
     /// two as near.
     fn output_at(&self, point: (f64, f64)) -> Option<&Output> {
