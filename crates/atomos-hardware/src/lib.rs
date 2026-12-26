@@ -38,6 +38,10 @@
 //!   (`atomos-node-health`, roadmap M7.16) reads, and [`uevent`], the
 //!   kernel's announcement of a device that tells it a monitor came, went
 //!   or changed;
+//! - [`devices`]: the devices a configuration may use, and which of them
+//!   the system that runs has no driver for, by the image's driver tables
+//!   ([`drivers`], the one reader of them, which decision 0310's choice of
+//!   a USB interface's driver reads too);
 //! - [`parts`]: what each part of a machine is -- maker, model, serial,
 //!   firmware -- the record of its hardware every machine keeps and what
 //!   changed between two of them (Q-594, M17.3), with the two structures
@@ -65,10 +69,12 @@
 //! held the responsibility (§5d rule 28). It depends on nothing of this
 //! project but `atomos-error`, the leaf every crate may reach, by which a
 //! file of the hardware's throttling that does not read is said with every
-//! cause under it (§5d rule 39), and on nothing that reaches a process or
-//! the network: what it reads, it reads under a root it is handed, and the
-//! processor's answer to CPUID; the one cryptography library's SHA-256,
-//! which [`parts`] takes a digest with, it is handed by its caller.
+//! cause under it (§5d rule 39), and the one reader of the kernel's module
+//! tables (`atomos-kernel-modules`, pure as it is), and on nothing that
+//! reaches a process or the network: what it reads, it reads under a root
+//! it is handed, and the processor's answer to CPUID; the one cryptography
+//! library's SHA-256, which [`parts`] takes a digest with, it is handed by
+//! its caller.
 
 #![forbid(unsafe_code)]
 
@@ -76,7 +82,9 @@ pub mod asked;
 pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
+pub mod devices;
 pub mod disk;
+pub mod drivers;
 pub mod edac;
 pub mod fact;
 pub mod fitness;
