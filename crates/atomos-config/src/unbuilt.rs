@@ -105,6 +105,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     out.extend(journal_seal(config));
     out.extend(telemetry(config));
     out.extend(passwords(config));
+    out.extend(observation(config));
     out
 }
 
@@ -217,4 +218,23 @@ fn passwords(config: &Config) -> Option<Unbuilt> {
                   locked until the login's wiring (M22.16, M6.29) -- until then the field \
                   changes nothing on the machine",
     })
+}
+
+/// A native service's `metrics` or `dashboards`, read, checked and derived
+/// into its observation plan (roadmap M5.167), which nothing scrapes or
+/// provisions until the plane's stores and Grafana run it (roadmap
+/// M5.168): once a machine, as the plan's other parts need no line.
+fn observation(config: &Config) -> Option<Unbuilt> {
+    config
+        .services
+        .iter()
+        .any(|service| service.metrics.is_some() || !service.dashboards.is_empty())
+        .then_some(Unbuilt {
+            at: None,
+            entry: &warnings::UNBUILT_OBSERVATION,
+            about: "services: metrics and dashboards",
+            instead: "the observation plan they derive is checked and printed, and nothing \
+                      scrapes the endpoint or provisions the dashboards: the plane's stores \
+                      and Grafana run it (roadmap M5.168)",
+        })
 }

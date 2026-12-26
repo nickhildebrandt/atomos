@@ -105,11 +105,11 @@ pub(crate) fn every(
         .map(crate::reading::platform)
         .transpose()?
         .unwrap_or_default();
-    if !platform.said.is_empty() {
-        output.summary(&workloads(&platform.said));
-    }
-    let (of_the_project, answered_here) =
-        atomos_config::warnings::said_of_the_project(&acknowledged.acknowledge, platform.findings);
+    platform_said(&platform, output);
+    let (of_the_project, answered_here) = atomos_config::warnings::said_of_the_project(
+        &acknowledged.acknowledge,
+        platform.shown.findings,
+    );
     crate::reading::warned(output, &of_the_project);
     answered.extend(answered_here);
     crate::reading::remind(output, &reminders);
@@ -403,6 +403,34 @@ pub(crate) fn workloads(said: &[atomos_config::workload::shown::Said]) -> Summar
                 || line.said.clone(),
                 |from| format!("{} (line {})", line.said, from.line),
             ),
+        ]);
+    }
+    summary
+}
+
+/// The project's workloads with the entries that keep their data, then
+/// every workload's observation plan: each said only when there is one.
+fn platform_said(platform: &crate::reading::Platform, output: &Output) {
+    if !platform.shown.said.is_empty() {
+        output.summary(&workloads(&platform.shown.said));
+    }
+    if let Some(observation) = &platform.observation
+        && !observation.is_empty()
+    {
+        output.summary(&observed(observation));
+    }
+}
+
+/// Every workload's observation plan (roadmap M5.167): each part with what
+/// it is about, which part, what is derived and the file and line it
+/// follows from (decision 0100).
+pub(crate) fn observed(said: &[atomos_config::observation::Said]) -> Summary {
+    let mut summary = Summary::new("Observation of the workloads");
+    for line in said {
+        summary.row([
+            line.subject.clone(),
+            line.aspect.clone(),
+            format!("{} ({}, line {})", line.said, line.from.0, line.from.1.line),
         ]);
     }
     summary

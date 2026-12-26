@@ -14,6 +14,8 @@
 //!   images' delivery (roadmap M5.35), each kind of entry's provider
 //!   ([`super::objects::PROVIDERS`]), and a cluster, where no site has
 //!   one. Its facts name each, so that what is built changes them.
+//! - what a workload's `metrics` raise, as a native service's do
+//!   ([`crate::observation::raised`]).
 
 use super::objects::PROVIDERS;
 use super::{Platform, Trust};
@@ -70,6 +72,11 @@ fn of_workloads(platform: &Platform<'_>) -> Vec<Warning> {
                 .of(name.clone()),
             );
         }
+        // What its `metrics` raise (decision 0278 sections 1 and 5).
+        raised.extend(crate::observation::raised(
+            &crate::observation::Observed::workload("", workload),
+            "workloads",
+        ));
     }
     raised
 }

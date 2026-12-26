@@ -124,6 +124,17 @@ pub fn check(
         }
     }
 
+    // Each service's people's dashboards, read and checked as hostile
+    // input (decision 0278 section 7), beside the file that names them.
+    let domain = config.domain.as_ref().map(|domain| domain.value.as_str());
+    for observed in crate::observation::Observed::services(
+        config.name.value.as_reference(),
+        &display,
+        &config.services,
+    ) {
+        crate::observation::dashboards::read(&observed, "services", base, domain)?;
+    }
+
     Ok(())
 }
 

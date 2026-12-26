@@ -172,6 +172,12 @@ row of each.
 | `services` | list | none |
 | `services.command` | fact | Refused: the program it runs; nothing else says it |
 | `services.countries` | narrowing | the whole internet: a service is reached from every country the networks it names reach it from |
+| `services.dashboards` | fact | none: no dashboard of people's beside the one atomos generates; each a JSON file of the project's repository, by its path from the file that names it, read and checked as input from a person (decision 0278 section 7) |
+| `services.metrics` | feature | none: the workload serves no metrics of its own, and its dashboard shows what the platform reads of it (decision 0278 section 1) |
+| `services.metrics.bearer_token` | fact | none: the endpoint is read without a credential; a vault reference where it asks for one -- the held finding `metrics-bearer-token` |
+| `services.metrics.path` | fact | assumed `/metrics`, the convention of Prometheus's exposition format (D5) |
+| `services.metrics.port` | fact | Refused: the port the program serves its metrics on; nothing else says it |
+| `services.metrics.series_limit` | standard | 20000 series a scrape, the standard; written above it, the held finding `metrics-series-limit-raised`; 0, which keeps nothing, and 20000, which says nothing, are turned away |
 | `services.name` | identity | Refused: the service's name, its unit's |
 | `services.package` | fact | none |
 | `services.ports` | removed | none: refused wherever it is written -- a service says what it speaks, never which port (Q-336, decision 0082) |
@@ -537,10 +543,16 @@ row of each.
 | `workloads` | list | none |
 | `workloads.buckets` | fact | none: no bucket |
 | `workloads.command` | fact | the image's own program |
+| `workloads.dashboards` | fact | none: no dashboard of people's beside the one atomos generates; each a JSON file of the project's repository, by its path from the file that names it, read and checked as input from a person (decision 0278 section 7) |
 | `workloads.database` | fact | none: no database |
 | `workloads.image` | fact | Refused: the image it runs, pinned by its digest; nothing else says which program it is |
 | `workloads.key_value_stores` | fact | none: no key-value store |
 | `workloads.memory` | choice | choice-not-written: on every workload, the memory one copy is granted; nothing is recommended, as only the application's load says |
+| `workloads.metrics` | feature | none: the workload serves no metrics of its own, and its dashboard shows what the platform reads of it (decision 0278 section 1) |
+| `workloads.metrics.bearer_token` | fact | none: the endpoint is read without a credential; a vault reference where it asks for one -- the held finding `metrics-bearer-token` |
+| `workloads.metrics.path` | fact | assumed `/metrics`, the convention of Prometheus's exposition format (D5) |
+| `workloads.metrics.port` | fact | Refused: the port the program serves its metrics on; nothing else says it |
+| `workloads.metrics.series_limit` | standard | 20000 series a scrape, the standard; written above it, the held finding `metrics-series-limit-raised`; 0, which keeps nothing, and 20000, which says nothing, are turned away |
 | `workloads.migrations` | feature | none, where the workload has no database; beside `database` refused absent: how its schema changes is a fact only the image's maker knows (§4.3), which its `command` writes -- a block holds others, so the fact is its leaves' kind |
 | `workloads.migrations.at_start` | standard | the migrator's command, the standard; written `true` where the application migrates itself when it starts -- the warning `database-migrates-at-start`; `false`, which does nothing, is turned away |
 | `workloads.migrations.command` | fact | none, where `at_start` is written; beside `database` otherwise refused absent: the program of the image that migrates its schema, a fact only the image's maker knows (§4.3) |

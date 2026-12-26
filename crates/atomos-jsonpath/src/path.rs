@@ -37,6 +37,29 @@ impl NormalizedPath {
     pub(crate) fn new(elements: Vec<Element>) -> Self {
         Self { elements }
     }
+
+    /// The root's path, `$`: where a reader that walks a value itself
+    /// begins, naming each node it refuses by its Normalized Path.
+    #[must_use]
+    pub fn root() -> Self {
+        Self::new(Vec::new())
+    }
+
+    /// The path of this node's member `name`.
+    #[must_use]
+    pub fn member(&self, name: &str) -> Self {
+        let mut elements = self.elements.clone();
+        elements.push(Element::Name(name.to_owned()));
+        Self::new(elements)
+    }
+
+    /// The path of this node's element at `index`, from 0.
+    #[must_use]
+    pub fn element(&self, index: usize) -> Self {
+        let mut elements = self.elements.clone();
+        elements.push(Element::Index(index));
+        Self::new(elements)
+    }
 }
 
 impl fmt::Display for NormalizedPath {
@@ -94,6 +117,23 @@ mod tests {
         assert_eq!(
             path.to_string(),
             "$['a'][0]['b\\'c\\\\\\b\\t\\n\\f\\r\\u000b\\u001f\u{7F}\"\u{2028}']"
+        );
+    }
+
+    /// Verifies: REQ-APPOBS-6. Technique: partition. Oracle: specification.
+    /// RFC 9535 section 2.7: a path built step by step from the root is the
+    /// path of those steps, and building on one leaves it as it was.
+    #[test]
+    fn a_path_built_from_the_root_step_by_step_is_the_path_of_its_steps() {
+        let root = NormalizedPath::root();
+        let panels = root.member("panels");
+        let second = panels.element(1);
+        assert_eq!(root.to_string(), "$");
+        assert_eq!(panels.to_string(), "$['panels']");
+        assert_eq!(second.member("type").to_string(), "$['panels'][1]['type']");
+        assert_eq!(
+            second,
+            NormalizedPath::new(vec![Element::Name("panels".to_owned()), Element::Index(1)])
         );
     }
 }

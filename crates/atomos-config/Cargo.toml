@@ -55,6 +55,10 @@ atomos-error = { workspace = true }
 # and the reader of a name a feed lists, which an allowance is held to
 # (decision 0089): a leaf of the target's that reaches nothing of the build.
 atomos-feeds = { workspace = true }
+# Grafana's formats: a workload's observation plan is written in them, and
+# a person's dashboard file is read and checked by their one reader
+# (roadmap M5.167).
+atomos-grafana = { workspace = true }
 # The order the accounts are made in -- one joining another's group after
 # it -- and every circle that leaves none, on the one dependency model's
 # engine (decision 0159): a leaf.

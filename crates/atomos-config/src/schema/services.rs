@@ -38,6 +38,7 @@ use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::firewall::Port;
+use super::observation::Metrics;
 use super::removed::{Removed, ServicePorts};
 use super::units::{Program, named};
 use super::{at, once, validate_absolute_path};
@@ -177,6 +178,16 @@ pub struct Service {
     /// it. Read-only, as everything is to it.
     #[serde(default)]
     pub reads: Vec<Spanned<String>>,
+
+    /// The endpoint it serves its own metrics at, where it serves any
+    /// (decision 0278 section 1).
+    #[serde(default)]
+    pub metrics: Option<Spanned<Metrics>>,
+
+    /// The dashboards people wrote for it, each a file of the project's
+    /// repository, by its path from this file (decision 0278 section 7).
+    #[serde(default)]
+    pub dashboards: Vec<Spanned<String>>,
 }
 
 impl Service {
@@ -254,6 +265,12 @@ pub(super) fn validate(path: &str, services: &[Service]) -> Result<(), Error> {
         speaks(path, service)?;
         countries(path, service)?;
         reads(path, service)?;
+        super::observation::validate(
+            path,
+            "services",
+            service.metrics.as_ref(),
+            &service.dashboards,
+        )?;
     }
     Ok(())
 }

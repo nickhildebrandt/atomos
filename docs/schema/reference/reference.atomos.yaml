@@ -314,6 +314,24 @@ services:
     countries: ${countries}
     # The paths it reads beyond the system's own. Default: none.
     reads: [/opt/reference/site]
+    # The endpoint it serves its own metrics at, which the plane scrapes
+    # into the workload's series (roadmap M5.167). Default: none.
+    metrics:
+      # The port it serves them on, read on the machine's loopback.
+      # Required.
+      port: 9113
+      # The path. Default: /metrics, assumed.
+      path: /status/metrics
+      # The vault's entry of the bearer token the endpoint asks for -- the
+      # held finding metrics-bearer-token. Default: none.
+      bearer_token: vault:intranet-metrics
+      # The most series one scrape keeps; the rest are dropped. Default:
+      # 20000; above it, the held finding metrics-series-limit-raised.
+      series_limit: 5000
+    # Dashboards people made for it in Grafana, each a JSON file of the
+    # repository by its path from this file, checked as input from a
+    # person. Default: none.
+    dashboards: [dashboards/intranet/visits.json]
 
 # What the machine shows on its screen. Default: nothing.
 kiosk:
@@ -566,5 +584,12 @@ acknowledge:
     subject: fibre
     digest: 1064f2d310109cb70d50fd4d5c1e729bbe59464b56b2eca61a27a45b5b59a049
     because: the fibre provider's concentrator takes PAP alone, and its line is its own
+  - warning: unbuilt-observation
+    digest: 239ba864ead6858e285ed2cc464f5de0e9c82aa1b8d5cf92d8f6401545fea583
+    because: the intranet's observation is checked now and runs once the plane does (M5.168)
+  - warning: metrics-bearer-token
+    subject: intranet
+    digest: 3b8f54341b35091ebbcc03f4986e635c9a05b572f0a9da7da741b37b6a2e0a44
+    because: the exporter answers a token alone, of an account that reads its status page
 
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone

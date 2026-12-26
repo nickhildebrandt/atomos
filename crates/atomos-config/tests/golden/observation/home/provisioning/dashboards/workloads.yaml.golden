@@ -1,0 +1,17 @@
+{
+  "apiVersion": 1,
+  "providers": [
+    {
+      "name": "f-b978dedb8f8e674a604806557861ffee",
+      "type": "file",
+      "folder": "Workloads / home",
+      "folderUid": "f-b978dedb8f8e674a604806557861ffee",
+      "allowUiUpdates": false,
+      "disableDeletion": false,
+      "options": {
+        "path": "/var/lib/grafana/dashboards/f-b978dedb8f8e674a604806557861ffee",
+        "foldersFromFilesStructure": false
+      }
+    }
+  ]
+}

@@ -1,0 +1,30 @@
+{
+  "apiVersion": 1,
+  "prune": true,
+  "datasources": [
+    {
+      "name": "home metrics",
+      "type": "prometheus",
+      "uid": "s-646943cebff512544d5b64b9876e93de",
+      "access": "proxy",
+      "url": "https://telemetry.home.example.org/workloads/home/metrics/",
+      "isDefault": false,
+      "editable": false,
+      "jsonData": {
+        "oauthPassThru": true
+      }
+    },
+    {
+      "name": "home logs",
+      "type": "victoriametrics-logs-datasource",
+      "uid": "s-89e1d2958f1a9ec23b8ca9f7ab219feb",
+      "access": "proxy",
+      "url": "https://telemetry.home.example.org/workloads/home/logs/",
+      "isDefault": false,
+      "editable": false,
+      "jsonData": {
+        "oauthPassThru": true
+      }
+    }
+  ]
+}

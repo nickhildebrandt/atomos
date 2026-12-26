@@ -37,6 +37,7 @@ use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
+use super::observation::Metrics;
 use super::units::{Program, Size, named};
 use super::{at, once, validate_absolute_path};
 use crate::error::Error;
@@ -86,6 +87,15 @@ pub struct Workload {
     /// §5.2.5): a fact; absent, assumed that it does.
     #[serde(default)]
     pub own_access: Option<Spanned<bool>>,
+    /// The endpoint it serves its own metrics at, where it serves any
+    /// (decision 0278 section 1).
+    #[serde(default)]
+    pub metrics: Option<Spanned<Metrics>>,
+    /// The dashboards people wrote for it, each a file of the project's
+    /// repository, by its path from the project's file (decision 0278
+    /// section 7).
+    #[serde(default)]
+    pub dashboards: Vec<Spanned<String>>,
 }
 
 /// How a workload writes its database's schema: exactly one source
@@ -231,6 +241,12 @@ pub(crate) fn validate(path: &str, workloads: &[Workload]) -> Result<(), Error> 
             .map(|used| used.workload.clone())
             .collect();
         once(path, &used, "workloads.uses.workload", "workload")?;
+        super::observation::validate(
+            path,
+            "workloads",
+            workload.metrics.as_ref(),
+            &workload.dashboards,
+        )?;
     }
     Ok(())
 }
