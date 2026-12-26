@@ -192,6 +192,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/socket.rs` -> `src/socket.rs` -- a refused `accept` pauses the listener and backs off instead of ending the event loop; the directory it binds in is its caller's to name, never `XDG_RUNTIME_DIR` read from the environment
 - own -> `src/access.rs` -- the privileged-role gate
 - own -> `src/activation.rs`
+- own -> `src/clients/account.rs` -- what a dispatch's processor time went to, counted by the one delegation
 - own -> `src/clients/clock.rs` -- the clock the clients' windows are counted on
 - own -> `src/clients/connections.rs` -- the connections served, bounded per holder and over all
 - own -> `src/clients/deadline.rs`
