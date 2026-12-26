@@ -26,7 +26,7 @@ use std::time::Duration;
 
 use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, plain};
+use atomos_testkit::qemu::{ClaimsTold, Machine, asked, booted_from, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
@@ -58,6 +58,9 @@ pub(crate) struct Desktop {
     /// The login that keeps `ada`'s session, and so her service manager,
     /// there: closed as the value is dropped.
     session: Child,
+    /// The proof that the machine's claims were told before the value was
+    /// made, as one of them restarts the session: held, never read.
+    _told: ClaimsTold,
 }
 
 impl Drop for Desktop {
@@ -244,7 +247,8 @@ pub(crate) fn a_desktop_with(
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let told = machine.claims_told();
+    let said = plain(told.said());
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 20);
     let until = std::time::Instant::now() + Timeout::Boot.duration();
@@ -285,6 +289,7 @@ pub(crate) fn a_desktop_with(
         key,
         root: at.join("keys/ssh-root"),
         session,
+        _told: told,
     };
     // Her session there: logind says she is logged in, which is what the
     // broker asks of it.
