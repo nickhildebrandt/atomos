@@ -5,13 +5,13 @@ hardening	Harden kernel settings
 health	Watch the hardware's health (smartmontools)
 kernel	Install Linux kernel, microcode and firmware
 manuals	Install manual page viewer (man-db)
-memory	Swap to compressed memory (zRAM, zstd), and bound every login
 nss	Find the accounts systemd makes up by name (libnss-systemd)
 time	Configure time synchronisation over NTS (atomos-time)
 updates	Count a new version's boots
 keyboard	Set keyboard layout: de
-kiosk	Configure kiosk session: https://intranet.example.com/lobby as kiosk
 locale	Set system locale: de_DE.UTF-8
+memory	Swap to compressed memory (zRAM, zstd), and bound every login
+kiosk	Configure kiosk session: https://intranet.example.com/lobby as kiosk
 networks	Install NetworkManager to manage the interfaces
 packages	Install packages: chromium
 hostname	Set hostname: kiosk01
@@ -21,4 +21,5 @@ setup	Write atomos Setup's target, which the UKI's Setup profile starts into
 identity	Write OS identification: kiosk01
 timezone	Set timezone: Europe/Berlin
 users	Create service account: kiosk
+kiosk	Hold kiosk's account to what the logins of a seat session may hold
 layers	Place the base and the workload in slices of their own

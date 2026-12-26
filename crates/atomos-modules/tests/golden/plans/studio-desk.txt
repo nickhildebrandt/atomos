@@ -13,7 +13,6 @@ drivers	Install and configure hardware: intel_graphics, audio
 keyboard	Set keyboard layout: us
 media	Install the sound stack, and confine the sound services
 networks	Install NetworkManager to manage the interfaces
-packages	Install packages: firefox-esr
 ingress	Compile the XDP ingress program and attach it: 1:staff/10=early
 journal	Configure the journal: in memory, 90 days
 setup	Write atomos Setup's target, which the UKI's Setup profile starts into

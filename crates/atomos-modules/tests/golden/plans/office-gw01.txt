@@ -17,7 +17,6 @@ locale	Set system locale: de_DE.UTF-8
 networks	Install NetworkManager to manage the interfaces, and pppd to dial
 networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
 networks	Configure DHCP (Kea) on: private
-packages	Install packages: tcpdump, vim
 ssh	Install OpenSSH server
 threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
 hostname	Set hostname: gw01
