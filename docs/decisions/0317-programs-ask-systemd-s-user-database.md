@@ -163,14 +163,19 @@ JSON (`docs/USER_GROUP_API.md`, `docs/USER_RECORD.md`,
    confinement is claimed: `nss:multiplexer_confined` (the exposure at
    most 2.3) and `nss:multiplexer_capabilities` (those two capabilities
    and no other); it is a `systemd-*` service as shipped, which
-   `hardening:every_daemon_confined_or_named` names. The package also links a
-   fragment into `/etc/ssh/sshd_config.d` that has `sshd` ask the
-   database for keys, as root (`AuthorizedKeysCommand userdbctl
-   ssh-authorized-keys`); the `ssh` module's own fragment, read first,
-   says `AuthorizedKeysCommand none`, and the account's one file of keys
-   stays the one (decision 0229). Claimed by `nss:multiplexer`, and by
-   `ssh:policy`, which holds `sshd`'s own reading to every line of the SSH
-   policy, this one among them.
+   `hardening:every_daemon_confined_or_named` names. The package also lays
+   a fragment for `sshd` that has it ask the database for keys, as root
+   (`AuthorizedKeysCommand userdbctl ssh-authorized-keys`): its file, a
+   link in `/etc/ssh/sshd_config.d`, and a line of `tmpfiles.d` that lays
+   the link again at boot. The `nss` module takes all three out of the
+   image, and the account's one file of keys stays the one (decision
+   0229). Amended 2026-12-26: at first the `ssh` module's own fragment,
+   read first, said `AuthorizedKeysCommand none`; OpenSSH 10.0 keeps that
+   word as a command and tries to run it at every key the file does not
+   hold, which said an error in the journal at each refused key. Claimed
+   by `nss:multiplexer`, and by `ssh:policy`, which holds `sshd`'s own
+   reading to asking no program (`authorizedkeyscommand none`,
+   `authorizedkeyscommanduser none`).
 7. **A program that cannot reach the socket is answered, not handed a
    file.** A service whose `/run` is its own (`own_run`) and that names
    accounts is shown `/run/systemd/userdb` read-only, or asks its parent;
