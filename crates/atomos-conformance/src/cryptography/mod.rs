@@ -52,11 +52,12 @@
 //!   which read those columns; a row that matches nothing is a finding of
 //!   this audit's.
 //!
-//! The two fences around the policy are not this audit's but the `deps`
+//! The three fences around the policy are not this audit's but the `deps`
 //! stage's rules (`fences`): C-CRYPTO-1, the dependents of
 //! `atomos-openssl`, OpenSSL's binding, are exactly `atomos-cryptography`;
-//! and C-CRYPTO-2, `atomos-testd` alone enables and names the TLS checker's
-//! handshake.
+//! C-CRYPTO-2, `atomos-testd` alone enables and names the TLS checker's
+//! handshake; and C-CRYPTO-3, a dev-dependency alone turns on the feature
+//! `probe`, a test's key of an algorithm it names.
 //!
 //! Ported from `ci/cryptography.py` (decision 0200, slice CI-5c), finding
 //! for finding: what it found is said in its words, in its order -- but its
@@ -84,7 +85,7 @@ pub const CRATES: &str = "ci/cryptography-crates.tsv";
 pub const DEPENDENTS: &str = "ci/cryptography-dependents.tsv";
 
 /// The policy's source that defines the standing exceptions.
-pub const EXCEPTIONS: &str = "crates/atomos-cryptography/src/policy.rs";
+pub const EXCEPTIONS: &str = "crates/atomos-cryptography/src/policy/mod.rs";
 
 /// The crate that is the policy.
 pub const POLICY: &str = "atomos-cryptography";
@@ -628,7 +629,7 @@ fn unended(ends: &str, scope: &str, standing: &BTreeSet<String>) -> Option<Strin
         ));
     }
     if exception && !standing.contains(ends) {
-        return Some(format!("{ends} is no standing exception of policy.rs's"));
+        return Some(format!("{ends} is no standing exception of the policy's"));
     }
     if let Some(listed) = listed {
         let unknown: Vec<&str> = items(listed)
@@ -1685,10 +1686,10 @@ mod tests {
                 "ci/cryptography-dependents.tsv:3: phase 2 has no item 30",
                 "ci/cryptography-dependents.tsv:4: atomos-x/openssl is listed twice",
                 "ci/cryptography-dependents.tsv:5: normal is no scope of a file row: test, code, public",
-                "ci/cryptography-dependents.tsv:5: EX-9 is no standing exception of policy.rs's",
+                "ci/cryptography-dependents.tsv:5: EX-9 is no standing exception of the policy's",
                 "ci/cryptography-dependents.tsv:6: `test` ends test code alone, and the row admits code",
                 "ci/cryptography-dependents.tsv:7: \"it's\" is no end: a phase-2 item, EX-n, test, audit or non-security",
-                "ci/cryptography-dependents.tsv:8: EX-7b is no standing exception of policy.rs's",
+                "ci/cryptography-dependents.tsv:8: EX-7b is no standing exception of the policy's",
                 "ci/cryptography-dependents.tsv:11: 'say \"no\"\\\\' is no end: a phase-2 item, EX-n, test, audit or non-security",
                 "ci/cryptography-dependents.tsv:5: the file crates/atomos-x/src/a.rs names cryptography no more: strike the row (the list only shrinks)",
                 "ci/cryptography-dependents.tsv:6: the file crates/atomos-x/src/b.rs names cryptography no more: strike the row (the list only shrinks)",
@@ -2188,7 +2189,7 @@ mod tests {
             (
                 "EX-10",
                 "code",
-                Some("EX-10 is no standing exception of policy.rs's"),
+                Some("EX-10 is no standing exception of the policy's"),
             ),
             (
                 "EX-",
