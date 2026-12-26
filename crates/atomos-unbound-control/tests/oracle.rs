@@ -12,7 +12,7 @@ use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 
 use atomos_dns::name::Name;
 use atomos_testkit::timeout::Timeout;
-use atomos_unbound_control::command::{self, Command, Data, Record};
+use atomos_unbound_control::command::{self, Command, Data, InView, LocalZoneType, Record, View};
 use atomos_unbound_control::reply::Reply;
 use atomos_unbound_control::tell;
 
@@ -323,5 +323,171 @@ fn expected(command: &Command) -> Reply {
             _ => Reply::Done,
         },
         Command::LocalDatas(_) | Command::LocalDatasRemove(_) => Reply::Done,
+        // Not among them: a view's zone and the reload have a test of
+        // their own, and a status changes from one asking to the next.
+        Command::Reload
+        | Command::Status
+        | Command::ViewLocalZone(..)
+        | Command::ViewLocalZoneRemove(_) => panic!("{command:?} is not among the commands"),
+    }
+}
+
+/// Unbound's configuration in `at` with a view: the server's own zone
+/// `club.example.` names a printer, and the view `lan`, which the loopback's
+/// clients are in, answers them first (`view-first`), as a router's view
+/// of a network does; its control socket in `at`.
+fn viewed(at: &Path) {
+    std::fs::write(
+        at.join("unbound.conf"),
+        format!(
+            "server:\n    username: \"\"\n    chroot: \"\"\n    directory: \"{at}\"\n    \
+             pidfile: \"\"\n    use-syslog: no\n    verbosity: 2\n    \
+             interface: 127.0.0.1@5353\n    do-ip6: no\n    \
+             access-control: 127.0.0.0/8 allow\n    module-config: \"iterator\"\n    \
+             access-control-view: 127.0.0.0/8 lan\n    \
+             local-zone: \"club.example.\" static\n    \
+             local-data: \"printer.club.example. 60 IN A 192.0.2.5\"\n\n\
+             view:\n    name: \"lan\"\n    view-first: yes\n\n\
+             remote-control:\n    control-enable: yes\n    \
+             control-interface: \"{at}/control\"\n",
+            at = at.display()
+        ),
+    )
+    .expect("written");
+}
+
+/// What Debian's client said to `command`, from the output of
+/// [`replayed`]: its words, and whether it exited 0.
+fn replies(said: &[String], count: usize) -> Vec<(String, bool)> {
+    let mut lines = said.iter();
+    (0..count)
+        .map(|_| {
+            let mut answered = String::new();
+            for line in lines.by_ref() {
+                if let Some(exit) = line.strip_prefix("exit=") {
+                    return (answered, exit.trim_end() == "0");
+                }
+                answered.push_str(line);
+            }
+            (answered, false)
+        })
+        .collect()
+}
+
+/// The lines of a status that stay what they are from one asking to the
+/// next: all but how long Unbound has run.
+fn lasting(status: &str) -> Vec<&str> {
+    status
+        .lines()
+        .filter(|line| !line.starts_with("uptime: "))
+        .collect()
+}
+
+/// Verifies: REQ-UNBOUND-1, REQ-UNBOUND-2. Technique: differential, partition. Oracle: reference.
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control and dig, ip and unshare, and the mechanism stage runs it"]
+fn unbound_answers_a_view_s_zone_a_status_and_a_reload_as_its_own_client() {
+    let directory = atomos_testkit::shallow::directory("unbound-control-view")
+        .expect("a directory of the test's own");
+    let at = directory.path();
+    viewed(at);
+    let view = |name: &str| View::new(name).expect("a view");
+    let printer = InView::new(view("lan"), "printer.club.example".parse().expect("a name"))
+        .expect("within a line");
+    let nowhere = InView::new(
+        view("nowhere"),
+        "printer.club.example".parse().expect("a name"),
+    )
+    .expect("within a line");
+    let hidden = Command::ViewLocalZone(printer.clone(), LocalZoneType::AlwaysNxdomain);
+    let shown = Command::ViewLocalZoneRemove(printer);
+    let unviewed = Command::ViewLocalZone(nowhere, LocalZoneType::AlwaysNxdomain);
+    let replayed_commands = [
+        &hidden,
+        &shown,
+        &unviewed,
+        &Command::Status,
+        &Command::Reload,
+    ];
+    let script = [
+        asked("before", "printer.club.example", "A"),
+        "echo ready\nread go\n".to_owned(),
+        asked("hidden", "printer.club.example", "A"),
+        "echo ready\nread go\n".to_owned(),
+        asked("shown", "printer.club.example", "A"),
+    ]
+    .into_iter()
+    .chain(replayed_commands.iter().map(|command| replayed(command)))
+    .collect::<String>();
+    let (mut child, mut input, mut said) = contained(at, &script);
+    let log = || {
+        ["unbound.log", "script.log"]
+            .map(|name| std::fs::read_to_string(at.join(name)).unwrap_or_default())
+            .join("\n")
+    };
+    let mut line = String::new();
+    said.read_line(&mut line).expect("its first line");
+    assert_eq!(line, "ready\n", "{}", log());
+    let socket = at.join("control");
+    let within = Timeout::Answer.duration();
+    let told = |command: &Command| tell(&socket, command, within).expect("an answer");
+    let mut lines = |input: &mut ChildStdin| {
+        input.write_all(b"go\n").expect("told to go on");
+        let mut out = Vec::new();
+        loop {
+            line.clear();
+            said.read_line(&mut line).expect("a line");
+            if line == "ready\n" || line.is_empty() {
+                break;
+            }
+            out.push(line.clone());
+        }
+        out
+    };
+    // The printer named by the server's zone ...
+    assert_eq!(lines(&mut input), ["before=192.0.2.5\n"], "{}", log());
+    // ... and hidden by the view's.
+    assert_eq!(told(&hidden), Reply::Done, "{}", log());
+    assert_eq!(lines(&mut input), ["hidden=\n"], "{}", log());
+    // Shown again; a view Unbound has not, refused; the status; a reload.
+    assert_eq!(told(&shown), Reply::Done, "{}", log());
+    assert_eq!(
+        told(&unviewed),
+        Reply::Refused("no view with name: nowhere\n".to_owned())
+    );
+    let Reply::Said(status) = told(&Command::Status) else {
+        panic!("no status: {}", log());
+    };
+    assert!(status.starts_with("version: "), "{status}");
+    assert!(status.contains("modules: 1 [ iterator ]"), "{status}");
+    assert_eq!(told(&Command::Reload), Reply::Done, "{}", log());
+    // The rest of what the script says, to its end.
+    let rest = lines(&mut input);
+    assert_eq!(
+        rest.first().map(String::as_str),
+        Some("shown=192.0.2.5\n"),
+        "{rest:?}"
+    );
+    // Debian's client, told the same: the same words -- and done where
+    // Unbound has no such view, which this client refuses.
+    let debian = replies(&rest[1..], replayed_commands.len());
+    assert_eq!(
+        debian[..3],
+        [
+            ("ok\n".to_owned(), true),
+            ("ok\n".to_owned(), true),
+            ("no view with name: nowhere\n".to_owned(), true),
+        ],
+        "{rest:?}\n{}",
+        log()
+    );
+    assert_eq!(lasting(&debian[3].0), lasting(&status), "{rest:?}");
+    assert_eq!(debian[4], ("ok\n".to_owned(), true), "{rest:?}\n{}", log());
+    assert!(child.wait().expect("it ends").success(), "{}", log());
+    // Each command read as written, by Unbound's own account of it.
+    let log = log();
+    for command in replayed_commands {
+        let read = format!("control cmd: {}\n", command::line(command));
+        assert!(log.contains(&read), "{read:?} in:\n{log}");
     }
 }
