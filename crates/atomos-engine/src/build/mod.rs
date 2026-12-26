@@ -406,16 +406,19 @@ pub struct Delivery<'a> {
     /// in the clear (decision 0012) -- for a configuration whose vault opens
     /// at boot (Q-115).
     pub vault: Option<&'a str>,
-    /// The variables the configuration was rendered with, for the record.
-    pub variables: &'a [crate::variables::Filled],
+    /// Every variable the build filled to read the configuration -- the
+    /// machine's file's, the project's and its other machines' -- as the
+    /// record writes them ([`crate::variables::written`]).
+    pub variables: &'a [manifest::Variable],
     /// The machine's file, as its reader names it: where a finding that
     /// holds the build is said to be (decision 0154).
     pub file: &'a str,
-    /// The commit the atomos that builds was built from, as it says it to
-    /// `--version` -- `-dirty` after it where its tree could not be shown to
-    /// be that commit -- for the record: none where it does not know it
-    /// (decision 0068).
-    pub commit: Option<&'a str>,
+    /// The atomos that builds, as it says itself, for the record: the
+    /// commit it was built from as it says it to `--version` -- `-dirty`
+    /// after it where its tree could not be shown to be that commit -- none
+    /// where it does not know it (decision 0068); and its compiler, where
+    /// it was stated (Q-328).
+    pub builder: &'a manifest::Builder,
     /// The version asked for, written as one is, `20261209T0130Z`
     /// ([`crate::moment::of_version`]): the moment of the build's inputs
     /// where none is (Q-325, amended 2026-12-23) -- two builds of one input
@@ -459,7 +462,7 @@ impl std::fmt::Debug for Delivery<'_> {
                 &self.vault.map(|vault| format!("{} bytes", vault.len())),
             )
             .field("variables", &self.variables)
-            .field("commit", &self.commit)
+            .field("builder", &self.builder)
             .field("signer", self.signer)
             .field("policy", self.policy)
             .finish_non_exhaustive()
@@ -1031,18 +1034,11 @@ fn the_record(
     ),
 ) -> Manifest {
     Manifest {
-        commit: delivery.commit.map(str::to_owned),
+        commit: delivery.builder.commit.clone(),
+        toolchain: delivery.builder.toolchain.clone(),
         release: release.to_owned(),
         archive: manifest::Archive::of(&assembled.upstream),
-        variables: delivery
-            .variables
-            .iter()
-            .map(|filled| manifest::Variable {
-                name: filled.name.clone(),
-                from: filled.from.clone(),
-                value: filled.value.clone(),
-            })
-            .collect(),
+        variables: delivery.variables.to_vec(),
         steps: assembled
             .plan
             .steps
@@ -1600,6 +1596,9 @@ fn assembled(
             },
         ),
     )?;
+    // A record whose packages the recorded state's indexes do not name so
+    // was changed after it was written: refused before any step runs.
+    crate::recorded::indexed(recorded.as_ref(), &supply.catalogue)?;
     // From where this build takes what it installs: the archive, or the
     // imports of snapshot.debian.org a record's state is in.
     let fetch = |url: &str| supply.origin.fetch(url, &fetch);
