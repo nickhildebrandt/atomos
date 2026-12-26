@@ -31,9 +31,10 @@ pub const SOURCES: &str = "sources.tsv";
 /// How long `sha256sum` may take over the files.
 const SUMMING: Duration = Duration::from_mins(2);
 
-/// The program that says the files' SHA-256: coreutils', as the secrets
-/// stage's digest (ci/tools.tsv); the driver chooses no cryptography of its
-/// own (CONTRIBUTING §4).
+/// The program that says the files' SHA-256: coreutils', as for the
+/// mechanism stage's sources (ci/tools.tsv). A file held to its published
+/// digest is a check of its integrity, no content name, so the driver
+/// chooses no cryptography of its own here (CONTRIBUTING §4).
 const SUMMER: &str = "sha256sum";
 
 /// Why the files could not be taken in.

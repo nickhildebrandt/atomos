@@ -20,6 +20,7 @@ crates/atomos-attestation/src/event_log/replay.rs	standard	the TCG PC Client Pla
 crates/atomos-brake/src/declaration.rs	content	the declaration's own lines, one text in its one way of being written, as the build stamps their digest into the signed .osrel and the writer and atomos publish hold a manifest's declaration to it
 crates/atomos-brake/src/ledger.rs	content	a ledger line's own bytes, and a broken ledger's whole text, as the brake signs and compares them
 crates/atomos-cache/src/roots.rs	content	a root file's bytes, read whole or through a buffer, to know it unchanged
+crates/atomos-ci/src/secrets.rs	content	a finding's text, its runs of white space as one space each, whose digest's first sixteen digits name the finding in ci/secrets-allowed.tsv: a content name that protects nothing, by the sha2 crate in the CI's tooling (CONTRIBUTING §4)
 crates/atomos-cli/src/approve.rs	content	a planned record's or a manifest's file, compared with the digest an approval names
 crates/atomos-cli/src/brake.rs	content	the statement an administrator signs, its own bytes
 crates/atomos-cli/src/lock.rs	content	a project's path, whose digest names its directory of images in the cache
