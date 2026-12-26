@@ -4370,7 +4370,7 @@ again to write it (`atomos_syscall_process::file::openat2`,
     itself, made so that the terminal's echo of the typed line cannot show
     them (the shell's own arithmetic, `end-$((N))`), never by where a prompt
     falls: a prompt comes before or after a line's echo as the shell is
-    quick or slow (measurement 0170). A window test waits by
+    quick or slow (measurement 0170). A window test of an app on GTK waits by
     `atomos_desktop_testkit::main_loop` -- `until`, `until_within`,
     `until_unsettled`, and `until_telling`, whose failure says how the
     window stood -- the main loop blocked until the dispatch that tells of
@@ -4384,7 +4384,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     fetched, whose fetch ran on to its own deadline). A window that never
     stands still -- a viewfinder drawing each frame of its camera -- is
     waited for by the event the test needs, a dialog opened, a frame
-    recorded, never by two equal frames. Time a test lets pass as its
+    recorded, never by two equal frames. A window test of an app on
+    atomos's own user interface library (decision 0393; the desktop's
+    rulebook R15.2) waits by its test world's `run_ready`, `settle` and
+    `advance` on the world's virtual clock, which moves only when the test
+    moves it; work that waits on the world outside the test is awaited on
+    its event within its bound, and time the test lets pass as its subject
+    passes by `advance`. On GTK, time a test lets pass as its
     subject -- a pause the app keeps, a recording run on -- passes by
     `main_loop::ran_for`, a window on the main loop's own timer; a wait off
     the main loop waits on its event where the kernel gives one -- a
@@ -4710,8 +4716,21 @@ held as text, and an item a macro writes from its variables.
     curve of its own, and no stylesheet but the kit's sets a transition or
     an animation: a control's state moves as libadwaita's stylesheet has
     it, and a size a breakpoint chooses changes at once.
+    *For apps on atomos's own user interface library* (decision 0393,
+    which amends 0257; the desktop's rulebook R20.4 and R22.10): by
+    construction. The library's transitions are the kinds, and they take
+    their durations and curves from `atomos-motion`; the library has no
+    parameter for a duration, a curve or an animation of an app's own and
+    no stylesheet, as the look is `atomos-style`'s typed values, so an
+    app on it can name no curve or duration of its own. What no
+    construction refuses -- a value an app steps on a timer of its own --
+    review holds, as below (R20.12).
 
-**Enforcement of rule 49:** the lint stage's repository rule
+**Enforcement of rule 49:** for an app on the library, the construction
+above, built with the library's runtime and components; beside it, while
+any program is on GTK -- whose names and stylesheets are the scan's
+subject, so that the block uirulebook2 (M22.609) replaces or removes it
+with the last of them -- the lint stage's repository rule
 (`atomos-conformance`, decision 0200), C-MOTION-1, "the desktop's one
 motion". It reads every crate's Rust under `src/` and its build script
 from the index as the compiler reads it, outside the tests and the
@@ -6719,8 +6738,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `performance.time-behaviour`, `performance.capacity` | performance efficiency: time behaviour, capacity | a latency, throughput, start, boot or frame time at a percentile, on named hardware; the load it holds | `scenario` workloads, `boundary` of load; boot and frame times trended on the test laptop's fixed hardware | `specification` for the budget; for a regression, the release before, measured in turn, repeated, judged by a confidence interval of the ratio beyond the noise of identical builds | stage 3 on the build VM; the test laptop for absolute budgets | the judge of times (§10), M0.137, M0.142 |
     | `performance.resource-utilisation` | performance efficiency: resource utilisation | memory (PSS), processor, power and battery, disk, network, each with its budget | `scenario` | `specification`; a trend | stage 3; the test laptop | the desktop rulebook R16 and R22, M0.137, M0.142 |
     | `compatibility` | compatibility: co-existence, interoperability | the peer, protocol or hardware it works with | `differential` against reference peers (§7's table), `combinatorial` over the hardware a configuration may name | `reference` | the oracles; stage 3; the test laptop | §7's oracles |
-    | `interaction` | interaction capability: appropriateness recognisability, learnability, operability, user error protection, user engagement, user assistance, self-descriptiveness | the desktop rulebook's rules; a main task and the steps it may take | `scenario`: a cognitive walkthrough of each main task, recorded with the manual's screenshots of its steps; a heuristic evaluation against Nielsen's ten by three evaluators or more, each alone | `observation`; the evaluation's record with its severities | window tests; review | the desktop rulebook R15; rule 16 |
-    | `interaction.inclusivity` | interaction capability: inclusivity | every control named, its role and state said; everything reachable by keyboard, in an order that follows the window; contrast held by Adwaita's named colours | the accessibility tree, the keyboard path walked, the high-contrast and dark reference pictures, the text scaled by 1.5 | `approved` tree and pictures, `invariant` (nothing unnamed, nothing cut) | window tests | the desktop rulebook R11 |
+    | `interaction` | interaction capability: appropriateness recognisability, learnability, operability, user error protection, user engagement, user assistance, self-descriptiveness | the desktop rulebook's rules; a main task and the steps it may take; for a window, everything reachable and operable by keyboard, in an order that follows the window, and every control named, its role and state said, as tests find it by them | `scenario`: a cognitive walkthrough of each main task, recorded with the manual's screenshots of its steps; a heuristic evaluation against Nielsen's ten by three evaluators or more, each alone; for a window, the keyboard path walked and the tree of names and roles | `observation`; the evaluation's record with its severities; for a window, `invariant` (every actionable element reached once, in reading order; nothing unnamed) and the `approved` tree | window tests; review | the desktop rulebook R11 and R15; rule 16 |
     | `reliability` | reliability: faultlessness, availability, fault tolerance, recoverability | `If <fault>, then ... shall ...`: what holds and how it recovers | `fault-injection` -- no space, an I/O error, no memory, an interrupted call, a short read or write, a peer that dies, a disk that slows -- a crash at every flush of a durable write, partitions | `invariant` (old state or new, never neither), `observation` | L2--L4; a build VM | M0.136, M0.138, M0.139 |
     | `security` | security: confidentiality, integrity, non-repudiation, accountability, authenticity, resistance | from the threat model: `If <threat>, then ... shall refuse ...` | negative claims and breakers (§7), fuzzing, `syntax`, `differential` against reference verifiers (`sqv`, `gpgv`, OpenSSL), `decision-table` for every verdict, `atomos test`'s penetration tests | `reference`, `invariant`, `observation` | every stage; the router's VM | the trace and the critical depth; `deps` for advisories, licences and the bill of materials |
     | `maintainability` | maintainability: modularity, reusability, analysability, modifiability, testability | CONTRIBUTING's rules | static analysis | the rule | stages 1 and 2 | `lint`, `contract`, clippy, the rule registry (M0.2) |
@@ -6731,6 +6749,15 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `endurance` | long-running stability | no growth of memory, descriptors, threads, the journal or disk over the long run | the long run on the virtual clock, at least 36 hours of machine time with faults injected; the slope of each resource judged with its interval | `invariant` | stage 3, on a build VM | Q-266, M0.78, M0.138 |
     | `localisation` | localisation | every string translated and nothing cut | every window in a language other than English, and in a pseudo-locale that lengthens and mirrors; plural forms held to CLDR's samples | `invariant` | window tests | R15.3, M0.141 |
     | `reproducibility` | reproducibility | the same image from the same inputs, byte for byte | two builds on two machines | `reference` (the other build), diffoscope on a difference | stage 3 | §13 |
+
+    ISO/IEC 25010:2023's inclusivity has no row: nothing for blind, deaf
+    or otherwise disabled people is built, planned or tested (the owner,
+    2026-12-26, D-20261226-1638; decision 0393 point 2). Its former row
+    asked contrast held by Adwaita's named colours, a high-contrast
+    reference picture and the text scaled by 1.5; what of it is no
+    accessibility feature stands in the `interaction` row, for a window
+    -- the keyboard, and the names and roles tests find a control by --
+    and the dark reference picture is the desktop rulebook's R15.3.
 
 ### Escapes, flaky tests and reviews
 
@@ -10823,14 +10850,27 @@ GTK program *is* an event loop: GLib's main loop dispatches input, drawing,
 D-Bus and timers on one thread, and a program that blocks it freezes its
 window. So the desktop's crates -- those the owner table lets depend on
 GLib or a binding built on it, `ci/owners.tsv`'s rows of `glib`, `gio`,
-`gtk4` and their kin -- may write `async`, and only for futures that run
+`gtk4` and their kin, or on the runtime of atomos's own user interface
+library (`atomos-view`) -- may write `async`, and only for futures that run
 on **GLib's own main context** -- `glib::spawn_future_local`, GIO's `*_future` calls, a blocking
 step moved off the loop by `gio::spawn_blocking` -- with no executor of
 their own and no runtime crate (`tokio`, `async-std`, `smol`) below
 them: the one executor desktop code runs is GLib's (`futures-executor` is linked
 below glib; no desktop crate starts one of its executors) ([the desktop's rulebook](docs/desktop/rules.md),
 decision 0103). The logic an app computes stays synchronous and GTK-free,
-in its model crate, where none of this applies.
+in its model crate, where none of this applies. *For apps on atomos's own
+user interface library* (decision 0393, which replaces GTK and GLib in
+atomos's programs, each app at its port): the one executor is the
+library's own, in its runtime (`atomos-view`) -- a small local executor
+for the view thread's `!Send` tasks on `atomos-event-loop` (decision
+0149), whose one epoll holds every descriptor the app waits on, and its
+workers for what computes -- with no GLib and no runtime crate below it,
+and no app writes an executor of its own (the desktop's rulebook R12.1).
+Which crates may depend on `atomos-view`, and so run a future on it, is
+the owner table's to say, as it says GLib's: its row, granted to the
+library's crates and the apps on it, is entered by the block that builds
+the runtime (uiview1, roadmap M22.498), as each of the library's crates
+enters the direction table with its block (the desktop's rulebook R3.1).
 
 The build runs **linearly** to begin with. Parallelism arrives only when a
 measurement shows it pays, and then as its own, evidenced step.
@@ -10895,13 +10935,17 @@ rule 17) has cargo-deny refuse every async runtime and executor --
 `tokio`, `async-std`, `smol`, `async-executor`, `async-io`, `pollster`,
 `futures` -- and `zbus` and `zvariant` in every crate, and `futures-executor`
 in every crate but `glib`, so that the one executor any crate can run a
-future on is GLib's main context; and it refuses GLib and every binding
-built on it -- each gives its dependents GLib as `glib`, and
-`glib::MainContext::block_on` with it -- to every crate but the desktop's
-and the bindings' own, so that no crate outside the desktop can run a
-future at all. An `async fn` with no executor does
+future on is GLib's main context -- and, for apps on atomos's own user
+interface library, its runtime's (the desktop's rulebook R12.1); and it
+refuses GLib and every binding built on it -- each gives its dependents
+GLib as `glib`, and `glib::MainContext::block_on` with it -- to every
+crate but the desktop's and the bindings' own, and the library's runtime
+to every crate but the library's and its apps' (the row its block
+enters), so that no crate outside the desktop can run a future at all. An `async fn` with no executor does
 nothing; one that hand-writes an executor of its own is held by review, as
-no construction refuses a few lines of the standard library's `Wake`.
+no construction refuses a few lines of the standard library's `Wake`: the
+library's runtime holds the one such executor, written with its block
+(decision 0393).
 
 ## §14a Every target is optimised for where it runs
 

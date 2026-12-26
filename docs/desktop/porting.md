@@ -203,8 +203,8 @@ icons the about dialog shows:
    state and what the window shows.
 3. **Compare reference pictures** of every mode and dialog, in English and
    in one other language.
-4. **Check accessibility**: a tree golden per window and dialog, `unnamed`
-   empty, and the keyboard walk.
+4. **Check names, roles and the keyboard** (the rulebook's §11): a tree
+   golden per window and dialog, `unnamed` empty, and the keyboard walk.
 5. **Hold the app to §23** with the test kit's one call on the main
    window, `conformance::violations(&PROGRAM, &application, &window,
    Path::new(env!("CARGO_MANIFEST_DIR")))`, asserted empty; the contract
