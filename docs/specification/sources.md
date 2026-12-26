@@ -1999,7 +1999,7 @@ entered by the block that adds it.
 | M18.13 | - | in force | owed: IDENTITY, CLUSTER |
 | M18.14 | amended 2026-12-16 | in force | owed: IDENTITY |
 | M18.15 | - | in force | owed: IDENTITY |
-| M18.16 | amended 2026-12-20 | in force | owed: NET, IDENTITY |
+| M18.16 | amended 2026-12-25 | in force | owed: NET, IDENTITY |
 | M18.17 | amended 2026-12-12 | superseded by M18.24 | REQ-SIGN-153; owed: IDENTITY |
 | M18.18 | amended 2026-12-12 | superseded by M18.24 | REQ-LOGIN-128; owed: IDENTITY |
 | M18.19 | amended 2026-12-20 | superseded by M18.25 | REQ-VAULT-188 |

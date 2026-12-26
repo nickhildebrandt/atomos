@@ -197,7 +197,7 @@ impl Server {
 /// `protocol` among those a client `offered` -- ALPN's list, each name
 /// after its length (RFC 7301 section 3.1) -- as the list holds it; none
 /// where the client did not offer it, or the list is cut short.
-fn among<'a>(offered: &'a [u8], protocol: &[u8]) -> Option<&'a [u8]> {
+pub(super) fn among<'a>(offered: &'a [u8], protocol: &[u8]) -> Option<&'a [u8]> {
     let mut rest = offered;
     while let Some((&length, after)) = rest.split_first() {
         let (name, next) = after.split_at_checked(usize::from(length))?;

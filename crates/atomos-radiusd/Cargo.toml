@@ -1,0 +1,57 @@
+[package]
+name = "atomos-radiusd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos RADIUS server (decision 0390): RADIUS/TLS on the stream sockets systemd hands it, TLS 1.3 alone with RADIUS/1.1 agreed, each authenticator admitted by the certificate the project's authority for authenticators issued it, every connection bounded, and each request answered or handed to the authentication it is built with"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs). Not carried yet: no module places the
+# server, and it authenticates nobody until EAP-TLS is built; the second
+# part of roadmap M18.16 (the brief `radius`) builds both, and lays its
+# units on the plane's CA hosts (Q-511).
+[package.metadata.atomos]
+carried = false
+role = "service"
+
+[dependencies]
+# RADIUS/TLS's server, TLS 1.3 with radius/1.1 agreed and an authenticator
+# admitted, the one place atomos's code chooses TLS (decision 0074).
+atomos-cryptography = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# A line for the journal, at its priority (decision 0256).
+atomos-journal = { workspace = true }
+# RADIUS/1.1's packets and attributes, and where each ends in the stream,
+# read and written once (decision 0390).
+atomos-radius = { workspace = true }
+# The certificate and keys systemd's credentials hold, read by the one
+# reader of a credential.
+atomos-secret = { workspace = true }
+# The sockets systemd hands it, each told by its type (decision 0125).
+atomos-syscall = { workspace = true }
+# The error number those calls and an accept fail with (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
+# dev-dependency's alone).
+atomos-cryptography = { features = ["probe"], workspace = true }
+# The project's chain a test's authenticators and server are certified by,
+# made by the profiles every certificate of atomos's is (decision 0346).
+atomos-pki = { workspace = true }
+# How long a test waits, and OpenSSL's `s_client` started as the
+# reference client.
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31): the
+# credentials a test hands the program.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

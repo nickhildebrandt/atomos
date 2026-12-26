@@ -28,7 +28,9 @@
 //! `ntske/1` agreed by ALPN, which judges a certificate's dates by the
 //! image's [`Dates`] while the clock is not set, and the exporter its keys
 //! come from ([`Stream::exported`]); and its server ([`NtsServer`]), which
-//! requires `ntske/1`.
+//! requires `ntske/1`. And RADIUS/TLS's server ([`RadiusServer`],
+//! decision 0390), which agrees `radius/1.1` alone and admits the
+//! authenticators the project's authority for them certified.
 //!
 //! Moved here from `atomos-https` (decision 0074), call for call: every
 //! handshake offers what it offered. `atomos-https` keeps HTTP. The
@@ -43,6 +45,7 @@ mod certified;
 mod device;
 mod mutual;
 mod nts;
+mod radius;
 mod server;
 pub mod trust;
 mod uninterrupted;
@@ -62,6 +65,7 @@ pub use certified::Certified;
 pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
+pub use radius::{RADIUS_PROTOCOL, RadiusServer};
 pub use server::Server;
 pub use uninterrupted::{Clock, Monotonic, Socket, Uninterrupted};
 
@@ -149,6 +153,30 @@ pub enum Error {
         "TLS with a client: it asked for no NTS key exchange (ALPN ntske/1, RFC 8915 section 4)"
     )]
     Unasked,
+    /// A [`RadiusServer`]'s handshake completed with a client that offered
+    /// no protocol by ALPN (RFC 9765 section 3.3, "Close-S"): it is closed
+    /// unread.
+    #[error(
+        "TLS with a client: it offered no protocol by ALPN, where the server agrees {protocol} \
+         alone (RFC 9765 section 3.3)"
+    )]
+    Unoffered {
+        /// The protocol the server agrees.
+        protocol: &'static str,
+    },
+    /// A [`RadiusServer`] took the client's certificate for no
+    /// authenticator's: it chains to the project's root through another
+    /// authority than the project's authority for authenticators.
+    #[error(
+        "TLS with a client: its certificate is no authenticator's: it is issued by {issuer}, \
+         where an authenticator's is issued by {authenticators} (decision 0390)"
+    )]
+    NoAuthenticator {
+        /// The common name of the authority that issued it.
+        issuer: String,
+        /// The common name of the project's authority for authenticators.
+        authenticators: String,
+    },
     /// A [`Receiver`] took no certificate of the client's.
     #[error("TLS with a client: {0}")]
     Unadmitted(admission::Refusal),
@@ -251,7 +279,7 @@ impl Client {
     /// [`Error::Unmade`] where OpenSSL cannot read it, or would not make the
     /// client.
     pub fn trusting_only(pem: &[u8]) -> Result<Self, Error> {
-        Self::trusting_roots(pem, None)
+        Self::trusting_roots(pem, None, None)
     }
 
     /// [`Client::trusting_only`], presenting `certified` to every server
@@ -263,14 +291,42 @@ impl Client {
     ///
     /// As [`Client::trusting_only`].
     pub fn trusting_only_presenting(pem: &[u8], certified: &Certified) -> Result<Self, Error> {
-        Self::trusting_roots(pem, Some(certified))
+        Self::trusting_roots(pem, Some(certified), None)
     }
 
-    /// [`Client::trusting_only`], presenting what it is given to present.
-    fn trusting_roots(pem: &[u8], presenting: Option<&Certified>) -> Result<Self, Error> {
+    /// [`Client::trusting_only_presenting`], offering `protocol` alone by
+    /// ALPN (RFC 7301): an authenticator of the project's asking its RADIUS
+    /// server, which agrees `radius/1.1` alone ([`RadiusServer`], decision
+    /// 0390). Which protocol was agreed, the connection says
+    /// ([`Stream::protocol`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::trusting_only`], and [`Error::Unmade`] for a protocol
+    /// of no byte or more than 255.
+    pub fn trusting_only_presenting_speaking(
+        pem: &[u8],
+        certified: &Certified,
+        protocol: &[u8],
+    ) -> Result<Self, Error> {
+        Self::trusting_roots(pem, Some(certified), Some(protocol))
+    }
+
+    /// [`Client::trusting_only`], presenting what it is given to present and
+    /// offering what it is given to offer.
+    fn trusting_roots(
+        pem: &[u8],
+        presenting: Option<&Certified>,
+        offering: Option<&[u8]>,
+    ) -> Result<Self, Error> {
         let store = roots(pem)?;
         let mut builder = builder(presenting)?;
         builder.set_verify_cert_store(store).map_err(unmade)?;
+        if let Some(protocol) = offering {
+            builder
+                .set_alpn_protos(&offered(protocol)?)
+                .map_err(unmade)?;
+        }
         Ok(Self {
             connector: builder.build(),
         })
@@ -294,6 +350,25 @@ impl Client {
                 why: unmet(error),
             })
     }
+}
+
+/// ALPN's list of one protocol, `protocol` after the byte of its length
+/// (RFC 7301 section 3.1).
+///
+/// # Errors
+///
+/// [`Error::Unmade`] for a protocol of no byte or more than 255, which no
+/// list can name.
+fn offered(protocol: &[u8]) -> Result<Vec<u8>, Error> {
+    let length = u8::try_from(protocol.len())
+        .ok()
+        .filter(|length| *length > 0)
+        .ok_or_else(|| Error::Unmade {
+            why: crate::Refused::policy("ALPN names a protocol of 1 to 255 bytes, and no other"),
+        })?;
+    let mut list = vec![length];
+    list.extend_from_slice(protocol);
+    Ok(list)
 }
 
 /// OpenSSL's client, [`VERSION`] alone, the key agreed in [`GROUPS`],

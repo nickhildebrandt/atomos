@@ -780,7 +780,7 @@ mod tests {
     use crate::fetch::{Fetch, Fetched, Fetcher, configuration};
     use crate::forecast::Forecast;
     use crate::interface::{Cause, Request};
-    use crate::journal::Journal;
+    use crate::journal::{Journal, PROGRAM};
     use crate::state::{Asked, Backoff, ENTRIES, State, Wait};
 
     /// A moment of the tests', in seconds since 1970.
@@ -824,7 +824,7 @@ mod tests {
             ),
             fetcher,
             Arc::new(|| NOW),
-            Journal::new(said.clone()),
+            Journal::new(PROGRAM, said.clone()),
         )
     }
 

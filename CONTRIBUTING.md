@@ -1209,7 +1209,14 @@ and [decision 0322](docs/decisions/0322-cbor-read-and-written-once.md),
 which made CBOR -- definite lengths read strictly within what a caller
 admits, and one writer in RFC 8949's deterministic form and CTAP2's
 canonical form -- one leaf, `atomos-cbor`, before the attestation, ACME,
-WebAuthn and the passkey store each wrote a reader of their own.
+WebAuthn and the passkey store each wrote a reader of their own;
+and [decision 0390](docs/decisions/0390-radius-eap-tls-alone-over-radius-tls-1-3-with-radius-1-1.md),
+which made RADIUS's packets one pure leaf, `atomos-radius`, read and
+written once and fuzzed, and atomos's RADIUS server a program of its own,
+`atomos-radiusd` -- to run unprivileged and with no capability, by a unit
+still owed (roadmap M18.16, part 2), reading what every authenticator of a
+site sends it -- so that no process that holds a key of the CA's or a
+machine's reads a RADIUS packet.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1428,6 +1435,8 @@ can test.
 | `atomos-git-configuration` | The one reader of Git's configuration file, `.git/config`, read as Git reads it -- sections, subsections, variables and their values, every refusal at Git's line -- and a value written in its grammar, so that what atomos tells a repository reads back as meant |
 | `atomos-pki` | The project CA (decision 0346, Q-485): one certificate profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, chain verification for a profile's handshake and names, and the authorities that issue -- the project's root, each machine's issuing intermediate, a router pair's and a cluster's |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
+| `atomos-radius` | RADIUS as atomos speaks it inside TLS, read and written once (decision 0390): RADIUS/1.1's packets (RFC 9765) with RFC 2865's attributes, EAP carried in them (RFC 3579), Status-Server (RFC 5997) and Protocol-Error (RFC 7930), and a stream's packets told apart by their Length (RFC 6614), with no input or output of its own |
+| `atomos-radiusd` | The atomos RADIUS server (decision 0390): RADIUS/TLS on the stream sockets systemd hands it, TLS 1.3 alone with RADIUS/1.1 agreed, each authenticator admitted by the certificate the project's authority for authenticators issued it, every connection bounded, and each request answered or handed to the authentication it is built with |
 | `atomos-user-database` | systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
@@ -1449,7 +1458,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-forecasts`,
-  `atomos-tpm`, `atomos-signer` and `atomos-device-signer`
+  `atomos-tpm`, `atomos-signer`, `atomos-device-signer` and
+  `atomos-radiusd`
   depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
@@ -1886,6 +1896,23 @@ inherited from the workspace, each by the crate it is:
   over what the crate says is covered (decision 0271) -- so that every
   crate that speaks DNS reads with one reader and inherits nothing through
   it.
+- `atomos-radius` depends on nothing of this project. It reads and writes
+  RADIUS's packets and finds where each ends in a stream, and does nothing
+  else -- no socket, no TLS, and no MD5: RADIUS/1.1 has none, and no
+  packet of RADIUS's older versions is read (decision 0390) -- so that the
+  server, and every program of atomos's that comes to speak RADIUS, reads
+  with one reader.
+- `atomos-radiusd` depends on `atomos-cryptography`, whose RADIUS/TLS
+  server makes every connection -- TLS 1.3, `radius/1.1` agreed and the
+  authenticator admitted in the handshake -- on `atomos-radius`, which
+  reads and writes the packets, on `atomos-secret`, the one reader of the
+  credentials its certificate and key come as, on `atomos-syscall`, whose
+  descriptors systemd handed it it takes, and `atomos-syscall-process`, the
+  error number they fail with, on `atomos-error`, which says an error
+  whole, on `atomos-journal` and on `atomos-version`, whose line it says
+  to `--version` (decision 0390). It is to run on the target, unprivileged
+  and with no capability, by a unit roadmap M18.16's second part owes;
+  until that unit is laid it is in no image. Nothing depends on it.
 - `atomos-cbor` depends on nothing of this project. It reads and writes
   CBOR and does nothing else -- no input or output, no cryptography: a
   signature over what it writes is its caller's (decision 0322) -- so
