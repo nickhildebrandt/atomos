@@ -17,6 +17,7 @@
 use atomos_testkit::timeout::Timeout;
 
 use super::alarms::Desktop;
+use crate::common::value_of;
 
 /// The secret: no other message of the machine carries it.
 const SECRET: &str = "qemu-secret-4f1c9a27d03b";
@@ -47,13 +48,6 @@ fn kept_and_read(desktop: &Desktop) -> String {
          echo \"sealed=$(grep -c -a {SECRET} ~/.local/share/atomos-secret-service/secrets)\"\n\
          rm -f /tmp/secrets.pcap\n"
     ))
-}
-
-/// The value of the line `name=` of `said`.
-fn value_of<'a>(said: &'a str, name: &str) -> &'a str {
-    said.lines()
-        .find_map(|line| line.strip_prefix(&format!("{name}=")))
-        .unwrap_or_else(|| panic!("no {name}= in:\n{said}"))
 }
 
 /// The step: kept, read, never on the bus in the clear, sealed on disk,
