@@ -16,8 +16,10 @@
 //! scrolling as Mutter tells it to clients, ten pixels and 120 parts to a
 //! wheel's click, and a touchpad's swipe, pinch and hold as libinput
 //! recognises them, with the accelerated motion of their centre that
-//! Mutter tells clients. A device found the first time is said, and one
-//! logind does not open is said with logind's reason.
+//! Mutter tells clients. Each device taken is said as the catalogue's
+//! `input-device-taken`, with its name and event node, every time
+//! libinput adds it ([`crate::journal::taken`]), and one logind does not
+//! open is said with logind's reason.
 //!
 //! The context lives on the thread that reads the seat
 //! ([`super::reader`], the [`Source`] it reads): read when its descriptor is
@@ -31,7 +33,7 @@
 //! (`ci/coverage-machines.tsv`, roadmap M0.101); what it computes is in the
 //! pure functions below, tested here.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
 
@@ -50,6 +52,7 @@ use input::{ClickMethod, DeviceCapability, Led, Libinput, LibinputInterface, Scr
 use super::keyboard::Leds;
 use super::reader::{Opening, Source};
 use super::{Error, Event};
+use crate::journal;
 use crate::logind::{self, DeviceNumber};
 
 /// How far a wheel's click scrolls, in logical pixels: Mutter's
@@ -206,7 +209,6 @@ pub struct Context {
     said: Vec<(Priority, String)>,
     keyboards: Vec<input::Device>,
     leds: Leds,
-    seen: HashSet<String>,
 }
 
 impl std::fmt::Debug for Context {
@@ -267,28 +269,20 @@ impl Context {
             said: Vec::new(),
             keyboards: Vec::new(),
             leds: Leds::default(),
-            seen: HashSet::new(),
         })
     }
 
     /// A device found: set as GNOME sets one of its kind, lit where it is
-    /// a keyboard, said the first time.
+    /// a keyboard, and said taken -- each time, so that a device made anew
+    /// on the node of one gone is said too (decision 0263, amendment of
+    /// 2026-12-26).
     fn added(&mut self, mut device: input::Device) {
         set(&mut device);
         if device.has_capability(DeviceCapability::Keyboard) {
             device.led_update(lights(self.leds));
             self.keyboards.push(device.clone());
         }
-        if self.seen.insert(device.sysname().to_owned()) {
-            self.said.push((
-                Priority::Info,
-                format!(
-                    "the input device {} ({}) is the session's",
-                    device.name(),
-                    device.sysname()
-                ),
-            ));
-        }
+        journal::taken(&device.name(), device.sysname());
     }
 }
 
