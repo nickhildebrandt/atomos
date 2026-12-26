@@ -3260,6 +3260,7 @@ dependencies = [
  "atomos-terminal-text",
  "atomos-test-world",
  "atomos-time-record",
+ "atomos-unbound-control",
  "atomos-uri",
  "atomos-varlink",
  "atomos-version",
