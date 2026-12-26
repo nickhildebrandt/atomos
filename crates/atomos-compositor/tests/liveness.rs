@@ -174,6 +174,30 @@ fn a_client_that_answers_within_the_bound_however_late_is_never_marked() {
 }
 
 #[test]
+fn a_client_that_set_a_title_alone_is_named_by_it_when_it_does_not_answer() {
+    // Equivalence classes of the name a journal line gives a client that
+    // does not answer (R22.5): with no application identifier, the title
+    // its window set, quoted as written, with the window's number -- the
+    // nameless one is the next test's.
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let window = world.window();
+    window.toplevel.set_title(common::wire("Notes"));
+    world.show(&window.surface, 100, 80, WHITE);
+    world.told.silent = true;
+    let (_serial, due) = pressed(&mut world);
+    reached(&mut world, due);
+    assert_eq!(
+        liveness_said(&mut world),
+        [(
+            Priority::Warning,
+            "\"Notes\" (window 1) did not answer a ping within 5000 ms: shown as not responding"
+                .to_owned()
+        )]
+    );
+}
+
+#[test]
 fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog_until_it_answers()
 {
     // State transitions of a client's ping (xdg-shell ping and pong;
@@ -324,7 +348,10 @@ fn held_still() -> bool {
 /// bound.
 fn killed(mut child: std::process::Child) -> bool {
     atomos_testkit::run::ended(&child, Timeout::Answer).expect("waited")
-        && child.wait().expect("its status").signal() == Some(9)
+        && atomos_testkit::run::reaped(&mut child, Timeout::Answer)
+            .expect("its status")
+            .signal()
+            == Some(9)
 }
 
 #[test]
@@ -338,7 +365,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
     // at the connection, and closes the connection. A number not the
     // dialog's, or a choice from another component, ends nothing.
     let mut world = World::new(60_000);
-    let (mut process, pidfd) = a_process(
+    let (process, pidfd) = a_process(
         "the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connection_names",
     );
     let (near, far) = UnixStream::pair().expect("a socket pair");
@@ -401,7 +428,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
     let _said = world.session.take_said();
     another_component_ends_nothing(&mut world, number);
     assert!(
-        process.try_wait().expect("its state").is_none(),
+        !atomos_testkit::run::has_ended(&process).expect("its state"),
         "the process ended"
     );
     // Force Quit: SIGKILL through its pidfd, and the connection closed --
@@ -521,7 +548,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
     // its unit starts it again --; its connection is closed all the same.
     let (mut gone, pidfd) = a_process(test);
     gone.kill().expect("killed");
-    let _status = gone.wait().expect("reaped");
+    let _status = atomos_testkit::run::reaped(&mut gone, Timeout::Answer).expect("reaped");
     let mut panel = silent_component(&mut world, ShellRole::Panel, Some(pidfd));
     world.point(10.0, 10.0);
     world.button(BTN_LEFT, true);
