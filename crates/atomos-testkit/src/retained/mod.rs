@@ -108,7 +108,21 @@
 //! descriptor closed is unknown to it, 2026-12-25): what a program keeps of
 //! those only a count by the kernel's word sees, and the kernel lists an
 //! undumpable program's descriptors to its namespace's root alone, whom the
-//! program would then have to run as. And in its namespace, which maps the
+//! program would then have to run as. A descriptor the program inherited
+//! past the standard three is listed while it runs not as inherited but as
+//! opened where its first thread is at the moment it answers: memcheck
+//! keeps no stack for an inherited one, and its error manager gives an
+//! entry without one the stack of the thread it is said for, the first
+//! (Valgrind 3.24, `VG_(show_open_fds)` and `construct_error`; read
+//! 2026-12-26). Such a descriptor moves from one stack to another between
+//! the lists, and is judged kept: a program under the instrument is
+//! started with the standard streams alone, as cargo starts a test and as
+//! the CI's flakes stage does since its `enter` hands on nothing else
+//! (numbered on the build VMs, 2026-12-26: the run's jobserver, descriptors
+//! 4 and 5, until then). Another launcher -- a shell, an IDE, a supervisor
+//! -- may still hand one on, and the instrument does not yet refuse to
+//! start then: that refusal, naming each such descriptor, is roadmap row
+//! M0.449. And in its namespace, which maps the
 //! test's user and group alone, every other user and group is the overflow
 //! ID (65534): a program that judges a file's owner or a peer's user by
 //! root's ID, or sets its supplementary groups, meets other answers there
