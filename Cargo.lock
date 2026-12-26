@@ -566,6 +566,7 @@ dependencies = [
  "clap",
  "clap_complete",
  "clap_mangen",
+ "flate2",
  "hex",
  "memchr",
  "proptest",

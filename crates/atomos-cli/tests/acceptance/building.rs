@@ -423,7 +423,8 @@ fn takes_updates(source: &Path) -> bool {
 /// ([`its_raw_disk`]), which a test of it starts from beneath an overlay of
 /// its own ([`started_from`]) -- never read into memory, a disk of
 /// gibibytes. Says, for the record, how long the build took to build the
-/// image's caches (measurement 0082).
+/// image's caches (measurement 0082), and to pin its downloads -- no time
+/// at all where the lock list pins them and the store has them.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -440,7 +441,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     assert!(out.status.success(), "the build failed:\n{said}");
     for stage in said
         .lines()
-        .filter(|line| line.contains("Build the image's caches"))
+        .filter(|line| line.contains("Build the image's caches") || line.contains("Pin downloads"))
     {
         println!("{}", stage.trim());
     }
@@ -1023,6 +1024,72 @@ pub(crate) fn atomos_build(at: &Path, configuration: &str, settings: Option<&Pat
         .args(["--keys".as_ref(), at.join("keys").as_os_str()])
         .args(["--output".as_ref(), image.as_os_str()])
         .timeout(Timeout::Build)
+}
+
+/// A file a test's build downloads from a publisher that signs nothing
+/// ([`atomos_modulekit::download`]), pinned for it as `atomos lock update`
+/// pins one: its name and its pin -- and, where the harness keeps its
+/// bytes itself, those bytes.
+pub(crate) struct PinnedDownload<'a> {
+    /// Its name in the lock list.
+    pub(crate) name: &'a str,
+    /// Its address, SHA-256 and size.
+    pub(crate) pin: atomos_modulekit::download::Pin,
+    /// Its bytes, where the harness keeps them: none for a file its
+    /// publisher keeps at its address for good, which the first build that
+    /// wants it fetches into the store every test shares
+    /// ([`shared_with_every_test`]) and every later one takes from there.
+    pub(crate) bytes: Option<&'a [u8]>,
+}
+
+/// The project in `project` with a lock list that pins `downloads` for the
+/// images `images`, the build's cache in `cache` holding those whose bytes
+/// the harness keeps: so that its build takes each as the lock list pins
+/// it, from the store, and asks no publisher for a file it has -- no
+/// acceptance test hangs on a third party's server. The lock list is
+/// written as atomos writes one ([`atomos_engine::lock::Lock::text`]), of
+/// nothing else: the build adds the archive's state and its packages, as a
+/// project's first build does.
+pub(crate) fn pinned_in_its_project(
+    (project, cache): (&Path, &Path),
+    images: &[&str],
+    downloads: &[PinnedDownload<'_>],
+) {
+    let path = project.join("atomos.project.lock");
+    assert!(
+        !path.exists(),
+        "{} has a lock list already, which this would write over",
+        project.display()
+    );
+    let lock = atomos_engine::lock::Lock::default().downloading(
+        downloads
+            .iter()
+            .map(|pinned| atomos_engine::lock::Download {
+                name: pinned.name.to_owned(),
+                pin: pinned.pin.clone(),
+                images: images.iter().map(|&image| image.to_owned()).collect(),
+            })
+            .collect(),
+    );
+    std::fs::write(&path, lock.text()).expect("the project's lock list");
+    shared_with_every_test(cache);
+    let store = atomos_engine::store::Cache::at(cache).expect("the test's cache");
+    for pinned in downloads {
+        if let Some(bytes) = pinned.bytes {
+            let digest = atomos_oci::digest::Digest::read(&format!("sha256:{}", pinned.pin.sha256))
+                .expect("a SHA-256");
+            store.keep_blob(&digest, bytes).expect("kept in the store");
+        }
+    }
+}
+
+/// The lock list of the project in `project`, as its build left it.
+pub(crate) fn its_lock_list(project: &Path) -> atomos_engine::lock::Lock {
+    atomos_engine::lock::read(
+        &std::fs::read_to_string(project.join("atomos.project.lock"))
+            .expect("the project's lock list"),
+    )
+    .expect("a lock list atomos wrote")
 }
 
 /// The two keys a build signs with, of the test's own, in `keys`, as `atomos

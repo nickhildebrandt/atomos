@@ -18,25 +18,297 @@
 //! serving the feeds and the collection. And the
 //! same gateway on a pool, rebooted: its leases and the feeds' zones outlive
 //! the reboot (decision 0094).
+//!
+//! The month of DB-IP's countries the gateway carries as its floor is made
+//! up, by the test, in the shape of DB-IP's of December 2026
+//! ([`made_up_month`]), and pinned in the project's lock list -- its bytes
+//! kept in the test's cache -- so that the build takes it from there and
+//! asks DB-IP nothing: no acceptance test hangs on a third party's server.
+//! What DB-IP serves is a measurement's (`real_world`).
 
+use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 
+use atomos_feeds::countries::Country;
+use atomos_feeds::floor;
+use atomos_modulekit::download::{MONTH, Pin};
+
 use super::atomos_test::{atomos_test_told, broken_and_mended, held_when_first_told};
-use super::building::{built_answering, output};
+use super::building::{
+    PinnedDownload, built_answering, its_lock_list, output, pinned_in_its_project,
+};
 use super::kept::vault_secret;
 use super::prober::GATEWAY_CONFIGURATION;
 use super::vaulted::{PASSPHRASE, admitted, atomos_typed};
 use super::vm::{assembled, changed_in_its_project};
 use crate::common::fixtures;
-use crate::common::guarding::COLLECTION_ENTRY;
+use crate::common::guarding::{COLLECTION_ENTRY, NARROWED};
+
+/// The month the made-up floor is pinned as: DB-IP's address of December
+/// 2026, whose figures it copies.
+const MADE_UP_MONTH: &str = "2026-12";
+
+/// The ranges of DB-IP's IP to Country Lite of December 2026, merged as
+/// the floor's reader merges them, which the made-up month has as many of
+/// (decision 0092).
+const RANGES: usize = 366_769;
+
+/// The countries those ranges are of, `ZZ` -- where DB-IP knows none --
+/// among them, which the made-up month has as many of.
+const COUNTRIES: usize = 246;
+
+/// The prefixes the fifteen countries of the largest networks make in that
+/// month (decision 0092), which the made-up month's make as many of: what
+/// the gateway's page is narrowed to, and what its ruleset loads in time.
+const PREFIXES: usize = 176_827;
+
+/// The fifteen countries of the largest networks, as [`NARROWED`] names
+/// them.
+const FIFTEEN: [&str; 15] = [
+    "AU", "BR", "CA", "DE", "ES", "FR", "GB", "HK", "IN", "JP", "NL", "PL", "RU", "SG", "US",
+];
+
+/// The blocks of IANA's registry of special-purpose IPv4 addresses (RFC
+/// 6890, and RFC 7526's retired 6to4 relays, where the world stands its
+/// listed and forged names), by their first three bytes and their length:
+/// where DB-IP knows no country, `ZZ`, as the prober's address is -- and
+/// 224.0.0.0/3, the last range, to 255.255.255.255.
+const NO_COUNTRY: [([u32; 3], u32); 14] = [
+    ([0, 0, 0], 8),
+    ([10, 0, 0], 8),
+    ([100, 64, 0], 10),
+    ([127, 0, 0], 8),
+    ([169, 254, 0], 16),
+    ([172, 16, 0], 12),
+    ([192, 0, 0], 24),
+    ([192, 0, 2], 24),
+    ([192, 88, 99], 24),
+    ([192, 168, 0], 16),
+    ([198, 18, 0], 15),
+    ([198, 51, 100], 24),
+    ([203, 0, 113], 24),
+    ([224, 0, 0], 3),
+];
+
+/// A month of DB-IP's IP to Country Lite, made up -- no byte of DB-IP's --
+/// in the shape of December 2026's, packed with gzip as DB-IP packs it: as
+/// many ranges of as many countries ([`RANGES`], [`COUNTRIES`]), the
+/// fifteen of the largest networks making as many prefixes ([`PREFIXES`]),
+/// 8.8.8.0/24 in the United States, where the page's ruleset test asks for
+/// 8.8.8.8, and every special-purpose block in no country ([`NO_COUNTRY`]),
+/// the prober's address and 255.255.255.254 among them. Its ranges are /24s
+/// and wider, in the order DB-IP writes them, IPv4's and then one of
+/// IPv6's, which the reader passes over; a range of one of the fifteen is
+/// one /24 between two of other countries, so that each makes one prefix.
+/// Its packed size is its own: smaller than DB-IP's 4.5 MiB, its addresses
+/// being regular. Held to those figures before it is pinned.
+fn made_up_month() -> Vec<u8> {
+    use std::fmt::Write as _;
+    use std::io::Write as _;
+
+    // In /24s: a block's first and how many.
+    let unit = |[a, b, c]: [u32; 3]| (a << 16) | (b << 8) | c;
+    let mut fixed: Vec<(u32, u32, &str)> = NO_COUNTRY
+        .iter()
+        .map(|&(first, length)| (unit(first), 1 << (24 - length), "ZZ"))
+        .collect();
+    fixed.push((unit([8, 8, 8]), 1, "US"));
+    fixed.sort_unstable();
+    // The stretches between them, filled: other countries' ranges, the
+    // fifteen's /24s between them -- the one in the United States fixed
+    // among them -- and as many more of other countries as make the ranges.
+    let mut stretches: Vec<(u32, u32)> = Vec::new();
+    let mut next = 0;
+    for &(first, units, _) in &fixed {
+        if first > next {
+            stretches.push((next, first - next));
+        }
+        next = first + units;
+    }
+    assert_eq!(next, 1 << 24, "the last block ends IPv4");
+    let lengths: Vec<u32> = stretches.iter().map(|&(_, units)| units).collect();
+    let fifteen = shared(PREFIXES - 1, &lengths);
+    let more = shared(
+        RANGES - fixed.len() - 2 * (PREFIXES - 1) - stretches.len(),
+        &lengths,
+    );
+    let others: Vec<String> = (b'A'..=b'Z')
+        .flat_map(|first| (b'A'..=b'Z').map(move |second| [first, second]))
+        .map(|code| String::from_utf8(code.to_vec()).expect("ASCII"))
+        .filter(|code| code != "ZZ" && !FIFTEEN.contains(&code.as_str()))
+        .take(COUNTRIES - FIFTEEN.len() - 1)
+        .collect();
+    let (mut of_the_fifteen, mut of_others) = (FIFTEEN.iter().cycle(), others.iter().cycle());
+    let mut ranges: Vec<(u32, u32, &str)> = fixed;
+    for ((&(first, units), &narrowed), &extra) in stretches.iter().zip(&fifteen).zip(&more) {
+        let other = u32::try_from(narrowed + 1 + extra).expect("few");
+        let narrowed_units = u32::try_from(narrowed).expect("few");
+        assert!(
+            units >= narrowed_units + other,
+            "a stretch of {units} /24s holds its ranges"
+        );
+        let (each, left) = (
+            (units - narrowed_units) / other,
+            (units - narrowed_units) % other,
+        );
+        let mut at = first;
+        for index in 0..other {
+            let width = each + u32::from(index < left);
+            ranges.push((at, width, of_others.next().expect("cycled")));
+            at += width;
+            if index < narrowed_units {
+                ranges.push((at, 1, of_the_fifteen.next().expect("cycled")));
+                at += 1;
+            }
+        }
+        assert_eq!(at, first + units, "the stretch is filled");
+    }
+    ranges.sort_unstable();
+    let mut text = String::new();
+    for (first, units, country) in ranges {
+        let last = ((first + units - 1) << 8) | 0xFF;
+        writeln!(
+            text,
+            "{},{},{country}",
+            Ipv4Addr::from(first << 8),
+            Ipv4Addr::from(last)
+        )
+        .expect("written into a string");
+    }
+    text.push_str("2001:db8::,2001:db8:ffff:ffff:ffff:ffff:ffff:ffff,ZZ\n");
+    let mut packing = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::default());
+    packing.write_all(text.as_bytes()).expect("packed");
+    let packed = packing.finish().expect("packed");
+    the_month_has_the_figures(&packed);
+    packed
+}
+
+/// `total` shared among parts as long as `lengths`, by their lengths: the
+/// rest of each share's rounding down to the longest.
+fn shared(total: usize, lengths: &[u32]) -> Vec<usize> {
+    let whole: u64 = lengths.iter().copied().map(u64::from).sum();
+    let mut shares: Vec<usize> = lengths
+        .iter()
+        .map(|&length| {
+            usize::try_from(u64::try_from(total).expect("few") * u64::from(length) / whole)
+                .expect("few")
+        })
+        .collect();
+    let longest = lengths
+        .iter()
+        .enumerate()
+        .max_by_key(|&(_, length)| *length)
+        .map(|(index, _)| index)
+        .expect("a part");
+    shares[longest] += total - shares.iter().sum::<usize>();
+    shares
+}
+
+/// That `packed`, the made-up month, is what [`made_up_month`] says, as
+/// the build's own reader of the floor reads it -- and no larger than the
+/// module takes a month.
+fn the_month_has_the_figures(packed: &[u8]) {
+    assert!(
+        u64::try_from(packed.len()).is_ok_and(|size| size <= floor::MOST),
+        "the made-up month is {} bytes, more than the {} the module takes",
+        packed.len(),
+        floor::MOST
+    );
+    let table = floor::read(&made_up_address(), packed)
+        .unwrap_or_else(|why| panic!("the made-up month: {}", atomos_error::said(&why)))
+        .table;
+    assert_eq!(table.len(), RANGES, "its ranges");
+    let countries: std::collections::BTreeSet<&str> =
+        table.iter().map(|located| located.country.code()).collect();
+    assert_eq!(countries.len(), COUNTRIES, "its countries");
+    let fifteen: Vec<Country> = FIFTEEN
+        .iter()
+        .map(|code| code.parse().expect("a country"))
+        .collect();
+    assert_eq!(
+        atomos_feeds::countries::of(&table, &fifteen).len(),
+        PREFIXES,
+        "the fifteen countries' prefixes"
+    );
+    assert!(
+        NARROWED.contains(&format!("countries: [{}]", FIFTEEN.join(", "))),
+        "the page is narrowed to the fifteen"
+    );
+    let country_of = |address: Ipv4Addr| {
+        table
+            .iter()
+            .find(|located| located.first <= address && address <= located.last)
+            .map(|located| located.country.code().to_owned())
+    };
+    assert_eq!(country_of(Ipv4Addr::new(8, 8, 8, 8)).as_deref(), Some("US"));
+    assert_eq!(
+        country_of(Ipv4Addr::new(255, 255, 255, 254)).as_deref(),
+        Some("ZZ")
+    );
+}
+
+/// DB-IP's address of [`MADE_UP_MONTH`], which the made-up month is pinned
+/// at.
+fn made_up_address() -> String {
+    floor::TEMPLATE.replacen(MONTH, MADE_UP_MONTH, 1)
+}
+
+/// The project of one machine in `at`, whose build pins `month` -- the
+/// made-up month, its bytes -- as its floor of DB-IP's countries, kept in
+/// its cache: the pin.
+fn pinning_the_made_up_month(at: &Path, month: &[u8]) -> Pin {
+    let pin = Pin {
+        url: made_up_address(),
+        sha256: hex::encode(atomos_cryptography::digest::sha256(month)),
+        size: u64::try_from(month.len()).expect("small"),
+    };
+    pinned_in_its_project(
+        (at, &at.join("cache")),
+        &["gateway"],
+        &[PinnedDownload {
+            name: floor::NAME,
+            pin: pin.clone(),
+            bytes: Some(month),
+        }],
+    );
+    pin
+}
 
 /// The gateway as it ships, a name let through and the tests of the threat
 /// protection added, built in `at` as the project of one machine as
 /// [`super::prober::gateway_as_it_ships`] builds it, its project fetching
 /// its organisation's TAXII 2.1 collection with the credentials an operator
-/// sets in its vault (roadmap M5.175): the machine's file, and the
-/// passphrase its own vault opens by.
+/// sets in its vault (roadmap M5.175), its floor of DB-IP's countries the
+/// made-up month, pinned ([`made_up_month`]): the machine's file, and the
+/// passphrase its own vault opens by. The build took the month as the lock
+/// list pins it: one that fetched DB-IP's would have pinned DB-IP's.
 fn guarding_gateway(at: &Path) -> (PathBuf, String) {
+    let gateway = guarding_gateway_s_project(at);
+    let pin = pinning_the_made_up_month(at, &made_up_month());
+    built_answering(
+        at,
+        &gateway.display().to_string(),
+        (false, None),
+        &[PASSPHRASE],
+    );
+    assert_eq!(
+        its_lock_list(at)
+            .download(floor::NAME)
+            .map(|pinned| &pinned.pin),
+        Some(&pin),
+        "the build took the made-up month as the lock list pins it"
+    );
+    std::fs::copy(
+        at.join("keys").join("secure-boot-db.crt"),
+        at.join("atomos.project.keys").join("secure-boot-db.crt"),
+    )
+    .expect("the db certificate the image was signed under");
+    (gateway, vault_secret(at, "passphrase_gateway"))
+}
+
+/// The project of [`guarding_gateway`] in `at`, as it is before it is
+/// built -- its lock list pinning nothing: the machine's file.
+pub(crate) fn guarding_gateway_s_project(at: &Path) -> PathBuf {
     let gateway = changed_in_its_project(at, GATEWAY_CONFIGURATION, |shipped| {
         fixtures::guarding_gateway(&shipped)
     });
@@ -55,18 +327,7 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
         ],
         &[PASSPHRASE, credentials],
     );
-    built_answering(
-        at,
-        &gateway.display().to_string(),
-        (false, None),
-        &[PASSPHRASE],
-    );
-    std::fs::copy(
-        at.join("keys").join("secure-boot-db.crt"),
-        at.join("atomos.project.keys").join("secure-boot-db.crt"),
-    )
-    .expect("the db certificate the image was signed under");
-    (gateway, vault_secret(at, "passphrase_gateway"))
+    gateway
 }
 
 /// The guarding gateway built in `at` and tested beside the prober, whose

@@ -220,10 +220,10 @@ use acceptance::booted::{
     reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    SIGNED_CONFIGURATION, Starting, after_staging, around, build_for_with_its_compositor,
-    build_from, build_the_image, built, built_answering, enrolled_firmware, flagship_bound,
-    flagship_staged, listed_on, on_its_floor, output, shipped, signed_as_built, signing_keys,
-    started_from, wire,
+    PinnedDownload, SIGNED_CONFIGURATION, Starting, after_staging, around,
+    build_for_with_its_compositor, build_from, build_the_image, built, built_answering,
+    enrolled_firmware, flagship_bound, flagship_staged, listed_on, on_its_floor, output,
+    pinned_in_its_project, shipped, signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::kept::{
     host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
@@ -2398,6 +2398,23 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "node3.atomos.yaml",
         ],
         &at.join("cluster"),
+    );
+    // k3s's binary pinned in the project's lock list as its module pins
+    // the release (decision 0148), which its publisher keeps at its
+    // address: the first build that wants it fetches it into the store
+    // every test shares, and every build after takes it from there.
+    pinned_in_its_project(
+        (&project, &at.join("cache")),
+        &["node1", "node2", "node3"],
+        &[PinnedDownload {
+            name: atomos_modules::k3s::BINARY_NAME,
+            pin: atomos_modulekit::download::Pin {
+                url: atomos_modules::k3s::BINARY_URL.to_owned(),
+                sha256: atomos_modules::k3s::SHA256.to_owned(),
+                size: atomos_modules::k3s::SIZE,
+            },
+            bytes: None,
+        }],
     );
     // Left out besides what a member's world does not have: its links
     // delayed and lossy, which the gateway's test does to a wired machine,

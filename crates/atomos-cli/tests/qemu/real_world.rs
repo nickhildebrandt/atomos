@@ -8,6 +8,13 @@
 //! machine's, plain and over TLS -- which no gate may: measured, never
 //! gating, behind the `real-world` feature no gating stage runs; stage 3's
 //! `measurements` stage runs it and records what it said.
+//!
+//! And the one place a build asks DB-IP for its month of countries: the
+//! threat feeds' gateway built with a lock list that pins nothing, so that
+//! the build fetches this month's -- or the month before's, where this
+//! month's is not posted yet -- and pins it. Whether DB-IP answers, and in
+//! how long, no gate may depend on either: the gateway's own test pins a
+//! made-up month the harness keeps (`acceptance::threats`).
 
 #![cfg(feature = "real-world")]
 #![expect(
@@ -19,10 +26,11 @@ use atomos_testkit::qemu::{Machine, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{it_handed_over, reported, tail};
-use crate::acceptance::building::enrolled_firmware;
+use crate::acceptance::building::{built_answering, enrolled_firmware, its_lock_list};
 use crate::acceptance::kept::vault_secret;
 use crate::acceptance::router::{router_building, the_router, the_router_s_project};
-use crate::acceptance::vaulted::named;
+use crate::acceptance::threats::guarding_gateway_s_project;
+use crate::acceptance::vaulted::{PASSPHRASE, named};
 
 /// What the router cannot make true where its way out is the real world:
 /// its resolver asks the real world rather than the one the prober signs.
@@ -87,6 +95,46 @@ fn a_router_asks_the_real_quad9_over_tls() {
     );
     it_handed_over(&said);
     the_real_world_answered(&said);
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when what DB-IP serves as its month of countries is in question; stage 3's measurements stage runs it"]
+fn a_build_pins_this_month_of_db_ip_s_countries() {
+    // The threat feeds' gateway, its page narrowed to fifteen countries,
+    // built with a lock list that pins nothing: the build asks DB-IP for
+    // this month's IP to Country Lite -- the month before's, where DB-IP has
+    // not posted this one yet -- and pins it in the lock list it leaves,
+    // at an address the module asks for and no larger than it takes. What
+    // it pinned is said, the record: the address, the size, the SHA-256.
+    let at = workspace();
+    let gateway = guarding_gateway_s_project(&at);
+    built_answering(
+        &at,
+        &gateway.display().to_string(),
+        (false, None),
+        &[PASSPHRASE],
+    );
+    let lock = its_lock_list(&at);
+    let pinned = lock
+        .download(atomos_feeds::floor::NAME)
+        .expect("the build pinned DB-IP's month");
+    let pin = &pinned.pin;
+    println!(
+        "DB-IP's month of countries, pinned: {}, {} bytes, SHA-256 {}",
+        pin.url, pin.size, pin.sha256
+    );
+    let wanted = atomos_modulekit::download::Wanted {
+        name: atomos_feeds::floor::NAME,
+        template: atomos_feeds::floor::TEMPLATE,
+        most: atomos_feeds::floor::MOST,
+        sha256: None,
+    };
+    assert!(
+        wanted.admits(&pin.url) && pin.size <= wanted.most,
+        "pinned at an address or of a size the module does not ask for: {} {}",
+        pin.url,
+        pin.size
+    );
 }
 
 /// What the router said of the real world: every claim of [`OF_THE_WORLD`]
