@@ -408,6 +408,14 @@ mod tests {
         // compositor's frame records' profile (decision 0256's
         // amendment of 2026-12-25, roadmap M22.401).
         "sched_getcpu",
+        // a control group's device programs, as runc and KubeVirt's
+        // virt-handler change them, for the test daemon's stand-in of
+        // a hotplugged volume's grant (roadmap M11.22): a program
+        // attached in the place of another, the group's programs asked
+        // for, and one opened by its number.
+        "BPF_PROG_ATTACH",
+        "BPF_PROG_QUERY",
+        "BPF_PROG_GET_FD_BY_ID",
     ];
 
     #[test]
