@@ -30,8 +30,8 @@
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{Read as _, Write as _};
-use std::sync::{Arc, Mutex, PoisonError, mpsc};
-use std::thread::JoinHandle;
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, mpsc};
+use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
@@ -97,28 +97,43 @@ impl Call {
     }
 }
 
-/// A message made when the service's thread comes to it.
-type Made = Box<dyn FnOnce() -> Message + Send>;
+/// The messages made when the service's thread comes to them.
+type Made = Box<dyn FnOnce() -> Vec<Message> + Send>;
+
+/// Where a service's thread says it has done a word: whether it went.
+type Done = mpsc::SyncSender<bool>;
 
 /// What a service's thread is handed.
 enum Word {
-    /// A message to make and send: a signal, mostly.
-    Send(Made),
+    /// Messages to make and send: a signal, mostly.
+    Send(Made, Done),
     /// A name to let go of, as a service that leaves the bus does.
-    Release(String),
+    Release(String, Done),
     /// The end: the service leaves the bus.
     Stop,
 }
 
-/// Where a service's words go: to its thread, which sends them in the
+/// Where a service's words go: to its thread, which does them in the
 /// order they were handed -- from the test, or from another thread of the
-/// stand-in's that saw something happen.
+/// stand-in's that saw something happen -- each done once the handing
+/// returns.
+///
+/// **Said before the next call is answered.** A service of one thread --
+/// logind, `sd-bus`'s every service -- says what happened before it
+/// answers the next call: a caller that asks after it was said reads the
+/// word before the answer, the bus keeping the order of one sender's
+/// messages. A word handed here is done so: the handing returns once the
+/// thread has sent it, so whatever the test makes happen after -- a call
+/// of the program under test -- is answered after it.
 #[derive(Debug, Clone)]
 pub struct Outbox {
     /// The words.
     words: mpsc::Sender<Word>,
     /// The doorbell rung with each word.
     doorbell: Arc<File>,
+    /// The service's thread, once it runs: a word handed on it would wait
+    /// for itself.
+    serving: Arc<OnceLock<ThreadId>>,
 }
 
 impl Outbox {
@@ -130,18 +145,56 @@ impl Outbox {
         handed
     }
 
-    /// `message` sent from the service, after whatever was handed before:
-    /// whether the service is there to send it.
-    pub fn send(&self, message: Message) -> bool {
-        self.send_made(move || message)
+    /// The word `word` makes of where it is said done, handed over and
+    /// waited for until the thread has done it: whether it went -- not
+    /// where the thread ended before it came to it.
+    ///
+    /// # Panics
+    ///
+    /// Where it is handed on the service's own thread -- an answerer's,
+    /// whose words go in its answer -- which would wait for itself; and
+    /// where the thread does not come to it within [`PATIENCE`], as long as
+    /// one answer may take to go: the thread is held by something else.
+    fn done(&self, word: impl FnOnce(Done) -> Word) -> bool {
+        let here = std::thread::current().id();
+        assert!(
+            self.serving.get() != Some(&here),
+            "a word handed to a stand-in on its own thread would wait for itself"
+        );
+        let (done, finished) = mpsc::sync_channel(1);
+        if !self.hand(word(done)) {
+            return false;
+        }
+        let said = finished.recv_timeout(PATIENCE);
+        // A thread that ended with the word untaken let it go with it.
+        let ended = said == Err(mpsc::RecvTimeoutError::Disconnected);
+        !ended && said.expect("the service's thread came to the word within an answer's time")
     }
 
-    /// The message `make` makes when the service's thread comes to it, sent
-    /// then: what it says is as of that moment -- after every call answered
-    /// before, as a program of one thread would say it. Whether the service
-    /// is there to send it.
-    pub fn send_made(&self, make: impl FnOnce() -> Message + Send + 'static) -> bool {
-        self.hand(Word::Send(Box::new(make)))
+    /// `message` sent from the service, after whatever was handed before,
+    /// once this returns: whether it went.
+    ///
+    /// # Panics
+    ///
+    /// Where the service's thread does not come to it within the time an
+    /// answer has to go.
+    pub fn send(&self, message: Message) -> bool {
+        self.send_made(move || vec![message])
+    }
+
+    /// The messages `make` makes when the service's thread comes to it,
+    /// sent then, once this returns: what they say is as of that moment --
+    /// after every call answered before, and before any made after this
+    /// returns, as a program of one thread says it. A change of what the
+    /// service keeps, made in `make`, is made and said in one step.
+    /// Whether they went.
+    ///
+    /// # Panics
+    ///
+    /// As [`Outbox::send`]. Where `make` panics, the service's thread ends
+    /// with it, its words on standard error, and this returns false.
+    pub fn send_made(&self, make: impl FnOnce() -> Vec<Message> + Send + 'static) -> bool {
+        self.done(|done| Word::Send(Box::new(make), done))
     }
 }
 
@@ -224,9 +277,11 @@ impl Service {
             atomos_syscall::event::eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)
                 .expect("an eventfd"),
         ));
+        let serving = Arc::new(OnceLock::new());
         let outbox = Outbox {
             words,
             doorbell: Arc::clone(&doorbell),
+            serving: Arc::clone(&serving),
         };
         let thread = {
             let calls = Arc::clone(&calls);
@@ -235,6 +290,7 @@ impl Service {
             std::thread::Builder::new()
                 .name("atomos-stand-in".to_owned())
                 .spawn(move || {
+                    let _ = serving.set(std::thread::current().id());
                     let mut serving = Serving {
                         connection,
                         calls,
@@ -304,24 +360,27 @@ impl Service {
     }
 
     /// Sends `message` -- a signal, mostly -- from the service, after
-    /// whatever it was handed before.
+    /// whatever it was handed before: sent once this returns
+    /// ([`Outbox`]).
     ///
     /// # Panics
     ///
-    /// Where the service was stopped, or its thread ended: the bus went.
+    /// Where the service was stopped, or its thread ended: the bus went;
+    /// and as [`Outbox::send`].
     pub fn send(&self, message: Message) {
         assert!(self.outbox.send(message), "the service has ended");
     }
 
     /// Lets `name` go, as a service that leaves the bus does: its owner
-    /// gone, or the next in the bus's queue its owner.
+    /// gone, or the next in the bus's queue its owner, once this returns.
     ///
     /// # Panics
     ///
     /// As [`Service::send`].
     pub fn release(&self, name: &str) {
         assert!(
-            self.outbox.hand(Word::Release(name.to_owned())),
+            self.outbox
+                .done(|done| Word::Release(name.to_owned(), done)),
             "the service has ended"
         );
     }
@@ -424,8 +483,18 @@ impl Serving<'_> {
         let _ = (&*rung).read(&mut rings);
         heard.try_iter().all(|word| {
             let going = match word {
-                Word::Send(make) => self.connection.send(&make(), PATIENCE).is_ok(),
-                Word::Release(name) => self.connection.call(&release(&name), PATIENCE).is_ok(),
+                Word::Send(make, done) => {
+                    let went = make()
+                        .iter()
+                        .all(|message| self.connection.send(message, PATIENCE).is_ok());
+                    let _ = done.send(went);
+                    went
+                }
+                Word::Release(name, done) => {
+                    let went = self.connection.call(&release(&name), PATIENCE).is_ok();
+                    let _ = done.send(went);
+                    went
+                }
                 Word::Stop => false,
             };
             self.changed.tell();

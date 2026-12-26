@@ -35,6 +35,18 @@
 //! logind to break -- a flood before an answer, an answer of no method's
 //! shape.
 //!
+//! **In logind's order.** logind is one thread: what happens to the
+//! machine -- a session switched, a sleep begun, an inhibitor let go -- is
+//! changed in what it keeps and said in the same turn of its loop, before
+//! it reads the next call. So is every change the stand-in announces
+//! ([`Logind::announce`], [`Logind::set_active`], [`Logind::sleep`],
+//! [`Logind::set_inhibitors`]): made and said as one step of its thread,
+//! once the test's call returns, so that a call made after is answered
+//! after the word, of the state it says -- never a state changed at once
+//! and said later, with calls answered between. An inhibitor's holder
+//! letting go is seen as logind sees it, when the thread comes to it: until
+//! then its answers list it.
+//!
 //! **Where it answers otherwise than logind.** Each of these is a case no
 //! test of a caller has needed; one that does makes it logind's here.
 //! `Suspend` is answered without looking at inhibitors or a sleep
@@ -146,7 +158,7 @@ impl State {
             .chain(
                 handed
                     .iter()
-                    .filter(|handed| handed.held())
+                    .filter(|handed| handed.standing())
                     .map(|handed| &handed.inhibitor),
             )
             .filter(|inhibitor| inhibitor.mode == mode)
@@ -335,6 +347,14 @@ struct Handed {
 }
 
 impl Handed {
+    /// Whether logind counts it still: its thread has not yet seen its
+    /// holder let go ([`watch`]) -- what logind's answers and
+    /// announcements say, as logind's own list does until its loop reads
+    /// the descriptor's hang-up.
+    const fn standing(&self) -> bool {
+        self.far.is_some()
+    }
+
     /// Whether its holder holds it still: its far end not readable now.
     fn held(&self) -> bool {
         let now = atomos_syscall::time::Timespec {
@@ -488,8 +508,9 @@ impl Logind {
         self.kept().state.clone()
     }
 
-    /// The machine changed by `change` -- unannounced, as a change logind
-    /// has not seen yet, or announced by the test after ([`Logind::send`]).
+    /// The machine changed by `change` at once and unannounced, as a change
+    /// logind has not seen yet: one logind announces is made with its word
+    /// in one step ([`Logind::announce`]).
     pub fn change<T>(&self, change: impl FnOnce(&mut State) -> T) -> T {
         change(&mut self.kept().state)
     }
@@ -503,49 +524,78 @@ impl Logind {
         (kept.handed.len(), held)
     }
 
-    /// Sends `message` from logind -- a signal, mostly; one logind would
-    /// not send, where a test needs it.
+    /// Sends `message` from logind once this returns, before the answer to
+    /// any call made after: a signal that changes nothing the stand-in
+    /// keeps (`PauseDevice`, `Lock`), or one logind would not send, where a
+    /// test needs it. A word of a change of the machine is
+    /// [`Logind::announce`]'s, with the change.
+    ///
+    /// # Panics
+    ///
+    /// As [`Service::send`].
     pub fn send(&self, message: Message) {
         self.service.send(message);
     }
 
-    /// Session `id` brought to the front or sent behind, announced as
-    /// logind announces it.
+    /// The machine changed by `change`, and the messages it makes said, as
+    /// one step of logind's thread once this returns: after every call
+    /// answered before, before any call made after -- as logind's one
+    /// thread changes what it keeps and says so before it reads the next
+    /// call.
     ///
     /// # Panics
     ///
-    /// Where logind keeps no session `id`.
+    /// Where logind has ended -- where `change` panicked too: logind's
+    /// thread ends with it, its words on standard error.
+    pub fn announce(&self, change: impl FnOnce(&mut State) -> Vec<Message> + Send + 'static) {
+        self.announce_kept(move |kept| change(&mut kept.state));
+    }
+
+    /// Session `id` brought to the front or sent behind, and announced as
+    /// logind announces it, in one step ([`Logind::announce`]).
+    ///
+    /// # Panics
+    ///
+    /// Where logind keeps no session `id`: on the test's thread, before
+    /// anything is changed; and as [`Logind::announce`].
     pub fn set_active(&self, id: &str, active: bool) {
-        let path = self.change(|state| {
-            let session = session_mut(state, id);
-            session.active = active;
-            session.path()
+        let path = session_mut(&mut self.kept().state, id).path();
+        let id = id.to_owned();
+        self.announce(move |state| {
+            session_mut(state, &id).active = active;
+            vec![properties_changed(
+                &path,
+                SESSION,
+                vec![("Active", active.into())],
+                &[],
+            )]
         });
-        self.send(properties_changed(
-            &path,
-            SESSION,
-            vec![("Active", active.into())],
-            &[],
-        ));
     }
 
     /// A sleep begun or ended -- logind's `PrepareForSleep` -- and while it
-    /// runs, an inhibitor of sleep refused.
+    /// runs, an inhibitor of sleep refused, in one step
+    /// ([`Logind::announce`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Logind::announce`].
     pub fn sleep(&self, sleeping: bool) {
-        self.change(|state| state.sleeping = sleeping);
-        self.send(prepare_for_sleep(sleeping));
+        self.announce(move |state| {
+            state.sleeping = sleeping;
+            vec![prepare_for_sleep(sleeping)]
+        });
     }
 
     /// The inhibitors other programs hold made `inhibitors`, each one
     /// started or stopped announced as logind announces it: the property of
-    /// its mode, once for each mode whose inhibitors changed.
+    /// its mode, once for each mode whose inhibitors changed -- in one step
+    /// ([`Logind::announce`]).
     ///
     /// # Panics
     ///
-    /// Where logind was stopped.
+    /// As [`Logind::announce`].
     pub fn set_inhibitors(&self, inhibitors: Vec<Inhibitor>) {
-        let announced: Vec<&str> = {
-            let mut kept = self.kept();
+        self.announce_kept(move |kept| {
             let of = |inhibitors: &[Inhibitor], property: &str| -> Vec<Inhibitor> {
                 inhibitors
                     .iter()
@@ -553,27 +603,13 @@ impl Logind {
                     .cloned()
                     .collect()
             };
-            let before = kept.state.inhibitors.clone();
-            kept.state.inhibitors = inhibitors;
+            let before = std::mem::replace(&mut kept.state.inhibitors, inhibitors);
             ["BlockInhibited", "DelayInhibited"]
                 .into_iter()
                 .filter(|property| of(&before, property) != of(&kept.state.inhibitors, property))
+                .map(|property| inhibited_change(kept, property))
                 .collect()
-        };
-        // Each said with its value as logind's thread comes to it, after
-        // every call answered before.
-        for property in announced {
-            let kept = Arc::clone(&self.kept);
-            assert!(
-                self.service.outbox().send_made(move || {
-                    inhibited_change(
-                        &kept.lock().unwrap_or_else(PoisonError::into_inner),
-                        property,
-                    )
-                }),
-                "logind has ended"
-            );
-        }
+        });
     }
 
     /// logind's name let go: logind left the bus.
@@ -602,6 +638,18 @@ impl Logind {
     /// What it keeps, locked.
     fn kept(&self) -> std::sync::MutexGuard<'_, Kept> {
         self.kept.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// [`Logind::announce`] of what it keeps whole: the inhibitors it
+    /// handed out too.
+    fn announce_kept(&self, change: impl FnOnce(&mut Kept) -> Vec<Message> + Send + 'static) {
+        let kept = Arc::clone(&self.kept);
+        assert!(
+            self.service.outbox().send_made(move || {
+                change(&mut kept.lock().unwrap_or_else(PoisonError::into_inner))
+            }),
+            "logind has ended"
+        );
     }
 }
 
@@ -644,7 +692,7 @@ fn watch(
                 outbox.send_made(move || {
                     let mut kept = whole.lock().unwrap_or_else(PoisonError::into_inner);
                     kept.handed[at].far = None;
-                    inhibited_change(&kept, announced_as(&mode))
+                    vec![inhibited_change(&kept, announced_as(&mode))]
                 });
             }
         })
@@ -1074,7 +1122,7 @@ fn listed(kept: &Kept) -> Value {
     let held = kept.state.inhibitors.iter().chain(
         kept.handed
             .iter()
-            .filter(|handed| handed.held())
+            .filter(|handed| handed.standing())
             .map(|handed| &handed.inhibitor),
     );
     let items = held
