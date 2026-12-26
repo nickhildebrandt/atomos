@@ -191,7 +191,8 @@ fn every_name_is_told_at_the_start_and_again_after_a_reload_and_a_refusal_said_o
         .map(|command| match command {
             Command::LocalDatas(records) => ("add", records.len()),
             Command::LocalDatasRemove(names) => ("remove", names.len()),
-            Command::AuthZoneReload(_) => ("zone", 0),
+            // None the program gives.
+            _ => ("other", 0),
         })
         .collect();
     assert_eq!(told, [("add", 5), ("add", 5), ("remove", 2)]);
