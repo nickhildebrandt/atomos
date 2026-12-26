@@ -112,6 +112,21 @@ RuntimeDirectoryPreserve=yes
 User=atomos-wpa-supplicant
 AmbientCapabilities=
 AmbientCapabilities=CAP_NET_ADMIN CAP_NET_RAW
+== /etc/udev/rules.d/90-atomos-alsa-init.rules  file, 0644, 0:0
+# Written by atomos: each sound card set to its initial state as it appears, by alsactl init, in place of alsa-utils' rule (M4.165).
+# Changes here are replaced on the next build; change the configuration instead.
+ACTION!="add", GOTO="atomos_alsa_init_end"
+SUBSYSTEM!="sound", GOTO="atomos_alsa_init_end"
+KERNEL!="controlC*", GOTO="atomos_alsa_init_end"
+TEST=="device/device/acp3x-dmic-capture", GOTO="atomos_alsa_init_every_card"
+TEST=="device/device/acp6x-dmic-capture", GOTO="atomos_alsa_init_every_card"
+TEST=="device/device/acp63-dmic-capture", GOTO="atomos_alsa_init_every_card"
+TEST=="device/device/acp-dmic-codec", GOTO="atomos_alsa_init_every_card"
+RUN+="/usr/sbin/alsactl -E HOME=/run/alsa -E XDG_RUNTIME_DIR=/run/alsa/runtime init $attr{device/number}"
+GOTO="atomos_alsa_init_end"
+LABEL="atomos_alsa_init_every_card"
+RUN+="/usr/sbin/alsactl -E HOME=/run/alsa -E XDG_RUNTIME_DIR=/run/alsa/runtime init"
+LABEL="atomos_alsa_init_end"
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.
