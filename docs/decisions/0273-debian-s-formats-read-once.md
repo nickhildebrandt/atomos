@@ -3,7 +3,19 @@
 **Date:** 2026-12-22 · **Status:** proposed (the debianformats block, from
 the architecture review's second round, finding F3; for the coordinator's
 acceptance) · **Amends:** [decision 0200](0200-the-ci-in-rust.md) (what
-the CI's driver links) · **Paragraphs:** §4, §5, §5d rule 28, §7
+the CI's driver links) · **Paragraphs:** §4, §5, §5d rule 28, §7 ·
+**Amended by:** the owner's decisions of 2026-12-24 (D-20261224-0205,
+-0207; transitionrecords: the crate kept for the bootstrapper)
+
+> **Amended 2026-12-24** (transitionrecords; the owner, voice, 02:05 and
+> 02:07, D-20261224-0205, D-20261224-0207). `atomos-debian` is not code
+> the exit from Debian makes unneeded. The one bootstrapper in Rust that
+> lays the Debian stable build environment and the start of the
+> development environments reads Debian's formats through it for good --
+> the release file, the indexes, versions and relations, dpkg's status in
+> a laid root and a package's members -- so the crate stays after stage
+> B5 ([0300](0300-the-exit-from-debian.md) point 13 as amended). Only what
+> of it serves images alone leaves with the images' package path (M24.29).
 
 ## Context
 
