@@ -37,7 +37,6 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Message};
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
-use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_journal::message::printd::{
     PRINT_CONNECTION_TURNED_AWAY, PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST,
 };
@@ -237,17 +236,15 @@ pub fn serve(
         }
         let stream = match listener.accept() {
             Ok((stream, _)) => {
-                if let Some((priority, line)) = backoff.accepted(socket) {
-                    service.journal(|journal| journal.say(priority, &ACCEPTING_AGAIN, line));
+                if let Some((priority, message, line)) = backoff.accepted(socket) {
+                    service.journal(|journal| journal.say(priority, message, line));
                 }
                 stream
             }
             Err(error) => {
                 let (pause, line) = backoff.failed(socket, &error);
-                if let Some((priority, line)) = line {
-                    service.journal(|journal| {
-                        journal.say(priority, &CONNECTION_NOT_ACCEPTED, line);
-                    });
+                if let Some((priority, message, line)) = line {
+                    service.journal(|journal| journal.say(priority, message, line));
                 }
                 #[expect(
                     clippy::disallowed_methods,
@@ -458,19 +455,19 @@ fn encoded(service: &Service, answer: &Message) -> Answered {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::sync::mpsc;
     use std::time::{Duration, Instant};
 
     use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
-    use atomos_journal::Recording;
     use atomos_journal::message::printd::{PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST};
     use atomos_journal::notify::Supervisor;
+    use atomos_journal::{Recorded, Recording, Sending};
     use atomos_peer::accounts::Accounts;
 
     use super::{
         Answered, CONNECTIONS, CONNECTIONS_A_USER, Crowded, Ended, Open, admission, admitted,
         encoded, ended, left,
     };
-    use crate::Shared;
     use crate::jobs::PATIENCE;
     use crate::printers::Network;
     use crate::service::{Places, Service};
@@ -624,7 +621,7 @@ mod tests {
     #[test]
     fn an_answer_that_cannot_be_written_is_said_and_answered_500() {
         let directory = tempfile::tempdir().expect("a directory");
-        let journal = Shared::default();
+        let (sender, journal) = mpsc::channel::<Recorded>();
         let service = Service::new(
             // No printer is named, and no network asked.
             Box::new(Network::default()),
@@ -637,7 +634,7 @@ mod tests {
                 budget: 4096,
             },
             PATIENCE,
-            Box::new(journal.clone()),
+            Box::new(Sending(sender)),
         );
         let mut answer = Message::new(0, 1);
         answer.groups.push(Group {
@@ -651,7 +648,9 @@ mod tests {
             encoded(&service, &answer),
             Answered::Status((500, "Internal Server Error"))
         ));
-        let said = journal.recording();
+        let said = Recording {
+            entries: journal.try_iter().collect(),
+        };
         assert_eq!(said.said(), ["print-request-failed"]);
         assert_eq!(
             said.of(&PRINT_REQUEST_FAILED)[0].priority,

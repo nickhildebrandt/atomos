@@ -1081,9 +1081,9 @@ fn cache_shown(cache: &Path) -> String {
     said
 }
 
-/// The entries `amount` says, as `atomos cache show` writes one:
+/// The count of entries `amount` says, as `atomos cache show` writes one:
 /// `nothing`, or `<n> entries, <size>`.
-fn entries(amount: &str) -> u64 {
+fn entries_counted(amount: &str) -> u64 {
     let first = amount.split_whitespace().next().unwrap_or_default();
     if first == "nothing" {
         0
@@ -1106,7 +1106,7 @@ fn kept_within_the_bound(example: &str, shown: &str) {
     let unreached: Option<u64> = steps.split_once(" kept, ").and_then(|(_, rest)| {
         let (recent, rest) = rest.split_once(" used lately, ")?;
         let taken = rest.strip_suffix(" the next collection takes")?;
-        Some(entries(recent) + entries(taken))
+        Some(entries_counted(recent) + entries_counted(taken))
     });
     let unreached = unreached.unwrap_or_else(|| panic!("{example}: no row of the steps:\n{shown}"));
     eprintln!("{example}: the cache's steps: {steps} ({row}: at most {bound} no record reaches)");

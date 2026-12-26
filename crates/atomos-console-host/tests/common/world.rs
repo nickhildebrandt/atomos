@@ -5,8 +5,10 @@
 //! world writes place in the unit the test chooses -- the Console's, as
 //! the image installs it, where it chooses none other.
 
+use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -18,6 +20,8 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::message::Message as Catalogued;
+use atomos_journal::{Recorded, Recording, Sending};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
@@ -48,6 +52,38 @@ pub(crate) fn in_the_manager(unit: &str) -> String {
     format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{unit}")
 }
 
+/// What the service said, kept for a test to read by the messages'
+/// identities (decision 0256): heard as the service's thread says it, and
+/// kept, so that each read is everything said so far.
+pub(crate) struct Said {
+    /// The service's journal, as the test hears it.
+    heard: mpsc::Receiver<Recorded>,
+    /// What was heard so far.
+    kept: RefCell<Recording>,
+}
+
+impl Said {
+    /// The journal the service says its entries to, and what it said.
+    fn journal() -> (Sending, Self) {
+        let (sender, heard) = mpsc::channel();
+        let said = Self {
+            heard,
+            kept: RefCell::default(),
+        };
+        (Sending(sender), said)
+    }
+
+    /// The texts of the entries of `message` said so far, in order.
+    pub(crate) fn of(&self, message: &Catalogued) -> Vec<String> {
+        let mut kept = self.kept.borrow_mut();
+        kept.entries.extend(self.heard.try_iter());
+        kept.of(message)
+            .into_iter()
+            .map(|entry| entry.text.clone())
+            .collect()
+    }
+}
+
 /// A world: the bus, the manager, the service and the client.
 pub(crate) struct World {
     /// The service manager.
@@ -58,6 +94,8 @@ pub(crate) struct World {
     pub(crate) client: Connection,
     /// Where the service reads the kernel's files.
     pub(crate) kernel: tempfile::TempDir,
+    /// What the service said.
+    pub(crate) said: Said,
     /// The bus, last to go.
     pub(crate) bus: Bus,
 }
@@ -115,9 +153,10 @@ impl World {
         };
         let address = bus.address().to_owned();
         let mut client = Connection::open(bus.address(), PATIENCE).expect("the client");
+        let (mut journal, said) = Said::journal();
         let service = std::thread::spawn(move || {
             let mut connection = Connection::open(&address, PATIENCE)?;
-            service::run(&mut connection, &settings)
+            service::run(&mut connection, &settings, &mut journal)
         });
         // Served once the name has an owner, as the bus says.
         assert!(
@@ -129,6 +168,7 @@ impl World {
             service: Some(service),
             client,
             kernel,
+            said,
             bus,
         }
     }
@@ -206,13 +246,21 @@ impl World {
     }
 
     /// Ends the bus and waits for the service, which ends with it.
-    pub(crate) fn end(mut self) -> Result<(), service::Error> {
+    pub(crate) fn end(self) -> Result<(), service::Error> {
+        self.ended().0
+    }
+
+    /// As [`World::end`]: how the service ended, and what it said, all of
+    /// it, once it is done.
+    pub(crate) fn ended(mut self) -> (Result<(), service::Error>, Said) {
         self.bus.stop();
-        self.service
+        let ended = self
+            .service
             .take()
             .expect("the service")
             .join()
-            .expect("the service's thread")
+            .expect("the service's thread");
+        (ended, self.said)
     }
 }
 
