@@ -10,7 +10,9 @@ Debian, by its name in one place, stands · **Paragraphs:** §12c, §13 · round
 [0055](0055-packages-extracted-and-installed-by-dpkg.md) · **Superseded
 by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: one atomos line, one
 base line of component versions from their official releases, effective at
-stage B5)
+stage B5) · **Amended by:** the owner's decisions of 2026-12-24
+(D-20261224-0205, -0207; transitionrecords: Debian stable named for the
+build environment too)
 
 > **Superseded 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
 > (the owner, voice, 02:06), effective at stage B5 (roadmap M24.29): atomos
@@ -26,6 +28,19 @@ stage B5)
 > ([0069](0069-a-debian-package-for-debian-13.md)). Until B5,
 > `atomos_config::debian` and the trixie pin keep building the images that
 > still come from the Debian path.
+
+> **Amended 2026-12-24** (transitionrecords; the owner, voice, 02:05 and
+> 02:07, D-20261224-0205, D-20261224-0207). Debian stable is named in the
+> build environment too, laid by atomos's own bootstrapper from a pinned
+> state of the archive, which gives the base's build its tools and never a
+> header or a library of a product
+> ([0300](0300-the-exit-from-debian.md) points 2 and 12 as amended); the
+> development environments start from the same bootstrapper. What the
+> paragraph above says of the host command line's package reads under
+> 0300 point 12 as amended. The build environment's suite is that one
+> environment's pin, against which a check reads the minimum versions
+> upstream names at each update (roadmap M24.67); atomos's base line names
+> no Debian release.
 
 ## Context
 
