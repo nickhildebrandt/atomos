@@ -21,9 +21,8 @@ use std::str::FromStr as _;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::wait::until_undrained;
 use atomos_desktop_testkit::picture;
-use atomos_desktop_testkit::wait::{completed, ran_for};
+use atomos_desktop_testkit::wait::{completed, ran_for, until_undrained};
 use atomos_text_editor::application::Windows;
 use atomos_text_editor::document::Document;
 use atomos_text_editor::messages;

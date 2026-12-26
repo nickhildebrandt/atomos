@@ -24,8 +24,8 @@ use atomos_text_editor_model::settings::Source;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, drained, fresh_settings, opened, page, pages, respond, revealed_banners, said, scratch,
-    text_of, until, window,
+    activate, drained, fresh_settings, opened, page, pages, respond, revealed_banners, said,
+    scratch, text_of, until, window,
 };
 
 /// The tests of this part.

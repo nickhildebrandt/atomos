@@ -1154,7 +1154,9 @@ fn menu_built_before_shown() {
         .get()
         .0
         .unwrap_or_else(|| panic!("the menu was popped up before GTK built it"));
-    until_undrained("the menu measured with its separator", || heights.get().1.is_some());
+    until_undrained("the menu measured with its separator", || {
+        heights.get().1.is_some()
+    });
     // Its separator was added after it was made -- the case --, and it was
     // shown with it added.
     let content = menu.measure(gtk::Orientation::Vertical, -1).1;
