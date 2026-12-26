@@ -281,9 +281,19 @@ fn listed(home: &Home, task: &Task) -> Found {
             handle,
             unsigned: tag == Tag::Unsigned,
         },
-        Err(Unreadable::Kernel(Errno::XDEV)) => Found::Closed { handle: None },
-        Err(Unreadable::Kernel(errno)) => Found::Unlisted(Some(errno)),
-        Err(Unreadable::Malformed(_)) => Found::Unlisted(None),
+        Err(error) => unread(&error),
+    }
+}
+
+/// What a directory the kernel refused, or whose listing is no records as
+/// the kernel writes them, is found as: one another file system is mounted
+/// on closed, any other unlisted -- with what the kernel answered, where it
+/// refused.
+fn unread(error: &Unreadable) -> Found {
+    match error {
+        Unreadable::Kernel(Errno::XDEV) => Found::Closed { handle: None },
+        Unreadable::Kernel(errno) => Found::Unlisted(Some(*errno)),
+        Unreadable::Malformed(_) => Found::Unlisted(None),
     }
 }
 
@@ -396,10 +406,36 @@ mod tests {
     use std::fs;
     use std::os::fd::OwnedFd;
 
-    use super::{Walked, walk};
+    use atomos_syscall::malformed::{Malformed, Unreadable};
+    use atomos_syscall_process::Errno;
+
+    use super::{Found, Walked, unread, walk};
     use crate::exclusion::CACHE_SIGNATURE;
     use crate::home::Home;
     use crate::names::{Kind, Names, ROOT};
+
+    #[test]
+    fn a_directory_unread_is_closed_where_another_file_system_is_mounted_and_else_unlisted() {
+        // Requirement (syscallsound): a listing that is no records as the
+        // kernel writes them is passed over as unlisted, with no answer of
+        // the kernel's, as a refusal is with its own. Technique: one of
+        // each kind of unread. Oracle: the walk's own kinds of what it found.
+        assert!(matches!(
+            unread(&Unreadable::Kernel(Errno::XDEV)),
+            Found::Closed { handle: None }
+        ));
+        assert!(matches!(
+            unread(&Unreadable::Kernel(Errno::ACCESS)),
+            Found::Unlisted(Some(Errno::ACCESS))
+        ));
+        assert!(matches!(
+            unread(&Unreadable::Malformed(Malformed::Record {
+                at: 24,
+                length: 4
+            })),
+            Found::Unlisted(None)
+        ));
+    }
 
     #[test]
     fn a_full_index_takes_what_it_holds_and_passes_over_the_rest() {

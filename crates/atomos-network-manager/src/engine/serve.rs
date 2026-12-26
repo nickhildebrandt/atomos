@@ -117,6 +117,35 @@ fn called(connection: &mut Connection) -> Result<(interface::Serve, Vec<OwnedFd>
     }
 }
 
+/// `connection`, the copy `take_inherited` made at the lowest number free
+/// then, put back at `slot` -- the number systemd handed it at, free again
+/// once the copy is dropped, where the engine's filter knows it -- and
+/// handed to `served` there. Where it cannot be put there, that is said,
+/// and 1.
+pub fn placed(
+    connection: OwnedFd,
+    slot: i32,
+    journal: &mut dyn atomos_journal::Journal,
+    served: impl FnOnce(OwnedFd, &mut dyn atomos_journal::Journal) -> u8,
+) -> u8 {
+    let placed = atomos_syscall::io::dup_at_slot(&connection, slot);
+    drop(connection);
+    match placed {
+        Ok(connection) => served(connection, journal),
+        Err(errno) => {
+            say(
+                journal,
+                Priority::Error,
+                &format!(
+                    "the connection could not be put at descriptor {slot}: {}",
+                    atomos_error::said(&errno)
+                ),
+            );
+            1
+        }
+    }
+}
+
 /// The engine on `connection`, the descriptor systemd handed it: its call
 /// served, for as long as the connection lasts. 0 where the reconciler
 /// ended it, 1 where the engine could not serve or was cut off.
@@ -450,7 +479,8 @@ mod tests {
     use atomos_varlink::connection::{Connection, Descriptors, Error, Filled};
 
     use super::{
-        Engine, FRAMES_A_TURN, UNSENT, events, from_reconciler, listed, sent, unread, waited,
+        Engine, FRAMES_A_TURN, UNSENT, events, from_reconciler, listed, placed, sent, unread,
+        waited,
     };
     use crate::engine::confinement::{self, allow_list};
     use crate::engine::interface::LONGEST_CALL;
@@ -462,6 +492,33 @@ mod tests {
         let mut journal = Vec::new();
         let answered = decide(&mut journal);
         (answered, String::from_utf8(journal).expect("text"))
+    }
+
+    #[test]
+    fn a_connection_that_cannot_be_put_at_its_slot_is_said_and_never_served() {
+        // Requirement (syscallsound): the engine serves its connection at
+        // the number its filter knows alone, and says where it cannot put
+        // it there. Technique: the slot held by a descriptor of the test's
+        // own, so that the copy lands above it. Oracle: the status, the
+        // journal's line and that nothing was served.
+        let (connection, _other) = UnixStream::pair().expect("a pair");
+        let (held, _peer) = UnixStream::pair().expect("a pair");
+        let slot = std::os::fd::AsRawFd::as_raw_fd(&held);
+        let mut served = false;
+        let (status, journal) = said(|journal| {
+            placed(connection.into(), slot, journal, |_, _| {
+                served = true;
+                0
+            })
+        });
+        assert_eq!(status, 1);
+        assert!(!served, "nothing served off its slot");
+        assert!(
+            journal.contains(&format!(
+                "the connection could not be put at descriptor {slot}"
+            )),
+            "{journal}"
+        );
     }
 
     /// A TLV of `kind` holding `information` (IEEE 802.1AB-2016 clause 8.4).

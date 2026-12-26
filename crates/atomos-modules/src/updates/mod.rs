@@ -242,12 +242,8 @@ impl Legacy for Updates {
         apt::install(build, &Request::declared(step)?)?;
         // Decided here, as its unit asks: required by `boot-complete.target`.
         systemd::presets::enable(build.image, ID, CHECK)?;
-        systemd::boot_check(
-            build.image,
-            ID,
-            &NO_FAILURE_CHECKED,
-            Failed::declared(step)?,
-        )?;
+        let failed = Failed::declared(step)?;
+        systemd::boot_check(build.image, ID, &NO_FAILURE_CHECKED, failed)?;
         let (Some(settings), Some(administrators), Some(brake), Some(floor), Some(entries)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
