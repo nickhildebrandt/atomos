@@ -160,7 +160,12 @@ signature holds; and that every file reads with the pool's key, which
 verifies every block's authentication code. Then it starts again. Early in
 that start, before the pool's key is loaded or anything of the pool is
 mounted, it puts each fetched dataset in the place of the live one, which it
-keeps aside, never mounted, as `<pool>/atomos-replaced`.
+keeps aside, never mounted, as `<pool>/atomos-replaced`. Only once every
+dataset is in place does it record the restore done, and only after that
+does it clear the notes it worked from: a restore cut short by a stop or a
+power cut is finished at the next start, from wherever it was, and one cut
+after its record is not carried out twice -- what it had not cleared yet is
+never taken for an order still to carry out.
 
 What a restore replaced is kept until the operator confirms the restore,
 with `atomos restore --confirm` in a later image; nothing else destroys it.
