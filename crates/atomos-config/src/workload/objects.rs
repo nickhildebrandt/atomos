@@ -98,7 +98,8 @@ pub struct Labels {
     /// The workload's name.
     #[serde(rename = "app.kubernetes.io/name")]
     pub name: String,
-    /// `atomos`.
+    /// atomos, [`super::admission::MANAGER`], the word its namespace is
+    /// told a workload's by.
     #[serde(rename = "app.kubernetes.io/managed-by")]
     pub managed_by: &'static str,
 }
@@ -455,7 +456,7 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
         .to_string();
     let labels = Labels {
         name: name.clone(),
-        managed_by: "atomos",
+        managed_by: super::admission::MANAGER,
     };
     let namespace = namespace(declaration.trust, &name);
     let deployment = Deployment {

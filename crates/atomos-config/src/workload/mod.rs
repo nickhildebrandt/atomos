@@ -35,7 +35,9 @@
 //! - [`objects`]: what k3s is given of each workload, derived from its
 //!   value alone (roadmap M5.87, part 2);
 //! - [`kept`]: the entries a version keeps, whose removal is an act the
-//!   velocity brake counts where the machine executes it.
+//!   velocity brake counts where the machine executes it;
+//! - [`admission`]: what a workload's namespace admits -- no object
+//!   written by hand (roadmap M5.88).
 //!
 //! **The plane's own state is a consequence of the plane** (§3.3, §12.3
 //! item 2): a module of atomos constructs its workloads and their entries
@@ -44,6 +46,7 @@
 //! whose line `validate` prints them; and a name the plane takes, the
 //! project's file cannot.
 
+pub mod admission;
 pub mod choices;
 pub mod derivation;
 pub mod entry;
