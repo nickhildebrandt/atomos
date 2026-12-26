@@ -524,6 +524,105 @@ fn a_hub_claims_its_pull_its_append_only_receiving_and_its_current_backups() {
 }
 
 #[test]
+fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_itself() {
+    // Q-454, the hub's pull asked back to back by a test. Technique:
+    // partition of the unit's state before an ask -- hit its start limit
+    // before the first ask of a start, failed before a later ask, hit its
+    // limit by the asks -- against a stand-in `systemctl` that answers the
+    // unit's state and records what it is asked; oracle: docs/modules/backup.md.
+    let keeper = keeper();
+    let files = files();
+    let machines = site_assembled(&site_project(""), &[("keeper", &keeper), ("files", &files)])
+        .expect("the project assembles");
+    let claim = atomos_config::expectations::derive(machine_named(&machines, "keeper"))
+        .into_iter()
+        .find(|claim| claim.id == atomos_config::schema::backup::pulled_claim("files"))
+        .expect("claimed");
+    let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+        panic!("a script: {:?}", claim.check);
+    };
+    let asked = |state: &str, result: &str, first: bool| {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-pulled-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = temporary.path();
+        std::fs::create_dir(at.join("run")).expect("a /run of its own");
+        if !first {
+            std::fs::write(at.join("run/atomos-pulled-files"), b"").expect("marked");
+        }
+        // The unit's state and last result as asked; every other question
+        // recorded, and a start that fails, so that nothing after it runs.
+        let fake = format!(
+            "#!/bin/sh\n\
+             echo \"$*\" >> {asked}\n\
+             case \"$*\" in\n\
+             'show --property=ActiveState --value '*) echo {state} ;;\n\
+             'show --property=Result --value '*) echo {result} ;;\n\
+             'reset-failed '*) ;;\n\
+             *) exit 1 ;;\n\
+             esac\n",
+            asked = at.join("asked").display(),
+        );
+        atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
+        let out = atomos_testkit::run::command("/bin/sh")
+            .args([
+                "-c",
+                &argv[2].replace("/run/", &format!("{}/run/", at.display())),
+            ])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    at.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("sh runs");
+        let asked = std::fs::read_to_string(at.join("asked")).unwrap_or_default();
+        (
+            out.status.success(),
+            String::from_utf8_lossy(&out.stderr).into_owned(),
+            asked.contains("reset-failed atomos-backup-pull-files.service"),
+            at.join("run/atomos-pulled-files").exists(),
+        )
+    };
+    // Hit its start limit before the first ask of a start: the product's
+    // own, refused, said, and never reset.
+    let (passed, said, reset, marked) = asked("failed", "start-limit-hit", true);
+    assert!(!passed && !reset && marked, "{said}");
+    assert!(
+        said.contains(
+            "atomos-backup-pull-files.service hit its start limit before this start's first \
+             ask of the claim, by itself: failed, its last result start-limit-hit"
+        ),
+        "{said}"
+    );
+    // Failed before a later ask, by itself or by the asks: reset, and what
+    // it was said where the pull then fails.
+    for result in ["exit-code", "start-limit-hit"] {
+        let (passed, said, reset, _) = asked("failed", result, false);
+        assert!(!passed && reset, "{result}: {said}");
+        assert!(
+            said.contains(&format!(
+                "atomos-backup-pull-files.service did not pull; before the ask it was failed, \
+                 its last result {result}"
+            )),
+            "{said}"
+        );
+    }
+    // The first ask of a start, the unit as a start leaves it: reset and
+    // asked, and the start marked.
+    let (passed, said, reset, marked) = asked("inactive", "success", true);
+    assert!(!passed && reset && marked, "{said}");
+    assert!(
+        said.contains("before the ask it was inactive, its last result success"),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_hub_s_quota_and_its_newest_backups_say_why_they_fail() {
     // Q-454, the hub's bounds and currency. Technique: partition of how
     // each fails -- no quota below the pool, a backup too old, none at all;
