@@ -26,6 +26,21 @@
 //!
 //! The crate reads text and nothing else: no file is opened and no program
 //! started.
+//!
+//! ```
+//! use atomos_desktop_entry::entry::{self, Kind};
+//!
+//! let entry = entry::read(
+//!     "[Desktop Entry]\nType=Application\nName=Text Editor\nExec=atomos-text-editor %U\n",
+//! )?;
+//! assert_eq!(entry.kind(), Kind::Application);
+//! assert_eq!(entry.string("Name", None).as_deref(), Some("Text Editor"));
+//! assert_eq!(
+//!     entry.exec().map(|command| command.program()),
+//!     Some("atomos-text-editor")
+//! );
+//! # Ok::<(), atomos_desktop_entry::entry::Error>(())
+//! ```
 
 #![forbid(unsafe_code)]
 

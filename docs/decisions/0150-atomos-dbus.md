@@ -182,7 +182,6 @@ service writing and reading its message's body is the only use of
 speaks no other D-Bus of `atomos-dbus`'s. The Console is the first: its
 caller's unit, asked of the person's service manager by the process's
 pidfd.
-||||||| parent of c8d0c7325b (feat(desktop): desktop entries are read by one crate, by their standard)
 
 **Amended 2026-12-24** ([decision
 0342](0342-one-reader-of-desktop-entries.md), block desktopentry): the
