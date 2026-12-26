@@ -12,7 +12,7 @@ use atomos_gettext::{Catalogue, Entry, Message, plural};
 use atomos_testkit::golden::{self, Mode};
 
 use super::template::{self, Menu, Template};
-use super::{Error, named, unreadable};
+use super::{Error, LINGUAS, named, shipped, unreadable};
 
 /// The first line of every file the blessing writes that takes a comment:
 /// an app's catalogues are under its licence (CONTRIBUTING §11).
@@ -20,9 +20,6 @@ const LICENCE_LINE: &str = "# SPDX-License-Identifier: GPL-3.0-or-later";
 
 /// The list of messages no catalogue need translate.
 const UNTRANSLATED: &str = "untranslated.tsv";
-
-/// The list of the languages that ship.
-const LINGUAS: &str = "LINGUAS";
 
 /// CLDR 48's cardinal plural rules, the file
 /// `common/supplemental/plurals.xml` as the Unicode Consortium releases it
@@ -38,6 +35,7 @@ const OWN_SAMPLES: [(&str, &str, &str); 2] = [
     ("oc", "one", "0~1"),
     ("oc", "other", "2~17, 100, 1000, 10000, 100000"),
 ];
+
 /// A language's catalogue, as the file holds it.
 #[derive(Debug)]
 struct Language {
@@ -163,13 +161,7 @@ impl Catalogues {
             }
             blessed(&linguas_path, listed.as_bytes())?;
         }
-        let listed = std::fs::read_to_string(&linguas_path).map_err(unreadable(&linguas_path))?;
-        held.linguas = listed
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .map(str::to_owned)
-            .collect();
+        held.linguas = shipped(directory)?;
         Ok(held)
     }
 
