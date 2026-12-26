@@ -524,6 +524,38 @@ pub const FLAKES_SCOPE: [&str; 6] = [
 /// a gate runs; class T, the examples run as tests.
 pub const DOC_TESTS: [&str; 4] = ["test", "--locked", "--doc", "--workspace"];
 
+/// What cargo is asked for the compositor's protocol code's panics: the
+/// lints that refuse an index or a slice that may panic, and `panic!`, on
+/// `atomos-wayland`'s own code alone -- a client's request reaches all of
+/// it, and though a panic there ends only that client (the porting
+/// record's F-15), it is a defect a hostile client may reach. The
+/// `harness` feature's reference compositor and wire client are left out:
+/// they serve the fuzz targets alone, under which any panic is a crash.
+///
+/// Its rule, as the job's failure says it (decision 0279's draft of
+/// classes, until the registry of rules lands): the desktop's rulebook's
+/// R22.32 -- the compositor validates what a client sends before it acts
+/// on it -- with CONTRIBUTING §6's "no `panic!` outside tests", as roadmap
+/// M22.8 and archreview-r21 R21-11 item 6 apply them to the protocol's
+/// code: what a client sends is read with `get` and iterators, never an
+/// index the protocol does not bound; class C, the compiler's lints the
+/// construction that leaves no such index written. A crate root sets no
+/// lint level of its own (decision 0286), so the gate asks it, as the
+/// clippy stage asks the product's code for `unwrap` and `expect`.
+pub const WAYLAND_PANICS: [&str; 11] = [
+    "clippy",
+    "--locked",
+    "-p",
+    "atomos-wayland",
+    "--no-deps",
+    "--lib",
+    "--",
+    "-D",
+    "clippy::indexing_slicing",
+    "-D",
+    "clippy::panic",
+];
+
 /// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
 /// the stage of the shell script, handed `arguments`, until the stage is
 /// ported, and the driver's own jobs beside it or in its place.
@@ -649,6 +681,19 @@ fn jobs_of(
             ),
             job("password-lists", Work::PasswordLists, PASSWORD_LISTS),
         ],
+        // The compositor's protocol code held to no panic a client may
+        // reach (WAYLAND_PANICS), one crate checked, and the script's lints
+        // of the workspace after it, in the same directory. The crate first:
+        // it is done in seconds, so that a failure of the script's ends a
+        // stage whose every job has ended, and its time is kept.
+        Stage::Clippy => {
+            let need = need_of(stage, tier, machine);
+            let panics = WAYLAND_PANICS.map(str::to_owned).to_vec();
+            vec![
+                job("wayland-panics", Work::Cargo { arguments: panics }, need),
+                job("legacy", Work::Legacy { arguments }, need),
+            ]
+        }
         // The driver's alone since the block flakesbase: the scope's test
         // programs run in rounds by its own program.
         Stage::Flakes => vec![job("rounds", Work::Flakes, need_of(stage, tier, machine))],
@@ -965,6 +1010,16 @@ mod tests {
                 "rustdoc's test programs take the tests' turn"
             );
             assert_eq!(doctests.need.build, Some(TARGET));
+            // The compositor's protocol code held to no reachable panic, in
+            // the clippy stage's directory, its own crate alone.
+            let panics = job("clippy/wayland-panics");
+            assert_eq!(
+                panics.does(),
+                "cargo clippy --locked -p atomos-wayland --no-deps --lib -- \
+                 -D clippy::indexing_slicing -D clippy::panic, started by the driver"
+            );
+            assert_eq!(panics.need.build, Some(TARGET));
+            assert!(!panics.need.tests);
             let replay = job("replay/corpus");
             assert_eq!(replay.work, Work::Replay);
             assert_eq!(
