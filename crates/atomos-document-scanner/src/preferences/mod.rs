@@ -117,16 +117,14 @@ impl Preferences {
                     .map(|quality| rounded(quality).to_variant())
             })
             .build();
-        imp.quality.add_mark(
-            0.0,
-            gtk::PositionType::Bottom,
-            Some(&messages::translated(messages::MINIMUM_SIZE)),
-        );
-        imp.quality.add_mark(
-            100.0,
-            gtk::PositionType::Bottom,
-            Some(&messages::translated(messages::FULL_DETAIL)),
-        );
+        // The ends are marked, and their words stand under them in labels
+        // of their own, which wrap where a mark's label cannot (R23.7).
+        imp.quality.add_mark(0.0, gtk::PositionType::Bottom, None);
+        imp.quality.add_mark(100.0, gtk::PositionType::Bottom, None);
+        imp.minimum_size
+            .set_label(&messages::translated(messages::MINIMUM_SIZE));
+        imp.full_detail
+            .set_label(&messages::translated(messages::FULL_DETAIL));
         preferences
     }
 
