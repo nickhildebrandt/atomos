@@ -14,8 +14,10 @@
 //! of 1 April 2027, which fires it; the second on 15 June, the moments of
 //! May and June passed while the machine was off; the third an hour after
 //! the second, nothing passed. Two things of systemd's own are set aside
-//! for the test, each by a drop-in handed as a credential
-//! (`systemd.unit-dropin.*`, systemd-debug-generator(8)): the scrub's random
+//! for the test, each by a drop-in the test image lays over the root at
+//! boot (`Fitting::Laid`) -- never by one handed as a credential, which no
+//! atomos machine takes (decision 0337: systemd-debug-generator, which
+//! would write it, is masked): the scrub's random
 //! delay, a day, so that a run is due at its moment and at a start rather
 //! than up to a day after; and atomos-time, which would set the clock to
 //! the host's at once (the hypervisor's clock, `/dev/ptp_kvm`; the effect
@@ -51,11 +53,12 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use atomos_qemu::machine::{Credential, Moment};
+use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{self, Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
-use crate::acceptance::pooled::{as_root, pooled_built, pooled_started_as};
+use crate::acceptance::pooled::{as_root, pooled_built_laying, pooled_started_as};
 use crate::acceptance::vm::root_logs_in;
 
 /// The timer: the pool `data`'s monthly scrub.
@@ -165,12 +168,16 @@ const PATIENCE: u32 = 600;
 #[test]
 fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more() {
     let at = workspace();
-    let own = pooled_built(&at);
-    let set_aside = set_aside(&at);
+    let own = pooled_built_laying(&at, &set_aside());
+    // The claims that fail without atomos-time ([`UNSTARTED`]), told the
+    // daemon, which reads its own credential.
+    let told: Vec<Credential> = qemu::failing(&UNSTARTED.map(|(claim, _)| claim))
+        .into_iter()
+        .collect();
 
     // The first start: no record yet, so nothing made up as the timer
     // starts, and the scrub fired once, at its moment of 1 April.
-    let (mut machine, port, root) = started_at_its_clock(&at, &own, FIRST, &set_aside);
+    let (mut machine, port, root) = started_at_its_clock(&at, &own, FIRST, &told);
     let fired = as_root(port, &root, &fired());
     eprintln!("the first start, once the scrub fired:\n{fired}");
     let first = TimerState::of(&fired);
@@ -182,7 +189,7 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
 
     // The second: the scrub's moments of May and June passed while the
     // machine was off.
-    let (mut machine, port, root) = restarted(&at, &own, SECOND, &set_aside, MADE_UP);
+    let (mut machine, port, root) = restarted(&at, &own, SECOND, &told, MADE_UP);
     let said = as_root(port, &root, &readings());
     eprintln!("the second start, after two moments missed:\n{said}");
     let second = TimerState::of(&said);
@@ -217,7 +224,7 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
 
     // The third, an hour after: nothing missed, nothing run, and the last
     // trigger the second start's, kept across the start.
-    let (mut machine, port, root) = restarted(&at, &own, THIRD, &set_aside, TIMERS_STARTED);
+    let (mut machine, port, root) = restarted(&at, &own, THIRD, &told, TIMERS_STARTED);
     let said = as_root(port, &root, &readings());
     eprintln!("the third start, nothing missed:\n{said}");
     let third = TimerState::of(&said);
@@ -237,42 +244,39 @@ fn a_scrub_missed_while_the_machine_was_off_runs_once_as_it_starts_and_no_more()
     powered_off(&mut machine);
 }
 
-/// What every start is handed besides its passphrase, as files in `at`:
-/// the scrub's timer with no random delay, and atomos-time and its wait
-/// not started, each a drop-in of systemd-debug-generator(8)'s from a
-/// credential; and the claims that fail without it ([`UNSTARTED`]), told
-/// the daemon.
-fn set_aside(at: &Path) -> Vec<Credential> {
+/// The drop-in the test lays over each unit it sets aside, read after the
+/// image's own.
+const SET_ASIDE: &str = "96-atomos-test-set-aside.conf";
+
+/// What the test image lays over the root of every start: the scrub's
+/// timer with no random delay, and atomos-time and its wait not started,
+/// each a drop-in ([`SET_ASIDE`]) beside the image's units.
+fn set_aside() -> Vec<Laid> {
     [
+        (TIMER, "[Timer]\nRandomizedDelaySec=0\n"),
         (
-            "unit-dropin.credential",
-            format!("systemd.unit-dropin.{TIMER}~atomos-test"),
-            "[Timer]\nRandomizedDelaySec=0\n",
-        ),
-        (
-            "atomos-time.credential",
-            "systemd.unit-dropin.atomos-time.service~atomos-test".to_owned(),
+            "atomos-time.service",
             "[Unit]\nConditionPathExists=/atomos-test-keeps-the-clock\n",
         ),
         (
-            "atomos-time-wait.credential",
-            "systemd.unit-dropin.atomos-time-wait.service~atomos-test".to_owned(),
+            "atomos-time-wait.service",
             "[Unit]\nConditionPathExists=/atomos-test-keeps-the-clock\n",
         ),
     ]
     .into_iter()
-    .map(|(file, name, value)| {
-        Credential::kept(&at.join(file), &name, value)
-            .unwrap_or_else(|why| panic!("the credential {file}: {why}"))
+    .map(|(unit, text)| {
+        let path = format!("/etc/systemd/system/{unit}.d/{SET_ASIDE}");
+        Laid::file(&path, 0o644, text.as_bytes().to_vec())
+            .unwrap_or_else(|why| panic!("{path}: {why}"))
     })
-    .chain(qemu::failing(&UNSTARTED.map(|(claim, _)| claim)))
     .collect()
 }
 
 /// The pooled machine built in `at`, started with its vault's passphrase
-/// `own` and `set_aside`, its clock at `clock`, and come up: every claim it
-/// makes about itself held but atomos-time's ([`UNSTARTED`]), and root logged
-/// in. The machine, the port its SSH is reached at, and root's key.
+/// `own` and the claims `told` the daemon, its clock at `clock`, and come
+/// up: every claim it makes about itself held but atomos-time's
+/// ([`UNSTARTED`]), and root logged in. The machine, the port its SSH is
+/// reached at, and root's key.
 #[expect(
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -281,10 +285,10 @@ fn started_at_its_clock(
     at: &Path,
     own: &str,
     clock: &str,
-    set_aside: &[Credential],
+    told: &[Credential],
 ) -> (Machine, u16, std::path::PathBuf) {
     let clock: Moment = clock.parse().expect("a moment");
-    let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), set_aside));
+    let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), told));
     // The writer's units' claim waits out its two minutes for atomos-time, and
     // the time's claims theirs.
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 4));
@@ -307,11 +311,11 @@ fn restarted(
     at: &Path,
     own: &str,
     clock: &str,
-    set_aside: &[Credential],
+    told: &[Credential],
     waited_for: &str,
 ) -> (Machine, u16, std::path::PathBuf) {
     let clock: Moment = clock.parse().expect("a moment");
-    let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), set_aside));
+    let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), told));
     let said = plain(&machine.until(&[waited_for], Timeout::Boot.duration()));
     assert!(
         said.contains(waited_for),

@@ -78,9 +78,12 @@ pub enum Fitting {
     SetupStandIn,
     /// The files a test stands in with for a part the image does not carry
     /// yet -- a module no configuration asks for before its first caller,
-    /// rendered by that module's own function -- laid over the root, each
-    /// once (roadmap M4.69, REQ-TPM-14). `atomos test` lays none: no option
-    /// and no key of a configuration reaches it.
+    /// rendered by that module's own function -- or with which it sets a
+    /// part of the image aside for itself, a drop-in over a unit of the
+    /// image's that the test holds still, where no credential reaches
+    /// systemd (decision 0337); laid over the root, each once (roadmap
+    /// M4.69, REQ-TPM-14). `atomos test` lays none: no option and no key of
+    /// a configuration reaches it.
     Laid,
     /// The files the operator's tests place (roadmap M3.151).
     Fixtures,
@@ -254,8 +257,8 @@ pub struct TestFitting<'a> {
     /// Whether the machine is one an administrator pushes versions to
     /// ([`Fitting::UpdatesSaid`]).
     pub updates_said: bool,
-    /// The files laid over the root that the test stands in with
-    /// ([`Fitting::Laid`]).
+    /// The files laid over the root that the test stands in with, or sets
+    /// a part of the image aside with ([`Fitting::Laid`]).
     pub laid: &'a [Laid],
 }
 

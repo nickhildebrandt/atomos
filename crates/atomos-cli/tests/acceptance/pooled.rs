@@ -23,7 +23,8 @@ use super::booted::{
     nothing_failed_to_start, tail,
 };
 use super::building::{
-    built_answering, created_on_its_member, enrolled_firmware, output, signing_keys, started_from,
+    built_answering, created_on_its_member, enrolled_firmware, laying, output, signing_keys,
+    started_from,
 };
 use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{handed_as, logged_in_as};
@@ -120,6 +121,13 @@ const LOADED: Shape = Shape {
 /// as the signed image's test signs its own: the passphrase of its own
 /// vault, which its hypervisor is handed.
 pub(crate) fn pooled_built(at: &Path) -> String {
+    pooled_built_laying(at, &[])
+}
+
+/// [`pooled_built`], its test image laying `laid` over its root at boot
+/// where there is anything to lay ([`laying`]): what a test sets aside of
+/// the image for itself, at every start.
+pub(crate) fn pooled_built_laying(at: &Path, laid: &[atomos_test_image::fitting::Laid]) -> String {
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
     admitted(at.as_os_str());
     signing_keys(&at.join("keys"));
@@ -129,6 +137,9 @@ pub(crate) fn pooled_built(at: &Path) -> String {
         (true, None),
         &[PASSPHRASE],
     );
+    if !laid.is_empty() {
+        laying(at, &configuration, laid);
+    }
     vault_secret(at, "passphrase_pooled")
 }
 

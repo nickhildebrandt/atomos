@@ -469,21 +469,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     if !test {
         return bytes;
     }
-    let fitted = signed_as_built(
-        at,
-        &atomos_test_image::tested(
-            &bytes,
-            &atomos_test_image::fitting::TestFitting {
-                // Where its TPM opens its vault, the test stands in for atomos
-                // Setup, as `atomos test` does (decision 0258).
-                setup: atomos_test_image::fitting::stands_in_for_setup(its_vault_opens(&source)),
-                ..atomos_test_image::fitting::TestFitting::alone(
-                    &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
-                )
-            },
-        )
-        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
-    );
+    let fitted = fitted_for_a_test(at, &source, &bytes, &[]);
     if let Some(disk) = disk {
         around(
             &started_from(at),
@@ -493,6 +479,51 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         );
     }
     fitted
+}
+
+/// The test image made from the UKI `bytes` the build in `at` wrote of the
+/// configuration at `source`, signed as the build was: the daemon, and --
+/// where its TPM opens its vault -- the stand-in for atomos Setup, as
+/// `atomos test` makes it (decision 0258); and `laid` laid over its root at
+/// boot ([`atomos_test_image::fitting::Fitting::Laid`]).
+fn fitted_for_a_test(
+    at: &Path,
+    source: &Path,
+    bytes: &[u8],
+    laid: &[atomos_test_image::fitting::Laid],
+) -> Vec<u8> {
+    signed_as_built(
+        at,
+        &atomos_test_image::tested(
+            bytes,
+            &atomos_test_image::fitting::TestFitting {
+                setup: atomos_test_image::fitting::stands_in_for_setup(its_vault_opens(source)),
+                laid,
+                ..atomos_test_image::fitting::TestFitting::alone(
+                    &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
+                )
+            },
+        )
+        .unwrap_or_else(|why| panic!("the image made from it for a test: {why}")),
+    )
+}
+
+/// The virtual machine built in `at` for a test ([`built`]) of the
+/// configuration at `configuration`, its test image made again with `laid`
+/// laid over its root at boot ([`fitted_for_a_test`]), and the disk it
+/// starts from ([`started_from`]) laid out around that image afresh: what a
+/// test that sets a part of the image aside for itself starts from.
+pub(crate) fn laying(at: &Path, configuration: &Path, laid: &[atomos_test_image::fitting::Laid]) {
+    let bytes = std::fs::read(output(at, "efi")).expect("the UKI the build wrote");
+    let fitted = fitted_for_a_test(at, configuration, &bytes, laid);
+    let disk = its_raw_disk(at);
+    std::fs::remove_file(started_from(at)).expect("the build's own overlay removed");
+    around(
+        &started_from(at),
+        &fitted,
+        &listed_on(&disk),
+        Starting::Disk(&disk),
+    );
 }
 
 /// The disk the installer wrote of the virtual machine built in `at`, as
