@@ -60,8 +60,9 @@ const RUNS_ON: &str = "Reached target multi-user.target";
 /// open made it until decision 0152.
 const HALTED: &str = "reboot: System halted";
 
-/// What PID 1 says where a version on trial did not start.
-const ON_TRIAL: &str = "This version is on trial: the machine starts again in a minute";
+/// What atomos-init says where a version on trial did not start, each of
+/// its tries (`atomos_init::boot::cannot_start`).
+const ON_TRIAL: &str = atomos_init::boot::VERSION_CANNOT_START;
 
 #[test]
 fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_after() {
