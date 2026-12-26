@@ -309,7 +309,6 @@ impl Walls<'_> {
     /// number: all of them but the console's holder, which reads its own
     /// alone.
     fn reads_the_machine_s_processes(self) -> bool {
-        self.sees_the_machine_s_processes()
-            && self.program.user != User::Root(Root::ConsoleHolder)
+        self.sees_the_machine_s_processes() && self.program.user != User::Root(Root::ConsoleHolder)
     }
 }
