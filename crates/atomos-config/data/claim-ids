@@ -402,6 +402,11 @@ time:synchronised
 time:synchronised_target
 time:synchroniser_unprivileged
 traffic:encrypted
+trust:authority_lasts/{stem}
+trust:authority_not_atomos_s/{stem}
+trust:authority_not_unbound_s/{stem}
+trust:authority_trusted/{stem}
+trust:browser_told
 trust:root_installed
 trust:root_lasts
 trust:root_trusted
