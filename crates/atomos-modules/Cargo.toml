@@ -280,8 +280,8 @@ atomos-oci = { workspace = true }
 # a pool's member by its partition's name, held to the image crate's and
 # the configuration's names for it.
 atomos-pools = { workspace = true }
-# The power service, whose socket and knobs the desktop module's units
-# name: held together with the program's own places without the build
+# The power service, whose socket and knobs the sleep module's units
+# of it name: held together with the program's own places without the build
 # linking it, as the dyndns module's are -- linked, its Varlink would turn
 # features on beneath the command line's epoch.
 atomos-power = { workspace = true }
