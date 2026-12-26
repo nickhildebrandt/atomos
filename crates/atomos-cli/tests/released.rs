@@ -761,6 +761,93 @@ fn the_debian_package_s_maintainer_is_the_project_at_its_one_address() {
     );
 }
 
+/// What `function` of ci/release-flags.sh prints, a line each, run by bash.
+fn flags_say(function: &str) -> BTreeSet<String> {
+    let out = atomos_testkit::run::command("bash")
+        .arg("-c")
+        .arg(format!(". \"$1\" && {function}"))
+        .arg(function)
+        .arg(FLAGS)
+        .output()
+        .expect("bash runs");
+    assert!(
+        out.status.success(),
+        "{function}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Verifies: REQ-CI-493. Technique: exhaustive. Oracle: specification.
+///
+/// The effect stage and the machines' coverage build exactly the programs
+/// no image carries and the tools of the build host that a machine's test
+/// runs, each from its package with its profile, a cargo run for each
+/// profile (M0.447): the release's own functions, run by bash, held to
+/// `atomos_programs`' `PROGRAMS` tested on machines and `TESTED_TOOLS`,
+/// among them the device signer and the hardware harness.
+#[test]
+fn the_effect_stage_builds_the_programs_and_tools_a_machine_s_test_runs_the_table_derives() {
+    let programs = atomos_programs::PROGRAMS
+        .iter()
+        .filter(|program| program.tested_on_machines)
+        .map(|program| {
+            (
+                program.package,
+                program.profile,
+                program.role.directory().trim_start_matches('/'),
+            )
+        });
+    let tools = atomos_programs::TESTED_TOOLS
+        .iter()
+        .map(|tool| (tool.package, tool.profile, "-"));
+    let tested: Vec<(&str, &str, &str)> = programs.chain(tools).collect();
+    assert!(tested.contains(&("atomos-device-signer", "release", "usr/lib/atomos")));
+    assert!(tested.contains(&("atomos-hardware-harness", "release", "-")));
+    assert_eq!(
+        flags_say("release_tested_programs"),
+        tested
+            .iter()
+            .map(|(package, profile, directory)| format!("{package} {profile} {directory}"))
+            .collect::<BTreeSet<_>>()
+    );
+    let mut by_profile: std::collections::BTreeMap<&str, BTreeSet<&str>> =
+        std::collections::BTreeMap::new();
+    for (package, profile, _) in &tested {
+        by_profile.entry(profile).or_default().insert(package);
+    }
+    let said: std::collections::BTreeMap<String, BTreeSet<String>> =
+        flags_say("release_tested_profiles")
+            .iter()
+            .map(|line| {
+                let mut words = line.split(' ');
+                let profile = words.next().unwrap_or_default().to_owned();
+                let rest: Vec<&str> = words.collect();
+                let packages = rest
+                    .chunks(2)
+                    .map(|pair| {
+                        assert_eq!(pair.first(), Some(&"-p"), "{line}");
+                        pair.get(1).copied().unwrap_or_default().to_owned()
+                    })
+                    .collect();
+                (profile, packages)
+            })
+            .collect();
+    assert_eq!(
+        said,
+        by_profile
+            .into_iter()
+            .map(|(profile, packages)| (
+                profile.to_owned(),
+                packages.into_iter().map(str::to_owned).collect()
+            ))
+            .collect()
+    );
+}
+
 /// A checkout of one package, `atomos-cli`, whose binary is `atomos-tool`,
 /// and whose Debian package's assets are `assets`.
 fn checkout(assets: &str) -> tempfile::TempDir {
