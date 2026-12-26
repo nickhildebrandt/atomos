@@ -154,6 +154,16 @@ impl Timestamp {
         }
     }
 
+    /// The nanoseconds since 1970 this moment is, of the era that holds
+    /// 1970 to 2106 ([`Self::unix_seconds`]), its fraction rounded down to
+    /// the nanosecond: how a diagnosis writes a moment, as the journal
+    /// and every other clock reading do.
+    #[must_use]
+    pub fn unix_nanoseconds(self) -> i128 {
+        let fraction = ((self.timestamp & 0xffff_ffff) * NANOSECONDS) >> 32;
+        i128::from(self.unix_seconds()) * i128::from(NANOSECONDS) + i128::from(fraction)
+    }
+
     /// Whether this moment lies before `other`, across an era's end as
     /// well: the nearer of the two readings of their difference decides.
     #[must_use]
@@ -242,6 +252,18 @@ impl SignedDuration {
     pub(crate) fn to_bits_short(self) -> [u8; 4] {
         let short = u32::try_from(self.duration.max(0) >> 16).unwrap_or(u32::MAX);
         short.to_be_bytes()
+    }
+
+    /// The length in whole nanoseconds, rounded towards minus infinity:
+    /// how a diagnosis writes it.
+    #[must_use]
+    pub fn nanoseconds(self) -> i64 {
+        #[expect(
+            clippy::cast_possible_truncation,
+            reason = "2^63 units of 2^-32 s are 2^31 s, under 2^63 ns"
+        )]
+        let nanoseconds = ((i128::from(self.duration) * i128::from(NANOSECONDS)) >> 32) as i64;
+        nanoseconds
     }
 
     /// The length in seconds, for the filter's statistics.
@@ -450,7 +472,10 @@ pub(crate) mod tests {
     use atomos_testkit::floats;
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-    use super::{MonotonicInstant, PollInterval, PollIntervalLimits, SignedDuration, Timestamp};
+    use super::{
+        ERA, MonotonicInstant, PollInterval, PollIntervalLimits, SignedDuration, Timestamp,
+        UNIX_EPOCH,
+    };
 
     /// A timestamp of the given 64 bits, for the tests of every module.
     pub(crate) const fn timestamp(timestamp: u64) -> Timestamp {
@@ -503,6 +528,38 @@ pub(crate) mod tests {
     }
 
     /// Verifies: REQ-TIME-20. Technique: partition. Oracle: invariant.
+    #[test]
+    fn moments_and_lengths_are_written_in_nanoseconds() {
+        // Requirement: a diagnosis writes a moment as nanoseconds since
+        // 1970 and a length as whole nanoseconds, rounded down (roadmap
+        // M5.239). Technique: values at the fraction's and the era's edges.
+        // Oracle: the arithmetic written out.
+        assert_eq!(
+            Timestamp::from_unix(1_798_254_373, 898_288_000).unix_nanoseconds(),
+            1_798_254_373_898_287_999
+        );
+        assert_eq!(Timestamp::from_unix(0, 0).unix_nanoseconds(), 0);
+        assert_eq!(
+            Timestamp::from_unix(0, 999_999_999).unix_nanoseconds(),
+            999_999_998
+        );
+        // NTP's second era, which begins in 2036, read as after 2036.
+        assert_eq!(
+            Timestamp::from_seconds_nanoseconds(1, 0).unix_nanoseconds(),
+            i128::from(1 + ERA - UNIX_EPOCH) * 1_000_000_000
+        );
+        assert_eq!(
+            SignedDuration::from_seconds(0.0125).nanoseconds(),
+            12_499_999
+        );
+        assert_eq!(
+            SignedDuration::from_seconds(-0.0125).nanoseconds(),
+            -12_500_000
+        );
+        assert_eq!(SignedDuration::ZERO.nanoseconds(), 0);
+        assert_eq!(SignedDuration::MAX.nanoseconds(), 2_147_483_647_999_999_999);
+    }
+
     #[test]
     fn random_timestamps_differ_from_one_draw_to_the_next() {
         let one = Timestamp::random().expect("randomness");
