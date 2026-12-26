@@ -174,6 +174,11 @@ const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
 /// only addresses its sockets take packets from.
 const NETWORKS: &str = "networks";
 
+/// The step's input that names the vault entry of the machine's issuing
+/// intermediate (Q-485, roadmap M4.59), which the keyring issues the
+/// certificate it serves NTS with from: where it serves NTS.
+const ISSUING: &str = "issuing";
+
 /// The step's input that names what it serves NTS under, comma-separated:
 /// empty where it serves plain NTP alone.
 const NTS: &str = "nts";
@@ -316,7 +321,11 @@ impl Legacy for Time {
             atomos_config::schema::time::served_addresses(config).join(" "),
         )
         .with(NETWORKS, networks.join(" "))
-        .with(NTS, nts.join(","));
+        .with(NTS, nts.join(","))
+        .with(
+            ISSUING,
+            atomos_config::schema::vault::issuing_entry(&config.name.value),
+        );
         Ok(vec![as_a_guest(config, step)])
     }
 
@@ -351,7 +360,8 @@ impl Legacy for Time {
         kept_by_the_time_service(step, build, servers, routers, settable == "true")?;
         if let Some((addresses, networks)) = serving {
             let nts = step.inputs.get(NTS).map_or("", String::as_str);
-            served(build.image, addresses, networks, nts)?;
+            let issuing = step.inputs.get(ISSUING).map_or("", String::as_str);
+            served(build.image, addresses, networks, (nts, issuing))?;
         }
         Ok(())
     }
@@ -661,8 +671,14 @@ fn waiter() -> Service {
 /// The time served on the networks this machine runs (roadmap M5.155): the
 /// server's own account; where it serves NTS (Q-263), the keyring's table
 /// that has the keyring issue it a certificate for this machine's names
-/// `nts`, comma-separated, and its key; and its units.
-fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Result<(), Error> {
+/// `nts`, comma-separated, and its key, from the machine's issuing
+/// intermediate, the vault entry `issuing`; and its units.
+fn served(
+    image: &mut Rootfs,
+    addresses: &str,
+    networks: &str,
+    (nts, issuing): (&str, &str),
+) -> Result<(), Error> {
     account::install(
         image,
         &Account::service(&atomos_config::accounts::TIME_SERVER),
@@ -671,9 +687,9 @@ fn served(image: &mut Rootfs, addresses: &str, networks: &str, nts: &str) -> Res
     if certified {
         let table = format!(
             "# Written by atomos: the time service's server is issued a certificate for this\n\
-             # machine's names, and its key, from the instance's CA at every start, to serve NTS\n\
-             # with (Q-263).\n\
-             issue\t{SERVER_UNIT}\t{NTS_CERTIFICATE}\t{NTS_KEY}\t{nts}\n"
+             # machine's names, and its key, from the machine's issuing intermediate at every\n\
+             # start, to serve NTS with (Q-263, Q-485).\n\
+             issue\t{SERVER_UNIT}\t{NTS_CERTIFICATE}\t{NTS_KEY}\t{issuing}\t{nts}\n"
         );
         let written = image.write(&server_table(), table.as_bytes(), 0o600);
         written.map_err(|error| Error::tree(ID, "the table of the clock's certificate", error))?;
