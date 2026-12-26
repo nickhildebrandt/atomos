@@ -13,7 +13,11 @@ description = "The hardware test harness's media program: the claims only GStrea
 # `cargo xtask hardware run --program` copies to a machine under test for
 # one run and no image carries (decision 0263, amended 2026-12-24).
 [package.metadata.atomos]
+domain = "test"
 host = "tool"
+
+[package.metadata.atomos.origin]
+kind = "own"
 
 [[bin]]
 name = "atomos-media-harness"
