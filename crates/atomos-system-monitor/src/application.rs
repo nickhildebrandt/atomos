@@ -19,9 +19,9 @@
 use std::path::Path;
 
 use adw::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_journal::Priority;
+use atomos_journal::message::system_monitor::SYSTEM_MONITOR_SYSTEM_UNREAD;
 use atomos_system_monitor_model::reader::Reader;
 use atomos_system_monitor_model::sample::Source;
 
@@ -84,7 +84,15 @@ pub fn machine(root: &Path) -> Option<Box<dyn Source>> {
     match Reader::open(root) {
         Ok(reader) => Some(Box::new(reader)),
         Err(error) => {
-            journal::failed(Priority::Error, "the system could not be read", &error);
+            atomos_journal::say(
+                Priority::Error,
+                &SYSTEM_MONITOR_SYSTEM_UNREAD,
+                format_args!(
+                    "the system under {} could not be read: {}",
+                    root.display(),
+                    atomos_error::said(&error)
+                ),
+            );
             None
         }
     }

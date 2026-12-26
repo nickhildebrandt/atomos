@@ -65,6 +65,9 @@ pub mod plan;
 use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, CursorBuffer, Offscreen, Rect, Size};
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_POINTER_PLANES, COMPOSITOR_POINTER_PLANES_GIVEN_UP,
+};
 use atomos_syscall::drm::{Buffer, Capability, Commit, CrtcId, FramebufferId};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 
@@ -762,7 +765,8 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
                 )
             }
         };
-        self.said.push((Priority::Info, line));
+        self.said
+            .push((Priority::Info, &COMPOSITOR_POINTER_PLANES, line));
     }
 
     /// The planes given up for the rest of the session, `what` failed
@@ -780,6 +784,7 @@ impl<C: Card, S: super::Surface> Kms<C, S> {
         }
         self.said.push((
             Priority::Warning,
+            &COMPOSITOR_POINTER_PLANES_GIVEN_UP,
             format!(
                 "the pointer is drawn into the frames, not on the cursor plane: {what}: {}",
                 atomos_error::said(error)
@@ -1197,6 +1202,9 @@ fn cursor_framebuffer<C: Card>(
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::{
+        COMPOSITOR_POINTER_PLANES, COMPOSITOR_POINTER_PLANES_GIVEN_UP,
+    };
     use atomos_syscall::drm::{AtomicRequest, Blank, Commit, FramebufferId};
     use atomos_syscall_process::Errno;
 
@@ -1284,9 +1292,13 @@ mod tests {
         on.iter().all(|&on| on)
     }
 
-    /// The lines the screen said, and what each was.
-    fn said(kms: &Screen) -> Vec<(Priority, String)> {
-        kms.said.clone()
+    /// The entries the screen said: each one's priority, the name of its
+    /// message and its text.
+    fn said(kms: &Screen) -> Vec<(Priority, &'static str, String)> {
+        kms.said
+            .iter()
+            .map(|(priority, message, text)| (*priority, message.name, text.clone()))
+            .collect()
     }
 
     /// How each commit the card was asked was made.
@@ -1402,6 +1414,7 @@ mod tests {
             said(&kms),
             [(
                 Priority::Info,
+                COMPOSITOR_POINTER_PLANES.name,
                 String::from(
                     "the pointer is shown on the heads' cursor planes, in buffers of 64x64"
                 )
@@ -1647,7 +1660,14 @@ mod tests {
             "{GIVEN_UP}the device refused it with a frame: the DRM device refused to flip a \
              page: Invalid argument (os error 22)"
         );
-        assert_eq!(said(&kms).get(1), Some(&(Priority::Warning, warned)));
+        assert_eq!(
+            said(&kms).get(1),
+            Some(&(
+                Priority::Warning,
+                COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                warned
+            ))
+        );
         assert!(!place(&mut kms, &mut desktop, None));
         assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, POINTED), Some(RED));
         assert!(!kms.commit_cursors(now(), &[None, None]).expect("given up"));
@@ -1667,7 +1687,14 @@ mod tests {
             "{GIVEN_UP}the device refused a move: the DRM device refused to move the pointer: \
              Invalid argument (os error 22)"
         );
-        assert_eq!(said(&kms).get(1), Some(&(Priority::Warning, warned)));
+        assert_eq!(
+            said(&kms).get(1),
+            Some(&(
+                Priority::Warning,
+                COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                warned
+            ))
+        );
         assert!(!place(&mut kms, &mut desktop, None));
         assert!(!kms.commit_cursors(now(), &[None, None]).expect("given up"));
         assert_eq!(commits(&script).len(), 3, "the move refused, nothing after");
@@ -1737,7 +1764,14 @@ mod tests {
             "{GIVEN_UP}the device refused it: the DRM device refused to show the pointer on a \
              cursor plane: Invalid argument (os error 22)"
         );
-        assert_eq!(said(&kms).first(), Some(&(Priority::Warning, warned)));
+        assert_eq!(
+            said(&kms).first(),
+            Some(&(
+                Priority::Warning,
+                COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                warned
+            ))
+        );
         let (_display, mut desktop) = desktop(Some(8));
         desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
         assert!(!place(&mut kms, &mut desktop, None));
@@ -1778,7 +1812,14 @@ mod tests {
             tell(&mut script.borrow_mut());
             set(&mut kms);
             let warned = format!("{GIVEN_UP}its buffers cannot be had: {why}");
-            assert_eq!(said(&kms), [(Priority::Warning, warned)]);
+            assert_eq!(
+                said(&kms),
+                [(
+                    Priority::Warning,
+                    COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                    warned
+                )]
+            );
             assert_eq!(commits(&script), [], "nothing tested");
             assert_eq!(script.borrow().framebuffers.len(), 0);
         }
@@ -1797,7 +1838,14 @@ mod tests {
             "{GIVEN_UP}its buffer cannot be written: a cursor buffer of 64x64 could not be made \
              or written: Input/output error (os error 5)"
         );
-        assert_eq!(said(&kms).get(1), Some(&(Priority::Warning, warned)));
+        assert_eq!(
+            said(&kms).get(1),
+            Some(&(
+                Priority::Warning,
+                COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                warned
+            ))
+        );
         assert!(!place(&mut kms, &mut desktop, None));
         assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, POINTED), Some(RED));
     }
@@ -1817,7 +1865,14 @@ mod tests {
         assert!(!place(&mut kms, &mut desktop, None));
         let larger = "the pointer is drawn into the frames while its image of 24x24 is larger \
                       than the cursor planes' 16x16";
-        assert_eq!(said(&kms), [(Priority::Info, String::from(larger))]);
+        assert_eq!(
+            said(&kms),
+            [(
+                Priority::Info,
+                COMPOSITOR_POINTER_PLANES.name,
+                String::from(larger)
+            )]
+        );
         assert!(!kms.pointer.given_up);
         assert!(
             kms.commit_cursors(now(), &[None, None])
@@ -1842,7 +1897,8 @@ mod tests {
         set(&mut kms);
         let said_set = said(&kms);
         assert_eq!(said_set.len(), 1);
-        assert!(said_set[0].1.starts_with(&why), "{said_set:?}");
+        assert_eq!(said_set[0].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name);
+        assert!(said_set[0].2.starts_with(&why), "{said_set:?}");
         let (mut unset, script) = screen([true, true]);
         unset.pointer = Pointer::new(beyond, beyond);
         let (_display, mut desktop) = desktop(Some(8));
@@ -1851,7 +1907,8 @@ mod tests {
         let said_placed = said(&unset);
         assert_eq!(said_placed.len(), 2, "the planes, then their giving up");
         assert_eq!(said_placed[1].0, Priority::Warning);
-        assert!(said_placed[1].1.starts_with(&why), "{said_placed:?}");
+        assert_eq!(said_placed[1].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name);
+        assert!(said_placed[1].2.starts_with(&why), "{said_placed:?}");
         assert_eq!(commits(&script), []);
     }
 
@@ -1870,10 +1927,13 @@ mod tests {
         desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
         assert!(!place(&mut kms, &mut desktop, None));
         let said = said(&kms);
-        assert_eq!(said[1].0, Priority::Warning);
+        assert_eq!(
+            (said[1].0, said[1].1),
+            (Priority::Warning, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name)
+        );
         assert!(
             said[1]
-                .1
+                .2
                 .starts_with(&format!("{GIVEN_UP}its image cannot be drawn: ")),
             "{said:?}"
         );
@@ -1929,7 +1989,14 @@ mod tests {
         set(&mut kms);
         let lacking = "the pointer is drawn into the frames: Virtual-2 has no cursor plane that \
                        scans ARGB8888";
-        assert_eq!(said(&kms), [(Priority::Info, String::from(lacking))]);
+        assert_eq!(
+            said(&kms),
+            [(
+                Priority::Info,
+                COMPOSITOR_POINTER_PLANES.name,
+                String::from(lacking)
+            )]
+        );
         assert_eq!(
             script.borrow().framebuffers.len(),
             2,
@@ -1954,7 +2021,14 @@ mod tests {
         set(&mut none);
         let lacking = "the pointer is drawn into the frames: Virtual-1, Virtual-2 has no cursor \
                        plane that scans ARGB8888";
-        assert_eq!(said(&none), [(Priority::Info, String::from(lacking))]);
+        assert_eq!(
+            said(&none),
+            [(
+                Priority::Info,
+                COMPOSITOR_POINTER_PLANES.name,
+                String::from(lacking)
+            )]
+        );
         assert_eq!(script.borrow().framebuffers.len(), 0);
         assert!(
             none.pointer.offscreen.is_none(),
@@ -1987,8 +2061,16 @@ mod tests {
         assert_eq!(
             said(&kms),
             [
-                (Priority::Info, String::from(lacking)),
-                (Priority::Warning, warned)
+                (
+                    Priority::Info,
+                    COMPOSITOR_POINTER_PLANES.name,
+                    String::from(lacking)
+                ),
+                (
+                    Priority::Warning,
+                    COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                    warned
+                )
             ]
         );
         assert!(kms.pointer.given_up);
@@ -2049,7 +2131,14 @@ mod tests {
         assert_eq!(commits(&script).len(), 4, "the plane kept is not tested");
         let lacking = "the pointer is drawn into the frames: Virtual-2 has no cursor plane that \
                        scans ARGB8888";
-        assert_eq!(said(&kms), [(Priority::Info, String::from(lacking))]);
+        assert_eq!(
+            said(&kms),
+            [(
+                Priority::Info,
+                COMPOSITOR_POINTER_PLANES.name,
+                String::from(lacking)
+            )]
+        );
     }
 
     /// Technique: a state transition by a frame's latch. Oracle: a frame
@@ -2136,7 +2225,7 @@ mod tests {
         script.borrow_mut().no_framebuffer = Some((1, Errno::INVAL));
         set(&mut kms);
         assert_eq!(script.borrow().framebuffers.len(), 1, "the first made");
-        assert!(said(&kms)[0].1.starts_with(GIVEN_UP));
+        assert_eq!(said(&kms)[0].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name);
         assert_eq!(script.borrow().removed, [], "held by the plane");
         kms.let_go_of_cursors();
         let removed: Vec<u64> = script
@@ -2160,7 +2249,7 @@ mod tests {
             script.no_framebuffer = Some((0, Errno::INVAL));
         }
         set(&mut kms);
-        assert!(said(&kms)[0].1.starts_with(GIVEN_UP));
+        assert_eq!(said(&kms)[0].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name);
         let script = script.borrow();
         assert_eq!(script.imported, [501]);
         assert_eq!(script.closed, [501], "the imported handle given back");
@@ -2345,9 +2434,10 @@ mod tests {
         assert!(desktop.is_cursor_on_plane_of(views[0].origin));
         assert!(!desktop.is_cursor_on_plane_of(views[1].origin));
         assert!(
-            said(&kms)
-                .iter()
-                .any(|(_, line)| line.ends_with("larger than the cursor planes' 12x12")),
+            said(&kms).iter().any(
+                |(_, message, line)| *message == COMPOSITOR_POINTER_PLANES.name
+                    && line.ends_with("larger than the cursor planes' 12x12")
+            ),
             "{:?}",
             said(&kms)
         );
@@ -2410,6 +2500,7 @@ mod tests {
             said(&kms),
             [(
                 Priority::Info,
+                COMPOSITOR_POINTER_PLANES.name,
                 String::from(
                     "the pointer is shown on the heads' cursor planes, in buffers of 64x64"
                 )
@@ -2538,7 +2629,7 @@ mod tests {
             [103, 104, 101, 102],
             "the first plane's old buffers, once the commit was taken"
         );
-        let lines: Vec<String> = said(&kms).into_iter().map(|(_, line)| line).collect();
+        let lines: Vec<String> = said(&kms).into_iter().map(|(_, _, line)| line).collect();
         assert_eq!(
             lines,
             [64, 128].map(|side| format!(
@@ -2591,7 +2682,7 @@ mod tests {
         );
         assert_eq!(kms.cursor_deadline(), None, "nothing waits after it");
         assert_eq!(
-            said(&kms).last().map(|(_, line)| line.as_str()),
+            said(&kms).last().map(|(_, _, line)| line.as_str()),
             Some("the pointer is shown on the heads' cursor planes, in buffers of 64x64")
         );
     }
@@ -2617,8 +2708,9 @@ mod tests {
         assert!(kms.pointer.given_up);
         let warned = said(&kms);
         assert_eq!(warned.len(), 2, "{warned:?}");
+        assert_eq!(warned[1].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name);
         assert!(
-            warned[1].1.starts_with(&format!(
+            warned[1].2.starts_with(&format!(
                 "{GIVEN_UP}its buffers of another size cannot be had: "
             )),
             "{warned:?}"
@@ -2650,7 +2742,7 @@ mod tests {
                 .as_ref()
                 .is_some_and(|c| c.buffers.is_empty())
         );
-        let lines: Vec<String> = said(&kms).into_iter().map(|(_, line)| line).collect();
+        let lines: Vec<String> = said(&kms).into_iter().map(|(_, _, line)| line).collect();
         assert_eq!(
             lines,
             [64, 128].map(|side| format!(
@@ -2728,7 +2820,7 @@ mod tests {
             [true, true]
         );
         assert_eq!(made(&script)[4..], [(128, 128); 4]);
-        let lines: Vec<String> = said(&kms).into_iter().map(|(_, line)| line).collect();
+        let lines: Vec<String> = said(&kms).into_iter().map(|(_, _, line)| line).collect();
         let on = |side: u32| {
             format!("the pointer is shown on the heads' cursor planes, in buffers of {side}x{side}")
         };
@@ -2789,9 +2881,9 @@ mod tests {
         assert!(!kms.commit_cursors(due, &[None, None]).expect("given up"));
         assert!(kms.pointer.given_up);
         assert!(
-            said(&kms)
-                .last()
-                .is_some_and(|(_, line)| line.starts_with(&format!(
+            said(&kms).last().is_some_and(|(_, message, line)| *message
+                == COMPOSITOR_POINTER_PLANES_GIVEN_UP.name
+                && line.starts_with(&format!(
                     "{GIVEN_UP}its buffers of another size cannot be had: "
                 ))),
             "{:?}",

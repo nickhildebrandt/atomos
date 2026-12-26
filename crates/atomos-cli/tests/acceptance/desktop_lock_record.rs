@@ -13,10 +13,12 @@
 
 use std::path::Path;
 
+use atomos_journal::message::compositor::{COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED};
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop::{as_ada, console_end, console_past, the_session_s_lines, unit_property};
+use super::compositor;
+use super::desktop::{as_ada, instances_of, unit_property};
 use super::login::logged_in;
 
 /// What `ada` -- any program of hers -- tries on the running machine to
@@ -142,24 +144,20 @@ pub(crate) fn no_program_of_hers_reaches_the_lock_s_record(port: u16, key: &Path
 const THE_UNIT_S_STORE: &str = "systemctl show -p FileDescriptorStoreMax -p NFileDescriptorStore \
      -p NRestarts -p ActiveState atomos-desktop.service";
 
-/// What the compositor says once it took back the record of a session left
-/// unlocked (`atomos_compositor::lock_record`).
-const UNLOCKED_AGAIN: &str =
-    "the session starts unlocked, as its compositor before this one left it";
-
 /// A crash is no way past the lock (the security review's S3), and none
 /// into it either, held on the machine: systemd keeps the compositor's
 /// record of its lock -- one descriptor, in the session unit's store of
 /// one -- and the compositor killed by `SIGKILL`, by `ada` whose process it is,
 /// is started again, takes the record back, says that it starts unlocked
-/// as the session was, and keeps the record; the screen shows the session
+/// as the session was -- an entry of [`COMPOSITOR_STARTS_UNLOCKED`] more,
+/// none of [`COMPOSITOR_STARTS_LOCKED`] --, and keeps the record; the screen shows the session
 /// again, not a lock's solid colour. The case of a session killed while
 /// locked needs a lock client on the machine (roadmap M22.109); the
 /// compositor's own tests hold it (`tests/lock.rs`).
 pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
     machine: &Machine,
     port: u16,
-    key: &Path,
+    (key, root): (&Path, &Path),
 ) {
     // The session's own picture before the kill: its top bar drawn across
     // its background, and no window, as the session opens no app at login
@@ -182,21 +180,29 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
             .unwrap_or_else(|| panic!("no restarts said: {said}"))
     };
     let first = restarts(&kept);
-    let from = console_end(machine);
+    let starts = [&COMPOSITOR_STARTS_UNLOCKED, &COMPOSITOR_STARTS_LOCKED];
+    let started = compositor::read_by_root(port, root, &starts)
+        .unwrap_or_else(|| panic!("the compositor's journal could not be read"));
+    let unlocked = instances_of(&started, &COMPOSITOR_STARTS_UNLOCKED);
     as_ada(
         port,
         key,
         "kill -KILL \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor killed",
     );
-    let said = console_past(
+    let again_started = compositor::awaited(
         machine,
-        from,
-        (&format!("{UNLOCKED_AGAIN:?}"), Timeout::Boot.duration()),
-        |said| said.contains(UNLOCKED_AGAIN),
+        (port, root),
+        &starts,
+        Timeout::Boot.duration(),
+        |entries| instances_of(entries, &COMPOSITOR_STARTS_UNLOCKED) > unlocked,
     );
-    let lines = the_session_s_lines(&said);
-    assert!(said.contains(UNLOCKED_AGAIN), "{lines}");
+    assert_eq!(
+        instances_of(&again_started, &COMPOSITOR_STARTS_LOCKED),
+        instances_of(&started, &COMPOSITOR_STARTS_LOCKED),
+        "{}",
+        compositor::Listing(&again_started)
+    );
     let again = as_ada(port, key, THE_UNIT_S_STORE, "the unit's store read again");
     assert_eq!(restarts(&again), first + 1, "{again}");
     for line in ["NFileDescriptorStore=1", "ActiveState=active"] {

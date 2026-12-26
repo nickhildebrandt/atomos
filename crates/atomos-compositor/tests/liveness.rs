@@ -18,6 +18,10 @@ use std::sync::Arc;
 use atomos_compositor::desktop::ANSWER_BOUND_US;
 use atomos_compositor::shell::HandedRole;
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENT_ENDED, COMPOSITOR_CLIENT_NOT_RESPONDING, COMPOSITOR_CLIENT_RESPONDING,
+    COMPOSITOR_CLIENT_WAITED_FOR, COMPOSITOR_SHELL_PART_ENDED,
+};
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
@@ -26,6 +30,7 @@ use atomos_wayland_protocols::desktop_shell::client::atomos_desktop_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base;
 
+use common::named;
 use common::world::{Guest, Window, World, heard_by, location, stepped_headless, told_shell};
 
 /// The key the person presses: `KEY_A`.
@@ -119,6 +124,17 @@ fn pressed(world: &mut World) -> (u32, i64) {
     (serial, due)
 }
 
+/// The number of the window active, the application's.
+fn active_number(world: &World) -> u32 {
+    world
+        .session
+        .desktop()
+        .active_window()
+        .expect("the application's window active")
+        .number
+        .0
+}
+
 /// The session at `time_us`: its stepped clock moved on there, and what is
 /// due then done, as its loop does where it wakes then.
 fn reached(world: &mut World, time_us: i64) {
@@ -126,15 +142,18 @@ fn reached(world: &mut World, time_us: i64) {
     world.session.advance(time_us).expect("the session's frame");
 }
 
-/// The session's lines said, the warnings and notices of who answers.
-fn liveness_said(world: &mut World) -> Vec<(Priority, String)> {
-    world
-        .session
-        .take_said()
+/// The session's entries of who answers: a program not responding, one
+/// responding again, one the person waits for or ended.
+fn liveness_said(world: &mut World) -> Vec<(Priority, &'static str, String)> {
+    let liveness = [
+        COMPOSITOR_CLIENT_NOT_RESPONDING.name,
+        COMPOSITOR_CLIENT_RESPONDING.name,
+        COMPOSITOR_CLIENT_WAITED_FOR.name,
+        COMPOSITOR_CLIENT_ENDED.name,
+    ];
+    named(world.session.take_said())
         .into_iter()
-        .filter(|(_, line)| {
-            line.contains("ping") || line.contains("the person") || line.contains("answers again")
-        })
+        .filter(|(_, message, _)| liveness.contains(message))
         .collect()
 }
 
@@ -193,13 +212,7 @@ fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog
     let window = world.shown(100, 80, WHITE);
     world.told.silent = true;
     let (mut dialog, _shell) = close_dialog_bound(&mut world);
-    let number = world
-        .session
-        .desktop()
-        .active_window()
-        .expect("the application's window active")
-        .number
-        .0;
+    let number = active_number(&world);
     let told = told_shell(&mut world, &mut dialog);
     assert!(told.contains(&"close dialog 0".to_owned()), "{told:?}");
     // The dialog's window, the component's, is hidden while it is over
@@ -220,10 +233,13 @@ fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog
     );
     let said = liveness_said(&mut world);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
-    // The client is named by its first window, in this line and the next.
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Warning, COMPOSITOR_CLIENT_NOT_RESPONDING.name)
+    );
+    // The client is named by its first window, in this entry and the next.
     let client = said[0]
-        .1
+        .2
         .strip_suffix(" did not answer a ping within 5000 ms: shown as not responding")
         .expect("said as not responding")
         .to_owned();
@@ -273,10 +289,13 @@ fn an_application_that_does_not_answer_is_darkened_and_named_to_the_close_dialog
     assert!(told.contains(&"close dialog 0".to_owned()), "{told:?}");
     let said = liveness_said(&mut world);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Notice);
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Notice, COMPOSITOR_CLIENT_RESPONDING.name)
+    );
     assert!(
-        said[0].1.starts_with(&format!("{client} answers again, "))
-            && said[0].1.ends_with(" ms after its ping"),
+        said[0].2.starts_with(&format!("{client} answers again, "))
+            && said[0].2.ends_with(" ms after its ping"),
         "{said:?}"
     );
 }
@@ -290,8 +309,11 @@ fn unanswered(world: &mut World) -> (String, u32, xdg_wm_base::XdgWmBase) {
     reached(world, due + 1);
     let said = liveness_said(world);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
-    (said[0].1.clone(), serial, world.told.pings[0].0.clone())
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Warning, COMPOSITOR_CLIENT_NOT_RESPONDING.name)
+    );
+    (said[0].2.clone(), serial, world.told.pings[0].0.clone())
 }
 
 /// Verifies: REQ-COMPOSITOR-4. Technique: boundary (an application id at
@@ -345,12 +367,15 @@ fn an_app_that_answers_after_its_window_closed_is_named_by_who_it_is() {
     world.pump();
     let said = liveness_said(&mut world);
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Notice);
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Notice, COMPOSITOR_CLIENT_RESPONDING.name)
+    );
     assert!(
         said[0]
-            .1
+            .2
             .starts_with(r#"claimed="" (no window) answers again, "#)
-            && said[0].1.ends_with(" ms after its ping"),
+            && said[0].2.ends_with(" ms after its ping"),
         "{said:?}"
     );
 }
@@ -437,13 +462,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
     let _window = world.as_guest(&mut app, |world| application_titled(world, BREAKING_TITLE));
     app.told.silent = true;
     let (mut dialog, _dialog_window, shell) = close_dialog(&mut world);
-    let number = world
-        .session
-        .desktop()
-        .active_window()
-        .expect("the application's window active")
-        .number
-        .0;
+    let number = active_number(&world);
     let (_serial, due) = world.as_guest(&mut app, pressed);
     reached(&mut world, due);
     let told = told_shell(&mut world, &mut dialog);
@@ -469,6 +488,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         liveness_said(&mut world),
         [(
             Priority::Info,
+            COMPOSITOR_CLIENT_WAITED_FOR.name,
             format!(
                 "the person waits for claimed=\"\" titled \"Notes\\n\\x1b[2J\\u{{202e}}\" \
                  (window {number}): it is asked again"
@@ -506,6 +526,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         liveness_said(&mut world),
         [(
             Priority::Notice,
+            COMPOSITOR_CLIENT_ENDED.name,
             format!(
                 "the person ended claimed=\"\" titled \"Notes\\n\\x1b[2J\\u{{202e}}\" \
                  (window {number}): SIGKILL sent through the pidfd of its process, and its \
@@ -553,13 +574,11 @@ fn silent_component(world: &mut World, role: ShellRole, process: Option<Arc<Owne
     component
 }
 
-/// The session's lines of the components it ended.
-fn parts_said(world: &mut World) -> Vec<(Priority, String)> {
-    world
-        .session
-        .take_said()
+/// The session's entries of the components it ended.
+fn parts_said(world: &mut World) -> Vec<(Priority, &'static str, String)> {
+    named(world.session.take_said())
         .into_iter()
-        .filter(|(_, line)| line.starts_with("the desktop shell's "))
+        .filter(|(_, message, _)| *message == COMPOSITOR_SHELL_PART_ENDED.name)
         .collect()
 }
 
@@ -601,6 +620,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         parts_said(&mut world),
         [(
             Priority::Warning,
+            COMPOSITOR_SHELL_PART_ENDED.name,
             "the desktop shell's overview did not answer a ping within 5000 ms: SIGKILL sent \
              through the pidfd of its process, and its connection closed"
                 .to_owned()
@@ -634,6 +654,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         parts_said(&mut world),
         [(
             Priority::Warning,
+            COMPOSITOR_SHELL_PART_ENDED.name,
             "the desktop shell's panel did not answer a ping within 5000 ms: its connection \
              closed; its process had ended already"
                 .to_owned()
@@ -660,6 +681,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         parts_said(&mut world),
         [(
             Priority::Warning,
+            COMPOSITOR_SHELL_PART_ENDED.name,
             "the desktop shell's panel did not answer a ping within 5000 ms: its connection \
              closed; no process was named for it, so none is signalled"
                 .to_owned()
@@ -734,6 +756,7 @@ fn a_hidden_component_is_asked_as_it_is_due_to_show_and_ended_where_it_does_not_
         parts_said(&mut world),
         [(
             Priority::Warning,
+            COMPOSITOR_SHELL_PART_ENDED.name,
             "the desktop shell's overview did not answer a ping within 5000 ms: SIGKILL sent \
              through the pidfd of its process, and its connection closed"
                 .to_owned()
@@ -759,6 +782,7 @@ fn a_hidden_component_is_asked_as_it_is_due_to_show_and_ended_where_it_does_not_
         parts_said(&mut world),
         [(
             Priority::Warning,
+            COMPOSITOR_SHELL_PART_ENDED.name,
             "the desktop shell's close-dialog did not answer a ping within 5000 ms: SIGKILL sent \
              through the pidfd of its process, and its connection closed"
                 .to_owned()
@@ -786,9 +810,10 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
         reached(world, due);
     });
     assert_eq!(
-        world.session.take_said(),
+        named(world.session.take_said()),
         [(
             Priority::Warning,
+            COMPOSITOR_CLIENT_NOT_RESPONDING.name,
             "the greeter did not answer a ping within 5000 ms; it is asked again at its next \
              input"
                 .to_owned()
@@ -818,6 +843,7 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
         liveness_said(&mut world),
         [(
             Priority::Warning,
+            COMPOSITOR_CLIENT_NOT_RESPONDING.name,
             "the notifications did not answer a ping within 5000 ms; it is asked again at its \
              next input"
                 .to_owned()
@@ -843,8 +869,9 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
     reached(&mut kiosk, due);
     let said = liveness_said(&mut kiosk);
     assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].1, COMPOSITOR_CLIENT_NOT_RESPONDING.name);
     assert_eq!(
-        said[0].1,
+        said[0].2,
         "claimed=\"org.example.Kiosk\" (window 1) did not answer a ping within 5000 ms; a \
          kiosk shows its program as it is",
     );

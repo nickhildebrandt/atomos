@@ -376,7 +376,7 @@ impl ProcessListing {
                 imp.banner.set_revealed(false);
             }
             Err(error) => {
-                process_dialog::say(&imp.banner, &error);
+                process_dialog::say(&imp.banner, &error, &mut atomos_journal::Process);
             }
         }
     }
