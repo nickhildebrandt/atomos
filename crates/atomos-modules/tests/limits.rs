@@ -370,8 +370,15 @@ fn said_of(said: &str, opening: &str, side: &str) -> (u32, f64, u32) {
 }
 
 /// What the oracle says of `floods` against `ruleset`, loaded where the
-/// machine is on `network`.
-fn asked_of_the_oracle(ruleset: &str, network: &str, floods: &str) -> String {
+/// machine is on `network`, with `environment` set for it. The script is
+/// read by a shell [`common::oracle::NAMESPACED`] is defined in, which it
+/// makes each of its namespaces with.
+fn asked_of_the_oracle(
+    ruleset: &str,
+    network: &str,
+    floods: &str,
+    environment: &[(&str, &str)],
+) -> String {
     let file = tempfile::Builder::new()
         .suffix(".conf")
         .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
@@ -396,6 +403,7 @@ fn asked_of_the_oracle(ruleset: &str, network: &str, floods: &str) -> String {
         .arg(file.path())
         .env("FLOODS", floods)
         .env("NETWORK", network)
+        .envs(environment.iter().copied())
         .output()
         .expect("timeout, unshare and sh are installed");
     format!(
@@ -495,50 +503,14 @@ fn a_source_flooding_an_opening_is_dropped_above_its_ceiling_and_another_is_answ
         (written, "private", floods(&openings(&router), true)),
         (tunnelling, uplink.as_str(), floods(&tunnels, false)),
     ] {
-        let lines = floods
-            .iter()
-            .fold(String::new(), |mut lines, (_, line, _)| {
-                lines.push_str(line);
-                lines.push('\n');
-                lines
-            });
-        let said = asked_of_the_oracle(&ruleset, network, &lines);
-        for (opening, line, limit) in &floods {
-            let (sent, took, answered) = said_of(&said, opening, "a");
-            assert!(
-                answered >= limit.burst.get().min(sent)
-                    && f64::from(answered) <= ceiling(limit, took),
-                "{opening} ({line}): {answered} of {sent} through in {took} s, against a burst \
-                 of {} and {} a {}:\n{said}",
-                limit.burst,
-                limit.rate,
-                limit.per.word()
-            );
-            let (asked, _, answered) = said_of(&said, opening, "b");
-            assert_eq!(
-                answered, asked,
-                "{opening}: a second source, after the first one's flood, is answered in \
-                 full:\n{said}"
-            );
-            if opening.starts_with("wireguard/") {
-                let (completed, sent, took, received) = the_tunnel_said(&said, opening);
-                assert!(
-                    completed,
-                    "{opening}: b's handshake, while a floods:\n{said}"
-                );
-                // More than a source's ceiling of handshakes, every one of
-                // them received: the tunnel's data is not what is counted.
-                assert!(
-                    f64::from(sent) > ceiling(limit, took) && received == sent,
-                    "{opening}: {received} of {sent} through the tunnel in {took} s:\n{said}"
-                );
-            }
-        }
+        let lines = flood_lines(&floods);
+        let said = asked_of_the_oracle(&ruleset, network, &lines, &[]);
+        held_to_their_ceilings(&said, &floods);
 
         // The same floods, the limits taken out: each goes through whole,
         // so that every bound above is seen to be the ruleset's.
         let open = without(&ruleset, "limit rate over");
-        let unlimited = asked_of_the_oracle(&open, network, &lines);
+        let unlimited = asked_of_the_oracle(&open, network, &lines, &[]);
         for (opening, _, limit) in &floods {
             let (sent, took, answered) = said_of(&unlimited, opening, "a");
             assert!(
@@ -547,4 +519,116 @@ fn a_source_flooding_an_opening_is_dropped_above_its_ceiling_and_another_is_answ
             );
         }
     }
+}
+
+/// The oracle's `FLOODS`: each of `floods`' lines, one a line.
+fn flood_lines(floods: &[(String, String, Limit)]) -> String {
+    floods
+        .iter()
+        .fold(String::new(), |mut lines, (_, line, _)| {
+            lines.push_str(line);
+            lines.push('\n');
+            lines
+        })
+}
+
+/// What the oracle `said` of each of `floods`, against a ruleset with its
+/// limits: the first source let through its burst and no more than its
+/// ceiling, the second answered in full -- and a tunnel's handshake begun
+/// beside a flood of them, its data never counted.
+fn held_to_their_ceilings(said: &str, floods: &[(String, String, Limit)]) {
+    for (opening, line, limit) in floods {
+        let (sent, took, answered) = said_of(said, opening, "a");
+        assert!(
+            answered >= limit.burst.get().min(sent) && f64::from(answered) <= ceiling(limit, took),
+            "{opening} ({line}): {answered} of {sent} through in {took} s, against a burst of {} \
+             and {} a {}:\n{said}",
+            limit.burst,
+            limit.rate,
+            limit.per.word()
+        );
+        let (asked, _, answered) = said_of(said, opening, "b");
+        assert_eq!(
+            answered, asked,
+            "{opening}: a second source, after the first one's flood, is answered in full:\n{said}"
+        );
+        if opening.starts_with("wireguard/") {
+            let (completed, sent, took, received) = the_tunnel_said(said, opening);
+            assert!(
+                completed,
+                "{opening}: b's handshake, while a floods:\n{said}"
+            );
+            // More than a source's ceiling of handshakes, every one of
+            // them received: the tunnel's data is not what is counted.
+            assert!(
+                f64::from(sent) > ceiling(limit, took) && received == sent,
+                "{opening}: {received} of {sent} through the tunnel in {took} s:\n{said}"
+            );
+        }
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs nftables, ip, wg, nsenter, unshare, ping and python3, and the mechanism stage runs it"]
+fn a_source_flooding_an_opening_is_counted_once_its_namespaces_are_there_whatever_its_server_takes()
+{
+    // What a loaded machine did to the oracle by chance, done on purpose:
+    // every `unshare` held back a second before it unshares anything, and
+    // each server taking nothing of what it is sent, as one a machine gives
+    // no processor takes nothing until its socket's buffer is full and
+    // then loses the rest. A card moved before its namespace is there
+    // lands in the machine's own; a count of what the server took is short
+    // of what the ruleset let in. The oracle waits for each namespace and
+    // counts what the ruleset let in where the kernel judged it, and the
+    // datagrams' openings are held to their ceilings as above. The wait for
+    // the flood's mark is not broken here: nothing holds a processor's
+    // queue of packets taken in back on demand, and the mark's wait rests
+    // on the kernel handling that queue in order.
+    let (router, written) = built_router();
+    let floods: Vec<_> = floods(&openings(&router), false)
+        .into_iter()
+        .filter(|(opening, _, _)| opening.starts_with("udp/") || opening.starts_with("dhcp/"))
+        .collect();
+    assert!(!floods.is_empty(), "the router has openings of datagrams");
+    let searched = std::env::var_os("PATH").expect("a PATH");
+    let found = |program: &str| {
+        std::env::split_paths(&searched)
+            .map(|directory| directory.join(program))
+            .find(|at| at.is_file())
+            .unwrap_or_else(|| panic!("{program} is installed"))
+            .to_str()
+            .expect("a path in UTF-8")
+            .to_owned()
+    };
+    let held = common::oracle::scratch("atomos-limits-held");
+    // Written by a process of its own (§5d rule 36).
+    atomos_testkit::executable::write(
+        held.path().join("unshare"),
+        format!("#!/bin/sh\nsleep 1\nexec '{}' \"$@\"\n", found("unshare")),
+        0o755,
+    );
+    // A server says `listening` in the file it is handed sixth, where it
+    // is handed one, and takes nothing.
+    atomos_testkit::executable::write(
+        held.path().join("python3"),
+        format!(
+            "#!/bin/sh\n\
+             case \"$1\" in */listen.py) ;; *) exec '{}' \"$@\" ;; esac\n\
+             if [ \"$#\" -ge 6 ]; then eval \"told=\\${{$#}}\"; echo listening > \"$told\"; fi\n\
+             exec sleep 30\n",
+            found("python3")
+        ),
+        0o755,
+    );
+    let path = std::env::join_paths(
+        std::iter::once(held.path().to_owned()).chain(std::env::split_paths(&searched)),
+    )
+    .expect("a PATH");
+    let said = asked_of_the_oracle(
+        &written,
+        "private",
+        &flood_lines(&floods),
+        &[("PATH", path.to_str().expect("a PATH in UTF-8"))],
+    );
+    held_to_their_ceilings(&said, &floods);
 }
