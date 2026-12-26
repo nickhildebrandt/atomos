@@ -428,6 +428,50 @@ impl QuickSettingsMenu {
         }
     }
 
+    /// What the power menu's entries show, each as a person sees it, in
+    /// the menu's order: its name, then `hidden`, `offered`, or `greyed`
+    /// with the reason shown under its name -- `Suspend greyed (Not
+    /// allowed on this computer), Restart\u{2026} offered, ...` --, read of
+    /// the widgets, not of the model they are made from (roadmap M22.377).
+    #[must_use]
+    pub fn power_entries(&self) -> String {
+        let imp = self.imp();
+        [
+            (&*imp.suspend, Some(&*imp.suspend_hindrance)),
+            (&*imp.restart, Some(&*imp.restart_hindrance)),
+            (&*imp.power_off, Some(&*imp.power_off_hindrance)),
+            (&*imp.log_out, None),
+        ]
+        .into_iter()
+        .map(|(entry, hindrance)| entry_shown(entry, hindrance))
+        .collect::<Vec<_>>()
+        .join(", ")
+    }
+
+    /// The power menu's entries said to the journal once what changed
+    /// them settled, where they show what they did not when said last: the
+    /// one record of what a person was offered, which the desktop's QEMU
+    /// test reads.
+    fn power_entries_changed(&self) {
+        let imp = self.imp();
+        if imp.entries_due.replace(true) {
+            return;
+        }
+        glib::idle_add_local_once(glib::clone!(
+            #[weak(rename_to = menu)]
+            self,
+            move || {
+                let imp = menu.imp();
+                imp.entries_due.set(false);
+                let said = menu.power_entries();
+                if imp.entries_said.borrow().as_deref() != Some(said.as_str()) {
+                    journal::say(Priority::Info, &format!("the power menu's entries: {said}"));
+                    imp.entries_said.replace(Some(said));
+                }
+            }
+        ));
+    }
+
     /// Escape closes an open submenu before the menu.
     fn key_pressed(&self, key: gtk::gdk::Key) -> glib::Propagation {
         match self.open_submenu() {
@@ -598,21 +642,46 @@ pub fn symbolic(icon: &gio::Icon) -> gio::Icon {
     }
 }
 
+/// What `entry` of the power menu shows: its name -- its label's, or its
+/// first line's --, then `hidden`, `offered`, or `greyed` with the text of
+/// `hindrance` where that is shown.
+fn entry_shown(entry: &gtk::Button, hindrance: Option<&gtk::Label>) -> String {
+    let child = entry.child();
+    let name = child
+        .clone()
+        .and_downcast::<gtk::Label>()
+        .or_else(|| child.and_then(|child| child.first_child()).and_downcast())
+        .map_or_default(|label| label.label().to_string());
+    let why = hindrance
+        .filter(|label| label.is_visible())
+        .map(gtk::Label::label);
+    match (entry.is_visible(), entry.is_sensitive(), why) {
+        (false, _, _) => format!("{name} hidden"),
+        (true, true, _) => format!("{name} offered"),
+        (true, false, why) => format!(
+            "{name} greyed{}",
+            why.map_or_default(|why| format!(" ({why})"))
+        ),
+    }
+}
+
 /// The first action `menu` offers, to take the focus as it opens.
 fn first_offered(menu: &gtk::Revealer) -> Option<gtk::Widget> {
     first_button(&menu.child()?)
 }
 
-/// The first button shown under `widget`, depth first: a submenu's items
-/// stand in its box, or in a box of their own there.
+/// The first button shown under `widget` that can be chosen, depth first:
+/// a submenu's items stand in its box, or in a box of their own there; an
+/// entry shown greyed takes no focus (roadmap M22.377).
 fn first_button(widget: &gtk::Widget) -> Option<gtk::Widget> {
     let mut child = widget.first_child();
     while let Some(widget) = child {
         if widget.is_visible() {
             if widget.is::<gtk::Button>() {
-                return Some(widget);
-            }
-            if let Some(found) = first_button(&widget) {
+                if widget.is_sensitive() {
+                    return Some(widget);
+                }
+            } else if let Some(found) = first_button(&widget) {
                 return Some(found);
             }
         }

@@ -403,8 +403,16 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   roadmap M22.94): atomos's own session manager, `atomos-session-manager`,
   serves on the person's session bus the part of GNOME's
   `org.gnome.SessionManager` that GTK and the shell ask -- `Inhibit` and
-  its kin, `Logout`, `Shutdown`, `Reboot`, `CanShutdown`, `CanReboot` --
-  and no more of gnome-session. Every inhibition an app asks through GTK
+  its kin, `Logout`, `Shutdown`, `Reboot`, `Suspend`, and `CanShutdown`,
+  `CanReboot`, `CanSuspend` answering gnome-session main's
+  `ActionAvailability` -- and no more of gnome-session. The shell's power
+  menu asks it alone, as gnome-shell main does, and makes no call on the
+  system bus (roadmap M22.377). Where logind refuses one of the `Can`
+  questions, the session manager refuses the question with logind's own
+  error, where gnome-session answers "unavailable", so that the menu
+  shows the entry greyed with why rather than hiding it; where logind
+  does not answer, or the bus answers for it, with gnome-session's
+  general error. Every inhibition an app asks through GTK
   (the kit's `inhibit::Inhibitor`) is held for the session for as long as
   the app holds it, and asked of logind as a `block` inhibitor in the
   app's name, with atomos's own mapping (decision 0209's table) -- the
@@ -578,7 +586,25 @@ the browse's window, and nothing else of multicast DNS.
   refuses each inhibition the session manager asks, which it says in the
   journal ("logind holds no ... for ..."): the machine's sleep is not held
   off by the apps, and an idle suspend needs the same authority. The
-  session's end is held off still: the session asks it.
+  session's end is held off still: the session asks it. For the same
+  reason logind refuses the session manager every `CanSuspend`,
+  `CanReboot` and `CanPowerOff` (`AccessDenied`, "Permission denied": its
+  polkit check treats polkit's name without an owner as a refusal), so
+  the shell's menu shows Suspend, Restart and Power Off greyed, "Not
+  allowed on this computer", and Log Out alone offered. The grant that
+  ends it is the authority's, for `atomos-session-manager.service`
+  alone: logind's `power-off`, `reboot` and `suspend`, compiled from the
+  session manager's one table of its logind calls (`logind::Action`).
+  It is the least grant together with the session manager's own check,
+  which holds without the grant too: the session manager takes
+  `Suspend`, `Shutdown` and `Reboot` from the shell's top bar's unit
+  (`atomos-shell-panel.service` in the person's session slice) alone,
+  read of the caller's credentials on the session bus -- its user and a
+  pidfd of its process, placed by `atomos-peer` -- and refuses every
+  other client with `AccessDenied`, logind unasked; else logind's grant
+  to the session manager would be every program's of the session. The
+  questions (`CanSuspend`, `CanReboot`, `CanShutdown`) and `Logout`
+  stay every client's.
 - **The apps' own confinement** (M22.3, the sandbox helper): an app runs as
   the person in the person's service manager, under no more than an
   unprivileged process lays on itself -- no new privileges, no other

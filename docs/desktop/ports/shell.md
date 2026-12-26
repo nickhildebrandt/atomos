@@ -223,11 +223,11 @@ gnome-shell's order.
   `de.ts13.atomos.Shell` alone -- the top bar asks the bus for that name
   once (`RequestName`, queued, never replacing and never replaceable), and
   asks the daemon's `State` as the daemon comes and as the bus hands it
-  the name (`NameAcquired`); Suspend from logind (`Suspend(true)`,
-  `CanSuspend`); Restart, Power Off and Log Out from the session manager
-  (`org.gnome.SessionManager`'s `Reboot`, `Shutdown`, `Logout(0)`,
-  `CanReboot`, `CanShutdown` answering gnome-session's
-  `ActionAvailability`), as gnome-shell main asks them.
+  the name (`NameAcquired`); Suspend, Restart, Power Off and Log Out from
+  the session manager (`org.gnome.SessionManager`'s `Suspend`, `Reboot`,
+  `Shutdown`, `Logout(0)`, `CanSuspend`, `CanReboot`, `CanShutdown`
+  answering gnome-session main's `ActionAvailability`), as gnome-shell main
+  asks them. The shell makes no call on the system bus (roadmap M22.377).
   The shell ends the session no other way. Every call is made with
   `NO_AUTO_START`: the menu starts no owner.
 - **What is shown is what the owners said.** A slider dragged writes
@@ -247,14 +247,29 @@ gnome-shell's order.
   not known. The power menu's owners are asked again each time the menu
   opens, as polkit's answers change without a signal (`ShutdownItem`'s
   `forceUpdate`).
-- **Suspend departs from gnome-shell main**, which suspends through the
-  session manager (`systemActions.js`: `CanSuspend`, `Suspend` of
-  `org.gnome.SessionManager`): the block's brief names logind, and there is
-  no session manager yet (M22.94). Asked interactively, logind honours the
-  apps' inhibitors; where one blocks, polkit asks the person for the
-  administrator's password before it overrides it, where gnome-session
-  would first have asked the apps. Suspend moves to the session manager
-  with M22.94, as gnome-shell main has it.
+- **Suspend is the session manager's**, as gnome-shell main has it
+  (`systemActions.js`: `CanSuspend`, `Suspend` of `org.gnome.SessionManager`;
+  roadmap M22.377, which moved it from logind once M22.94 served it). The
+  session manager asks logind's `Suspend` interactively, which honours its
+  inhibitors, the apps' among them. It takes `Suspend`, `Shutdown` and
+  `Reboot` from the top bar's unit alone, read of the caller's
+  credentials on the bus, and refuses every other client with
+  `AccessDenied` (`atomos-session-manager`'s `caller`).
+- **An answer the session manager could not give shows its entry greyed,
+  with why** under its name -- "Not allowed on this computer" where the
+  question was refused (`AccessDenied`: logind's refusal, which the session
+  manager passes on), "The computer did not answer" otherwise --, never
+  hidden as if the machine could not, and never offered to fail once
+  chosen (roadmap M22.377; the model's `Answer`, `Hindrance`). An owner
+  that does not know the question (`UnknownMethod`) offers nothing. The
+  panel says to the journal what the menu's entries show whenever it
+  changes, read of the entries' widgets -- shown or not, sensitive or
+  not, and the reason under the name ("the power menu's entries: Suspend
+  greyed (Not allowed on this computer), ..."), not of the model they are
+  made from --, the record the desktop's QEMU test judges. A question that
+  failed is said to the journal only where its failure is not the one
+  said last, in the panel and in the session manager alike: each opening
+  of the menu asks again, and a refusal known adds nothing.
 - **The session's end is offered on an answered call, never on a name.**
   The session manager's answer to `CanShutdown` offers Restart, Power Off
   and Log Out at all, each then as its `Can` method says (Log Out
@@ -383,21 +398,23 @@ never given up); at a session's end its unit is stopped first.
   no bus, each component's way), and the quick settings against fakes of
   their owners on the test's bus -- the settings daemon served from its
   own introspection, a notification daemon answering the owner of
-  `de.ts13.atomos.Shell` alone, logind and the testkit's session manager,
-  served or serving the inhibitions alone, leaving and coming back (the
+  `de.ts13.atomos.Shell` alone, and the testkit's session manager, served,
+  refusing every question as logind refuses it today, or serving the
+  inhibitions alone, leaving and coming back (the
   owners' state shown, a desktop without battery or backlight, the
   brightness dragged, stepped and told, a drag not pulled back by the
   daemon's echoes, the slider keeping its focus as it moves, Do Not
   Disturb asked, refused, told, told in another shape and the shell's name
   lost and handed back, each owner's actions and their absence, the
-  session's end offered on an answered call alone, the keyboard alone --
+  session's end offered on an answered call alone, an answer it could not
+  give shown greyed with why and asking nothing, the keyboard alone --
   the Tab chain, an arrow key, the power menu opened and Suspend run by
   keys --, a menu toggle's setting and arrow, the Settings by activation,
   no bus, the top bar started with them; the volume the daemon's, its
   writes, mutings and refusals, the input shown while an app records, a
   slider's menu choosing its device and keeping its focus as devices come
   and go, a scroll over the top bar's icon), the close dialog; six
-  translation tests. Twenty reference pictures with their accessibility
+  translation tests. Twenty-one reference pictures with their accessibility
   trees (`tests/golden/`), the quick settings' among them in English and
   German, muted, with the output's devices open, with the input
   recording, the top bar's volume icon, and the close dialog's.
@@ -506,9 +523,11 @@ sees, which needs a product decision.
    gnome-shell hides it for a single local account (section 8).
 10. **F** The brightness slider is not pulled back while it is dragged:
     the daemon's echoes of earlier writes are not shown while writes run.
-11. **D** Suspend is logind's until M22.94 (section 3b): where an app
-    blocks it, polkit asks for the administrator's password, where
-    gnome-shell's session manager would ask the apps first.
+11. **D** An action the session manager could not say may be taken is
+    shown greyed with why under its name (section 3b), where gnome-shell
+    hides it (`_updateHaveSuspend`'s `catch`): the person sees that the
+    machine has the action and that the computer does not let it be taken
+    now, rather than a menu that lost an entry (roadmap M22.377).
 12. **D** The close dialog's default is Wait, not Force Quit: Enter waits,
     so that a key meant for the frozen app ends nothing (gnome-shell#5781:
     with Force Quit the default, an Enter meant for the app ends it). Force
