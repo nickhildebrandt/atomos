@@ -26,6 +26,7 @@ atomos-time:x:823:
 atomos-time-steer:x:469:
 atomos-realtime:x:513:
 atomos-drawing:x:702:
+atomos-greeter:x:566:
 atomos-search-feed:x:146:
 ada:x:36398:
 == /etc/gshadow  file, 0640, 0:42
@@ -41,10 +42,17 @@ atomos-time:!::
 atomos-time-steer:!::
 atomos-realtime:!::
 atomos-drawing:!::
+atomos-greeter:!::
 atomos-search-feed:!::
 ada:!::
 == /etc/pam.d/atomos-desktop  file, 0644, 0:0
 # Written by atomos: the desktop's session, opened at boot for its person (desktop.users).
+# Changes here are replaced on the next build; change the configuration instead.
+account  required  pam_unix.so
+session  required  pam_unix.so
+session  required  pam_systemd.so
+== /etc/pam.d/atomos-greeter  file, 0644, 0:0
+# Written by atomos: the login screen's session, opened by its compositor's unit (desktop).
 # Changes here are replaced on the next build; change the configuration instead.
 account  required  pam_unix.so
 session  required  pam_unix.so
@@ -58,6 +66,7 @@ atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
 atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
 atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
+atomos-greeter:x:566:566:atomos-greeter:/nonexistent:/usr/sbin/nologin
 atomos-search-feed:x:146:146:atomos-search-feed:/nonexistent:/usr/sbin/nologin
 ada:x:36398:36398:ada:/home/ada:/bin/bash
 == /etc/shadow  file, 0640, 0:42
@@ -69,6 +78,7 @@ atomos-time:!:::::::
 atomos-time-steer:!:::::::
 atomos-realtime:!:::::::
 atomos-drawing:!:::::::
+atomos-greeter:!:::::::
 atomos-search-feed:!:::::::
 ada:!:::::::
 == /etc/systemd/system/atomos-consoles.service  file, 0644, 0:0
@@ -189,7 +199,7 @@ DevicePolicy=closed
 Description=The atomos Desktop, ada's session
 Requires=atomos-drawing.service
 Upholds=atomos-shell-panel.service atomos-shell-overview.service atomos-shell-switcher.service atomos-shell-close-dialog.service
-After=atomos-drawing.service
+After=atomos-drawing.service atomos-power.service
 OnFailure=atomos-consoles.service
 Conflicts=getty@tty1.service
 After=getty@tty1.service systemd-user-sessions.service
@@ -310,38 +320,43 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-== /etc/systemd/system/atomos-power.service  file, 0644, 0:0
-# Written by atomos: the atomos-power service.
+== /etc/systemd/system/atomos-greeter-session-console.service  file, 0644, 0:0
+# Written by atomos: the atomos-greeter-session-console service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=The power profiles and the empty battery's power-off
-Before=atomos-desktop.service
-Requires=atomos-power.socket
-After=atomos-power.socket
+Description=Hold tty1 for the session of atomos-greeter-session
+PartOf=atomos-greeter-session.service
+OnFailure=atomos-consoles.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service
 
 [Service]
-Type=notify
-Slice=workload.slice
-StandardInput=socket
-StandardOutput=journal
-StandardError=journal
-ExecStart=/usr/lib/atomos/atomos-power
-Restart=on-failure
-WatchdogSec=120s
-WatchdogSignal=SIGKILL
-# As root (§12b): this unit writes the power profiles to the processors' and the firmware's settings, root's files under /sys, and asks systemd's manager, which takes a power-off from root alone, to power the machine off at an empty battery.
+Type=exec
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-init hold-the-console
+Restart=no
+# As root (§12b): this unit holds the session's console as the leader of its own session, which no process of the person's may end: a process in the person's name, as the compositor is, would let the console go to the person's processes as it ended (decision 0293).
 User=root
 Group=root
-PrivatePIDs=yes
-StateDirectory=atomos-power
-ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile
+X-AtomosMachinePIDs=it leads the session whose controlling terminal the console is itself, the process its unit's stop ends: never one of a PID namespace's that systemd's process outside it would lead. It reads no process but its own
+# Out of the out-of-memory killer's reach (decision 0293): the holder's end leaves the console free for a moment before its session ends, which root alone may then cause; it holds one descriptor and no data, so its end would free nothing.
+OOMScoreAdjust=-1000
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty-fail
+StandardOutput=journal
+StandardError=journal
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=AF_UNIX AF_NETLINK
+RestrictAddressFamilies=none
 CapabilityBoundingSet=
+DeviceAllow=/dev/tty1 rw
 PrivateDevices=yes
+BindPaths=/dev/tty1
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -366,23 +381,134 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
-
-[Install]
-WantedBy=multi-user.target
-== /etc/systemd/system/atomos-power.socket  file, 0644, 0:0
-# Written by atomos: the socket of the atomos-power service.
+== /etc/systemd/system/atomos-greeter-session.service  file, 0644, 0:0
+# Written by atomos: the atomos-greeter-session service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=The socket of: The power profiles and the empty battery's power-off
+Description=The atomos Desktop's login screen, its compositor in a session of its own
+Requires=atomos-drawing.service
+BindsTo=atomos-greeter.service
+Wants=atomos-greeter.service
+After=atomos-drawing.service
+OnFailure=atomos-consoles.service
+Conflicts=getty@tty1.service
+After=getty@tty1.service systemd-user-sessions.service
+BindsTo=atomos-greeter-session-console.service
+After=atomos-greeter-session-console.service
 
-[Socket]
-ListenStream=/run/atomos-power/de.ts13.atomos.Power
-SocketMode=0666
-DirectoryMode=0755
-Accept=no
+[Service]
+Type=notify
+Slice=workload.slice
+ExecStart=/usr/lib/atomos/atomos-compositor --greeter
+Restart=on-failure
+RestartMode=direct
+User=atomos-greeter
+Group=atomos-greeter
+OOMScoreAdjust=0
+PAMName=atomos-greeter
+TTYPath=/dev/tty1
+RuntimeDirectoryMode=0700
+StandardOutput=journal
+StandardError=journal
+UtmpIdentifier=tty1
+UtmpMode=user
+UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS
+Environment=XDG_SESSION_CLASS=greeter
+Environment=XDG_SESSION_DESKTOP=atomos
+Environment=XDG_SESSION_TYPE=wayland
+EnvironmentFile=/run/atomos-drawing/drawing.env
+RuntimeDirectory=atomos-greeter-session
+LimitNOFILE=154624
 
-[Install]
-WantedBy=sockets.target
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+RestrictAddressFamilies=AF_NETLINK AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+BindPaths=-/dev/dri/renderD128 -/dev/dri/renderD129 -/dev/dri/renderD130 -/dev/dri/renderD131 -/dev/dri/renderD132 -/dev/dri/renderD133 -/dev/dri/renderD134 -/dev/dri/renderD135 -/dev/dri/renderD136 -/dev/dri/renderD137 -/dev/dri/renderD138 -/dev/dri/renderD139 -/dev/dri/renderD140 -/dev/dri/renderD141 -/dev/dri/renderD142 -/dev/dri/renderD143 -/dev/dri/renderD144 -/dev/dri/renderD145 -/dev/dri/renderD146 -/dev/dri/renderD147 -/dev/dri/renderD148 -/dev/dri/renderD149 -/dev/dri/renderD150 -/dev/dri/renderD151 -/dev/dri/renderD152 -/dev/dri/renderD153 -/dev/dri/renderD154 -/dev/dri/renderD155 -/dev/dri/renderD156 -/dev/dri/renderD157 -/dev/dri/renderD158 -/dev/dri/renderD159 -/dev/dri/renderD160 -/dev/dri/renderD161 -/dev/dri/renderD162 -/dev/dri/renderD163 -/dev/dri/renderD164 -/dev/dri/renderD165 -/dev/dri/renderD166 -/dev/dri/renderD167 -/dev/dri/renderD168 -/dev/dri/renderD169 -/dev/dri/renderD170 -/dev/dri/renderD171 -/dev/dri/renderD172 -/dev/dri/renderD173 -/dev/dri/renderD174 -/dev/dri/renderD175 -/dev/dri/renderD176 -/dev/dri/renderD177 -/dev/dri/renderD178 -/dev/dri/renderD179 -/dev/dri/renderD180 -/dev/dri/renderD181 -/dev/dri/renderD182 -/dev/dri/renderD183 -/dev/dri/renderD184 -/dev/dri/renderD185 -/dev/dri/renderD186 -/dev/dri/renderD187 -/dev/dri/renderD188 -/dev/dri/renderD189 -/dev/dri/renderD190 -/dev/dri/renderD191
+Environment=MESA_SHADER_CACHE_DISABLE=true
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-greeter.service  file, 0644, 0:0
+# Written by atomos: the atomos-greeter service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The atomos Desktop's login screen
+StartLimitIntervalSec=60
+StartLimitBurst=3
+BindsTo=atomos-greeter-session.service
+After=atomos-greeter-session.service atomos-login.service atomos-drawing.service
+
+[Service]
+Type=exec
+Slice=user-566-session.slice
+ExecStart=/usr/lib/atomos/atomos-greeter --login-socket /run/atomos-login/de.ts13.atomos.Login
+Restart=on-failure
+RestartMode=direct
+RestartSec=1s
+User=atomos-greeter
+Group=atomos-greeter
+OOMScoreAdjust=0
+Environment=GSETTINGS_SCHEMA_DIR=/usr/share/atomos/desktop/schemas
+Environment=WAYLAND_DISPLAY=/run/atomos-greeter-session/wayland-1
+Environment=XDG_RUNTIME_DIR=/run/atomos-greeter
+Environment=XDG_SESSION_TYPE=wayland
+EnvironmentFile=/run/atomos-drawing/drawing.env
+RuntimeDirectory=atomos-greeter
+RuntimeDirectoryMode=0700
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+DeviceAllow=/dev/dri/renderD128 rw
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
 == /etc/systemd/system/atomos-realtime.service  file, 0644, 0:0
 # Written by atomos: the atomos-realtime service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -877,7 +1003,6 @@ WantedBy=sockets.target
 Wants=atomos-consoles.service
 After=atomos-consoles.service
 == /etc/systemd/system/multi-user.target.wants/atomos-desktop.service  link to ../atomos-desktop.service, 0777, 0:0
-== /etc/systemd/system/multi-user.target.wants/atomos-power.service  link to ../atomos-power.service, 0777, 0:0
 == /etc/systemd/system/rescue.service.d/20-atomos-consoles.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of rescue.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -886,7 +1011,6 @@ After=atomos-consoles.service
 [Unit]
 Wants=atomos-consoles.service
 After=atomos-consoles.service
-== /etc/systemd/system/sockets.target.wants/atomos-power.socket  link to ../atomos-power.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-search-feed.socket  link to ../atomos-search-feed.socket, 0777, 0:0
 == /etc/systemd/system/sockets.target.wants/atomos-wake.socket  link to ../atomos-wake.socket, 0777, 0:0
 == /etc/systemd/system/user-36398-session.slice.d/30-atomos-seat-account.conf  file, 0644, 0:0
@@ -922,8 +1046,6 @@ enable fstrim.timer
 
 # The units the desktop module runs:
 enable atomos-desktop.service
-enable atomos-power.service
-enable atomos-power.socket
 enable atomos-search-feed.socket
 enable atomos-session-manager.service
 enable atomos-wake.socket
@@ -975,10 +1097,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.ArchiveManager
-ExecStart=/usr/bin/atomos-archive-manager
+ExecStart=/usr/bin/atomos-archive-manager --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -996,10 +1119,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.Calculator
-ExecStart=/usr/bin/atomos-calculator
+ExecStart=/usr/bin/atomos-calculator --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1017,10 +1141,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.Camera
-ExecStart=/usr/bin/atomos-camera
+ExecStart=/usr/bin/atomos-camera --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1038,10 +1163,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.Clocks
-ExecStart=/usr/bin/atomos-clocks
+ExecStart=/usr/bin/atomos-clocks --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1059,10 +1185,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.Console
-ExecStart=/usr/bin/atomos-console
+ExecStart=/usr/bin/atomos-console --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1080,10 +1207,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.Files
-ExecStart=/usr/bin/atomos-files
+ExecStart=/usr/bin/atomos-files --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1101,10 +1229,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.SoundRecorder
-ExecStart=/usr/bin/atomos-sound-recorder
+ExecStart=/usr/bin/atomos-sound-recorder --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1122,10 +1251,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.SystemMonitor
-ExecStart=/usr/bin/atomos-system-monitor
+ExecStart=/usr/bin/atomos-system-monitor --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1143,10 +1273,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.SystemSettings
-ExecStart=/usr/bin/atomos-system-settings
+ExecStart=/usr/bin/atomos-system-settings --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1164,10 +1295,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.TextEditor
-ExecStart=/usr/bin/atomos-text-editor
+ExecStart=/usr/bin/atomos-text-editor --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1232,7 +1364,6 @@ KeyringMode=private
 Description=The atomos Desktop's session
 ConditionUser=ada
 BindsTo=graphical-session.target
-Wants=app-de.ts13.atomos.ArchiveManager.service app-de.ts13.atomos.Calculator.service app-de.ts13.atomos.Camera.service app-de.ts13.atomos.Clocks.service app-de.ts13.atomos.Console.service app-de.ts13.atomos.Files.service app-de.ts13.atomos.SoundRecorder.service app-de.ts13.atomos.SystemMonitor.service app-de.ts13.atomos.SystemSettings.service app-de.ts13.atomos.TextEditor.service
 == /usr/lib/systemd/user/atomos-search.service  file, 0644, 0:0
 # Written by atomos: atomos-search.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.

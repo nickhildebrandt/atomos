@@ -256,26 +256,28 @@ const MEASURED: &str = "MEASURED 0359";
 /// How often each program is started (Q-664: at least twenty times).
 const STARTS: u32 = 20;
 
-/// The apps whose starts are measured beside the shell's parts: one that
-/// lists files with their icons, one that lays out text, and a small one
-/// -- each started by her service manager, as the session starts them.
+/// The apps whose starts are measured beside the shell's parts, by their
+/// application identifiers: one that lists files with their icons, one that
+/// lays out text, and a small one -- each opened by its name on the session
+/// bus, as a launcher opens it, the bus starting its unit.
 const MEASURED_APPS: [&str; 3] = [
-    "app-de.ts13.atomos.Files.service",
-    "app-de.ts13.atomos.TextEditor.service",
-    "app-de.ts13.atomos.Calculator.service",
+    "de.ts13.atomos.Files",
+    "de.ts13.atomos.TextEditor",
+    "de.ts13.atomos.Calculator",
 ];
 
 /// The script that starts `unit` of the service manager `systemctl`
-/// speaks to [`STARTS`] times, and says for each start the processor time
-/// the unit's processes spent, read from its control group's `cpu.stat`
-/// five seconds after the start -- the start and its first frames, which
-/// end well within them, and whatever the program does idle until then --
-/// and the time spent when its start returned: the program's line, its run,
-/// both in microseconds.
-fn starts(systemctl: &str, unit: &str) -> String {
+/// speaks to [`STARTS`] times, each start by `start` -- a part's unit
+/// started again, an app's unit stopped and the app opened -- and says for
+/// each start the processor time the unit's processes spent, read from its
+/// control group's `cpu.stat` five seconds after the start -- the start and
+/// its first frames, which end well within them, and whatever the program
+/// does idle until then -- and the time spent when its start returned: the
+/// program's line, its run, both in microseconds.
+fn starts(systemctl: &str, unit: &str, start: &str) -> String {
     format!(
         "for run in $(seq {STARTS}); do \
-           {systemctl} restart {unit} || exit 1; \
+           {start} || exit 1; \
            group=/sys/fs/cgroup$({systemctl} show --property=ControlGroup --value {unit}); \
            begun=$(sed -n 's/^usage_usec //p' \"$group/cpu.stat\"); \
            sleep 5; \
@@ -308,19 +310,22 @@ fn fontconfig_starts() -> String {
 pub(crate) fn the_starts_measured(port: u16, (key, root): (&Path, &Path)) {
     let mut said = String::new();
     for part in atomos_programs::SHELL_PARTS {
-        said.push_str(&as_root(
-            port,
-            root,
-            &starts("systemctl", &format!("atomos-shell-{part}.service")),
-        ));
+        let unit = format!("atomos-shell-{part}.service");
+        let start = format!("systemctl restart {unit}");
+        said.push_str(&as_root(port, root, &starts("systemctl", &unit, &start)));
     }
     for app in MEASURED_APPS {
+        let unit = atomos_peer::unit::app_unit(app);
+        let start = format!(
+            "systemctl --user stop {unit} && {}",
+            super::desktop_apps::activations(&[app])
+        );
         said.push_str(&as_ada(
             port,
             key,
             &format!(
                 "rm -rf \"$HOME/.cache/fontconfig\"; {}",
-                starts("systemctl --user", app)
+                starts("systemctl --user", &unit, &start)
             ),
             "her apps could not be started again",
         ));
