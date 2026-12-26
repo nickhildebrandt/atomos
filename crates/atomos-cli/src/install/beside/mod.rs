@@ -362,7 +362,12 @@ pub(super) fn finished(
         uki: (built, &uki),
         system: slot.in_its_slot(),
     };
-    hardware_held(&image, &hardware, &super::this_machine(), output)?;
+    hardware_held(
+        (&image, &selected.sockets_named()),
+        &hardware,
+        &super::this_machine(),
+        output,
+    )?;
     super::selection_said(output, &selected, &hardware, Path::new("/"));
     let system = slot.in_its_slot();
     let disk = Direct::new(&file, alignment);
