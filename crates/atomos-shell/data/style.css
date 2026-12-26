@@ -446,6 +446,18 @@ popover.quick-settings-popover > contents {
   background-color: alpha(#ffffff, 0.1);
 }
 
+.quick-toggle-menu .popup-menu-item:disabled {
+  /* An action shown that cannot be taken (roadmap M22.377): gnome-shell's
+     insensitive menu item, half its colour, _popovers.scss */
+  color: alpha(#ffffff, 0.5);
+}
+
+.quick-toggle-menu .popup-menu-item .hindrance {
+  /* Why it cannot be taken, under its name: new in the port, where
+     gnome-shell hides the action. */
+  font-size: 0.9em;
+}
+
 .quick-toggle-menu .popup-separator-menu-item {
   /* .popup-separator-menu-item: a line of transparentize($fg_color, .85),
      _popovers.scss */

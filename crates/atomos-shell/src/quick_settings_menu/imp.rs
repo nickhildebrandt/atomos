@@ -54,6 +54,27 @@ pub struct QuickSettingsMenu {
     /// The power menu.
     #[template_child]
     pub(super) power_menu: gtk::TemplateChild<gtk::Revealer>,
+    /// Suspend's entry.
+    #[template_child]
+    pub(super) suspend: gtk::TemplateChild<gtk::Button>,
+    /// Restart's entry.
+    #[template_child]
+    pub(super) restart: gtk::TemplateChild<gtk::Button>,
+    /// Power Off's entry.
+    #[template_child]
+    pub(super) power_off: gtk::TemplateChild<gtk::Button>,
+    /// Log Out's entry.
+    #[template_child]
+    pub(super) log_out: gtk::TemplateChild<gtk::Button>,
+    /// Why Suspend cannot be taken, under its name.
+    #[template_child]
+    pub(super) suspend_hindrance: gtk::TemplateChild<gtk::Label>,
+    /// Why Restart cannot be taken, under its name.
+    #[template_child]
+    pub(super) restart_hindrance: gtk::TemplateChild<gtk::Label>,
+    /// Why Power Off cannot be taken, under its name.
+    #[template_child]
+    pub(super) power_off_hindrance: gtk::TemplateChild<gtk::Label>,
     /// The output's slider's row.
     #[template_child]
     pub(super) output: gtk::TemplateChild<gtk::Box>,
@@ -106,6 +127,11 @@ pub struct QuickSettingsMenu {
     pub(super) open: Cell<Option<Item>>,
     /// Each item's widget and each submenu, held while out of the grid.
     pub(super) held: RefCell<Vec<gtk::Widget>>,
+    /// What the journal was told last of the power menu's entries: none
+    /// before its first word.
+    pub(super) entries_said: RefCell<Option<String>>,
+    /// Whether the entries are to be said once what changes them settled.
+    pub(super) entries_due: Cell<bool>,
 }
 
 #[glib::object_subclass]
@@ -234,6 +260,7 @@ impl ObjectImpl for QuickSettingsMenu {
             }
         }
         self.held.replace(held);
+        self.power_entries(&model);
         for shown in ["backlight", "output-shown", "input-shown"] {
             model.connect_notify_local(
                 Some(shown),
@@ -271,3 +298,68 @@ impl QuickSettingsMenu {
 impl WidgetImpl for QuickSettingsMenu {}
 
 impl BoxImpl for QuickSettingsMenu {}
+
+impl QuickSettingsMenu {
+    /// Each of the power menu's actions taken where the session manager
+    /// offers it -- its action enabled, which makes its entry sensitive --,
+    /// and why it cannot be taken said under its name where its question
+    /// failed (roadmap M22.377): a label shown only with something to say.
+    fn power_entries(&self, model: &QuickSettings) {
+        let obj = self.obj();
+        for (name, offered) in [
+            (super::SUSPEND, "can-suspend"),
+            (super::RESTART, "can-restart"),
+            (super::POWER_OFF, "can-power-off"),
+            (super::LOG_OUT, "can-log-out"),
+        ] {
+            let enable = glib::clone!(
+                #[weak]
+                obj,
+                move |model: &QuickSettings| {
+                    obj.action_set_enabled(name, model.property::<bool>(offered));
+                }
+            );
+            enable(model);
+            model.connect_notify_local(Some(offered), move |model, _| enable(model));
+        }
+        for (label, hindrance) in [
+            (&*self.suspend_hindrance, "suspend-hindrance"),
+            (&*self.restart_hindrance, "restart-hindrance"),
+            (&*self.power_off_hindrance, "power-off-hindrance"),
+        ] {
+            model
+                .bind_property(hindrance, label, "label")
+                .sync_create()
+                .build();
+            model
+                .bind_property(hindrance, label, "visible")
+                .transform_to(|_, why: String| Some(!why.is_empty()))
+                .sync_create()
+                .build();
+        }
+        // What the entries show, said as the widgets show it -- each
+        // shown or not, sensitive or not, and its reason's text --, once
+        // after whatever changed them settled.
+        let changed = glib::clone!(
+            #[weak]
+            obj,
+            move || obj.power_entries_changed()
+        );
+        for entry in [
+            self.suspend.upcast_ref::<gtk::Widget>(),
+            self.restart.upcast_ref(),
+            self.power_off.upcast_ref(),
+            self.log_out.upcast_ref(),
+            self.suspend_hindrance.upcast_ref(),
+            self.restart_hindrance.upcast_ref(),
+            self.power_off_hindrance.upcast_ref(),
+        ] {
+            // A button's and a label's own properties alike.
+            for property in ["visible", "sensitive", "label"] {
+                let changed = changed.clone();
+                entry.connect_notify_local(Some(property), move |_, _| changed());
+            }
+        }
+        obj.power_entries_changed();
+    }
+}
