@@ -20,9 +20,9 @@ use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_hardware::drivers::Families;
 use atomos_init::arrival::{self, Waited};
 use atomos_init::esp;
-use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::search::Search;
 use atomos_init::slot;
 use atomos_journal::Priority;

@@ -27,6 +27,11 @@ atomos-error = { workspace = true }
 # file forgotten before it is mounted, a sealed key spread onto each of the
 # boot set: the one FAT implementation's editor (D-20261223-0355).
 atomos-fat = { workspace = true }
+# The image's driver tables, by family, which an interface's `modalias`
+# is matched against while the system is looked for: the one reader of
+# them, which Setup and `atomos doctor` judge a device's driver by too
+# (decision 0310, M8.46).
+atomos-hardware = { workspace = true }
 # Where the initramfs carries the image's own command line and a test's
 # layer, written once for the build, the test fitting and PID 1 alike: a
 # leaf that depends on nothing.
