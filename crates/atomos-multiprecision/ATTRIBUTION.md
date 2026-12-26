@@ -10,10 +10,34 @@ trimmed to what the Calculator counts with and restructured, as decision
 0131 records. It is atomos code: held to every rule of atomos's own, not
 offered back, and not kept compatible with either crate. Their upstream is
 watched all the same, as decision 0125 watches adopted code
-(`ci/adopted.tsv`, `cargo xtask adopted`, `ci/adopted.py watch`): the code follows rug 1.30.0 and
-gmp-mpfr-sys 1.7.1, read on 2026-12-20; an advisory against either fails
+(`ci/adopted.tsv`, `cargo xtask adopted`, `ci/adopted.py watch`): the code follows rug 1.30.0,
+read on 2026-12-20, and gmp-mpfr-sys 1.7.2, read on 2026-12-26 (see
+[Releases read](#releases-read)); an advisory against either fails
 the `deps` stage, and a later release is a dated work item, to be read for
 what changed in the files named below.
+
+## Releases read
+
+rug 1.29.0 and 1.30.0 and gmp-mpfr-sys 1.7.0 and 1.7.1 were read on
+2026-12-20, with nothing to take over (decision 0131, point 7).
+
+**gmp-mpfr-sys 1.7.2** (read 2026-12-26) changes all three files named
+below; none changes what this crate took, so nothing was taken over:
+
+- `src/mpfr.rs` adds the constants `FLAGS_UNDERFLOW` to `FLAGS_DIVBY0`
+  and `FLAGS_ALL` (MPFR's `MPFR_FLAGS_*`: 1, 2, 4, 8, 16 and 32, and
+  their union) and a test of the flag functions: this crate declares no
+  flag function and neither reads nor sets MPFR's flags (precondition
+  MP-8), so a constant of them would be unused here.
+- `src/gmp.rs`, `src/mpc.rs` and `src/mpfr.rs` mend links of their
+  documentation to the libraries' manuals (`mpf_set_d`, `mpf_cmp`,
+  `mpf_cmp_z`, `mpn_sub_n`, `mpn_mod_1`, `mpc_sub`, the `mpcr_` and
+  `mpcb_` functions' section, `mpfr_fpif_export` and `mpfr_fpif_import`,
+  `mpfr_flags_test`, `mpfr_exp_t`), and `src/mpc.rs` drops an unused
+  import from its example: these change no declaration, layout or
+  constant. Of those functions and types this crate declares `mpc_sub`,
+  without such a link, and takes `mpfr_exp_t` as `c_long`, whose
+  definition the release does not change; the rest it does not use.
 
 ## Licence
 
@@ -55,7 +79,7 @@ names and rules, and checked against the libraries' manuals and headers.
 
 - gmp-mpfr-sys `src/gmp.rs`, `src/mpfr.rs`, `src/mpc.rs` -> `raw`: the
   layouts of `mpz_t`, `mpq_t`, `mpfr_t` and `mpc_t` and the declarations
-  of the 130 functions called, for Debian's amd64 (no build script: the
+  of the 131 functions called, for Debian's amd64 (no build script: the
   header values the crate's build script found are constants, held by the
   tests of precondition MP-1).
 - rug `src/ext/xmpz.rs`, `src/ext/xmpq.rs`, `src/ext/xmpfr.rs`,
