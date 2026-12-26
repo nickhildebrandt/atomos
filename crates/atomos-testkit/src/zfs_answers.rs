@@ -289,8 +289,18 @@ pub const STEPS: &[Step] = &[
     call("unload-key ROOT/data"),
     call("get -H -o value keystatus ROOT/data"),
     call("get -H -o value keystatus ROOT/data/home"),
+    // Every key below a dataset, with the root it is loaded at: as the
+    // check lists what a check cut short left loaded, let go and loaded.
+    unordered(
+        "list -H -o name,encryptionroot,keystatus -t filesystem -r ROOT",
+        &[],
+    ),
     call("load-key -L file://WORK/key ROOT/data"),
     call("load-key -L file://WORK/key ROOT/data"),
+    unordered(
+        "list -H -o name,encryptionroot,keystatus -t filesystem -r ROOT",
+        &[],
+    ),
     call("allow -u root snapshot,hold,release ROOT/data"),
     call("unallow -r -u root ROOT/data"),
 ];
@@ -562,7 +572,7 @@ mod tests {
 
         #[test]
         fn any_recorded_line_changed_to_any_other_text_is_named(
-            at in 0_usize..264,
+            at in 0_usize..288,
             text in "[ -~\t\r]{0,40}",
         ) {
             // Technique: property. Whatever one line of the recording is
@@ -613,7 +623,7 @@ mod tests {
         // of its places. Each fails at its own line, saying what was
         // answered and what the recording says: none is hidden by another.
         let recorded: Vec<&str> = lines(ANSWERS).collect();
-        assert_eq!(recorded.len(), 264);
+        assert_eq!(recorded.len(), 288);
         for (at, line) in recorded.iter().enumerate() {
             let changed = recorded
                 .iter()
@@ -648,18 +658,18 @@ mod tests {
         assert_eq!(
             held(&more, ANSWERS).map_err(|otherwise| otherwise.to_string()),
             Err(
-                "zfs answered otherwise at line 265:\n  exit 0\nwhere the answers recorded \
+                "zfs answered otherwise at line 289:\n  exit 0\nwhere the answers recorded \
                  say:\n  (nothing more)"
                     .to_owned()
             )
         );
         let less = lines(ANSWERS)
-            .take(263)
+            .take(287)
             .fold(String::new(), |less, line| less + line + "\n");
         assert_eq!(
             held(&less, ANSWERS).map_err(|otherwise| otherwise.to_string()),
             Err(
-                "zfs answered less than the answers recorded say, which go on at line 264:\n  \
+                "zfs answered less than the answers recorded say, which go on at line 288:\n  \
                  exit 0"
                     .to_owned()
             )

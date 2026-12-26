@@ -551,7 +551,9 @@ const ROWS: &[Row] = &[
         // held and one of an older backup under a newer moment's name, each
         // of which restarts nothing; and a restore stopped by SIGKILL right
         // after its record, right before it, and between moving a dataset
-        // aside and making it unmountable, each carried out exactly once.
+        // aside and making it unmountable, each carried out exactly once;
+        // and a check stopped by SIGKILL with its snapshot mounted, whose
+        // key the next check lets go of first.
         faults: Tests(&[
             "a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then",
             "a_restore_stopped_once_it_is_recorded_is_found_carried_out_and_left_alone_at_the_next_start",
@@ -569,6 +571,8 @@ const ROWS: &[Row] = &[
             "a_dataset_in_the_clear_under_another_root_or_key_or_with_a_property_of_its_own_is_neither_checked_nor_restored",
             "a_restore_order_is_fetched_checked_and_marked_where_only_root_marks",
             "a_checked_restore_is_put_in_place_as_the_machine_starts_and_confirmed_once",
+            "a_check_lets_go_first_of_a_key_a_check_cut_short_left_loaded",
+            "a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_next",
         ]),
     },
     Row {

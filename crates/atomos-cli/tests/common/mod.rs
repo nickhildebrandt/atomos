@@ -118,6 +118,14 @@ pub(crate) fn state() -> std::path::PathBuf {
     Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-cli-state")
 }
 
+/// The value of the line `name=` of `said`: what a script a test runs
+/// prints as `<name>=<value>`, as `systemctl show` does.
+pub(crate) fn value_of<'a>(said: &'a str, name: &str) -> &'a str {
+    said.lines()
+        .find_map(|line| line.strip_prefix(&format!("{name}=")))
+        .unwrap_or_else(|| panic!("no {name}= in:\n{said}"))
+}
+
 /// The tests' `atomos`, alone in a directory of its own
 /// ([`released::alone`]), with its state in [`state`]: the way a test
 /// starts it, so that it finds beside it no program its test did not hand

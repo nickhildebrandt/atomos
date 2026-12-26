@@ -531,6 +531,16 @@ fi
 staged="$pool/atomos-restore"
 moment=$(zfs get -H -o value -s local atomos:restore-moment "$staged" 2>/dev/null || true)
 case $moment in atomos-*) ;; *) echo "<3>nothing of $pool was fetched"; exit 1 ;; esac
+# A key a check cut short left loaded, let go of before this one loads
+# any: its unit is stopped by SIGKILL, which runs no trap, and ZFS loads
+# no key twice. What it had mounted went with its unit's mount namespace,
+# which ends with its last process.
+zfs list -H -o name,encryptionroot,keystatus -t filesystem -r "$staged" |
+while IFS='	' read -r left root status; do
+    [ "$left" = "$root" ] && [ "$status" = available ] || continue
+    zfs unload-key "$left"
+    echo "the key of $left, loaded before this check began, is let go of"
+done
 loaded= mounted=
 let_go() {
     [ -z "$mounted" ] || umount "$mounted"
