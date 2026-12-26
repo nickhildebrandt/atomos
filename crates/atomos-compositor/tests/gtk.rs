@@ -3,10 +3,12 @@
 //! A GTK 4 window on the compositor: the test starts a headless session,
 //! starts itself again as a GTK client of it, with the environment the
 //! desktop's window tests draw in (`atomos-desktop-testkit`), and reads the
-//! window back from the screen, and what the client says it was typed and
-//! clicked.
+//! window back from the screen, and what the client says it was typed,
+//! clicked, pinched and held.
 
 mod common;
+#[path = "gtk/gestures.rs"]
+mod gestures;
 
 use std::cell::Cell;
 use std::fs::File;
