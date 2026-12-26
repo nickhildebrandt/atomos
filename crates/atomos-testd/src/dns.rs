@@ -1047,6 +1047,10 @@ mod tests {
     /// Ports of the loopback drawn: DNS's, over UDP and TCP both,
     /// and DNS over TLS's (`listening::candidate`, the one place a test
     /// finds one).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the resolver binds its ports by number; a refusal is asked again on others (CONTRIBUTING.md §5d rule 37)"
+    )]
     fn candidates() -> super::Ports {
         super::Ports {
             plain: listening::candidate(),
@@ -1119,6 +1123,10 @@ mod tests {
         let taken = held.local_addr().expect("its address").port();
         let until = std::time::Instant::now() + Timeout::Start.duration();
         let refused = loop {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the resolver binds its ports by number; a refusal of the drawn one is asked again on another (CONTRIBUTING.md §5d rule 37)"
+            )]
             let ports = super::Ports {
                 plain: taken,
                 tls: listening::candidate(),
@@ -1135,6 +1143,10 @@ mod tests {
         );
         // DNS over TLS's port held by another: said so, as the TLS port.
         let refused = loop {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the resolver binds its ports by number; a refusal of the drawn one is asked again on another (CONTRIBUTING.md §5d rule 37)"
+            )]
             let ports = super::Ports {
                 plain: listening::candidate(),
                 tls: taken,

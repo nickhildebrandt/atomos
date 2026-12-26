@@ -124,6 +124,7 @@ mod unsafety;
 mod version_option;
 mod window_waits;
 mod workspace;
+mod written_ports;
 mod yaml_corpus;
 
 use std::borrow::Cow;
@@ -416,8 +417,9 @@ pub enum Set {
     /// the hardening of the units atomos writes, and the rules of the licence
     /// headers, the processor level, the language, the data's places, the
     /// desktop's apps and its settings within GNOME's bound, a float drawn in
-    /// a property test the one way, a window test's waits through the kit, a
-    /// program that ends read by the identifier it says its lines under, the
+    /// a property test the one way, a window test's waits through the kit, no
+    /// port a test writes bound on the network its binary shares, a program
+    /// that ends read by the identifier it says its lines under, the
     /// accuracy statement, and every property test's failing cases kept
     /// beside it.
     Lint,
@@ -533,6 +535,7 @@ pub const RULES: &[Rule] = &[
     window_waits::RULE,
     journal_readers::RULE,
     lock::RULE,
+    written_ports::RULE,
     markers::RULE,
     character_database::RULE,
     records::RULE,
@@ -862,6 +865,7 @@ mod tests {
         "C-WAITS-1",
         "C-JOURNAL-1",
         "R22.61",
+        "C-PORTS-1",
         "C-COMMIT-1",
         "C-UNICODE-1",
         "C-RECORDS-1",

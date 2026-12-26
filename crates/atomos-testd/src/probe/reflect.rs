@@ -1409,17 +1409,18 @@ mod tests {
     use atomos_dns::name::Name;
     use atomos_reflect::ssdp::{self, Subtype};
     use atomos_reflect::table;
-    use atomos_testkit::listening::{candidate, refusing_datagrams};
+    use atomos_testkit::listening::refusing_datagrams;
+    use atomos_testkit::network_namespace::isolated;
     use atomos_testkit::timeout::Timeout;
 
     use super::super::tests::standing;
     use super::super::{Address, Internet, Network, Side, Stand};
     use super::{
-        Announcement, Flooded, Heard, INTO_THE_FLOOD, Kind, LEAD, LONGEST, Medium, Port, Protocol,
-        SENDER_BURST, SENDER_RATE, Transport, announce, another_beside, asking, budget_for,
-        flood_announcements, flood_verdict, flooded, hear_reflections, heard, mdns_announcement,
-        mdns_verdict, opened, polled, ssdp_answer, ssdp_kind_and_unique_name, ssdp_notify,
-        ssdp_search, ssdp_verdict,
+        Announcement, Flooded, Heard, INTO_THE_FLOOD, Kind, LEAD, LONGEST, MDNS_GROUP, Medium,
+        Port, Protocol, SENDER_BURST, SENDER_RATE, SSDP_GROUP, Transport, announce, another_beside,
+        asking, budget_for, flood_announcements, flood_verdict, flooded, hear_reflections, heard,
+        mdns_announcement, mdns_verdict, opened, polled, ssdp_answer, ssdp_kind_and_unique_name,
+        ssdp_notify, ssdp_search, ssdp_verdict,
     };
     use crate::answer::Answer;
 
@@ -2225,7 +2226,10 @@ mod tests {
     // --- The wire: the commands the prober runs itself as -----------------
 
     /// The loopback's addresses the tests speak between: the machine's, a
-    /// device's, a client's, a stranger's.
+    /// device's, a client's, a stranger's. A test that binds at them runs
+    /// [`isolated`], in a network of its own, where the protocol's own port
+    /// is the test's at all of them at once: the device sends from the
+    /// group's port, the client hears on it.
     const MACHINE: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 2);
     const DEVICE: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 3);
     const CLIENT: Ipv4Addr = Ipv4Addr::new(127, 0, 0, 4);
@@ -2335,25 +2339,27 @@ mod tests {
         // standing for the group. Oracle: RFC 6762 section 8.3 -- the
         // device's announcement, an unsolicited response, sent three times
         // from multicast DNS's port, the one a responder's comes from.
-        let group = SocketAddrV4::new(MACHINE, candidate());
-        let listening = UdpSocket::bind(group).expect("the group's socket");
-        let written = "seen-1,tcp/80,127.0.0.3";
-        announce(
-            &given(&["mdns", "127.0.0.3", written]),
-            &wire(on_the_loopback, group, Duration::ZERO),
-        )
-        .expect("announced");
-        let announcement =
-            mdns_announcement(&Announcement::read(written).expect("a device")).expect("written");
-        for _ in 0..3 {
-            assert_eq!(
-                next(&listening),
-                (
-                    announcement.clone(),
-                    SocketAddr::V4(SocketAddrV4::new(DEVICE, group.port()))
-                )
-            );
-        }
+        isolated(Timeout::Start, || {
+            let group = SocketAddrV4::new(MACHINE, MDNS_GROUP.port());
+            let listening = UdpSocket::bind(group).expect("the group's socket");
+            let written = "seen-1,tcp/80,127.0.0.3";
+            announce(
+                &given(&["mdns", "127.0.0.3", written]),
+                &wire(on_the_loopback, group, Duration::ZERO),
+            )
+            .expect("announced");
+            let announcement = mdns_announcement(&Announcement::read(written).expect("a device"))
+                .expect("written");
+            for _ in 0..3 {
+                assert_eq!(
+                    next(&listening),
+                    (
+                        announcement.clone(),
+                        SocketAddr::V4(SocketAddrV4::new(DEVICE, MDNS_GROUP.port()))
+                    )
+                );
+            }
+        });
     }
 
     #[test]
@@ -2364,24 +2370,30 @@ mod tests {
         // and 1.3.3 -- the device's ssdp:alive to the group, and its answer
         // to an M-SEARCH sent to the searcher's own port, nothing to what
         // searches nothing.
-        let group = SocketAddrV4::new(MACHINE, candidate());
-        let listening = UdpSocket::bind(group).expect("the group's socket");
-        let searcher = UdpSocket::bind((CLIENT, 0)).expect("the searcher's socket");
-        let written = "seen-1,tcp/80,127.0.0.3";
-        let device = Announcement::read(written).expect("a device");
-        std::thread::scope(|scope| {
-            let announcing = scope.spawn(|| {
-                announce(
-                    &given(&["ssdp", "127.0.0.3", written]),
-                    &wire(on_the_loopback, group, Duration::from_secs(5)),
-                )
+        isolated(Timeout::Start, || {
+            let group = SocketAddrV4::new(MACHINE, SSDP_GROUP.port());
+            let listening = UdpSocket::bind(group).expect("the group's socket");
+            let searcher = UdpSocket::bind((CLIENT, 0)).expect("the searcher's socket");
+            let written = "seen-1,tcp/80,127.0.0.3";
+            let device = Announcement::read(written).expect("a device");
+            std::thread::scope(|scope| {
+                let announcing = scope.spawn(|| {
+                    announce(
+                        &given(&["ssdp", "127.0.0.3", written]),
+                        &wire(on_the_loopback, group, Duration::from_secs(5)),
+                    )
+                });
+                let (notified, from) = next(&listening);
+                assert_eq!(notified, ssdp_notify(&device));
+                assert_eq!(
+                    from,
+                    SocketAddr::V4(SocketAddrV4::new(DEVICE, SSDP_GROUP.port()))
+                );
+                searcher.send_to(b"no search", from).expect("sent");
+                searcher.send_to(&ssdp_search(), from).expect("searched");
+                assert_eq!(next(&searcher), (ssdp_answer(&device), from));
+                announcing.join().expect("it ran").expect("announced");
             });
-            let (notified, from) = next(&listening);
-            assert_eq!(notified, ssdp_notify(&device));
-            searcher.send_to(b"no search", from).expect("sent");
-            searcher.send_to(&ssdp_search(), from).expect("searched");
-            assert_eq!(next(&searcher), (ssdp_answer(&device), from));
-            announcing.join().expect("it ran").expect("announced");
         });
     }
 
@@ -2393,53 +2405,64 @@ mod tests {
         // machine sends is said as `heard`, an answer to the client's own
         // search as `answered`, by SSDP two searches; a stranger's is
         // never said.
-        for (protocol, searches) in [("mdns", 0), ("ssdp", 2)] {
-            let group = SocketAddrV4::new(MACHINE, candidate());
-            let machine = UdpSocket::bind(group).expect("the machine's socket");
-            let stranger = UdpSocket::bind((STRANGER, 0)).expect("a stranger's socket");
-            let client = SocketAddrV4::new(CLIENT, group.port());
-            let heard_by = wire(on_the_loopback, group, Duration::ZERO);
-            let done = AtomicBool::new(false);
-            let mut said = Vec::new();
-            let mut searched = 0;
-            let mut buffer = vec![0_u8; LONGEST];
-            std::thread::scope(|scope| {
-                let hearing = scope.spawn(|| {
-                    let heard = hear_reflections(
-                        &given(&[protocol, "127.0.0.4", "127.0.0.2", "300"]),
-                        &heard_by,
-                        &mut said,
-                    );
-                    done.store(true, Ordering::SeqCst);
-                    heard
-                });
-                while !done.load(Ordering::SeqCst) {
-                    let _ = machine.send_to(b"the machine's", client);
-                    let _ = stranger.send_to(b"a stranger's", client);
-                    if let Some((length, searcher)) = polled(&machine, &mut buffer).expect("read")
-                        && buffer[..length] == ssdp_search()[..]
-                    {
-                        searched += 1;
-                        machine.send_to(b"an answer", searcher).expect("answered");
-                    }
-                }
-                hearing.join().expect("it ran").expect("heard");
+        isolated(Timeout::Start, || {
+            for (protocol, group, searches) in [("mdns", MDNS_GROUP, 0), ("ssdp", SSDP_GROUP, 2)] {
+                hears_the_machine_alone(
+                    protocol,
+                    SocketAddrV4::new(MACHINE, group.port()),
+                    searches,
+                );
+            }
+        });
+    }
+
+    /// The test of a client that hears the machine alone, by `protocol`: the
+    /// machine's socket at `group`, the client searching `expected` times.
+    fn hears_the_machine_alone(protocol: &str, group: SocketAddrV4, expected: usize) {
+        let machine = UdpSocket::bind(group).expect("the machine's socket");
+        let stranger = UdpSocket::bind((STRANGER, 0)).expect("a stranger's socket");
+        let client = SocketAddrV4::new(CLIENT, group.port());
+        let heard_by = wire(on_the_loopback, group, Duration::ZERO);
+        let done = AtomicBool::new(false);
+        let mut said = Vec::new();
+        let mut searched = 0;
+        let mut buffer = vec![0_u8; LONGEST];
+        std::thread::scope(|scope| {
+            let hearing = scope.spawn(|| {
+                let heard = hear_reflections(
+                    &given(&[protocol, "127.0.0.4", "127.0.0.2", "300"]),
+                    &heard_by,
+                    &mut said,
+                );
+                done.store(true, Ordering::SeqCst);
+                heard
             });
-            let said = String::from_utf8(said).expect("text");
-            let heard = format!("heard\t{}", hex::encode(b"the machine's"));
-            let answered = format!("answered\t{}", hex::encode(b"an answer"));
-            assert!(said.lines().any(|line| line == heard), "{protocol}: {said}");
-            assert!(
-                said.lines().all(|line| line == heard || line == answered),
-                "{protocol}: {said}"
-            );
-            assert_eq!(
-                said.lines().any(|line| line == answered),
-                searches > 0,
-                "{said}"
-            );
-            assert_eq!(searched, searches, "{protocol}");
-        }
+            while !done.load(Ordering::SeqCst) {
+                let _ = machine.send_to(b"the machine's", client);
+                let _ = stranger.send_to(b"a stranger's", client);
+                if let Some((length, searcher)) = polled(&machine, &mut buffer).expect("read")
+                    && buffer[..length] == ssdp_search()[..]
+                {
+                    searched += 1;
+                    machine.send_to(b"an answer", searcher).expect("answered");
+                }
+            }
+            hearing.join().expect("it ran").expect("heard");
+        });
+        let said = String::from_utf8(said).expect("text");
+        let heard = format!("heard\t{}", hex::encode(b"the machine's"));
+        let answered = format!("answered\t{}", hex::encode(b"an answer"));
+        assert!(said.lines().any(|line| line == heard), "{protocol}: {said}");
+        assert!(
+            said.lines().all(|line| line == heard || line == answered),
+            "{protocol}: {said}"
+        );
+        assert_eq!(
+            said.lines().any(|line| line == answered),
+            expected > 0,
+            "{said}"
+        );
+        assert_eq!(searched, expected, "{protocol}");
     }
 
     #[test]
@@ -2448,30 +2471,32 @@ mod tests {
         // loopback. Oracle: the command's grammar -- the device's
         // announcement sent as many times as asked, from multicast DNS's
         // port, and `sent`, the count and the milliseconds said.
-        let group = SocketAddrV4::new(MACHINE, candidate());
-        let listening = UdpSocket::bind(group).expect("the group's socket");
-        let written = "flood-1,tcp/80,127.0.0.3";
-        let mut said = Vec::new();
-        flood_announcements(
-            &given(&["127.0.0.3", "5", written]),
-            &wire(on_the_loopback, group, Duration::ZERO),
-            &mut said,
-        )
-        .expect("flooded");
-        let announcement =
-            mdns_announcement(&Announcement::read(written).expect("a device")).expect("written");
-        for _ in 0..5 {
-            assert_eq!(
-                next(&listening),
-                (
-                    announcement.clone(),
-                    SocketAddr::V4(SocketAddrV4::new(DEVICE, group.port()))
-                )
-            );
-        }
-        let said = String::from_utf8(said).expect("text");
-        let flooded = flooded(&said).expect("read back");
-        assert_eq!(flooded.sent, 5, "{said}");
+        isolated(Timeout::Start, || {
+            let group = SocketAddrV4::new(MACHINE, MDNS_GROUP.port());
+            let listening = UdpSocket::bind(group).expect("the group's socket");
+            let written = "flood-1,tcp/80,127.0.0.3";
+            let mut said = Vec::new();
+            flood_announcements(
+                &given(&["127.0.0.3", "5", written]),
+                &wire(on_the_loopback, group, Duration::ZERO),
+                &mut said,
+            )
+            .expect("flooded");
+            let announcement = mdns_announcement(&Announcement::read(written).expect("a device"))
+                .expect("written");
+            for _ in 0..5 {
+                assert_eq!(
+                    next(&listening),
+                    (
+                        announcement.clone(),
+                        SocketAddr::V4(SocketAddrV4::new(DEVICE, MDNS_GROUP.port()))
+                    )
+                );
+            }
+            let said = String::from_utf8(said).expect("text");
+            let flooded = flooded(&said).expect("read back");
+            assert_eq!(flooded.sent, 5, "{said}");
+        });
     }
 
     #[test]
@@ -2479,8 +2504,8 @@ mod tests {
         // Technique: equivalence partitioning of each command's arguments,
         // and error guessing -- a card that is not there. Oracle: §6, each
         // refusal says what the command takes or where it failed.
-        let group = SocketAddrV4::new(MACHINE, 1);
-        let broken = wire(no_card, group, Duration::ZERO);
+        // The group's port is never bound: no card is there to bind it on.
+        let broken = wire(no_card, MDNS_GROUP, Duration::ZERO);
         let mut said = Vec::new();
         let refused = |came: Result<(), String>| came.expect_err("refused");
         for (came, starts) in [

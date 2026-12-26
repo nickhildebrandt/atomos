@@ -32,53 +32,19 @@ use atomos_syscall::net::{AddressFamily, SocketType, sockopt};
 use atomos_testkit::listening::candidate;
 use atomos_testkit::timeout::Timeout;
 
-/// Set where the test runs inside its namespace.
-const INSIDE: &str = "ATOMOS_TESTKIT_CANDIDATES_INSIDE";
-
-/// The test's name, which it runs itself by inside the namespace.
-const NAME: &str = "a_candidate_is_free_for_its_server_while_other_threads_start_programs";
-
 /// How many candidates are drawn.
 const ROUNDS: usize = 2000;
 
 #[test]
 fn a_candidate_is_free_for_its_server_while_other_threads_start_programs() {
-    if std::env::var_os(INSIDE).is_some() {
-        inside();
-        return;
-    }
-    let out = atomos_testkit::run::command("timeout")
-        .arg(Timeout::Start.duration().as_secs().to_string())
-        .args(["unshare", "--map-root-user", "--net"])
-        .arg(std::env::current_exe().expect("the test's own binary"))
-        .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
-        .env(INSIDE, "1")
-        .output()
-        .expect("timeout and unshare are installed");
-    let said = format!(
-        "{}{}",
-        String::from_utf8_lossy(&out.stdout),
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(out.status.success(), "{said}");
-    assert!(said.contains("1 passed"), "{said}");
+    atomos_testkit::network_namespace::isolated(Timeout::Start, inside);
 }
 
-/// What runs inside the namespace: the loopback up, four threads starting
-/// programs, and candidates drawn beside them -- each bound at once by a
-/// server of either transport -- until the rounds are done and the threads
-/// have started programs throughout.
+/// What runs inside the namespace: four threads starting programs, and
+/// candidates drawn beside them -- each bound at once by a server of either
+/// transport -- until the rounds are done and the threads have started
+/// programs throughout.
 fn inside() {
-    let up = atomos_testkit::run::command("ip")
-        .args(["link", "set", "lo", "up"])
-        .env("PATH", "/usr/sbin:/usr/bin:/sbin:/bin")
-        .output()
-        .expect("ip is installed");
-    assert!(
-        up.status.success(),
-        "{}",
-        String::from_utf8_lossy(&up.stderr)
-    );
     let stop = Arc::new(AtomicBool::new(false));
     let started = Arc::new(AtomicU64::new(0));
     let starters: Vec<_> = (0..4)
@@ -106,6 +72,10 @@ fn inside() {
             "{rounds} rounds, {} programs started",
             started.load(Ordering::Relaxed) - before
         );
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the candidate's own test, in a network of its own: whether a server can bind it while threads start programs"
+        )]
         let port = candidate();
         for (transport, kind) in [("Tcp", SocketType::STREAM), ("Udp", SocketType::DGRAM)] {
             if let Err(error) = served(kind, port) {

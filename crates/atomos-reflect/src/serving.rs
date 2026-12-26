@@ -723,8 +723,18 @@ mod tests {
 
     use atomos_event_loop::make_ping;
     use atomos_journal::notify::Supervisor;
+    use atomos_testkit::network_namespace::isolated;
+    use atomos_testkit::timeout::Timeout;
 
     use crate::table::{Network, Table};
+
+    /// The search port a machine's table names (atomos-config's
+    /// `REFLECTOR_SEARCH_PORT`). A test that opens a reflector runs
+    /// [`isolated`], in a network of its own, where the protocols' own
+    /// ports and this one are the test's: a reflector binds its group's
+    /// address and every address of the loopback with `SO_REUSEADDR`,
+    /// which another test's reflector in the same network would share.
+    const SEARCH_PORT: u16 = 61_900;
 
     #[derive(Default)]
     struct Told(Vec<String>);
@@ -756,12 +766,12 @@ mod tests {
         }));
         let settings = super::Settings {
             protocol: super::Protocol::Ssdp,
-            port: atomos_testkit::listening::candidate(),
+            port: crate::ssdp::PORT,
             tick: Duration::from_millis(10),
             looped: false,
         };
         let table = Table {
-            search_port: atomos_testkit::listening::candidate(),
+            search_port: SEARCH_PORT,
             networks,
             pairs: Vec::new(),
         };
@@ -785,12 +795,12 @@ mod tests {
         let device = Ipv4Addr::new(127, 0, 0, 2);
         let settings = super::Settings {
             protocol: super::Protocol::Mdns,
-            port: atomos_testkit::listening::candidate(),
+            port: crate::mdns::PORT,
             tick: Duration::from_millis(10),
             looped: false,
         };
         let table = Table {
-            search_port: atomos_testkit::listening::candidate(),
+            search_port: SEARCH_PORT,
             networks: vec![lo.clone()],
             pairs: vec![Pair {
                 announcer: "lo".to_owned(),
@@ -845,23 +855,25 @@ mod tests {
         // started again). Oracle: the module's rule -- goodbyes only as it
         // ends for good, as a restart passes the same records anew -- read
         // in the counts it says as it ends: one goodbye sent, or none.
-        for (restart, goodbyes) in [(false, 1), (true, 0)] {
-            let (mut reflecting, sent) = having_passed();
-            let (ping, ended) = make_ping().expect("a ping");
-            if restart {
-                reflecting.state.look_at_cards(|_| Some(u32::MAX));
-            } else {
-                ping.ping();
+        isolated(Timeout::Start, || {
+            for (restart, goodbyes) in [(false, 1), (true, 0)] {
+                let (mut reflecting, sent) = having_passed();
+                let (ping, ended) = make_ping().expect("a ping");
+                if restart {
+                    reflecting.state.look_at_cards(|_| Some(u32::MAX));
+                } else {
+                    ping.ping();
+                }
+                let mut journal = Vec::new();
+                let code = reflecting.serve(ended, &mut Told::default(), &mut journal);
+                assert_eq!(code, if restart { super::RESTART } else { 0 });
+                let said = String::from_utf8_lossy(&journal).into_owned();
+                assert!(
+                    said.contains(&format!("{} sent", sent + goodbyes)),
+                    "{restart}: {said}"
+                );
             }
-            let mut journal = Vec::new();
-            let code = reflecting.serve(ended, &mut Told::default(), &mut journal);
-            assert_eq!(code, if restart { super::RESTART } else { 0 });
-            let said = String::from_utf8_lossy(&journal).into_owned();
-            assert!(
-                said.contains(&format!("{} sent", sent + goodbyes)),
-                "{restart}: {said}"
-            );
-        }
+        });
     }
 
     #[test]
@@ -869,37 +881,41 @@ mod tests {
         // State transition (a card's index changed); oracle: the module's
         // rule -- a card that appears, vanishes or is numbered anew ends
         // the reflector with RESTART, said at Notice.
-        let mut reflecting = on_the_loopback(&[]);
-        reflecting.state.look_at_cards(|_| Some(u32::MAX));
-        assert!(reflecting.state.restart);
-        assert!(
-            reflecting.state.lines[0]
-                .1
-                .contains("the card of the network lo appeared, vanished or was numbered anew")
-        );
-        let (_ping, never) = make_ping().expect("a ping");
-        let mut told = Told::default();
-        let mut journal = Vec::new();
-        assert_eq!(
-            reflecting.serve(never, &mut told, &mut journal),
-            super::RESTART
-        );
-        assert_eq!(told.0, ["READY=1", "STOPPING=1"]);
-        assert!(String::from_utf8_lossy(&journal).contains("<5>atomos-reflect: the card"));
+        isolated(Timeout::Start, || {
+            let mut reflecting = on_the_loopback(&[]);
+            reflecting.state.look_at_cards(|_| Some(u32::MAX));
+            assert!(reflecting.state.restart);
+            assert!(
+                reflecting.state.lines[0]
+                    .1
+                    .contains("the card of the network lo appeared, vanished or was numbered anew")
+            );
+            let (_ping, never) = make_ping().expect("a ping");
+            let mut told = Told::default();
+            let mut journal = Vec::new();
+            assert_eq!(
+                reflecting.serve(never, &mut told, &mut journal),
+                super::RESTART
+            );
+            assert_eq!(told.0, ["READY=1", "STOPPING=1"]);
+            assert!(String::from_utf8_lossy(&journal).contains("<5>atomos-reflect: the card"));
+        });
     }
 
     #[test]
     fn a_card_that_was_absent_and_appears_ends_the_reflector_and_one_unchanged_does_not() {
         // Partition (cards unchanged; an absent card appearing); oracle: as
         // above.
-        let mut reflecting = on_the_loopback(&["atomosgone0"]);
-        let lo = reflecting.state.cards["lo"].index;
-        reflecting
-            .state
-            .look_at_cards(|name| (name == "lo").then_some(lo));
-        assert!(!reflecting.state.restart, "nothing changed");
-        reflecting.state.look_at_cards(|_| Some(lo));
-        assert!(reflecting.state.restart, "atomosgone0 appeared");
+        isolated(Timeout::Start, || {
+            let mut reflecting = on_the_loopback(&["atomosgone0"]);
+            let lo = reflecting.state.cards["lo"].index;
+            reflecting
+                .state
+                .look_at_cards(|name| (name == "lo").then_some(lo));
+            assert!(!reflecting.state.restart, "nothing changed");
+            reflecting.state.look_at_cards(|_| Some(lo));
+            assert!(reflecting.state.restart, "atomosgone0 appeared");
+        });
     }
 
     #[test]
@@ -928,32 +944,34 @@ mod tests {
         // admitted is read by the engine, which ignores what it cannot
         // read; what a budget refuses is counted as its and goes no
         // further.
-        let (mut reflecting, _) = having_passed();
-        let lo = reflecting.state.cards["lo"].network.clone();
-        let port = reflecting.state.settings.port;
-        let from = |third: u8, fourth: u8| {
-            std::net::SocketAddrV4::new(Ipv4Addr::new(127, 0, third, fourth), port)
-        };
-        for _ in 0..60 {
-            reflecting
-                .state
-                .heard(&lo, super::Heard::Group, from(0, 2), b"no message");
-        }
-        let counts = reflecting.state.counts;
-        assert!(counts.over_sender >= 10, "{counts:?}");
-        assert!(counts.ignored >= 49, "{counts:?}");
-        for third in 1..=3 {
-            for fourth in 1..=250 {
-                reflecting.state.heard(
-                    &lo,
-                    super::Heard::Group,
-                    from(third, fourth),
-                    b"no message",
-                );
+        isolated(Timeout::Start, || {
+            let (mut reflecting, _) = having_passed();
+            let lo = reflecting.state.cards["lo"].network.clone();
+            let port = reflecting.state.settings.port;
+            let from = |third: u8, fourth: u8| {
+                std::net::SocketAddrV4::new(Ipv4Addr::new(127, 0, third, fourth), port)
+            };
+            for _ in 0..60 {
+                reflecting
+                    .state
+                    .heard(&lo, super::Heard::Group, from(0, 2), b"no message");
             }
-        }
-        let counts = reflecting.state.counts;
-        assert!(counts.over_network > 0, "{counts:?}");
+            let counts = reflecting.state.counts;
+            assert!(counts.over_sender >= 10, "{counts:?}");
+            assert!(counts.ignored >= 49, "{counts:?}");
+            for third in 1..=3 {
+                for fourth in 1..=250 {
+                    reflecting.state.heard(
+                        &lo,
+                        super::Heard::Group,
+                        from(third, fourth),
+                        b"no message",
+                    );
+                }
+            }
+            let counts = reflecting.state.counts;
+            assert!(counts.over_network > 0, "{counts:?}");
+        });
     }
 
     #[test]
@@ -961,16 +979,18 @@ mod tests {
         // Technique: error guessing -- a datagram that is no SSDP message,
         // from a client of the link. Oracle: the module's rule: the engine
         // reads it, and what it cannot read is counted as ignored.
-        let mut reflecting = on_the_loopback(&[]);
-        let lo = reflecting.state.cards["lo"].network.clone();
-        let port = reflecting.state.settings.port;
-        reflecting.state.heard(
-            &lo,
-            super::Heard::Group,
-            std::net::SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 2), port),
-            b"no message",
-        );
-        assert_eq!(reflecting.state.counts.ignored, 1);
+        isolated(Timeout::Start, || {
+            let mut reflecting = on_the_loopback(&[]);
+            let lo = reflecting.state.cards["lo"].network.clone();
+            let port = reflecting.state.settings.port;
+            reflecting.state.heard(
+                &lo,
+                super::Heard::Group,
+                std::net::SocketAddrV4::new(Ipv4Addr::new(127, 0, 0, 2), port),
+                b"no message",
+            );
+            assert_eq!(reflecting.state.counts.ignored, 1);
+        });
     }
 
     #[test]
@@ -981,34 +1001,36 @@ mod tests {
         // with none. Oracle: sd_notify(3), and the module's intervals:
         // the cards looked at every CARDS_EVERY ticks, unchanged here, and
         // the counts said every COUNTS_EVERY.
-        let mut reflecting = on_the_loopback(&[]);
-        reflecting.state.watchdog = Some(Duration::from_secs(4));
-        reflecting.state.counts.heard = 1;
-        for _ in 0..super::COUNTS_EVERY {
-            reflecting.state.tick();
-        }
-        let told = super::COUNTS_EVERY / 2;
-        assert_eq!(
-            reflecting.state.told,
-            vec!["WATCHDOG=1"; usize::try_from(told).expect("a count")]
-        );
-        assert!(!reflecting.state.restart, "the loopback is as it was");
-        assert!(
-            reflecting
-                .state
-                .lines
-                .iter()
-                .any(|(_, line)| line.starts_with("since last said: 1 heard")),
-            "{:?}",
-            reflecting.state.lines
-        );
-        let mut unwatched = on_the_loopback(&[]);
-        unwatched.state.tick();
-        assert_eq!(
-            unwatched.state.told,
-            Vec::<&str>::new(),
-            "no watchdog, nothing told"
-        );
+        isolated(Timeout::Start, || {
+            let mut reflecting = on_the_loopback(&[]);
+            reflecting.state.watchdog = Some(Duration::from_secs(4));
+            reflecting.state.counts.heard = 1;
+            for _ in 0..super::COUNTS_EVERY {
+                reflecting.state.tick();
+            }
+            let told = super::COUNTS_EVERY / 2;
+            assert_eq!(
+                reflecting.state.told,
+                vec!["WATCHDOG=1"; usize::try_from(told).expect("a count")]
+            );
+            assert!(!reflecting.state.restart, "the loopback is as it was");
+            assert!(
+                reflecting
+                    .state
+                    .lines
+                    .iter()
+                    .any(|(_, line)| line.starts_with("since last said: 1 heard")),
+                "{:?}",
+                reflecting.state.lines
+            );
+            let mut unwatched = on_the_loopback(&[]);
+            unwatched.state.tick();
+            assert_eq!(
+                unwatched.state.told,
+                Vec::<&str>::new(),
+                "no watchdog, nothing told"
+            );
+        });
     }
 
     #[test]
@@ -1016,37 +1038,39 @@ mod tests {
         // Technique: error guessing -- the search port held by a socket that
         // does not share it. Oracle: `Reflecting::open`'s contract: what
         // opening a socket on a card that is there failed with is returned.
-        use crate::table::{Pair, Ports, Reach};
+        isolated(Timeout::Start, || {
+            use crate::table::{Pair, Ports, Reach};
 
-        let holder =
-            std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("a port of its own");
-        let taken = holder.local_addr().expect("its address").port();
-        let lo = Network {
-            name: "lo".to_owned(),
-            address: Ipv4Addr::LOCALHOST,
-            prefix: 8,
-            routers: Vec::new(),
-        };
-        let settings = super::Settings {
-            protocol: super::Protocol::Ssdp,
-            port: atomos_testkit::listening::candidate(),
-            tick: Duration::from_millis(10),
-            looped: false,
-        };
-        let table = Table {
-            search_port: taken,
-            networks: vec![lo],
-            pairs: vec![Pair {
-                announcer: "lo".to_owned(),
-                listener: "lo".to_owned(),
-                reach: vec![Reach {
-                    host: Some(Ipv4Addr::new(127, 0, 0, 2)),
-                    ports: Ports::Every,
+            let holder =
+                std::net::UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("a port of its own");
+            let taken = holder.local_addr().expect("its address").port();
+            let lo = Network {
+                name: "lo".to_owned(),
+                address: Ipv4Addr::LOCALHOST,
+                prefix: 8,
+                routers: Vec::new(),
+            };
+            let settings = super::Settings {
+                protocol: super::Protocol::Ssdp,
+                port: crate::ssdp::PORT,
+                tick: Duration::from_millis(10),
+                looped: false,
+            };
+            let table = Table {
+                search_port: taken,
+                networks: vec![lo],
+                pairs: vec![Pair {
+                    announcer: "lo".to_owned(),
+                    listener: "lo".to_owned(),
+                    reach: vec![Reach {
+                        host: Some(Ipv4Addr::new(127, 0, 0, 2)),
+                        ports: Ports::Every,
+                    }],
                 }],
-            }],
-        };
-        let refused = super::Reflecting::open(settings, table, &mut Vec::new())
-            .expect_err("its search port is taken");
-        assert_eq!(refused.kind(), std::io::ErrorKind::AddrInUse);
+            };
+            let refused = super::Reflecting::open(settings, table, &mut Vec::new())
+                .expect_err("its search port is taken");
+            assert_eq!(refused.kind(), std::io::ErrorKind::AddrInUse);
+        });
     }
 }
