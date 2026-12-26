@@ -1080,6 +1080,47 @@ pub(crate) mod tests {
         }
     }
 
+    /// Verifies: REQ-ZFS-2. Technique: equivalence partitioning of what the
+    /// look right before `zpool_create()` meets besides a member written
+    /// over -- a member that is not there, one too small to hold a pool's
+    /// four labels, one that holds nothing, one a creation cut short.
+    /// Oracle: specification (decision 0054, the owner's of 2026-12-26: nothing is
+    /// written over without a check, and a refusal names what the disk
+    /// holds): each is refused, naming the device and what it holds, and
+    /// the create act says the pool is not created.
+    #[test]
+    fn a_member_missing_too_small_or_not_as_marked_is_refused_by_what_it_holds() {
+        let bytes = 80 * MIB;
+        let tree = |member: &str| Tree {
+            top: vec![Top::Partition(format!("/dev/{member}"))],
+        };
+        let faked = Faked::new();
+        faked.disk("vdb", &[]);
+        faked.partition("vdb", ("vdb1", 1), 3 * LABEL, &[]);
+        faked.partition("vdb", ("vdb2", 2), bytes, &[]);
+        faked.partition("vdb", ("vdb3", 3), bytes, &[]);
+        faked.labelled("vdb3", &cut_short(bytes, 4));
+        for (member, holds) in [
+            ("vdb9", "No such file or directory"),
+            ("vdb1", "too small to hold a pool's four labels"),
+            ("vdb2", "holds nothing at its labels' places now"),
+            (
+                "vdb3",
+                "holds what a creation cut short leaves at its labels' places now",
+            ),
+        ] {
+            let why = crate::readied(&faked.machine(), &tree(member))
+                .map_err(crate::unreadied("data"))
+                .expect_err("refused");
+            assert!(
+                why.starts_with("the pool data is not created: a member is not as it was marked")
+                    && why.contains(member)
+                    && why.contains(holds),
+                "{why}"
+            );
+        }
+    }
+
     /// Verifies: REQ-ZFS-2. Technique: state transition, the creation
     /// killed -- `SIGKILL`, a power lost -- between each two of its steps,
     /// and within the marking and the unmarking after each of their

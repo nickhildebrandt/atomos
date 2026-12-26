@@ -178,11 +178,11 @@ impl Disks {
         let mut asked = [PollFd::new(&self.told, PollFlags::IN)];
         atomos_syscall::event::poll(&mut asked, Some(&timeout))?;
         let mut events = [0_u8; EVENTS];
+        // Read until nothing is left, which the descriptor answers `EAGAIN`:
+        // the one end of the loop where nothing failed.
         loop {
-            match atomos_syscall::io::read(&self.told, &mut events) {
-                Ok(_) => {}
-                Err(Errno::AGAIN) => return Ok(()),
-                Err(error) => return Err(error),
+            if let Err(error) = atomos_syscall::io::read(&self.told, &mut events) {
+                return (error != Errno::AGAIN).then_some(error).map_or(Ok(()), Err);
             }
         }
     }
