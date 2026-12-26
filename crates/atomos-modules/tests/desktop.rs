@@ -1893,6 +1893,11 @@ fn a_desktop_carries_the_applications_its_configuration_chooses_said_either_way(
             "{}.service",
             atomos_modules::desktop::SECRETS_BUS_NAME
         ));
+        // The session's search, which every desktop carries.
+        buses.insert(format!(
+            "{}.service",
+            atomos_modules::desktop::SEARCH_BUS_NAME
+        ));
         if taken.contains(&&atomos_programs::CLOCKS_ALARMS) {
             buses.insert(format!(
                 "{}.service",
