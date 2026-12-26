@@ -8,6 +8,12 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The scale a monitor is shown at, in 120ths from 1 to 4 as wp_fractional_scale_v1 says a scale (decision 0341): the one type of it, from the monitor's choice through an output's state to every client, and the integer arithmetic it is drawn by -- an Apache leaf on nothing, which atomos-monitor decides by, atomos-wayland tells clients and the compositor draws at"
 
+[package.metadata.atomos]
+domain = "desktop/libraries"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
 [dev-dependencies]
 # The property tests' one configuration, which keeps their failing cases
 # beside them (§5d rule 51).

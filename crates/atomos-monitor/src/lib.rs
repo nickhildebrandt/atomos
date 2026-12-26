@@ -59,6 +59,17 @@
 //! **The monitor shown** is the built-in panel where the machine has one
 //! connected, the first connected monitor in the device's order otherwise
 //! ([`primary`]).
+//!
+//! ```
+//! use atomos_monitor::{choose_scale, primary};
+//!
+//! // 27 inches of 3840x2160 on a desk (163 dpi): 1.5.
+//! assert_eq!(choose_scale((3840, 2160), Some((597, 336)), false).in_120ths(), 180);
+//! // The same panel built in is read from nearer: 1.2.
+//! assert_eq!(choose_scale((3840, 2160), Some((597, 336)), true).in_120ths(), 144);
+//! // The desktop is shown on the built-in panel, wherever it is connected.
+//! assert_eq!(primary(&[false, true]), Some(1));
+//! ```
 
 #![forbid(unsafe_code)]
 

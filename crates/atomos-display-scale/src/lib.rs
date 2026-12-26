@@ -17,6 +17,16 @@
 //! It depends on nothing, and is Apache-2.0 (CONTRIBUTING §11), so that
 //! the GPL `atomos-monitor` and compositor and the Apache `atomos-wayland`
 //! all reach it: a leaf, as `atomos-motion` and `atomos-palette` are.
+//!
+//! ```
+//! use atomos_display_scale::Scale;
+//!
+//! let scale = Scale::from_120ths(150).expect("one and a quarter lies within 1 to 4");
+//! assert_eq!(scale.integer(), 2);
+//! assert_eq!(scale.physical(100), 125);
+//! assert_eq!(scale.logical((2560, 1600)), Some((2048, 1280)));
+//! assert_eq!(Scale::from_120ths(100), None);
+//! ```
 
 #![forbid(unsafe_code)]
 

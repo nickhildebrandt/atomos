@@ -1,5 +1,10 @@
 # Attribution
 
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| mutter | git+https://gitlab.gnome.org/GNOME/mutter | 41875922dabba1b03afd2edf3a5b5da8ad02ef9a | - | GPL-2.0-or-later |
+| kwin | git+https://invent.kde.org/plasma/kwin | 6 | - | GPL-2.0-or-later |
+
 This crate, the monitors of the atomos Desktop without a device (decision
 0341), follows **Mutter 51.1** (repository
 <https://gitlab.gnome.org/GNOME/mutter>, the tree of commit
