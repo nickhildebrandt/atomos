@@ -29,6 +29,8 @@
 //! - [`layout`]: the smallest size and the three widths every window
 //!   rearranges at;
 //! - [`window_state`]: a window's size and maximised state, remembered;
+//! - [`tabs`]: the tabs a window closed, kept to open again, by one
+//!   policy and bound for every tabbed app;
 //! - [`numbers`]: the locale's radix and digit group separator, as the C
 //!   library holds them, and a number written with one decimal in them;
 //! - [`calendar`]: the day the locale's weeks start on;
@@ -106,6 +108,7 @@ pub mod search;
 pub mod settings;
 pub mod shortcuts;
 pub mod sidebar;
+pub mod tabs;
 pub mod toast;
 pub mod translation;
 pub mod utility_pane;
