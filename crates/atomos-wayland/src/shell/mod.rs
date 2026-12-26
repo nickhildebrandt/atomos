@@ -756,10 +756,10 @@ fn closing_dialog(role: Option<ShellRole>, request: &'static str) -> Result<(), 
 #[macro_export]
 macro_rules! delegate_shell {
     ($ty: ty) => {
-        ::wayland_server::delegate_global_dispatch!($ty: [
+        $crate::delegate_global_dispatch!($ty: [
             ::atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::AtomosShellV1: $crate::shell::ShellGlobal
         ] => $crate::shell::ShellState);
-        ::wayland_server::delegate_dispatch!($ty: [
+        $crate::delegate_dispatch!($ty: [
             ::atomos_wayland_protocols::atomos_shell::server::atomos_shell_v1::AtomosShellV1: ()
         ] => $crate::shell::ShellState);
     };

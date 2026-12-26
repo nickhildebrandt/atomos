@@ -892,8 +892,8 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
     assert!(succeeded, "{said}");
     // Ended by the deadline of one dispatch, or -- where a loaded machine
     // let its socket run empty between dispatches -- by its window; each
-    // line names the client, the budget, and what of the time measured
-    // was its own.
+    // line names the client, the budget, what of the time measured was its
+    // own, and the kind of request its time went to most.
     let ended = format!(
         "<4>the client of process {} was disconnected: ",
         this_process()
@@ -904,9 +904,24 @@ fn a_client_that_never_stops_writing_is_disconnected_and_the_others_go_on() {
                 && line.contains("past the 250 ms one dispatch may use; of the ")
                 || line.contains("its dispatches kept the compositor for ")
                     && line.contains("past the 250 ms a client may use in that time; of the "))
-            && line.contains(" ms were its own work and ")),
+            && line.contains(" ms were its own work and ")
+            && line.contains(" ms accounted, wl_surface.set_opaque_region took ")),
         "{said}"
     );
+    // A dispatch ended at its deadline held the compositor past its part
+    // of the processor: said as a notice, with what its time went to.
+    let held = format!(
+        "<5>a dispatch of the client of process {} held the compositor for ",
+        this_process()
+    );
+    if said.contains("one dispatch of its requests kept the compositor for ") {
+        assert!(
+            said.lines()
+                .any(|line| line.starts_with(&held)
+                    && line.contains(": wl_surface.set_opaque_region x")),
+            "{said}"
+        );
+    }
 }
 
 #[test]
