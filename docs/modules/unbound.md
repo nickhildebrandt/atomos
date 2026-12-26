@@ -17,7 +17,7 @@ decided once, here. Addresses are [`kea`](kea.md)'s.
 | --- | --- | --- |
 | `/etc/unbound/unbound.conf` | The machine asks its own resolver ([`networks`](networks.md), who the machine asks): a `dns` block exists, or the machine provides a network and has no way out | The machine's part, whole ([below](#why-the-configuration-is-written-whole)): the loopback, `ip-freebind`, no IPv6, no user to switch to (its unit's is the one it starts as) and no chroot, nothing said about itself, EDNS answers of 1232 bytes; the root's keys from `dns-root-data` (or, with `dns.dnssec: false`, the validator left out); every `harden-*` option said ([below](#hardening)); rebinding refused where every resolver is on the internet; the control socket `/run/unbound/control`; one `forward-zone` for `.` with `forward-first: no` and a `forward-addr` per resolver -- or, with no way out, `local-zone: "." refuse` and none (Q-268); on a machine on networks the project's machines run, a `forward-zone` per zone of the project's names -- the instance's domain and those networks' reverse zones, past a `/24` each address's own name, as the `/24`'s zone holds a neighbour's names too -- to the resolver of the machine that runs them, on port 53, each zone `transparent` (above any default zone, a private network's reverse zone, and above the refusal of `.`), `domain-insecure` and, where rebinding is refused, a `private-domain` (the owner's answer of 2026-12-22, item 11.8); and what it reads after: `/etc/unbound/atomos.d/*.conf`, root's, and nothing else |
 | `/etc/unbound/atomos.d/10-<network>.conf` | Once per `provider` network | `interface: <address>` and `access-control: <subnet> allow`; the subdomain as a `static` zone where it has one -- the declared one, or its name where it has a pool; this machine's name, whole name and name under the subdomain as its address there, and its address in reverse; the project's other machines with an address of their own ([below](#the-projects-other-machines)); and a view of the same records, which a client of the network is answered from first |
-| `/etc/systemd/system/unbound.service` | With `unbound.conf` | Unbound's unit, atomos's own, written by the [unit module](systemd-unit.md) ([below](#hardening)): `Type=notify`, `/usr/sbin/unbound -d -p` as the `unbound` account from its first instruction, `CAP_NET_BIND_SERVICE` alone, reloaded by `unbound-control reload` |
+| `/etc/systemd/system/unbound.service` | With `unbound.conf` | Unbound's unit, atomos's own, written by the [unit module](systemd-unit.md) ([below](#hardening)): `Type=notify`, `/usr/sbin/unbound -d -p` as the `unbound` account from its first instruction, `CAP_NET_BIND_SERVICE` alone, reloaded by atomos's own `atomos-unbound-reload` |
 
 The call that writes `unbound.conf` also installs `unbound`, `dns-root-data`
 and `bind9-dnsutils` through [`apt`](apt.md) and enables its own
@@ -345,26 +345,54 @@ writes `/etc/systemd/system/unbound.service` from the module's one description
   passing fault -- a packet that crashed it, an address not there yet -- must
   not leave the networks it serves unanswered for good, nor a version on
   trial fall back for it.
-- **Ready when it says so** (`Type=notify`), and **reloaded through its
-  control program** (`ExecReload=/usr/sbin/unbound-control reload`, as its
-  own account). Unbound closes the program's connection and then says
-  `RELOADING=1`, and systemd waits for its `READY=1` once it has read that:
-  measured, a `systemctl reload` returned once the configuration had been
-  read again 30 times of 30. That order is a race Unbound has won, not one
-  it promises -- the program can end before systemd reads the notification
-  -- so what is told Unbound after its configuration is told it again after
-  every reload: the names of the leases are, by `atomos-lease-names`'s own
-  reload, a job systemd queues once Unbound's is done and counts done once
-  every name was told again ([kea](kea.md#the-names-of-the-leases)) --
-  after `systemctl reload unbound` returns, the names are gone for that
-  one round, and answered again once systemd's job queue is empty; a
-  reload past systemd (`unbound-control reload`) is propagated to nobody. A configuration that does not
-  parse refuses the reload, and Unbound answers on with the one it
-  has. `Type=notify-reload` is not used: Unbound 1.26.3 says `RELOADING=1`
+- **Ready when it says so** (`Type=notify`), and **reloaded by atomos's own
+  program** (`ExecReload=/usr/lib/atomos/atomos-unbound-reload`, as its own
+  account, [decision 0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md)).
+  It tells Unbound `reload` over the control socket by atomos's own client,
+  and then asks its `status`. Unbound answers the reload with `ok` before it
+  reads anything -- it leaves its loop after the answer, reads its
+  configuration, builds everything again and says `RELOADING=1` and
+  `READY=1` on the way (`daemon/remote.c`, `do_reload`, of 1.26.3) -- while
+  its control socket stays open: the status is accepted and answered only by
+  the loop that runs with the configuration read again. So a `systemctl
+  reload` returns once Unbound serves the new configuration, by Unbound's
+  code rather than by a race: Debian's `unbound-control reload` returned at
+  the first answer, which systemd outran 30 times of 30 in measurement 0225
+  and which no order of Unbound's promised.
+  [Measurement 0441](../measurements/0441-unbound-s-reload-by-atomos-s-own-program.md)
+  holds it to the pinned Unbound with 60,000 records, the program built and
+  run as the unit runs it: it ended after `RELOADING=1` and `READY=1` in 30
+  reloads of 30, the status naming the modules read anew, where `reload`'s
+  answer alone came before `READY=1` in 30 of 30. What is told Unbound after its configuration is told it again
+  after every reload all the same, since a reload forgets it: the names of
+  the leases are, by `atomos-lease-names`'s own reload, a job systemd queues
+  once Unbound's is done and counts done once every name was told again
+  ([kea](kea.md#the-names-of-the-leases)) -- after `systemctl reload
+  unbound` returns, the names are gone for that one round, and answered
+  again once systemd's job queue is empty. No image carries
+  `unbound-control` (dpkg `path-exclude`, the claim
+  `hardening:not_shipped/unbound_control`), so no reload goes past systemd.
+  **A changed property:** a configuration Unbound cannot parse now ends
+  the resolver at the reload. Debian's program parsed the configuration
+  itself before it told Unbound, refused the reload, and Unbound answered
+  on with the configuration it had; atomos's reads none and starts no
+  program (the client reads no configuration, decision 0313). The reload
+  fails, its line naming the configuration and the directory of its
+  fragments (`/etc/unbound/atomos.d`), and Unbound's own words, the file
+  and the line it could not parse, stand before it in the unit's journal
+  (measurement 0441); systemd starts the resolver again as after any
+  failure, and it comes up once the file is mended. Accepted by the
+  coordinator's ruling of 2026-12-26 (decision 0313, its amendment): every
+  line of the configuration is written by a typed generator, this
+  module's, and `unbound-checkconf` reads what it writes in the modules'
+  oracles -- every shape the build serves, and every breaker's fragment;
+  a writer at run time, the Network Manager's split DNS to come (roadmap
+  M21.10), writes through the same generator.
+  `Type=notify-reload` is not used: Unbound 1.26.3 says `RELOADING=1`
   without the `MONOTONIC_USEC=` systemd matches it to its signal by, and
   systemd 257 waits for a reload it is never told of; a signal sent by the
-  unit returns before the configuration is read, and one Unbound cannot read
-  stops it ([measurement 0225](../measurements/0225-unbound-as-its-own-account.md)).
+  unit returns before the configuration is read
+  ([measurement 0225](../measurements/0225-unbound-as-its-own-account.md)).
 - `AF_UNIX`, `AF_INET`, and `AF_NETLINK`, over which it lists the machine's
   addresses (`getifaddrs`) before it binds the ones its configuration names
   -- without it, Unbound refuses to start; no IPv6, which is off as a stack;
@@ -374,7 +402,8 @@ That scores 1.7, and the ceiling is 1.9 -- the same unit started as root
 scores 2.0, and with what becoming its own account took before, 2.1: an
 oracle holds Debian's unit over the ceiling and atomos's under it offline,
 another runs Unbound as its unit runs it and reaches its socket as a member
-of its group, through a reload, where a stranger is refused, and the claims
+of its group, through a reload by `atomos-unbound-reload` as its unit runs
+it, where a stranger is refused, and the claims
 `hardening:confined/unbound.service` and `hardening:running/unbound.service`
 ask the running machine, and `hardening:own_unit/unbound.service` that
 systemd reads atomos's unit and nothing of Debian's is there. A build of a
@@ -611,7 +640,8 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:refuses_the_world_at_once` | L3 | With no way out: `a.root-servers.net` answered `REFUSED` at once. Broken by telling Unbound, for a moment, to forward that name to a port of the loopback -- an address it never asks (`do-not-query-localhost`), so the name is answered `SERVFAIL` at once instead |
 | `dns:resolves_through_itself` | L3 | `dig localhost` through `/etc/resolv.conf`: `status: NOERROR`. Broken by stopping Unbound |
 | `hardening:confined/unbound.service`, `hardening:running/unbound.service` | L3 | Under 1.9, and active |
-| `hardening:own_unit/unbound.service` | L3 | systemd reads the unit from `/etc/systemd/system/unbound.service`, as `unbound`, reloaded by `unbound-control reload`, nothing run before its start or after its stop; none of Debian's units, its helper or its System V script on the machine. Broken by a command run before its start, laid over the unit by a drop-in |
+| `hardening:own_unit/unbound.service` | L3 | systemd reads the unit from `/etc/systemd/system/unbound.service`, as `unbound`, reloaded by `/usr/lib/atomos/atomos-unbound-reload`, nothing run before its start or after its stop; none of Debian's units, its helper or its System V script on the machine. Broken by a command run before its start, laid over the unit by a drop-in |
+| `hardening:not_shipped/unbound_control` | L2 | Neither `/usr/sbin/unbound-control`, `/usr/sbin/unbound-control-setup` nor munin's plugin that runs it (`/usr/share/munin/plugins/unbound_munin_`) on the machine: atomos's own client tells Unbound (decision 0313). Broken by a program put where Debian's was, and taken away again |
 | `dns:reaches/<address>` | L4 | `dig @<address> a.root-servers.net` -- over TLS with the name checked, but where `dns.tls_name` is `none` -- answers `198.41.0.4`. Broken by dropping port 53, or 853, to it |
 | `dns:answers_for_the_world` | L4 | The same through this machine's resolver |
 | `dns:validates`, `dns:refuses_forgeries` | L4 | `ad` on an answer; for `bogus.example`, its forged address with checking disabled (the CD bit, RFC 4035, section 3.2.2) and `SERVFAIL` without -- a `SERVFAIL` alone is said by a resolver that reaches nothing as well. Broken by leaving the validator out, for a moment, `module-config: "respip iterator"`: the response policy zones need `respip`, and without it Unbound refuses its configuration |
@@ -634,9 +664,12 @@ client on the network is answered from first (`view-first`), and which holds
 the record itself, so a zone of the server's alone is never asked for the
 name from there.
 The breaker tells the running Unbound, through its control socket, that the
-name is nowhere in that view (`unbound-control view_local_zone <network>
-<name>. always_nxdomain`), and the mend takes that zone away again
-(`view_local_zone_remove`), which leaves the view as it was written. Nothing
+name is nowhere in that view -- the test daemon, by atomos's own client
+(`atomos-testd view-local-zone <network> <name>. always_nxdomain`, Unbound's
+`view_local_zone`) -- and the mend takes that zone away again
+(`atomos-testd view-local-zone-remove`), which leaves the view as it was
+written; a view Unbound has not fails the breaker, where Debian's client
+called it done. Nothing
 is read again: the resolver answers throughout, so a client asking while the
 name is broken is told it does not exist, never left without an answer, and
 the service that tells Unbound the leases' names, which tells the server
