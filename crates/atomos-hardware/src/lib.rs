@@ -16,6 +16,12 @@
 //! - [`inventory`]: what a machine has, read from what its kernel says
 //!   ([`sysfs`] and [`cpulist`] read the kernel's files) and what its
 //!   processor answers ([`cpuid`]);
+//! - [`disk`]: what each disk of the machine's own is -- its class,
+//!   sectors, write cache, zone model, error recovery control, RAID,
+//!   controller and place -- which the plan of its pools reads (Q-507);
+//! - [`serial`]: a disk's serial, read once from what the kernel shows and
+//!   spelled as udev spells it -- the one string the record, atomos
+//!   Setup, the installer and a settings file all name a disk by;
 //! - [`transport`]: what carries a disk, fixed in the machine or not -- the
 //!   one definition the pools, the installer and the inventory share;
 //! - [`judged`]: the one comparison of the two;
@@ -44,12 +50,14 @@ pub mod asked;
 pub mod capability;
 pub mod cpuid;
 pub mod cpulist;
+pub mod disk;
 pub mod inventory;
 pub mod judged;
 pub mod level;
 pub mod memory;
 pub mod parts;
 pub mod requirements;
+pub mod serial;
 pub mod signatures;
 pub mod smbios;
 pub mod sysfs;

@@ -227,14 +227,27 @@ fn a_root_read_from_no_slot_of_a_disk_is_said_by_what_was_found() {
     );
     // Sectors of a size no disk atomos lays out has, or none the kernel
     // says in a number: the table is read in no size that is guessed.
-    for size in ["1024\n", "520\n", "a lot\n"] {
+    for size in ["1024\n", "2048\n"] {
         let why = said(|machine| {
             machine.write("sys/class/block/vda/queue/logical_block_size", size);
         });
         assert!(
             why.contains(&format!(
-                "the kernel says vda has sectors of {} bytes",
+                "the kernel says vda has sectors of {} bytes, which no disk atomos lays out has",
                 size.trim()
+            )),
+            "{why}"
+        );
+    }
+    // Read by the hardware's one reader of the file: a size no kernel
+    // writes is said as what it is.
+    for size in ["520\n", "0512\n", "512", "a lot\n"] {
+        let why = said(|machine| {
+            machine.write("sys/class/block/vda/queue/logical_block_size", size);
+        });
+        assert!(
+            why.contains(&format!(
+                "the kernel says the sectors of vda are {size:?}, which no kernel writes"
             )),
             "{why}"
         );

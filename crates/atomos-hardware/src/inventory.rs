@@ -15,7 +15,7 @@
 //! | TPM 2.0 | `tpm_version_major` of a TPM in `/sys/class/tpm` | The kernel's own word on the TPM's version |
 //! | UEFI | `/sys/firmware/efi` | The kernel makes it where UEFI started it |
 //! | Secure Boot | the variables `SecureBoot` and `SetupMode` in efivarfs | The firmware's word on whether it has Secure Boot, and whether it enforces it ([`SecureBoot`]) |
-//! | Disks | `/sys/block`: each with a device under it, fixed in the machine, by its size and which disk it is -- its serial, an `NVMe` namespace's with its NGUID, EUI-64 or number ([`Disk::identity`]), and whether it hangs off an `NVMe` controller | A disk of the machine's own: a loop, a RAM disk, a mapped device, and a disk anybody can put in or take out -- on USB, an SD card, Thunderbolt, IEEE 1394, or removable, as the installer and the pools tell it ([`crate::transport`]) -- are none. A disk is on `NVMe` by the controller above it in sysfs, never by its name, and only where that controller is on PCI Express: a namespace lent over a fabric is another machine's disk ([`crate::transport::nvme`]) |
+//! | Disks | `/sys/block`: each with a device under it, fixed in the machine, by its size and which disk it is -- its serial as udev spells it ([`crate::serial`]), else its kernel's name, and an `NVMe` namespace's own NGUID, EUI-64 or number beside it ([`Disk::identity`], [`Disk::namespace`]) -- and what it is: its class, sectors, write cache, zone model, error recovery control, RAID, controller, place and model ([`crate::disk`]) | A disk of the machine's own: a loop, a RAM disk, a mapped device, and a disk anybody can put in or take out -- on USB, an SD card, Thunderbolt, IEEE 1394, or removable, as the installer and the pools tell it ([`crate::transport`]) -- are none. A disk is on `NVMe` by the controller above it in sysfs, never by its name, and only where that controller is on PCI Express: a namespace lent over a fabric is another machine's disk ([`crate::transport::nvme`]) |
 //! | Network ports | `/sys/class/net`: each with a device under it, Ethernet, not wireless, no modem, no virtual function, no switch's conduit | A wired socket of the machine's own: a bridge, a bond, a VLAN, a radio, a mobile modem's interface (`DEVTYPE=wwan`), an SR-IOV virtual function (`device/physfn`) and the interface a DSA switch hangs off (`dsa`) are none -- the switch's own ports are |
 //!
 //! The files are read under a root, `/` on a machine, so that a test can
@@ -34,8 +34,8 @@
 //! cores 2
 //! capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 //! secure-boot on
-//! disk vda 21474836480 vd-serial-1
-//! disk nvme0n1 256060514304 S6EUNX0R123456/1 nvme
+//! disk vda 21474836480 vd-serial-1 virtual host host host host host controller=0000:00:05.0
+//! disk nvme0n1 256060514304 S6EUNX0R123456 nvme 512/512 write-back not-reported not-reported no-raid namespace=1 controller=0000:00:04.0 port=pci-0000:00:04.0-nvme-1 model=Samsung\x20SSD\x20980\x20PRO\x20256GB
 //! port enp0s2
 //! ```
 
@@ -47,6 +47,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::capability::Capability;
+use crate::disk::Disk;
 use crate::sysfs::SecureBoot;
 
 /// Where a machine's hardware is recorded for a program confined from it --
@@ -93,27 +94,6 @@ const ETHERNET: u64 = 1;
 
 /// The most of any one of these files read: none is a page.
 pub(crate) const LARGEST_FILE: u64 = 64 << 10;
-
-/// One disk of the machine's own.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct Disk {
-    /// The kernel's name for it: `sda`, `nvme0n1`, `vda`.
-    pub name: String,
-    /// How many bytes it holds.
-    pub bytes: u64,
-    /// Which disk it is, written as [`escaped`] writes a name: its serial
-    /// -- an `NVMe` namespace's, its controller's serial, a `/` and the
-    /// namespace's NGUID, else its EUI-64, else its number, as namespaces
-    /// share their controller's serial -- or its kernel name where its
-    /// driver says no serial. The kernel names disks in the order they
-    /// answer, which may change from one start to the next; a disk is the
-    /// one its identity says ([`crate::parts`]).
-    pub identity: String,
-    /// Whether it is on `NVMe`: a namespace of a local `NVMe` controller,
-    /// on PCI Express ([`crate::transport::nvme`]): what a machine hosting the atomos
-    /// Management Plane needs one of, of a size (Q-513, amended by Q-622).
-    pub nvme: bool,
-}
 
 /// What a machine has.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -236,12 +216,7 @@ impl Inventory {
             self.secure_boot.word()
         );
         for disk in &self.disks {
-            let on = if disk.nvme { " nvme" } else { "" };
-            let _ = writeln!(
-                text,
-                "disk {} {} {}{on}",
-                disk.name, disk.bytes, disk.identity
-            );
+            let _ = writeln!(text, "{}", disk.line());
         }
         for port in &self.ports {
             let _ = writeln!(text, "port {port}");
@@ -266,7 +241,7 @@ impl Inventory {
             nvme: self
                 .disks
                 .iter()
-                .filter(|disk| disk.nvme)
+                .filter(|disk| disk.on_nvme())
                 .map(|disk| disk.bytes)
                 .max()
                 .unwrap_or(0),
@@ -294,7 +269,7 @@ impl Inventory {
                     "{} of {}{}",
                     disk.name,
                     crate::requirements::gigabytes_down(disk.bytes),
-                    if disk.nvme { " on NVMe" } else { "" }
+                    if disk.on_nvme() { " on NVMe" } else { "" }
                 )
             })
             .collect();
@@ -348,7 +323,7 @@ impl Inventory {
             cores,
             capabilities,
             secure_boot,
-            disks: disks(&root.join(BLOCKS))?,
+            disks: crate::disk::disks(root)?,
             ports: ports(&root.join(INTERFACES))?,
         })
     }
@@ -372,9 +347,9 @@ pub enum Error {
 pub const LARGEST: usize = 256 << 10;
 
 /// The inventory `text` records: its memory, processors, capabilities and
-/// Secure Boot's state, then each disk -- `nvme` after its bytes where it
-/// is on `NVMe` -- and each port, in the order they were read, each line in
-/// its one way of being written.
+/// Secure Boot's state, then each disk as [`Disk::line`] writes it, and
+/// each port, in the order they were read, each line in its one way of
+/// being written.
 ///
 /// # Errors
 ///
@@ -441,8 +416,9 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
         ports: Vec::new(),
     };
     for (line, whole) in (1..).zip(all.iter().copied()).skip(4) {
-        let expected = "a disk, `disk <name> <bytes> <identity>` or on NVMe `disk <name> <bytes> \
-                        <identity> nvme`, or a port after them, `port <name>`";
+        let expected = "a disk, `disk <name> <bytes> <identity> <class> <logical>/<physical> \
+                        <cache> <zones> <recovery> <raid> [<key>=<value>...]`, or a port \
+                        after them, `port <name>`";
         let whole = whole.ok_or(refused(line, expected))?;
         if let Some(port) = whole.strip_prefix("port ").filter(|port| named(port)) {
             inventory.ports.push(port.to_owned());
@@ -450,30 +426,8 @@ pub fn read(text: &str) -> Result<Inventory, Error> {
         }
         let disk = whole
             .strip_prefix("disk ")
-            .and_then(|rest| {
-                let (name, rest) = rest.split_once(' ')?;
-                let (bytes, rest) = rest.split_once(' ')?;
-                let (identity, on_nvme) = match rest.split_once(' ') {
-                    None => (rest, false),
-                    Some((identity, "nvme")) => (identity, true),
-                    Some(_) => return None,
-                };
-                Some((name, bytes, identity, on_nvme))
-            })
-            .filter(|(name, _, identity, _)| {
-                named(name)
-                    && named(identity)
-                    && escaped(OsStr::from_bytes(&unescaped(identity))) == *identity
-                    && inventory.ports.is_empty()
-            })
-            .and_then(|(name, bytes, identity, on_nvme)| {
-                Some(Disk {
-                    name: name.to_owned(),
-                    bytes: number(bytes)?,
-                    identity: identity.to_owned(),
-                    nvme: on_nvme,
-                })
-            })
+            .filter(|_| inventory.ports.is_empty())
+            .and_then(Disk::from_line)
             .ok_or(refused(line, expected))?;
         inventory.disks.push(disk);
     }
@@ -547,7 +501,7 @@ pub fn unescaped(text: &str) -> Vec<u8> {
 }
 
 /// A decimal number written without a leading nought.
-fn number(text: &str) -> Option<u64> {
+pub(crate) fn number(text: &str) -> Option<u64> {
     let canonical = !text.is_empty()
         && text.bytes().all(|byte| byte.is_ascii_digit())
         && (text == "0" || !text.starts_with('0'));
@@ -618,26 +572,6 @@ pub(crate) fn secure_boot(root: &Path) -> Result<SecureBoot, Unread> {
     })
 }
 
-/// The disks under `blocks`: each with a device under it, fixed in the
-/// machine ([`crate::transport::external`]), and whether it is on `NVMe`
-/// ([`crate::transport::nvme`]).
-pub(crate) fn disks(blocks: &Path) -> Result<Vec<Disk>, Unread> {
-    let mut disks = Vec::new();
-    for name in entries(blocks, true)? {
-        let at = blocks.join(&name);
-        if !mine(&at) {
-            continue;
-        }
-        disks.push(Disk {
-            name: escaped(&name),
-            bytes: bytes_of(&at)?,
-            identity: identity(&at, &name)?,
-            nvme: crate::transport::nvme(&at),
-        });
-    }
-    Ok(disks)
-}
-
 /// Whether the block device at `at` is a disk of the machine's own: one
 /// with a device under it, fixed in the machine.
 pub(crate) fn mine(at: &Path) -> bool {
@@ -652,61 +586,6 @@ pub(crate) fn bytes_of(at: &Path) -> Result<u64, Unread> {
     let said = text(&size_at)?;
     let sectors = crate::sysfs::count(&said).ok_or_else(|| malformed(&size_at, &said))?;
     Ok(sectors.saturating_mul(512))
-}
-
-/// Which disk the one at `at`, the kernel's `name`, is, as
-/// [`Disk::identity`] says it: its name where its driver says no serial,
-/// or one longer than a record writes.
-pub(crate) fn identity(at: &Path, name: &OsStr) -> Result<String, Unread> {
-    Ok(identified(at)?
-        .map(|identity| escaped(OsStr::from_bytes(&identity)))
-        .filter(|identity| named(identity))
-        .unwrap_or_else(|| escaped(name)))
-}
-
-/// What [`identity`] says, as the bytes the driver gave; none where it
-/// says no serial.
-fn identified(at: &Path) -> Result<Option<Vec<u8>>, Unread> {
-    let Some(serial) = serial(at)? else {
-        return Ok(None);
-    };
-    let nguid_at = at.join("nguid");
-    let eui_at = at.join("eui");
-    let namespace = if let Some(nguid) = bytes(&nguid_at)? {
-        let said = String::from_utf8_lossy(&nguid);
-        crate::sysfs::guid(&said)
-            .ok_or_else(|| malformed(&nguid_at, &said))?
-            .as_bytes()
-            .to_vec()
-    } else if let Some(eui) = bytes(&eui_at)? {
-        let said = String::from_utf8_lossy(&eui);
-        let eui = crate::sysfs::eui64(&said).ok_or_else(|| malformed(&eui_at, &said))?;
-        hex::encode(eui).into_bytes()
-    } else if let Some(nsid) = said(&at.join("nsid"))? {
-        nsid
-    } else {
-        return Ok(Some(serial));
-    };
-    Ok(Some(
-        [serial.as_slice(), b"/", namespace.as_slice()].concat(),
-    ))
-}
-
-/// A disk's serial: `NVMe`'s controller and virtio's disk say it as text,
-/// a SCSI disk -- and a SATA disk, through libata -- in its page 0x80.
-pub(crate) fn serial(at: &Path) -> Result<Option<Vec<u8>>, Unread> {
-    for file in ["device/serial", "serial"] {
-        if let Some(serial) = said(&at.join(file))? {
-            return Ok(Some(serial));
-        }
-    }
-    let page_at = at.join("device/vpd_pg80");
-    let Some(page) = bytes(&page_at)? else {
-        return Ok(None);
-    };
-    let serial = crate::sysfs::unit_serial(&page)
-        .ok_or_else(|| malformed(&page_at, &format!("{page:?}")))?;
-    Ok(trimmed(serial))
 }
 
 /// The bytes of the file at `path`; none where there is none, and refused
@@ -831,6 +710,8 @@ mod tests {
 
     use super::{Disk, Inventory, SecureBoot, Unread};
     use crate::capability::Capability;
+    use crate::disk::Class;
+    use crate::disk::tests::plain;
 
     /// What the processor of every test machine offers.
     fn processor() -> std::collections::BTreeSet<Capability> {
@@ -856,6 +737,24 @@ mod tests {
         );
         put(at, &format!("{controller}/nvme0n1/size"), "500118192\n");
         put(at, &format!("{controller}/nvme0n1/removable"), "0\n");
+        // QEMU's NVMe controller, a PCI function of the class NVMe, with a
+        // volatile write cache: QEMU's `write-cache` is on by default.
+        crate::disk::tests::link(
+            at,
+            "sys/bus/pci",
+            "sys/devices/pci0000:00/0000:00:04.0/subsystem",
+        );
+        put(
+            at,
+            "sys/devices/pci0000:00/0000:00:04.0/class",
+            "0x010802\n",
+        );
+        atomos_testkit::disks::queue(
+            at,
+            &format!("{controller}/nvme0n1"),
+            (false, 512, 512),
+            ("write back", "none"),
+        );
         // On PCI Express, a disk of the machine's own (decision 0099).
         put(at, &format!("{controller}/transport"), "pcie\n");
         std::fs::create_dir_all(at.join("sys/class/nvme")).expect("made");
@@ -869,6 +768,25 @@ mod tests {
             at.join("sys/block/nvme0n1"),
         )
         .expect("linked");
+    }
+
+    /// The virtio disks `vda` and `vdb` under `at`, beneath their virtio
+    /// devices on the bus virtio, each beneath its PCI function, as sysfs
+    /// nests them.
+    fn virtio_disks(at: &Path) {
+        for (slot, name) in [(5, "vda"), (6, "vdb")] {
+            let function = format!("sys/devices/pci0000:00/0000:00:0{slot}.0");
+            let device = format!("{function}/virtio{slot}/block/{name}");
+            crate::disk::tests::link(
+                at,
+                "sys/bus/virtio",
+                &format!("{function}/virtio{slot}/subsystem"),
+            );
+            crate::disk::tests::link(at, "sys/bus/pci", &format!("{function}/subsystem"));
+            put(at, &format!("{function}/class"), "0x010000\n");
+            crate::disk::tests::link(at, &device, &format!("sys/block/{name}"));
+            atomos_testkit::disks::queue(at, &device, (true, 512, 512), ("write back", "none"));
+        }
     }
 
     /// A machine as QEMU's Q35 with OVMF under Secure Boot, KVM, an IOMMU, a
@@ -905,6 +823,7 @@ mod tests {
         std::fs::create_dir_all(at.join("sys/class/tpm/tpmrm0")).expect("made");
         put(at, super::SECURE_BOOT[0], b"\x06\0\0\0\x01");
         put(at, super::SECURE_BOOT[1], b"\x06\0\0\0\0");
+        virtio_disks(at);
         for (name, sectors, removable) in [
             ("vda", "41943040", "0"),
             ("vdb", "83886080", "0"),
@@ -994,22 +913,17 @@ mod tests {
                 secure_boot: SecureBoot::On,
                 disks: vec![
                     Disk {
-                        name: "nvme0n1".to_owned(),
-                        bytes: 256_060_514_304,
-                        identity: "nvme0n1".to_owned(),
-                        nvme: true,
+                        controller: Some("0000:00:04.0".to_owned()),
+                        ..plain("nvme0n1", 256_060_514_304, Class::Nvme)
                     },
                     Disk {
-                        name: "vda".to_owned(),
-                        bytes: 20 << 30,
-                        identity: "vd-serial-1".to_owned(),
-                        nvme: false,
+                        identity: crate::disk::Identity::Serial("vd-serial-1".to_owned()),
+                        controller: Some("0000:00:05.0".to_owned()),
+                        ..plain("vda", 20 << 30, Class::Virtual)
                     },
                     Disk {
-                        name: "vdb".to_owned(),
-                        bytes: 40 << 30,
-                        identity: "vdb".to_owned(),
-                        nvme: false,
+                        controller: Some("0000:00:06.0".to_owned()),
+                        ..plain("vdb", 40 << 30, Class::Virtual)
                     },
                 ],
                 ports: vec![
@@ -1162,8 +1076,12 @@ mod tests {
             lines,
             "memory 402653184\ncores 2\ncapabilities \
              x86-64-v3,aes,virtualisation,iommu,tpm-2.0,uefi,secure-boot\nsecure-boot on\n\
-             disk nvme0n1 256060514304 nvme0n1 nvme\ndisk vda 21474836480 vd-serial-1\n\
-             disk vdb 42949672960 vdb\nport enp0s2\nport enp0s3\nport w\\xc3\\xa4n\n"
+             disk nvme0n1 256060514304 [nvme0n1] nvme 512/512 write-back not-reported \
+             not-reported no-raid controller=0000:00:04.0\n\
+             disk vda 21474836480 vd-serial-1 virtual host host host host host \
+             controller=0000:00:05.0\n\
+             disk vdb 42949672960 [vdb] virtual host host host host host \
+             controller=0000:00:06.0\nport enp0s2\nport enp0s3\nport w\\xc3\\xa4n\n"
         );
         assert_eq!(super::read(&lines), Ok(read));
         let bare = Inventory::default();
@@ -1220,13 +1138,15 @@ mod tests {
         );
     }
 
-    /// The diskinventory brief's identity (its addendum, 2026-12-23): a
-    /// disk's serial, as each transport's driver says it, and an `NVMe`
-    /// namespace's its controller's with the namespace's NGUID, else its
-    /// EUI-64, else its number -- partitioned by transport and by what a
-    /// namespace says; the oracle the kernel's ABI (`sysfs-block`,
-    /// `drivers/nvme/host/sysfs.c`'s `%pU` and `%8ph`) and SPC-5's page
-    /// 0x80.
+    /// The diskinventory brief's identity (its addendum, 2026-12-23, as
+    /// amended 2026-12-27 by the coordinator's ruling, option B): a disk's
+    /// serial, as each transport's driver says it and udev spells it, its
+    /// kernel's name, marked, where it says none, and an `NVMe` namespace's
+    /// NGUID, else its EUI-64, else its number beside its controller's
+    /// serial -- partitioned by transport and by what a namespace says; the
+    /// oracle the kernel's ABI (`sysfs-block`, `drivers/nvme/host/sysfs.c`'s
+    /// `%pU` and `%8ph`), SPC-5's page 0x80 and udev's spelling
+    /// ([`crate::serial::spelled`]).
     #[test]
     fn a_disk_is_named_by_its_serial_and_its_namespace_s_own_identifier() {
         let root = tempfile::tempdir().expect("a directory");
@@ -1235,6 +1155,7 @@ mod tests {
             put(&blocks, &format!("{name}/size"), "8\n");
             put(&blocks, &format!("{name}/removable"), "0\n");
             std::fs::create_dir_all(blocks.join(name).join("device")).expect("made");
+            atomos_testkit::disks::queue(&blocks, name, (true, 512, 512), ("write back", "none"));
             for (file, contents) in files {
                 put(&blocks, &format!("{name}/{file}"), contents);
             }
@@ -1265,24 +1186,32 @@ mod tests {
         disk("vdb", &[]);
         // A serial longer than a record writes says nothing of the disk.
         disk("vdc", &[("serial", "x".repeat(5000).as_bytes())]);
-        let mut identities: Vec<(String, String)> = super::disks(&blocks)
+        let mut identities: Vec<(String, String, Option<String>)> = crate::disk::disks(root.path())
             .expect("read")
             .into_iter()
-            .map(|disk| (disk.name, disk.identity))
+            .map(|disk| (disk.name, disk.identity.word(), disk.namespace))
             .collect();
         identities.sort();
         assert_eq!(
             identities,
             [
-                ("nvme0n1", "S64P/0025385b-2140-1234-0000-000000000001"),
-                ("nvme0n2", "S64P/0025385b21401235"),
-                ("nvme1n1", "QEMU1/1"),
-                ("sda", "WD-01"),
-                ("vda", "vd\\x201"),
-                ("vdb", "vdb"),
-                ("vdc", "vdc"),
+                (
+                    "nvme0n1",
+                    "S64P",
+                    Some("0025385b-2140-1234-0000-000000000001")
+                ),
+                ("nvme0n2", "S64P", Some("0025385b21401235")),
+                ("nvme1n1", "QEMU1", Some("1")),
+                ("sda", "WD-01", None),
+                ("vda", "vd_1", None),
+                ("vdb", "[vdb]", None),
+                ("vdc", "[vdc]", None),
             ]
-            .map(|(name, identity)| (name.to_owned(), identity.to_owned()))
+            .map(|(name, identity, namespace)| (
+                name.to_owned(),
+                identity.to_owned(),
+                namespace.map(str::to_owned)
+            ))
         );
         // What the kernel never writes there is refused, naming the file.
         for (file, contents) in [
@@ -1297,7 +1226,7 @@ mod tests {
                 put(&blocks, "nvme0n1/device/serial", "S\n");
             }
             put(&blocks, &format!("nvme0n1/{file}"), contents);
-            let error = super::disks(&blocks).expect_err("refused");
+            let error = crate::disk::disks(root.path()).expect_err("refused");
             assert!(error.path().ends_with(file), "{}", error.path().display());
         }
     }
@@ -1308,8 +1237,10 @@ mod tests {
             Err(super::Error::Line { line, .. }) => line,
             Ok(read) => panic!("{text:?} read as {read:?}"),
         };
+        let disk = "disk sda 2 sda hdd 512/512 write-back not-reported not-reported no-raid";
         let good =
-            "memory 1\ncores 1\ncapabilities aes\nsecure-boot absent\ndisk sda 2 sda\nport eno1\n";
+            format!("memory 1\ncores 1\ncapabilities aes\nsecure-boot absent\n{disk}\nport eno1\n");
+        let good = good.as_str();
         assert!(super::read(good).is_ok());
         assert_eq!(refused(""), 1);
         assert_eq!(refused("memory 01\n"), 1);
@@ -1342,37 +1273,12 @@ mod tests {
             ))
             .is_ok()
         );
-        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk sda 2")), 5);
-        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk sda")), 5);
-        assert_eq!(refused(&good.replace("disk sda 2 sda", "disk  2 sda")), 5);
-        assert_eq!(
-            refused(&good.replace("disk sda 2 sda", "disk sda x sda")),
-            5
-        );
-        assert_eq!(
-            refused(&good.replace("disk sda 2 sda", "disk sda 2 s\u{e4}")),
-            5
-        );
-        assert_eq!(
-            refused(&good.replace("disk sda 2 sda", "disk sda 2 \\x41")),
-            5
-        );
-        assert_eq!(refused(&format!("{good}disk sdb 2 sdb\n")), 7);
-        assert!(super::read(&good.replace("disk sda 2 sda", "disk sda 2 sda nvme")).is_ok());
-        for wrong in [
-            "disk sda 2 sda ssd",
-            "disk sda 2 sda NVMe",
-            "disk sda 2 sda  nvme",
-            "disk sda 2 sda nvme ",
-            "disk sda 2 sda nvme nvme",
-            "disk sda 2 nvme sda",
-        ] {
-            assert_eq!(
-                refused(&good.replace("disk sda 2 sda", wrong)),
-                5,
-                "{wrong}"
-            );
-        }
+        // A disk's line as Disk::line writes it, or refused at its line;
+        // each of its words is held in crate::disk's own tests.
+        assert_eq!(refused(&good.replace(disk, "disk sda 2 sda")), 5);
+        assert_eq!(refused(&good.replace(disk, "disk sda 2 sda nvme")), 5);
+        assert_eq!(refused(&good.replace(" hdd ", " NVMe ")), 5);
+        assert_eq!(refused(&format!("{good}{disk}\n")), 7);
         assert_eq!(refused(&format!("{good}port\n")), 7);
         assert_eq!(refused(&format!("{good}port eno1")), 7);
         assert_eq!(refused(&format!("{good}port w\u{e4}n\n")), 7);
@@ -1395,11 +1301,8 @@ mod tests {
     /// Verifies: REQ-PLANE-15. Technique: partition. Oracle: specification.
     #[test]
     fn the_largest_disk_on_nvme_is_the_machine_s_nvme_disk() {
-        let disk = |name: &str, bytes, nvme| Disk {
-            name: name.to_owned(),
-            bytes,
-            identity: name.to_owned(),
-            nvme,
+        let disk = |name: &str, bytes, nvme: bool| {
+            plain(name, bytes, if nvme { Class::Nvme } else { Class::Ssd })
         };
         let nvme = |disks| {
             Inventory {
@@ -1426,21 +1329,7 @@ mod tests {
     }
 
     fn disks() -> impl Strategy<Value = Vec<Disk>> {
-        proptest::collection::vec(
-            (
-                "[!-\\[\\]-~]{1,16}",
-                any::<u64>(),
-                "[!-\\[\\]-~]{1,16}",
-                any::<bool>(),
-            )
-                .prop_map(|(name, bytes, identity, nvme)| Disk {
-                    name,
-                    bytes,
-                    identity,
-                    nvme,
-                }),
-            0..6,
-        )
+        proptest::collection::vec(crate::disk::tests::any_disk(), 0..6)
     }
 
     proptest! {
@@ -1455,8 +1344,8 @@ mod tests {
             let inventory = Inventory { disks, ports: vec!["eno1".to_owned()], ..Inventory::default() };
             prop_assert_eq!(super::read(&inventory.lines()), Ok(inventory.clone()));
             let nvme = inventory.level().nvme;
-            prop_assert!(inventory.disks.iter().all(|disk| !disk.nvme || disk.bytes <= nvme));
-            prop_assert!(nvme == 0 || inventory.disks.iter().any(|disk| disk.nvme && disk.bytes == nvme));
+            prop_assert!(inventory.disks.iter().all(|disk| !disk.on_nvme() || disk.bytes <= nvme));
+            prop_assert!(nvme == 0 || inventory.disks.iter().any(|disk| disk.on_nvme() && disk.bytes == nvme));
         }
     }
 
@@ -1493,7 +1382,19 @@ mod tests {
             Some(128 << 20)
         );
         assert_eq!(crate::cpulist::read(&seed("online.bin")), Ok(7));
-        for name in ["record.bin", "record-nvme.bin"] {
+        assert_eq!(
+            crate::sysfs::write_cache(&seed("write-cache.bin")),
+            Some(crate::disk::WriteCache::WriteThrough)
+        );
+        assert_eq!(
+            crate::sysfs::zone_capability(&seed("zoned-cap.bin")),
+            Some(crate::sysfs::ZoneCapability::DriveManaged)
+        );
+        assert_eq!(
+            crate::sysfs::ata_identify(&seed("ata-identify.bin")).map(|words| words[206]),
+            Some(0x003d)
+        );
+        for name in ["record.bin", "record-nvme.bin", "record-unread.bin"] {
             let record = seed(name);
             assert_eq!(super::read(&record).map(|read| read.lines()), Ok(record));
         }
