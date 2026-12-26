@@ -47,6 +47,8 @@ pub enum HandedRole {
     Switcher,
     /// [`ShellRole::CloseDialog`].
     CloseDialog,
+    /// [`ShellRole::ClipboardHistory`].
+    ClipboardHistory,
     /// [`ShellRole::Notifications`].
     Notifications,
     /// [`ShellRole::Lock`].
@@ -69,6 +71,7 @@ impl HandedRole {
             ShellRole::Overview => Some(Self::Overview),
             ShellRole::Switcher => Some(Self::Switcher),
             ShellRole::CloseDialog => Some(Self::CloseDialog),
+            ShellRole::ClipboardHistory => Some(Self::ClipboardHistory),
             ShellRole::Notifications => Some(Self::Notifications),
             ShellRole::Lock => Some(Self::Lock),
             ShellRole::Greeter => Some(Self::Greeter),
@@ -86,6 +89,7 @@ impl HandedRole {
             Self::Overview => ShellRole::Overview,
             Self::Switcher => ShellRole::Switcher,
             Self::CloseDialog => ShellRole::CloseDialog,
+            Self::ClipboardHistory => ShellRole::ClipboardHistory,
             Self::Notifications => ShellRole::Notifications,
             Self::Lock => ShellRole::Lock,
             Self::Greeter => ShellRole::Greeter,
