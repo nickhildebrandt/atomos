@@ -529,17 +529,33 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
 /// The machine `source` pulled, by the hub's unit, to its end: its datasets
 /// brought up to date below [`RECEIVED`], as the run says of each -- a
 /// machine that lists no snapshot yet is not pulled. A test asks it of a hub
-/// it boots beside the machine as often as the hub is to pull it.
+/// it boots beside the machine as often as the hub is to pull it, back to
+/// back, which systemd's limit of five starts in ten seconds would refuse:
+/// the unit's count of starts is reset before each ask (`reset-failed`), as
+/// the asks are the test's and not the product's. Never in silence: the
+/// unit's state and its last result are read first and said where the pull
+/// then fails, and a unit that hit its start limit before the first ask of
+/// a start of the machine -- the claim's mark in `/run` not yet there -- is
+/// the product's own failure, refused and never reset.
 fn pulled(holding: &Holding, source: &str) -> Expectation {
     let unit = pull_unit(source);
+    let mark = format!("/run/atomos-pulled-{source}");
+    let before = "before the ask it was $was, its last result $result";
     Expectation {
         breaker: super::dropped_in(&unit, Section::Service, "ExecStart=\nExecStart=/bin/false"),
         id: pulled_claim(source),
         level: Level::Four,
         origin: held(holding),
         check: script(format!(
-            "systemctl start {unit} && run=$(systemctl show --property=InvocationID --value \
-             {unit}) && {}",
+            "was=$(systemctl show --property=ActiveState --value {unit}) && \
+             result=$(systemctl show --property=Result --value {unit}) && \
+             if [ ! -e {mark} ]; then : > {mark}; [ \"$result\" != start-limit-hit ] || {{ echo \
+             \"{unit} hit its start limit before this start's first ask of the claim, by \
+             itself: $was, its last result $result\" >&2; exit 1; }}; fi && {{ systemctl \
+             reset-failed {unit} && systemctl start {unit} || {{ echo \"{unit} did not pull; \
+             {before}\" >&2; exit 1; }}; }} && run=$(systemctl show --property=InvocationID \
+             --value {unit}) && {{ {} || {{ echo \"{unit} pulled nothing it said; {before}\" >&2; \
+             exit 1; }}; }}",
             reading::says(RUN, &[&quoted(PULLED)], reading::LATE)
         )),
     }
