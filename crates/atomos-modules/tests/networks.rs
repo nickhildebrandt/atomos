@@ -464,6 +464,48 @@ fn a_network_we_only_joined_is_not_served() {
 }
 
 #[test]
+fn kea_never_names_a_joined_network_nor_the_carrier_it_dials_over() {
+    // A Kea configured on an interface opens a raw socket there whether it
+    // has an address or not; one on the uplink, or on the Ethernet port a
+    // PPPoE session runs over, would answer somebody else's network. The
+    // gateway dials `external`: the one Kea list names `private` alone, never
+    // `external` nor its carrier (`external_port`, `pppoe_port`).
+    let dialling = GATEWAY.replace(
+        "  - network: external\n",
+        "  - network: external\n    pppoe:\n      username: isp\n      password: vault:isp\n",
+    );
+    let image = common::build_on(PROJECT, &dialling, &Nothing);
+    let lists: Vec<(String, String)> = image
+        .entries()
+        .keys()
+        .filter(|path| {
+            path.starts_with("etc/kea/kea-dhcp4-")
+                && std::path::Path::new(path)
+                    .extension()
+                    .is_some_and(|extension| extension == "conf")
+        })
+        .map(|path| {
+            let read = text(&image, &format!("/{path}"));
+            let list = read
+                .lines()
+                .find(|line| line.trim_start().starts_with("\"interfaces\":"))
+                .unwrap_or_else(|| panic!("{path} names its interfaces:\n{read}"))
+                .trim()
+                .to_owned();
+            (path.clone(), list)
+        })
+        .collect();
+    assert_eq!(
+        lists,
+        [(
+            "etc/kea/kea-dhcp4-private.conf".to_owned(),
+            "\"interfaces\": [ \"private\" ],".to_owned()
+        )],
+        "one Kea, on the network this machine runs"
+    );
+}
+
+#[test]
 fn a_machine_that_runs_no_network_serves_nothing() {
     let image = joining();
     assert!(!image.exists("/etc/unbound"));
