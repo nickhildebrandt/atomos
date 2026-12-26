@@ -397,6 +397,14 @@ pub(crate) fn refused_and_let_through(at: &Path) {
         "firewall:countries/page/floor",
         "firewall:countries/page/narrowed",
         "services:narrowed/page/uplink/tcp/8443",
+        // Rootleak's case (2026-12-26): its resolvers over TLS refusing it
+        // and its resolver read again, every zone of a policy's asked for a
+        // name it does not hold -- what the canary of a feed not yet fetched
+        // is -- and nothing left for port 53, broken by a zone told it
+        // without its cover. What the gateway said all run long, judged
+        // from the wire outside (`traffic:encrypted`), the run answers
+        // itself, among the claims that held above.
+        "dns:nothing_in_the_clear",
     ] {
         assert!(
             said.contains(&format!("\u{2713} {claim} ")),

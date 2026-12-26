@@ -233,32 +233,95 @@ rpz:
     name: "passthru.atomos.ts13.de."
     zonefile: "/etc/unbound/policies/passthru.atomos.ts13.de.rpz"
 
+forward-zone:
+    name: "passthru.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+
 rpz:
     name: "allow-1.atomos.ts13.de."
     zonefile: "/etc/unbound/policies/allow-1.atomos.ts13.de.rpz"
     tags: "network-printers"
+
+forward-zone:
+    name: "allow-1.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
 
 rpz:
     name: "allow-2.atomos.ts13.de."
     zonefile: "/etc/unbound/policies/allow-2.atomos.ts13.de.rpz"
     tags: "network-lan"
 
+forward-zone:
+    name: "allow-2.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+
 rpz:
     name: "allow-3.atomos.ts13.de."
     zonefile: "/etc/unbound/policies/allow-3.atomos.ts13.de.rpz"
+
+forward-zone:
+    name: "allow-3.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
 
 rpz:
     name: "allow-4.atomos.ts13.de."
     zonefile: "/etc/unbound/policies/allow-4.atomos.ts13.de.rpz"
     tags: "network-printers"
 
+forward-zone:
+    name: "allow-4.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+
 rpz:
     name: "allow-5.atomos.ts13.de."
     zonefile: "/etc/unbound/policies/allow-5.atomos.ts13.de.rpz"
 
+forward-zone:
+    name: "allow-5.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+
 rpz:
     name: "versions.threats.atomos.ts13.de."
     zonefile: "/var/lib/atomos-feeds/versions.rpz"
+
+forward-zone:
+    name: "versions.threats.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
 
 rpz:
     name: "feodo.threats.atomos.ts13.de."
@@ -272,6 +335,15 @@ rpz:
     rpz-log: yes
     rpz-log-name: "feodo"
 
+forward-zone:
+    name: "feodo.threats.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+
 rpz:
     name: "urlhaus.threats.atomos.ts13.de."
     zonefile: "/var/lib/atomos-feeds/urlhaus.rpz"
@@ -284,6 +356,15 @@ rpz:
     rpz-log: yes
     rpz-log-name: "urlhaus"
 
+forward-zone:
+    name: "urlhaus.threats.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+
 rpz:
     name: "threatfox.threats.atomos.ts13.de."
     zonefile: "/var/lib/atomos-feeds/threatfox.rpz"
@@ -295,6 +376,59 @@ rpz:
     rpz-signal-nxdomain-ra: yes
     rpz-log: yes
     rpz-log-name: "threatfox"
+
+forward-zone:
+    name: "threatfox.threats.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+
+rpz:
+    name: "absent.atomos.ts13.de."
+    zonefile: "/etc/unbound/policies/absent.atomos.ts13.de.rpz"
+    rpz-log: yes
+    rpz-log-name: "absent"
+
+forward-zone:
+    name: "absent.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+== /etc/unbound/policies/absent.atomos.ts13.de.rpz  file, 0644, 0:0
+$ORIGIN absent.atomos.ts13.de.
+$TTL 300
+; Written by atomos; changes here are replaced on the next build: change the configuration instead.
+; Every name beneath the machine's own zones of a policy's that none of them holds: absent, answered here.
+@ SOA localhost. nobody.invalid. 2932089095 3600 600 86400 300
+@ NS localhost.
+passthru.atomos.ts13.de CNAME .
+*.passthru.atomos.ts13.de CNAME .
+allow-1.atomos.ts13.de CNAME .
+*.allow-1.atomos.ts13.de CNAME .
+allow-2.atomos.ts13.de CNAME .
+*.allow-2.atomos.ts13.de CNAME .
+allow-3.atomos.ts13.de CNAME .
+*.allow-3.atomos.ts13.de CNAME .
+allow-4.atomos.ts13.de CNAME .
+*.allow-4.atomos.ts13.de CNAME .
+allow-5.atomos.ts13.de CNAME .
+*.allow-5.atomos.ts13.de CNAME .
+versions.threats.atomos.ts13.de CNAME .
+*.versions.threats.atomos.ts13.de CNAME .
+feodo.threats.atomos.ts13.de CNAME .
+*.feodo.threats.atomos.ts13.de CNAME .
+urlhaus.threats.atomos.ts13.de CNAME .
+*.urlhaus.threats.atomos.ts13.de CNAME .
+threatfox.threats.atomos.ts13.de CNAME .
+*.threatfox.threats.atomos.ts13.de CNAME .
+absent.atomos.ts13.de CNAME .
+*.absent.atomos.ts13.de CNAME .
 == /etc/unbound/policies/allow-1.atomos.ts13.de.rpz  file, 0644, 0:0
 $ORIGIN allow-1.atomos.ts13.de.
 $TTL 300

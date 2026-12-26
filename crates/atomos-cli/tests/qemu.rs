@@ -145,6 +145,10 @@ mod carried;
 // A router that serves its network in a world the test serves.
 #[path = "qemu/routed.rs"]
 mod routed;
+// The same router, its resolvers over TLS refusing it from its first boot
+// (rootleak).
+#[path = "qemu/cut_off.rs"]
+mod cut_off;
 // The names a router answers of its neighbour, broken from its network
 // (round 15, Q-230).
 #[path = "qemu/answered.rs"]

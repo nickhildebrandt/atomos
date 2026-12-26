@@ -219,6 +219,7 @@ impl Layer {
                 "traffic:encrypted",
                 "dns:over_tls",
                 "dns:tls_protocol",
+                "dns:nothing_in_the_clear",
                 "ssh:policy",
                 "ssh:audited",
                 "time:nts_audited",

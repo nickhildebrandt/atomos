@@ -156,13 +156,19 @@ fn a_machine_that_asks_upstream_refuses_what_its_project_s_feeds_list() {
         fragment.contains("    rpz-log-name: \"feodo\"\n"),
         "{fragment}"
     );
-    // The versions' zone, local data the fetcher writes, before the feeds.
+    // The versions' zone, local data the fetcher writes, before the feeds,
+    // its cover beside it.
     assert!(
         fragment.contains(
             "\nrpz:\n    name: \"versions.threats.atomos.ts13.de.\"\n    zonefile: \
-             \"/var/lib/atomos-feeds/versions.rpz\"\n\nrpz:\n    name: \"feodo."
+             \"/var/lib/atomos-feeds/versions.rpz\"\n\nforward-zone:\n    name: \
+             \"versions.threats.atomos.ts13.de.\"\n"
         ),
         "{fragment}"
+    );
+    assert!(
+        fragment.find("name: \"versions.").expect("the versions")
+            < fragment.find("name: \"feodo.").expect("the feed")
     );
     // The names never refused come first, and pass every name below them.
     assert!(
@@ -364,6 +370,124 @@ fn a_project_that_declares_its_collection_fetches_it_with_its_credentials() {
     );
 }
 
+/// The names of the clauses of `kind` -- `rpz`, `auth-zone`,
+/// `forward-zone` -- in `configuration`, Unbound's files read in order.
+fn clauses(configuration: &str, kind: &str) -> Vec<String> {
+    let opened = format!("{kind}:");
+    let mut names = Vec::new();
+    let mut within = false;
+    for line in configuration.lines() {
+        if !line.starts_with(' ') && !line.is_empty() {
+            within = line == opened;
+            continue;
+        }
+        if within && let Some(name) = line.trim().strip_prefix("name: ") {
+            names.push(name.trim_matches('"').to_owned());
+        }
+    }
+    names
+}
+
+/// Verifies: REQ-UNBOUND-6. Technique: partition. Oracle: specification.
+///
+/// Every zone Unbound holds as an authority -- each zone of a policy's the
+/// build writes -- stands beside a zone forwarded to the machine's
+/// resolvers at its very name, and the zone of what none holds comes last,
+/// holding every name beneath each of them and itself: Unbound resolves a
+/// name beneath an authority's zone from the root's servers, in the clear,
+/// unless a zone forwarded stands at its name. Partitioned by the free
+/// feeds and every feed with allowances for some clients, and by the
+/// resolvers asked over TLS and in the clear, over the whole configuration
+/// the build writes; expected by Unbound's own grammar of its clauses and
+/// the resolvers the `dns` block names.
+#[test]
+fn every_zone_of_a_policy_s_stands_beside_its_cover_and_the_absent_zone_holds_beneath_each() {
+    // Each cover forwarded as the root's own zone is: the same resolvers,
+    // over TLS where the machine asks them so, and in the clear where its
+    // configuration says `tls_name: none`.
+    const OVER_TLS: &str = "    forward-tls-upstream: yes\n    forward-addr: \
+                            9.9.9.9@853#dns.quad9.net\n    forward-addr: \
+                            149.112.112.112@853#dns.quad9.net\n";
+    const IN_THE_CLEAR: &str = "    forward-addr: 9.9.9.9\n    forward-addr: 149.112.112.112\n";
+    let in_the_clear = ROUTER.replace(
+        "  upstream: [9.9.9.9, 149.112.112.112]\n",
+        "  upstream: [9.9.9.9, 149.112.112.112]\n  tls_name: none\n",
+    );
+    for (what, project, machine, asked) in [
+        ("the free feeds", None, ROUTER, OVER_TLS),
+        ("every feed", Some(CLUB), CLUB_ROUTER, OVER_TLS),
+        ("in the clear", None, in_the_clear.as_str(), IN_THE_CLEAR),
+    ] {
+        let config =
+            project.map_or_else(|| on(OFFICE, machine), |club| of_a_project(club, machine));
+        let image = build_config(&config, &Nothing);
+        let written = format!(
+            "{}{}",
+            text(&image, "/etc/unbound/unbound.conf"),
+            text(&image, FRAGMENT)
+        );
+        let zones = [clauses(&written, "rpz"), clauses(&written, "auth-zone")].concat();
+        let forwarded = clauses(&written, "forward-zone");
+        assert!(zones.len() >= 4, "{what}: {written}");
+        for zone in &zones {
+            assert!(
+                forwarded.contains(zone),
+                "{what}: {zone} uncovered:\n{written}"
+            );
+        }
+        assert_eq!(
+            zones.last().map(String::as_str),
+            Some("absent.atomos.ts13.de."),
+            "{what}"
+        );
+        for zone in &zones {
+            assert!(
+                written.contains(&format!(
+                    "forward-zone:\n    name: \"{zone}\"\n    # Beneath the zone above, what \
+                     reaches a resolution is asked of the\n    # machine's resolvers, as every \
+                     name: never the root's servers.\n    forward-first: no\n{asked}"
+                )),
+                "{what}: {zone}:\n{written}"
+            );
+        }
+        let absent = text(&image, "/etc/unbound/policies/absent.atomos.ts13.de.rpz");
+        for zone in &zones {
+            let zone = zone.trim_end_matches('.');
+            assert!(
+                absent.contains(&format!("\n{zone} CNAME .\n*.{zone} CNAME .\n")),
+                "{what}: {zone} in:\n{absent}"
+            );
+        }
+        assert!(
+            written.contains(
+                "    zonefile: \"/etc/unbound/policies/absent.atomos.ts13.de.rpz\"\n    \
+                 rpz-log: yes\n    rpz-log-name: \"absent\"\n"
+            ),
+            "{what}: {written}"
+        );
+    }
+}
+
+/// Verifies: REQ-UNBOUND-6. Technique: partition. Oracle: specification.
+///
+/// Zones of a policy's are never written for a machine that asks no
+/// resolver: their covers would forward to nobody, which Unbound reads as
+/// resolving from the root. The invalid class: the step without its
+/// resolvers, refused in its own words.
+#[test]
+fn zones_of_a_policy_s_with_no_resolver_to_cover_them_are_refused() {
+    let mut step = step_of(&on(OFFICE, ROUTER));
+    step.inputs.remove("upstream");
+    let why = threats_ran(&step, &mut common::image()).expect_err("refused");
+    assert!(
+        why.contains(
+            "zones of a policy's on a machine that asks no resolver: a name beneath them would \
+             be resolved from the root's servers, in the clear"
+        ),
+        "{why}"
+    );
+}
+
 #[test]
 fn an_allowance_is_let_through_for_the_clients_it_names() {
     let image = build_config(&of_a_project(CLUB, CLUB_ROUTER), &Nothing);
@@ -382,7 +506,7 @@ fn an_allowance_is_let_through_for_the_clients_it_names() {
     assert!(
         fragment.contains(
             "    name: \"allow-3.atomos.ts13.de.\"\n    zonefile: \
-             \"/etc/unbound/policies/allow-3.atomos.ts13.de.rpz\"\n\nrpz:"
+             \"/etc/unbound/policies/allow-3.atomos.ts13.de.rpz\"\n\nforward-zone:"
         ),
         "every client's, untagged:\n{fragment}"
     );
@@ -746,6 +870,164 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
             "logged-address=1",
             // A name let through is answered, and nobody's question logged.
             "allowed-unlogged=0",
+        ],
+        "{said}"
+    );
+}
+
+/// The names asked of the club's router while its resolvers are out of
+/// reach, each beneath a zone of a policy's Unbound holds: a feed's
+/// canary, as `dns:threats/feodo` asks it; a feed's version, as
+/// `dns:threats/feodo/version` does; and a name beneath the names never
+/// refused, one let through, the versions' zone and the zone of what none
+/// holds.
+const BENEATH: [(&str, &str); 6] = [
+    ("A", "canary.feodo.threats.atomos.ts13.de"),
+    ("TXT", "feodo.versions.threats.atomos.ts13.de"),
+    ("A", "unlisted.passthru.atomos.ts13.de"),
+    ("A", "unlisted.allow-1.atomos.ts13.de"),
+    ("A", "unlisted.versions.threats.atomos.ts13.de"),
+    ("A", "unlisted.absent.atomos.ts13.de"),
+];
+
+/// Verifies: REQ-UNBOUND-6. Technique: scenario, partition. Oracle: reference.
+#[test]
+#[ignore = "an oracle: needs the pinned unbound, unbound-control, nft, ip and dig, and unshare, and the mechanism stage runs it"]
+fn unbound_asks_nothing_in_the_clear_while_its_resolvers_over_tls_are_out_of_reach() {
+    use std::fmt::Write as _;
+    // The router of 2026-12-26 (rootleak): its resolvers over TLS out of
+    // reach and no feed fetched yet, as at a first start whose way out is
+    // down, it asked the root's servers in the clear for every name beneath
+    // a zone of a policy's -- Unbound resolves a name beneath an
+    // authority's zone by itself, from the root, unless a zone forwarded
+    // stands at the very same name (iter_fwd.c, `make_auth_holes`).
+    // Partitioned by where a name is: beneath the machine's own zones --
+    // answered here, absent, logged as such, and were it resolved, forwarded
+    // as every other name (Unbound's own account of where it would ask) --
+    // or the world's, which only the resolvers answer. Oracle: the kernel's
+    // own count of what leaves the uplink, by port.
+    let config = of_a_project(CLUB, CLUB_ROUTER);
+    let image = build_config(&config, &Nothing);
+    let temporary = scratch("atomos-cut-");
+    let at = temporary.path();
+    laid_out(&image, &["etc/unbound/"], at);
+    std::fs::write(
+        at.join("etc/unbound/atomos.d/99-contained.conf"),
+        "server:\n    use-syslog: no\n",
+    )
+    .expect("written");
+    // Nothing fetched yet; Feodo's zone, as its fetcher keeps it, laid
+    // beside to be fetched later.
+    std::fs::create_dir_all(at.join("var/lib/atomos-feeds")).expect("a directory");
+    std::fs::write(at.join("feodo.rpz"), kept(Feed::Feodo, &[])).expect("written");
+    let mut asked = String::new();
+    for (kind, name) in BENEATH.iter().chain(&[("A", "a.root-servers.net")]) {
+        let _ = writeln!(
+            asked,
+            "echo \"{name}=$(dig +time=5 +tries=1 @127.0.0.1 {kind} {name} | sed -n \
+             's/.*status: \\([A-Z]*\\).*/\\1/p')\""
+        );
+    }
+    let mut looked_up = String::new();
+    for (_, name) in BENEATH {
+        let _ = writeln!(
+            looked_up,
+            "echo \"forwarded-{name}=$(unbound-control lookup {name} | grep -c \
+             '^forwarding request:')\""
+        );
+    }
+    // The uplink a card that sends nowhere, the way out through it: what
+    // Unbound sends there is counted as it leaves, and reaches nobody; its
+    // resolvers refuse it at once, as the world's did when they were not
+    // listening -- a reset for every connection.
+    let script = format!(
+        "mount --bind {at}/etc/unbound /etc/unbound && mount --bind {at}/var/lib /var/lib\n\
+         ip link set lo up && ip link add uplink type dummy && ip link set uplink up\n\
+         ip address add 198.18.0.10/24 dev uplink && ip route add default via 198.18.0.1\n\
+         nft add table inet watched\n\
+         nft add counter inet watched clear && nft add counter inet watched encrypted\n\
+         nft add chain inet watched out '{{ type filter hook output priority 0; }}'\n\
+         nft add rule inet watched out oifname uplink meta l4proto '{{ tcp, udp }}' th dport 53 \
+         counter name clear\n\
+         nft add rule inet watched out oifname uplink tcp dport 853 counter name encrypted \
+         reject with tcp reset\n\
+         mount -t tmpfs tmpfs /run && mkdir -p /run/unbound\n\
+         unbound -d >/run/unbound.log 2>&1 &\n\
+         i=0; until unbound-control status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || \
+         exit 1; sleep 0.1; done\n\
+         {asked}{looked_up}\
+         echo \"world-reason=$(dig +time=5 +tries=1 @127.0.0.1 A example.org | sed -n \
+         's/^; EDE: //p')\"\n\
+         counted() {{ nft list counter inet watched $1 | \
+         sed -n 's/.*packets \\([0-9]*\\).*/\\1/p'; }}\n\
+         echo clear=$(counted clear)\n\
+         echo encrypted-asked=$([ \"$(counted encrypted)\" -gt 0 ] && echo yes || echo no)\n\
+         cp {at}/feodo.rpz /var/lib/atomos-feeds/feodo.rpz\n\
+         unbound-control auth_zone_reload feodo.threats.atomos.ts13.de >/dev/null\n\
+         echo fetched-canary=$(dig +time=5 +tries=1 @127.0.0.1 canary.feodo.threats.atomos.ts13.de \
+         | sed -n 's/.*status: \\([A-Z]*\\).*/\\1/p')\n\
+         unbound-control stop >/dev/null\n\
+         echo fetched-logged=$(grep -c \
+         'rpz: applied \\[feodo\\] canary.feodo.threats.atomos.ts13.de. rpz-nxdomain' \
+         /run/unbound.log)\n\
+         echo absent-logged=$(grep -c 'rpz: applied \\[absent\\] .* rpz-nxdomain' \
+         /run/unbound.log)\n\
+         echo servfail-logged=$(grep -c 'SERVFAIL' /run/unbound.log)\n\
+         echo '-- unbound said:'; cat /run/unbound.log",
+        at = at.display()
+    );
+    let (ran, said) = contained(&[], &script);
+    assert!(ran, "{said}");
+    let answers: Vec<&str> = said
+        .lines()
+        .take_while(|line| !line.starts_with("-- unbound said:"))
+        .filter(|line| line.contains('='))
+        .collect();
+    assert_eq!(
+        answers,
+        [
+            // Beneath the machine's own zones, what none of them holds --
+            // the canary and the version of a feed not fetched yet among
+            // them -- is absent, said here.
+            "canary.feodo.threats.atomos.ts13.de=NXDOMAIN",
+            "feodo.versions.threats.atomos.ts13.de=NXDOMAIN",
+            "unlisted.passthru.atomos.ts13.de=NXDOMAIN",
+            "unlisted.allow-1.atomos.ts13.de=NXDOMAIN",
+            "unlisted.versions.threats.atomos.ts13.de=NXDOMAIN",
+            "unlisted.absent.atomos.ts13.de=NXDOMAIN",
+            // The world's name: only the resolvers could answer it.
+            "a.root-servers.net=SERVFAIL",
+            // And were any of them resolved, it would be asked of the
+            // resolvers, as every name.
+            "forwarded-canary.feodo.threats.atomos.ts13.de=1",
+            "forwarded-feodo.versions.threats.atomos.ts13.de=1",
+            "forwarded-unlisted.passthru.atomos.ts13.de=1",
+            "forwarded-unlisted.allow-1.atomos.ts13.de=1",
+            "forwarded-unlisted.versions.threats.atomos.ts13.de=1",
+            "forwarded-unlisted.absent.atomos.ts13.de=1",
+            // A name of the world's fails, and Unbound 1.26.3 tells the
+            // client that asked no reason for it, `ede: yes` or not: the
+            // iterator attaches the reason of a failure every resolver it
+            // forwards to gave only where it logs it too (`errinf`,
+            // `log-servfail`), which would put the client's question in the
+            // log. Which resolver is out of reach the claims of each say,
+            // `dns:reaches/<address>`, asking it themselves.
+            "world-reason=",
+            // Not one packet to port 53 left the uplink: only the
+            // resolvers were asked, over TLS.
+            "clear=0",
+            "encrypted-asked=yes",
+            // Once the feed is fetched and its zone read again -- as the
+            // loader tells the resolver after every fetch -- its canary is
+            // its own refusal: the feed's zone comes before the zone of
+            // what none holds, and nothing of the earlier answer is kept.
+            "fetched-canary=NXDOMAIN",
+            "fetched-logged=1",
+            // Each name beneath the zones logged as absent before, which
+            // tells a person why it failed.
+            "absent-logged=6",
+            // Nothing of a client's question is in the log.
+            "servfail-logged=0",
         ],
         "{said}"
     );

@@ -30,7 +30,7 @@ use atomos_modulekit::step::Step;
 
 use crate::kea::{self, Member, Pooled};
 use crate::systemfile::{self, SystemFile, SystemLink};
-use crate::unbound::{self, Neighbour, Served, Upstream};
+use crate::unbound::{self, Neighbour, Resolvers, Served, Upstream};
 use crate::{apt, networkmanager, systemd};
 
 /// The name the configuration and the build log use.
@@ -205,31 +205,25 @@ fn pooled(config: &Config) -> Vec<&Network> {
 /// The step that says where this machine asks about names it does not
 /// serve, and what it checks of the answers before it passes them on.
 fn forwarding(block: &atomos_yaml::Spanned<atomos_config::schema::dns::Dns>) -> Step {
-    let resolvers: Vec<&str> = block
-        .value
-        .upstream
-        .iter()
-        .map(|resolver| resolver.value.as_str())
-        .collect();
     // The name the resolvers prove, written or following from resolvers
     // atomos knows: none only where `tls_name: none` asks in the clear.
-    let proven = block.value.proven_name();
-    let mut step = apt::installing(
+    let resolvers = Resolvers::of(&block.value);
+    let step = resolvers.told(apt::installing(
         Step::new(
             ID,
             format!(
                 "Configure DNS forwarding (Unbound){}: {}",
-                if proven.is_some() { " over TLS" } else { "" },
-                resolvers.join(", ")
+                if resolvers.tls.is_some() {
+                    " over TLS"
+                } else {
+                    ""
+                },
+                resolvers.addresses.join(", ")
             ),
             crate::limits::INSTALLS,
         ),
         unbound::PACKAGES.iter().copied(),
-    )
-    .with("upstream", resolvers.join(" "));
-    if let Some(name) = &proven {
-        step = step.with("tls", &name.value);
-    }
+    ));
     step.with(
         "rebinding",
         if block.value.asks_only_the_internet() {
@@ -254,17 +248,18 @@ fn forwarding(block: &atomos_yaml::Spanned<atomos_config::schema::dns::Dns>) -> 
 /// at once -- not asked of a resolver nothing reaches, which every query
 /// would wait for.
 fn alone() -> Step {
-    apt::installing(
-        Step::new(
-            ID,
-            "Configure DNS for this machine's own names alone (Unbound): it has no way out",
-            crate::limits::INSTALLS,
-        ),
-        unbound::PACKAGES.iter().copied(),
+    Resolvers::default().told(
+        apt::installing(
+            Step::new(
+                ID,
+                "Configure DNS for this machine's own names alone (Unbound): it has no way out",
+                crate::limits::INSTALLS,
+            ),
+            unbound::PACKAGES.iter().copied(),
+        )
+        .with("rebinding", "allowed")
+        .with("dnssec", "checked"),
     )
-    .with("upstream", String::new())
-    .with("rebinding", "allowed")
-    .with("dnssec", "checked")
 }
 
 /// The input of the resolver's step that names the project's zones, a line
@@ -663,18 +658,12 @@ fn members(leasing: &Leasing<'_>, before: &[&str], domain: &str, instance: &str)
 
 /// Where the machine asks about names it does not serve, as the step that
 /// says so carries it.
-fn upstream(step: &Step, resolvers: &str) -> Upstream {
-    let resolvers: Vec<String> = resolvers
-        .split(' ')
-        .filter(|resolver| !resolver.is_empty())
-        .map(str::to_owned)
-        .collect();
+fn upstream(step: &Step, resolvers: Resolvers) -> Upstream {
     Upstream {
         // A machine that asks upstream holds answers to the threat feeds'
         // zones, which the threats module writes (decision 0089).
-        protected: !resolvers.is_empty(),
+        protected: !resolvers.addresses.is_empty(),
         resolvers,
-        tls: step.inputs.get("tls").cloned(),
         refuse_rebinding: step.inputs.get("rebinding").map(String::as_str) == Some("refused"),
         validate: step.inputs.get("dnssec").map(String::as_str) != Some("off"),
         project: step.inputs.get(PROJECT).map_or_default(|lines| {
@@ -856,7 +845,7 @@ impl Module for Networks {
         }
 
         // The step that says where to ask, which names no network.
-        if let Some(resolvers) = step.inputs.get("upstream") {
+        if let Some(resolvers) = Resolvers::of_step(step) {
             return unbound::resolve(
                 build,
                 &upstream(step, resolvers),

@@ -310,9 +310,27 @@ rpz:
     name: "passthru.atomos.ts13.de."
     zonefile: "/etc/unbound/policies/passthru.atomos.ts13.de.rpz"
 
+forward-zone:
+    name: "passthru.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+
 rpz:
     name: "versions.threats.atomos.ts13.de."
     zonefile: "/var/lib/atomos-feeds/versions.rpz"
+
+forward-zone:
+    name: "versions.threats.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
 
 rpz:
     name: "feodo.threats.atomos.ts13.de."
@@ -325,6 +343,45 @@ rpz:
     rpz-signal-nxdomain-ra: yes
     rpz-log: yes
     rpz-log-name: "feodo"
+
+forward-zone:
+    name: "feodo.threats.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+
+rpz:
+    name: "absent.atomos.ts13.de."
+    zonefile: "/etc/unbound/policies/absent.atomos.ts13.de.rpz"
+    rpz-log: yes
+    rpz-log-name: "absent"
+
+forward-zone:
+    name: "absent.atomos.ts13.de."
+    # Beneath the zone above, what reaches a resolution is asked of the
+    # machine's resolvers, as every name: never the root's servers.
+    forward-first: no
+    forward-tls-upstream: yes
+    forward-addr: 9.9.9.9@853#dns.quad9.net
+    forward-addr: 149.112.112.112@853#dns.quad9.net
+== /etc/unbound/policies/absent.atomos.ts13.de.rpz  file, 0644, 0:0
+$ORIGIN absent.atomos.ts13.de.
+$TTL 300
+; Written by atomos; changes here are replaced on the next build: change the configuration instead.
+; Every name beneath the machine's own zones of a policy's that none of them holds: absent, answered here.
+@ SOA localhost. nobody.invalid. 3838477548 3600 600 86400 300
+@ NS localhost.
+passthru.atomos.ts13.de CNAME .
+*.passthru.atomos.ts13.de CNAME .
+versions.threats.atomos.ts13.de CNAME .
+*.versions.threats.atomos.ts13.de CNAME .
+feodo.threats.atomos.ts13.de CNAME .
+*.feodo.threats.atomos.ts13.de CNAME .
+absent.atomos.ts13.de CNAME .
+*.absent.atomos.ts13.de CNAME .
 == /etc/unbound/policies/passthru.atomos.ts13.de.rpz  file, 0644, 0:0
 $ORIGIN passthru.atomos.ts13.de.
 $TTL 300
