@@ -5,6 +5,13 @@
 //! active one, unlocked, and the machine is not going to sleep. A machine
 //! with no local session -- a server, a router -- is never present.
 //!
+//! **Who hears logind** (roadmap M4.176). The relay, a process of an
+//! account of its own without capability, hears logind on the system bus
+//! ([`logind`]) and tells the service, root with no capability and no
+//! system bus, on a socket of the service's ([`interface`]): the seat's
+//! state in full and what logind said since, in order. The latch is the
+//! service's.
+//!
 //! **The latch** (B5.2). A lock asked for takes the compositor a moment to
 //! show, so the service does not wait for the hint: logind's `Lock` signal
 //! of a session makes it absent at once, and only its hint locked and then
@@ -17,18 +24,20 @@
 //! and so is the next one seen, and the journal says so. A session that
 //! begins after a latch -- a login -- is not latched by it. The latch is
 //! kept in the service's runtime directory ([`Latch::keep`]), so a restart
-//! of the service or a connection to logind made again changes nothing
-//! (the coordinator, 2026-12-23: decision 0310's question 3, (a)). logind's `Unlock`
-//! signal is ignored.
+//! of the service, of the relay or of the relay's connection to logind
+//! changes nothing (the coordinator, 2026-12-23: decision 0310's question
+//! 3, (a)). logind's `Unlock` signal is ignored.
 //!
 //! What the latch does not hold off: any process of the person's may set
 //! the hint itself (`SetLockedHint`), locked and then unlocked, and so
 //! clear it. Only a hint that the compositor alone may set closes that
 //! (M22.163); until then the latch makes a lock count at once, and no more.
 
+pub mod interface;
 pub mod logind;
 
 use std::collections::BTreeMap;
+use std::num::NonZeroU64;
 use std::path::Path;
 
 /// Where, in the latch's directory, each session's hint is kept.
@@ -84,9 +93,9 @@ pub enum Heard {
     LockedHint(String, bool),
     /// `PrepareForSleep`: the machine goes to sleep, or woke.
     Sleep(bool),
-    /// What logind said may have been lost: more came than the connection
-    /// keeps.
-    Lost,
+    /// What logind said may have been lost: this many of its signals came
+    /// beyond what the connection keeps.
+    Lost(NonZeroU64),
 }
 
 /// The latch and the sleep, kept between what logind says.
@@ -119,10 +128,23 @@ impl Latch {
                     self.latch_everyone_seen();
                 }
             }
-            Heard::Lost => {
+            Heard::Lost(_) => {
                 self.latch_everyone_seen();
                 self.unknown = true;
             }
+        }
+    }
+
+    /// What the relay told: `heard`, in the order logind said it, then the
+    /// machine's sleep as it is now, `sleeping` -- heard as a sleep or a
+    /// wake where the latch holds the other, as after a relay that started
+    /// again while the machine went to sleep.
+    pub fn told(&mut self, heard: &[Heard], sleeping: bool) {
+        for each in heard {
+            self.hear(each);
+        }
+        if self.sleeping != sleeping {
+            self.hear(&Heard::Sleep(sleeping));
         }
     }
 
@@ -135,14 +157,6 @@ impl Latch {
             }
         } else if self.latched.get(path) == Some(&true) {
             self.latched.remove(path);
-        }
-    }
-
-    /// `count` signals of logind's lost to a full connection: where any
-    /// was, what logind said is unknown ([`Heard::Lost`]).
-    pub fn lost(&mut self, count: u64) {
-        if count > 0 {
-            self.hear(&Heard::Lost);
         }
     }
 
@@ -247,6 +261,8 @@ impl Latch {
 
 #[cfg(test)]
 mod tests {
+    use std::num::NonZeroU64;
+
     use proptest::prelude::*;
 
     use super::{Heard, Latch, Session};
@@ -346,7 +362,7 @@ mod tests {
     /// with is taken away.
     #[test]
     fn a_machine_that_slept_is_absent_until_its_lock_is_taken_away() {
-        for latched in [Heard::Sleep(true), Heard::Lost] {
+        for latched in [Heard::Sleep(true), Heard::Lost(NonZeroU64::MIN)] {
             let mut latch = Latch::default();
             let unlocked = session(SESSION, false);
             assert!(latch.present(Some(&unlocked)));
@@ -376,7 +392,7 @@ mod tests {
     #[test]
     fn after_a_loss_the_next_session_seen_is_latched() {
         let mut latch = Latch::default();
-        latch.hear(&Heard::Lost);
+        latch.hear(&Heard::Lost(NonZeroU64::MIN));
         assert!(
             !latch.present(Some(&session(SESSION, false))),
             "unlocked, unknown"
@@ -388,7 +404,7 @@ mod tests {
         );
         assert!(latch.present(Some(&session(OTHER, false))), "a later login");
         let mut latch = Latch::default();
-        latch.hear(&Heard::Lost);
+        latch.hear(&Heard::Lost(NonZeroU64::MIN));
         assert!(!latch.present(Some(&session(SESSION, true))), "seen locked");
         assert!(latch.present(Some(&session(SESSION, false))));
     }
@@ -410,7 +426,7 @@ mod tests {
         latch.hear(&Heard::LockedHint(OTHER.to_owned(), true));
         latch.hear(&Heard::Lock(SESSION.to_owned()));
         latch.hear(&Heard::Sleep(true));
-        latch.hear(&Heard::Lost);
+        latch.hear(&Heard::Lost(NonZeroU64::MIN));
         latch.keep(directory.path()).expect("kept");
         assert_eq!(Latch::kept(directory.path()).expect("read"), latch);
         let mut again = Latch::kept(directory.path()).expect("read");
@@ -476,7 +492,8 @@ mod tests {
             path.clone().prop_map(Heard::Lock),
             (path, any::<bool>()).prop_map(|(path, locked)| Heard::LockedHint(path, locked)),
             any::<bool>().prop_map(Heard::Sleep),
-            Just(Heard::Lost),
+            (1..=u64::MAX)
+                .prop_map(|count| Heard::Lost(NonZeroU64::new(count).unwrap_or(NonZeroU64::MIN))),
         ]
     }
 
@@ -504,7 +521,7 @@ mod tests {
             let seen_before = |at: usize| heard[..at].iter().any(|each| hint(each).is_some());
             let latches = |at: usize| match &heard[at] {
                 Heard::Lock(path) => path == SESSION,
-                Heard::Sleep(true) | Heard::Lost => seen_before(at),
+                Heard::Sleep(true) | Heard::Lost(_) => seen_before(at),
                 Heard::Sleep(false) | Heard::LockedHint(..) => false,
             };
             let sleeping = heard.iter().rev().find_map(|each| match each {
@@ -524,7 +541,7 @@ mod tests {
                 // The session read unlocked at the end is a hint heard too.
                 released || shown
             });
-            let unknown = heard.contains(&Heard::Lost) && !seen_before(heard.len());
+            let unknown = heard.iter().any(|each| matches!(each, Heard::Lost(_))) && !seen_before(heard.len());
             prop_assert_eq!(present, cleared && !sleeping && !unknown);
         }
     }
