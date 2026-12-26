@@ -21,11 +21,16 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{SLACK, as_ada, every_app_stopped, kept_picture, look_at, settled};
+use super::desktop_apps::opened;
 use super::login::logged_in;
+
+/// The Settings' application identifier: their name on the session bus,
+/// which opens them.
+const SETTINGS: &str = "de.ts13.atomos.SystemSettings";
 
 /// The Settings' unit in the person's session.
 fn settings_unit() -> String {
-    atomos_peer::unit::app_unit("de.ts13.atomos.SystemSettings")
+    atomos_peer::unit::app_unit(SETTINGS)
 }
 
 /// A launch of the Settings with `panel` on its command line, run in the
@@ -42,7 +47,8 @@ const CARD: &str = "Built-in Audio";
 const REFERENCE: &str = "tests/golden/desktop/atomos-system-settings-sound.ppm.gz";
 
 /// The person's sound server lists the machine's card -- WirePlumber's
-/// word, `wpctl status`, read back whole -- and the Settings, asked for
+/// word, `wpctl status`, read back whole -- and the Settings, opened by
+/// their name on the session bus as a launcher opens them, then asked for
 /// their Sound page as a second launch asks them, show it: the screen,
 /// once still, is held to the page's reference picture, the card's name
 /// among what it shows. The Power page is asked for first, and is no
@@ -70,12 +76,8 @@ pub(crate) fn the_settings_show_the_sound_card(machine: &Machine, port: u16, key
         std::thread::sleep(Duration::from_secs(1));
     };
     println!("the person's sound server:\n{listed}");
-    as_ada(
-        port,
-        key,
-        &format!("systemctl --user start '{}'", settings_unit()),
-        "the Settings could not be started",
-    );
+    // Opened by their name on the session bus, as a launcher opens them.
+    opened(port, key, &[SETTINGS]);
     let deadline = Instant::now() + Timeout::Boot.duration();
     loop {
         let shown = settled(machine, "the Settings");

@@ -8,8 +8,9 @@ straight into that person's session, the compositor drawing on the screen
 and the Settings and the applications it takes in it -- every one by
 default, the atomos Desktop Utilities whole: Text Editor, Calculator,
 Clocks, Sound Recorder, Archive Manager, Files, System Monitor, Console and
-Camera -- with **the atomos Manual**, which every app's Help opens, and
-**the browser** it opens in, offline.
+Camera, each there to be opened and none started before it is used
+(rulebook R22.63) -- with **the atomos Manual**, which every app's Help
+opens, and **the browser** it opens in, offline.
 
 - **The applications chosen, and what each needs, nothing else** (the
   owner, 2026-12-22: the desktop in sensible blocks; roadmap M22.298).
@@ -131,8 +132,8 @@ Camera -- with **the atomos Manual**, which every app's Help opens, and
   that are not hers are not read -- the part runs on their defaults,
   said in one line --, and a bus that is not hers is not reached: the
   compositor serves its privileged interfaces on no bus and starts no
-  session's target over it, so that none of the session's apps starts,
-  and says both as an error. Handing the directory over
+  session's target over it, so that the person's graphical session does
+  not start, and says both as an error. Handing the directory over
   by a descriptor a process of hers opened was the other way: it would
   carry her right to write it, so that read-only would rest on the part's
   own discipline rather than on a mount; and a place of root's to bind it
@@ -535,9 +536,15 @@ the browse's window, and nothing else of multicast DNS.
   reach the machine's keyboard is that person, and nothing warns of it yet:
   whether the risk analysis warns of an automatic login, by the machine's
   physical security, is an open question (F49.1, Q-338).
-- **The shell** (the dock and the overview): there is nothing yet to start
-  an app from, so the session starts every app it carries, and starts one
-  again two seconds after it is closed. Every window opens centred.
+- **Apps on use** (roadmap M22.430, rulebook R22.63): no app starts at
+  login. The session's target, `atomos-desktop.target`, wants no unit; an
+  app's unit is started by the session bus when the app is used -- the
+  dock, a file opened in it, the alarm service -- and runs the app as a
+  `GApplication` service, which shows the window its call asks and no
+  other. An app the person closed stays closed, and one that ended by a
+  fault is said in the journal by the person's service manager and not
+  started again, until the session's one restart form is decided. Every
+  window opens centred.
 - **The notifications** (M22.12, the shell's notification daemon): no
   notification server runs in the session yet, so an alarm's or a timer's
   notification, which the alarm service sends to
@@ -549,7 +556,7 @@ the browse's window, and nothing else of multicast DNS.
   `de.ts13.atomos.Clocks`, which their file of the session bus,
   `/usr/share/dbus-1/services/de.ts13.atomos.Clocks.service`, starts by
   their unit, `app-de.ts13.atomos.Clocks.service`, where they do not run,
-  as it starts every app for a launcher;
+  as it starts every app for a launcher, and they show their window;
   their ringing page has Stop and Snooze. A timer asks nothing of the
   person and opens nothing. The stand-in goes when M22.12 lands. Whether
   the bell is heard -- GStreamer's `autoaudiosink` reaching a sound card --
@@ -990,7 +997,7 @@ journal keep every line the kernel and systemd say.
 | Claim | Level | What is asked | What it proves |
 | --- | --- | --- | --- |
 | `desktop:session` | L3 | `systemctl show --property=ActiveState atomos-desktop.service` says `ActiveState=active` | The person is logged in on the first console with the compositor in the session. The breaker stops the session's unit, and starts it again |
-| `desktop:app/<application>` | L3 | `systemctl --user --machine=<person>@.host show --property=ActiveState app-<identifier>.service` says `ActiveState=active` | One claim for each app the image carries -- the Settings and each application chosen, `desktop:app/system_settings`, `desktop:app/files` -- of the person's own service manager, asked the way systemd's manual has root ask it: the app runs in the session. The breaker masks its unit for as long as the machine runs and stops it, so that nothing starts it again, and takes the mask away and starts it |
+| `desktop:app/<application>` | L3 | `systemctl --user --machine=<person>@.host show --property=LoadState app-<identifier>.service` says `LoadState=loaded` | One claim for each app the image carries -- the Settings and each application chosen, `desktop:app/system_settings`, `desktop:app/files` -- of the person's own service manager, asked the way systemd's manual has root ask it: the app is there to be opened, its unit loaded for the session bus to start when it is used, as no app runs before (rulebook R22.63); whether it runs is the person's. The breaker masks its unit for as long as the machine runs, stopping it where it runs, so that it cannot be opened, and takes the mask away |
 | `desktop:manual/<page>` | L2 | `manual-page`: the page, every file it loads or links to on the disk, and the search index it names (`path_to_searchindex_js`) are there | One claim for each page of the manual's part The atomos Desktop -- `desktop/index.html` and every app's page, `desktop/calculator.html` among them -- read from the manual's own table of contents, never a second list (`atomos_config::schema::desktop::pages`). Help's page shows, with its style and its search, offline. The breaker moves the page aside |
 | `desktop:no-kiosk` | L2 | `systemctl show --property=LoadState atomos-kiosk.service` says `LoadState=not-found` | A machine with a session for people carries no kiosk's login, which logs its account in at boot with no password (the owner, 2026-12-22); the check of the file refuses a `kiosk` beside a `desktop`, and the build's audit an image with both units. The breaker lays a kiosk unit that does nothing in `/run/systemd/system` and reloads |
 | `desktop:opens/text/html` | L3 | `default-application text/html chromium.desktop`: the type resolved as GIO resolves it for a person with no choice of their own -- the `mimeapps.list` files of `XDG_CONFIG_DIRS` (`/etc/xdg`), then of `XDG_DATA_DIRS`' `applications` (`/usr/local/share`, `/usr/share`), in that order, their defaults, added and removed associations, then the entries that declare the type, each skipped where it is hidden or its program is not there to run | A page handed to the desktop opens in the browser -- with the project's own `mimeapps.list`, `default-application text/html -`: in whichever installed application it names. The breaker mounts an empty tmpfs over `/usr/share/applications`, every entry hidden, and the type opens in nothing |
@@ -1008,23 +1015,38 @@ under Secure Boot with a screen, and holds that the compositor serves on the
 screen -- how long after the kernel's start said in the run's log and
 judged by nothing, waited for only until a boot that hangs fails it, and
 measured apart on a quiet machine ([measurement
-0208](../measurements/0208-the-desktop-s-time-to-serve.md)) -- that the session
-started every app -- printing how long after power-on the first app's window
-was on the screen, read off it every quarter of a second once the compositor
-serves, what the kiosk's image is compared with ([kiosk](kiosk.md#measured))
--- and that each app, started alone in the person's service manager, draws
-its window: the screen, once still, held to the app's reference picture
+0208](../measurements/0208-the-desktop-s-time-to-serve.md)) -- that the
+session revealed its first screen -- printing how long after power-on, read
+from the compositor's line on the console as the kiosk's first frame is,
+what the kiosk's image is compared with ([kiosk](kiosk.md#measured)) --
+that no app ran since the login, before any is opened (rulebook R22.63),
+and that what does start with the session runs -- her session's target,
+the graphical session, the Secret Service, the alarm service (which ends
+once idle, so started and ended with success) and each part of the shell
+-- and that each app, opened alone by its name on the session bus as a
+launcher opens it, draws its window: the screen, once still, held to the app's reference picture
 (`tests/golden/desktop/<app>.ppm.gz`, blessed with `ATOMOS_BLESS=1`). Once
-the machine has answered its claims, `ada` logs out with every app open
-(`acceptance::desktop_logout`): the compositor says it ended the graphical
+the machine has answered its claims, `ada` opens every app and logs out
+with every app open (`acceptance::desktop_logout`): the compositor says it ended the graphical
 session and that every app left, systemd that it exited with status 0 within
 five seconds of the logout, each app was stopped by her service manager, the
 session's scope holds no process, logind gave the card back -- the card's
 one client left is logind's own opening, its master, which it holds for the
 session logged in to again -- and nothing on the machine said an error; then
-every app runs and draws again in the second login, which every later step
-of the test is of. What the logout and the login said is printed under
-`READ logout`. In that login it holds the desktop's memory to its budgets
+in the second login no app ran until one is opened -- each closed with the
+session stays closed -- and every app, opened again, draws, in the login
+every later step of the test is of. What the logout and the login said is printed under
+`READ logout`. The ends of the compositor are a test of their own,
+`a_desktop_session_s_compositor_ended_leaves_its_apps_closed`, on a machine
+of its own after its first login, so that none waits on a step of the
+session's work: the graphics device the compositor's alone, the drawing unit
+run again as the session's unit restarts by itself, and the compositor
+killed with every app open -- each app ends with its display, its end said a
+failure by her service manager, and stays closed until it is opened again,
+then running for the compositor that serves anew -- and a boot made to break
+what the machine claims. The console held against her processes, and the
+session ended with its holder, is another,
+`a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends`. In that login it holds the desktop's memory to its budgets
 (`crates/atomos-cli/tests/fixtures/desktop/memory-budgets.tsv`, rulebook
 R22.7 and R22.9; [measurement
 0186](../measurements/0186-the-desktop-apps-memory.md)): with the session
