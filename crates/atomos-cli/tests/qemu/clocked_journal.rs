@@ -485,7 +485,7 @@ pub(super) fn journal_whole(
 /// keys may be stamped after the step they led to (QEMU run of
 /// 2026-12-26: 0.7 s after it): such keys have no moment of their own
 /// before the step, and are not among these.
-fn keys_agreed_before(told: &str, stepped_at: u64) -> Vec<u64> {
+pub(super) fn keys_agreed_before(told: &str, stepped_at: u64) -> Vec<u64> {
     let mut keys: Vec<u64> = told
         .lines()
         .filter(|line| line.contains(KEYS_AGREED))
