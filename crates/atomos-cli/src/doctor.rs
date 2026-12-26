@@ -319,6 +319,7 @@ pub(crate) mod tests {
         put("sys/block/vda/device/vendor", b"0x1af4\n");
         put("sys/block/vda/size", b"134217728\n");
         put("sys/block/vda/removable", b"0\n");
+        atomos_testkit::disks::plain_queue(root, "sys/block/vda");
     }
 
     /// The firmware under `root` with Secure Boot in `state`, as its two

@@ -408,17 +408,20 @@ fn under(root: &Path) -> atomos_pools::Machine {
 /// The settings `settings` read, by the one reader every settings file is
 /// read with -- `atomos install`, `atomos installer write`, atomos Setup,
 /// `atomos build --settings` and `atomos validate --settings` alike: read
-/// and checked, and held to who names the machine where `naming` says it,
-/// a refusal said where it is, file, line and column (§6).
+/// and checked, held to who names the machine where `naming` says it, and
+/// each disk named by a serial as udev spells one
+/// ([`atomos_hardware::serial::is_spelled`]); a refusal said where it is,
+/// file, line and column (§6).
 ///
 /// # Errors
 ///
-/// Settings that do not read, naming where.
+/// Settings that do not read, naming where, or a disk named by what udev
+/// spells no serial as.
 pub fn settings_parsed(
     settings: Settings<'_>,
     naming: Option<atomos_settings::Naming>,
 ) -> Result<atomos_settings::Settings, Error> {
-    match naming {
+    let read = match naming {
         Some(naming) => atomos_settings::Settings::read_for(settings.text, naming),
         None => atomos_settings::Settings::read(settings.text),
     }
@@ -428,7 +431,34 @@ pub fn settings_parsed(
             None => settings.at.display().to_string(),
         };
         Error::because(at, refused.error)
-    })
+    })?;
+    // A disk is named by its serial as udev spells it -- the one string the
+    // machine's hardware record, atomos Setup and udev's links show -- and
+    // never by what no serial is spelled as: a disk that shows none, which
+    // the record names by its kernel's name in brackets.
+    for pool in &read.pools {
+        if let Some(disk) = pool
+            .disks
+            .iter()
+            .find(|disk| !atomos_hardware::serial::is_spelled(disk))
+        {
+            let spelled = atomos_hardware::serial::spelled(disk.as_bytes());
+            return Err(Error::new(format!(
+                "{}: the disk {disk:?} of the pool {} is named by no serial as udev spells one{} \
+                 -- a disk is named by its serial as the machine's hardware record, atomos \
+                 Setup and udev's links in /dev/disk/by-id show it, and one that shows no \
+                 serial by none",
+                settings.at.display(),
+                pool.pool,
+                if spelled.is_empty() {
+                    String::new()
+                } else {
+                    format!(": udev spells it {spelled:?}")
+                }
+            )));
+        }
+    }
+    Ok(read)
 }
 
 /// The settings `settings` read ([`settings_parsed`]), held to who names

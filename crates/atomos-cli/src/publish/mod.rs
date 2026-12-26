@@ -908,11 +908,12 @@ mod tests {
             // is what the version needs at its minimum, its disk on NVMe
             // among them where it asks for one.
             let minimum = &signed.manifest.requirements.minimum;
-            let disk = |name: &str, bytes, nvme| atomos_hardware::inventory::Disk {
-                name: name.to_owned(),
-                bytes,
-                identity: name.to_owned(),
-                nvme,
+            let disk = |name: &str, bytes: u64, class: &str| {
+                atomos_hardware::disk::Disk::from_line(&format!(
+                    "{name} {bytes} [{name}] {class} 512/512 write-back not-reported \
+                     not-reported no-raid"
+                ))
+                .expect("a plain disk's line")
             };
             let carries = atomos_hardware::inventory::Inventory {
                 memory: minimum.memory.max(minimum.boot),
@@ -922,8 +923,8 @@ mod tests {
                 disks: minimum
                     .disks
                     .iter()
-                    .map(|&bytes| disk("vda", bytes, false))
-                    .chain((minimum.nvme > 0).then(|| disk("nvme0n1", minimum.nvme, true)))
+                    .map(|&bytes| disk("vda", bytes, "hdd"))
+                    .chain((minimum.nvme > 0).then(|| disk("nvme0n1", minimum.nvme, "nvme")))
                     .collect(),
                 ports: (0..minimum.ports)
                     .map(|port| format!("eth{port}"))

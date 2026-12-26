@@ -63,7 +63,7 @@ source that owes them named in the inventory.
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
 | REPLICATION | atomos's own replication of the volumes that do not replicate themselves: one holder, takeover, fencing, the copies' order | `REQ-REPLICATION-<n>` | [replication.md](replication.md) | `atomos-replication` |
-| STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
+| STORAGE | ZFS, datasets, quotas, S3, and the machine's disks as the hardware reader tells them | `REQ-STORAGE-<n>` | [storage.md](storage.md) | `atomos-modules`, `atomos-hardware` |
 | IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
 | OBSERVE | The journal, diagnostics, monitoring, the node agent, the checks a running machine judges itself by | `REQ-OBSERVE-<n>` | [observe.md](observe.md) | `atomos-journal`, `atomos-node`; `crates/atomos-catalogue/src/runtime/` |
 | BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules`, `atomos-backup-moment` |
@@ -1221,6 +1221,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/capability.rs | major | Q-343 | the processor's and platform's capabilities named as an image asks |
 | crates/atomos-hardware/src/cpuid.rs | major | Q-343 | the processor's capabilities read by CPUID |
 | crates/atomos-hardware/src/cpulist.rs | major | Q-318 | the kernel's list of processors read |
+| crates/atomos-hardware/src/disk.rs | major | Q-507; REQ-STORAGE-341 to REQ-STORAGE-348 | each disk's class, sectors, write cache, zone model, error recovery, RAID, controller and place, read from the kernel -- input from outside the trust boundary; a wrong fact misplans a pool, said |
 | crates/atomos-hardware/src/inventory.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-149 | the hardware a machine has, from the kernel and processor |
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |
@@ -1228,6 +1229,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/memory.rs | major | [0054](../decisions/0054-zfs-the-one-filesystem.md); [0099](../decisions/0099-hardware-requirements-per-image.md) | a share of the machine's memory, as the ARC and the connection table are sized; a wrong share starves services, visibly |
 | crates/atomos-hardware/src/parts/ | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md); M17.3 | the parts a machine is made of, read from its kernel and firmware -- input from outside the trust boundary -- and its bill of materials |
 | crates/atomos-hardware/src/requirements.rs | major | Q-289; Q-343 | what an image needs at its minimum and recommended level |
+| crates/atomos-hardware/src/serial.rs | major | Q-507; REQ-STORAGE-348 | a disk's serial read once from the kernel and spelled as udev spells it, the one string every reader and the settings name a disk by; a wrong spelling finds no disk or refuses the right one, said |
 | crates/atomos-hardware/src/signatures.rs | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | the Secure Boot signature databases as the firmware keeps them, read from outside the trust boundary; a misread is said |
 | crates/atomos-hardware/src/smbios.rs | major | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | a memory module as the firmware describes it in SMBIOS, read from outside the trust boundary |
 | crates/atomos-hardware/src/sysfs.rs | major | Q-318 | one reader for each kind of the kernel's sysfs files |
