@@ -132,7 +132,7 @@ only where the root was there to give:
 | --- | --- | --- | --- |
 | `trust:root_installed` | L1 | `/usr/local/share/ca-certificates/atomos-instance.crt` is the root, whole | The authority is where Debian takes a local one from |
 | `trust:root_trusted` | L3 | `openssl verify -CAfile /etc/ssl/certs/ca-certificates.crt` of the root: a self-signed root verifies against a bundle only where the bundle holds it, or the directory OpenSSL looks in by default links it by its hash | Every client reading the bundle or the directory trusts the instance's servers. Broken by setting aside every member of the bundle that is the root's file, byte for byte, and the link by its hash that names the root's own link, the root's file left where it is; a bundle with no such member, or no such link, fails the breaker |
-| `trust:root_lasts` | L3 | `openssl x509 -checkend` of the root, sixty days in seconds: it does not end before then | It fails from the day [the keyring's watch](../boot/atomos-keyring.md#the-expiry-watch) on the issuing machine begins to say the root ends, on every machine that trusts it, while there is time to renew it (Q-162). Broken by laying a root that ends in thirty days over it |
+| `trust:root_lasts` | L3 | `openssl x509 -checkend` of the root, sixty days in seconds: it does not end before then | It fails from the day `atomos validate` and `atomos build` begin to say the root ends ([`ca-root-ending`](../warnings/ca-root-ending.md)), on every machine that trusts it, while there is time to renew it (Q-162). Broken by laying a root that ends in thirty days over it |
 
 **Scenario.** `a_desk_keeps_its_clock_through_the_router_it_goes_out_by`
 (`crates/atomos-cli/tests/qemu.rs`): the desk of the `behind` fixture, with

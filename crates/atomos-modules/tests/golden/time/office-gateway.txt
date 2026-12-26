@@ -1,8 +1,8 @@
 == /etc/atomos/credentials.d/atomos-time-serve  file, 0600, 0:0
 # Written by atomos: the time service's server is issued a certificate for this
-# machine's names, and its key, from the instance's CA at every start, to serve NTS
-# with (Q-263).
-issue	atomos-time-serve.service	nts.pem	nts.key	gw01.lan.office.example.com,gw01.office.example.com
+# machine's names, and its key, from the machine's issuing intermediate at every
+# start, to serve NTS with (Q-263, Q-485).
+issue	atomos-time-serve.service	nts.pem	nts.key	ca_issuing_gw01	gw01.lan.office.example.com,gw01.office.example.com
 == /etc/atomos/time.yaml  file, 0644, 0:0
 # Written by atomos: the clock's sources and bounds, read by atomos-time
 # (decision 0207). Rebuilt with every image; changes here are lost.

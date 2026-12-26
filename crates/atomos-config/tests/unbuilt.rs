@@ -147,7 +147,7 @@ fn a_tpm_s_vault_keeps_the_root_of_a_served_clock_and_certifies_it() {
             .iter()
             .map(|reference| reference.entry.as_ref())
             .collect::<Vec<_>>(),
-        ["ca_root"]
+        ["ca_issuing_gw"]
     );
     assert!(atomos_config::schema::time::certified_names(&config).is_some());
     // Its network bound to no socket is said, and of its vault only that
