@@ -1,0 +1,368 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! An app that hangs, recorded in the machine's journal (roadmap M7.81; the
+//! desktop's rulebook, R16.4 and R16.5): the compositor says a client that
+//! answers its ping late, and one that never answers it; an app of atomos's
+//! own says its main loop held up, with the work it was doing and where its
+//! main thread waited. Each entry is followed as journald writes it, by one
+//! `journalctl --follow` over SSH, never read again on a timer.
+
+use std::collections::BTreeMap;
+use std::io::{BufRead, BufReader, Read};
+use std::path::Path;
+use std::process::{Child, Stdio};
+use std::sync::mpsc;
+use std::time::Instant;
+
+use atomos_journal::message::{
+    ANSWERED, APP_DID_NOT_ANSWER, APP_ID, AWAITED, HANDLER, SYSTEM_CALL, UNANSWERED,
+    UNANSWERED_LONG, UNANSWERED_MS, VISIBLE, WAIT_CHANNEL,
+};
+use atomos_testkit::qemu::Machine;
+use atomos_testkit::timeout::Timeout;
+
+use super::desktop::{as_ada, every_app_stopped, first_screen_that, the_session_s_apps_run};
+use super::login::ssh_as;
+use super::pooled::as_root;
+
+/// The app made to hang: one of atomos's own, which keys reach.
+const APP: &str = "de.ts13.atomos.Calculator";
+
+/// The key pressed in it: a digit, which it takes.
+const KEY: &str = "1";
+
+/// The share of the processor its unit is held to while its own main loop
+/// is to hang: a hundredth, so that its window, maximised, laid out and
+/// drawn anew whole in one frame, takes longer than [`UNANSWERED`] -- a
+/// machine too busy for the app, as a person meets one. A key alone is no
+/// hang there: its work and its small frame each fit the hundredth of a
+/// tenth of a second, and the loop returns between (measured on the build
+/// VMs, 2026-12-25).
+const STARVED: &str = "1%";
+
+/// The words an app's main loop names its work by.
+const HANDLERS: &[&str] = &["key", "button", "scroll", "touch", "frame", "worker-report"];
+
+/// The fields of ours a compositor's entry holds, and nothing else of ours:
+/// no title, no contents, no key.
+const THE_COMPOSITOR_S: &[&str] = &[
+    "ATOMOS_ANSWERED",
+    "ATOMOS_APP_ID",
+    "ATOMOS_AWAITED",
+    "ATOMOS_UNANSWERED_MS",
+    "ATOMOS_VISIBLE",
+];
+
+/// One entry of the journal, as `journalctl --output=export` writes it: its
+/// fields by their names, a field that is not text -- journald's own
+/// `_SELINUX_CONTEXT` ends in a newline -- read lossily.
+type Entry = BTreeMap<String, String>;
+
+/// The entries of [`APP_DID_NOT_ANSWER`] of the machine's boot, every one
+/// written so far and then each as journald writes it, read by root.
+struct HangJournal {
+    /// SSH, running `journalctl --follow`; ended with the test.
+    ssh: Child,
+    /// The entries, as the reader thread parsed them.
+    entries: mpsc::Receiver<Entry>,
+    /// The entries read that were not the one asked for, for a failure to
+    /// name.
+    passed: Vec<Entry>,
+}
+
+impl HangJournal {
+    /// The journal followed through `port`, by root's key `root`.
+    fn started(port: u16, root: &Path) -> Self {
+        let mut ssh = ssh_as(
+            "root",
+            port,
+            root,
+            &format!(
+                "exec journalctl --boot --follow --lines=all --output=export MESSAGE_ID={}",
+                APP_DID_NOT_ANSWER.id()
+            ),
+        )
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("ssh runs; the effect stage checks that it is installed");
+        let output = ssh.stdout.take().expect("its output");
+        let (send, entries) = mpsc::channel();
+        std::thread::spawn(move || {
+            let mut output = BufReader::new(output);
+            let mut entry = Entry::new();
+            while let Some(line) = exported_line(&mut output) {
+                if line.is_empty() {
+                    if send.send(std::mem::take(&mut entry)).is_err() {
+                        return;
+                    }
+                    continue;
+                }
+                let line = String::from_utf8_lossy(&line).into_owned();
+                if let Some((field, value)) = line.split_once('=') {
+                    entry.insert(field.to_owned(), value.to_owned());
+                } else if let Some(value) = binary_value(&mut output) {
+                    entry.insert(line, value);
+                } else {
+                    return;
+                }
+            }
+        });
+        Self {
+            ssh,
+            entries,
+            passed: Vec::new(),
+        }
+    }
+
+    /// The first entry written after `after` -- the machine's monotonic
+    /// clock, in microseconds ([`since_boot`]) -- that `wanted` holds of, within
+    /// [`Timeout::Scenario`]; fails naming `what` and the entries passed.
+    fn until(&mut self, what: &str, after: u64, wanted: impl Fn(&Entry) -> bool) -> Entry {
+        let deadline = Instant::now() + Timeout::Scenario.duration();
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let Ok(entry) = self.entries.recv_timeout(left) else {
+                panic!(
+                    "{what}: no entry in the journal; those read before: {:#?}",
+                    self.passed
+                );
+            };
+            let written = entry
+                .get("__MONOTONIC_TIMESTAMP")
+                .and_then(|micros| micros.parse::<u64>().ok());
+            if written.is_some_and(|written| written > after) && wanted(&entry) {
+                return entry;
+            }
+            self.passed.push(entry);
+        }
+    }
+}
+
+impl Drop for HangJournal {
+    /// `journalctl` ended with its login.
+    fn drop(&mut self) {
+        let _ = self.ssh.kill();
+        let _ = self.ssh.wait();
+    }
+}
+
+/// The next line of `export`, without its newline; `None` at its end.
+fn exported_line(export: &mut impl BufRead) -> Option<Vec<u8>> {
+    let mut line = Vec::new();
+    let read = export.read_until(b'\n', &mut line).ok()?;
+    (read > 0 && line.pop() == Some(b'\n')).then_some(line)
+}
+
+/// The value of a field that is not text, read from `export` after its
+/// name's line: its size, eight bytes little-endian, its bytes and a
+/// newline (systemd's journal export format); `None` where it is cut off.
+fn binary_value(export: &mut impl Read) -> Option<String> {
+    let mut size = [0; 8];
+    export.read_exact(&mut size).ok()?;
+    let size = usize::try_from(u64::from_le_bytes(size)).ok()?;
+    let mut value = vec![0; size.checked_add(1)?];
+    export.read_exact(&mut value).ok()?;
+    (value.pop() == Some(b'\n')).then(|| String::from_utf8_lossy(&value).into_owned())
+}
+
+/// Whether `word` names a system call of the machine's table, or none --
+/// a main thread computing, as one held to a hundredth of the processor
+/// mostly is. What the kernel says of a thread blocked in a call, and the
+/// file it names, is held to a pipe read by the kit's own tests.
+fn a_system_call_or_none(word: &str) -> bool {
+    word == "none"
+        || (0..1024)
+            .filter_map(atomos_syscall::seccomp::SystemCall::from_number)
+            .any(|call| call.word() == word)
+}
+
+/// The value of `field` in `entry`, or the empty word.
+fn of<'a>(entry: &'a Entry, field: &atomos_journal::entry::FieldName) -> &'a str {
+    entry.get(field.word()).map_or("", String::as_str)
+}
+
+/// How long `entry` says its app did not answer.
+fn unanswered(entry: &Entry) -> u128 {
+    of(entry, &UNANSWERED_MS).parse().unwrap_or_default()
+}
+
+/// Whether `entry` is the compositor's of the Calculator, said as its wait
+/// reached the quarter second open: not answered yet, and said then, not
+/// as late as a second.
+fn said_open(entry: &Entry) -> bool {
+    of(entry, &APP_ID) == APP
+        && !entry.contains_key(HANDLER.word())
+        && of(entry, &ANSWERED) == "no"
+        && (UNANSWERED.as_millis()..UNANSWERED_LONG.as_millis()).contains(&unanswered(entry))
+}
+
+/// The machine's time since its boot, in microseconds, as root reads it
+/// from `/proc/uptime` (in hundredths of a second): what an entry's
+/// `__MONOTONIC_TIMESTAMP` is held to. Not the real-time clock, which the
+/// time service may step while the test runs; the monotonic clock and the
+/// boot's clock that file reads differ only by a suspend, which this test
+/// makes none of.
+fn since_boot(port: u16, root: &Path) -> u64 {
+    let said = as_root(port, root, "cat /proc/uptime");
+    said.split_whitespace()
+        .next()
+        .and_then(|uptime| uptime.split_once('.'))
+        .and_then(|(seconds, hundredths)| {
+            Some(
+                seconds.parse::<u64>().ok()? * 1_000_000 + hundredths.parse::<u64>().ok()? * 10_000,
+            )
+        })
+        .unwrap_or_else(|| panic!("the machine's time since its boot: {said}"))
+}
+
+/// `signal` sent to every process of the app's unit by `ada`'s service
+/// manager, a second from now: its timer runs on the machine, so that the
+/// second is the machine's, however long SSH takes.
+fn in_a_second(port: u16, key: &Path, unit: &str, signal: &str) {
+    as_ada(
+        port,
+        key,
+        &format!(
+            "systemd-run --user --quiet --collect --on-active=1 \
+             --timer-property=AccuracySec=1ms \
+             systemctl --user kill --signal={signal} {unit}"
+        ),
+        &format!("{signal} could not be planned for {unit}"),
+    );
+}
+
+/// Stops the Calculator, its unit `unit`, and gives it a key: the
+/// compositor says, as the quarter second passes, that it has not answered
+/// yet, given input, a notice. When it was stopped, on the machine's
+/// monotonic clock ([`since_boot`]).
+fn stopped_and_given_a_key(
+    machine: &Machine,
+    journal: &mut HangJournal,
+    (port, key, root): (u16, &Path, &Path),
+    unit: &str,
+) -> u64 {
+    let since = since_boot(port, root);
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user kill --signal=SIGSTOP {unit}"),
+        "the Calculator could not be stopped",
+    );
+    machine
+        .press(&[KEY])
+        .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+    let open = journal.until("the Calculator's hang, said open", since, said_open);
+    assert!(
+        of(&open, &AWAITED).split(' ').any(|given| given == "input")
+            && open.get("PRIORITY").map(String::as_str) == Some("5"),
+        "the compositor said the Calculator's hang open otherwise: {open:#?}"
+    );
+    since
+}
+
+/// An app that hangs, recorded: the Calculator, alone in `ada`'s session,
+/// is stopped and given a key -- the compositor says it has not answered
+/// yet as the quarter second passes, a notice --, and continued a second
+/// later -- the compositor says it answered its ping after a second or
+/// more, given input, its window shown, a warning, and nothing of ours but
+/// those fields; then, held to a hundredth of the processor, maximised
+/// (Super and Up) -- the app's own watchdog says its main loop held up
+/// drawing the frame, naming the work and the system call its main thread
+/// was in; then, stopped and given a key again -- said open again --, it
+/// is killed a second later -- the compositor says it never answered.
+pub(crate) fn an_app_that_hangs_is_recorded(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    use atomos_palette::BACKGROUND;
+
+    the_session_s_apps_run(machine, port, key);
+    every_app_stopped(machine, port, key);
+    let unit = format!("app-{APP}.service");
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user start {unit}"),
+        "the Calculator could not be started",
+    );
+    first_screen_that(machine, "the Calculator", |shown| {
+        shown.share_of(BACKGROUND, 2) < 0.95
+    });
+    let mut journal = HangJournal::started(port, root);
+
+    // Stopped, given a key, continued a second later: answered late.
+    let since = stopped_and_given_a_key(machine, &mut journal, (port, key, root), &unit);
+    in_a_second(port, key, &unit, "SIGCONT");
+    let late = journal.until("the Calculator's late answer", since, |entry| {
+        of(entry, &APP_ID) == APP
+            && !entry.contains_key(HANDLER.word())
+            && of(entry, &ANSWERED) == "yes"
+    });
+    assert!(
+        of(&late, &ANSWERED) == "yes"
+            && of(&late, &AWAITED).split(' ').any(|given| given == "input")
+            && of(&late, &VISIBLE) == "yes"
+            && unanswered(&late) >= UNANSWERED_LONG.as_millis()
+            && late.get("PRIORITY").map(String::as_str) == Some("4"),
+        "the compositor said the Calculator's hang otherwise: {late:#?}"
+    );
+    let ours: Vec<&str> = late
+        .keys()
+        .filter(|field| field.starts_with("ATOMOS_"))
+        .map(String::as_str)
+        .collect();
+    assert_eq!(ours, THE_COMPOSITOR_S, "{late:#?}");
+
+    // Starved of the processor and maximised, its whole window drawn anew
+    // in one frame: its own main loop held up.
+    let since = since_boot(port, root);
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user set-property --runtime {unit} CPUQuota={STARVED}"),
+        "the Calculator could not be held to a hundredth of the processor",
+    );
+    machine
+        .press_together(&["meta_l", "up"])
+        .unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)));
+    let held = journal.until(
+        "the Calculator's own word of its main loop",
+        since,
+        |entry| of(entry, &APP_ID) == APP && entry.contains_key(HANDLER.word()),
+    );
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user set-property --runtime {unit} CPUQuota="),
+        "the Calculator could not be given the processor again",
+    );
+    assert!(
+        HANDLERS.contains(&of(&held, &HANDLER))
+            && a_system_call_or_none(of(&held, &SYSTEM_CALL))
+            && !of(&held, &WAIT_CHANNEL).is_empty()
+            && unanswered(&held) >= UNANSWERED.as_millis()
+            && held.get("_SYSTEMD_USER_UNIT") == Some(&unit)
+            && !held.contains_key(AWAITED.word()),
+        "the Calculator said its hang otherwise: {held:#?}"
+    );
+
+    // Stopped, given a key, killed a second later: never answered.
+    let since = stopped_and_given_a_key(machine, &mut journal, (port, key, root), &unit);
+    in_a_second(port, key, &unit, "SIGKILL");
+    let never = journal.until("the Calculator's unanswered ping", since, |entry| {
+        of(entry, &APP_ID) == APP
+            && of(entry, &ANSWERED) == "no"
+            && !entry.contains_key(HANDLER.word())
+            && unanswered(entry) >= UNANSWERED_LONG.as_millis()
+    });
+    assert!(
+        of(&never, &AWAITED)
+            .split(' ')
+            .any(|given| given == "input")
+            && unanswered(&never) >= UNANSWERED_LONG.as_millis(),
+        "the compositor said the Calculator's end otherwise: {never:#?}"
+    );
+}
