@@ -245,7 +245,10 @@ fn every_character_starts_continues_or_ends_a_word_as_pango_says() {
     // Asked in parts, each part a run of the oracle within Timeout::Answer:
     // the whole sweep took 40 s alone (atomos-build10, 2026-12-25), past the
     // half minute a loaded gate left it; a part is a sixteenth of that.
-    let answers: Vec<Statistics> = texts.chunks(SWEPT).flat_map(ask_pango).collect();
+    let mut answers: Vec<Statistics> = Vec::with_capacity(texts.len());
+    for part in texts.chunks(SWEPT) {
+        answers.extend(ask_pango(part));
+    }
     assert_eq!(answers.len(), texts.len(), "every text is answered");
     let differing: Vec<String> = texts
         .iter()

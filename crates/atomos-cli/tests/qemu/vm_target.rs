@@ -352,7 +352,7 @@ fn killed() -> [String; 2] {
 
 /// The daemon's line in `said` that begins with `beginning` -- its whole
 /// line, or `beginning` with why after a tab -- once it has ended.
-fn line_of<'a>(said: &'a str, beginning: &str) -> Option<&'a str> {
+fn daemon_s_line<'a>(said: &'a str, beginning: &str) -> Option<&'a str> {
     said.split_inclusive('\n').find(|line| {
         line.ends_with('\n')
             && (line.trim_end() == beginning
@@ -364,22 +364,22 @@ fn line_of<'a>(said: &'a str, beginning: &str) -> Option<&'a str> {
 
 /// The daemon's word that it broke `time:kept`, in `said`.
 fn kept_broken(said: &str) -> Option<&str> {
-    line_of(said, "TESTD broke time:kept")
+    daemon_s_line(said, "TESTD broke time:kept")
 }
 
 /// The daemon's word that it mended `time:kept`, in `said`.
 fn kept_mended(said: &str) -> Option<&str> {
-    line_of(said, "TESTD mended time:kept")
+    daemon_s_line(said, "TESTD mended time:kept")
 }
 
 /// The daemon's word that it broke `time:synchronised_target`, in `said`.
 fn target_broken(said: &str) -> Option<&str> {
-    line_of(said, "TESTD broke time:synchronised_target")
+    daemon_s_line(said, "TESTD broke time:synchronised_target")
 }
 
 /// The daemon's word that it mended `time:synchronised_target`, in `said`.
 fn target_mended(said: &str) -> Option<&str> {
-    line_of(said, "TESTD mended time:synchronised_target")
+    daemon_s_line(said, "TESTD mended time:synchronised_target")
 }
 
 /// The daemon's answer to `time:synchronised_target` asked once, in

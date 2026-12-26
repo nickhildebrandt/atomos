@@ -121,7 +121,7 @@ fn the_one(desktop: &Desktop, product: &str, besides: &[String]) -> String {
 
 /// What the interface `interface` stands as: whether it is authorized, and
 /// the driver bound to it, `-` for none.
-fn standing(desktop: &Desktop, interface: &str) -> String {
+fn interface_standing(desktop: &Desktop, interface: &str) -> String {
     desktop
         .as_root(&format!(
             "place=/sys/bus/usb/devices/{interface}; driver=$(readlink $place/driver); \
@@ -131,11 +131,11 @@ fn standing(desktop: &Desktop, interface: &str) -> String {
         .to_owned()
 }
 
-/// That the interface `interface` stands as `wanted` ([`standing`]), read
+/// That the interface `interface` stands as `wanted` ([`interface_standing`]), read
 /// once the service or its opening said what it did: a driver binds within
 /// the write that names the interface to the bus, before either says so.
 fn stands(desktop: &Desktop, interface: &str, wanted: &str) {
-    let now = standing(desktop, interface);
+    let now = interface_standing(desktop, interface);
     assert_eq!(
         now,
         wanted,

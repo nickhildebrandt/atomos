@@ -528,9 +528,9 @@ fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
 /// servers do not answer, that wait held the claim for 114 s of a round's
 /// 600 (foldtrain4's starts, 2026-12-26) to learn nothing more.
 /// What the wait said is kept and said after the claim's own sentence, the
-/// cause after what happened: a report keeps a failure's first 240
-/// characters, and the wait's line, said first, took 170 of them and cut
-/// the claim's own words (made_up's run on foldtrainb, 2026-12-26).
+/// cause after what happened, both whole: the wait's line, said first, once
+/// took 170 of a report's 240 characters and cut the claim's own words (the
+/// QEMU test `made_up`, 2026-12-26).
 fn clock_set_first() -> String {
     format!(
         "said=$({} 2>&1) || {{ printf '%s\\n' 'the time service does not say that the clock is \
