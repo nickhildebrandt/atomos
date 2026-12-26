@@ -25,7 +25,9 @@ fell behind the world's steadily, by 12 to 22 ms over each run's 70
 minutes (the first ten minutes' mean against the last's), which the
 offsets the service states do not show; whether the clock or the world's
 reading of it drifted, these runs do not tell, and roadmap M5.239 is to
-settle it with the run's three other open findings. The clock was set 34
+settle it with the run's three other open findings ([measurement
+0414](0414-atomos-time-s-steering-against-an-independent-reference.md),
+2026-12-26: the clock, by its filter). The clock was set 34
 ms to 3.5 s after the first keys were agreed, 4.8 to 8.5 s after the
 service started (chrony over NTS, on KVM: 6.8 s to its first source). Its
 synchronising process holds 12.5 to 12.7 MiB resident, its steerer 5.1
