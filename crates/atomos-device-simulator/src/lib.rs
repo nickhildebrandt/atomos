@@ -15,11 +15,14 @@
 //! over USB's in-memory interfaces ([`usb`]). At an address it may be
 //! [`DeviceServer::moved_to`] another, as a device that took another lease
 //! is: its key, its state and what it heard stay, the connections it had
-//! end, and the old address answers no more. Its listener is waited on by
-//! poll(2) beside a pipe whose writing end a stop closes, so that a device
-//! stopped or moved stops at once and nothing waits in a loop of its own; a
-//! listener that fails to take a connection otherwise than for a moment
-//! stops listening, rather than try again at once and for ever.
+//! end, and the old address answers no more; and it may be
+//! [`DeviceServer::gone`], as a device switched off is, its port kept so
+//! that nobody answers there while a test asks ([`port`]). Its listener is
+//! waited on by poll(2) beside a pipe whose writing end a stop closes, so
+//! that a device stopped or moved stops at once and nothing waits in a loop
+//! of its own; a listener that fails to take a connection otherwise than
+//! for a moment stops listening, rather than try again at once and for
+//! ever.
 //!
 //! Each connection is served by a thread of its own, eight at once at most
 //! -- an answer held in flight must not keep a request on another
@@ -43,6 +46,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod port;
 pub mod usb;
 
 use std::fmt::Write as _;
@@ -257,7 +261,8 @@ pub struct Manner {
     pub silent: bool,
 }
 
-/// Why a device could not be stood up, or not moved or given another key.
+/// Why a device could not be stood up, or not moved, given another key or
+/// its port kept.
 #[derive(Debug, thiserror::Error)]
 pub enum Unstarted {
     /// No key or certificate could be made for its name.
@@ -286,6 +291,25 @@ pub enum Unstarted {
     /// key, and no other in its place.
     #[error("a device that speaks no TLS presents no key, so no other either")]
     Plain,
+    /// Its port could not be kept once it was gone ([`port::Kept`]).
+    #[error("the port of {address} could not be kept")]
+    Unkept {
+        /// Where it listened.
+        address: SocketAddr,
+        /// What the kernel said.
+        source: std::io::Error,
+    },
+    /// It is served over IPP over USB, which has no port to keep.
+    #[error("a device on IPP over USB has no port to keep")]
+    Portless,
+}
+
+impl Unstarted {
+    /// What makes the kernel's word on a port that could not be kept at
+    /// `address` [`Unstarted::Unkept`].
+    fn unkept(address: SocketAddr) -> impl FnOnce(std::io::Error) -> Self {
+        move |source| Self::Unkept { address, source }
+    }
 }
 
 /// A device's running server, until it is dropped, and the key it
@@ -406,6 +430,26 @@ impl<S: Send + 'static> DeviceServer<S> {
 }
 
 impl<S> DeviceServer<S> {
+    /// The device gone from its network, as one switched off: stopped as a
+    /// drop stops it, its port kept beside its listener first ([`port`]),
+    /// so that nobody answers where it was -- the kernel refuses a
+    /// connection there -- and no other server is given the port, for as
+    /// long as what is returned is held.
+    ///
+    /// # Errors
+    ///
+    /// [`Unstarted::Unkept`] where its port could not be kept, and
+    /// [`Unstarted::Portless`] over IPP over USB, which has no port: the
+    /// device is stopped all the same.
+    pub fn gone(self) -> Result<port::Kept, Unstarted> {
+        let kept = match self.address() {
+            Some(address) => port::Kept::beside(address).map_err(Unstarted::unkept(address)),
+            None => Err(Unstarted::Portless),
+        };
+        drop(self);
+        kept
+    }
+
     /// Where it listens: the address it was told, the port the kernel gave
     /// it; none over IPP over USB.
     #[must_use]
@@ -581,25 +625,30 @@ impl<S> Log<S> {
 }
 
 /// Where a device takes connections, until it is stopped: the address its
-/// listener got, the writing end of the pipe whose closing wakes the
-/// thread that takes them there, and that thread.
+/// listener got, the listener, the writing end of the pipe whose closing
+/// wakes the thread that takes them there, and that thread.
 #[derive(Debug)]
 struct Listening {
     address: SocketAddr,
+    listener: Arc<TcpListener>,
     stop: Arc<AtomicBool>,
     waking: Option<PipeWriter>,
     thread: Option<JoinHandle<()>>,
 }
 
 impl Listening {
-    /// Stopped: no connection taken from now on, its thread woken by the
-    /// pipe's writing end closed, every connection open ended -- an answer
-    /// held in flight, or a connection its client keeps, would hold its
-    /// thread until its read's bound -- every answer withheld sent, and the
-    /// thread that took them waited for, once: a device is stopped once at
-    /// each address.
+    /// Stopped: no connection taken from now on -- its listener shut
+    /// ([`port::shut`]), so that a copy of it a fork carries takes none
+    /// either -- its thread woken by the pipe's writing end closed, every
+    /// connection open ended -- an answer held in flight, or a connection
+    /// its client keeps, would hold its thread until its read's bound --
+    /// every answer withheld sent, and the thread that took them waited
+    /// for, once: a device is stopped once at each address.
     fn stopped<S>(&mut self, (shared, changed): Shared<'_, S>) {
         self.stop.store(true, Ordering::SeqCst);
+        // A listener of `port::listener`'s making listens, and the kernel
+        // shuts a listening socket without fail.
+        let _ = port::shut(&self.listener);
         drop(self.waking.take());
         {
             let mut held = locked(shared);
@@ -647,7 +696,7 @@ fn authority(address: SocketAddr) -> String {
 /// -- and the address it got.
 fn bound(address: SocketAddr) -> Result<Bound, Unstarted> {
     let unbound = |source| Unstarted::Unbound { address, source };
-    let listener = TcpListener::bind(address).map_err(unbound)?;
+    let listener = port::listener(address).map_err(unbound)?;
     listener.set_nonblocking(true).map_err(unbound)?;
     let got = listener.local_addr().map_err(unbound)?;
     let (woken, waking) = std::io::pipe().map_err(unbound)?;
@@ -686,13 +735,15 @@ fn accepting<S: Send + 'static>(
         waking,
     } = bound;
     let stop = Arc::new(AtomicBool::new(false));
+    let listener = Arc::new(listener);
     let thread = std::thread::spawn({
         let (shared, changed, stop) = (Arc::clone(shared), Arc::clone(changed), Arc::clone(&stop));
+        let listener = Arc::clone(&listener);
         move || {
             let mut threads: Vec<JoinHandle<()>> = Vec::new();
             loop {
                 let mut waited = [
-                    PollFd::new(&listener, PollFlags::IN),
+                    PollFd::new(&*listener, PollFlags::IN),
                     PollFd::new(&woken, PollFlags::IN),
                 ];
                 let polled = retry_on_intr(|| event::poll(&mut waited, None));
@@ -729,6 +780,7 @@ fn accepting<S: Send + 'static>(
     });
     Listening {
         address,
+        listener,
         stop,
         waking: Some(waking),
         thread: Some(thread),
@@ -1217,6 +1269,76 @@ mod tests {
             "a device that speaks no TLS presents no key, so no other either"
         );
         assert_eq!(device.certificate(), "");
+        // Nor has it a port to keep once it is gone.
+        let refused = device.gone();
+        assert!(matches!(refused, Err(Unstarted::Portless)), "{refused:?}");
+        assert_eq!(
+            Unstarted::Portless.to_string(),
+            "a device on IPP over USB has no port to keep"
+        );
+    }
+
+    /// Verifies: M0.454 (a device gone from its network is answered by nobody
+    /// where it was, for as long as the test holds its port -- not even by
+    /// another device told that address, nor by its own listener while a fork's
+    /// copy of it is open). Technique: state transition -- answering, gone.
+    /// Oracle: tcp(7): a port bound and listened on by nobody is answered with
+    /// a reset (`ECONNREFUSED`); `Unbound` for a device told the address.
+    #[test]
+    fn a_device_gone_is_refused_at_its_address_where_no_other_device_is_given_its_port() {
+        let device = echoing();
+        let at = device.address().expect("an address");
+        let mut asked = TcpStream::connect(at).expect("connected");
+        asked
+            .write_all(b"GET /here HTTP/1.1\r\nConnection: close\r\n\r\n")
+            .expect("asked");
+        let mut answer = String::new();
+        asked.read_to_string(&mut answer).expect("answered");
+        assert!(answer.ends_with("/here"), "{answer}");
+        // A copy of its listener's descriptor, as a program another thread
+        // starts carries one from its fork until it executes.
+        let super::Carrier::Network(listening) = &device.carrier else {
+            panic!("a device of the network");
+        };
+        let forked = listening.listener.try_clone().expect("a copy");
+        let kept = device.gone().expect("its port kept");
+        assert_eq!(kept.address(), at);
+        assert_eq!(
+            TcpStream::connect(at)
+                .map(drop)
+                .map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::ConnectionRefused)
+        );
+        let told =
+            DeviceServer::start(at, (), None, Manner::default(), |_, _, _| Answer::bare(200));
+        let Err(Unstarted::Unbound { address, source }) = told else {
+            panic!("a device was given a port kept: {told:?}");
+        };
+        assert_eq!(
+            (address, source.kind()),
+            (at, std::io::ErrorKind::AddrInUse)
+        );
+        drop(forked);
+    }
+
+    /// Verifies: M0.454. Technique: the error's constructor, as a kernel's
+    /// refusal of the bind beside the listener makes it. Oracle: the text names
+    /// the address and the kernel's word is its source.
+    #[test]
+    fn a_port_not_kept_says_where_it_was() {
+        let at = "127.0.0.1:631".parse().expect("an address");
+        let refused = Unstarted::unkept(at)(std::io::Error::from(std::io::ErrorKind::AddrInUse));
+        assert_eq!(
+            refused.to_string(),
+            "the port of 127.0.0.1:631 could not be kept"
+        );
+        let Unstarted::Unkept { address, source } = refused else {
+            panic!("another refusal: {refused:?}");
+        };
+        assert_eq!(
+            (address, source.kind()),
+            (at, std::io::ErrorKind::AddrInUse)
+        );
     }
 
     #[test]

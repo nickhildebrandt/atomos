@@ -865,11 +865,13 @@ mod tests {
         let unlistened =
             super::socket(AddressFamily::INET, SocketType::STREAM, None).expect("made");
         assert_eq!(super::accept(&unlistened).map(drop), Err(Errno::INVAL));
+        // A port nobody listens on, held so: the IPv4 port of the IPv6
+        // listener's number is nobody's to say -- the kernel gave that
+        // number with no look at IPv4's sockets, which another test's server
+        // may hold (sockopt's tests, measurement 0123).
+        let (_held, refusing) = atomos_testkit::listening::refusing();
         assert_eq!(
-            super::connect(
-                &unlistened,
-                &SocketAddrV4::new(Ipv4Addr::LOCALHOST, at.port())
-            ),
+            super::connect(&unlistened, &refusing),
             Err(Errno::from_raw_os_error(libc::ECONNREFUSED))
         );
     }
