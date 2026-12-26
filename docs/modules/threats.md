@@ -332,8 +332,12 @@ No second timer runs for ever.
   should. A count that cannot be kept is said at `error`, and the run is not
   started again: without a count it would retry without end.
 - **The boot does not wait, and nothing failed to start.** The fetcher is
-  `Type=exec`: up once its program was executed, so its start job is done
-  before the run ends. A oneshot's start is its run: a backoff would either
+  a batch run (`Kind::Batch`, `Type=exec`): up once its program was
+  executed, so its start job is done before the run ends; and, as a run
+  that ends by itself, its unit names it no journal's stream
+  (`UnsetEnvironment=JOURNAL_STREAM`), so that its last lines keep their
+  unit ([systemd-unit](systemd-unit.md), decision 0256 as amended
+  2026-12-26). A oneshot's start is its run: a backoff would either
   hold its start job, and whatever is ordered after it, for a quarter of an
   hour (`RestartMode=direct`) or fail its start at the console at every try, for the world's state --
   the unit module refuses a oneshot that backs off. Its run is bounded by

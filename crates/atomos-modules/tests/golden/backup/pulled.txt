@@ -136,6 +136,8 @@ After=atomos-pool-import-data.service atomos-pool-key-data.service atomos-early-
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/delegate-the-backup machine data
 Restart=no
@@ -238,6 +240,8 @@ RequiresMountsFor=/srv
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/mark-a-pool data
 Restart=no
 User=atomos-snapshot
@@ -286,6 +290,8 @@ RequiresMountsFor=/srv
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/snapshot-a-pool data
 Restart=no
 User=atomos-snapshot
@@ -347,6 +353,8 @@ After=atomos-restore-fetch-data.service atomos-keyring.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/check-a-restore data asked
 Restart=no
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -400,6 +408,8 @@ After=atomos-backup-delegation.service network-online.target atomos-keyring.serv
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/fetch-a-restore data newest
 Restart=no
 User=atomos-restore
@@ -446,6 +456,8 @@ After=atomos-backup-delegation.service
 [Service]
 Type=oneshot
 Slice=base-storage.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/release-a-restore data
 Restart=no
 User=atomos-restore

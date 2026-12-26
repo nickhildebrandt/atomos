@@ -509,13 +509,7 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // handles none would be stopped only by `SIGKILL`, once systemd's
         // patience ran out. A case among the machine's processes is no first
         // of one.
-        User::Root(case)
-            if case.shares_processes().is_none()
-                && !matches!(
-                    service.program.kind,
-                    Kind::Oneshot | Kind::Standing | Kind::Held
-                ) =>
-        {
+        User::Root(case) if case.shares_processes().is_none() && !service.program.kind.ends() => {
             return Some(
                 "it runs as root and keeps running, and root runs each process the first of a \
                  PID namespace of its own, which no signal reaches that it has no handler for: \

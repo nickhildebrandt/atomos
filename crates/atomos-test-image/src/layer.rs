@@ -27,6 +27,7 @@
 use atomos_config::accounts::MACHINE_PIDS;
 use atomos_engine::deliver::{COMMAND_LINE, TEST_LAYER, Testable};
 use atomos_image::initramfs::Content;
+use atomos_journal::STREAM;
 use atomos_test_world::TEST_SLICE;
 
 use crate::fitting::{Aired, Fitting, TestFitting};
@@ -345,6 +346,8 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
          # serial line and cannot log in to ask.\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
+         # By its stream (decision 0256): its program ends by itself.\n\
+         UnsetEnvironment={STREAM}\n\
          # Every line it says reaches the harness: no rate of the journal's\n\
          # drops a line of a long answer, a service's coverage.\n\
          LogRateLimitIntervalSec=0\n\
@@ -704,6 +707,8 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
              Slice={TEST_SLICE}\n\
              StandardOutput=journal+console\n\
              StandardError=journal+console\n\
+             # By its stream (decision 0256): its program ends by itself.\n\
+             UnsetEnvironment={STREAM}\n\
              ExecStart={DAEMON} air {TEST_RADIOS}\n\
              {MACHINE_PIDS}=its access points outlive it and are stopped by their PID\n\
              \n\

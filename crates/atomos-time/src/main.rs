@@ -31,18 +31,6 @@ const MACHINE_ID: &str = "/etc/machine-id";
 )]
 fn main() -> ExitCode {
     let words: Vec<String> = std::env::args().skip(1).collect();
-    // The roles that end once their work is done -- the wait for the clock,
-    // the journal's retention, a check and the status, each a oneshot's or
-    // a command's -- keep the stream, so that `journalctl -u` finds every
-    // entry of theirs (decision 0256 §1): the units of the first two take
-    // no socket at all (`RestrictAddressFamilies=none`). The long-running
-    // roles say theirs natively, with their messages' fields.
-    if !matches!(
-        words.first().map(String::as_str),
-        Some("synchronise" | "steer" | "serve")
-    ) {
-        let _ = atomos_journal::keep_the_stream();
-    }
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }

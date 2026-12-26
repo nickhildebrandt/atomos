@@ -27,6 +27,10 @@ atomos-image = { workspace = true }
 # The test's layer, the test's line and the parameters of the rescue shell
 # and the breaking run, written once for the fitting and their readers.
 atomos-image-names = { workspace = true }
+# The variable systemd names a process's stream to journald in, which the
+# test's own units withhold, their programs ending by themselves (decision
+# 0256 as amended 2026-12-26).
+atomos-journal = { workspace = true }
 # The keyring's configuration, which the fitting writes into the image of a
 # machine under test on the virtual clock for the long run's periods
 # (Q-266): its place and its writer, the ones the keyring reads it by, as

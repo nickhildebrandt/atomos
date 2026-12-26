@@ -116,7 +116,7 @@ other units move to theirs by domain (roadmap M4.143).
 | `own` | Which of atomos's own programs it runs, by its entry in `atomos_programs`, which says where it lies; `None` for any other, which `start` names by its path |
 | `clock` | `Closed` (the baseline's `ProtectClock=yes`), or `Read`: the kernel's discipline of the clock read -- `ProtectClock=` left out, said why, `SystemCallFilter=@clock` added, and no `CAP_SYS_TIME` to change it. `SetClock` among the capabilities leaves it out too and adds the same calls |
 | `start`, `start_before`, `start_after`, `stop_after` | The program, what runs to completion before it (`ExecStartPre=`), what runs to completion once it is up, before anything ordered after it starts (`ExecStartPost=`) -- the [ssh](ssh.md) host key agent's key added to it, and its public half written -- and what runs after it has ended, however it ended (`ExecStopPost=`): what a run leaves behind let go even where it failed or was stopped -- the [backup](backup.md)'s snapshots. Each command names its program by its path, and none is empty but `start` and `reload`, which then write no line: systemd reads a first word that is no path for its prefixes (`-`, `@`, `:`, `+`, `!`, `!!`, `|`) or searches for it, and takes an empty line for a reset of the lines before it, so anything else is refused (the same holds for `reload`, `commands`, `run_if`, `change`'s commands and a person's unit) |
-| `kind` | `Simple`, `Exec`, `Oneshot`, `Standing` (a oneshot that stays active once it has exited, `RemainAfterExit=yes`), `Held` (a standing one that systemd stops once nothing that needs it runs, `StopWhenUnneeded=yes`: what a service holds for another -- the backup's snapshots -- let go as soon as that one has ended, however it ended), `Notify`, or `Forking` (up once the program systemd started has handed itself to a child and exited: the readiness of a daemon with no other way to say it -- `ssh-agent`, which binds its socket before it forks) |
+| `kind` | `Simple`, `Exec`, `Batch` (as `Exec`, and it ends by itself once its work is done: a run whose start does not wait for its end -- the threat feeds' fetch, which its timer starts), `Oneshot`, `Standing` (a oneshot that stays active once it has exited, `RemainAfterExit=yes`), `Held` (a standing one that systemd stops once nothing that needs it runs, `StopWhenUnneeded=yes`: what a service holds for another -- the backup's snapshots -- let go as soon as that one has ended, however it ended), `Notify`, or `Forking` (up once the program systemd started has handed itself to a child and exited: the readiness of a daemon with no other way to say it -- `ssh-agent`, which binds its socket before it forks) |
 | `user` | `Dynamic`, `Fixed(name)` for an account another module created -- never `root` or `0`, refused -- or `Root(case)`, one of the closed list of cases that cannot run as anybody else (below) |
 | `layer` | The layer it stands in ([decision 0152](../decisions/0152-layer-isolation.md)), `atomos_config::layers::Layer`, said as `Slice=` its layer's slice -- `base.slice` for the clock, `base-storage.slice`, `base-network.slice`, `base-trust.slice`, `base-agent.slice`, or `workload.slice`: `Workload` unless the caller declares it in the base (`Service::in_layer`), as protection is a privilege, declared as a capability is. The one way a unit names its slice |
 | `failing` | What its failing does to the machine: `Said` (the unit failed, what needs it does not start), `Halts` (`FailureAction=halt`, the reason on the console: the early key that does not load, Q-399) or `FallsBack` (`OnFailure=atomos-update-fallback.service`: a version on trial starts the version before, one marked good runs on -- the vault that does not open on a machine whose versions an administrator signs, decision 0152 §7) |
@@ -141,7 +141,7 @@ other units move to theirs by domain (roadmap M4.143).
 | `after`, `wants`, `requires`, `wanted_by` (the unit's) | Ordering and what pulls it in; nothing in `wanted_by` means nothing starts it, which is right for a unit a timer or socket activates |
 | `early` | `DefaultDependencies=no`: a unit that runs before the local file systems are mounted, as what they are mounted from has to — a pool's import — ordered by `after` and `before`, and by the two of systemd's default dependencies it keeps, `Conflicts=` and `Before=shutdown.target` (`systemd.special(7)`): a shutdown ends it where it runs and cancels it where it is still to start, so that none starts while the machine stops |
 | `conditions` | What systemd asks before it starts it, each a condition's directive and the value it checks, said as it is, a `%` doubled so that no specifier is read. A directive that is no condition, or a value systemd would read otherwise, is refused |
-| `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- why the [SSH host key](ssh.md) is not kept sealed to the TPM. A unit that halts the machine says its reason there in any case |
+| `standard_error` | `Journal`, or `JournalAndConsole`: what it says on standard error goes to the console as well (`StandardError=journal+console`): a word that has to leave the machine as it is said -- why the [SSH host key](ssh.md) is not kept sealed to the TPM. A unit that halts the machine says its reason there in any case -- and its processes say what they say by the stream, below |
 | `exception` | The one named case that cannot run under the baseline — see below |
 | `listening` | The socket systemd listens on for it (`Listening`), for a service its first connection starts: a `.socket` unit of its name, enabled for `sockets.target`, `Accept=no`, `SocketMode=` its `mode`, `DirectoryMode=0755`, the socket handed to the one process as its standard input (`StandardInput=socket`, `StandardOutput=journal`, `StandardError=journal`), the service requiring the socket and after it. How it frames what it carries (`Framing`): `Records`, `ListenSequentialPacket=` -- the broker that wakes the machine's fixed records -- or `Stream`, `ListenStream=` -- Varlink's messages, which frame themselves: the scan service's. A path outside `/run`, or one a unit would read otherwise, and a mode above 0777 refused |
 | `accepting` | The connections systemd accepts for it (`Accepting`): it is written as the template `<name>@.service`, an instance for each connection, beside a `.socket` unit of its name with `Accept=yes`, `MaxConnections=` its `connections`, enabled for `sockets.target`. Where it listens (`Address`): `Port { port, per_source }`, a TCP port on every address of the machine's -- the [firewall](firewall.md) says from where -- `MaxConnectionsPerSource=`, `NoDelay=yes`, `KeepAlive=yes`; or `Path { path, account }`, a socket under `/run`, `SocketUser=` and `SocketGroup=` the account, `SocketMode=0600`, `DirectoryMode=0755`; or `Shared { path, per_account }`, a socket under `/run` every account may connect to, for a service that judges the caller by `SO_PEERCRED` itself -- `SocketMode=0666`, `DirectoryMode=0755`, `MaxConnectionsPerSource=` its `per_account`, which systemd counts per connecting user for a local socket (since systemd 256). Where what it says goes (`Answers`): `OverTheConnection`, its standard output back to whoever connected and its errors to the journal, or `InTheJournal`, both to the journal, for one that speaks over the connection itself; its input is the connection (`StandardInput=socket`). Refused beside `listening` -- one socket, one way -- and for no connection at all, port 0, a limit per source -- an address's, an account's -- of none or above the whole, a path outside `/run` or one a unit would read otherwise, and an account that is no account's name |
@@ -158,6 +158,33 @@ other units move to theirs by domain (roadmap M4.143).
 | `unlimited_starts` | `StartLimitIntervalSec=0`: started however often it is asked, for a oneshot each of several others starts again before it runs |
 | `then_starts` | `OnSuccess=<name>.service`: a service started once this one succeeded -- a step that has to reach what this one cannot: the machine started again, `succeeding: Restarts`, on a reason this one left. A name that is no service's, or a template's with no instance, refused |
 | `succeeding` | `Said`, or `Restarts`: `SuccessAction=reboot`, the machine started again as the unit succeeds -- for a oneshot that runs no command at all and is started on a condition of systemd's (`conditions`), which a unit that decided left for it; any other refused, as every end of a command but a failure is a success, an `ExecCondition=` that skips among them ([measurement 0234](../measurements/0234-what-a-skipped-unit-triggers.md), systemd 257), and would start the machine again whatever it said. The [updates](updates.md) module's reboot, the [backup](backup.md) module's restart of a restore order |
+
+**How its processes reach the journal** (decision 0256 as amended
+2026-12-26, roadmap M0.472). Not an argument: the builder decides it from
+what the unit is. journald learns a datagram's unit from its sender's
+`/proc` as it reads it, which a process that has ended no longer has, and
+`journalctl -u` misses such a line; a stream's unit it takes from the header
+systemd writes as it opens the stream where the unit runs as root, and for
+another user reads it at the first line, which misses it 2 to 16 times less
+often, about 4 times over both rounds measured ([measurement 0431](../measurements/0431-a-short-program-s-lines-and-their-unit.md)). A program of atomos's says its entries by journald's
+native protocol where systemd names its standard error the journal's stream
+(`JOURNAL_STREAM`, `atomos_journal::STREAM`), and by the stream where not. So
+a unit any of whose processes ends by itself withholds the variable
+(`UnsetEnvironment=JOURNAL_STREAM`, with why above it): a kind that ends
+(`Kind::ends`: `Batch`, `Oneshot`, `Standing`, `Held`), an instance for one
+connection (`accepting`), and a command beside its program (`run_if`,
+`start_before`, `start_after`, `stop_after`, `reload`) -- systemd gives every
+process of a unit one environment, so the program beside it keeps the stream
+too; and a unit whose errors reach the console as well, which only the stream
+reaches. A drop-in over a package's unit that adds a command withholds it as
+well. A timer starts only a run that ends and is over, `Oneshot` or `Batch`: one
+that served, or stayed active after its run, would be started once and found
+active ever after. A daemon that ends once nobody has asked it for a while --
+the scan service, the device signer -- keeps its native lines and their fields
+for its whole life: only its last line is at risk, which a unit not run as
+root loses by the stream too, now and then (decision 0256 as amended
+2026-12-26; roadmap M0.206 makes it sure). The build's audit holds every unit of
+every image to it, whoever wrote it ([engine](../../crates/atomos-engine/src/audit.rs)).
 
 Every value a caller gives is written so that systemd reads it back as it was
 given, and each directive reads its value its own way: a command's words and an
@@ -527,7 +554,7 @@ build's audit of the finished image (`atomos_engine::audit`, §12b) reads
 every service unit of the tree -- the one in `/etc/systemd/system` before a
 package's of the same name, a masked one or an alias not read, and every
 drop-in over it from both directories (the unit's, its prefixes', and
-`service.d`), in the order systemd reads them -- and refuses three things:
+`service.d`), in the order systemd reads them -- and refuses four things:
 
 - a unit whose user is of the moment (`DynamicUser=yes`) that may write a
   path beside its own state, cache, log and runtime directories
@@ -548,10 +575,18 @@ drop-in over it from both directories (the unit's, its prefixes', and
   by its pidfd, and the serial line's password agent asks whether the process
   behind a question is still there; the updater's units of root's have a
   namespace of their own. A package's units are the
-  package's: Debian runs its own as root by the dozen.
+  package's: Debian runs its own as root by the dozen;
+- a unit that runs a program of atomos's in a process that ends by itself,
+  with the journal's stream named to it (no `UnsetEnvironment=JOURNAL_STREAM`
+  in force): the program of a oneshot, of a service a timer starts -- by its
+  name or by `Unit=` -- or of an instance of a socket that accepts, and any
+  command beside a unit's program. The timers and sockets are read as systemd
+  loads them, drop-ins and masks included. A daemon that ends once idle is
+  let through, as the unit builder writes it; the person's own units (the
+  user manager's) are not read.
 
 The test layer's unit, `atomos-testd`, is outside the image's tree; it is
-root's, and none of the three. The claim `hardening:root_in_its_own_pids`
+root's, and none of the first three. The claim `hardening:root_in_its_own_pids`
 asks the same of systemd on the running machine, and a unit of root's
 written there without either breaks it.
 
@@ -566,6 +601,8 @@ written there without either breaks it.
 | `a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own` (engine, `tests/audit.rs`) | L1 | The audit's third rule: a unit of root's in `/etc/systemd/system` without `PrivatePIDs=yes` -- none, `no`, taken back by a later line or a drop-in, or written outside `[Service]` -- or with an empty declaration refused; every way systemd reads yes, the declaration, a drop-in that gives it, a user of the moment, an account and a package's unit let through |
 | `a_user_of_the_moment_says_why_it_leaves_nothing_behind` | L1 | A dynamic user that may write a path, or reaches ZFS, refused without `leaves_nothing` and let through with it, the unit saying `X-AtomosLeavesNothing=`; one that makes a dataset refused whatever it says; a declaration from a named account or root, or one that is not a line, refused |
 | `a_user_of_the_moment_that_may_leave_something_behind_is_refused`, `a_user_of_the_moment_that_leaves_nothing_behind_is_let_through`, `a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused`, `the_finished_image_is_asked_who_its_services_run_as` (engine, `tests/audit.rs`) | L1 | The audit of every unit: a path beside its own directories however it is said -- quoted, continued, bound -- and `/dev/zfs` by path or class refused, from a package's unit and through every kind of drop-in; its own directories, the declaration, a value taken back, a named account, `/etc` over a package's, and a masked unit let through. Root given the keyring's credential refused wherever `AF_UNIX` is left open, as systemd reads every way to say the list, and let through with none of it, or as another user |
+| `a_unit_whose_program_ends_by_itself_withholds_the_stream_and_one_that_serves_does_not`, `a_command_beside_a_serving_program_withholds_the_stream_from_the_unit`, `an_instance_for_one_connection_and_a_unit_that_speaks_to_the_console_withhold_the_stream`, `a_drop_in_that_adds_a_command_withholds_the_stream_and_one_that_adds_none_does_not`, `a_timer_starts_a_run_that_ends_by_itself_and_never_one_that_serves` (`tests/systemd_streams.rs`) | L1 | REQ-IMAGE-344: every kind that ends (`Batch`, `Oneshot`, `Standing`, `Held`) writes `UnsetEnvironment=JOURNAL_STREAM` with why above it, every kind that serves writes none; a condition, a command before, after, after the stop and a reload beside a serving program each withhold it from the unit; an instance for one connection, answering over it or in the journal, a unit whose errors reach the console and one that halts the machine withhold it, the console's reason said once; a drop-in that adds a command before, after or after the reload withholds it, one that adds none does not; a timer writes a run that ends with it withheld and refuses every kind that serves, nothing written |
+| `a_unit_whose_ending_program_of_atomos_s_may_say_its_lines_natively_is_refused`, `a_unit_whose_programs_of_atomos_s_serve_or_whose_ending_programs_are_another_s_passes`, `a_build_refuses_an_image_whose_oneshot_of_atomos_s_may_lose_its_last_lines` (engine, `tests/audit.rs`) | L1 | REQ-IMAGE-345, the audit's rule of a program's last lines, by breakers: a program of atomos's run by a oneshot, beside a serving program (`ExecStartPost=`), by an instance of a socket that accepts, by a service a timer starts by its name or by `Unit=`, by a drop-in over a package's oneshot, and a oneshot whose withholding a later drop-in takes back (`UnsetEnvironment=`) each refused, naming the unit, the program and its key, and each let through once a drop-in withholds the variable; a serving program of atomos's, a oneshot of another's program, a template whose socket does not accept and a command a drop-in takes back let through; the build refuses the image |
 | `a_user_of_the_moment_leaves_nothing_behind_it` | L1 | Every command that makes a pool or a dataset refused -- inline however it is joined, before, after, and in a script the step wrote; what makes nothing, a binary, and a script the image was given (not read) let through; root and a named account may write and make |
 | `a_service_that_reaches_nothing_gets_a_network_of_its_own`, `what_a_service_may_reach_decides_the_families_it_may_open` | L1 | The network answers and the address families each one allows; netlink added to them, a service that reaches nothing keeping its network of its own |
 | `a_service_held_to_the_local_networks_reaches_their_addresses_and_its_groups_alone`, `a_reach_of_the_local_networks_systemd_would_read_otherwise_is_refused` | L1 | `Local`: `IPAddressDeny=any` and `IPAddressAllow=` exactly its networks and groups, IP's families, the machine's namespace; prefixes of one bit and of each family's full length written as they are; no network refused with nothing written |
