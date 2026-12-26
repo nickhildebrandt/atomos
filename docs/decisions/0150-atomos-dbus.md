@@ -5,7 +5,20 @@ design's rows B1 and B7, assigned as M22.35 and M22.41) · **Paragraphs:**
 §3, §4, §5, §7, §14, §15 · **Amends:** [decision 0041](0041-libdbus.md) and
 [0039](0039-linked-against-debian.md) (the keyring links libdbus no more) ·
 [measurement 0138](../measurements/0138-the-keyring-on-atomos-dbus.md) ·
-Q-552 · **Amended by:** [0228](0228-the-d-bus-broker-s-core.md)
+Q-552 · **Amended by:** [0228](0228-the-d-bus-broker-s-core.md);
+[0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md),
+2026-12-26: `atomos-dbus` in every atomos program
+
+> **Amended 2026-12-26** by
+> [0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> (the owner's order of 2026-12-26 12:11, D-20261226-1736): no atomos application links GLib
+> once it is ported to atomos's own user interface library -- GLib stays
+> only in the confined media helper, with GStreamer (the owner's
+> confirmation F8 (c) open) -- so
+> `atomos-dbus` serves every atomos program, with a non-blocking dispatch on
+> `atomos-event-loop` (block uidbusasync); GDBus remains only inside the
+> foreign GLib programs of an image. Until a program is ported, the rule
+> below holds for it.
 
 ## Context
 
