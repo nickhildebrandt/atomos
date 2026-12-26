@@ -1002,7 +1002,12 @@ fn said(sys: &Path, holds: u64) -> String {
         parts.push(maker.join(" "));
     }
     parts.push(atomos_output::size(holds));
-    if let Some(serial) = serial(sys, &read) {
+    // The disk's identity, as the machine's hardware record and the
+    // settings name it: the one reader of a disk's serial.
+    if let Some(serial) = atomos_hardware::inventory::serial_identity(sys)
+        .ok()
+        .flatten()
+    {
         parts.push(format!("serial {serial}"));
     }
     parts.push(
@@ -1013,28 +1018,6 @@ fn said(sys: &Path, holds: u64) -> String {
         .to_owned(),
     );
     parts.join(", ")
-}
-
-/// The serial the kernel knows of the disk under `sys`: its own -- a
-/// virtio disk's -- or its device's, an `NVMe` controller's, or the nearest
-/// above it that has one, up to the USB device it is, a stick's. Nothing for
-/// a disk whose serial the kernel does not show, a SATA drive's, which only
-/// an inquiry asks, nor for a USB device without one.
-fn serial(sys: &Path, read: &impl Fn(&Path) -> Option<String>) -> Option<String> {
-    read(&sys.join("serial")).or_else(|| {
-        let device = std::fs::canonicalize(sys.join("device")).ok()?;
-        for above in device.ancestors().take(8) {
-            if let Some(serial) = read(&above.join("serial")) {
-                return Some(serial);
-            }
-            // A USB device ends the search, with its serial or without: what
-            // is above it, its hub's, is no serial of the disk's.
-            if above.join("idVendor").exists() {
-                return None;
-            }
-        }
-        None
-    })
 }
 
 /// Where the disk under `sys` or any of its partitions is mounted, as the
@@ -1508,11 +1491,12 @@ mod tests {
         );
         std::fs::write(sys.join("device/vendor"), "  \n").expect("written");
         assert_eq!(said(&sys, 1 << 30), "Cruzer Blade, 1.0 GiB, removable");
-        // Its serial: the device's, or the nearest above it with one -- a
-        // USB stick's -- or its own, as a virtio disk shows it.
+        // Its serial, as the hardware record names the disk: a USB stick's
+        // its USB device's, or its own, as a virtio disk shows it.
         let usb = directory.path().join("usb1/1-2");
         std::fs::create_dir_all(usb.join("host0/target0/0:0:0:0")).expect("made");
         std::fs::write(usb.join("serial"), "4C530001\n").expect("written");
+        std::fs::write(usb.join("idVendor"), "0781\n").expect("written");
         std::fs::remove_dir_all(sys.join("device")).expect("removed");
         std::os::unix::fs::symlink(usb.join("host0/target0/0:0:0:0"), sys.join("device"))
             .expect("a link");
@@ -1523,7 +1507,6 @@ mod tests {
         // A USB device without a serial ends the search: its hub's, above
         // it, is no serial of the disk's.
         std::fs::remove_file(usb.join("serial")).expect("removed");
-        std::fs::write(usb.join("idVendor"), "0781\n").expect("written");
         std::fs::write(directory.path().join("usb1/serial"), "HUB00001\n").expect("written");
         assert_eq!(said(&sys, 1 << 30), "1.0 GiB, removable");
         // In use where it, or a partition of it, is mounted.

@@ -61,8 +61,10 @@ then `installed`), the very sequence `atomos install` runs:
    a single machine's name it, a class's device's name none (its image
    does), and a socket with no network untagged carries the image's PPPoE
    sessions alone (Q-121);
-4. each disk the settings name found by udev's serial (`ID_SERIAL_SHORT`,
-   else `ID_SERIAL`, which is all udev says of a virtio or an eMMC disk).
+4. each disk the settings name found by its identity, as the machine's
+   hardware record names it (`atomos_hardware`, from the kernel's files):
+   its serial, and an `NVMe` namespace's controller serial with its NGUID,
+   EUI-64 or number.
    A disk not there yet is waited for until udev records it in its
    database (`/run/udev/data`, watched as files are), up to 60 seconds,
    said before the wait; meanwhile Setup's own entry is the

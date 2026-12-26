@@ -176,6 +176,152 @@ fn lowercase_hexadecimal(digits: &str) -> Option<u64> {
     .flatten()
 }
 
+/// A sector's size as a disk's `queue/logical_block_size` and
+/// `queue/physical_block_size` say it: a decimal count and a line's end, a
+/// power of two of 512 bytes or more (`queue_logical_block_size_show`,
+/// block/blk-sysfs.c; `blk_validate_block_size`).
+#[must_use]
+pub fn sector_size(text: &str) -> Option<u32> {
+    count(text)
+        .and_then(|bytes| u32::try_from(bytes).ok())
+        .filter(|bytes| bytes.is_power_of_two() && *bytes >= 512)
+}
+
+/// A disk's write cache as its `queue/write_cache` says it: `write back`
+/// or `write through` and a line's end (`queue_wc_show`, block/blk-sysfs.c).
+#[must_use]
+pub fn write_cache(text: &str) -> Option<crate::disk::WriteCache> {
+    match text {
+        "write back\n" => Some(crate::disk::WriteCache::WriteBack),
+        "write through\n" => Some(crate::disk::WriteCache::WriteThrough),
+        _ => None,
+    }
+}
+
+/// Whether a disk is a zoned device the kernel uses as one, as its
+/// `queue/zoned` says it: `host-managed` or `none` and a line's end -- the
+/// only two words `queue_zoned_show` writes in Linux 6.12 and 7.3, which
+/// use a host-aware disk as a regular one.
+#[must_use]
+pub fn zoned(text: &str) -> Option<bool> {
+    match text {
+        "host-managed\n" => Some(true),
+        "none\n" => Some(false),
+        _ => None,
+    }
+}
+
+/// The zone model a SCSI disk declares, as its `zoned_cap` says it
+/// (`zoned_cap_show`, drivers/scsi/sd.c): from its Block Device
+/// Characteristics page, which libata answers from IDENTIFY word 69.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ZoneCapability {
+    /// `host-managed`: a ZBC device.
+    HostManaged,
+    /// `host-aware`.
+    HostAware,
+    /// `drive-managed`.
+    DriveManaged,
+    /// `none`: it declares none, which a drive-managed disk may also say.
+    None,
+}
+
+impl ZoneCapability {
+    /// Every one, in its order.
+    pub const ALL: [Self; 4] = [
+        Self::HostManaged,
+        Self::HostAware,
+        Self::DriveManaged,
+        Self::None,
+    ];
+
+    /// The word the kernel writes it with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::HostManaged => "host-managed",
+            Self::HostAware => "host-aware",
+            Self::DriveManaged => "drive-managed",
+            Self::None => "none",
+        }
+    }
+}
+
+/// A SCSI disk's declared zone model, as its `zoned_cap` says it: the
+/// word and a line's end.
+#[must_use]
+pub fn zone_capability(text: &str) -> Option<ZoneCapability> {
+    let word = text.strip_suffix('\n')?;
+    ZoneCapability::ALL
+        .into_iter()
+        .find(|capability| capability.word() == word)
+}
+
+/// Whether a SCSI device is a logical volume of its RAID controller, as its
+/// `raid_level` says it: `N/A` for a disk the controller passes through, a
+/// RAID level for a volume -- `RAID 5` of hpsa's `raid_level_show`,
+/// `RAID-5` of smartpqi's `pqi_raid_level_show`, `RAID UNKNOWN` -- and a
+/// line's end: `RAID`, a space or a hyphen, and the level, printable and
+/// with no space.
+#[must_use]
+pub fn raid_level(text: &str) -> Option<bool> {
+    let level = text.strip_suffix('\n')?;
+    if level == "N/A" {
+        return Some(false);
+    }
+    level
+        .strip_prefix("RAID ")
+        .or_else(|| level.strip_prefix("RAID-"))
+        .is_some_and(|level| !level.is_empty() && level.bytes().all(|byte| byte.is_ascii_graphic()))
+        .then_some(true)
+}
+
+/// A SCSI device's address as the kernel names its directory,
+/// `<host>:<channel>:<target>:<lun>`, each decimal without a leading
+/// nought (`scsi_sysfs_device_initialize`: `"%d:%d:%d:%llu"`).
+#[must_use]
+pub fn scsi_address(name: &str) -> Option<(u32, u32, u32, u64)> {
+    let mut parts = name.split(':');
+    let mut next = || {
+        let part = parts.next()?;
+        (!part.is_empty()
+            && part.bytes().all(|byte| byte.is_ascii_digit())
+            && (part == "0" || !part.starts_with('0')))
+        .then_some(part)
+    };
+    let host = next()?.parse().ok()?;
+    let channel = next()?.parse().ok()?;
+    let target = next()?.parse().ok()?;
+    let lun = next()?.parse().ok()?;
+    parts
+        .next()
+        .is_none()
+        .then_some((host, channel, target, lun))
+}
+
+/// The IDENTIFY DEVICE data of an ATA device, as libata shows it in the
+/// device's `id` (`show_ata_dev_id`, drivers/ata/libata-transport.c): its
+/// 256 words, each four lowercase hexadecimal digits, eight to a line, a
+/// space between and a line's end after each eighth.
+#[must_use]
+pub fn ata_identify(text: &str) -> Option<[u16; 256]> {
+    let mut words = [0; 256];
+    let bytes = text.as_bytes();
+    if bytes.len() != 256 * 5 {
+        return None;
+    }
+    for (at, word) in words.iter_mut().enumerate() {
+        let written = &bytes[at * 5..at * 5 + 5];
+        let end = if (at + 1) % 8 == 0 { b'\n' } else { b' ' };
+        let digits = std::str::from_utf8(&written[..4]).ok()?;
+        if written[4] != end {
+            return None;
+        }
+        *word = u16::try_from(lowercase_hexadecimal(digits)?).ok()?;
+    }
+    Some(words)
+}
+
 /// What a device's `uevent` says its type is, `DEVTYPE=<type>` -- a modem's
 /// network interface says `wwan` (`drivers/net/usb/usbnet.c`); none where
 /// it says none.
@@ -254,11 +400,33 @@ pub fn secure_boot(secure_boot: Option<&[u8]>, setup_mode: Option<&[u8]>) -> Opt
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
+    use std::fmt::Write as _;
+
     use super::{
-        SecureBoot, acpi_address, block_size, byte, count, device_type, eui64, guid, microcode,
-        pci_byte, pci_class, pci_word, secure_boot, switch, unit_serial, usb_word,
+        SecureBoot, ZoneCapability, acpi_address, ata_identify, block_size, byte, count,
+        device_type, eui64, guid, microcode, pci_byte, pci_class, pci_word, raid_level,
+        scsi_address, sector_size, secure_boot, switch, unit_serial, usb_word, write_cache,
+        zone_capability, zoned,
     };
+    use crate::disk::WriteCache;
+
+    /// IDENTIFY DEVICE data `words` as libata shows them in an ATA device's
+    /// `id`: four hexadecimal digits a word, eight words to a line
+    /// (`show_ata_dev_id`, `"%04x%c"`).
+    pub(crate) fn id_file(words: &[u16; 256]) -> String {
+        words
+            .iter()
+            .enumerate()
+            .fold(String::new(), |mut file, (at, word)| {
+                let _ = write!(
+                    file,
+                    "{word:04x}{}",
+                    if (at + 1) % 8 == 0 { '\n' } else { ' ' }
+                );
+                file
+            })
+    }
 
     #[test]
     fn a_block_size_is_hexadecimal_and_never_nought() {
@@ -426,6 +594,118 @@ mod tests {
             b"",
         ] {
             assert_eq!(unit_serial(refused), None, "{refused:?}");
+        }
+    }
+
+    /// Verifies: REQ-STORAGE-342. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A disk's queue read as the block layer writes it: the least sector,
+    /// a power of two and one off it, and what the kernel never writes, by
+    /// block/blk-sysfs.c of 6.12 and 7.3 (`queue_wc_show`,
+    /// `queue_zoned_show`) and `blk_validate_block_size`.
+    #[test]
+    fn a_disk_s_queue_is_read_in_the_block_layer_s_words() {
+        assert_eq!(sector_size("512\n"), Some(512));
+        assert_eq!(sector_size("4096\n"), Some(4096));
+        assert_eq!(sector_size("65536\n"), Some(65536));
+        for refused in ["256\n", "513\n", "0\n", "4096", "04096\n", "4294967296\n"] {
+            assert_eq!(sector_size(refused), None, "{refused:?}");
+        }
+        assert_eq!(write_cache("write back\n"), Some(WriteCache::WriteBack));
+        assert_eq!(
+            write_cache("write through\n"),
+            Some(WriteCache::WriteThrough)
+        );
+        for refused in ["write back", "write-back\n", "none\n", "Write back\n"] {
+            assert_eq!(write_cache(refused), None, "{refused:?}");
+        }
+        assert_eq!(zoned("host-managed\n"), Some(true));
+        assert_eq!(zoned("none\n"), Some(false));
+        // host-aware: what the ABI's text still names and the code of 6.10
+        // and later never writes.
+        for refused in ["host-aware\n", "none", "drive-managed\n"] {
+            assert_eq!(zoned(refused), None, "{refused:?}");
+        }
+    }
+
+    /// Verifies: REQ-STORAGE-343, REQ-STORAGE-345. Technique: partition. Oracle: specification.
+    ///
+    /// A SCSI disk's declared zone model, its RAID level and its address
+    /// read as the SCSI layer writes them, each word and the forms the
+    /// kernel never writes, by drivers/scsi/sd.c `zoned_cap_show`, hpsa's
+    /// `raid_level_show`, smartpqi's `pqi_raid_level_show`, `scsi_sysfs.c`'s
+    /// `"%d:%d:%d:%llu"`.
+    #[test]
+    fn a_scsi_disk_s_zones_raid_level_and_address_are_read_as_written() {
+        for capability in ZoneCapability::ALL {
+            assert_eq!(
+                zone_capability(&format!("{}\n", capability.word())),
+                Some(capability)
+            );
+        }
+        for refused in ["drive-managed", "Drive-managed\n", "\n"] {
+            assert_eq!(zone_capability(refused), None, "{refused:?}");
+        }
+        assert_eq!(raid_level("N/A\n"), Some(false));
+        for volume in ["RAID 5\n", "RAID 1(+0)\n", "RAID-6\n", "RAID UNKNOWN\n"] {
+            assert_eq!(raid_level(volume), Some(true), "{volume:?}");
+        }
+        for refused in [
+            "N/A",
+            "five\n",
+            "RAID\t5\n",
+            "RAID\n",
+            "RAID \n",
+            "RAID5\n",
+            "RAID 5 6\n",
+            "\n",
+        ] {
+            assert_eq!(raid_level(refused), None, "{refused:?}");
+        }
+        assert_eq!(scsi_address("0:0:0:0"), Some((0, 0, 0, 0)));
+        assert_eq!(
+            scsi_address("12:2:31:281474976710655"),
+            Some((12, 2, 31, 281_474_976_710_655))
+        );
+        for refused in [
+            "0:0:0",
+            "0:0:0:0:0",
+            "00:0:0:0",
+            "0:0:0:+1",
+            "+1:0:0:0",
+            "0:+0:0:0",
+            "0::0:0",
+            "0:0:0:",
+            "a:0:0:0",
+            "target0:0:0",
+        ] {
+            assert_eq!(scsi_address(refused), None, "{refused:?}");
+        }
+    }
+
+    /// Verifies: REQ-STORAGE-344. Technique: partition, boundary. Oracle: specification.
+    ///
+    /// An ATA disk's IDENTIFY read as libata shows it: its shape (256
+    /// words, eight to a line) and what it never writes, by
+    /// drivers/ata/libata-transport.c `show_ata_dev_id` (`"%04x%c"`).
+    #[test]
+    fn an_ata_disk_s_identify_is_its_256_words_eight_to_a_line() {
+        let mut words = [0u16; 256];
+        words[0] = 0x0040;
+        words[206] = 0x003d;
+        words[255] = 0xffff;
+        assert_eq!(ata_identify(&id_file(&words)), Some(words));
+        let good = id_file(&words);
+        for refused in [
+            good.replacen('\n', " ", 1),
+            good.replacen(' ', "\n", 1),
+            good.to_uppercase(),
+            good[..good.len() - 1].to_owned(),
+            format!("{good}0000\n"),
+            good.replacen("0040", "004g", 1),
+            String::new(),
+        ] {
+            assert_eq!(ata_identify(&refused), None, "{refused:?}");
         }
     }
 

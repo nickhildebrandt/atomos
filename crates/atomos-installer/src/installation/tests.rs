@@ -89,6 +89,7 @@ fn a_machine(root: &Path, blocks: u32, cores: u32) {
     put(&at("sys/block/vda/device/vendor"), b"0x1af4\n");
     put(&at("sys/block/vda/size"), b"134217728\n");
     put(&at("sys/block/vda/removable"), b"0\n");
+    atomos_testkit::disks::plain_queue(root, "sys/block/vda");
 }
 
 /// What every machine's processor has here.
@@ -244,6 +245,7 @@ fn an_nvme_disk(root: &Path, bytes: u64, transport: &str) {
     );
     put(&disk.join("size"), format!("{}\n", bytes / 512).as_bytes());
     put(&disk.join("removable"), b"0\n");
+    atomos_testkit::disks::plain_queue(&disk, "");
     link(&disk, root.join("sys/block/nvme0n1"));
 }
 
@@ -471,6 +473,11 @@ impl Desk {
         put(
             &root.join(crate::attached::BLOCK).join("sdb/dev"),
             b"8:16\n",
+        );
+        // The disk's own serial, as its driver shows it.
+        put(
+            &root.join(crate::attached::BLOCK).join("sdb/serial"),
+            b"LATE-1\n",
         );
         std::fs::create_dir_all(root.join("dev")).expect("made");
         std::fs::File::create(root.join("dev/sdb"))

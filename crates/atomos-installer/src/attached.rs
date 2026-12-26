@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The disks attached, each by the serial udev says it has (the
-//! setupinstall review, finding 4): what the settings name a pool's disks
-//! by, held to exactly -- `ID_SERIAL_SHORT`, the serial the disk itself
-//! answers with, as udev records it in its database once it has handled
-//! the disk; where a bus gives none -- virtio's and MMC's, whose rules
-//! record the device's own serial as `ID_SERIAL` -- that.
+//! The disks attached, each by its identity (the setupinstall review,
+//! finding 4; the diskinventory review, finding 2): what the settings and
+//! a plan name a pool's disks by, held to exactly -- the one definition of
+//! which disk a disk is, `atomos_hardware`'s, from the kernel's files
+//! ([`atomos_hardware::inventory::identity`]): its serial -- a USB
+//! stick's its USB device's -- and an `NVMe` namespace's controller serial
+//! with its NGUID, EUI-64 or number, or the kernel's name where its driver
+//! says no serial, as the machine's hardware record writes it. A disk is listed once udev
+//! has handled it -- its record in udev's database -- so that its device
+//! is there to be opened.
 //!
 //! Never a link's name: `/dev/disk/by-id` names a disk for its bus, its
 //! model and its serial, and a USB disk's name ends in its port's `-0:0`.
@@ -50,26 +54,10 @@ pub const RECORDED_WITHIN: Duration = Duration::from_secs(60);
 /// in udev's database.
 const EVENTS: usize = 4096;
 
-/// The serial the record `record` of udev's database says a whole disk
-/// has: `ID_SERIAL_SHORT`, or `ID_SERIAL` where it records none.
-#[must_use]
-pub fn serial(record: &str) -> Option<&str> {
-    let value = |key: &str| {
-        record
-            .lines()
-            .find_map(|line| {
-                line.strip_prefix("E:")?
-                    .strip_prefix(key)?
-                    .strip_prefix('=')
-            })
-            .filter(|value| !value.is_empty())
-    };
-    value("ID_SERIAL_SHORT").or_else(|| value("ID_SERIAL"))
-}
-
-/// Every whole disk under `root` that udev has recorded a serial of, by its
-/// serial: its device's path under `root`'s `/dev`. A disk of a serial
-/// another disk has too is listed under each path.
+/// Every whole disk under `root` that udev has handled, by its identity:
+/// its device's path under `root`'s `/dev`. A disk of an identity another
+/// disk has too is listed under each path; one whose serial cannot be read
+/// is not listed.
 ///
 /// # Errors
 ///
@@ -91,14 +79,12 @@ pub fn attached(root: &Path) -> Result<BTreeMap<String, Vec<PathBuf>>, Error> {
         else {
             continue;
         };
-        let Some(record) =
-            std::fs::read_to_string(root.join(UDEV_DATA).join(format!("b{numbers}"))).ok()
-        else {
+        if !root.join(UDEV_DATA).join(format!("b{numbers}")).is_file() {
             continue;
-        };
-        if let Some(serial) = serial(&record) {
+        }
+        if let Ok(identity) = atomos_hardware::inventory::identity(&at, &entry.file_name()) {
             found
-                .entry(serial.to_owned())
+                .entry(identity)
                 .or_default()
                 .push(root.join("dev").join(entry.file_name()));
         }
@@ -234,8 +220,8 @@ pub fn found(
         };
         if left.is_zero() {
             return Err(Error::new(format!(
-                "no disk attached has the serial {}, as udev says a disk's serial \
-                 (ID_SERIAL_SHORT), and udev recorded none within {} s: nothing has been written",
+                "no disk attached has the serial {}, as the machine's hardware record names \
+                 a disk, and udev recorded none within {} s: nothing has been written",
                 missing.join(", "),
                 within.as_secs()
             )));
@@ -252,7 +238,7 @@ mod tests {
 
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{RECORDED_WITHIN, Records, attached, found, serial};
+    use super::{RECORDED_WITHIN, Records, attached, found};
     use crate::error::Error;
 
     /// A disk `name` of the numbers `numbers` under `root`, udev's record
@@ -268,47 +254,46 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_disk_s_serial_is_the_short_one_udev_records_or_its_own() {
-        // Requirement: the settings' serial matched exactly to the one udev
-        // says (setupinstall review, finding 4). Technique: partition --
-        // SATA and USB (both, the short taken), virtio (ID_SERIAL alone),
-        // neither, an empty value. Oracle: udev's 60-persistent-storage
-        // rules and its database's `E:` lines.
-        assert_eq!(
-            serial("S:disk/by-id/ata-X_S1\nE:ID_SERIAL=X_S1\nE:ID_SERIAL_SHORT=S1\n"),
-            Some("S1")
-        );
-        assert_eq!(
-            serial("E:ID_SERIAL=Vendor_Stick_0401\nE:ID_SERIAL_SHORT=0401\n"),
-            Some("0401")
-        );
-        assert_eq!(serial("E:ID_SERIAL=VIRTIO-1\n"), Some("VIRTIO-1"));
-        assert_eq!(serial("E:ID_MODEL=X\n"), None);
-        assert_eq!(
-            serial("E:ID_SERIAL_SHORT=\nE:ID_SERIAL=X_S1\n"),
-            Some("X_S1")
-        );
-        assert_eq!(serial("E:ID_SERIAL_SHORTER=S2\n"), None);
+    /// The kernel's serial `serial` of the disk `name` under `root`, as
+    /// virtio's driver shows it.
+    fn serial(root: &Path, name: &str, serial: &str) {
+        std::fs::write(
+            root.join(super::BLOCK).join(name).join("serial"),
+            format!("{serial}\n"),
+        )
+        .expect("written");
     }
 
+    /// Verifies: REQ-STORAGE-348. Technique: partition. Oracle: specification.
+    ///
+    /// Never a partition, never a link's name: a disk, its partition, one
+    /// udev has not handled, one whose driver says no serial (by the
+    /// kernel's name, as the record names it), one whose serial cannot be
+    /// read, one with no `dev`, two of one serial -- by sysfs's `partition` file, the disk's own serial and
+    /// udev's database.
     #[test]
-    fn every_whole_disk_udev_handled_is_listed_by_its_serial() {
-        // Requirement: never a partition, never a link's name. Technique:
-        // partition -- a disk, its partition, one udev has not handled,
-        // one it recorded no serial of, one with no `dev`, two of one
-        // serial. Oracle: sysfs's `partition`
-        // file and udev's database.
+    fn every_whole_disk_udev_handled_is_listed_by_its_identity() {
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path();
-        disk(root, "sda", "8:0", Some("E:ID_SERIAL_SHORT=S1\n"));
-        disk(root, "sda1", "8:1", Some("E:ID_SERIAL_SHORT=S1\n"));
+        disk(root, "sda", "8:0", Some("E:ID_BUS=ata\n"));
+        serial(root, "sda", "S1");
+        disk(root, "sda1", "8:1", Some("E:ID_BUS=ata\n"));
+        serial(root, "sda1", "S1");
         std::fs::write(root.join(super::BLOCK).join("sda1/partition"), "1\n").expect("written");
         disk(root, "sdb", "8:16", None);
+        serial(root, "sdb", "S2");
         disk(root, "sdc", "8:32", Some("E:ID_MODEL=Optical\n"));
+        // A serial the kernel's file says in no way its driver writes:
+        // never listed by a guess.
+        disk(root, "sdd", "8:48", Some("E:ID_BUS=scsi\n"));
+        let page = root.join(super::BLOCK).join("sdd/device");
+        std::fs::create_dir_all(&page).expect("made");
+        std::fs::write(page.join("vpd_pg80"), [0, 0x80, 0, 9, b'a']).expect("written");
         std::fs::create_dir_all(root.join(super::BLOCK).join("nodev")).expect("made");
-        disk(root, "vda", "254:0", Some("E:ID_SERIAL=V1\n"));
-        disk(root, "vdb", "254:16", Some("E:ID_SERIAL=V1\n"));
+        disk(root, "vda", "254:0", Some("E:ID_BUS=virtio\n"));
+        serial(root, "vda", "V1");
+        disk(root, "vdb", "254:16", Some("E:ID_BUS=virtio\n"));
+        serial(root, "vdb", "V1");
         let mut listed = attached(root).expect("listed");
         for paths in listed.values_mut() {
             paths.sort();
@@ -317,6 +302,7 @@ mod tests {
             listed,
             BTreeMap::from([
                 ("S1".to_owned(), vec![root.join("dev/sda")]),
+                ("sdc".to_owned(), vec![root.join("dev/sdc")]),
                 (
                     "V1".to_owned(),
                     vec![root.join("dev/vda"), root.join("dev/vdb")]
@@ -324,6 +310,90 @@ mod tests {
             ])
         );
         assert!(attached(&root.join("nothing")).is_err());
+    }
+
+    /// Verifies: REQ-STORAGE-348. Technique: partition. Oracle: specification.
+    ///
+    /// What the machine's hardware record names a disk by is what the
+    /// installer finds it by: an `NVMe` namespace by its controller's serial
+    /// and its NGUID, a SCSI disk by its unit serial (page 0x80), a virtio
+    /// disk that says no serial by the kernel's name -- each
+    /// identity the inventory reads is the key `attached` lists the disk
+    /// under, one definition of which disk a disk is.
+    #[test]
+    fn a_disk_is_found_by_the_identity_the_hardware_record_names_it_by() {
+        use std::os::unix::fs::symlink;
+        let directory = tempfile::tempdir().expect("a directory");
+        let root = directory.path();
+        let put = |path: &str, contents: &[u8]| {
+            let at = root.join(path);
+            std::fs::create_dir_all(at.parent().expect("a parent")).expect("made");
+            std::fs::write(at, contents).expect("written");
+        };
+        let linked = |target: &str, link: &str| {
+            let at = root.join(link);
+            std::fs::create_dir_all(at.parent().expect("a parent")).expect("made");
+            std::fs::create_dir_all(root.join(target)).expect("made");
+            symlink(root.join(target), at).expect("linked");
+        };
+        let nvme = "sys/devices/pci0000:00/0000:00:04.0/nvme/nvme0";
+        linked("sys/class/nvme", &format!("{nvme}/subsystem"));
+        put(&format!("{nvme}/transport"), b"pcie\n");
+        put(&format!("{nvme}/serial"), b"S6EUNX0R123456\n");
+        let namespace = format!("{nvme}/nvme0n1");
+        put(
+            &format!("{namespace}/nguid"),
+            b"e8238fa6-bf53-0001-001b-448b49a7b2c1\n",
+        );
+        put(&format!("{namespace}/dev"), b"259:0\n");
+        linked(nvme, &format!("{namespace}/device"));
+        let scsi = "sys/devices/pci0000:00/0000:00:17.0/ata1/host0/target0:0:0/0:0:0:0";
+        put(
+            &format!("{scsi}/vpd_pg80"),
+            &[&[0, 0x80, 0, 5][..], b"ZL2A3"].concat(),
+        );
+        let sda = format!("{scsi}/block/sda");
+        put(&format!("{sda}/dev"), b"8:0\n");
+        linked(scsi, &format!("{sda}/device"));
+        let virtio = "sys/devices/pci0000:00/0000:00:05.0/virtio2";
+        linked("sys/bus/virtio", &format!("{virtio}/subsystem"));
+        let vdb = format!("{virtio}/block/vdb");
+        put(&format!("{vdb}/dev"), b"254:16\n");
+        linked(virtio, &format!("{vdb}/device"));
+        for (block, name, numbers) in [
+            (&namespace, "nvme0n1", "259:0"),
+            (&sda, "sda", "8:0"),
+            (&vdb, "vdb", "254:16"),
+        ] {
+            put(&format!("{block}/size"), b"1000\n");
+            put(&format!("{block}/removable"), b"0\n");
+            linked(block, &format!("sys/block/{name}"));
+            linked(block, &format!("{}/{name}", super::BLOCK));
+            put(&format!("{}/b{numbers}", super::UDEV_DATA), b"E:ID_BUS=x\n");
+        }
+        let named: Vec<(String, String)> = atomos_hardware::disk::disks(root)
+            .expect("read")
+            .into_iter()
+            .map(|disk| (disk.identity, disk.name))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                (
+                    "S6EUNX0R123456/e8238fa6-bf53-0001-001b-448b49a7b2c1".to_owned(),
+                    "nvme0n1".to_owned()
+                ),
+                ("ZL2A3".to_owned(), "sda".to_owned()),
+                ("vdb".to_owned(), "vdb".to_owned()),
+            ]
+        );
+        let listed = attached(root).expect("listed");
+        for (identity, name) in named {
+            assert_eq!(
+                listed.get(&identity),
+                Some(&vec![root.join("dev").join(name)])
+            );
+        }
     }
 
     /// udev, as a test stands it in: each wait records the disk it was
@@ -337,8 +407,9 @@ mod tests {
     impl Records for Recording {
         fn waited(&mut self, _: Duration) -> Result<(), Error> {
             self.waits += 1;
-            if let Some((name, numbers, record)) = self.disk.take() {
-                disk(&self.root, name, numbers, Some(record));
+            if let Some((name, numbers, kernel_serial)) = self.disk.take() {
+                disk(&self.root, name, numbers, Some("E:ID_BUS=ata\n"));
+                serial(&self.root, name, kernel_serial);
             }
             Ok(())
         }
@@ -353,7 +424,8 @@ mod tests {
         // Oracle: what is said, and the waits counted.
         let directory = tempfile::tempdir().expect("a directory");
         let root = directory.path().to_path_buf();
-        disk(&root, "sda", "8:0", Some("E:ID_SERIAL_SHORT=S1\n"));
+        disk(&root, "sda", "8:0", Some("E:ID_BUS=ata\n"));
+        serial(&root, "sda", "S1");
         let output = atomos_output::Output::new(false);
         let mut watched = 0;
         let mut waited_for: Vec<String> = Vec::new();
@@ -376,7 +448,7 @@ mod tests {
                 watched += 1;
                 Ok(Box::new(Recording {
                     root: root.clone(),
-                    disk: Some(("sdb", "8:16", "E:ID_SERIAL_SHORT=S2\n")),
+                    disk: Some(("sdb", "8:16", "S2")),
                     waits: 0,
                 }))
             }),
@@ -408,10 +480,11 @@ mod tests {
         .expect_err("never recorded");
         assert_eq!(
             atomos_error::said(&never),
-            "no disk attached has the serial S3, as udev says a disk's serial (ID_SERIAL_SHORT), \
-             and udev recorded none within 0 s: nothing has been written"
+            "no disk attached has the serial S3, as the machine's hardware record names a \
+             disk, and udev recorded none within 0 s: nothing has been written"
         );
-        disk(&root, "sdc", "8:32", Some("E:ID_SERIAL_SHORT=S1\n"));
+        disk(&root, "sdc", "8:32", Some("E:ID_BUS=ata\n"));
+        serial(&root, "sdc", "S1");
         let two = found(
             &root,
             &["S1"],

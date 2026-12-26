@@ -95,16 +95,20 @@ pub(crate) fn shown(machine: &Machine) -> Result<Vec<Shown>, Unread> {
     Ok(out)
 }
 
-/// The logical block of a disk, in bytes, as sysfs says it at `path`: what
-/// its table is laid out in, and never assumed where it does not say it.
+/// The logical block of a disk, in bytes, as sysfs says it at `path` and
+/// the machine's hardware reader reads it ([`atomos_hardware::sysfs::sector_size`]):
+/// what its table is laid out in, and never assumed where it does not say
+/// it.
 fn sectors_of(path: &Path) -> Result<u64, Unread> {
     let text = std::fs::read_to_string(path).map_err(at(path))?;
-    text.trim().parse().map_err(|_| {
-        at(path)(std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            format!("{:?} is no number of bytes", text.trim()),
-        ))
-    })
+    atomos_hardware::sysfs::sector_size(&text)
+        .map(u64::from)
+        .ok_or_else(|| {
+            at(path)(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                format!("{:?} is no sector size the kernel writes", text.trim()),
+            ))
+        })
 }
 
 /// The `number`th entry of the GPT on the disk at `disk`, of blocks of

@@ -58,7 +58,7 @@ source that owes them named in the inventory.
 | MODULE | The module standard library and its services | `REQ-MODULE-<n>` | -- | `atomos-modules`, `atomos-modulekit` |
 | CLUSTER | Cluster, replication, high availability, pools, k3s and KubeVirt | `REQ-CLUSTER-<n>` | -- | `atomos-replication`, `atomos-pools` |
 | REPLICATION | atomos's own replication of the volumes that do not replicate themselves: one holder, takeover, fencing, the copies' order | `REQ-REPLICATION-<n>` | [replication.md](replication.md) | `atomos-replication` |
-| STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
+| STORAGE | ZFS, datasets, quotas, S3, and the machine's disks as the hardware reader tells them | `REQ-STORAGE-<n>` | [storage.md](storage.md) | `atomos-modules`, `atomos-hardware` |
 | IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
 | OBSERVE | The journal, diagnostics, monitoring, the node agent | `REQ-OBSERVE-<n>` | -- | `atomos-journal`, `atomos-node` |
 | BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules` |
@@ -1059,6 +1059,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/capability.rs | major | Q-343 | the processor's and platform's capabilities named as an image asks |
 | crates/atomos-hardware/src/cpuid.rs | major | Q-343 | the processor's capabilities read by CPUID |
 | crates/atomos-hardware/src/cpulist.rs | major | Q-318 | the kernel's list of processors read |
+| crates/atomos-hardware/src/disk.rs | major | Q-507; REQ-STORAGE-341 to REQ-STORAGE-348 | each disk's class, sectors, write cache, zone model, error recovery, RAID, controller and place, read from the kernel -- input from outside the trust boundary; a wrong fact misplans a pool, said |
 | crates/atomos-hardware/src/inventory.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-149 | the hardware a machine has, from the kernel and processor |
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |

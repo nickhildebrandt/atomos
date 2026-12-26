@@ -977,7 +977,9 @@ fn partition_with(wanted: [u8; 16]) -> Option<PathBuf> {
 }
 
 /// The entries of the disk's GPT, read off the disk itself, and how long
-/// each is.
+/// each is. The logical block is read here, not by `atomos-hardware`'s
+/// `sysfs::sector_size`: PID 1 links none of the hardware reader, and a
+/// block it misreads finds no table, which is all this asks.
 fn entries_on(disk: &str) -> Option<(Vec<u8>, u32)> {
     let block: u64 = std::fs::read_to_string(format!("/sys/block/{disk}/queue/logical_block_size"))
         .ok()?
