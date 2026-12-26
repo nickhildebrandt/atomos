@@ -960,9 +960,11 @@ fn a_steady_body_is_had_above_the_slowest_rate_and_said_below_it() {
     host.host("/steady.csv.gz", content.clone(), paced(20_000));
     host.host("/crawling.csv.gz", content.clone(), paced(2_000));
     let settings = bounded();
-    // The time the body's length takes at the slowest rate: 4,000 bytes at
-    // 10,000 a second.
-    let floor = Duration::from_millis(400);
+    // The time the body's length takes at the slowest rate, and never less
+    // than the least a body is given: as the fetcher reckons it.
+    let floor = (Duration::from_secs(u64::try_from(content.len()).expect("a length"))
+        / u32::try_from(settings.slowest).expect("a rate"))
+    .max(settings.body_at_least);
     let still = settings.still;
     let fetcher = Scheduler::new(settings).fetcher();
     // The newest answer of `path`: the longest silence a client of it can
