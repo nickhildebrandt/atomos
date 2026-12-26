@@ -54,7 +54,7 @@ msgstr "_টেক্সট রেজোলিউশন"
 msgid "_Image Resolution"
 msgstr "_ছবি রেজোলিউশন"
 
-#. Label beside compression scale
+#. Title above the compression scale
 msgid "Compression"
 msgstr "কম্প্রেশন বা সংকোচন"
 
