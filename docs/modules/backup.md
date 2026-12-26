@@ -176,11 +176,12 @@ way into a machine is opened for it. As the machine starts with it:
    its name, its moment and its GUID; a backup neither holds is refused.
    Then the pool's key is loaded into it, its snapshot mounted read-only in
    the unit's own mount namespace and every file read (`files read whole`),
-   which verifies the MAC of every block; the key is let go however it
-   ends. Done for the order, it takes the fetching account's powers over
-   what was fetched back, marks the order, the moment and each GUID it read
-   on the pool's own dataset (`atomos:restore-order`, which only root sets),
-   and the restart unit restarts the machine.
+   which verifies the MAC of every block; the key is let go however the
+   program ends (a stop leaves it loaded: below). Done for the order, it
+   takes the fetching account's powers over what was fetched back, marks
+   the order, the moment and each GUID it read on the pool's own dataset
+   (`atomos:restore-order`, which only root sets), and the restart unit
+   restarts the machine.
 3. **Early in the next start**, after the pool is imported and before its
    key is loaded or anything of it mounted, `restore-a-pool` holds each
    fetched dataset to what the check marked -- the snapshot of its GUID, and
@@ -215,6 +216,35 @@ and before the record left the order unrecorded and unmarked: the next
 start said it waited for a check, fetched and checked it again, and every
 start after refused it, as the dataset it would keep aside was kept aside
 already.
+
+**A key loaded while a check reads** stays loaded only while it reads
+that dataset: the check lets it go before it loads the next, and on every
+end of its program, its errors among them. A stop ends the program without
+that: the check's unit stops it by `SIGKILL` -- its program is the first
+process of a PID namespace of its own, as a root unit's is unless it
+shares the machine's processes -- which runs no trap. What it had mounted goes with it, as the
+mount lies in the unit's own mount namespace, which the kernel ends with
+its last process; the key stays loaded. So every check first lets go of
+each key loaded below `<pool>/atomos-restore` -- of each dataset there that
+is its own encryption root and whose key is available -- and says so: a key
+a check cut short left loaded stays so at most until the next check reads,
+or until the machine stops. Without that first step the next check failed
+at its load (`Key already loaded`), as OpenZFS loads no key twice. Two
+checks of one pool at once -- a person's beside the start's order check --
+are not kept apart, as they were not before: either may fail, at its mount
+(the other let its key go first) or at its unload (`is busy`, while the
+other has the snapshot mounted). Nothing is exposed: the key is the pool's
+either way, and only the checks mount. An order check that fails so marks
+nothing and restarts nothing, and the next start fetches and checks for
+the order again. Keeping a pool's checks apart is M10.31's executor's.
+
+Nothing else reads what was fetched. The pool's key, which alone opens it,
+is the check's: the keyring gives it to the check, and to the pool's key
+unit, which loads the keys of the datasets the image mounts, by name, never
+one below the staging. The account that fetches holds no `load-key` among
+its powers (`create,destroy,mount,receive:append,userprop`), is no root,
+and its unit refuses it every call that mounts; the restore renames and the
+release destroys, neither loading a key nor mounting.
 
 **What a restore replaced is kept** until
 **`atomos restore <machine> --confirm`** orders it destroyed, in the next
@@ -362,7 +392,9 @@ one moment for the whole pool, the newest or the one asked, a tampered
 stream and a GUID other than listed refused; an older snapshot handed back
 under a newer name, or under a newer GUID besides, and one without its
 marker or with a link in its place, refused by the check; the check reading every file
-with the pool's key, letting the key go on a block that fails, refusing a
+with the pool's key, letting the key go on a block that fails, letting go
+first of a key a check cut short left loaded -- the breaker, the check
+without that step, failing at its load -- refusing a
 snapshot no bookmark has the GUID of, taking one a lost pool's signature
 holds and refusing another's or none; a dataset in the clear, under another
 root or key, or with a property of its own, refused by the check and the
@@ -529,6 +561,17 @@ say:
   records into the program under the same stop right before the record:
   the mark is gone and nothing recorded, and the image's restore, run again
   as it is, waits for a check each time.
+- `a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_next`:
+  the hub's newest fetched by the fetch's own unit, then the image's own
+  check run by its unit -- a drop-in laying the program with a wait written
+  right after its first mount -- and stopped there by `systemctl stop`: the
+  snapshot is mounted in the check's own mount namespace and not in the
+  machine's, OpenZFS refuses root to let its key go while it stands
+  (`is busy`), and the stop ends the check by `SIGKILL`, the key left
+  loaded. The image's check run next says it let that key go, reads every
+  dataset whole, and leaves no key loaded below the staging. The breaker,
+  after the same stop, runs the image's program without that first step:
+  it fails at its load, `Key already loaded`.
 
 What of these the pool form's units say -- which order the fetch, the check
 and the restart started in, whether the restart's condition held, what the
