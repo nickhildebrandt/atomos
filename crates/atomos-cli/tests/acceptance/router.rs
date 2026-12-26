@@ -182,6 +182,24 @@ pub(crate) fn router_client_and_world_built(
     (router, machine_own(&project, "router"))
 }
 
+/// The router built in `router_at` and the prober in `world_at`, at once,
+/// as [`router_client_and_world_built`] builds them, and no client: the
+/// router's file, and its own vault and passphrase ([`machine_own`]): its
+/// hypervisor is handed the passphrase.
+pub(crate) fn router_and_world_built(
+    router_at: &Path,
+    world_at: &Path,
+) -> (PathBuf, (String, String)) {
+    let (project, settings) = the_router_s_project(router_at);
+    let router = std::thread::scope(|all| {
+        let world = all.spawn(|| the_prober_built(world_at));
+        let router = router_building(router_at, &project, &settings);
+        world.join().expect("the prober built");
+        router
+    });
+    (router, machine_own(&project, "router"))
+}
+
 /// The router of `at`, opened by `own`, its way out on `way_out` and its
 /// two private cards each on a wire it makes, for the client to connect to
 /// -- and told that the claims `failing_where_it_boots` fail where it boots
