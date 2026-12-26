@@ -719,15 +719,17 @@ impl Machine {
     /// ([`atomos_image::floor::proven::NEXT`]), and the mark to take it away
     /// first beside it ([`atomos_image::floor::proven::REPLACE`]). A record
     /// not read is never written: it may hold a later day than the version
-    /// that runs. Otherwise nothing is left there. Whether it is to be
-    /// raised.
+    /// that runs. Otherwise nothing is left there. The same day left as the
+    /// mark that it was asked for on this start
+    /// ([`atomos_image::floor::proven::ASKED`]), which [`Machine::asked`]
+    /// reads back. Whether it is to be raised.
     ///
     /// # Errors
     ///
     /// [`Error::Write`] where it could not be left there, or what was left
     /// before not taken away.
     pub fn record_next(&self, day: Day, recorded: Proven) -> Result<bool, Error> {
-        use atomos_image::floor::proven::{NEXT, REPLACE, written};
+        use atomos_image::floor::proven::{ASKED, NEXT, REPLACE, written};
         let (raised, replaced) = match recorded {
             Proven::Of(before) => (day > before, false),
             Proven::Lost(Lost::Absent | Lost::Empty) => (true, false),
@@ -746,14 +748,47 @@ impl Machine {
             path: replace,
             source,
         })?;
-        let next = self.floored(NEXT);
-        let done = if raised {
-            std::fs::write(&next, written(atomos_image::floor::count(day.number())))
-        } else {
-            removed(&next)
-        };
-        done.map_err(|source| Error::Write { path: next, source })?;
+        let record = written(atomos_image::floor::count(day.number()));
+        for file in [NEXT, ASKED] {
+            let path = self.floored(file);
+            let done = if raised {
+                std::fs::write(&path, record)
+            } else {
+                removed(&path)
+            };
+            done.map_err(|source| Error::Write { path, source })?;
+        }
         Ok(raised)
+    }
+
+    /// The day [`Machine::record_next`] asked the record to be written as on
+    /// this start, as its mark left it
+    /// ([`atomos_image::floor::proven::ASKED`]), and the mark taken away:
+    /// none where it asked none, so that what the unit's commands wrote is
+    /// said once.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unfloored`] where the mark does not read, or is not of a
+    /// record's size, and [`Error::Write`] where it could not be taken away.
+    pub fn asked(&self) -> Result<Option<Day>, Error> {
+        use atomos_image::floor::SIZE;
+        use atomos_image::floor::proven::{ASKED, Record};
+        let Some(bytes) = self.left(ASKED)? else {
+            return Ok(None);
+        };
+        let count: Result<[u8; SIZE], _> = bytes.try_into();
+        let path = self.floored(ASKED);
+        removed(&path).map_err(|source| Error::Write { path, source })?;
+        let count = count.map_err(|_| Error::Unfloored {
+            path: self.floored(ASKED),
+            source: std::io::ErrorKind::InvalidData.into(),
+        })?;
+        Ok(Record {
+            count: u64::from_be_bytes(count),
+        }
+        .day()
+        .map(|day| Day::at(0).days_later(day)))
     }
 
     /// `file` of [`atomos_image::floor::DIRECTORY`], under the root.

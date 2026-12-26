@@ -376,7 +376,7 @@ fn recorded_as(tpm: &SoftwareTpm, left: &Path, count: u64, replaced: bool) -> Ou
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_createpolicy, tpm2_flushcontext, tpm2_pcrextend, sh and grep, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_createpolicy, tpm2_flushcontext, tpm2_pcrextend, tpm2_changeauth, sh and grep, and the mechanism stage runs it"]
 fn the_record_of_the_last_version_proven_is_written_under_its_secure_boot_state_alone() {
     // Decision 0094: a TPM whose counters ran ahead -- the case the record
     // exists for -- has none made at atomos's counter's first count, as a
@@ -419,6 +419,22 @@ fn the_record_of_the_last_version_proven_is_written_under_its_secure_boot_state_
         0,
     ));
     assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    // A newer record over the one there: one write into the same index,
+    // never taken away and defined anew -- with the owner's authorization
+    // changed, which taking away and defining need and the write under the
+    // policy does not, it is still written -- so that a stop that cuts the
+    // commands short leaves the record before or the new one, never none: a
+    // command the TPM was handed is carried out whole, whatever becomes of
+    // the process that handed it.
+    let out = tpm.tool("tpm2_changeauth", &["-c", "o", "another-system-s"]);
+    assert!(out.status.success(), "{out:?}");
+    let out = recorded_as(&tpm, &left, day + 1, false);
+    assert!(out.status.success() && out.stderr.is_empty(), "{out:?}");
+    assert_eq!(recorded(&left), Ok(Some(holding(day + 1))));
+    let out = tpm.tool("tpm2_changeauth", &["-c", "o", "-p", "another-system-s"]);
+    assert!(out.status.success(), "{out:?}");
+    assert_eq!(read_by(&tpm, &left, 0), Ok(pumped));
+    assert_eq!(recorded(&left), Ok(Some(holding(day + 1))));
 
     // Never by an authorization value: an empty one writes nothing.
     let record = format!("{:#x}", floor::proven::INDEX);
