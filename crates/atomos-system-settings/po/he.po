@@ -295,8 +295,38 @@ msgstr "פלט"
 msgid "_Output Device"
 msgstr "התקן _פלט"
 
+msgid "_Configuration"
+msgstr "ה_גדרה"
+
 msgid "O_utput Volume"
 msgstr "עצמת _פלט השמע"
+
+msgid "_Balance"
+msgstr "_איזון"
+
+msgid "Fad_e"
+msgstr "_מעומעם"
+
+msgid "_Subwoofer"
+msgstr "_סאבוופר"
+
+msgid "Balance"
+msgstr "איזון"
+
+msgid "Fade"
+msgstr "עמעום"
+
+msgid "Subwoofer"
+msgstr "סאבוופר"
+
+msgid "_Test"
+msgstr "_בדיקה"
+
+msgid "Test Speakers"
+msgstr "בדיקת רמקולים"
+
+msgid "Select a Speaker"
+msgstr "יש לבחור רמקול"
 
 msgid "Output Device"
 msgstr "התקן פלט"
@@ -309,6 +339,9 @@ msgstr "קלט"
 
 msgid "_Input Device"
 msgstr "התקני _קלט"
+
+msgid "Con_figuration"
+msgstr "ה_גדרה"
 
 msgid "I_nput Volume"
 msgstr "עצמת _קלט"
@@ -327,6 +360,51 @@ msgstr "לא מושתק"
 
 msgid "Volume"
 msgstr "עצמה"
+
+msgid "Volume Levels"
+msgstr "דרגות עצמת שמע"
+
+msgid "No Sound Playing"
+msgstr "אף צליל לא מושמע"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_שם"

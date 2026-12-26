@@ -16,13 +16,14 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{INTROSPECTABLE, PEER, PROPERTIES};
 use atomos_dbus::value::Value;
 use atomos_namespace::ReverseDomainName;
-use atomos_pulseaudio::{Defaults, Device, Direction, NORM, Recording, Request};
+use atomos_pulseaudio::streams::Stream;
+use atomos_pulseaudio::{Defaults, Device, Direction, NORM, Request};
 use atomos_settingsd::interface::NAME;
 use atomos_settingsd::sound::connection::Connection;
 use atomos_settingsd::sound::object::{self, Handled, INTERFACE, PATH};
 use atomos_settingsd::sound::session::{Error, Heard, QUEUE, Session};
 use atomos_settingsd::sound::{
-    Change, NOT_RECORDING, Published, RAISED, Refusal, Side, Snapshot, headphones, requests,
+    Change, Published, RAISED, Refusal, Side, Snapshot, headphones, requests,
 };
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_testkit::timeout::Timeout;
@@ -43,10 +44,29 @@ fn device(name: &str, percent: u32, muted: bool) -> Device {
         name: name.to_owned(),
         description: format!("{name} described"),
         volumes: vec![NORM * percent / 100; 2],
+        positions: vec![
+            atomos_pulseaudio::channels::Position::FRONT_LEFT,
+            atomos_pulseaudio::channels::Position::FRONT_RIGHT,
+        ],
         muted,
         monitor: false,
+        card: None,
+        ports: Vec::new(),
         port: None,
         form_factor: None,
+    }
+}
+
+/// A recording.
+fn recording() -> Stream {
+    Stream {
+        index: 0,
+        client: 0,
+        name: None,
+        role: None,
+        volumes: vec![NORM],
+        muted: false,
+        settable: true,
     }
 }
 
@@ -248,24 +268,18 @@ fn headphones_are_known_by_what_the_device_is_built_as_or_its_port() {
 }
 
 #[test]
-fn a_recording_shows_the_input_unless_a_sound_setting_makes_it() {
+fn any_recording_shows_the_input() {
     // Requirement: M22.12, the input slider shown while something records.
-    // Technique: partition (none, a person's application, an application
-    // that names itself not, a sound setting's). Oracle: volume.js's
-    // `_maybeShowInput` and its `skippedApps`.
+    // Technique: partition (none, one). Oracle: volume.js's
+    // `_maybeShowInput`, without its skipped applications: a recording is
+    // never passed over by the name its program gives itself (the
+    // breaker, a program naming itself the Settings, is in
+    // `tests/sound_server.rs`).
     let mut snapshot = laptop_sound();
     assert!(!snapshot.recording());
-    for skipped in NOT_RECORDING {
-        snapshot.recordings = vec![Recording {
-            application: Some(skipped.to_owned()),
-        }];
-        assert!(!snapshot.recording(), "{skipped}");
-    }
-    snapshot.recordings.push(Recording { application: None });
-    assert!(snapshot.recording(), "one that names no application");
-    snapshot.recordings = vec![Recording {
-        application: Some("org.example.Recorder".to_owned()),
-    }];
+    assert!(!Published::of(Some(&snapshot)).recording);
+    snapshot.recordings = vec![recording()];
+    assert!(snapshot.recording());
     assert!(Published::of(Some(&snapshot)).recording);
 }
 

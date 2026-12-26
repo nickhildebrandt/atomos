@@ -330,7 +330,8 @@ impl Session {
                 }
                 return Ok(None);
             }
-            Packet::Other(_) => return Ok(None),
+            // The daemon opens no stream: a stream's word is no answer.
+            Packet::Other(_) | Packet::Request { .. } | Packet::Killed { .. } => return Ok(None),
             Packet::Reply { tag, values } => (tag, Ok(values)),
             Packet::Failed { tag, code } => (tag, Err(code)),
         };
@@ -374,7 +375,7 @@ impl Session {
             Part::Devices(Direction::Input) => {
                 self.filling.inputs = pulse::devices(values, Direction::Input)?;
             }
-            Part::Recordings => self.filling.recordings = pulse::recordings(values)?,
+            Part::Recordings => self.filling.recordings = pulse::streams::streams(values, true)?,
         }
         self.reading.retain(|waited| *waited != part);
         if !self.reading.is_empty() {

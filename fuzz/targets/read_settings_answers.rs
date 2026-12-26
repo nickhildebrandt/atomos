@@ -20,12 +20,15 @@
 //! - `3`: the rest as a search of the panels by their English texts,
 //!   through `panel::matches`: never a panic, and the same panels match
 //!   the query's words in the reverse order;
-//! - `4`: the rest as what a `PulseAudio` server sends, packet after packet,
-//!   through `pulse::length` and `pulse::read`, each reply's values read as
-//!   the server's defaults and as its sinks and sources (decision 0241):
-//!   each reads or is refused, the Sound page shown after each has its own
-//!   keys, and every device's volume set to its own level reads as that
-//!   level again;
+//! - `4`: the rest as what a `PulseAudio` server sends, frame after frame,
+//!   through `pulse::frame` and `pulse::read`, each reply's values read as
+//!   the server's defaults, its sinks and sources, its cards, the streams
+//!   that play and record and a stream opened (decision 0241), and each
+//!   stream's frame read as its peaks: each reads or is refused, an
+//!   opening read whole names the channel its first value names, the Sound
+//!   page shown after each has its own keys, every device's volume set to
+//!   its own level reads as that level again, a device's balance and fade
+//!   lie between -1 and 1, and a peak between nought and one;
 //! - `5`: the rest as a person's picture, through `users::generated`
 //!   (decision 0241, amended 2026-12-24): told without a panic, and only a
 //!   PNG, by its signature, is ever GNOME's picture of the initials.
@@ -34,12 +37,12 @@
 
 use std::collections::BTreeSet;
 
-use atomos_pulseaudio::{self as pulse, Direction, Packet};
+use atomos_pulseaudio::{self as pulse, Direction, Packet, channels};
 use atomos_system_settings_model::keyboard::{self, Registry};
 use atomos_system_settings_model::network::{self, Networks};
 use atomos_system_settings_model::panel::{self, ALL, Searched};
 use atomos_system_settings_model::power;
-use atomos_system_settings_model::sound::{self, Devices};
+use atomos_system_settings_model::sound::{self, Devices, Lean};
 use atomos_system_settings_model::users;
 use atomos_system_settings_model::view::View;
 
@@ -51,6 +54,35 @@ fn keyed(view: &View) {
         let mut rows = BTreeSet::new();
         for row in &group.rows {
             assert!(rows.insert(row.key.as_str()), "a row's key is its own");
+        }
+    }
+}
+
+/// The reply `values` taken into `devices` as each of the Sound page's
+/// queries' replies it reads as.
+fn taken(devices: &mut Devices, values: &[u8]) {
+    if let Ok(defaults) = pulse::defaults(values) {
+        devices.defaults = defaults;
+    }
+    if let Ok(outputs) = pulse::devices(values, Direction::Output) {
+        devices.outputs = outputs;
+    }
+    if let Ok(inputs) = pulse::devices(values, Direction::Input) {
+        devices.inputs = inputs;
+    }
+    if let Ok(cards) = pulse::cards::cards(values) {
+        devices.cards = cards;
+    }
+    if let Ok(playbacks) = pulse::streams::streams(values, false) {
+        devices.playbacks = playbacks;
+    }
+    if let Ok(recordings) = pulse::streams::streams(values, true) {
+        devices.recordings = recordings;
+    }
+    for recorded in [true, false] {
+        // An opening read whole names the channel read alone.
+        if let Ok(opened) = pulse::streams::opened(values, recorded) {
+            assert_eq!(pulse::streams::channel(values), Ok(opened.channel));
         }
     }
 }
@@ -92,25 +124,23 @@ fn exercise(data: &[u8]) {
             let mut devices = Devices::default();
             let mut stream = rest;
             while let Some((descriptor, after)) = stream.split_first_chunk() {
-                let Ok(length) = pulse::length(descriptor) else {
+                let Ok(frame) = pulse::frame(descriptor) else {
                     return;
                 };
-                let Some((payload, after)) = after.split_at_checked(length) else {
+                let Some((payload, after)) = after.split_at_checked(frame.length) else {
                     return;
                 };
                 stream = after;
+                if !pulse::streams::commands(frame.channel) {
+                    for peak in pulse::streams::peaks_of(payload) {
+                        assert!((0.0..=1.0).contains(&peak), "a peak is a level: {peak}");
+                    }
+                    continue;
+                }
                 let Ok(Packet::Reply { values, .. }) = pulse::read(payload) else {
                     continue;
                 };
-                if let Ok(defaults) = pulse::defaults(&values) {
-                    devices.defaults = defaults;
-                }
-                if let Ok(outputs) = pulse::devices(&values, Direction::Output) {
-                    devices.outputs = outputs;
-                }
-                if let Ok(inputs) = pulse::devices(&values, Direction::Input) {
-                    devices.inputs = inputs;
-                }
+                taken(&mut devices, &values);
                 keyed(&sound::view(&devices));
                 for device in devices.outputs.iter().chain(&devices.inputs) {
                     let level = pulse::percent(&device.volumes);
@@ -120,6 +150,15 @@ fn exercise(data: &[u8]) {
                             level,
                             "a volume set to its own level reads as that level"
                         );
+                    }
+                    for lean in [
+                        channels::balance(&device.volumes, &device.positions),
+                        channels::fade(&device.volumes, &device.positions),
+                    ] {
+                        assert!((-1.0..=1.0).contains(&lean), "a lean is a share: {lean}");
+                    }
+                    for lean in [Lean::Balance, Lean::Fade, Lean::Subwoofer] {
+                        let _ = sound::leaned(&devices, lean, &device.name, 0.5);
                     }
                 }
             }

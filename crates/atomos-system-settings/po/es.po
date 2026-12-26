@@ -295,8 +295,38 @@ msgstr "Salida"
 msgid "_Output Device"
 msgstr "Dispositivo de _salida"
 
+msgid "_Configuration"
+msgstr "_Configuración"
+
 msgid "O_utput Volume"
 msgstr "Vol_umen de salida"
+
+msgid "_Balance"
+msgstr "_Balance"
+
+msgid "Fad_e"
+msgstr "Fun_dir"
+
+msgid "_Subwoofer"
+msgstr "_Subwoofer"
+
+msgid "Balance"
+msgstr "Balance"
+
+msgid "Fade"
+msgstr "Desvanecer"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr "_Probar"
+
+msgid "Test Speakers"
+msgstr "Probar los altavoces"
+
+msgid "Select a Speaker"
+msgstr "Seleccione un altavoz"
 
 msgid "Output Device"
 msgstr "Dispositivo de salida"
@@ -309,6 +339,9 @@ msgstr "Entrada"
 
 msgid "_Input Device"
 msgstr "D_ispositivo de entrada"
+
+msgid "Con_figuration"
+msgstr "Con_figuración"
 
 msgid "I_nput Volume"
 msgstr "Volumen de e_ntrada"
@@ -327,6 +360,51 @@ msgstr "Quitar silencio"
 
 msgid "Volume"
 msgstr "Volumen"
+
+msgid "Volume Levels"
+msgstr "Niveles de volumen"
+
+msgid "No Sound Playing"
+msgstr "No se está reproduciendo ningún sonido"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Nombre"

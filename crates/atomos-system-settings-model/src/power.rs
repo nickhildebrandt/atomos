@@ -168,6 +168,7 @@ pub fn view(state: &State) -> View {
             key: "battery",
             title: Some(Text::of(messages::BATTERY_LEVEL)),
             description: None,
+            header: Vec::new(),
             rows: vec![battery_row(battery, state.mains)],
         });
     }
@@ -180,6 +181,7 @@ pub fn view(state: &State) -> View {
             key: "power-mode",
             title: Some(Text::of(messages::POWER_MODE)),
             description: None,
+            header: Vec::new(),
             rows: offered.into_iter().map(profile_row).collect(),
         });
         let notices = notices(state);
@@ -188,6 +190,7 @@ pub fn view(state: &State) -> View {
                 key: "power-mode-notices",
                 title: None,
                 description: None,
+                header: Vec::new(),
                 rows: notices,
             });
         }

@@ -295,8 +295,38 @@ msgstr "ᱟᱩᱴᱯᱩᱴ"
 msgid "_Output Device"
 msgstr "_ᱟᱣᱩᱴᱯᱩᱴ ᱰᱤᱵᱷᱟᱭᱤᱥ"
 
+msgid "_Configuration"
+msgstr "_ᱨᱩᱯ"
+
 msgid "O_utput Volume"
 msgstr "_ᱟᱩᱴᱯᱩᱴ ᱣᱚᱞᱭᱩᱢ"
+
+msgid "_Balance"
+msgstr "_ᱵᱮᱞᱮᱱᱥ"
+
+msgid "Fad_e"
+msgstr "ᱦᱟᱞᱠᱟ"
+
+msgid "_Subwoofer"
+msgstr "_ᱥᱟᱵᱷᱩᱯᱷᱟᱨ"
+
+msgid "Balance"
+msgstr "ᱵᱮᱞᱮᱱᱥ"
+
+msgid "Fade"
+msgstr "ᱦᱟᱞᱠᱟ"
+
+msgid "Subwoofer"
+msgstr "ᱥᱟᱵᱽᱣᱩᱯᱷᱟᱨ"
+
+msgid "_Test"
+msgstr "_ᱴᱮᱥᱴ"
+
+msgid "Test Speakers"
+msgstr "ᱵᱤᱱᱤᱰ ᱥᱯᱤᱠᱟᱨ"
+
+msgid "Select a Speaker"
+msgstr "ᱢᱤᱫ ᱥᱯᱤᱠᱟᱨ ᱵᱟᱪᱷᱟᱣ ᱢᱮ"
 
 msgid "Output Device"
 msgstr "ᱟᱩᱴᱯᱩᱴ ᱰᱤᱵᱷᱟᱭᱤᱥ"
@@ -309,6 +339,9 @@ msgstr "ᱤᱱᱯᱩᱴ"
 
 msgid "_Input Device"
 msgstr "_ᱤᱱᱯᱩᱴ ᱰᱤᱵᱷᱟᱭᱤᱥ"
+
+msgid "Con_figuration"
+msgstr "ᱠᱚᱱᱯᱷᱤᱜᱟᱨᱮᱥᱚᱱ"
 
 msgid "I_nput Volume"
 msgstr "ᱤᱧ_ᱮᱱᱯᱩᱴ ᱵᱷᱚᱞᱭᱩᱢ"
@@ -327,6 +360,51 @@ msgstr "ᱟᱱᱢᱭᱩᱴ"
 
 msgid "Volume"
 msgstr "ᱥᱟᱰᱮ"
+
+msgid "Volume Levels"
+msgstr "ᱵᱷᱚᱞᱭᱩᱢ ᱞᱮᱵᱮᱞ"
+
+msgid "No Sound Playing"
+msgstr "ᱪᱮᱫ ᱥᱟᱰᱮ ᱵᱟᱝ ᱪᱟᱹᱞᱩᱜ ᱠᱟᱱᱟ"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_ᱧᱩᱛᱩᱢ"

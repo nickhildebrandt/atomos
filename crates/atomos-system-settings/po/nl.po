@@ -302,8 +302,38 @@ msgstr "Uitvoer"
 msgid "_Output Device"
 msgstr "Uitv_oerapparaat"
 
+msgid "_Configuration"
+msgstr "_Configuratie"
+
 msgid "O_utput Volume"
 msgstr "_Uitvoervolume"
+
+msgid "_Balance"
+msgstr "_Balans"
+
+msgid "Fad_e"
+msgstr "Vervag_en"
+
+msgid "_Subwoofer"
+msgstr "_Subwoofer"
+
+msgid "Balance"
+msgstr "Balans"
+
+msgid "Fade"
+msgstr "Fade"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr "_Testen"
+
+msgid "Test Speakers"
+msgstr "Luidsprekers testen"
+
+msgid "Select a Speaker"
+msgstr "Selecteer een luidspreker"
 
 msgid "Output Device"
 msgstr "Uitvoerapparaat"
@@ -316,6 +346,9 @@ msgstr "Invoer"
 
 msgid "_Input Device"
 msgstr "_Invoerapparaat"
+
+msgid "Con_figuration"
+msgstr "Con_figuratie"
 
 msgid "I_nput Volume"
 msgstr "I_nvoervolume"
@@ -334,6 +367,51 @@ msgstr "Dempen opheffen"
 
 msgid "Volume"
 msgstr "Volume"
+
+msgid "Volume Levels"
+msgstr "Volumeniveaus"
+
+msgid "No Sound Playing"
+msgstr "Er wordt geen geluid afgespeeld"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Naam"
