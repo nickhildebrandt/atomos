@@ -24,9 +24,12 @@
 
 pub mod bindings;
 pub mod capabilities;
+pub mod gate;
 pub mod keyboard;
 pub mod layout;
 pub mod libinput;
+pub mod queue;
+pub mod reader;
 pub mod switcher;
 
 use std::fmt::Debug;
@@ -113,18 +116,26 @@ pub enum Error {
     /// libinput's events could not be read.
     #[error("libinput's events could not be read")]
     Read(#[source] io::Error),
+    /// The thread that reads the devices could not be started.
+    #[error("the thread that reads the input devices could not be started")]
+    Start(#[source] io::Error),
+    /// The thread that reads the devices said nothing for this long.
+    #[error("the thread that reads the input devices did not answer within {} s", .0.as_secs())]
+    Unanswered(std::time::Duration),
+    /// The thread that reads the devices ended.
+    #[error("the thread that reads the input devices ended")]
+    Ended,
 }
 
-/// What reads the seat's input devices: libinput
-/// ([`libinput::Context`]), or a test's own.
+/// What reads the seat's input devices: libinput on a thread of its own
+/// ([`reader::Reader`]), or a test's own.
 ///
-/// What a call of the reader's own brings waits in a queue of its own,
-/// which its descriptor does not signal: libinput's is readable only for
-/// what the kernel brings. Such are the devices found when the seat is
-/// taken, the release of every key and button still held when the devices
-/// are let go ([`Devices::suspend`]), and the devices found again
-/// ([`Devices::resume`]). The session reads the queue after each of these
-/// calls, as Mutter dispatches libinput after it suspends and resumes it:
+/// What a call of the session's own brings -- the devices found when the
+/// seat is taken, the release of every key and button still held when the
+/// devices are let go ([`Devices::suspend`]), and the devices found again
+/// ([`Devices::resume`]) -- need not make the descriptor readable, as a
+/// test's reader's does not. The session reads what waits after each of
+/// these calls, as Mutter dispatches libinput after it suspends and resumes it:
 /// so a device is set before its first gesture is read, and a client hears
 /// the releases before it hears the keyboard leave.
 pub trait Devices: Debug {
