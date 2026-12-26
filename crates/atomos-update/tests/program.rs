@@ -159,6 +159,48 @@ fn the_hardware_is_read_where_it_is_seen_and_recorded() {
     assert_eq!(ran(&context, &["hardware"]), 0, "recorded again");
 }
 
+/// Verifies: REQ-PLANE-14. Technique: boundary-value. Oracle: specification.
+#[test]
+fn a_machine_short_of_the_floor_its_image_carries_fails_the_reader_and_is_recorded() {
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    kernel_of(&machine, 16, 1);
+    let floor_file = atomos_hardware::requirements::FLOOR_IN_IMAGE.trim_start_matches('/');
+    let floor_of = |memory: u64, nvme: u64| {
+        let floor = atomos_hardware::requirements::Level {
+            memory,
+            nvme,
+            ..atomos_hardware::requirements::Level::default()
+        };
+        // As the build writes it: the header of every file atomos writes.
+        format!(
+            "# Written by atomos.\n{}",
+            atomos_hardware::requirements::Requirements::new(&floor, &floor).lines()
+        )
+    };
+    // On its floor, two gibibytes and no NVMe disk asked: held.
+    machine.write(floor_file, floor_of(2 << 30, 0));
+    assert_eq!(ran(&context, &["hardware"]), 0, "on its floor");
+    // A floor of the plane's, 16 GiB and an NVMe disk of 256 GB, on two
+    // gibibytes and a virtio disk: failed, and the machine recorded all the
+    // same for the writer.
+    machine.write(floor_file, floor_of(16 << 30, 256_000_000_000));
+    assert_eq!(ran(&context, &["hardware"]), 1, "short of its floor");
+    assert_eq!(
+        machine.updater().hardware().expect("recorded").memory,
+        2 << 30
+    );
+    // A floor that does not read, or none: failed.
+    machine.write(floor_file, "minimum of nothing\n");
+    assert_eq!(
+        ran(&context, &["hardware"]),
+        1,
+        "a floor that does not read"
+    );
+    std::fs::remove_file(machine.path(floor_file)).expect("taken away");
+    assert_eq!(ran(&context, &["hardware"]), 1, "no floor");
+}
+
 #[test]
 fn a_run_asked_for_nothing_it_does_or_on_no_slot_says_so() {
     let machine = Machine::new(None);

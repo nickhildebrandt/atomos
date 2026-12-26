@@ -672,8 +672,8 @@ pub enum Check {
     /// at `record` is what the same reader reads of the machine outside the
     /// unit's confinement, line for line (decision 0099): the confinement
     /// hides nothing the reader needs, whatever version of the machine's is
-    /// proven or not, and the unit holds the machine to what the version
-    /// that runs needs where one is.
+    /// proven or not, and the unit holds the machine to the floor its image
+    /// carries (decision 0099 as amended 2026-12-26).
     HardwareSeen {
         /// The reader's unit.
         unit: String,

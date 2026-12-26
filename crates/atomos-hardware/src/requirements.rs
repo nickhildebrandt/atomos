@@ -31,6 +31,14 @@ use crate::capability::Capability;
 /// A mebibyte, which memory is said in.
 pub const MEBIBYTE: u64 = 1 << 20;
 
+/// Where an image that takes updates carries its floor: the least its
+/// configuration alone holds the machine to (`atomos_config::requirements::floor`,
+/// the Management Plane's machine's among it, Q-513), in the two lines
+/// [`Requirements::lines`] writes, the floor at both. In the image's own
+/// tree, so signed with the UKI that verifies it; the figures that depend
+/// on the UKI's size are no part of it (decision 0099, amended 2026-12-26).
+pub const FLOOR_IN_IMAGE: &str = "/etc/atomos/hardware-floor";
+
 /// The longest the two lines are read to: a few hundred bytes, and a
 /// machine with a hundred disks well inside it.
 pub const LARGEST: usize = 8 << 10;

@@ -109,6 +109,24 @@ role) · **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed
 > requirements stay signed in the update's manifest, `atomos publish`'s;
 > the build's proof that carried them too is gone.
 
+> **Amended 2026-12-26** (the coordinator's ruling of that day, keeping the
+> owner's Q-513 and REQ-PLANE-14; the effect of foldtrain4's pin 67f493f77c,
+> where the plane's machine in 8 GiB was held at start): **the image
+> carries its floor, and the machine is held to it at every start.** The
+> floor is what the configuration alone holds the machine to
+> (`atomos_config::requirements::floor`): the Management Plane's machine's
+> 16 GiB and its local `NVMe` disk of 256 GB, and nothing on any other
+> machine. The updates module writes it into the image's own tree,
+> `/etc/atomos/hardware-floor` (`atomos_hardware::requirements::FLOOR_IN_IMAGE`),
+> as the two lines a manifest writes, the floor at both -- so it is signed
+> with the UKI that verifies that tree. `atomos-update-hardware.service`
+> holds the machine as read to it: a machine short of it, or whose floor
+> does not read, fails the unit and says so at the highest priority, and is
+> recorded for the writer all the same, as no update is refused for it. The
+> figures that depend on the UKI's size stay unknown on the machine, as the
+> ruling of 2026-12-23 above has it: the floor is no part of them, and the
+> check at start compares nothing else.
+
 ## Context
 
 Until now a build said one requirement, the memory to boot and run
