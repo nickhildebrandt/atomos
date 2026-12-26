@@ -49,4 +49,5 @@ pub mod selection;
 pub mod settings;
 pub mod shipping;
 pub mod sources;
+pub mod supervised;
 pub mod watching;

@@ -1252,9 +1252,18 @@ fn a_memory_peak_is_its_unit_and_the_most_bytes() {
     assert!(
         write(&[claim(Check::MemoryPeak {
             unit: "k3s.service".to_owned(),
+            subgroup: None,
             most: 2 << 30,
         })])
         .ends_with("\tmemory-peak\tk3s.service\t2147483648\n")
+    );
+    assert!(
+        write(&[claim(Check::MemoryPeak {
+            unit: "k3s.service".to_owned(),
+            subgroup: Some("supervisor".to_owned()),
+            most: 2 << 30,
+        })])
+        .ends_with("\tmemory-peak\tk3s.service\t2147483648\tsupervisor\n")
     );
 }
 
@@ -1586,6 +1595,7 @@ fn of_the_machine() -> Vec<Check> {
         },
         Check::MemoryPeak {
             unit: String::new(),
+            subgroup: None,
             most: 0,
         },
         Check::WiresEncrypted(declaring_nothing()),

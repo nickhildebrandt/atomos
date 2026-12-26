@@ -91,7 +91,7 @@ etcd-arg:
 kubelet-arg:
   - tls-min-version=VersionTLS13
   - streaming-connection-idle-timeout=5m
-  - cgroup-root=/workload
+  - cgroup-root=/workload.slice/k3s.service
   - kube-reserved=memory=876609536
 == /etc/rancher/k3s/config.yaml.d  link to /run/atomos-k3s/config.yaml.d, 0777, 0:0
 == /etc/rancher/k3s/pod-security-labels.yaml  file, 0644, 0:0
@@ -310,8 +310,18 @@ LimitNOFILE=1048576
 # capabilities (decision 0148). A container is held to it by its
 # admission: the restricted standard forbids escalation.
 Delegate=yes
+# Its control groups have one writer, k3s: without INVOCATION_ID it
+# runs runc and the kubelet with the control-group file system's
+# driver below its own group, where systemd never applies a
+# container's devices again over those KubeVirt grants a VM's
+# hotplugged volume (roadmap M11.22, measurement 0408).
+UnsetEnvironment=INVOCATION_ID
+DelegateSubgroup=supervisor
 KillMode=process
 LimitNPROC=infinity
+# Its pods are below its group: bounded by the workload's slice's
+# tasks, not by systemd's default for a service (DefaultTasksMax).
+TasksMax=infinity
 
 # Excepted from the baseline (§12, §5a): this unit is k3s, the container host of a member of the site's cluster (decision 0148), under the exception granted under Q-550 (CONTRIBUTING §15.17), and therefore has every directive of the baseline lifted, `NoNewPrivileges` too: it makes each container's namespaces, mounts, control groups, interfaces and rules and runs what the container is, which is confined by its own namespaces, control group and system call filter and held to Kubernetes's restricted standard where its namespace is not labelled otherwise.
 X-AtomosWholeProc=a granted exception of CONTRIBUTING §15

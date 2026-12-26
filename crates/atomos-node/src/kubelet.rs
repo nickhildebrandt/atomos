@@ -10,9 +10,9 @@
 //! the slices' (decision 0152), and written as a drop-in of k3s's
 //! configuration that the kubelet reads.
 //!
-//! And the controllers the kubelet requires of the control group it puts
-//! the pods' slice in -- the workload's slice, not the root -- enabled for
-//! it ([`delegated`]): systemd enables the controllers it manages for a
+//! And the controllers the kubelet requires of the control groups above
+//! the pods' group -- the root and the workload's slice -- enabled for them
+//! ([`delegated`]): systemd enables the controllers it manages for a
 //! slice, and not `hugetlb`, which the kubelet refuses to start without
 //! where the kernel has it.
 //!
@@ -23,7 +23,7 @@
 //! from the pods, so that what the kubelet
 //! gives the pods and k3s together is what the slice they share holds. The
 //! slice's own throttle and bound are what hold them: the kubelet bounds the
-//! pods' slice a twentieth above, as it counts its eviction threshold
+//! pods' group a twentieth above, as it counts its eviction threshold
 //! apart, and that threshold is of the whole machine's free memory, which
 //! the base's floor and the room keep high. The workload holds the tasks
 //! `atomos-init` bounds its slice at, as many processes as half of its
@@ -31,7 +31,7 @@
 //! by evicting pods, never less than its own 100 MiB. What k3s itself
 //! takes, its control plane and etcd, is the same on every machine
 //! (measurement 0136), and k3s's settings reserve it (`kube-reserved`), not
-//! this. The kubelet sets the pods' slice to what is left
+//! this. The kubelet sets the pods' group to what is left
 //! (`enforce-node-allocatable=pods`).
 
 use std::path::Path;
@@ -50,8 +50,8 @@ const DISKS: &str =
 /// Where the kernel's control groups are.
 pub const CGROUPS: &str = "/sys/fs/cgroup";
 
-/// The workload's slice (decision 0152), whose control group holds the
-/// pods' slice: the one the layers name (`atomos_config::layers::WORKLOAD`,
+/// The workload's slice (decision 0152), whose control group holds k3s's
+/// and the pods' group below it: the one the layers name (`atomos_config::layers::WORKLOAD`,
 /// held to it by a test of the modules).
 pub const SLICE: &str = "workload.slice";
 
@@ -209,7 +209,7 @@ impl Reserved {
 /// The controllers of [`CONTROLLERS`] the kernel has, by the root's
 /// `cgroup.controllers` under `cgroups` ([`CGROUPS`]), enabled for the
 /// children of the root and of the workload's slice -- so that the
-/// workload's slice and the pods' slice in it have each -- and named.
+/// workload's slice and k3s's group in it have each -- and named.
 ///
 /// # Errors
 ///
