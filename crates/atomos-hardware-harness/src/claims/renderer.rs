@@ -18,8 +18,8 @@
 //!
 //! The claim reads the lines each running compositor wrote to the journal
 //! in this boot, by its process id and the boot's id, with the journal's
-//! one reader of its format -- the shipper's, `atomos_node::journal` -- and
-//! judges them alone ([`judged`]):
+//! one reader of its format -- the shipper's, `atomos_node::journal`,
+//! through [`crate::journal_reader`] -- and judges them alone ([`judged`]):
 //!
 //! - any line of Mesa's about a shader cache fails it: the disabling did
 //!   not reach the compositor;
@@ -37,12 +37,11 @@
 
 use std::collections::BTreeMap;
 
-use atomos_node::journal::Journal;
-use atomos_node::journal::cursor::Cursor;
 use atomos_node::journal::file::Entry;
 
 use crate::command::Settings;
-use crate::machine::{self, Machine};
+use crate::journal_reader::{BATCH, BATCHES, Error, Journals};
+use crate::machine::Machine;
 use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
@@ -70,42 +69,6 @@ pub const IN_SOFTWARE: &str = "draws in software, with ";
 /// cache`, `disk shader cache: hits = ...` (Mesa 25.0's
 /// `disk_cache_os.c` and `disk_cache.c`).
 pub const SHADER_CACHE: &str = "shader cache";
-
-/// The file whose line is the machine's identity, which names its
-/// journal's directory.
-pub const MACHINE_ID: &str = "/etc/machine-id";
-
-/// The file whose line is this boot's identity.
-pub const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
-
-/// Where journald keeps a machine's journal: on its storage, and in memory
-/// until the storage is there, or where the journal is kept in memory
-/// alone.
-pub const JOURNALS: [&str; 2] = ["/var/log/journal", "/run/log/journal"];
-
-/// The most entries one batch of the reader hands over: the compositor's
-/// lines, a few dozen a start, fit in the first.
-pub const BATCH: usize = 1024;
-
-/// The most batches read of one directory: a bound on a journal journald
-/// writes faster than it is read, far above any machine's whole journal
-/// (each batch reads up to [`atomos_node::journal::PASSED_OVER`] times
-/// [`BATCH`] entries).
-pub const BATCHES: usize = 4096;
-
-/// Why the journal was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The machine's or the boot's identity could not be read.
-    #[error(transparent)]
-    Machine(#[from] machine::Error),
-    /// The boot's identity is no boot id.
-    #[error("{BOOT_ID} holds no boot id: {0:?}")]
-    NoBoot(String),
-    /// The machine keeps no journal directory.
-    #[error("the machine keeps no journal in {} or {}", JOURNALS[0], JOURNALS[1])]
-    NoJournal,
-}
 
 /// What the journal held of the compositors' processes in this boot.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -144,79 +107,29 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
 ///
 /// [`Error`] where the machine's or the boot's identity does not read, or
 /// it keeps no journal directory at all.
-pub fn read(
-    machine: &Machine,
-    pids: &[u32],
-    (batch, batches): (usize, usize),
-) -> Result<Read, Error> {
-    let machine_id = machine.text(MACHINE_ID)?;
-    let boot = machine.text(BOOT_ID)?;
-    let boot = identity(&boot).ok_or_else(|| Error::NoBoot(boot.trim().to_owned()))?;
-    let directories: Vec<String> = JOURNALS
-        .iter()
-        .map(|journals| format!("{journals}/{}", machine_id.trim()))
-        .filter(|directory| machine.path(directory).is_dir())
-        .collect();
-    if directories.is_empty() {
-        return Err(Error::NoJournal);
-    }
+pub fn read(machine: &Machine, pids: &[u32], bounds: (usize, usize)) -> Result<Read, Error> {
     let said_by = |entry: &Entry| -> Option<u32> {
-        (entry.boot_id == boot)
-            .then(|| entry.field("_PID"))
-            .flatten()
+        entry
+            .field("_PID")
             .and_then(|pid| std::str::from_utf8(pid).ok())
             .and_then(|pid| pid.parse::<u32>().ok())
             .filter(|pid| pids.contains(pid))
     };
-    let mut read = Read::default();
-    let mut entries: Vec<(u64, u32, String)> = Vec::new();
-    for directory in directories {
-        let mut journal = Journal::of(&machine.path(&directory));
-        read.unread.extend(journal.looked_at());
-        let mut cursor = Cursor::default();
-        let mut read_batches = 0;
-        loop {
-            let held = journal.after(&cursor, batch, &|entry| said_by(entry).is_some());
-            read.unread.extend(held.said);
-            // Each entry handed over was selected by its process.
-            entries.extend(held.entries.into_iter().filter_map(|entry| {
-                let pid = said_by(&entry)?;
+    let held = Journals::of(machine)?.read(&|entry| said_by(entry).is_some(), bounds);
+    Ok(Read {
+        // Each entry handed over was selected by its process.
+        lines: held
+            .entries
+            .iter()
+            .filter_map(|entry| {
                 let message = entry.field("MESSAGE").map_or_else(String::new, |message| {
                     String::from_utf8_lossy(message).into_owned()
                 });
-                Some((entry.realtime, pid, message))
-            }));
-            cursor = held.cursor;
-            read_batches += 1;
-            if !held.more {
-                break;
-            }
-            if read_batches == batches {
-                read.unread.push(format!(
-                    "{directory}: not read to its end within {batches} batches"
-                ));
-                break;
-            }
-        }
-    }
-    // The two directories hold an entry once: journald moves what it kept
-    // in memory to the storage.
-    entries.sort_by_key(|(realtime, _, _)| *realtime);
-    read.lines = entries
-        .into_iter()
-        .map(|(_, pid, line)| (pid, line))
-        .collect();
-    Ok(read)
-}
-
-/// A boot's or a machine's id, as the kernel writes it -- 32 hexadecimal
-/// digits, in groups joined by `-` -- as its 16 bytes.
-#[must_use]
-pub fn identity(text: &str) -> Option<[u8; 16]> {
-    let digits: Vec<u8> = text.trim().bytes().filter(|byte| *byte != b'-').collect();
-    let mut bytes = [0u8; 16];
-    hex::decode_to_slice(digits, &mut bytes).ok()?;
-    Some(bytes)
+                Some((said_by(entry)?, message))
+            })
+            .collect(),
+        unread: held.unread,
+    })
 }
 
 /// How one compositor draws, as its lines say.
@@ -340,10 +253,9 @@ mod tests {
     use atomos_node::journal::file::File;
     use proptest::prelude::*;
 
-    use super::{
-        BATCH, BATCHES, BOOT_ID, JOURNALS, MACHINE_ID, Read, identity, judged, read, record, run,
-    };
+    use super::{Read, judged, read, record, run};
     use crate::command::Settings;
+    use crate::journal_reader::{BATCH, BATCHES, BOOT_ID, JOURNALS, MACHINE_ID, identity};
     use crate::machine::Machine;
     use crate::record::{Measure, Unit, Verdict};
     use crate::session::COMPOSITOR;

@@ -146,7 +146,7 @@ pub fn played(drive: &mut impl Touching, gestures: &[Gesture]) -> Record {
         }
         Ok(node) => {
             evidence.push(format!(
-                "the touchpad of up to four fingers is read by the compositor at {node}"
+                "the touchpad of up to four fingers is taken by the compositor at {node}"
             ));
             let mut failed = None;
             'gestures: for gesture in gestures {
@@ -415,7 +415,7 @@ mod tests {
         assert_eq!(
             record.evidence,
             [
-                "the touchpad of up to four fingers is read by the compositor at /dev/input/event7",
+                "the touchpad of up to four fingers is taken by the compositor at /dev/input/event7",
                 "played: scroll of 2 fingers",
                 "played: pinch of 2 fingers",
                 "played: hold of 2 fingers",
@@ -426,7 +426,7 @@ mod tests {
         assert!(drive.pauses.contains(&SETTLE));
     }
 
-    /// No uinput, a compositor that never reads the touchpad, a frame the
+    /// No uinput, a compositor that never takes the touchpad, a frame the
     /// kernel refuses: unmet where the machine lacks what the claim needs,
     /// failed where it refused it, and the touchpad taken away each time.
     ///
@@ -446,10 +446,11 @@ mod tests {
         };
         let (verdict, evidence) = absent(|| Error::Unread {
             node: "/dev/input/event7".to_owned(),
+            bound: crate::injection::ATTACHING,
         });
         assert_eq!(verdict, Verdict::Unmet);
         assert!(
-            evidence[0].starts_with("no touchpad was attached: no compositor opened"),
+            evidence[0].starts_with("no touchpad was attached: no compositor said it took"),
             "{evidence:?}"
         );
         let (verdict, _) = absent(|| Error::NoNode("input9".to_owned()));
