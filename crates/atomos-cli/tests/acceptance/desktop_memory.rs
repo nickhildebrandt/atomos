@@ -9,7 +9,8 @@
 //!
 //! Everything the kernel says of the memory around each step is printed,
 //! under lines that start [`READ`]: the machine's account, compressed swap,
-//! pressure, and every control group the logins and the services are in --
+//! pressure, and every control group the logins and the services are in,
+//! the layers' slices and the test daemon's beside them --
 //! its id, what it holds and held at most, in swap too, what is kept for it,
 //! and what the kernel did to it -- so that a run is read back, not only
 //! judged; and two readouts are compared only of one control group, its id
@@ -33,11 +34,12 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_config::memory::Shares;
 use atomos_hardware_harness::claims::gpu;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::tail;
+use super::booted::{it_handed_over, tail};
 use super::desktop::{as_ada, quoted, the_session_s_apps_run};
 use super::login::{HeldLogin, logged_in, logged_in_as};
 
@@ -59,6 +61,17 @@ const ACCOUNT_HOG: &str = "atomos-account-hog.service";
 /// The second account's slice, root's, as the readout names it.
 const ACCOUNT: &str = "user.slice/user-0.slice";
 
+/// The control groups beside the logins' and the services' that hold memory
+/// of the machine's, which the readout says first (decision 0152): the
+/// base's slice and its layers, the workload's and each of its services --
+/// the attack round's among them, while one runs -- and the test daemon's
+/// slice, the claims' own. Without them a readout's account leaves out
+/// what pressed the logins: the attack round's memory bomb, in the
+/// workload's slice, pressed ada's apps into swap before the first readout
+/// (startpressure, 2026-12-25).
+const LAYERS: &str = "base.slice base.slice/*.slice workload.slice workload.slice/*.service \
+                      atomos-test.slice";
+
 /// What the readout prints of each control group, beside its `memory.stat`'s
 /// lines of what it holds and what was taken from it.
 const COUNTED: &str = "memory.current memory.peak memory.swap.current memory.swap.peak \
@@ -72,7 +85,7 @@ const COUNTED: &str = "memory.current memory.peak memory.swap.current memory.swa
 pub(crate) fn readout(port: u16, root: &Path, when: &str) -> String {
     let script = format!(
         "for f in /proc/meminfo /proc/pressure/memory /sys/block/zram0/mm_stat; do echo \"== $f\"; \
-         cat \"$f\"; done; cd /sys/fs/cgroup || exit 1; for g in system.slice user.slice \
+         cat \"$f\"; done; cd /sys/fs/cgroup || exit 1; for g in {LAYERS} system.slice user.slice \
          user.slice/user-*.slice user.slice/user-*.slice/session-*.scope \
          user.slice/user-*.slice/user@*.service user.slice/user-*.slice/user@*.service/*.slice \
          system.slice/*.service system.slice/*.slice system.slice/*.slice/*.service; do [ -d \"$g\" ] || continue; printf '== %s id=%s' \"$g\" \"$(stat -c %i \"$g\")\"; for f in \
@@ -466,6 +479,36 @@ fn lines_said(machine: &Machine) -> usize {
     plain(&machine.said()).lines().count()
 }
 
+/// A desktop machine at rest after its start -- the compositor and every app
+/// of the kit running, nothing asked of it since but its claims -- has held
+/// nothing of its logins in swap, and taken nothing of them below what they
+/// are kept: read out under `READ memory at rest after its start`,
+/// `user.slice`'s `memory.swap.peak`, which counts from the start, is 0, and
+/// so is its `memory.events`' `low`, the count of its reclaims below its
+/// `MemoryLow=` (Q-229). On a machine with as little memory as this one, an
+/// app a person comes back to after the start is in memory, not read back
+/// from swap.
+pub(crate) fn a_machine_at_rest_has_swapped_none_of_its_session(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    the_session_s_apps_run(machine, port, key);
+    let rest = readout(port, root, "at rest after its start");
+    assert_eq!(
+        cgroup_number(&rest, "user.slice", "swap.peak"),
+        0,
+        "the logins went to swap at rest after the start: {}",
+        cgroup_line(&rest, "user.slice")
+    );
+    assert_eq!(
+        event(&rest, "user.slice", "low"),
+        0,
+        "the logins were reclaimed below what they are kept, at rest after the start: {}",
+        cgroup_line(&rest, "user.slice")
+    );
+}
+
 /// The person's session -- the compositor and every app of the kit -- kept
 /// whole through an SSH login of her own that fills its `/tmp`, `/var/tmp`
 /// and `/dev/shm`: the login is killed at its fifth, inside its own scope
@@ -779,6 +822,687 @@ fn every_part_drawn(machine: &Machine) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(qmp);
     shown("the switcher's list gone", SWITCHER_LIST, 0.01, false);
+}
+
+/// How long [`over_its_start`] samples a machine's memory, in seconds, from
+/// the test daemon's first answer on: past its summary, which a start
+/// asking the attack round says some 45 seconds after the kernel's, and
+/// past the apps' coming up again after the round's kill claim.
+const SAMPLED_FOR: u32 = 150;
+
+/// What [`over_its_start`] read of one start of a desktop machine.
+pub(crate) struct MemoryOverStart {
+    /// Whether the start asked the attack round.
+    pub(crate) attacked: bool,
+    /// `user.slice`'s `memory.swap.peak` at rest after the start, in bytes:
+    /// the most the logins held in swap since the start.
+    pub(crate) swapped: u64,
+    /// Its `memory.swap.max`, the logins' bound in swap.
+    pub(crate) swap_bound: u64,
+    /// Its `memory.events`' `low`: how often the logins were reclaimed below
+    /// what they are kept.
+    pub(crate) below_low: u64,
+    /// What the logins held then, `memory.current`, in bytes.
+    pub(crate) held: u64,
+    /// The most of the memory the compressed swap took since the start, in
+    /// bytes: `mm_stat`'s fifth field, which no control group is charged.
+    pub(crate) compressed_most: u64,
+    /// The guest's clock, in seconds, at the first sample in which the
+    /// logins held anything in swap; `None` where none did.
+    pub(crate) first_swapped: Option<f64>,
+    /// The guest's clock, in seconds, at each line [`MARKS`] names, by the
+    /// kernel's stamp of its line on the console: the session's last start
+    /// and the attack round's memory claims answered.
+    pub(crate) marks: Vec<(&'static str, f64)>,
+}
+
+/// The console's lines [`MemoryOverStart::marks`] are read at, each by what starts
+/// its text after the kernel's stamp and the program's name: the session's
+/// last start, and each claim of the attack round that fills the memory.
+const MARKS: [&str; 3] = [
+    "New session c",
+    "TESTD ok exhaustion:memory_bomb ",
+    "TESTD ok exhaustion:memory_files ",
+];
+
+/// The memory of a desktop machine over its start, read as it goes: from
+/// the test daemon's first answer, each second for [`SAMPLED_FOR`] seconds,
+/// one line `sample <the guest's clock> ...` of what the machine has free,
+/// what the logins and the workload hold in memory and in swap, the
+/// logins' reclaims below what they are kept, what the compressed swap
+/// takes of the memory, and the stalls for memory so far, in
+/// microseconds; then, the apps running, a whole readout of the machine at
+/// rest after its start (measurement 0404). Every line printed under
+/// `READ memory <name>`.
+pub(crate) fn over_its_start(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+    attacked: bool,
+    name: &str,
+) -> MemoryOverStart {
+    let each_second = format!(
+        "u=/sys/fs/cgroup/user.slice; w=/sys/fs/cgroup/workload.slice; for i in $(seq 1 \
+         {SAMPLED_FOR}); do echo \"sample $(cut -d' ' -f1 /proc/uptime) free=$(awk \
+         '/^MemFree:/{{print $2 * 1024}}' /proc/meminfo) logins=$(cat $u/memory.current) \
+         logins_swap=$(cat $u/memory.swap.current) logins_low=$(awk '/^low /{{print $2}}' \
+         $u/memory.events) workload=$(cat $w/memory.current 2>/dev/null || echo none) \
+         workload_swap=$(cat $w/memory.swap.current 2>/dev/null || echo none) \
+         compressed=$(awk '{{print $3}}' /sys/block/zram0/mm_stat) stalled=$(awk \
+         '/^some /{{sub(\"total=\", \"\", $5); print $5}}' /proc/pressure/memory)\"; sleep 1; \
+         done"
+    );
+    // Its first answer: the kernel reached atomos's init, and the machine
+    // takes logins.
+    it_handed_over(&plain(
+        &machine.until(&["TESTD ok "], Timeout::Boot.duration()),
+    ));
+    let (answered, samples) = std::thread::scope(|scope| {
+        let sampling = scope.spawn(|| logged_in_as("root", port, root, &each_second));
+        let summary = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        assert!(
+            !attacked || summary.contains("TESTD ok exhaustion:"),
+            "{name}: the start asked the attack round and made none:\n{}",
+            tail(&summary)
+        );
+        the_session_s_apps_run(machine, port, key);
+        sampling.join().expect("the sampler's thread")
+    });
+    assert!(
+        answered,
+        "{name}: the memory could not be sampled: {samples}"
+    );
+    for line in samples.lines() {
+        println!("{READ} {name}: {line}");
+    }
+    let rest = readout(port, root, &format!("{name} at rest after its start"));
+    let said = plain(&machine.said());
+    let marks = MARKS
+        .iter()
+        .filter_map(|mark| {
+            said.lines()
+                .rev()
+                .find(|line| line.contains(mark))
+                .and_then(console_seconds)
+                .map(|at| (*mark, at))
+        })
+        .collect();
+    let first_swapped = samples.lines().find_map(|line| {
+        let mut words = line.split_whitespace();
+        (words.next() == Some("sample")).then_some(())?;
+        let at: f64 = words.next()?.parse().ok()?;
+        words
+            .find_map(|word| word.strip_prefix("logins_swap="))
+            .filter(|swapped| *swapped != "0")
+            .map(|_| at)
+    });
+    let compressed_most = rest
+        .lines()
+        .skip_while(|line| *line != "== /sys/block/zram0/mm_stat")
+        .nth(1)
+        .and_then(|line| line.split_whitespace().nth(4)?.parse().ok())
+        .unwrap_or_else(|| panic!("{name}: the compressed swap's account unread:\n{rest}"));
+    MemoryOverStart {
+        attacked,
+        swapped: cgroup_number(&rest, "user.slice", "swap.peak"),
+        swap_bound: cgroup_number(&rest, "user.slice", "swap.max"),
+        below_low: event(&rest, "user.slice", "low"),
+        held: cgroup_number(&rest, "user.slice", "current"),
+        compressed_most,
+        first_swapped,
+        marks,
+    }
+}
+
+/// The kernel's stamp of a line of the console, in seconds: `[   32.313775]`
+/// before its text.
+fn console_seconds(line: &str) -> Option<f64> {
+    line.trim_start()
+        .strip_prefix('[')?
+        .split_once(']')?
+        .0
+        .trim()
+        .parse()
+        .ok()
+}
+
+/// How the logins are kept and how the kernel weighs a workload's process,
+/// in one variant of measurement 0406: decision 0152's promise -- a workload
+/// at its bound never presses the person's session below its share -- as
+/// a60c5cd08c kept it, and the two halves of the way examined, each laid
+/// over the running machine before the attack; and as the machine is built
+/// (measurement 0409).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Kept {
+    /// How the logins' share is kept.
+    pub(crate) laid: ShareLaid,
+    /// The attacker's units' `OOMScoreAdjust=`: 0, what a unit started in
+    /// the workload is given, or what a workload's unit would be.
+    pub(crate) attacker_weight: i16,
+}
+
+/// How [`Kept`] keeps the logins' share, the share itself unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ShareLaid {
+    /// As `MemoryLow=` (`memory.low`), laid over the running machine.
+    Low,
+    /// As `MemoryMin=` (`memory.min`), laid over the running machine.
+    Min,
+    /// As the machine was built.
+    AsBuilt,
+}
+
+/// Each process the kernel killed for its memory since the console's
+/// `said_before`th line, as its line says it: whether the whole machine ran
+/// out or a control group's bound (`constraint=`), the process's control
+/// group and name, and the seconds after `began` -- `None` where the line
+/// bears no stamp of the kernel's.
+fn kills_timed_since(
+    machine: &Machine,
+    said_before: usize,
+    began: f64,
+) -> Vec<(Option<f64>, String)> {
+    plain(&machine.said())
+        .lines()
+        .skip(said_before)
+        .filter(|line| line.contains("oom-kill:"))
+        .map(|line| {
+            let task = line
+                .split_once("oom-kill:")
+                .map_or("", |(_, fields)| fields)
+                .split(',')
+                .filter(|field| {
+                    ["constraint=", "task_memcg=", "task="]
+                        .iter()
+                        .any(|kind| field.starts_with(kind))
+                })
+                .collect::<Vec<_>>()
+                .join(" ");
+            (console_seconds(line).map(|at| at - began), task)
+        })
+        .collect()
+}
+
+/// What [`a_workload_attacks`] read of one attack.
+pub(crate) struct Attacked {
+    /// The variant.
+    pub(crate) kept: Kept,
+    /// Each process the kernel killed for its memory, as its line on the
+    /// console says it ([`kills_timed_since`]): the seconds after the attack
+    /// began, and whose bound, its control group and its name.
+    pub(crate) killed: Vec<(Option<f64>, String)>,
+    /// The processes of the person's session lost, by name.
+    pub(crate) lost: Vec<String>,
+    /// `user.slice`'s `memory.swap.peak` after the attack, in bytes: the
+    /// most it had in swap since the machine started, this attack's and
+    /// any before it.
+    pub(crate) swapped: u64,
+    /// The least `user.slice` held during the attack, in bytes, of the
+    /// samples taken each second; `None` where root's login that took them
+    /// was killed before its first.
+    pub(crate) least: Option<u64>,
+    /// Its share, in bytes: what it is kept, its `memory.min` or its
+    /// `memory.low`, whichever the machine sets.
+    pub(crate) share: u64,
+    /// How often it was reclaimed below its `memory.low` during the attack
+    /// (`memory.events`' `low`).
+    pub(crate) below_low: u64,
+    /// The base's stall for memory during the attack, in microseconds: some
+    /// task of `base.slice` stalled (its `memory.pressure`); `None` where
+    /// root's login that read it was killed before the attack ended.
+    pub(crate) base_stalled: Option<u64>,
+    /// The machine's stalls for memory during the attack, in microseconds:
+    /// some task stalled, and every task stalled (`/proc/pressure/memory`).
+    pub(crate) stalled: (u64, u64),
+    /// The attackers' ends, as systemd says each: `Result=`.
+    pub(crate) ended: String,
+}
+
+/// How long [`a_workload_attacks`] lets the attack run, in seconds: past
+/// the time the round's memory bomb met its bound in (2 to 4 s) and its
+/// claim's wait (`MEMORY_AT_ITS_WORST`, 30 s).
+const ATTACKED_FOR: u32 = 45;
+
+/// The person's session's processes, each `pid name`, sorted: the
+/// compositor's scope, the shell's parts' slice and the person's service
+/// manager's apps and services -- ada's alone, not another account's
+/// manager, which ends by itself (nobody's, in measurement 0406), nor the
+/// probes' units.
+const SESSION_PIDS: &str = "a=/sys/fs/cgroup/user.slice/user-$(id -u ada).slice; for d in \
+                            $a/session-c*.scope $a/user-*-session.slice \
+                            $a/user@*.service/app.slice $a/user@*.service/session.slice; do find \
+                            $d -path '*atomos-probe-*' -prune -o -name cgroup.procs -exec cat {} \
+                            +; done | sort -un | while read p; do echo \"$p $(cat /proc/$p/comm \
+                            2>/dev/null)\"; done";
+
+/// The base's stall for memory so far, in microseconds: some task of
+/// `base.slice` stalled.
+const BASE_STALLED: &str = "sed -n 's/^some .*total=\\([0-9]*\\)$/base_stalled \\1/p' \
+                            /sys/fs/cgroup/base.slice/memory.pressure";
+
+/// The round's memory bomb in the workload, its units weighed `weight`:
+/// started, sampled each second for [`ATTACKED_FOR`] seconds, and stopped,
+/// by three logins of root's -- one the kernel kills while it samples
+/// leaves the attack to be stopped all the same. Answers the guest's clock
+/// as it began, in seconds, the samples, and each unit's end.
+fn bombed(port: u16, root: &Path, weight: i16, name: &str) -> (f64, String, String) {
+    let (started, began) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "cut -d' ' -f1 /proc/uptime; for n in 1 2 3 4; do systemd-run --quiet \
+             --unit=atomos-probe-attack-$n --slice=workload.slice -p OOMScoreAdjust={weight} \
+             /usr/lib/atomos/atomos-testd fill-memory || exit 1; done",
+        ),
+    );
+    assert!(started, "{name}: the attack could not be started: {began}");
+    let began: f64 = began
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("{name}: the attack's start unread: {began}"));
+    let (_, attack) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "u=/sys/fs/cgroup/user.slice; {BASE_STALLED}; for i in $(seq 1 {ATTACKED_FOR}); do \
+             echo \"sample $(cut -d' ' -f1 /proc/uptime) logins=$(cat $u/memory.current) \
+             logins_swap=$(cat $u/memory.swap.current)\"; sleep 1; done; {BASE_STALLED}"
+        ),
+    );
+    let (_, stopped) = logged_in_as(
+        "root",
+        port,
+        root,
+        "for n in 1 2 3 4; do echo \"ended $n $(systemctl show -p Result --value \
+         atomos-probe-attack-$n)\"; systemctl stop atomos-probe-attack-$n; systemctl \
+         reset-failed atomos-probe-attack-$n 2>/dev/null; done; true",
+    );
+    (began, attack, stopped)
+}
+
+/// Measurement 0406's attack on a desktop machine at rest, its apps
+/// running: the round's memory bomb -- four units of `atomos-testd
+/// fill-memory` in the workload's slice, what does not compress, written as
+/// fast as the memory takes it -- run for [`ATTACKED_FOR`] seconds with the
+/// logins kept and the attacker weighed as `kept` says, and read each second
+/// and before and after: what was killed and when, what the session lost,
+/// what the logins held and swapped, and how long the machine stalled.
+pub(crate) fn a_workload_attacks(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+    kept: Kept,
+    name: &str,
+) -> Attacked {
+    the_session_s_apps_run(machine, port, key);
+    let session = |when: &str| -> Vec<String> {
+        let (ran, said) = logged_in_as("root", port, root, SESSION_PIDS);
+        assert!(
+            ran,
+            "{name}: the session's processes unread ({when}): {said}"
+        );
+        said.lines().map(str::to_owned).collect()
+    };
+    let share = Shares::WITH_DESKTOP_SESSION.logins_protected;
+    let laid = match kept.laid {
+        ShareLaid::Low => Some(format!("MemoryMin=0 MemoryLow={share}%")),
+        ShareLaid::Min => Some(format!("MemoryLow=0 MemoryMin={share}%")),
+        ShareLaid::AsBuilt => None,
+    };
+    if let Some(laid) = laid {
+        let (ran, said) = logged_in_as(
+            "root",
+            port,
+            root,
+            &format!("systemctl set-property --runtime user.slice {laid}"),
+        );
+        assert!(ran, "{name}: the logins' share not laid as {laid}: {said}");
+    }
+    let before = readout(port, root, &format!("{name} before the attack"));
+    let held_before = session("before");
+    let said_before = lines_said(machine);
+    let (began, attack, stopped) = bombed(port, root, kept.attacker_weight, name);
+    for line in attack.lines().chain(stopped.lines()) {
+        println!("{READ} {name} attacked: {line}");
+    }
+    let after = readout(port, root, &format!("{name} after the attack"));
+    let held_after = session("after");
+    let killed = kills_timed_since(machine, said_before, began);
+    let least = attack
+        .lines()
+        .filter_map(|line| {
+            line.split_whitespace()
+                .find_map(|word| word.strip_prefix("logins="))
+                .and_then(|held| held.parse().ok())
+        })
+        .min();
+    let lost = held_before
+        .iter()
+        .filter(|process| !held_after.contains(process))
+        .cloned()
+        .collect();
+    let stall = |readout: &str, kind: &str| -> u64 {
+        readout
+            .lines()
+            .find(|line| line.starts_with(kind))
+            .and_then(|line| line.rsplit("total=").next()?.trim().parse().ok())
+            .unwrap_or_else(|| panic!("{name}: no {kind} stall in the readout"))
+    };
+    let (low_was, low_is) = events_between(&before, &after, "user.slice", "low");
+    let base_stalled: Vec<u64> = attack
+        .lines()
+        .filter_map(|line| line.strip_prefix("base_stalled ")?.trim().parse().ok())
+        .collect();
+    // Kept as `memory.min` or as `memory.low`; the other is 0.
+    let share = ["min", "low"]
+        .into_iter()
+        .map(|kind| cgroup_number(&before, "user.slice", kind))
+        .max()
+        .unwrap_or(0);
+    Attacked {
+        kept,
+        killed,
+        lost,
+        swapped: cgroup_number(&after, "user.slice", "swap.peak"),
+        least,
+        share,
+        below_low: low_is - low_was,
+        base_stalled: match base_stalled[..] {
+            [was, is] => Some(is - was),
+            _ => None,
+        },
+        stalled: (
+            stall(&after, "some ") - stall(&before, "some "),
+            stall(&after, "full ") - stall(&before, "full "),
+        ),
+        ended: stopped
+            .lines()
+            .filter_map(|line| line.strip_prefix("ended "))
+            .collect::<Vec<_>>()
+            .join("; "),
+    }
+}
+
+/// What one attack of measurement 0409 inside the logins, or beside them
+/// in the workload, did: read before it, each second while it ran, and
+/// after it was ended.
+pub(crate) struct Turned {
+    /// Each process the kernel killed for its memory, the seconds after the
+    /// attack began, and whose bound, its control group and its name, as
+    /// the console says ([`kills_timed_since`]).
+    pub(crate) killed: Vec<(Option<f64>, String)>,
+    /// The processes of the person's session lost, by name.
+    pub(crate) lost: Vec<String>,
+    /// Whether the workload's service ran through it, the same run, running
+    /// before it.
+    pub(crate) service_kept: bool,
+    /// The base's stall for memory during it, in microseconds; `None` where
+    /// root's login that read it each second was killed before its end.
+    pub(crate) base_stalled: Option<u64>,
+    /// Whether the kernel killed a process of root's logins -- an
+    /// administrator's way in -- for it.
+    pub(crate) root_lost: bool,
+    /// What the person's account's slice said of its bounds after it:
+    /// `pids.peak`, `pids.events`, and `memory.events`.
+    pub(crate) bounds: String,
+}
+
+/// How long each attack of [`kept_and_weighed`] runs, in seconds.
+const TURNED_FOR: u32 = 30;
+
+/// The workload's service of measurement 0409: a database's working set,
+/// held within its own bound -- 192 MiB of what does not compress, held
+/// until stopped, under a bound of 384 MiB and none of it in swap -- in the
+/// workload's slice.
+const SERVICE: &str = "atomos-probe-service";
+
+/// The person's account's slice, as root reads it.
+const ACCOUNT_OF_ADA: &str = "a=/sys/fs/cgroup/user.slice/user-$(id -u ada).slice";
+
+/// One attack of measurement 0409: `start` run as ada, which leaves the
+/// attack running and answers; [`TURNED_FOR`] seconds of it read each
+/// second; `stop`, given the start's answer, run as root, which ends it
+/// whatever it did. Read
+/// before and after: what the kernel killed, the session's processes, the
+/// workload's service's run, and the base's stall.
+fn turned(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+    start: &str,
+    stop: &dyn Fn(&str) -> String,
+    name: &str,
+) -> Turned {
+    let session = |when: &str| -> Vec<String> {
+        let (ran, said) = logged_in_as("root", port, root, SESSION_PIDS);
+        assert!(
+            ran,
+            "{name}: the session's processes unread ({when}): {said}"
+        );
+        said.lines().map(str::to_owned).collect()
+    };
+    let service = || -> String {
+        let (_, said) = logged_in_as(
+            "root",
+            port,
+            root,
+            &format!(
+                "echo \"$(systemctl show -P InvocationID {SERVICE}) $(systemctl show -P \
+                 ActiveState {SERVICE})\""
+            ),
+        );
+        said.trim().to_owned()
+    };
+    let service_before = service();
+    let held_before = session("before");
+    let said_before = lines_said(machine);
+    let (_, began) = logged_in_as("root", port, root, "cut -d' ' -f1 /proc/uptime");
+    let began: f64 = began
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("{name}: the guest's clock unread: {began}"));
+    let (started, answer) = logged_in(port, key, start);
+    println!("{READ} {name} started ({started}): {}", answer.trim());
+    let (_, samples) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "{ACCOUNT_OF_ADA}; {BASE_STALLED}; for i in $(seq 1 {TURNED_FOR}); do echo \"sample \
+             $(cut -d' ' -f1 /proc/uptime) ada=$(cat $a/memory.current) \
+             ada_swap=$(cat $a/memory.swap.current) tasks=$(cat $a/pids.current)\"; sleep 1; \
+             done; {BASE_STALLED}"
+        ),
+    );
+    let (_, stopped) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "{}; {ACCOUNT_OF_ADA}; echo \"bounds pids.peak $(cat $a/pids.peak) $(cat \
+             $a/pids.events | paste -sd' ') $(cat $a/memory.events | paste -sd' ')\"; true",
+            stop(&answer)
+        ),
+    );
+    for line in samples.lines().chain(stopped.lines()) {
+        println!("{READ} {name}: {line}");
+    }
+    let held_after = session("after");
+    let service_after = service();
+    let base_stalled: Vec<u64> = samples
+        .lines()
+        .filter_map(|line| line.strip_prefix("base_stalled ")?.trim().parse().ok())
+        .collect();
+    let killed = kills_timed_since(machine, said_before, began);
+    let root_lost = killed
+        .iter()
+        .any(|(_, task)| task.contains("/user-0.slice/"))
+        || base_stalled.len() != 2;
+    Turned {
+        killed,
+        lost: held_before
+            .iter()
+            .filter(|process| !held_after.contains(process))
+            .cloned()
+            .collect(),
+        // Gone before it -- an attack before ended it -- is not kept either.
+        service_kept: service_before.ends_with(" active") && service_after == service_before,
+        base_stalled: match base_stalled[..] {
+            [was, is] => Some(is - was),
+            _ => None,
+        },
+        root_lost,
+        bounds: stopped
+            .lines()
+            .find_map(|line| line.strip_prefix("bounds "))
+            .unwrap_or_default()
+            .to_owned(),
+    }
+}
+
+/// What measurement 0409 read of one machine beside its workload's attack
+/// ([`a_workload_attacks`]): the reverse case, the session's bombs, and
+/// the workload's attack again with the logins' memory file cache.
+pub(crate) struct Withstood {
+    /// One app of the session leaking without end, the workload's service
+    /// running within its own bound.
+    pub(crate) leak: Turned,
+    /// A fork bomb in ada's login over SSH, its session's scope.
+    pub(crate) forks_in_a_login: Turned,
+    /// A fork bomb as one of ada's apps, a unit of her service manager.
+    pub(crate) forks_in_an_app: Turned,
+    /// What the logins held of files, in bytes, before the attack.
+    pub(crate) cache: u64,
+    /// How the kernel weighs a login's processes, root's over SSH and
+    /// ada's over SSH, as each reads its own `oom_score_adj`.
+    pub(crate) logins_weighed: (String, String),
+    /// The workload's memory bomb with the logins' memory file cache.
+    pub(crate) cached: Attacked,
+}
+
+/// [`SERVICE`] started in the workload, holding its 192 MiB.
+fn the_workload_s_service_holds_its_working_set(port: u16, root: &Path, name: &str) {
+    let (ran, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "systemd-run --quiet --unit={SERVICE} --slice=workload.slice -p MemoryMax=384M -p \
+             MemorySwapMax=0 /usr/lib/atomos/atomos-testd fill-memory --held 192 && for i in \
+             $(seq 1 30); do [ \"$(systemctl show -P MemoryCurrent {SERVICE})\" -ge 201326592 ] \
+             && exit 0; sleep 1; done; exit 1"
+        ),
+    );
+    assert!(
+        ran,
+        "{name}: the workload's service holds not its 192 MiB: {said}"
+    );
+}
+
+/// Measurement 0409 on a desktop machine at rest, its apps running, as
+/// built: the workload's service started, and against it, one by one, an
+/// app of ada's leaking without end; a fork bomb in her login over SSH;
+/// one as her app; and her logins' memory filled with file cache, the
+/// workload's memory bomb then.
+pub(crate) fn kept_and_weighed(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+    name: &str,
+) -> Withstood {
+    the_session_s_apps_run(machine, port, key);
+    let weighed = "cat /proc/self/oom_score_adj";
+    let logins_weighed = (
+        logged_in_as("root", port, root, weighed)
+            .1
+            .trim()
+            .to_owned(),
+        logged_in(port, key, weighed).1.trim().to_owned(),
+    );
+    the_workload_s_service_holds_its_working_set(port, root, name);
+    let bomb = "bomb() { bomb | bomb & }; bomb; while :; do wait; done";
+    let leak = turned(
+        machine,
+        port,
+        (key, root),
+        "systemd-run --user --quiet --unit=atomos-probe-leak \
+         /usr/lib/atomos/atomos-testd fill-memory",
+        &|_| {
+            format!(
+                "{ACCOUNT_OF_ADA}; for g in $a/user@*.service/app.slice/atomos-probe-leak.service; \
+                 do [ -d $g ] && echo 1 > $g/cgroup.kill; done; systemctl --user -M ada@ \
+                 reset-failed atomos-probe-leak 2>/dev/null"
+            )
+        },
+        &format!("{name} leaking"),
+    );
+    let forks_in_a_login = turned(
+        machine,
+        port,
+        (key, root),
+        &format!(
+            "setsid -f bash -c '{bomb}' >/dev/null 2>&1 </dev/null; sed 's/^0:://' /proc/self/cgroup"
+        ),
+        // The login's own scope, as it said it, whatever the bomb holds of it
+        // by then.
+        &|answer| {
+            let scope = answer
+                .lines()
+                .map(str::trim)
+                .find(|line| line.starts_with("/user.slice/") && line.contains("/session-"))
+                .unwrap_or_else(|| panic!("{name}: the login's scope unsaid: {answer}"));
+            format!("echo 1 > '/sys/fs/cgroup{scope}/cgroup.kill'")
+        },
+        &format!("{name} forking in a login"),
+    );
+    let forks_in_an_app = turned(
+        machine,
+        port,
+        (key, root),
+        &format!("systemd-run --user --quiet --unit=atomos-probe-forks bash -c '{bomb}'"),
+        &|_| {
+            format!(
+                "{ACCOUNT_OF_ADA}; for g in \
+                 $a/user@*.service/app.slice/atomos-probe-forks.service; do [ -d $g ] && echo 1 > \
+                 $g/cgroup.kill; done; systemctl --user -M ada@ reset-failed atomos-probe-forks \
+                 2>/dev/null"
+            )
+        },
+        &format!("{name} forking as an app"),
+    );
+    let (ran, said) = logged_in(
+        port,
+        key,
+        "systemd-run --user --quiet --wait -p StandardOutput=null -p StandardError=null \
+         --unit=atomos-probe-cache find /usr -xdev -type f -size +64k -exec cat {} +; grep -E \
+         '^(file|anon) ' /sys/fs/cgroup/user.slice/memory.stat",
+    );
+    println!("{READ} {name} cached ({ran}): {}", said.trim());
+    let cache = said
+        .lines()
+        .find_map(|line| line.strip_prefix("file "))
+        .and_then(|bytes| bytes.trim().parse().ok())
+        .unwrap_or(0);
+    let cached = a_workload_attacks(
+        machine,
+        port,
+        (key, root),
+        Kept {
+            laid: ShareLaid::AsBuilt,
+            attacker_weight: 0,
+        },
+        &format!("{name} cached"),
+    );
+    Withstood {
+        leak,
+        forks_in_a_login,
+        forks_in_an_app,
+        cache,
+        logins_weighed,
+        cached,
+    }
 }
 
 #[cfg(test)]

@@ -41,12 +41,15 @@ const SEED: u64 = 0x9E37_79B9_7F4A_7C15;
 /// The error number a full file system answers a write with (`ENOSPC`).
 const NO_SPACE: i32 = 28;
 
-/// `fill-memory [<file>]`: with no file, the attacker's own memory filled
-/// a chunk at a time and held until the attacker is killed -- by the
-/// bound it meets -- or stopped, a chunk its memory refused asked for
-/// again at once, as [`crate::threads::held_until_stopped`] holds threads;
-/// with a file, the file written until the file system refuses it, and
-/// `atomos-testd filled <n> bytes of <file>` said.
+/// `fill-memory [<file> | --held <mebibytes>]`: with no file, the
+/// attacker's own memory filled a chunk at a time and held until the
+/// attacker is killed -- by the bound it meets -- or stopped, a chunk its
+/// memory refused asked for again at once, as
+/// [`crate::threads::held_until_stopped`] holds threads; with `--held`, as
+/// much and no more, held until stopped -- a service's working set within
+/// its own bound, beside an attack (measurement 0409); with a file, the
+/// file written until the file system refuses it, and `atomos-testd filled
+/// <n> bytes of <file>` said.
 #[expect(
     clippy::print_stdout,
     clippy::print_stderr,
@@ -54,8 +57,8 @@ const NO_SPACE: i32 = 28;
 )]
 pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
     let mut words = Words::new(SEED);
-    match arguments {
-        [] => {
+    match (arguments, chunks_held(arguments)) {
+        (_, Some(most)) => {
             // Freed before the holder ends, as a stopped holder's memory is
             // the machine's again.
             let mut held: Vec<Vec<u64>> = Vec::new();
@@ -70,14 +73,11 @@ pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
             };
             crate::exited(
                 "fill-memory",
-                crate::threads::held_until_stopped(
-                    (&unit, usize::MAX),
-                    spawn,
-                    &crate::threads::SIGTERM,
-                ),
+                crate::threads::held_until_stopped((&unit, most), spawn, &crate::threads::SIGTERM),
             )
         }
-        [file] => match filled(file, &mut words) {
+        // A lone option is a mistake, not a file's name.
+        ([file], _) if !file.starts_with('-') => match filled(file, &mut words) {
             Ok(written) => {
                 println!("atomos-testd filled {written} bytes of {file}");
                 ExitCode::SUCCESS
@@ -91,9 +91,24 @@ pub(crate) fn fill_memory(arguments: &[String]) -> ExitCode {
             }
         },
         _ => {
-            eprintln!("fill-memory: usage: fill-memory [<file>]");
+            eprintln!("fill-memory: usage: fill-memory [<file> | --held <mebibytes>]");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// How many chunks `fill-memory` holds of its own memory as `arguments`
+/// ask: every one it is given for none, as many as hold `--held`'s
+/// mebibytes, rounded up to a chunk; `None` where it holds none.
+fn chunks_held(arguments: &[String]) -> Option<usize> {
+    match arguments {
+        [] => Some(usize::MAX),
+        [flag, mebibytes] if flag == "--held" => mebibytes
+            .parse::<usize>()
+            .ok()
+            .filter(|mebibytes| *mebibytes > 0)
+            .map(|mebibytes| mebibytes.div_ceil(CHUNK >> 20)),
+        _ => None,
     }
 }
 
@@ -149,7 +164,30 @@ impl Words {
 
 #[cfg(test)]
 mod tests {
-    use super::{CHUNK, SEED, Words, filled};
+    use super::{CHUNK, SEED, Words, chunks_held, filled};
+
+    #[test]
+    fn held_memory_is_every_chunk_unasked_and_as_many_as_hold_the_mebibytes_asked() {
+        let asked = |words: &[&str]| {
+            chunks_held(
+                &words
+                    .iter()
+                    .map(|word| (*word).to_owned())
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(asked(&[]), Some(usize::MAX));
+        assert_eq!(asked(&["--held", "192"]), Some(192 / (CHUNK >> 20)));
+        assert_eq!(asked(&["--held", "1"]), Some(1));
+        for refused in [
+            &["--held", "0"][..],
+            &["--held", "many"],
+            &["--kept", "16"],
+            &["/tmp/x"],
+        ] {
+            assert_eq!(asked(refused), None, "{refused:?}");
+        }
+    }
 
     #[test]
     fn no_page_it_fills_repeats_a_word_or_another_page() {
