@@ -2667,9 +2667,10 @@ inherited from the workspace, each by the crate it is:
 - `atomos-archive-encoder` depends on nothing of this project. It holds
   the compressions' encoders as a type of its own, and no decoder: the
   Archive Manager's model, which writes compressed archives and decodes
-  none (decision 0114 as amended 2026-12-20), depends on it and on no
-  compression's crate, so that a compression's decoder is a name it
-  cannot reach.
+  none (decision 0114 as amended 2026-12-20), and the build's cache, which
+  writes the frames it keeps, depend on it and on no compression's crate,
+  so that a compression's decoder is a name the model cannot reach. It is
+  a foundation, one encoder per format for every program that writes one.
 - `atomos-confinement` depends on `atomos-syscall` and
   `atomos-syscall-process`, the kernel's interface it starts a helper and
   lays each layer through, and on `atomos-journal` and `atomos-error`,
