@@ -14,6 +14,8 @@
 //! `XDG_ACTIVATION_TOKEN`. The protected dialog is no such component: it
 //! launches nothing, so it is granted one as any client is, for the
 //! person's press, and holds no privilege of activation (roadmap M22.227).
+//! Nor is the clipboard history, a program that draws nothing and launches
+//! nothing (roadmap M22.161).
 //! A token handed back, not used before and not
 //! older than its lifetime, raises and focuses the window of the surface
 //! it names, where that window is shown; a window not yet shown takes the
@@ -37,7 +39,10 @@ impl ActivationHandler for Desktop {
     }
 
     fn token_requested(&mut self, data: &TokenData) -> bool {
-        if matches!(data.access, Access::Shell(role) if role != ShellRole::Prompt) {
+        if matches!(
+            data.access,
+            Access::Shell(role) if !matches!(role, ShellRole::Prompt | ShellRole::ClipboardHistory)
+        ) {
             return true;
         }
         let Some((serial, _seat)) = &data.serial else {
