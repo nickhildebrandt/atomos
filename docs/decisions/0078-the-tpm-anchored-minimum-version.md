@@ -286,7 +286,13 @@ TPMs refuse a burst of writes for a while (`TPM_RC_NV_RATE`). A minute's
 counter would hold a machine's TPM for hours after a year offline; an
 hour's for minutes at every first start. **A day's count stays within
 seconds for decades**: a count of 1 is 2026-01-01, before the first version
-(2026-12-13); the count of a day `d` is `d - 2026-01-01 + 1`.
+(2026-12-13); the count of a day `d` is `d - 2026-01-01 + 1`. *Amended
+2026-12-26:* the cost above counted one program's start a day; the raise
+starts four and sends 15 TPM commands a day, and took 35 to 71 s on a
+tested machine at 359 days, 0.1 to 0.2 s more each day (measurement 0434).
+A day's count is no longer within seconds; the raise counted by one
+process through one TPM context (R-52's `atomos-tpm`, roadmap M18.4) is
+what brings it back. The granularity stands.
 
 **The granularity**: the minimum is the day of the version marked good. A
 version of an earlier day is refused by the TPM's minimum whatever the
