@@ -393,3 +393,16 @@ alike. The vaulted machine's receiver, started by a probe of its port
 and ended at once, says none, and the vaulted machine and the gateway,
 which nobody pushes a version, no longer count a push among their parts:
 a push is judged where one is made, on the pushed machine.
+
+The pushed machine's receivers say their line only at times: systemd
+writes it at its default level where a unit used more than a second of
+processor time, held 64 MiB, or read or wrote a mebibyte of a disk it
+counts, and a receiver holds 2.6 MiB and counts no disk: its processor
+time alone, near a second, decides. Of four runs of one image on
+2026-12-26 -- QA's effect stage's and three more -- one said both
+receivers' peaks (2,726,298 and 2,621,440 bytes, within the share), the
+other three said none. The template's slice said one in every run: it
+summed the processor time of every instance, the probes of the
+receiver's claims among them. The pushed run no longer requires a push
+to say a peak; a push is judged where its receivers say one, and counts
+by its share where they do not.
