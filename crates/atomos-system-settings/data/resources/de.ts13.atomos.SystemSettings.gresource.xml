@@ -3,7 +3,10 @@
 <!-- The Settings' own in-window icons, compiled by GLib in its oracle test into
      settings.gresource (decision 0109): GNOME Settings 52.alpha's panel icons
      (panels/*/icons/), under the prefix the program gives
-     IconTheme::add_resource_path, by upstream's names. -->
+     IconTheme::add_resource_path, by upstream's names and in upstream's
+     places: a panel's icon among the apps, the speaker test's speakers
+     (panels/sound/icons/) among the actions, by the names upstream's own
+     resource gives them. -->
 <gresources>
   <gresource prefix="/de/ts13/atomos/SystemSettings">
     <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-about-symbolic.svg</file>
@@ -16,5 +19,16 @@
     <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-system-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-time-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/apps/org.gnome.Settings-users-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-speaker-center-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-speaker-center-back-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-speaker-front-left-of-center-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-speaker-front-right-of-center-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-speaker-left-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-speaker-left-back-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-speaker-left-side-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-speaker-right-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-speaker-right-back-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-speaker-right-side-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/audio-subwoofer-symbolic.svg</file>
   </gresource>
 </gresources>

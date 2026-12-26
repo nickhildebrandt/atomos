@@ -37,7 +37,17 @@
 //! the atomos Desktop's shell has no such state yet. The fontconfig serial
 //! (`org.gnome.fontconfig`), which GNOME's back end counts up when a font
 //! directory changes, is not served: an image's fonts change with the
-//! image, and GTK then keeps its own.
+//! image, and GTK then keeps its own. `event-sounds` of
+//! `org.gnome.desktop.sound` is served false, whatever the person's
+//! setting or the schema's default says ([`SILENT`]): no program of the
+//! session plays an alert sound yet -- the compositor offers no system
+//! bell (`xdg-system-bell-v1`), and the Settings no chooser of the alert
+//! sound -- so an app told that they play would count on a sound the
+//! person never hears. It says so to the apps that ask the portal alone:
+//! an app outside a sandbox reads the key through GSettings itself (GTK
+//! asks the portal only inside one) and sees the schema's default. The
+//! bell, the chooser and the person's setting served again are roadmap
+//! M22.437.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -84,6 +94,10 @@ const ACCESSIBILITY: &str = "org.gnome.desktop.a11y.interface";
 /// The schema of the window manager's settings.
 const WINDOWS: &str = "org.gnome.desktop.wm.preferences";
 
+/// The settings served false whatever they hold, each its schema and key:
+/// what the session does not do yet.
+pub const SILENT: [(&str, &str); 1] = [("org.gnome.desktop.sound", "event-sounds")];
+
 /// Every setting served, at one moment: each namespace's keys and values.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Snapshot {
@@ -104,6 +118,14 @@ impl Snapshot {
                 )
             })
             .collect();
+        for (schema, key) in SILENT {
+            if let Some(value) = namespaces
+                .get_mut(schema)
+                .and_then(|keys| keys.get_mut(key))
+            {
+                *value = Value::Boolean(false);
+            }
+        }
         let appearance = appearance(schemas, &namespaces);
         // GNOME's back end says the high-contrast theme's name where the
         // person asked for high contrast, so that a toolkit that knows
@@ -503,7 +525,7 @@ mod tests {
                 ),
                 schema(
                     "org.gnome.desktop.sound",
-                    &[("event-sounds", Value::Boolean(true))],
+                    &[("theme-name", Value::from("freedesktop"))],
                 ),
             ],
             &Databases::default(),
@@ -519,11 +541,48 @@ mod tests {
                 ),
                 (
                     "org.gnome.desktop.sound".to_owned(),
-                    "event-sounds".to_owned(),
-                    Value::Boolean(true)
+                    "theme-name".to_owned(),
+                    Value::from("freedesktop")
                 ),
             ]
         );
         assert_eq!(newer.changes(&newer).len(), 0);
+    }
+
+    #[test]
+    fn alert_sounds_are_said_not_to_play_whatever_the_setting_says() {
+        // Requirement: M22.137, the alert sounds' setting true only once
+        // they play. Technique: the schema's default and the person's
+        // value both true. Oracle: SILENT.
+        let sound = schema(
+            "org.gnome.desktop.sound",
+            &[
+                ("event-sounds", Value::Boolean(true)),
+                ("input-feedback-sounds", Value::Boolean(true)),
+            ],
+        );
+        let served = Snapshot::of(&[sound], &Databases::default(), &[]);
+        let keys = served
+            .namespaces
+            .get("org.gnome.desktop.sound")
+            .unwrap_or_else(|| panic!("no sound namespace"));
+        assert_eq!(keys.get("event-sounds"), Some(&Value::Boolean(false)));
+        assert_eq!(
+            keys.get("input-feedback-sounds"),
+            Some(&Value::Boolean(true)),
+            "only what SILENT names"
+        );
+        // A schema without the key gains none.
+        let bare = Snapshot::of(
+            &[schema("org.gnome.desktop.sound", &[])],
+            &Databases::default(),
+            &[],
+        );
+        assert_eq!(
+            bare.namespaces
+                .get("org.gnome.desktop.sound")
+                .map(BTreeMap::len),
+            Some(0)
+        );
     }
 }
