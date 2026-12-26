@@ -8,6 +8,7 @@
 //! what it read.
 
 pub mod animation;
+pub mod app_memory;
 pub mod camera;
 pub mod gpu;
 pub mod latency;
@@ -54,6 +55,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Wifi => wifi::run(machine, settings),
         Claim::RollbackTrial => rollback::trial(machine, settings),
         Claim::Rollback => rollback::judged(machine, settings),
+        Claim::AppMemory => app_memory::run(machine, settings),
     }
 }
 
@@ -84,6 +86,7 @@ mod tests {
             (Claim::Wifi, include_str!("wifi.rs")),
             (Claim::RollbackTrial, include_str!("rollback.rs")),
             (Claim::Rollback, include_str!("rollback.rs")),
+            (Claim::AppMemory, include_str!("app_memory.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {
