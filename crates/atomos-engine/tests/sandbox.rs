@@ -381,8 +381,8 @@ const TESTS: &[common::Named] = &[
         limits::ended_past_its_limit,
     ),
     (
-        "a module's step runs and builds in the same sandbox, under the grant the log names, and \
-         hears its refusal as a module's",
+        "a module's dpkg step runs in the sandbox behind the trait, and hears its refusal as a \
+         module's",
         module::as_a_module_runs_it,
     ),
     (
