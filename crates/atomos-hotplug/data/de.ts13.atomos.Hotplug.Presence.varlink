@@ -1,0 +1,55 @@
+# Whether a person is at the machine, as logind says it, told to the USB
+# admission service (decision 0310, "Presence") by its relay: a process
+# that is not root reads logind on the system bus, and the service, root
+# with no capability, hears it here and nowhere else -- root with the
+# system bus in reach would be a full administrator (roadmap M4.176). The
+# socket is in the service's runtime directory, shown to the relay's unit
+# alone, and each connection is judged by its peer's account as it is
+# accepted: the relay's, and no other.
+interface de.ts13.atomos.Hotplug.Presence
+
+# The seat's active session, each fact as logind's property of the same
+# name says it (org.freedesktop.login1(5), "Session Objects"): its object
+# path; its `Class`, `user` for a person's; its `Type`, `wayland` for a
+# person's on atomos; its `Remote`; its `State` -- `opening`, `online`,
+# `active` or `closing`; and its `LockedHint`. The service judges them;
+# the relay says them as logind does.
+type Session (
+  path: string,
+  class: string,
+  type: string,
+  remote: bool,
+  state: string,
+  locked: bool
+)
+
+# One thing logind said, in the order it said it: `lock`, the session's
+# `Lock` signal; `locked` and `unlocked`, its `LockedHint` as it changed;
+# `sleep` and `wake`, the manager's `PrepareForSleep`, true and false; and
+# `lost`, `count` of logind's signals lost to a full connection, which may
+# have been a lock. `session` is said for the first three, `count` for the
+# last, and nothing else.
+type Heard (
+  what: (lock, locked, unlocked, sleep, wake, lost),
+  session: ?string,
+  count: ?int
+)
+
+# The seat's state in full -- its name, its active session, none where it
+# has none, and whether the machine is going to sleep -- and what logind
+# said since the last call answered, in order. Answered once the service
+# decided every device by it. The relay holds no inhibitor of sleep: logind
+# grants a `delay` one to a process that is not root through polkit alone,
+# which no image has (decision 0209), so the sleep does not wait for this.
+method Tell(
+  seat: string,
+  session: ?Session,
+  sleeping: bool,
+  heard: []Heard
+) -> ()
+
+# The machine goes to sleep now: every session latched, as a sleep heard,
+# and every device decided by it before the answer. Called by the sleep's
+# unit, which systemd runs before `sleep.target` in the relay's account and
+# which ends once answered, so that the sleep waits for that round.
+method Sleep() -> ()

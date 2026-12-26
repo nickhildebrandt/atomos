@@ -73,12 +73,14 @@
 //! unit that opens every gate where it cannot run (decision 0310,
 //! [`admission`], [`opening`]); each starts only where the kernel's line
 //! holds new USB devices ([`USB_HOLDING`]), which no shipped image's does
-//! until the test laptop proves it and presence comes from a process that
-//! is not root ([`atomos_config::expectations::USB_HOLDING_SHIPPED`],
-//! [`atomos_config::expectations::USB_HOLDING_UNRELAYED`]). Both run as
+//! until the test laptop proves it
+//! ([`atomos_config::expectations::USB_HOLDING_SHIPPED`]). Both run as
 //! root with no capability and no device ([`Root::Peripherals`],
 //! [`Root::PeripheralsOpening`]): the kernel's switches are files of
-//! root's.
+//! root's. Neither reaches the system bus: where a person sits at the
+//! machine, the relay ([`relay`]) hears logind there as an account of its
+//! own with no capability, and tells the service on a socket the service
+//! judges by its peer's credentials (roadmap M4.176).
 //!
 //! [§12]: ../../../CONTRIBUTING.md
 
@@ -87,8 +89,8 @@ use std::fmt::Write as _;
 use atomos_config::expectations::{
     ADMISSION_UNIT, CORE_DUMP_SETTINGS, CORE_DUMP_SETTINGS_CONTENTS, CREDENTIAL_IMPORTS,
     GENERATORS, GRAPHICS_DEVICE_RULES, HARDENING_DROP_IN, MASKED_GENERATORS, MASKED_UNITS,
-    OPENING_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING, VARLINK_FOR_ROOT, graphics_device_rules,
-    udisks_declared, udisks_mount_options,
+    OPENING_UNIT, RELAY_UNIT, SLEEP_UNIT, UDISKS_MOUNT_OPTIONS, USB_HOLDING, VARLINK_FOR_ROOT,
+    graphics_device_rules, udisks_declared, udisks_mount_options,
 };
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
@@ -98,10 +100,11 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Kind, Network, Output, ProgramManifest, Restart, Root, Shown,
-    Stopped, User,
+    AddressFamily, Capability, Kind, Network, Output, Pids, ProgramManifest, Recovery, Restart,
+    Root, Shown, Stopped, User,
 };
 
+use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
@@ -264,15 +267,16 @@ impl Module for Hardening {
 
     fn after(&self) -> &'static [ModuleId] {
         // The units of the USB admission service are written by the unit
-        // module's code, which is registered before this one.
-        &[systemfile::ID, apt::ID, systemd::ID]
+        // module's code, which is registered before this one; the relay's
+        // account by the account module's.
+        &[systemfile::ID, apt::ID, systemd::ID, account::ID]
     }
 
-    /// `atomos-hotplug`, root's alone to run: its units are root's.
+    /// `atomos-hotplug`, which the relay's account runs as well as root.
     fn programs(&self) -> &'static [Runs] {
         &[Runs {
             program: &atomos_programs::HOTPLUG,
-            mode: 0o700,
+            mode: 0o755,
         }]
     }
 
@@ -335,6 +339,7 @@ impl Legacy for Hardening {
         let step = systemd::written_by(&admission(seated))
             .into_iter()
             .chain(systemd::written_by(&opening()))
+            .chain(seated.then(relay).iter().flat_map(systemd::written_by))
             .fold(step, Step::writes);
         let step = masked()
             .fold(step, |step, (link, _)| step.writes(Place::path(link)))
@@ -348,6 +353,15 @@ impl Legacy for Hardening {
         let step = CREDENTIAL_IMPORTS.iter().fold(step, |step, import| {
             step.writes(systemd::importing_none(import.unit))
         });
+        // Where a person sits at it, the account databases the relay's
+        // account is chosen from and written into.
+        let step = if seated {
+            account::DATABASES.iter().fold(step, |step, file| {
+                step.reads(Place::path(file)).writes(Place::path(file))
+            })
+        } else {
+            step
+        };
         Ok(vec![VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
             step.writes(systemd::for_root_at(socket.unit))
         })])
@@ -464,11 +478,27 @@ impl Legacy for Hardening {
             .inputs
             .get("seated")
             .is_some_and(|seated| seated == "true");
-        systemd::install(image, ID, &admission(seated))?;
-        systemd::install(image, ID, &opening())?;
+        admitting(image, seated)?;
         apt::install(build, &Request::of([CRASH_HANDLER_PACKAGE])?)?;
         systemd::harden(build.image, &CRASH_HANDLER_SERVICE)
     }
+}
+
+/// The USB admission service and the unit that opens it, and -- where a
+/// person sits at the machine (`seated`) -- the relay of logind's word,
+/// its account, and the sleep's wait for the service (decision 0310).
+fn admitting(image: &mut atomos_modulekit::rootfs::Rootfs, seated: bool) -> Result<(), Error> {
+    systemd::install(image, ID, &admission(seated))?;
+    systemd::install(image, ID, &opening())?;
+    if seated {
+        account::install(
+            image,
+            &Account::service(&atomos_config::accounts::HOTPLUG_RELAY),
+        )?;
+        systemd::install(image, ID, &relay())?;
+        systemd::install(image, ID, &sleep())?;
+    }
+    Ok(())
 }
 
 /// Each masked generator's link, with why it is masked.
@@ -483,9 +513,14 @@ fn masked() -> impl Iterator<Item = (String, &'static str)> {
 /// was there at the lock and the latch, kept until the machine stops.
 pub const ADMISSION_RUNTIME: &str = "atomos-hotplug";
 
-/// The system bus's socket, the one of the machine's `/run` the admission
-/// service sees: logind says there whether a person is present.
+/// The system bus's socket, which the relay alone of the admission
+/// service's units sees: logind says there whether a person is present.
 pub const SYSTEM_BUS_SOCKET: &str = "/run/dbus/system_bus_socket";
+
+/// logind's sessions' directory, which it writes a session's state into
+/// and the relay watches: a session's `State` changes with no signal
+/// (systemd 257.13 and 263, `session_save`).
+pub const SESSIONS: &str = "/run/systemd/sessions";
 
 /// systemd's socket a service tells it is ready on (`NOTIFY_SOCKET`).
 pub const NOTIFY_SOCKET: &str = "/run/systemd/notify";
@@ -506,9 +541,11 @@ pub const USBCORE_DEFAULT: &str = "/sys/module/usbcore/parameters/authorized_def
 /// with no capability and no device ([`Root::Peripherals`]). In a network
 /// namespace of its own, which the kernel's announcements reach (the
 /// coordinator, 2026-12-24 10:05), with netlink for them and local sockets
-/// for logind's; of the
-/// machine's `/run` it sees the system bus's socket and systemd's
-/// for its readiness alone -- not the manager's private socket. Started
+/// for systemd's readiness and the relay's socket, which it binds in its
+/// runtime directory; of the machine's `/run` it sees systemd's socket for
+/// its readiness alone -- neither the system bus's nor the manager's
+/// private socket (roadmap M4.176) -- and, seated, systemd's user
+/// database's, which names the relay's account (decision 0317). Started
 /// again at once whatever ended it, and on its failure for good the unit
 /// that opens every gate is started ([`opening`]); its runtime directory
 /// outlasts each run until the machine stops, and the out-of-memory killer
@@ -536,15 +573,19 @@ pub fn admission(seated: bool) -> Service {
     program.directories.runtime_preserved = true;
     program.directories.private_runtime = true;
     program.writable = SWITCHES.iter().map(|path| (*path).to_owned()).collect();
-    program.own_run = Some(
-        [SYSTEM_BUS_SOCKET, NOTIFY_SOCKET]
-            .into_iter()
-            .map(|path| Shown {
-                path: path.to_owned(),
-                needed: false,
-            })
-            .collect(),
-    );
+    let mut shown = vec![Shown {
+        path: NOTIFY_SOCKET.to_owned(),
+        needed: false,
+    }];
+    if seated {
+        // The relay's account, asked of systemd's user database once at
+        // the start (decision 0317), whose socket every image carries.
+        shown.push(Shown {
+            path: atomos_hotplug::program::USER_DATABASE.to_owned(),
+            needed: true,
+        });
+    }
+    program.own_run = Some(shown);
     // Passed over by the out-of-memory killer: its end would open every
     // gate (decision 0310), and no person's process may end it by filling
     // the memory. Its own memory stays bounded by its ceiling.
@@ -552,6 +593,9 @@ pub fn admission(seated: bool) -> Service {
     program.limits.memory = Some(ADMISSION_MEMORY.to_owned());
     program.limits.tasks = Some(ADMISSION_TASKS);
     let mut service = Service::declared(program).wanted_by("multi-user.target");
+    if seated {
+        service.after = vec!["systemd-userdbd.socket".to_owned()];
+    }
     service.on_failure = vec![format!("{OPENING_UNIT}.service")];
     service.conditions = vec![(
         "ConditionKernelCommandLine".to_owned(),
@@ -566,11 +610,125 @@ pub fn admission(seated: bool) -> Service {
 const SPARED: i16 = -1000;
 
 /// The admission service's memory: a round over the whole bus, the kernel's
-/// module tables and logind's connection, with room to spare.
+/// module tables and the relay's connection, with room to spare.
 const ADMISSION_MEMORY: &str = "64M";
 
 /// The admission service's tasks: one process of one thread, and one spare.
 const ADMISSION_TASKS: u32 = 2;
+
+/// The relay of logind's word to the USB admission service (roadmap
+/// M4.176): `atomos-hotplug relay` for the seat `seat0`, as an account of
+/// its own with no capability, the first of a PID namespace of its own --
+/// it handles `SIGTERM` itself, read from a signalfd -- reaching local
+/// sockets alone. Of the machine's `/run` it sees, read-only, the system
+/// bus's socket, which it is a client on, logind's sessions' directory,
+/// which it watches, and the directory of the admission service's socket,
+/// which it watches and connects to; nothing else. A fixed account rather
+/// than a user of the moment: the service asks systemd's user database for
+/// the relay's uid once at its start and refuses every other peer, so
+/// the uid must be the same before and after either restarts. After the
+/// admission service, which makes the socket's directory, logind and the
+/// bus, and before anybody logs in; started again whatever ended it, after
+/// a wait that grows and with no start limit (`RELAY_RECOVERY`), and only
+/// where the kernel holds new USB devices.
+#[must_use]
+pub fn relay() -> Service {
+    let mut program = ProgramManifest::new(
+        RELAY_UNIT,
+        "Tell the USB admission service what logind says of the person at the seat",
+    )
+    .program(&atomos_programs::HOTPLUG, &["relay", "--seat", "seat0"])
+    .reaching(Network::Unix);
+    program.user = User::Fixed(atomos_hotplug::relay::ACCOUNT.to_owned());
+    program.pids = Pids::Own;
+    program.restart = Restart::Persisting(RELAY_RECOVERY);
+    program.stopped = Stopped::WithinSeconds;
+    program.own_run = Some(
+        [
+            SYSTEM_BUS_SOCKET.to_owned(),
+            SESSIONS.to_owned(),
+            format!("/run/{}", atomos_hotplug::presence::interface::DIRECTORY),
+        ]
+        .into_iter()
+        .map(|path| Shown { path, needed: true })
+        .collect(),
+    );
+    program.limits.memory = Some(RELAY_MEMORY.to_owned());
+    program.limits.tasks = Some(RELAY_TASKS);
+    let mut service = Service::declared(program).wanted_by("multi-user.target");
+    service.conditions = vec![(
+        "ConditionKernelCommandLine".to_owned(),
+        USB_HOLDING.to_owned(),
+    )];
+    service.after = vec![
+        format!("{ADMISSION_UNIT}.service"),
+        "systemd-logind.service".to_owned(),
+        "dbus.service".to_owned(),
+    ];
+    service.before = vec!["systemd-user-sessions.service".to_owned()];
+    service
+}
+
+/// The unit that asks the admission service for the round of the sleep
+/// (roadmap M4.176; the coordinator's ruling of 2026-12-26 on the review's
+/// finding 1): `atomos-hotplug sleep`, run to its end before `sleep.target`
+/// in the relay's account, confined as the relay is but for the system bus
+/// and logind's sessions, which it does not reach -- of the machine's `/run`
+/// it sees the directory of the admission service's socket alone,
+/// read-only. The sleep waits for it as for logind's `delay` inhibitor,
+/// which logind grants a process that is not root through polkit alone; it
+/// ends within its own bound however the service answers, and systemd's
+/// bound on its run (`SLEEP_TIME`) is the last word. Only where the kernel
+/// holds new USB devices.
+#[must_use]
+pub fn sleep() -> Service {
+    let mut program = ProgramManifest::new(
+        SLEEP_UNIT,
+        "Ask the USB admission service to decide every device before the machine sleeps",
+    )
+    .program(&atomos_programs::HOTPLUG, &["sleep"])
+    .reaching(Network::Unix);
+    program.kind = Kind::Oneshot;
+    program.user = User::Fixed(atomos_hotplug::relay::ACCOUNT.to_owned());
+    program.pids = Pids::Own;
+    program.restart = Restart::Never;
+    program.stopped = Stopped::WithinSeconds;
+    program.own_run = Some(vec![Shown {
+        path: format!("/run/{}", atomos_hotplug::presence::interface::DIRECTORY),
+        needed: true,
+    }]);
+    program.limits.memory = Some(RELAY_MEMORY.to_owned());
+    program.limits.tasks = Some(RELAY_TASKS);
+    program.limits.time = Some(SLEEP_TIME.to_owned());
+    let mut service = Service::declared(program).wanted_by("sleep.target");
+    service.conditions = vec![(
+        "ConditionKernelCommandLine".to_owned(),
+        USB_HOLDING.to_owned(),
+    )];
+    service.after = vec![format!("{ADMISSION_UNIT}.service")];
+    service.before = vec!["sleep.target".to_owned()];
+    service
+}
+
+/// systemd's bound on the sleep's unit: twice the program's own
+/// (`atomos_hotplug::sleep::BOUND`), for a program that does not end.
+const SLEEP_TIME: &str = "10s";
+
+/// The waits before the relay is started again, however it ended: from a
+/// tenth of a second to five, and never given up -- nobody counts as
+/// present while it is not there.
+const RELAY_RECOVERY: Recovery = Recovery {
+    first: "100ms",
+    steps: 4,
+    last: "5s",
+};
+
+/// The relay's memory: logind's connection and the service's, each
+/// bounded, with room to spare.
+const RELAY_MEMORY: &str = "32M";
+
+/// The relay's tasks: one process of one thread, and one spare.
+const RELAY_TASKS: u32 = 2;
 
 /// The unit that opens every gate where the admission service could not
 /// run (decision 0310, "What opens the gates"): `atomos-hotplug open`, run
