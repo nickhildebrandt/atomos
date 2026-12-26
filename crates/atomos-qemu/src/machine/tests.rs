@@ -274,6 +274,16 @@ fn a_machine_without_a_tpm_is_told_of_none() {
 }
 
 #[test]
+fn an_emulated_machine_is_waited_for_twenty_times_as_long_as_one_on_kvm() {
+    // Requirement: measurement 0061 -- a boot on the virtual clock took
+    // eight times as long idle, and a busy machine longer still; one
+    // factor for `atomos test` and the acceptance tests. Oracle: the
+    // factors written out.
+    assert_eq!(Accelerator::Kvm.slower(), 1);
+    assert_eq!(Accelerator::Emulated.slower(), 20);
+}
+
+#[test]
 fn an_emulated_bench_held_and_ending_at_its_reboot_says_each_once() {
     let machine = Machine {
         accelerator: Accelerator::Emulated,
