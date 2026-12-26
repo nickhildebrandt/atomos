@@ -82,6 +82,27 @@ pub struct Pool<'a> {
     name: String,
 }
 
+impl Zfs {
+    /// The imported pool `name` let go by its name alone, opened anew and
+    /// exported as [`Pool::export_waiting`] exports it: what lets go a pool
+    /// whose own look failed, no handle of it had (`zpool_open_canfail()`,
+    /// then `zpool_export()`, never forced).
+    ///
+    /// # Errors
+    ///
+    /// As [`Zfs::pool`] where it is not opened -- none imported by that
+    /// name among them -- and as [`Pool::export_waiting`].
+    #[doc(alias = "zpool_export")]
+    pub fn let_go(
+        &self,
+        name: &str,
+        whole: Duration,
+        nap: impl FnMut(Duration, &Error),
+    ) -> Result<(), Error> {
+        self.pool(name)?.export_waiting(whole, nap)
+    }
+}
+
 /// Why a pool is as it is (`zpool_status_t`, `<libzfs.h>`): its status
 /// and the message ID of ZFS's knowledge base that explains it.
 #[derive(Debug, Clone, PartialEq, Eq)]
