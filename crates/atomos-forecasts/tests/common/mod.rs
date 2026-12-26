@@ -17,7 +17,7 @@ use atomos_forecasts::accounts::Accounts;
 use atomos_forecasts::cache::Cache;
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::{Fetcher, configuration};
-use atomos_forecasts::journal::Journal;
+use atomos_forecasts::journal::{Journal, PROGRAM};
 use atomos_forecasts::service::{Clock, Service};
 use atomos_testkit::published::{Document, Published};
 use atomos_user_database::user;
@@ -69,7 +69,7 @@ impl Write for Said {
 impl Said {
     /// A journal that writes here.
     pub(crate) fn journal(&self) -> Journal {
-        Journal::new(self.clone())
+        Journal::new(PROGRAM, self.clone())
     }
 
     /// Every line said so far.
