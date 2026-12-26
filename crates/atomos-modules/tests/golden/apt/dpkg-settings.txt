@@ -441,3 +441,10 @@ path-exclude /usr/lib/systemd/system/NetworkManager-dispatcher.service
 path-exclude /usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service
 path-exclude /usr/share/dbus-1/system.d/nm-dispatcher.conf
 path-exclude /usr/share/man/*/NetworkManager-dispatcher.8.gz
+
+# A package's client of its daemon, where atomos's own client speaks the
+# daemon's protocol: one client per protocol, and no program in an image
+# that only stood in for it (decision 0313).
+path-exclude /usr/sbin/unbound-control
+path-exclude /usr/sbin/unbound-control-setup
+path-exclude /usr/share/munin/plugins/unbound_munin_
