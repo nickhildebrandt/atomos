@@ -1162,6 +1162,9 @@ impl<S: Screen> Session<S> {
         for dropped in self.clients.take_dropped() {
             self.said.push((Priority::Warning, dropped.to_string()));
         }
+        for held in self.clients.take_held() {
+            self.said.push((Priority::Notice, held.to_string()));
+        }
         self.kiosk_client_left();
         self.count_commits();
         self.desktop.repick_if_stale(milliseconds(now_us));

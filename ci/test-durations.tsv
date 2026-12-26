@@ -496,10 +496,27 @@ crates/atomos-session-manager/tests/ending.rs	Duration::from_millis(200)	how lon
 crates/atomos-session-manager/tests/serving.rs	Duration::from_millis(100)	the watchdog's time handed to the service, shorter than its unit's two minutes: the beat its pings are counted against
 crates/atomos-settingsd/tests/sound.rs	Duration::from_millis(100)	half the watchdog's time handed to the daemon, shorter than the machine's minute: the beat its rounds are counted against while the sound is followed
 crates/atomos-system-settings/tests/pulse.rs	Duration::from_millis(500)	the wait a test lets pass, its subject: a halted sound server answers nothing within it, and the request sent is answered once it goes on
+crates/atomos-wayland/src/clients/account.rs	Duration::from_millis(1)	the processor time a handler of the test keeps the thread busy for, or a cost an account is given, which the account counts by its kind; the tests' subject
+crates/atomos-wayland/src/clients/account.rs	Duration::from_millis(2)	the processor time a handler of the test keeps the thread busy for, or a cost an account is given, which the account counts by its kind; the tests' subject
+crates/atomos-wayland/src/clients/account.rs	Duration::from_millis(3)	the processor time a handler of the test keeps the thread busy for, or what two costs of one kind add up to; the tests' subject
+crates/atomos-wayland/src/clients/account.rs	Duration::from_millis(4)	a later call's cost of a kind, which costs added count with the earlier, or what two handlers of the clean-up used at the least; the tests' subject
+crates/atomos-wayland/src/clients/account.rs	Duration::from_millis(5)	a cost an account is given, the costliest of its kinds; the test's subject
+crates/atomos-wayland/src/clients/account.rs	Duration::from_millis(10)	the processor time an account covers, of which what no handler used is its rest; the test's subject
+crates/atomos-wayland/src/clients/account.rs	Duration::from_millis(14)	what two accounts added cover together; the test's subject
+crates/atomos-wayland/src/clients/account.rs	Duration::from_millis(20)	the processor time a handler keeps the thread busy for before the account begins midway, of which it is charged none; the test's subject
+crates/atomos-wayland/src/clients/account.rs	Duration::from_secs(1)	what a clean-up of one handler of 1 ms covers at the most, from where its account began; the test's subject
 crates/atomos-wayland/src/clients/connections.rs	Duration::from_millis(1)	how far before the end of its interval an app's refusal is still not said again; the test's subject
 crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(5)	the processor time of a dispatch the test keeps busy far below its budget, which the deadline says it used; the test's subject
 crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(80)	the budget of a dispatch the test keeps busy past it, so that the deadline shuts its socket, or keeps busy for a machine that takes its time, so that it does not, and the budget of the bound the tests that decide the thread's step and its looks themselves hand the code; the tests' subject
 crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(20)	a budget whose time passes, in one test with the dispatch held still and the socket kept, in the other with no dispatch and the deadline's thread asleep after, and the judged part of the bound the tests that decide the thread's step and its looks themselves hand the code; the tests' subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(10)	the accounted part of the bound the tests that decide the thread's step and its looks hand the code, where a call's account begins; the tests' subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(2)	the processor time of a dispatch short of its account and its budget, which a look answers with its next; the test's subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(8)	the processor time of a dispatch short of its account, which a look answers with its next; the test's subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(4)	the processor time of a dispatch short of its account, however near the budget, which a look answers with its next; the test's subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(6)	what a dispatch of 4 ms has left of its account of 10 ms, when it is looked at next; the test's subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(400)	the budget of a dispatch the test keeps busy past its accounted part and far short of the budget, so that its account is kept and its socket not shut; the test's subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(1)	the processor time the test keeps a dispatch busy for between two asks whether its account is kept yet; the test's subject
+crates/atomos-wayland/src/clients/deadline.rs	Duration::from_millis(40)	the budget of a clean-up watched, which shuts no socket however long it takes; the test's subject
 crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(10)	a processor's time not its tasks', read from a /proc/stat of the test's and compared with what a sample says; the test's subject
 crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_micros(1500)	a control group's stall, read from a memory.pressure of the test's and compared with what a sample says; the test's subject
 crates/atomos-wayland/src/clients/machine/mod.rs	Duration::from_millis(40)	a processor's steal, read from a /proc/stat of the test's and compared with what a sample says; the test's subject
@@ -520,11 +537,23 @@ crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(262)	the processo
 crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(70)	the part of a dispatch's or a window's time measured, which the line of an ending says; the test's subject
 crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(64)	the client's own part of the time measured, which the line of its ending says; the test's subject
 crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(150)	the part of a window measured, all of it the client's own, which the line of its ending says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(2)	the processor time a call's requests used, which the line of a call held says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(310)	the processor time a call's clean-up used, which the line of a call held says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(250)	the part of a clean-up accounted, which the line of a call held says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(5)	what binds of one kind cost, which the line of a call held says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(9)	the part of a call's requests accounted, which the line of a call held says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_micros(900)	a clean-up accounted for less than a millisecond, which the line of a call held leaves out; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(80)	the processor time a clean-up alone used, which its line says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(20)	the part of a clean-up alone accounted, which its line says; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(180)	what the requests of one kind cost, which the line of an ending names as its costliest; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(1)	what the destructions of a kind cost, fewer than the costliest, which the line of an ending leaves unnamed; the test's subject
+crates/atomos-wayland/src/clients/mod.rs	Duration::from_millis(190)	the part of a dispatch accounted, which the line of an ending says; the test's subject
 crates/atomos-wayland/src/clients/spent.rs	Duration::from_millis(100)	the processor time of one dispatch added to a window, summed span by span; the tests' subject
 crates/atomos-wayland/tests/clients.rs	Duration::from_micros(100)	the processor time one request costs the test's compositor where a test makes it costly, far more than writing it costs the client; the tests' subject
 crates/atomos-wayland/tests/clients.rs	Duration::from_millis(1)	the processor time of the test's compositor after which a machine that stalls says its stall again, so that the stall goes with the clock; the test's subject
 crates/atomos-wayland/tests/clients.rs	Duration::from_micros(10)	the processor time making one region costs the test's compositor on a machine that takes all of it, so that a client making objects without a pause keeps it past the budget; the test's subject
 crates/atomos-wayland/tests/clients.rs	Duration::from_millis(250)	the time between two bursts on the clients' clock, the spacing the window is for; the tests' subject
+crates/atomos-wayland/tests/clients.rs	Duration::from_millis(2)	the processor time destroying one region costs the test's compositor where a test makes it costly, 200 of them past a dispatch's budget: the clean-up train C charged its panel for; the tests' subject
 crates/atomos-picture-loader/tests/confined.rs	Duration::from_millis(200)	the deadline a silent decode helper is given, the test's subject: the loader gives the helper up at it and says it
 crates/atomos-picture/src/client.rs	Duration::from_millis(50)	the deadline a silent decode helper is given, the test's subject: the exchange gives the helper up at it and says it
 crates/atomos-camera/src/pipeline.rs	Duration::from_millis(33)	the frame budget asserted on the processor's measured conversion: a frame's period at 30 frames a second
