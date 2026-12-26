@@ -2683,7 +2683,6 @@ dependencies = [
  "atomos-signer",
  "atomos-template",
  "atomos-time",
- "atomos-time-record",
  "atomos-tsv",
  "atomos-uefi-variables",
  "atomos-unbound-control",
@@ -3563,11 +3562,13 @@ name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
  "atomos-dbus",
+ "atomos-error",
  "atomos-event-loop",
  "atomos-hexadecimal",
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-world",
  "jiff",
  "thiserror",
 ]

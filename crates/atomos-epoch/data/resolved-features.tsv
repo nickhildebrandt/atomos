@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	9a0c49c68b1462d4
+inputs	82b4de529a901703
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -376,7 +376,6 @@ workspace	atomos-text-location 0.1.0	-
 workspace	atomos-textdomain 0.1.0	-
 workspace	atomos-time 0.1.0	-
 workspace	atomos-time-interface 0.1.0	-
-workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
 workspace	atomos-traffic-synthesis 0.1.0	-
@@ -1076,7 +1075,6 @@ workspace-tests	atomos-text-location 0.1.0	-
 workspace-tests	atomos-textdomain 0.1.0	-
 workspace-tests	atomos-time 0.1.0	-
 workspace-tests	atomos-time-interface 0.1.0	-
-workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-traffic-synthesis 0.1.0	-
@@ -1618,6 +1616,7 @@ release	atomos-provider-simulator 0.1.0	-
 release	atomos-publicsuffix 0.1.0	-
 release	atomos-pulseaudio 0.1.0	-
 release	atomos-qemu 0.1.0	-
+release	atomos-qr 0.1.0	-
 release	atomos-quantity-notation 0.1.0	-
 release	atomos-realtime 0.1.0	-
 release	atomos-recipe 0.1.0	-
@@ -1686,7 +1685,6 @@ release	atomos-text-location 0.1.0	-
 release	atomos-textdomain 0.1.0	-
 release	atomos-time 0.1.0	-
 release	atomos-time-interface 0.1.0	-
-release	atomos-time-record 0.1.0	-
 release	atomos-toolchain-file 0.1.0	-
 release	atomos-tpm 0.1.0	-
 release	atomos-traffic-synthesis 0.1.0	-
@@ -2091,6 +2089,7 @@ atomos-cli	atomos-protobuf 0.1.0	-
 atomos-cli	atomos-provider-simulator 0.1.0	-
 atomos-cli	atomos-publicsuffix 0.1.0	-
 atomos-cli	atomos-qemu 0.1.0	-
+atomos-cli	atomos-qr 0.1.0	-
 atomos-cli	atomos-quantity-notation 0.1.0	-
 atomos-cli	atomos-realtime 0.1.0	-
 atomos-cli	atomos-recipe 0.1.0	-
@@ -2126,7 +2125,6 @@ atomos-cli	atomos-test-world 0.1.0	-
 atomos-cli	atomos-text-location 0.1.0	-
 atomos-cli	atomos-time 0.1.0	-
 atomos-cli	atomos-time-interface 0.1.0	-
-atomos-cli	atomos-time-record 0.1.0	-
 atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tpm 0.1.0	-
 atomos-cli	atomos-tree-digest 0.1.0	-
@@ -2372,6 +2370,7 @@ atomos-manual-build	atomos-protobuf 0.1.0	-
 atomos-manual-build	atomos-provider-simulator 0.1.0	-
 atomos-manual-build	atomos-publicsuffix 0.1.0	-
 atomos-manual-build	atomos-qemu 0.1.0	-
+atomos-manual-build	atomos-qr 0.1.0	-
 atomos-manual-build	atomos-quantity-notation 0.1.0	-
 atomos-manual-build	atomos-realtime 0.1.0	-
 atomos-manual-build	atomos-recipe 0.1.0	-
@@ -2415,7 +2414,6 @@ atomos-manual-build	atomos-test-world 0.1.0	-
 atomos-manual-build	atomos-text-location 0.1.0	-
 atomos-manual-build	atomos-time 0.1.0	-
 atomos-manual-build	atomos-time-interface 0.1.0	-
-atomos-manual-build	atomos-time-record 0.1.0	-
 atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tpm 0.1.0	-
 atomos-manual-build	atomos-traffic-synthesis 0.1.0	-
