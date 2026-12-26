@@ -467,7 +467,7 @@ fn selection_not_detected(
     root: &Path,
 ) -> Option<atomos_config::warnings::Warning> {
     let here = sockets_here(root);
-    let named = sockets_named(settings);
+    let named = settings.sockets_named();
     let absent: Vec<&str> = named
         .iter()
         .filter(|socket| !here.contains(socket.as_str()))
@@ -508,25 +508,6 @@ fn selection_not_detected(
             why.join("; and ")
         ),
     ))
-}
-
-/// The sockets the settings bind a network to, by hardware address or PCI
-/// slot, a bond's by each of its own, each once and in order.
-fn sockets_named(settings: &atomos_settings::Settings) -> Vec<String> {
-    let mut named: Vec<String> = Vec::new();
-    for wiring in &settings.networks {
-        let sockets = settings
-            .bonds
-            .iter()
-            .find(|bond| bond.name == wiring.socket)
-            .map_or_else(|| vec![wiring.socket.clone()], |bond| bond.sockets.clone());
-        for socket in sockets {
-            if !named.contains(&socket) {
-                named.push(socket);
-            }
-        }
-    }
-    named
 }
 
 /// The sockets of the machine whose root is `root`, as the settings name
@@ -1485,7 +1466,7 @@ mod tests {
         let settings = wired();
         // A bond's sockets each, then a socket of its own, each once.
         assert_eq!(
-            super::sockets_named(&settings),
+            settings.sockets_named(),
             ["a4:bb:6d:00:1f:02", "a4:bb:6d:00:1f:03", "pci-0000:04:00.0"]
         );
         // On the machine itself, every socket there, its disks fixed in it:
