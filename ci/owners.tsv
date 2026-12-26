@@ -324,6 +324,14 @@ macro	afl::fuzz	-	where-depended	a fuzz target runs its input through atomos_fuz
 macro	afl::fuzz_nohook	-	where-depended	a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)
 macro	afl::fuzz_with_reset	-	where-depended	a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)
 macro	afl::fuzz_with_reset_nohook	-	where-depended	a fuzz target runs its input through atomos_fuzz::run, on the one fixed stack (CONTRIBUTING.md §7, C-FUZZ-1, class C)
+# Every interface the compositor serves is handed to its handlers by
+# atomos-wayland's own delegation, which counts each request, destruction
+# and bind in the account of the dispatch under way, and releases the
+# dispatch at the clean-up after clients gone (atomos_wayland::clients::
+# account; block panelbudget): wayland-server's delegation, which does
+# neither, is refused by its resolved path.
+macro	wayland_server::delegate_dispatch	-	where-depended	an interface is handed to its handlers by atomos_wayland::delegate_dispatch, which accounts each message (clients::account)
+macro	wayland_server::delegate_global_dispatch	-	where-depended	a global is handed to its handlers by atomos_wayland::delegate_global_dispatch, which accounts each bind (clients::account)
 # No Git library in atomos's own code (C-DEPS-2, class S; Q-491 of
 # 2026-12-16, Q-423 as amended 2026-12-20): what atomos needs of a
 # history it writes in Rust, and Git stays a person's optional tool outside

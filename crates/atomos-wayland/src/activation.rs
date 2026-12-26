@@ -373,9 +373,9 @@ where
 #[macro_export]
 macro_rules! delegate_activation {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_token_v1::XdgActivationTokenV1: $crate::activation::TokenRequest] => $crate::activation::ActivationState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_v1::XdgActivationV1: ()] => $crate::activation::ActivationState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::xdg_activation::server::xdg_activation_token_v1::XdgActivationTokenV1: $crate::activation::TokenRequest] => $crate::activation::ActivationState);
     };
 }
 

@@ -498,8 +498,8 @@ impl EventSource for ContextListenerSource {
 #[macro_export]
 macro_rules! delegate_security_context {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::WpSecurityContextManagerV1: ()] => $crate::security_context::SecurityContextState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::WpSecurityContextManagerV1: ()] => $crate::security_context::SecurityContextState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_v1::WpSecurityContextV1: $crate::security_context::ContextData] => $crate::security_context::SecurityContextState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::WpSecurityContextManagerV1: ()] => $crate::security_context::SecurityContextState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_manager_v1::WpSecurityContextManagerV1: ()] => $crate::security_context::SecurityContextState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::security_context::server::wp_security_context_v1::WpSecurityContextV1: $crate::security_context::ContextData] => $crate::security_context::SecurityContextState);
     };
 }

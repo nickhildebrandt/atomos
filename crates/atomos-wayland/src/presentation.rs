@@ -261,9 +261,9 @@ fn feedback<D>(
 #[macro_export]
 macro_rules! delegate_presentation {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation: ()] => $crate::presentation::PresentationState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation: ()] => $crate::presentation::PresentationState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback: ()] => $crate::compositor::Inert);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation: ()] => $crate::presentation::PresentationState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation::WpPresentation: ()] => $crate::presentation::PresentationState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback: ()] => $crate::compositor::Inert);
     };
 }
 
