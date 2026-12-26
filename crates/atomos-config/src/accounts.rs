@@ -218,6 +218,12 @@ pub const PRINTD: Own = Own {
     module: "printing",
 };
 
+/// The relay of logind's word to the USB admission service, on a machine a
+/// person sits at (roadmap M4.176): `atomos_hotplug::relay::ACCOUNT`.
+pub const HOTPLUG_RELAY: Own = Own {
+    name: "atomos-hotplug-relay",
+    module: "hardening",
+};
 /// Every service account atomos's own modules make under a fixed name, and
 /// nothing else: the account module makes one of atomos's own from an
 /// entry of this list alone (`atomos_modules::account::Account::service`),
@@ -248,6 +254,7 @@ pub const ATOMOS: &[Own] = &[
     SCANNER,
     PRINTD,
     SIGNER,
+    HOTPLUG_RELAY,
 ];
 
 /// A hub's receiving accounts, one a machine it pulls, each named
