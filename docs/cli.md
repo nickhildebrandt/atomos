@@ -1460,7 +1460,9 @@ nobody up. It exits non-zero where a step or a recipe fails, saying which.
 $ atomos build examples/office/gw01.atomos.yaml --recipes-only
 ┌─ Recipes [..]
 ...
-│ OpenZFS 2.4.5 for [..] in the cache [..] │
+│ OpenZFS 2.4.5, its userland [..] the cache [..] │
+│ OpenZFS 2.4.5, its modules for [..] the cache [..] │
+│ [..] │
 │ the XDP ingress program [..] the cache [..] │
 └[..]
 ...
