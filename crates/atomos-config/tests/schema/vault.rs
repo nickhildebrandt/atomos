@@ -85,3 +85,19 @@ fn a_vault_opens_at_boot_by_every_way_and_a_machine_without_one_opens_none() {
         );
     }
 }
+
+#[test]
+fn the_ca_root_is_rotated_by_the_name_of_the_compartment_it_is_kept_in() {
+    // Technique: one source. Oracle: Q-485 -- the root is kept in a
+    // compartment of its own, and `atomos key rotate ca-root` makes it
+    // anew there: the name it is rotated by names that compartment.
+    use atomos_vault::compartment::{Compartment, Kept, Signing};
+
+    let named = Compartment::named(&format!(
+        "signing/{}",
+        atomos_config::schema::vault::CA_ROOT
+    ))
+    .expect("a compartment");
+    assert_eq!(named.kept(), Kept::Signing(Signing::CaRoot));
+    assert_eq!(named, Compartment::signing(Signing::CaRoot));
+}

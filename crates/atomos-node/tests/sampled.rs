@@ -22,9 +22,9 @@ use atomos_node::otlp::metrics::{self, Data, Number};
 use atomos_node::program::{Context, Https};
 use atomos_node::sampling::{self, Sampler};
 use atomos_node::settings::METRICS;
+use atomos_pki::authority::{Issued, Root};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
-use atomos_vault::authority::{Issued, Root};
 
 /// The provider the test reads.
 const PROVIDER: &str = "de.ts13.atomos.Brake";
@@ -43,8 +43,8 @@ impl Issuer {
         Self {
             root: root.certificate().expect("its certificate"),
             receiver: root
-                .servers(now)
-                .and_then(|servers| servers.server(&["localhost"], now))
+                .issuing(now)
+                .and_then(|servers| servers.server(&["localhost"], now, i64::MAX))
                 .expect("the receiver's"),
             machine: root
                 .clients(now)

@@ -834,13 +834,13 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
 
 /// Verifies: REQ-VAULT-244. Technique: fault-injection. Oracle: specification.
 fn a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_file() {
-    // Requirement: the internal CA's root a machine trusts is bound before its
+    // Requirement: the project's CA root a machine trusts is bound before its
     // claims are derived, by `validate`, `protection show` and `coverage show`
     // alike (`claiming::bound`), and a file there that is not the one
     // certificate the build writes is refused naming the file and `atomos key
     // rotate ca-root`, which makes it anew -- said by the error, since no step
     // of the route names the binding. Technique: fault injection, the gateway
-    // fixture (which serves NTS by the internal CA, so trusts its root) with
+    // fixture (which serves NTS by the project's CA, so trusts its root) with
     // no root, then with a root file that is no certificate. Oracle: the
     // file's name and the refusal's words, as the remedy the requirement
     // names. Its `updates` line is left out: the project admits no
@@ -887,7 +887,7 @@ fn a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_fil
         assert!(
             whole.contains(
                 "atomos.project.keys/ca-root.crt is not the one certificate the build writes of \
-                 the internal CA's root"
+                 the project's CA root"
             ) && whole.contains("`atomos key rotate ca-root`"),
             "{arguments:?}: {whole}"
         );

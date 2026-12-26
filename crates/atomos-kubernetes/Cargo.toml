@@ -40,11 +40,11 @@ thiserror = { workspace = true }
 # The name of the test's program, which its user certificate is issued for
 # (decision 0319).
 atomos-namespace = { workspace = true }
-# The tests' timeouts, and the configuration every property test runs by.
-atomos-testkit = { workspace = true }
 # The certificates of a test's API server and its client, issued as the
 # project's and the cluster's authorities issue them.
-atomos-vault = { workspace = true }
+atomos-pki = { workspace = true }
+# The tests' timeouts, and the configuration every property test runs by.
+atomos-testkit = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_kubernetes_*.rs.
 proptest = { workspace = true }

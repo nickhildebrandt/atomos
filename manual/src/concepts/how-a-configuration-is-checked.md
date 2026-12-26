@@ -111,7 +111,7 @@ carries untagged is said as the image has it. A cell that a class requires
 and that nothing accounts for is atomos's own fault, and `atomos validate`,
 `atomos protection show`, `atomos coverage show` and every build refuse the
 configuration for it, naming the cell. All four bind the machine one way:
-to the internal CA's root it trusts, the project's SSH host authority and
+to the project's CA root it trusts, the project's SSH host authority and
 the host certificate kept for it, and the sockets its file names -- and a
 settings file's, where `validate --settings` or `build --settings` names
 one. So the cells `atomos protection show` shows hold the claims that

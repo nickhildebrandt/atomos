@@ -542,7 +542,7 @@ fn each_finding_is_said_once_by_its_entry_or_as_acknowledged() {
 
 #[test]
 fn a_machine_keeps_its_own_keys_below_the_instance_s() {
-    // Two machines of one project are two identities; the internal CA's
+    // Two machines of one project are two identities; the project's CA
     // root is the whole instance's, above them.
     let machine = super::machine_at(
         Path::new("office/atomos.project.yaml"),

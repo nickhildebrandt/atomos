@@ -1125,7 +1125,7 @@ mod tests {
                 .expose_secret(),
             b"the machine's"
         );
-        assert!(format!("{opened:?}").contains("machine: \"gw01\""));
+        assert!(format!("{opened:?}").contains("Machine(\"gw01\")"));
         // Through a new key, for those who stay.
         let rekeyed = opened.rekeyed(&public(&admins[1..])).expect("rekeyed");
         let again = Vault::open(&rekeyed.written().expect("written"), &admins[1]).expect("opens");
@@ -1497,7 +1497,6 @@ mod tests {
         assert_eq!(
             kept,
             [
-                KeyKind::InternalRoot,
                 KeyKind::ClusterAuthority,
                 KeyKind::ClusterServiceAccount,
                 KeyKind::ClusterToken,
