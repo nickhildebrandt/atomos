@@ -76,13 +76,9 @@ rather than a loop in each program.
    at a time over a socket that does not wait (it wants to read, or to
    write), ALPN chosen in the server's order, its group, suite and version
    readable; decision 0261's policy unchanged, a client offering the
-   protocols it is given. **Session tickets for the edge alone**
-   (decision 0261 as amended on 2026-12-25, the coordinator's ruling):
-   an acceptor given `Tickets` issues and resumes TLS 1.3 tickets,
-   `psk_dhe_ke` only, never 0-RTT, each opened once, sealed under a key
-   the caller rotates and that lives in memory alone, at most a day; off
-   unless given, and never for a server that asks a client for a
-   certificate -- an acceptor asks none. No kTLS, no `io_uring`.
+   protocols it is given. No session tickets: an acceptor issues none and
+   resumes no session (decision 0261, as amended on 2026-12-26: the
+   tickets of 2026-12-25 taken out again). No kTLS, no `io_uring`.
 7. **Datagrams in atomos-syscall**: `recvmmsg` and `sendmmsg` with
    `UDP_SEGMENT`, `UDP_GRO` and the ECN codepoint each way; the reactor
    binds a group of datagram sockets, and **QUIC's datagrams are steered**
