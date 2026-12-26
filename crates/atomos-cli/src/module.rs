@@ -117,11 +117,11 @@ fn met_of(
 /// every module once, as its project assembles it, with its claims as it
 /// is assembled -- the one derivation of them the command's every reader of
 /// the machine as read reads ([`crate::reading::Machine`]). Never of a
-/// machine as a command binds it -- the trust module has work only where a
-/// root is bound (REQ-BUILD-770) -- and never served for a plan, which is of
-/// a machine as bound: the two configurations are asked apart, and only
-/// what is kept by its whole key, the firewall's proof, is the same for
-/// both.
+/// machine as a command binds it -- its steps carry the root, the SSH
+/// authority and the sockets bound (REQ-BUILD-770) -- and never served for a
+/// plan, which is of a machine as bound: the two configurations are asked
+/// apart, and only what is kept by its whole key, the firewall's proof, is
+/// the same for both.
 fn met(
     registry: &Registry,
     machines: &[crate::reading::Machine],
