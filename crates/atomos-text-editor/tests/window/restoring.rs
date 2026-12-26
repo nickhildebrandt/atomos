@@ -159,7 +159,7 @@ fn reading_tests() -> Vec<Test> {
         Test::new("a_draft_still_being_read_is_kept_at_quit", still_reading),
         Test::new("a_draft_half_read_is_kept_whole_at_quit", half_read_at_quit),
         Test::new(
-            "a_draft_is_not_written_over_while_its_document_is_read_or_read_in_part",
+            "a_draft_is_not_written_over_while_its_document_is_read_or_after_its_read_failed",
             draft_kept_while_reading,
         ),
         Test::new(
@@ -167,7 +167,7 @@ fn reading_tests() -> Vec<Test> {
             standard_input_drafted,
         ),
         Test::new(
-            "text_typed_during_a_read_is_drafted_once_the_read_ends",
+            "text_typed_during_a_read_is_stopped_and_the_read_drafted_once_it_ends",
             typed_while_reading,
         ),
         Test::new(
@@ -187,8 +187,8 @@ fn reading_tests() -> Vec<Test> {
             read_begun_while_drafting,
         ),
         Test::new(
-            "a_document_read_in_part_saved_elsewhere_keeps_its_draft_and_its_lock",
-            partial_saved_elsewhere,
+            "a_document_whose_read_failed_saved_elsewhere_keeps_its_draft_and_its_lock",
+            failed_saved_elsewhere,
         ),
         Test::new(
             "an_empty_page_read_again_is_kept_at_quit",
@@ -1584,8 +1584,8 @@ fn handed_over(path: &Path, text: &[u8]) {
 
 /// A draft whose auto-save delay ends while its document is being read
 /// again -- as the administrator, say, through a slow address -- is not
-/// written: the text half read in is no change of the person's, and would
-/// stand as their draft; another document's draft, due later, is written.
+/// written: the read's end replaces the text, and asks for the draft due
+/// then; another document's draft, due later, is written.
 fn autosave_waits_for_reading() {
     fresh_settings();
     let scratch = scratch();
@@ -1610,20 +1610,7 @@ fn autosave_waits_for_reading() {
     reading.insert_at_cursor("typed ");
     // Read again within the delay, from a stream that gives more than
     // GtkSourceView's loader reads at a time, and then waits.
-    let (reader, mut writer) = std::io::pipe().unwrap_or_else(|error| panic!("{}", said(&error)));
-    writer
-        .write_all("half\n".repeat(4096).as_bytes())
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    glib::spawn_future_local({
-        let reading = reading.clone();
-        async move {
-            let stream = gio::ReadInputStream::new(reader).upcast::<gio::InputStream>();
-            let _ = reading.load_stream(&stream).await;
-        }
-    });
-    until("the half read in", || {
-        reading.loading() && reading.is_modified() && text_of(&reading).starts_with("half")
-    });
+    let writer = half_read(&reading);
     written.insert_at_cursor("typed ");
     until("the other draft", || {
         drafts.join(written.draft_id()).exists()
@@ -1632,7 +1619,7 @@ fn autosave_waits_for_reading() {
     assert!(reading.loading(), "the read ended before its input did");
     assert!(
         !drafts.join(reading.draft_id()).exists(),
-        "the text half read was written as the draft"
+        "a draft was written while the text was read"
     );
     drop(writer);
     until("the read ended", || !reading.busy());
@@ -1871,7 +1858,7 @@ fn listed_once_room() {
 }
 
 /// Quitting while a restored draft's document is being read again, half
-/// of it in, keeps the draft on disk whole -- the text half read in is not
+/// of it read, keeps the draft on disk whole -- the text being read is not
 /// written over it -- and the page in the session written as ended.
 fn half_read_at_quit() {
     let scratch = scratch();
@@ -1903,7 +1890,7 @@ fn half_read_at_quit() {
     });
     assert!(
         std::fs::read(&draft).ok() == Some(whole),
-        "the draft was written over with the text half read"
+        "the draft was written over while the text was read"
     );
     assert!(
         read_state(&kept).is_some_and(|state| state
@@ -1919,7 +1906,7 @@ fn half_read_at_quit() {
 }
 
 /// A document's draft is neither written over nor deleted while the
-/// document is being read, nor once it was read in part: the draft on disk
+/// document is being read, nor after its read failed: the draft on disk
 /// keeps the person's text.
 fn draft_kept_while_reading() {
     let scratch = scratch();
@@ -1942,62 +1929,62 @@ fn draft_kept_while_reading() {
     );
     drop(writer);
     until("the read ended", || !reading.busy());
-    // Read in part: its file a folder, and no draft of its own read.
-    let partial = read_in_part(&drafts, &scratch.path().join("a-folder"));
+    // Its read failed: its file a folder, and no draft of its own read.
+    let failed = failed_read(&drafts, &scratch.path().join("a-folder"));
     written_file(&drafts.join(OTHER_DRAFT), b"the person's text\n");
     // Unmodified and empty, a file's document would have its draft
-    // deleted: not while it was read in part.
+    // deleted: not after its read failed.
     let discarded = Rc::new(Cell::new(0));
     let counted = discarded.clone();
-    let handler = partial.connect_local("draft-discarded", false, move |_| {
+    let handler = failed.connect_local("draft-discarded", false, move |_| {
         counted.set(counted.get() + 1);
         None
     });
-    let writing = partial.clone();
+    let writing = failed.clone();
     completed(
-        "the write of an unmodified document read in part",
+        "the write of an unmodified document whose read failed",
         async move { writing.write_draft().await },
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    partial.disconnect(handler);
+    failed.disconnect(handler);
     // A discard deletes its draft on the main loop: let it run.
     drained();
-    assert!(!partial.is_modified());
+    assert!(!failed.is_modified());
     assert_eq!(
         discarded.get(),
         0,
-        "the draft was discarded after a read in part"
+        "the draft was discarded after a failed read"
     );
     assert!(
         drafts.join(OTHER_DRAFT).exists(),
-        "the draft was deleted after a read in part"
+        "the draft was deleted after a failed read"
     );
-    partial.insert_at_cursor("in part");
-    let writing = partial.clone();
-    completed("the write after a read in part", async move {
+    failed.insert_at_cursor("changed");
+    let writing = failed.clone();
+    completed("the write after a failed read", async move {
         writing.write_draft().await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
         std::fs::read(drafts.join(OTHER_DRAFT)).ok().as_deref(),
         Some(b"the person's text\n".as_slice()),
-        "the draft was written over after a read in part"
+        "the draft was written over after a failed read"
     );
-    partial.set_modified(false);
+    failed.set_modified(false);
 }
 
 /// The document of draft `OTHER_DRAFT` in `drafts` whose file is
-/// `folder`: its read fails with the text read in part, none.
-fn read_in_part(drafts: &Path, folder: &Path) -> Document {
+/// `folder`: its read fails, its text none.
+fn failed_read(drafts: &Path, folder: &Path) -> Document {
     std::fs::create_dir(folder).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let partial = Document::restored(drafts, OTHER_DRAFT, Some(&gio::File::for_path(folder)));
-    let loading = partial.clone();
+    let failed = Document::restored(drafts, OTHER_DRAFT, Some(&gio::File::for_path(folder)));
+    let loading = failed.clone();
     assert!(
         completed("the failing read", async move { loading.load(None).await }).is_err(),
         "a folder was read as a document"
     );
-    assert!(partial.is_partial());
-    partial
+    assert!(failed.read_failed());
+    failed
 }
 
 /// The document of the page of `windows` whose text is `text`, once one
@@ -2035,8 +2022,9 @@ fn standard_input_drafted() {
 }
 
 /// Text a person types while their page is being read from a slow
-/// standard input -- whose changes write no draft meanwhile -- is drafted
-/// once the read ends, with no edit after it.
+/// standard input is stopped -- the read's end replaces the text, which
+/// would lose it -- and the text read alone is drafted once the read ends,
+/// with no edit after it.
 fn typed_while_reading() {
     quick_drafts();
     let scratch = scratch();
@@ -2049,13 +2037,23 @@ fn typed_while_reading() {
     document.begin_user_action();
     document.insert_at_cursor("typed ");
     document.end_user_action();
+    assert_eq!(
+        text_of(&document),
+        "",
+        "a person's edit went in while the text was read"
+    );
     let draft = kept.join(model::DRAFTS_DIRECTORY).join(document.draft_id());
-    assert!(!draft.exists(), "the text half read was drafted");
+    assert!(
+        !draft.exists(),
+        "a draft was written while the text was read"
+    );
     drop(writer);
     until("the read ended", || !document.busy());
-    until("the draft with the text typed", || {
-        std::fs::read_to_string(&draft).is_ok_and(|text| text.contains("typed "))
+    let read = "half\n".repeat(4096);
+    until("the draft of the text read", || {
+        std::fs::read_to_string(&draft).is_ok_and(|text| text == read)
     });
+    assert!(!text_of(&document).contains("typed"));
     session_ended(&windows);
     fresh_settings();
 }
@@ -2138,12 +2136,12 @@ fn remnant_kept() {
     let page = page_of_file(&windows, &path).unwrap_or_else(|| panic!("no page"));
     let document = page.document();
     read_through(&document);
-    assert!(document.is_partial(), "a folder was read as a document");
+    assert!(document.read_failed(), "a folder was read as a document");
     document.set_text("the part read");
     std::fs::remove_dir(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
     activate(&page, "page.retry");
     until("the read again", || {
-        !document.is_partial() && !document.busy()
+        !document.read_failed() && !document.busy()
     });
     assert!(document.remnant(), "the part read is no remnant");
     assert!(document.is_modified(), "the part read is not modified");
@@ -2304,34 +2302,34 @@ fn read_begun_while_drafting() {
     document.set_modified(false);
 }
 
-/// A document read in part saved elsewhere writes the part read there and
-/// keeps its draft, which may hold all of the text, and stays locked, so
-/// that no later draft writes over that one (#862).
-fn partial_saved_elsewhere() {
+/// A document whose read failed saved elsewhere writes the text it holds
+/// there and keeps its draft, which may hold the person's, and stays
+/// locked, so that no later draft writes over that one (#862).
+fn failed_saved_elsewhere() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
-    let partial = read_in_part(&drafts, &scratch.path().join("a-folder"));
+    let failed = failed_read(&drafts, &scratch.path().join("a-folder"));
     let draft = drafts.join(OTHER_DRAFT);
     written_file(&draft, b"the person's whole text\n");
-    partial.set_text("the part read");
+    failed.set_text("the text held");
     let elsewhere = scratch.path().join("elsewhere.txt");
-    let saving = partial.clone();
+    let saving = failed.clone();
     let target = gio::File::for_path(&elsewhere);
     completed("the save elsewhere", async move {
         saving.save(Some(&target)).await
     })
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
-        std::fs::read_to_string(&elsewhere).is_ok_and(|text| text.starts_with("the part read")),
-        "the part read was not saved elsewhere"
+        std::fs::read_to_string(&elsewhere).is_ok_and(|text| text.starts_with("the text held")),
+        "the text held was not saved elsewhere"
     );
-    assert!(!partial.is_modified());
+    assert!(!failed.is_modified());
     assert_eq!(
         std::fs::read(&draft).ok().as_deref(),
         Some(b"the person's whole text\n".as_slice()),
         "the draft was deleted by the save elsewhere"
     );
-    assert!(partial.is_partial(), "the lock lifted");
+    assert!(failed.read_failed(), "the lock lifted");
 }
 
 /// One read at a time: while a page is read, a second read -- again, in
