@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Image Viewer's model, without a screen: what the photo editor of
-//! the Image Viewer decides without GTK, as values and pure functions the
-//! program asks, each tested without a display.
+//! The Image Viewer's model, without a screen: what the Image Viewer's
+//! view mode and its photo editor decide without GTK, as values and pure
+//! functions the program asks, each tested without a display.
 //!
 //! The design is the image-editor research's (M22.27 extended): an edit
 //! is a set of parameters, never pixels, and one render function turns a
@@ -32,7 +32,9 @@
 //! - [`notation`]: the text a draft and a style are written in;
 //! - [`saving`]: what Save, Save a Copy and Export write, and whether it
 //!   is lossless (the owner's IQ-1), the metadata written by
-//!   `atomos_metadata`.
+//!   `atomos_metadata`;
+//! - [`view`]: the view mode, Loupe's -- a picture's zoom, its place in the
+//!   window and its turns, and the pictures of its folder in order.
 //!
 //! The model spawns no thread and is bounded in its work (rulebook R4.6):
 //! the program splits a render into regions and runs them on its own
@@ -62,3 +64,4 @@ pub mod picture;
 pub mod pipeline;
 pub mod saving;
 pub mod style;
+pub mod view;
