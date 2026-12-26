@@ -225,6 +225,10 @@ pub struct SourceUpdate {
     pub snapshot: ServerSnapshot,
     /// Its filter's word to the controller, where it took a measurement.
     pub message: Option<SourceMessage>,
+    /// The measurement an answer made, whether or not the filter took it:
+    /// what a fault's diagnosis and a replay of the filter read (roadmap
+    /// M5.239).
+    pub measured: Option<Measurement<SignedDuration>>,
 }
 
 /// What a server's source asks the caller to do.
@@ -465,6 +469,7 @@ impl Source {
             SourceAction::UpdateSystem(SourceUpdate {
                 snapshot: self.snapshot(),
                 message: None,
+                measured: None,
             }),
             SourceAction::SetTimer(poll_interval.as_system_duration().mul_f64(factor)),
         ])
@@ -608,6 +613,7 @@ impl Source {
         vec![SourceAction::UpdateSystem(SourceUpdate {
             snapshot: self.snapshot(),
             message: None,
+            measured: None,
         })]
     }
 
@@ -628,6 +634,7 @@ impl Source {
         vec![SourceAction::UpdateSystem(SourceUpdate {
             snapshot: self.snapshot(),
             message: None,
+            measured: None,
         })]
     }
 
@@ -645,15 +652,15 @@ impl Source {
         self.stratum = packet.stratum();
         self.reference_id = packet.reference_id();
         self.looped = false;
-        let message = self
-            .controller
-            .handle_measurement(Measurement::of(packet, send, receive, now));
+        let measured = Measurement::of(packet, send, receive, now);
+        let message = self.controller.handle_measurement(measured);
         for cookie in packet.new_cookies() {
             self.nts.cookies.store(cookie.to_vec());
         }
         vec![SourceAction::UpdateSystem(SourceUpdate {
             snapshot: self.snapshot(),
             message,
+            measured: Some(measured),
         })]
     }
 }
