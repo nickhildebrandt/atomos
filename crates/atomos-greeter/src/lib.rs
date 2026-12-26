@@ -2,13 +2,14 @@
 
 //! The greeter of the atomos Desktop (roadmap M22.17): GNOME's login
 //! screen -- gnome-shell's `js/gdm/` in gdm mode, 48.7 as Debian ships it,
-//! checked against `main` -- as a GTK 4 program of its own, which the
-//! compositor in greeter mode starts as its one client.
+//! checked against `main` -- as a GTK 4 program of its own, a unit of the
+//! system manager (`atomos-greeter.service`) and the one client of the
+//! compositor in greeter mode.
 //!
-//! - It speaks to the login daemon, `de.ts13.atomos.Login`, over the connection
-//!   the compositor made and handed it (`atomos_login_client::connection`):
-//!   it never connects by itself, as the daemon answers a session's leader
-//!   alone (`docs/desktop/login.md`).
+//! - It speaks to the login daemon, `de.ts13.atomos.Login`, over the
+//!   connection it makes itself to the socket its command line names
+//!   (`atomos_login_client::connection`, [`program`]): the daemon answers
+//!   it by its unit (`docs/desktop/login.md`).
 //! - What it shows and asks is the model's state machine
 //!   (`atomos_greeter_model::conversation`), which [`greeter`] drives: the
 //!   people, a person's prompt, the daemon's notes, a failure, a wait, the

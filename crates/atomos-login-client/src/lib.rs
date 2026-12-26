@@ -4,12 +4,11 @@
 //! M22.17) and the lock screen (M22.109) both are to the daemon,
 //! `de.ts13.atomos.Login`, so that each is built the one way.
 //!
-//! - [`connection`]: the connection a session's leader -- the compositor --
-//!   hands on at descriptor 3, watched on GLib's main loop: each call
-//!   sent as far as the socket takes it, each reply handed over as it
-//!   came, an answer written into memory that is wiped, and whatever the
-//!   daemon gets wrong the connection's end. A client never connects by
-//!   itself.
+//! - [`connection`]: the connection the client makes to the daemon's
+//!   socket itself, answered by the unit the client runs in, watched on
+//!   GLib's main loop: each call sent as far as the socket takes it, each
+//!   reply handed over as it came, an answer written into memory that is
+//!   wiped, and whatever the daemon gets wrong the connection's end.
 //! - [`prompt`]: GNOME Shell's prompt of a login conversation (`AuthPrompt`
 //!   and `UserWidget`, gnome-shell 48.7) on GTK 4 and libadwaita: the
 //!   person, the entry -- a password entry whose text is kept in a
