@@ -10251,9 +10251,14 @@ crates and the fuzz targets by its syntax tree and fails a string that
 selects one of those units by the unit -- `_SYSTEMD_UNIT=`, `--unit=`,
 `--unit` or `-u` and the unit, with its suffix or without, in a literal,
 a macro's format string whose constants it finds, or two neighbouring
-words of a list -- naming the identifier to read instead. Beyond the
-reading, and held by review: a unit's name made at run time, a script
-outside Rust, and a program that ends and is not on the rule's list.
+words of a list -- naming the identifier to read instead; and any unit
+where a list of `journalctl`'s words ends in `--unit` or `-u`, the unit
+pushed after it at run time, which may be a program that ends: such a read
+takes a cursor before the program starts and reads its writer's lines of
+no unit beside the unit's (the test daemon's `journal::said_since`).
+Beyond the reading, and held by review: a unit's name made at run time
+elsewhere, a script outside Rust, and a program that ends and is not on
+the rule's list.
 
 **What a program measures is no log line** (Q-461): a state the monitoring
 charts -- what a firewall's set holds, when its list was last confirmed --
