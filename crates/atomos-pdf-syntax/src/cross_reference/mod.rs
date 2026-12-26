@@ -9,16 +9,22 @@
 //! the trailer, the revisions, and the one repair when the data is wrong.
 //!
 //! The data is read from the chain of sections `startxref` starts. When
-//! the chain cannot be read, or when an entry turns out not to hold the
-//! object it names, the repair rebuilds the table by a scan of
-//! the file, once per document, and says so.
+//! the chain cannot be read, or names no catalogue with a page tree, the
+//! repair rebuilds the table by a scan of the file when the document is
+//! opened, and the rebuilt table is the table in force. Otherwise the
+//! file's table is in force for as long as the document is read: an
+//! entry whose object header matches answers for its object, and the
+//! repaired table, built by the same scan once an entry turns out not to
+//! hold the object it names, answers only for the entries proven wrong.
+//! So every object has one answer in one open, whatever order it is read
+//! in, and each choice is said once (REQ-PDF-2).
 //!
 //! Objects are read lazily and borrow the file's bytes. An object stream's
 //! decoded data is an entry of the document's one store, its bytes held of
 //! the budget in the same allocation as the data, so that they stay held
 //! for as long as the data lives. The objects read from it borrow it, so
 //! the cross-reference data keeps each object stream it read until
-//! [`XRef::release`]: that takes `&mut`, so no object borrows any longer.
+//! [`CrossReference::release`]: that takes `&mut`, so no object borrows any longer.
 //! While it is kept, the store does not evict it, and its bytes stay
 //! drawn: a request that reads more object streams than the budget holds
 //! at once is refused the next one, said as
@@ -48,9 +54,11 @@ use crate::diagnostic::{Code, Diagnostic};
 use crate::error::{Error, SecurityHandler};
 use crate::held::{HeldVec, Tally};
 use crate::object::keys::{ENCRYPT, FILTER, FIRST, KIDS, N, PAGES, ROOT, TYPE};
-use crate::object::{Dict, FromObject, Name, Object, ObjectIdentifier, Origin, Stream, Watch};
+use crate::object::{
+    Dictionary, FromObject, Name, Object, ObjectIdentifier, Origin, Stream, Watch,
+};
 use crate::reader::Reader;
-use crate::scan::findr_needle;
+use crate::scan::last_occurrence;
 use repair::{Position, Scan};
 
 pub use revision::Revision;
@@ -108,17 +116,21 @@ impl Table {
         }
     }
 
-    /// Places `id` at `entry`, as a section of cross-reference data names
+    /// Places `identifier` at `entry`, as a section of cross-reference data names
     /// it.
     ///
     /// # Errors
     ///
     /// [`Exhausted`] as [`Self::insert_at`] refuses.
-    pub(crate) fn insert(&mut self, id: ObjectIdentifier, entry: Entry) -> Result<(), Exhausted> {
-        self.insert_at(id, entry, (0, 0))
+    pub(crate) fn insert(
+        &mut self,
+        identifier: ObjectIdentifier,
+        entry: Entry,
+    ) -> Result<(), Exhausted> {
+        self.insert_at(identifier, entry, (0, 0))
     }
 
-    /// Places `id` at `entry`, found by the repair at `position` of the
+    /// Places `identifier` at `entry`, found by the repair at `position` of the
     /// file, in place of whatever the table held for its number.
     ///
     /// # Errors
@@ -127,11 +139,11 @@ impl Table {
     /// the table is left as it was.
     pub(crate) fn insert_at(
         &mut self,
-        id: ObjectIdentifier,
+        identifier: ObjectIdentifier,
         entry: Entry,
         position: Position,
     ) -> Result<(), Exhausted> {
-        if !self.slots.contains_key(&id.number) {
+        if !self.slots.contains_key(&identifier.number) {
             self.slots_room.admit(self.slots.len())?;
         }
         if let Entry::Compressed { stream, .. } = entry
@@ -141,9 +153,9 @@ impl Table {
             self.object_streams.insert(stream, OnceLock::new());
         }
         self.slots.insert(
-            id.number,
+            identifier.number,
             Slot {
-                generation: id.generation,
+                generation: identifier.generation,
                 entry,
                 position,
             },
@@ -189,10 +201,10 @@ impl Table {
         self.slots.get(&number).map(|slot| slot.position)
     }
 
-    fn entry(&self, id: ObjectIdentifier) -> Option<Entry> {
+    fn entry(&self, identifier: ObjectIdentifier) -> Option<Entry> {
         self.slots
-            .get(&id.number)
-            .filter(|slot| slot.generation == id.generation)
+            .get(&identifier.number)
+            .filter(|slot| slot.generation == identifier.generation)
             .map(|slot| slot.entry)
     }
 
@@ -226,7 +238,7 @@ impl ObjectStream {
     /// header's reading, so that what a stop cut is never kept as the
     /// stream.
     fn new(stream: &Stream<'_>, context: &Context, watch: &Watch) -> Option<Held<Self>> {
-        let object = stream.dict().obj_id();
+        let object = stream.dictionary().object_identifier();
         let decoded = stream.decode_watched(context, None, watch);
         // A request gone stale between filters leaves the decode cut
         // short: the request's own state says so.
@@ -238,7 +250,7 @@ impl ObjectStream {
         }
         let (data, reservation) = decoded.into_parts();
         let mut members = HeldVec::on(reservation);
-        let read = read_members(stream.dict(), &data, context, &mut members, watch);
+        let read = read_members(stream.dictionary(), &data, context, &mut members, watch);
         if watch.stopped() {
             return None;
         }
@@ -289,14 +301,14 @@ impl ObjectStream {
 /// of the budget, of the bytes or of reading the header, is noted in
 /// `watch`: the stream is not kept.
 fn read_members(
-    dict: &Dict<'_>,
+    dictionary: &Dictionary<'_>,
     data: &[u8],
     context: &Context,
     members: &mut HeldVec<(u32, Option<Range<usize>>)>,
     watch: &Watch,
 ) -> Option<()> {
-    let count = dict.get_watched::<usize>(N, Some(watch))?;
-    let first = dict.get_watched::<usize>(FIRST, Some(watch))?;
+    let count = dictionary.get_watched::<usize>(N, Some(watch))?;
+    let first = dictionary.get_watched::<usize>(FIRST, Some(watch))?;
     let mut reader = Reader::new(data.get(..first)?);
     let mut last_start = None;
     for _ in 0..count {
@@ -332,28 +344,39 @@ fn read_members(
 /// as a direct object only (no stream).
 pub(crate) type ReadObject<'a> = fn(&mut Reader<'a>, Origin<'a>) -> Option<Object<'a>>;
 
-/// An entry that does not hold the object it names.
-struct WrongEntry;
+/// An entry that does not hold the object it names: the object's own, or
+/// that of the object stream it names, whose identifier this is.
+struct WrongEntry(ObjectIdentifier);
 
 /// The most object streams one object's loading passes through: an object
 /// stream's dictionary may refer to an object in another.
 const MOST_OBJECT_STREAM_DEPTH: u8 = 32;
 
 /// A file's cross-reference data.
-pub struct XRef {
+pub struct CrossReference {
     data: Bytes,
     context: Context,
+    /// The file's table, as its chain of sections names its objects.
     table: Table,
-    /// Built from a scan once an entry of `table` turns out to be wrong.
+    /// Built from a scan: at the open where the chain could not be read,
+    /// else once an entry of `table` turns out to be wrong.
     repaired: OnceLock<Table>,
+    /// The choices among occurrences that the repaired table made, when it
+    /// was built while `table` stays in force: each said when the repaired
+    /// table answers for its number.
+    choices: OnceLock<HeldVec<(ObjectIdentifier, usize)>>,
+    /// Whether the repaired table is the table in force, decided at the
+    /// open: where it is not, it answers only for the entries of `table`
+    /// proven wrong.
+    rebuilt: bool,
     trailer_offset: Option<usize>,
     root: ObjectIdentifier,
     revisions: Vec<Revision>,
 }
 
-impl std::fmt::Debug for XRef {
+impl std::fmt::Debug for CrossReference {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("XRef")
+        f.debug_struct("CrossReference")
             .field("objects", &self.len())
             .field("root", &self.root)
             .field("revisions", &self.revisions)
@@ -361,34 +384,34 @@ impl std::fmt::Debug for XRef {
     }
 }
 
-impl XRef {
+impl CrossReference {
     /// Reads the cross-reference data of `data`, repairing it when it
     /// cannot be read.
     pub(crate) fn new(data: Bytes, context: Context) -> Result<Self, Error> {
-        let mut xref = Self::empty(data, context);
-        if !xref.read_chain() {
-            xref.rebuild()?;
+        let mut cross_reference = Self::empty(data, context);
+        if !cross_reference.read_chain() {
+            cross_reference.rebuild()?;
         }
-        xref.context.budget().check().map_err(Error::Stopped)?;
-        xref.refuse_encryption()?;
-        if xref
-            .root_dict()
-            .is_none_or(|root| !root.contains_key(PAGES))
-            && !xref.is_repaired()
-        {
-            xref.rebuild()?;
-            xref.refuse_encryption()?;
+        cross_reference
+            .context
+            .budget()
+            .check()
+            .map_err(Error::Stopped)?;
+        cross_reference.refuse_encryption()?;
+        if !cross_reference.is_repaired() && !cross_reference.has_page_tree() {
+            cross_reference.rebuild()?;
+            cross_reference.refuse_encryption()?;
         }
-        if xref.root_dict().is_none() {
+        if cross_reference.catalogue_dictionary().is_none() {
             // A structure the budget left unread is refused by the budget.
-            return Err(xref
+            return Err(cross_reference
                 .context
                 .first_refusal()
                 .map_or(Error::NoCatalogue, |exhausted| {
                     Error::Stopped(Stop::Exhausted(exhausted))
                 }));
         }
-        Ok(xref)
+        Ok(cross_reference)
     }
 
     fn empty(data: Bytes, context: Context) -> Self {
@@ -397,6 +420,8 @@ impl XRef {
             data,
             context,
             repaired: OnceLock::new(),
+            choices: OnceLock::new(),
+            rebuilt: false,
             trailer_offset: None,
             root: ObjectIdentifier::new(0, 0),
             revisions: Vec::new(),
@@ -408,12 +433,11 @@ impl XRef {
     fn read_chain(&mut self) -> bool {
         let data = self.data.as_ref();
         let Some(start) = last_startxref(data) else {
-            self.context.record(Diagnostic::new(Code::StartMissing));
+            self.context.record(Diagnostic::new(Code::SectionMissing));
             return false;
         };
+        // A chain whose newest section cannot be read is said by the walk.
         let Some((sections, whole)) = section::read_chain(data, start, &self.context) else {
-            self.context
-                .record(Diagnostic::new(Code::StartMissing).at(start as u64));
             return false;
         };
         let mut table = Table::new(&self.context);
@@ -422,11 +446,28 @@ impl XRef {
         self.table = table;
         self.trailer_offset = sections.last().map(|newest| newest.trailer_offset);
         self.revisions = revisions;
-        let Some(root) = self.trailer().and_then(|trailer| trailer.get_ref(ROOT)) else {
+        let Some(root) = self.trailer().and_then(|trailer| trailer.reference(ROOT)) else {
             return false;
         };
-        self.root = root.into();
+        self.root = root;
         true
+    }
+
+    /// Whether the root is a catalogue with a page tree, read through the
+    /// file's table, or where its entry is wrong through the repaired one,
+    /// saying no choice: what the open then decides -- this table, or one
+    /// rebuilt -- is said by the reads that follow, the repair's choices
+    /// among them.
+    fn has_page_tree(&self) -> bool {
+        let read = |table| {
+            self.load_from(table, self.root, 0, Object::read_indirect, 0, None)
+                .map(|object| {
+                    object
+                        .and_then(Object::cast::<Dictionary<'_>>)
+                        .is_some_and(|root| root.contains_key(PAGES))
+                })
+        };
+        read(&self.table).unwrap_or_else(|_| read(self.repair()).unwrap_or(false))
     }
 
     /// Rebuilds the table by a scan, and chooses the trailer and the root.
@@ -435,8 +476,9 @@ impl XRef {
             .record(Diagnostic::new(Code::CrossReferenceRebuilt));
         let scan = Scan::new(self.data.as_ref(), &self.context);
         self.context.budget().check().map_err(Error::Stopped)?;
-        let table = self.repaired_table(&scan);
+        let (table, contested) = self.repaired_table(&scan);
         self.repaired = OnceLock::from(table);
+        self.rebuilt = true;
         // Any trailer the scan found that names `/Encrypt` refuses the
         // document, the latest first: the repair may choose another
         // trailer, or none, but the objects were written encrypted.
@@ -452,25 +494,36 @@ impl XRef {
             self.revisions = revision::from_markers(self.data.as_ref(), &self.context);
         }
         self.choose_trailer(&scan);
+        let choices = self.repaired.get().map_or_else(HeldVec::unheld, |table| {
+            scan.choices(table, &contested, &self.context)
+        });
+        repair::say_choices(&choices, |_| true, &self.context);
         Ok(())
     }
 
     /// The direct objects of the scan, and the readable members of its
-    /// object streams, each chosen by the repair's rule.
-    fn repaired_table(&self, scan: &Scan) -> Table {
+    /// object streams, each chosen by the repair's rule; and the members
+    /// that met an occurrence of their number, whose choice is said once
+    /// the table is final.
+    fn repaired_table(&self, scan: &Scan) -> (Table, HeldVec<ObjectIdentifier>) {
         let mut table = scan.direct_table(&self.context);
+        let mut contested = HeldVec::new(self.context.budget());
         // The object streams are read through the direct objects alone.
         let mut direct = Self::empty(self.data.clone(), self.context.clone());
         direct.repaired = OnceLock::from(scan.direct_table(&self.context));
+        direct.rebuilt = true;
         // Each object stream is read once, at its chosen occurrence; an
         // identifier whose chosen occurrence is no stream adds no member,
         // and nor does a stream of a generation other than 0, which no
         // entry can name (section 7.5.7).
-        let streams = scan.object_streams.iter().filter(|id| id.generation == 0);
-        for id in streams {
+        let streams = scan
+            .object_streams
+            .iter()
+            .filter(|identifier| identifier.generation == 0);
+        for identifier in streams {
             let (Some(Entry::Uncompressed(offset)), Some(object_stream)) = (
-                direct.entry(*id),
-                direct.get::<Stream<'_>>(*id).and_then(|stream| {
+                direct.entry(*identifier),
+                direct.get::<Stream<'_>>(*identifier).and_then(|stream| {
                     ObjectStream::new(&stream, &self.context, &Watch::default())
                 }),
             ) else {
@@ -478,14 +531,15 @@ impl XRef {
             };
             repair::merge_members(
                 &mut table,
-                id.number,
+                identifier.number,
                 offset,
                 object_stream.readable(),
                 &scan.object_streams,
+                &mut contested,
                 &self.context,
             );
         }
-        table
+        (table, contested)
     }
 
     /// Chooses among the scan's trailers by the repair's rule, and says
@@ -520,31 +574,53 @@ impl XRef {
             return;
         }
         self.trailer_offset = None;
-        if let Some(catalogue) = scan
+        // The latest catalogue in the file, at the occurrence it was found
+        // at: where a later occurrence of its number took the number, the
+        // catalogue takes it back, and the duplicates are said at it.
+        let Some((catalogue, offset)) = scan
             .catalogues
             .iter()
             .rev()
-            .find(|id| self.get::<Dict<'_>>(**id).is_some())
+            .find(|(identifier, offset)| self.dictionary_at(*identifier, *offset).is_some())
+            .copied()
+        else {
+            return;
+        };
+        if let Some(table) = self.repaired.get_mut()
+            && table.position(catalogue.number) != Some((offset, 0))
+            && let Err(exhausted) =
+                table.insert_at(catalogue, Entry::Uncompressed(offset), (offset, 0))
         {
-            self.context.record(Diagnostic {
-                code: Code::CatalogueChosen,
-                offset: self.found_at(*catalogue),
-                object: Some(*catalogue),
-            });
-            self.root = *catalogue;
+            self.context.refused(exhausted);
+            return;
         }
+        self.context.record(
+            Diagnostic::new(Code::CatalogueChosen)
+                .of(catalogue)
+                .at(u64::try_from(offset).unwrap_or(u64::MAX)),
+        );
+        self.root = catalogue;
     }
 
-    /// Where the repair found `id` in the file: the object's own offset,
-    /// or its object stream's.
-    fn found_at(&self, id: ObjectIdentifier) -> Option<u64> {
-        let (offset, _) = self.current().position(id.number)?;
-        u64::try_from(offset).ok()
+    /// The dictionary that is object `identifier` where its header stands
+    /// at `offset`, read there whatever the table holds for its number.
+    fn dictionary_at(&self, identifier: ObjectIdentifier, offset: usize) -> Option<Dictionary<'_>> {
+        let mut reader = Reader::new_with(self.data.as_ref(), offset);
+        // The scan found the catalogue at its header: the header is there.
+        (ObjectIdentifier::read_header(&mut reader) == Some(identifier)).then_some(())?;
+        reader.skip_white_spaces_and_comments();
+        let origin = Origin::File {
+            cross_reference: self,
+            identifier: Some(identifier),
+            object_stream_depth: 0,
+            watch: None,
+        };
+        Dictionary::read(&mut reader, origin)
     }
 
-    fn trailer_root(&self, offset: usize) -> Option<(ObjectIdentifier, Dict<'_>)> {
-        let root: ObjectIdentifier = self.trailer_at(offset)?.get_ref(ROOT)?.into();
-        Some((root, self.get::<Dict<'_>>(root)?))
+    fn trailer_root(&self, offset: usize) -> Option<(ObjectIdentifier, Dictionary<'_>)> {
+        let root = self.trailer_at(offset)?.reference(ROOT)?;
+        Some((root, self.get::<Dictionary<'_>>(root)?))
     }
 
     /// Refuses a document whose trailer in force has an `/Encrypt`
@@ -556,45 +632,58 @@ impl XRef {
         }
     }
 
-    /// The object `id`, read as `T`; `None` when the file has no such
-    /// object (said as [`Code::ReferenceUnresolved`]) or it is no `T`.
-    pub fn get<'a, T: FromObject<'a>>(&'a self, id: ObjectIdentifier) -> Option<T> {
-        self.load(id, 0, Object::read_indirect, 0, None)?.cast()
+    /// The object `identifier`, read as `T`; `None` when the file has no
+    /// such object (said as [`Code::ReferenceUnresolved`]) or it is no `T`.
+    pub fn get<'a, T: FromObject<'a>>(&'a self, identifier: ObjectIdentifier) -> Option<T> {
+        let object = self.load(identifier, 0, Object::read_indirect, 0, None)?;
+        self.origin_of(identifier).cast(object)
     }
 
-    /// The direct object that starts `within` bytes into object `id`'s
+    /// The file, inside object `identifier`: where a value read from it is
+    /// said.
+    fn origin_of(&self, identifier: ObjectIdentifier) -> Origin<'_> {
+        Origin::File {
+            cross_reference: self,
+            identifier: Some(identifier),
+            object_stream_depth: 0,
+            watch: None,
+        }
+    }
+
+    /// The direct object that starts `within` bytes into object `identifier`'s
     /// body, read as `T`: a value inside an object, found again without
     /// reading the values before it.
     pub(crate) fn get_within<'a, T: FromObject<'a>>(
         &'a self,
-        id: ObjectIdentifier,
+        identifier: ObjectIdentifier,
         within: usize,
     ) -> Option<T> {
-        self.load(id, 0, Object::read, within, None)?.cast()
+        let object = self.load(identifier, 0, Object::read, within, None)?;
+        self.origin_of(identifier).cast(object)
     }
 
     /// The document catalogue's identifier.
     #[must_use]
-    pub fn root_id(&self) -> ObjectIdentifier {
+    pub fn catalogue(&self) -> ObjectIdentifier {
         self.root
     }
 
     /// The document catalogue.
-    pub(crate) fn root_dict(&self) -> Option<Dict<'_>> {
+    pub(crate) fn catalogue_dictionary(&self) -> Option<Dictionary<'_>> {
         self.get(self.root)
     }
 
     /// The trailer in force: the newest revision's, or the one the repair
     /// chose.
     #[must_use]
-    pub fn trailer(&self) -> Option<Dict<'_>> {
+    pub fn trailer(&self) -> Option<Dictionary<'_>> {
         self.trailer_at(self.trailer_offset?)
     }
 
     /// The trailer dictionary at `offset`.
-    pub(crate) fn trailer_at(&self, offset: usize) -> Option<Dict<'_>> {
+    pub(crate) fn trailer_at(&self, offset: usize) -> Option<Dictionary<'_>> {
         let mut reader = Reader::new_with(self.data.as_ref(), offset);
-        Dict::read(&mut reader, Origin::file(self))
+        Dictionary::read(&mut reader, Origin::file(self))
     }
 
     /// The revisions of the file, oldest first.
@@ -606,7 +695,7 @@ impl XRef {
     /// Whether the table in force was rebuilt by the repair.
     #[must_use]
     pub fn is_repaired(&self) -> bool {
-        self.repaired.get().is_some()
+        self.rebuilt
     }
 
     /// How many objects the table in force holds.
@@ -621,10 +710,10 @@ impl XRef {
         self.len() == 0
     }
 
-    /// Where the table in force says object `id` is.
+    /// Where the table in force says object `identifier` is.
     #[must_use]
-    pub fn entry(&self, id: ObjectIdentifier) -> Option<Entry> {
-        self.current().entry(id)
+    pub fn entry(&self, identifier: ObjectIdentifier) -> Option<Entry> {
+        self.current().entry(identifier)
     }
 
     /// The identifiers of the table in force, in their order: a list
@@ -652,8 +741,13 @@ impl XRef {
         self.data.as_ref()
     }
 
+    /// The table in force, fixed when the document was opened.
     fn current(&self) -> &Table {
-        self.repaired.get().unwrap_or(&self.table)
+        if self.rebuilt {
+            self.repaired.get().unwrap_or(&self.table)
+        } else {
+            &self.table
+        }
     }
 
     /// Object `id` read by `read`, `within` bytes into its body (0: the
@@ -662,7 +756,7 @@ impl XRef {
     /// the budget noted in `watch` as well.
     pub(crate) fn load<'a>(
         &'a self,
-        id: ObjectIdentifier,
+        identifier: ObjectIdentifier,
         object_stream_depth: u8,
         read: ReadObject<'a>,
         within: usize,
@@ -672,42 +766,59 @@ impl XRef {
         // objects without end runs out of work, and a stale request stops
         // here.
         if let Err(stop) = self.context.budget().spend(1) {
-            self.stopped(stop, id, watch);
+            self.stopped(stop, identifier, watch);
             return None;
         }
-        if self.repaired.get().is_none() {
-            match self.load_from(&self.table, id, object_stream_depth, read, within, watch) {
+        if !self.rebuilt {
+            match self.load_from(
+                &self.table,
+                identifier,
+                object_stream_depth,
+                read,
+                within,
+                watch,
+            ) {
                 Ok(Some(object)) => return Some(object),
                 Ok(None) => {
-                    if self.table.entry(id).is_none() {
+                    if self.table.entry(identifier).is_none() {
                         self.context
-                            .record(Diagnostic::new(Code::ReferenceUnresolved).of(id));
+                            .record(Diagnostic::new(Code::ReferenceUnresolved).of(identifier));
                     }
                     return None;
                 }
-                Err(WrongEntry) => {
+                Err(WrongEntry(wrong)) => {
                     self.context
-                        .record(Diagnostic::new(Code::EntryOffsetWrong).of(id));
+                        .record(Diagnostic::new(Code::EntryOffsetWrong).of(wrong));
                 }
             }
         }
         let repaired = self.repair();
-        if let Ok(Some(object)) =
-            self.load_from(repaired, id, object_stream_depth, read, within, watch)
+        if !self.rebuilt
+            && let Some(choices) = self.choices.get()
         {
+            repair::say_choices(choices, |number| number == identifier.number, &self.context);
+        }
+        if let Ok(Some(object)) = self.load_from(
+            repaired,
+            identifier,
+            object_stream_depth,
+            read,
+            within,
+            watch,
+        ) {
             return Some(object);
         }
-        if repaired.entry(id).is_none() {
+        if repaired.entry(identifier).is_none() {
             self.context
-                .record(Diagnostic::new(Code::ReferenceUnresolved).of(id));
+                .record(Diagnostic::new(Code::ReferenceUnresolved).of(identifier));
         }
         None
     }
 
-    /// Says that the budget stopped the reading of object `id`, and notes
+    /// Says that the budget stopped the reading of object `identifier`, and notes
     /// it in `watch`.
-    fn stopped(&self, stop: Stop, id: ObjectIdentifier, watch: Option<&Watch>) {
-        self.context.stopped(stop, Some(id));
+    fn stopped(&self, stop: Stop, identifier: ObjectIdentifier, watch: Option<&Watch>) {
+        self.context.stopped(stop, Some(identifier));
         Watch::note_in(watch);
     }
 
@@ -716,25 +827,32 @@ impl XRef {
             self.context
                 .record(Diagnostic::new(Code::CrossReferenceRebuilt));
             let scan = Scan::new(self.data.as_ref(), &self.context);
-            self.repaired_table(&scan)
+            let (table, contested) = self.repaired_table(&scan);
+            // Said as the table answers: the file's table answers for
+            // every number whose entry it proves right.
+            // This closure runs once, so that the choices are set once.
+            let _ = self
+                .choices
+                .set(scan.choices(&table, &contested, &self.context));
+            table
         })
     }
 
     fn load_from<'a>(
         &'a self,
         table: &'a Table,
-        id: ObjectIdentifier,
+        identifier: ObjectIdentifier,
         object_stream_depth: u8,
         read: ReadObject<'a>,
         within: usize,
         watch: Option<&'a Watch>,
     ) -> Result<Option<Object<'a>>, WrongEntry> {
-        let Some(entry) = table.entry(id) else {
+        let Some(entry) = table.entry(identifier) else {
             return Ok(None);
         };
         let origin = Origin::File {
-            xref: self,
-            id: Some(id),
+            cross_reference: self,
+            identifier: Some(identifier),
             object_stream_depth,
             watch,
         };
@@ -743,8 +861,8 @@ impl XRef {
                 let mut reader = Reader::new_with(self.data.as_ref(), offset);
                 // Some writers point at the end of line before the object.
                 reader.skip_white_spaces_and_comments();
-                if ObjectIdentifier::read_header(&mut reader) != Some(id) {
-                    return Err(WrongEntry);
+                if ObjectIdentifier::read_header(&mut reader) != Some(identifier) {
+                    return Err(WrongEntry(identifier));
                 }
                 reader.skip_white_spaces_and_comments();
                 reader.jump(reader.offset().saturating_add(within));
@@ -756,8 +874,8 @@ impl XRef {
                 else {
                     return Ok(None);
                 };
-                if object_stream.number(member) != Some(id.number) {
-                    return Err(WrongEntry);
+                if object_stream.number(member) != Some(identifier.number) {
+                    return Err(WrongEntry(identifier));
                 }
                 Ok(object_stream.get(member, origin, within))
             }
@@ -778,15 +896,15 @@ impl XRef {
             return Ok(None);
         };
         if cached.get().is_none() {
-            let id = ObjectIdentifier::new(number, 0);
+            let identifier = ObjectIdentifier::new(number, 0);
             if depth >= MOST_OBJECT_STREAM_DEPTH {
                 self.context
-                    .record(Diagnostic::new(Code::ObjectStreamCycle).of(id));
+                    .record(Diagnostic::new(Code::ObjectStreamCycle).of(identifier));
                 return Ok(None);
             }
-            let Some(Entry::Uncompressed(offset)) = table.entry(id) else {
+            let Some(Entry::Uncompressed(offset)) = table.entry(identifier) else {
                 self.context
-                    .record(Diagnostic::new(Code::ObjectStreamBroken).of(id));
+                    .record(Diagnostic::new(Code::ObjectStreamBroken).of(identifier));
                 return Ok(None);
             };
             // The store's entry is the stream at this occurrence: the
@@ -803,7 +921,7 @@ impl XRef {
                 // The stream is an object loaded as any other: a work
                 // unit.
                 if let Err(stop) = self.context.budget().spend(1) {
-                    self.stopped(stop, id, watch);
+                    self.stopped(stop, identifier, watch);
                     return Ok(None);
                 }
                 // Not in `get_or_init`: reading the stream may come back
@@ -811,8 +929,20 @@ impl XRef {
                 // a stream the budget stopped is never kept as none.
                 let own = Watch::default();
                 let stream = self
-                    .load_from(table, id, depth + 1, Object::read_indirect, 0, Some(&own))?
+                    .load_from(
+                        table,
+                        identifier,
+                        depth + 1,
+                        Object::read_indirect,
+                        0,
+                        Some(&own),
+                    )?
                     .and_then(Object::cast::<Stream<'_>>);
+                if stream.is_none() && !own.stopped() {
+                    // The entry names an object that is no stream.
+                    self.context
+                        .record(Diagnostic::new(Code::ObjectStreamBroken).of(identifier));
+                }
                 let read =
                     stream.and_then(|stream| ObjectStream::new(&stream, &self.context, &own));
                 if own.stopped() {
@@ -853,21 +983,21 @@ impl XRef {
 }
 
 /// The security handler `trailer`'s `/Encrypt` names, where it has one.
-fn encryption(trailer: &Dict<'_>) -> Option<SecurityHandler> {
+fn encryption(trailer: &Dictionary<'_>) -> Option<SecurityHandler> {
     if !trailer.contains_key(ENCRYPT) {
         return None;
     }
     Some(
         trailer
-            .get::<Dict<'_>>(ENCRYPT)
+            .get::<Dictionary<'_>>(ENCRYPT)
             .and_then(|encrypt| encrypt.get::<Name<'_>>(FILTER))
             .map_or(SecurityHandler::Other, |name| security_handler(&name)),
     )
 }
 
 /// Whether a catalogue's `/Pages` is a page tree's root.
-fn has_page_tree(root: &Dict<'_>) -> bool {
-    root.get::<Dict<'_>>(PAGES).is_some_and(|pages| {
+fn has_page_tree(root: &Dictionary<'_>) -> bool {
+    root.get::<Dictionary<'_>>(PAGES).is_some_and(|pages| {
         pages.get::<Name<'_>>(TYPE).as_deref() == Some(PAGES) || pages.contains_key(KIDS)
     })
 }
@@ -885,7 +1015,7 @@ fn security_handler(name: &[u8]) -> SecurityHandler {
 
 /// The offset the last `startxref` names.
 fn last_startxref(data: &[u8]) -> Option<usize> {
-    let at = findr_needle(data, b"startxref")?;
+    let at = last_occurrence(data, b"startxref")?;
     let mut reader = Reader::new_with(data, at);
     reader.forward_tag(b"startxref")?;
     reader.skip_white_spaces_and_comments();
@@ -900,10 +1030,10 @@ mod tests {
     use proptest::prelude::*;
 
     use crate::context::{Context, Limits};
+    use crate::cross_reference::{CrossReference, ObjectStream, Table};
     use crate::data::Bytes;
     use crate::diagnostic::Code;
     use crate::object::{ObjectIdentifier, String};
-    use crate::xref::{ObjectStream, Table, XRef};
 
     /// Verifies: REQ-PDF-9. Technique: fault injection (a table whose
     /// compressed entry has lost its stream's slot, which `Table::insert_at`
@@ -912,9 +1042,9 @@ mod tests {
     #[test]
     fn a_member_of_a_stream_without_a_slot_is_no_object() {
         let context = Context::new(Budget::new(BudgetLimits::UNLIMITED), Limits::DEFAULT);
-        let xref = XRef::empty(Bytes::from(Vec::new()), context);
+        let cross_reference = CrossReference::empty(Bytes::from(Vec::new()), context);
         assert!(matches!(
-            xref.object_stream(&Table::new(xref.context()), 5, 0, None),
+            cross_reference.object_stream(&Table::new(cross_reference.context()), 5, 0, None),
             Ok(None)
         ));
     }
@@ -953,15 +1083,16 @@ mod tests {
         bytes
     }
 
-    /// Every object stream that has been in a table of `xref`, kept by a
+    /// Every object stream that has been in a table of `cross_reference`, kept by a
     /// weak handle: whether it is still in memory, whoever holds it.
     #[derive(Default)]
     struct Seen(Vec<Weak<Held<ObjectStream>>>);
 
     impl Seen {
-        /// Notes the streams `xref`'s tables hold now.
-        fn note(&mut self, xref: &XRef) {
-            let tables = std::iter::once(&xref.table).chain(xref.repaired.get());
+        /// Notes the streams `cross_reference`'s tables hold now.
+        fn note(&mut self, cross_reference: &CrossReference) {
+            let tables =
+                std::iter::once(&cross_reference.table).chain(cross_reference.repaired.get());
             for table in tables {
                 for number in table.object_streams.keys() {
                     if let Some(held) = table.object_stream_read(*number)
@@ -1001,26 +1132,33 @@ mod tests {
     /// what opening leaves then held by a reservation beside: what the
     /// reads may draw. The budget, the reservation, and what opening
     /// keeps.
-    fn opened(sizes: &[usize], spare: u64) -> (XRef, Budget, Reservation, u64) {
+    fn opened(sizes: &[usize], spare: u64) -> (CrossReference, Budget, Reservation, u64) {
         let budget = Budget::new(BudgetLimits {
             bytes: WHOLE,
             work: u64::MAX,
         });
-        let xref = XRef::new(
+        let cross_reference = CrossReference::new(
             Bytes::from(object_streams(sizes)),
             Context::new(budget.clone(), Limits::DEFAULT),
         )
         .expect("a file");
         // Opening keeps nothing of the object streams the repair read.
-        assert_eq!((xref.borrowed(), xref.context().store().len()), (0, 0));
+        assert_eq!(
+            (
+                cross_reference.borrowed(),
+                cross_reference.context().store().len()
+            ),
+            (0, 0)
+        );
         let base = budget.drawn(Resource::Bytes);
         let beside = budget.reserve(WHOLE - base - spare).expect("the room left");
-        (xref, budget, beside, base)
+        (cross_reference, budget, beside, base)
     }
 
     /// The length of the string that is the `index`th stream's member.
-    fn length(xref: &XRef, index: usize) -> Option<usize> {
-        xref.get::<String<'_>>(member(index))
+    fn length(cross_reference: &CrossReference, index: usize) -> Option<usize> {
+        cross_reference
+            .get::<String<'_>>(member(index))
             .map(|string| string.as_bytes().len())
     }
 
@@ -1034,12 +1172,12 @@ mod tests {
     /// both were in memory beside a budget that counted one).
     #[test]
     fn the_object_streams_in_memory_are_never_more_than_the_budget_holds() {
-        let (mut xref, budget, beside, base) = opened(&[4000, 4001], 6000);
+        let (mut cross_reference, budget, beside, base) = opened(&[4000, 4001], 6000);
         let mut seen = Seen::default();
         // What the reads draw: never past the room, and every stream in
         // memory within it.
-        let held_within = |xref: &XRef, seen: &mut Seen| {
-            seen.note(xref);
+        let held_within = |cross_reference: &CrossReference, seen: &mut Seen| {
+            seen.note(cross_reference);
             let drawn = budget.drawn(Resource::Bytes) - beside.bytes() - base;
             assert!(drawn <= 6000);
             assert!(
@@ -1047,29 +1185,34 @@ mod tests {
                 "{} in memory, {drawn} drawn",
                 seen.in_memory()
             );
-            assert!(xref.borrowed() <= seen.in_memory());
+            assert!(cross_reference.borrowed() <= seen.in_memory());
             assert!(seen.held_whole());
         };
-        assert_eq!(length(&xref, 0), Some(4000));
-        held_within(&xref, &mut seen);
-        assert_eq!(length(&xref, 1), None, "the first still borrowed");
+        assert_eq!(length(&cross_reference, 0), Some(4000));
+        held_within(&cross_reference, &mut seen);
+        assert_eq!(
+            length(&cross_reference, 1),
+            None,
+            "the first still borrowed"
+        );
         assert!(
-            xref.context()
+            cross_reference
+                .context()
                 .diagnostics()
                 .kept()
                 .iter()
                 .any(|diagnostic| diagnostic.code == Code::BudgetExhausted)
         );
-        held_within(&xref, &mut seen);
+        held_within(&cross_reference, &mut seen);
         assert_eq!(seen.0.len(), 1);
-        xref.release();
-        assert_eq!(xref.borrowed(), 0);
+        cross_reference.release();
+        assert_eq!(cross_reference.borrowed(), 0);
         assert_eq!(
-            length(&xref, 1),
+            length(&cross_reference, 1),
             Some(4001),
             "the first evicted once let go"
         );
-        held_within(&xref, &mut seen);
+        held_within(&cross_reference, &mut seen);
         assert_eq!(
             seen.0
                 .iter()
@@ -1077,10 +1220,10 @@ mod tests {
                 .count(),
             1
         );
-        xref.release();
-        assert_eq!(length(&xref, 0), Some(4000), "decoded again");
-        held_within(&xref, &mut seen);
-        drop((xref, beside));
+        cross_reference.release();
+        assert_eq!(length(&cross_reference, 0), Some(4000), "decoded again");
+        held_within(&cross_reference, &mut seen);
+        drop((cross_reference, beside));
         assert_eq!(seen.in_memory(), 0);
         assert_eq!(budget.drawn(Resource::Bytes), 0);
     }
@@ -1117,26 +1260,26 @@ mod tests {
             spare in 0..9000_u64,
             steps in proptest::collection::vec(step(4), 0..24),
         ) {
-            let (mut xref, budget, beside, base) = opened(&sizes, spare);
+            let (mut cross_reference, budget, beside, base) = opened(&sizes, spare);
             let mut seen = Seen::default();
             for step in steps {
                 match step {
                     Step::Read(index) if index < sizes.len() => {
-                        if let Some(read) = length(&xref, index) {
+                        if let Some(read) = length(&cross_reference, index) {
                             prop_assert_eq!(read, sizes[index]);
                         }
                     }
                     Step::Read(_) => {}
-                    Step::Release => xref.release(),
+                    Step::Release => cross_reference.release(),
                 }
-                seen.note(&xref);
+                seen.note(&cross_reference);
                 let drawn = budget.drawn(Resource::Bytes) - beside.bytes() - base;
                 prop_assert!(drawn <= spare);
                 prop_assert!(seen.in_memory() <= drawn, "{} in memory, {} drawn", seen.in_memory(), drawn);
-                prop_assert!(xref.borrowed() <= seen.in_memory());
+                prop_assert!(cross_reference.borrowed() <= seen.in_memory());
                 prop_assert!(seen.held_whole());
             }
-            drop((xref, beside));
+            drop((cross_reference, beside));
             prop_assert_eq!(seen.in_memory(), 0);
             prop_assert_eq!(budget.drawn(Resource::Bytes), 0);
         }

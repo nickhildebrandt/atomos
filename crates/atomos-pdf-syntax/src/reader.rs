@@ -26,7 +26,7 @@
 
 use core::ops::Range;
 
-use crate::trivia::{is_eol_character, is_regular_character, is_white_space_character};
+use crate::trivia::{is_end_of_line_character, is_regular_character, is_white_space_character};
 
 /// A position in a byte slice that the syntax reads forwards.
 #[derive(Debug, Clone)]
@@ -192,7 +192,7 @@ impl<'a> Reader<'a> {
     }
 
     /// An end-of-line marker: CR LF, LF or CR (section 7.2.3).
-    pub(crate) fn read_eol(&mut self) -> Option<()> {
+    pub(crate) fn read_end_of_line(&mut self) -> Option<()> {
         match self.peek_byte()? {
             b'\n' => self.forward(),
             b'\r' => {
@@ -216,7 +216,7 @@ impl<'a> Reader<'a> {
             if is_white_space_character(byte) {
                 self.forward();
             } else if byte == b'%' {
-                self.forward_while(|byte| !is_eol_character(byte));
+                self.forward_while(|byte| !is_end_of_line_character(byte));
             } else {
                 return;
             }

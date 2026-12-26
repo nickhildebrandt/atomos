@@ -39,14 +39,14 @@ mod run_length;
 use atomos_budget::{Budget, Exhausted, Limits as BudgetLimits, Reservation, Stop};
 
 use crate::context::{Context, Limits};
-use crate::diagnostic::{Code, Diagnostic};
+use crate::diagnostic::{Class, Code, Diagnostic};
 use crate::object::keys::{
     ASCII_HEX_DECODE, ASCII_HEX_DECODE_ABBREVIATION, ASCII85_DECODE, ASCII85_DECODE_ABBREVIATION,
     BROTLI_DECODE, CCITTFAX_DECODE, CCITTFAX_DECODE_ABBREVIATION, CRYPT, DCT_DECODE,
     DCT_DECODE_ABBREVIATION, FLATE_DECODE, FLATE_DECODE_ABBREVIATION, JBIG2_DECODE, JPX_DECODE,
     LZW_DECODE, LZW_DECODE_ABBREVIATION, RUN_LENGTH_DECODE, RUN_LENGTH_DECODE_ABBREVIATION,
 };
-use crate::object::{Dict, ObjectIdentifier};
+use crate::object::{Dictionary, ObjectIdentifier};
 
 pub(crate) use output::Output;
 
@@ -114,6 +114,10 @@ pub(crate) enum Fault {
     Broken,
     /// The budget refused to grow the output.
     Exhausted(Exhausted),
+    /// The budget refused the decoder's own memory -- Brotli's window, the
+    /// LZW table -- which the data asked for before it could be decoded
+    /// further.
+    MemoryRefused(Exhausted),
 }
 
 impl From<Exhausted> for Fault {
@@ -125,7 +129,7 @@ impl From<Exhausted> for Fault {
 /// The codec of the image filters: what the codecs block (M22.188)
 /// implements, and what the interpreter hands an image stream to.
 pub trait ImageCodec {
-    /// Decodes `data`, encoded by `filter` with `params`, into the
+    /// Decodes `data`, encoded by `filter` with `parameters`, into the
     /// samples the codec defines, drawing every allocation from `budget`.
     ///
     /// # Errors
@@ -135,7 +139,7 @@ pub trait ImageCodec {
         &self,
         filter: ImageFilter,
         data: &[u8],
-        params: &Dict<'_>,
+        parameters: &Dictionary<'_>,
         budget: &Budget,
     ) -> Result<(Vec<u8>, Reservation), Stop>;
 }
@@ -250,15 +254,19 @@ fn said(fault: Fault, context: &Context, place: Place) -> bool {
             context.keep_refusal(refusal);
             Code::BudgetExhausted
         }
+        Fault::MemoryRefused(refusal) => {
+            context.keep_refusal(refusal);
+            Code::DecoderMemoryRefused
+        }
     };
     context.record(place.diagnostic(code));
-    matches!(code, Code::BudgetExhausted)
+    code.class() == Class::Exhausted
 }
 
 /// Runs `filters` over `encoded` in their order, each with its parameters.
 pub(crate) fn decode_chain(
     encoded: &[u8],
-    filters: &[(Filter, Dict<'_>)],
+    filters: &[(Filter, Dictionary<'_>)],
     codec: Option<&dyn ImageCodec>,
     context: &Context,
     place: Place,
@@ -272,7 +280,7 @@ pub(crate) fn decode_chain(
     let mut complete = true;
     let mut exhausted = false;
     let last = filters.len().saturating_sub(1);
-    for (index, (filter, params)) in filters.iter().enumerate() {
+    for (index, (filter, parameters)) in filters.iter().enumerate() {
         // A stale request stops between filters; it is the request's
         // stop, not the document's, so no diagnostic says it.
         if context.budget().check().is_err() {
@@ -286,7 +294,7 @@ pub(crate) fn decode_chain(
         let ran = match filter {
             Filter::Crypt => continue,
             Filter::Image(image) => match codec {
-                Some(codec) => match codec.decode(*image, input, params, budget) {
+                Some(codec) => match codec.decode(*image, input, parameters, budget) {
                     Ok(decoded) => Ok(decoded),
                     Err(stop) => {
                         if let Stop::Exhausted(refusal) = stop {
@@ -325,13 +333,13 @@ pub(crate) fn decode_chain(
             Filter::RunLength => run(budget, None, context, place, |output| {
                 run_length::decode(input, output)
             }),
-            Filter::Lzw => run(budget, Some(params), context, place, |output| {
-                lzw::decode(input, params, budget, output)
+            Filter::Lzw => run(budget, Some(parameters), context, place, |output| {
+                lzw::decode(input, parameters, budget, output)
             }),
-            Filter::Flate => run(budget, Some(params), context, place, |output| {
+            Filter::Flate => run(budget, Some(parameters), context, place, |output| {
                 flate::decode(input, output)
             }),
-            Filter::Brotli => run(budget, Some(params), context, place, |output| {
+            Filter::Brotli => run(budget, Some(parameters), context, place, |output| {
                 brotli::decode(input, budget, output)
             }),
         };
@@ -366,17 +374,27 @@ type Ran = Result<(Vec<u8>, Reservation), ((Vec<u8>, Reservation), Fault)>;
 /// `budget`, and the predictor `predicted` names after it.
 fn run(
     budget: &Budget,
-    predicted: Option<&Dict<'_>>,
+    predicted: Option<&Dictionary<'_>>,
     context: &Context,
     place: Place,
     decode: impl FnOnce(&mut Output) -> Result<(), Fault>,
 ) -> Ran {
     let mut output = Output::new(budget);
     let result = decode(&mut output);
-    if let Some(params) = predicted
-        && predictor::apply(&mut output, params).is_err()
-    {
-        context.record(place.diagnostic(Code::PredictorBroken));
+    if let Some(parameters) = predicted {
+        match predictor::apply(&mut output, parameters) {
+            Err(predictor::OutOfRange) => {
+                context.record(place.diagnostic(Code::PredictorBroken));
+            }
+            Ok(undone) => {
+                if undone.short_row {
+                    context.record(place.diagnostic(Code::PredictorRowShort));
+                }
+                if undone.unknown_row_type {
+                    context.record(place.diagnostic(Code::PredictorRowTypeUnknown));
+                }
+            }
+        }
     }
     let decoded = output.finish();
     match result {

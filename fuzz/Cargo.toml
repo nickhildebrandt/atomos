@@ -653,10 +653,11 @@ http = { version = "1.5.0", default-features = false, features = ["std"] }
 
 # The PDF engine's syntax and the budget it draws on (decision 0254): a
 # file's objects, cross-reference data, object streams and revisions, each
-# filter, and the PostScript lexer of CMaps and Type 4 functions
-# (`read_pdf_objects`, `read_pdf_cross_reference`, `read_pdf_object_stream`,
-# `read_pdf_revisions`, `decode_pdf_filter`, `read_postscript_tokens`), and
-# the budget a font's CMap is read on (`read_pdf_font`, `read_cmap`).
+# filter and their chains, and the PostScript lexer of CMaps and Type 4
+# functions and its strings decoded (`read_pdf_objects`,
+# `read_pdf_cross_reference`, `read_pdf_object_stream`, `read_pdf_revisions`,
+# `decode_pdf_filter`, `read_postscript_tokens`, `decode_postscript_strings`),
+# and the budget a font's CMap is read on (`read_pdf_font`, `read_cmap`).
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
 # The display list and its rasteriser, and the resampler its images go
@@ -2272,6 +2273,10 @@ path = "targets/read_pdf_lab_manifest.rs"
 [[bin]]
 name = "read_postscript_tokens"
 path = "targets/read_postscript_tokens.rs"
+
+[[bin]]
+name = "decode_postscript_strings"
+path = "targets/decode_postscript_strings.rs"
 
 [[bin]]
 name = "read_pdf_font"

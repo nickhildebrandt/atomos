@@ -5,11 +5,11 @@
 //! document holds.
 
 /// Where `needle` first occurs in `haystack`.
-pub(crate) fn find_needle(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+pub(crate) fn first_occurrence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     memchr::memmem::find(haystack, needle)
 }
 
 /// Where `needle` last occurs in `haystack`.
-pub(crate) fn findr_needle(haystack: &[u8], needle: &[u8]) -> Option<usize> {
+pub(crate) fn last_occurrence(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     memchr::memmem::rfind(haystack, needle)
 }

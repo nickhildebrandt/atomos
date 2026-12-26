@@ -23,7 +23,7 @@ use atomos_pdf_font::{CharacterCode, Font, FontGlyph, Fonts, OutlineGlyph};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
-use atomos_pdf_syntax::object::Dict;
+use atomos_pdf_syntax::object::Dictionary;
 use kurbo::{Rect, Shape};
 use tempfile::TempDir;
 
@@ -135,11 +135,11 @@ pub(crate) fn open(data: Vec<u8>) -> Document {
 }
 
 /// The font `/name` of the first page's resources.
-pub(crate) fn font_dict<'a>(document: &'a Document, name: &str) -> Dict<'a> {
+pub(crate) fn font_dict<'a>(document: &'a Document, name: &str) -> Dictionary<'a> {
     let page = document.page(0).unwrap();
-    let fonts = page.resources().get::<Dict<'_>>(b"Font").unwrap();
+    let fonts = page.resources().get::<Dictionary<'_>>(b"Font").unwrap();
     fonts
-        .get::<Dict<'_>>(name.as_bytes())
+        .get::<Dictionary<'_>>(name.as_bytes())
         .unwrap_or_else(|| panic!("the page names no font {name}"))
 }
 

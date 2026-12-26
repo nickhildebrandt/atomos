@@ -11,6 +11,9 @@
 //! within it; the diagnostics never exceed their bound; and when everything read is
 //! dropped, every byte drawn from the budget has come back.
 //!
+//! Dictionary: `fuzz/dict/pdf.dict`, PDF's keywords, keys and filter names,
+//! given to AFL with `-x`.
+//!
 //! Checksums: none: a Flate stream is inflated raw, its zlib Adler-32 not
 //! read, as PDF readers do.
 
@@ -29,10 +32,7 @@ fn exercise(data: &[u8]) {
         bytes: BYTES,
         work: 100_000,
     });
-    let limits = Limits {
-        stream_bytes: 4 << 20,
-        ..Limits::DEFAULT
-    };
+    let limits = Limits::DEFAULT.with_stream_bytes(4 << 20);
     {
         let Ok(document) = Document::read(data.to_vec(), Context::new(budget.clone(), limits))
         else {
@@ -45,8 +45,8 @@ fn exercise(data: &[u8]) {
                 let _ = page.contents().count();
             }
         }
-        for id in document.xref().identifiers() {
-            let _ = document.xref().get::<Object<'_>>(id);
+        for id in document.cross_reference().identifiers() {
+            let _ = document.cross_reference().get::<Object<'_>>(id);
         }
         let mut previous = 0;
         for revision in document.revisions() {

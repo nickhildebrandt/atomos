@@ -21,6 +21,7 @@
 
 use core::ops::RangeInclusive;
 
+use crate::object::Error;
 use crate::reader::Reader;
 
 /// A date and time with its offset from UT (section 7.9.4).
@@ -45,39 +46,45 @@ pub struct DateTime {
 }
 
 impl DateTime {
-    /// The date `bytes` -- a date string's bytes -- hold, where they are
-    /// one.
-    #[must_use]
-    pub fn read(bytes: &[u8]) -> Option<Self> {
-        let mut r = Reader::new(bytes);
-        r.forward_tag(b"D:")?;
-        let high = two_digits(&mut r)?;
-        let low = two_digits(&mut r)?;
-        let year = u16::from(high)
-            .checked_mul(100)?
-            .checked_add(u16::from(low))?;
-        let month = field(&mut r, 1..=12, 1)?;
-        let day = field(&mut r, 1..=31, 1)?;
-        let hour = field(&mut r, 0..=23, 0)?;
-        let minute = field(&mut r, 0..=59, 0)?;
-        let second = field(&mut r, 0..=59, 0)?;
-        let (utc_offset_hour, utc_offset_minute) = match r.read_byte() {
+    /// The date `bytes` -- a date string's bytes -- hold.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Date`] at the first byte that breaks section 7.9.4's form,
+    /// naming what should stand there.
+    pub fn read(bytes: &[u8]) -> Result<Self, Error> {
+        let mut reader = Reader::new(bytes);
+        expect(&mut reader, "the prefix D:", |reader| {
+            reader.forward_tag(b"D:")
+        })?;
+        let high = expect(&mut reader, "the year's four digits", two_digits)?;
+        let low = expect(&mut reader, "the year's four digits", two_digits)?;
+        // Two digits each, so the year is at most 9999.
+        let year = u16::from(high) * 100 + u16::from(low);
+        let month = field(&mut reader, 1..=12, 1, "a month from 01 to 12")?;
+        let day = field(&mut reader, 1..=31, 1, "a day from 01 to 31")?;
+        let hour = field(&mut reader, 0..=23, 0, "an hour from 00 to 23")?;
+        let minute = field(&mut reader, 0..=59, 0, "a minute from 00 to 59")?;
+        let second = field(&mut reader, 0..=59, 0, "a second from 00 to 59")?;
+        let (utc_offset_hour, utc_offset_minute) = match reader.peek_byte() {
             Some(relation @ (b'+' | b'-' | b'Z')) => {
-                let hours = field(&mut r, 0..=23, 0)?;
-                let minutes = if r.forward_tag(b"'").is_some() {
-                    field(&mut r, 0..=59, 0)?
+                reader.forward();
+                let hours = field(&mut reader, 0..=23, 0, "the offset's hours from 00 to 23")?;
+                let minutes = if reader.forward_tag(b"'").is_some() {
+                    field(&mut reader, 0..=59, 0, "the offset's minutes from 00 to 59")?
                 } else {
                     0
                 };
-                let sign = if relation == b'-' { -1 } else { 1 };
+                // Both at most 59, so each fits an i8 with either sign.
+                let sign: i8 = if relation == b'-' { -1 } else { 1 };
                 (
-                    i8::try_from(hours).ok()?.checked_mul(sign)?,
-                    i8::try_from(minutes).ok()?.checked_mul(sign)?,
+                    sign * i8::try_from(hours).unwrap_or(0),
+                    sign * i8::try_from(minutes).unwrap_or(0),
                 )
             }
             _ => (0, 0),
         };
-        Some(Self {
+        Ok(Self {
             year,
             month,
             day,
@@ -90,20 +97,37 @@ impl DateTime {
     }
 }
 
-/// The two-digit field at `r`: `absent` where it is left out (no digit
-/// follows), and none -- no date -- where it is present but out of
-/// `range`.
-fn field(r: &mut Reader<'_>, range: RangeInclusive<u8>, absent: u8) -> Option<u8> {
-    if !r.peek_byte().is_some_and(|byte| byte.is_ascii_digit()) {
-        return Some(absent);
-    }
-    let value = two_digits(r)?;
-    range.contains(&value).then_some(value)
+/// `read`'s answer at the reader, or the refusal that names `expected`
+/// at the reader's place.
+fn expect<'a, T>(
+    reader: &mut Reader<'a>,
+    expected: &'static str,
+    read: impl FnOnce(&mut Reader<'a>) -> Option<T>,
+) -> Result<T, Error> {
+    let offset = reader.offset();
+    read(reader).ok_or(Error::Date { offset, expected })
 }
 
-/// Two decimal digits at `r`, as their value.
-fn two_digits(r: &mut Reader<'_>) -> Option<u8> {
-    let tens = r.eat(|byte| byte.is_ascii_digit())?;
-    let units = r.eat(|byte| byte.is_ascii_digit())?;
-    (tens - b'0').checked_mul(10)?.checked_add(units - b'0')
+/// The two-digit field at the reader: `absent` where it is left out (no
+/// digit follows), and a refusal that names `expected` where it is
+/// present but out of `range`.
+fn field(
+    reader: &mut Reader<'_>,
+    range: RangeInclusive<u8>,
+    absent: u8,
+    expected: &'static str,
+) -> Result<u8, Error> {
+    if !reader.peek_byte().is_some_and(|byte| byte.is_ascii_digit()) {
+        return Ok(absent);
+    }
+    expect(reader, expected, |reader| {
+        two_digits(reader).filter(|value| range.contains(value))
+    })
+}
+
+/// Two decimal digits at the reader, as their value.
+fn two_digits(reader: &mut Reader<'_>) -> Option<u8> {
+    let tens = reader.eat(|byte| byte.is_ascii_digit())?;
+    let units = reader.eat(|byte| byte.is_ascii_digit())?;
+    Some((tens - b'0') * 10 + (units - b'0'))
 }

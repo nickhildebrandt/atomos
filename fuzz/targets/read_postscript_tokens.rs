@@ -13,6 +13,9 @@
 //! lexer read is a unit of work spent, within the budget, so that the
 //! reading never outlasts it.
 //!
+//! Dictionary: `fuzz/dict/postscript.dict`, PostScript's delimiters and the
+//! operators of CMaps and Type 4 functions, given to AFL with `-x`.
+//!
 //! Checksums: none.
 
 use atomos_budget::{Budget, Limits, Resource};

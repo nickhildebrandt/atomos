@@ -19,7 +19,8 @@
 
 use core::fmt::{Debug, Display, Formatter};
 
-use crate::object::{FromObject, MaybeRef, Object, Origin, enter};
+use crate::diagnostic::Code;
+use crate::object::{FromObject, MaybeReference, Object, Origin, enter, is_stray};
 use crate::reader::Reader;
 
 /// An array of objects, read lazily.
@@ -32,8 +33,8 @@ pub struct Array<'a> {
 impl<'a> Array<'a> {
     /// The items, references left unresolved.
     #[must_use]
-    pub fn raw_iter(&self) -> ArrayIter<'a> {
-        ArrayIter {
+    pub fn items(&self) -> Items<'a> {
+        Items {
             reader: Reader::new(self.data),
             origin: self.origin,
         }
@@ -41,21 +42,21 @@ impl<'a> Array<'a> {
 
     /// The items, references resolved, up to the first that is not a `T`.
     pub fn iter<T: FromObject<'a>>(&self) -> impl Iterator<Item = T> + use<'a, T> {
-        let mut items = self.raw_iter();
+        let mut items = self.items();
         core::iter::from_fn(move || items.next_as()).fuse()
     }
 
     /// The items in pairs, up to the first that is not a `T`.
     pub fn pairs<T: FromObject<'a>>(&self) -> impl Iterator<Item = (T, T)> + use<'a, T> {
-        let mut items = self.raw_iter();
+        let mut items = self.items();
         core::iter::from_fn(move || Some((items.next_as()?, items.next_as()?))).fuse()
     }
 
     /// The items that resolve to a `T`, all others left out.
     pub fn filter_iter<T: FromObject<'a>>(&self) -> impl Iterator<Item = T> + use<'a, T> {
         let origin = self.origin;
-        self.raw_iter()
-            .filter_map(move |item| origin.resolve(item)?.cast())
+        self.items()
+            .filter_map(move |item| origin.cast(origin.resolve(item)?))
     }
 
     /// The bytes between the brackets, as the file holds them.
@@ -67,8 +68,8 @@ impl<'a> Array<'a> {
     /// The array at the reader, `[` first (section 7.3.6), its objects
     /// resolved through `origin`; the walk over its bytes spends the
     /// document's work, as a dictionary's does.
-    pub(crate) fn read(r: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
-        let bytes = r.span(|r| Self::skip(r, origin, 0))?;
+    pub(crate) fn read(reader: &mut Reader<'a>, origin: Origin<'a>) -> Option<Self> {
+        let bytes = reader.span(|reader| Self::skip(reader, origin, 0))?;
         origin.spend_walk(bytes.len())?;
         Some(Self {
             data: bytes.strip_prefix(b"[")?.strip_suffix(b"]")?,
@@ -77,15 +78,18 @@ impl<'a> Array<'a> {
     }
 
     /// Moves over an array inside `depth` containers.
-    pub(super) fn skip(r: &mut Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<()> {
-        let level = enter(r, origin, depth)?;
-        r.forward_tag(b"[")?;
+    pub(super) fn skip(reader: &mut Reader<'_>, origin: Origin<'_>, depth: usize) -> Option<()> {
+        let level = enter(reader, origin, depth)?;
+        reader.forward_tag(b"[")?;
         loop {
-            r.skip_white_spaces_and_comments();
-            if r.forward_tag(b"]").is_some() {
+            reader.skip_white_spaces_and_comments();
+            if reader.forward_tag(b"]").is_some() {
                 return Some(());
             }
-            Object::skip_nested(r, origin, level)?;
+            if origin.says() && is_stray(reader) {
+                origin.record_at(Code::ValueUnreadable, reader.data(), reader.offset());
+            }
+            Object::skip_nested(reader, origin, level)?;
         }
     }
 }
@@ -100,14 +104,14 @@ impl PartialEq for Array<'_> {
 
 impl Debug for Array<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
-        f.debug_list().entries(self.raw_iter()).finish()
+        f.debug_list().entries(self.items()).finish()
     }
 }
 
 impl Display for Array<'_> {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
         f.write_str("[")?;
-        for (index, item) in self.raw_iter().enumerate() {
+        for (index, item) in self.items().enumerate() {
             if index > 0 {
                 f.write_str(" ")?;
             }
@@ -129,24 +133,24 @@ impl Default for Array<'_> {
 
 /// An iterator over the items of an array, references unresolved.
 #[derive(Debug)]
-pub struct ArrayIter<'a> {
+pub struct Items<'a> {
     reader: Reader<'a>,
     origin: Origin<'a>,
 }
 
-impl<'a> ArrayIter<'a> {
+impl<'a> Items<'a> {
     /// The next item, its reference resolved, as a `T`.
     pub fn next_as<T: FromObject<'a>>(&mut self) -> Option<T> {
         let item = self.next()?;
-        self.origin.resolve(item)?.cast()
+        self.origin.cast(self.origin.resolve(item)?)
     }
 }
 
-impl<'a> Iterator for ArrayIter<'a> {
-    type Item = MaybeRef<'a>;
+impl<'a> Iterator for Items<'a> {
+    type Item = MaybeReference<'a>;
 
     fn next(&mut self) -> Option<Self::Item> {
         self.reader.skip_white_spaces_and_comments();
-        MaybeRef::read(&mut self.reader, self.origin)
+        MaybeReference::read(&mut self.reader, self.origin)
     }
 }

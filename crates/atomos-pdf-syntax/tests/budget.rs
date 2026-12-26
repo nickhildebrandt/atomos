@@ -16,9 +16,9 @@ use atomos_budget::{Budget, Cancellation, Limits as BudgetLimits, Reservation, R
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
-use atomos_pdf_syntax::object::{Array, Dict, Name, Object, Stream, String};
+use atomos_pdf_syntax::object::{Array, Dictionary, Name, Object, Stream, String};
 
-use common::{Place, Writer, codes, id, one_page, open};
+use common::{Place, Writer, codes, identifier, one_page, open};
 
 /// The bytes of the budget every test's document is read under.
 const WHOLE: u64 = 1 << 20;
@@ -65,7 +65,7 @@ fn refused_for_object_4(document: &Document) -> bool {
         .kept()
         .iter()
         .any(|diagnostic| {
-            diagnostic.code == Code::BudgetExhausted && diagnostic.object == Some(id(4))
+            diagnostic.code == Code::BudgetExhausted && diagnostic.object == Some(identifier(4))
         })
 }
 
@@ -116,9 +116,30 @@ fn a_literal_string_with_escapes_holds_its_bytes_of_the_budget() {
     let text = "line\\n".repeat(500);
     let data = with_object(&format!("({text})"));
     holds_exactly(&data, 3000, |document| {
-        let string = document.xref().get::<String<'_>>(id(4))?;
+        let string = document
+            .cross_reference()
+            .get::<String<'_>>(identifier(4))?;
         let clone = string.clone();
         assert_eq!(clone.as_bytes(), "line\n".repeat(500).as_bytes());
+        Some(drawn(document))
+    });
+}
+
+/// Verifies: REQ-PDF-5. Technique: boundary value analysis (the room a
+/// text string's text takes -- a byte a character of ASCII in
+/// `PDFDocEncoding` -- and a byte less). Oracle: specification of
+/// REQ-PDF-5 (the text's bytes are reserved before they are allocated and
+/// held while the text lives; refused, there is no text and the refusal is
+/// said of the string's object).
+#[test]
+fn a_text_strings_text_holds_its_bytes_of_the_budget() {
+    let data = with_object(&format!("({})", "Title ".repeat(500)));
+    holds_exactly(&data, 3000, |document| {
+        let string = document
+            .cross_reference()
+            .get::<String<'_>>(identifier(4))?;
+        let text = string.text().ok()?;
+        assert_eq!(text.as_str(), "Title ".repeat(500));
         Some(drawn(document))
     });
 }
@@ -130,7 +151,9 @@ fn a_literal_string_with_escapes_holds_its_bytes_of_the_budget() {
 fn a_hexadecimal_string_holds_its_bytes_of_the_budget() {
     let data = with_object(&format!("<{}4>", "41".repeat(1000)));
     holds_exactly(&data, 1001, |document| {
-        let string = document.xref().get::<String<'_>>(id(4))?;
+        let string = document
+            .cross_reference()
+            .get::<String<'_>>(identifier(4))?;
         assert_eq!(string.len(), 1001);
         assert_eq!(string.last(), Some(&0x40));
         Some(drawn(document))
@@ -145,7 +168,7 @@ fn a_name_with_escapes_holds_its_bytes_of_the_budget() {
     let text = "A#42".repeat(400);
     let data = with_object(&format!("/{text}"));
     holds_exactly(&data, 1600, |document| {
-        let name = document.xref().get::<Name<'_>>(id(4))?;
+        let name = document.cross_reference().get::<Name<'_>>(identifier(4))?;
         assert_eq!(&*name, "AB".repeat(400).as_bytes());
         Some(drawn(document))
     });
@@ -164,8 +187,10 @@ fn a_dictionary_s_escaped_key_is_held_with_its_index() {
     // and the key's text: the record sharing the key's bytes beside.
     let index = 16 * u64::try_from(size_of::<(Name<'_>, usize)>()).expect("small");
     holds_exactly(&data, index + 1200, |document| {
-        let dict = document.xref().get::<Dict<'_>>(id(4))?;
-        assert_eq!(dict.get::<i32>("KA".repeat(300)), Some(1));
+        let dictionary = document
+            .cross_reference()
+            .get::<Dictionary<'_>>(identifier(4))?;
+        assert_eq!(dictionary.get::<i32>("KA".repeat(300)), Some(1));
         Some(drawn(document))
     });
 }
@@ -196,8 +221,8 @@ fn a_stream_s_list_of_filters_holds_its_bytes_of_the_budget() {
     let file = writer.finish();
     let (document, budget, beside) = opened_with_room(&file, 1024);
     let stream = document
-        .xref()
-        .get::<Stream<'_>>(id(4))
+        .cross_reference()
+        .get::<Stream<'_>>(identifier(4))
         .expect("the stream reads");
     assert_eq!(stream.filters().count(), 3000);
     let decoded = stream.decode(document.context(), None);
@@ -242,8 +267,8 @@ fn a_list_of_filters_left_unread_leaves_the_data_undecoded() {
         let document = Document::read(file.clone(), Context::new(budget, Limits::DEFAULT))
             .expect("the file opens");
         let stream = document
-            .xref()
-            .get::<Stream<'_>>(id(4))
+            .cross_reference()
+            .get::<Stream<'_>>(identifier(4))
             .expect("the stream reads");
         if let Some(cancellation) = stale {
             cancellation.advance();
@@ -263,7 +288,12 @@ fn a_list_of_filters_left_unread_leaves_the_data_undecoded() {
         let budget = Budget::new(BudgetLimits::UNLIMITED);
         let document = Document::read(file.clone(), Context::new(budget.clone(), Limits::DEFAULT))
             .expect("the file opens");
-        assert!(document.xref().get::<Stream<'_>>(id(4)).is_some());
+        assert!(
+            document
+                .cross_reference()
+                .get::<Stream<'_>>(identifier(4))
+                .is_some()
+        );
         budget.drawn(Resource::Work)
     };
     assert!(before_decode < work, "the walk of the list spends work");
@@ -305,8 +335,8 @@ fn levels_read(array: &Array<'_>) -> usize {
     let mut current = array.clone();
     loop {
         read += 1;
-        match current.raw_iter().last().and_then(|item| match item {
-            atomos_pdf_syntax::object::MaybeRef::NotRef(Object::Array(inner)) => Some(inner),
+        match current.items().last().and_then(|item| match item {
+            atomos_pdf_syntax::object::MaybeReference::Direct(Object::Array(inner)) => Some(inner),
             _ => None,
         }) {
             Some(inner) => current = inner,
@@ -333,7 +363,10 @@ fn a_nested_array_is_stopped_by_the_work_limit() {
         let document = Document::read(data.clone(), Context::new(whole.clone(), Limits::DEFAULT))
             .expect("a file");
         let opened = whole.drawn(Resource::Work);
-        let array = document.xref().get::<Array<'_>>(id(4)).expect("the array");
+        let array = document
+            .cross_reference()
+            .get::<Array<'_>>(identifier(4))
+            .expect("the array");
         assert_eq!(levels_read(&array), 32);
         let walked = whole.drawn(Resource::Work) - opened;
         assert!(walked > least, "{items}: {walked}");
@@ -344,7 +377,10 @@ fn a_nested_array_is_stopped_by_the_work_limit() {
         });
         let document =
             Document::read(data, Context::new(budget.clone(), Limits::DEFAULT)).expect("a file");
-        let array = document.xref().get::<Array<'_>>(id(4)).expect("the array");
+        let array = document
+            .cross_reference()
+            .get::<Array<'_>>(identifier(4))
+            .expect("the array");
         let read = levels_read(&array);
         assert!(read > 1 && read < 32, "{items}: {read}");
         assert!(refused_for_object_4(&document));
@@ -365,7 +401,10 @@ fn a_nested_array_is_stopped_by_a_stale_request() {
         let cancellation = Cancellation::new();
         let budget = Budget::new(BudgetLimits::UNLIMITED).with_ticket(cancellation.ticket());
         let document = Document::read(data, Context::new(budget, Limits::DEFAULT)).expect("a file");
-        let array = document.xref().get::<Array<'_>>(id(4)).expect("the array");
+        let array = document
+            .cross_reference()
+            .get::<Array<'_>>(identifier(4))
+            .expect("the array");
         let _ = cancellation.advance();
         assert_eq!(
             levels_read(&array),
@@ -376,11 +415,11 @@ fn a_nested_array_is_stopped_by_a_stale_request() {
     }
 }
 
-/// A one-page file with object 4 a stream of `dict` and `data`.
-fn with_stream(dict: &str, data: &[u8]) -> Vec<u8> {
+/// A one-page file with object 4 a stream of `dictionary` and `data`.
+fn with_stream(dictionary: &str, data: &[u8]) -> Vec<u8> {
     let mut writer = Writer::new("1.7");
     one_page(&mut writer);
-    writer.stream(4, dict, data);
+    writer.stream(4, dictionary, data);
     writer.table(
         &[
             (0, Place::Free),
@@ -405,8 +444,8 @@ fn a_decode_walks_its_list_of_filters_once() {
     let file = with_stream("/Filter [/AHx]", b"41>");
     let document = open(&file).expect("a file");
     let stream = document
-        .xref()
-        .get::<Stream<'_>>(id(4))
+        .cross_reference()
+        .get::<Stream<'_>>(identifier(4))
         .expect("the stream reads");
     let work = document.context().budget().drawn(Resource::Work);
     let decoded = stream.decode(document.context(), None);
@@ -427,8 +466,8 @@ fn an_unknown_filter_is_said_and_the_others_run() {
     let file = with_stream("/Filter [/NoSuch /AHx]", b"41>");
     let document = open(&file).expect("a file");
     let stream = document
-        .xref()
-        .get::<Stream<'_>>(id(4))
+        .cross_reference()
+        .get::<Stream<'_>>(identifier(4))
         .expect("the stream reads");
     let decoded = stream.decode(document.context(), None);
     assert_eq!(decoded.bytes(), b"A");
@@ -468,7 +507,11 @@ fn another_thread_s_stop_leaves_a_decode_whole() {
     let cut = std::thread::scope(|scope| {
         scope.spawn(|| {
             while !done.load(Ordering::Relaxed) {
-                if document.xref().get::<String<'_>>(id(5)).is_none() {
+                if document
+                    .cross_reference()
+                    .get::<String<'_>>(identifier(5))
+                    .is_none()
+                {
                     refusals.fetch_add(1, Ordering::Relaxed);
                 }
             }
@@ -479,8 +522,8 @@ fn another_thread_s_stop_leaves_a_decode_whole() {
         let cut = (0..2000)
             .filter(|_| {
                 document
-                    .xref()
-                    .get::<Stream<'_>>(id(4))
+                    .cross_reference()
+                    .get::<Stream<'_>>(identifier(4))
                     .map(|stream| stream.decode(document.context(), None))
                     .is_none_or(|decoded| decoded.bytes() != b"A" || !decoded.is_complete())
             })
@@ -507,7 +550,7 @@ fn an_inline_image_dictionary_is_held_to_its_document_s_budget() {
         Context::new(Budget::new(BudgetLimits { bytes, work }), Limits::DEFAULT)
     };
     let refused = room(64, u64::MAX);
-    assert!(Dict::read_inline(bytes.as_bytes(), &refused).is_none());
+    assert!(Dictionary::read_inline(bytes.as_bytes(), &refused).is_none());
     assert!(
         refused
             .diagnostics()
@@ -516,18 +559,20 @@ fn an_inline_image_dictionary_is_held_to_its_document_s_budget() {
             .any(|diagnostic| diagnostic.code == Code::BudgetExhausted)
     );
     let spare = room(WHOLE, u64::MAX);
-    let (dict, _) = Dict::read_inline(bytes.as_bytes(), &spare).expect("read with room");
+    let (dictionary, _) =
+        Dictionary::read_inline(bytes.as_bytes(), &spare).expect("read with room");
     assert_eq!(
-        dict.get::<String<'_>>("NAme")
+        dictionary
+            .get::<String<'_>>("NAme")
             .map(|string| string.as_bytes().len()),
         Some(400)
     );
     assert!(spare.budget().drawn(Resource::Bytes) >= 400);
     assert_eq!(spare.budget().drawn(Resource::Work), 1, "its walk");
-    drop(dict);
+    drop(dictionary);
     assert_eq!(spare.budget().drawn(Resource::Bytes), 0, "given back");
     let tired = room(WHOLE, 0);
-    assert!(Dict::read_inline(bytes.as_bytes(), &tired).is_none());
+    assert!(Dictionary::read_inline(bytes.as_bytes(), &tired).is_none());
 }
 
 /// Verifies: REQ-PDF-5, REQ-PDF-16. Technique: state transition (an
@@ -549,15 +594,26 @@ fn an_object_stream_cut_by_a_refusal_is_read_again_whole() {
         (20, Place::Written),
     ];
     entries.extend((0..40).map(|member| (100 + member, Place::Member { stream: 20, member })));
-    let at = writer.xref_stream(200, &entries, "/Size 201 /Root 1 0 R");
+    let at = writer.cross_reference_stream(200, &entries, "/Size 201 /Root 1 0 R");
     writer.end(at);
     let file = writer.finish();
     let (document, _, beside) = opened_with_room(&file, 1500);
-    assert_eq!(document.xref().get::<i32>(id(139)), None, "the list cut");
+    assert_eq!(
+        document.cross_reference().get::<i32>(identifier(139)),
+        None,
+        "the list cut"
+    );
     assert!(codes(&document).contains(&Code::BudgetExhausted));
     drop(beside);
-    assert_eq!(document.xref().get::<i32>(id(139)), Some(1), "read again");
-    assert_eq!(document.xref().get::<i32>(id(100)), Some(1));
+    assert_eq!(
+        document.cross_reference().get::<i32>(identifier(139)),
+        Some(1),
+        "read again"
+    );
+    assert_eq!(
+        document.cross_reference().get::<i32>(identifier(100)),
+        Some(1)
+    );
 }
 
 /// Verifies: REQ-PDF-2. Technique: equivalence partitioning (a dictionary
@@ -571,14 +627,15 @@ fn the_first_of_a_key_written_twice_stands_in_a_large_dictionary() {
         .collect();
     let body = format!("<< /A 1 {} /A 2 /A 3 >>", keys.join(" "));
     let document = open(&with_object(&body)).expect("a file");
-    let dict = document
-        .xref()
-        .get::<Dict<'_>>(id(4))
+    let dictionary = document
+        .cross_reference()
+        .get::<Dictionary<'_>>(identifier(4))
         .expect("a dictionary");
-    assert_eq!(dict.get::<i32>("A"), Some(1));
-    assert_eq!(dict.len(), 31);
+    assert_eq!(dictionary.get::<i32>("A"), Some(1));
+    assert_eq!(dictionary.len(), 31);
     assert_eq!(
-        dict.entries()
+        dictionary
+            .entries()
             .filter(|(key, _)| AsRef::<[u8]>::as_ref(key) == b"A")
             .count(),
         1
@@ -610,15 +667,18 @@ fn a_list_of_filters_whose_load_a_stale_request_stopped_leaves_the_data_undecode
     );
     let file = writer.finish();
     let whole = open(&file).expect("a file");
-    let stream = whole.xref().get::<Stream<'_>>(id(4)).expect("the stream");
+    let stream = whole
+        .cross_reference()
+        .get::<Stream<'_>>(identifier(4))
+        .expect("the stream");
     assert_eq!(stream.decode(whole.context(), None).bytes(), b"A");
     let cancellation = Cancellation::new();
     let budget = Budget::new(BudgetLimits::UNLIMITED).with_ticket(cancellation.ticket());
     let document =
         Document::read(file, Context::new(budget, Limits::DEFAULT)).expect("the file opens");
     let stream = document
-        .xref()
-        .get::<Stream<'_>>(id(4))
+        .cross_reference()
+        .get::<Stream<'_>>(identifier(4))
         .expect("the stream");
     cancellation.advance();
     let decoded = stream.decode(document.context(), None);

@@ -10,7 +10,7 @@ use atomos_budget::{Budget, Cancellation, Limits as BudgetLimits, Resource, Stop
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::{Document, Version};
-use atomos_pdf_syntax::object::{Dict, Rect};
+use atomos_pdf_syntax::object::{Dictionary, ObjectIdentifier, Rectangle};
 use atomos_pdf_syntax::page::Rotation;
 use atomos_pdf_syntax::{Error, SecurityHandler};
 use atomos_testkit::timeout::Timeout;
@@ -18,8 +18,8 @@ use atomos_testkit::timeout::Timeout;
 use common::{Place, Writer, codes, one_page, one_page_file, open};
 
 /// A box's corners, to compare.
-fn corners(rect: Option<Rect>) -> Option<[f64; 4]> {
-    rect.map(|rect| [rect.x0, rect.y0, rect.x1, rect.y1])
+fn corners(rectangle: Option<Rectangle>) -> Option<[f64; 4]> {
+    rectangle.map(|rectangle| [rectangle.x0, rectangle.y0, rectangle.x1, rectangle.y1])
 }
 
 fn indexed(writer: &mut Writer, numbers: &[u32], trailer: &str) {
@@ -51,6 +51,78 @@ fn the_version_is_the_later_of_header_and_catalogue() {
         open(&writer.finish()).expect("a file").version(),
         Version::Pdf17
     );
+}
+
+/// Where and of which object `document` said `pdf-version-unknown`.
+fn version_unknown(document: &Document) -> Vec<(Option<u64>, Option<ObjectIdentifier>)> {
+    document
+        .context()
+        .diagnostics()
+        .kept()
+        .into_iter()
+        .filter(|diagnostic| diagnostic.code == Code::VersionUnknown)
+        .map(|diagnostic| (diagnostic.offset, diagnostic.object))
+        .collect()
+}
+
+/// Verifies: REQ-PDF-2. Technique: equivalence partitioning (a header
+/// naming a version PDF does not define, 1.8 and 2.1, behind no bytes and
+/// behind ten; a catalogue `/Version` naming none, as a name, a name a
+/// version only begins, and a number; each against a known one; and, at
+/// the boundary, a header whose tag ends the first kilobyte and whose
+/// version lies after it). Oracle: specification (ISO 32000-2
+/// section 7.2.2 defines 1.0 to 1.7 and 2.0: an unknown header reads as
+/// 1.0 and an unknown `/Version` as absent, each said once, at the
+/// header's version or of the catalogue; a present header is never said
+/// missing).
+#[test]
+fn a_version_pdf_does_not_define_is_read_as_the_fallback_and_said() {
+    for (before, header) in [(0, "1.8"), (10, "2.1")] {
+        let mut data = vec![b' '; before];
+        data.extend_from_slice(&one_page_file());
+        let at = before + "%PDF-".len();
+        data.splice(at..at + header.len(), header.bytes());
+        let document = open(&data).expect("a file whose header names no version");
+        assert_eq!(document.version(), Version::Pdf10, "{header}");
+        assert_eq!(
+            version_unknown(&document),
+            [(u64::try_from(at).ok(), None)],
+            "{header}"
+        );
+        assert!(!codes(&document).contains(&Code::HeaderMissing), "{header}");
+    }
+    for version in ["/9.9", "2.0", "/1.7x"] {
+        let mut writer = Writer::new("1.4");
+        writer.object(
+            1,
+            &format!("<< /Type /Catalog /Pages 2 0 R /Version {version} >>"),
+        );
+        writer.object(2, "<< /Type /Pages /Kids [] /Count 0 >>");
+        indexed(&mut writer, &[1, 2], "/Size 3 /Root 1 0 R");
+        let document = open(&writer.finish()).expect("a file");
+        assert_eq!(document.version(), Version::Pdf14, "{version}");
+        assert_eq!(
+            version_unknown(&document),
+            [(None, Some(ObjectIdentifier::new(1, 0)))],
+            "{version}"
+        );
+    }
+    let document = open(&one_page_file()).expect("a file");
+    assert!(
+        version_unknown(&document).is_empty(),
+        "a header and no /Version, both known: nothing said"
+    );
+    // The header's tag ends at the first kilobyte's last byte, its version
+    // after it: a header in the kilobyte, read whole.
+    let mut data = vec![b' '; 1024 - "%PDF-".len()];
+    data.extend_from_slice(&one_page_file());
+    let document = open(&data).expect("a file whose header ends the kilobyte");
+    assert_eq!(document.version(), Version::Pdf17);
+    assert!(
+        version_unknown(&document).is_empty(),
+        "a header read whole past the kilobyte: nothing said"
+    );
+    assert!(!codes(&document).contains(&Code::HeaderMissing));
 }
 
 /// Verifies: REQ-PDF-2. Technique: boundary value analysis. Oracle:
@@ -150,10 +222,10 @@ fn inherited_resources_are_found_wherever_they_are_written() {
     let document = open(&writer.finish()).expect("a file");
     let first = document.page(0).expect("the first page");
     let inherited = first.resources();
-    assert_eq!(inherited.get_ref("Font"), None);
+    assert_eq!(inherited.reference("Font"), None);
     assert!(
         inherited
-            .get::<Dict<'_>>("Font")
+            .get::<Dictionary<'_>>("Font")
             .is_some_and(|font| font.contains_key("F1"))
     );
     let second = document.page(1).expect("the second page");
@@ -194,7 +266,7 @@ fn inherited_resources_are_found_wherever_they_are_written() {
             },
         )
     }));
-    let at = writer.xref_stream(7, &entries, "/Size 10 /Root 1 0 R");
+    let at = writer.cross_reference_stream(7, &entries, "/Size 10 /Root 1 0 R");
     writer.end(at);
     let document = open(&writer.finish()).expect("a file");
     assert_eq!(document.page_count(), 2);
@@ -232,7 +304,7 @@ fn every_rotation_is_read_in_quarter_turns() {
         assert_eq!(page.rotation(), rotation, "/Rotate {rotate}");
         assert_eq!(page.contents().count(), 1);
         assert_eq!(corners(page.media_box()), None);
-        assert!(page.dict().contains_key("Rotate"));
+        assert!(page.dictionary().contains_key("Rotate"));
     }
 }
 
@@ -364,14 +436,18 @@ fn a_stale_request_reads_no_further_object() {
     let budget = Budget::new(BudgetLimits::UNLIMITED).with_ticket(cancellation.ticket());
     let document =
         Document::read(one_page_file(), Context::new(budget, Limits::DEFAULT)).expect("a file");
-    let page = document.xref().get::<atomos_pdf_syntax::object::Dict<'_>>(
-        atomos_pdf_syntax::object::ObjectIdentifier::new(3, 0),
-    );
+    let page = document
+        .cross_reference()
+        .get::<atomos_pdf_syntax::object::Dictionary<'_>>(
+            atomos_pdf_syntax::object::ObjectIdentifier::new(3, 0),
+        );
     assert!(page.is_some());
     let _ = cancellation.advance();
-    let stale = document.xref().get::<atomos_pdf_syntax::object::Dict<'_>>(
-        atomos_pdf_syntax::object::ObjectIdentifier::new(3, 0),
-    );
+    let stale = document
+        .cross_reference()
+        .get::<atomos_pdf_syntax::object::Dictionary<'_>>(
+            atomos_pdf_syntax::object::ObjectIdentifier::new(3, 0),
+        );
     assert!(stale.is_none());
     assert!(!codes(&document).contains(&Code::BudgetExhausted));
     let budget = Budget::new(BudgetLimits::UNLIMITED).with_ticket(cancellation.ticket());
@@ -406,10 +482,10 @@ fn every_version_of_the_header_is_read() {
         ("1.7", Version::Pdf17),
         ("2.0", Version::Pdf20),
     ] {
-        assert_eq!(Version::read(text.as_bytes()), Some(version));
+        assert_eq!(Version::read(text.as_bytes()), Ok(version));
     }
-    assert_eq!(Version::read(b"3.0"), None);
-    assert_eq!(Version::read(b"1."), None);
+    assert!(Version::read(b"3.0").is_err());
+    assert!(Version::read(b"1.").is_err());
 }
 
 /// Verifies: REQ-PDF-1. Technique: equivalence partitioning (a kid
@@ -436,18 +512,23 @@ fn a_tree_of_inline_and_untyped_nodes_yields_its_pages() {
         Some(Rotation::Half)
     );
     assert!(document.page(1).is_some());
-    assert_eq!(document.xref().len(), document.xref().identifiers().len());
-    assert!(!document.xref().is_empty());
-    assert_eq!(document.xref().data(), writer.bytes.as_slice());
-    assert!(format!("{:?}", document.xref()).starts_with("XRef"));
+    assert_eq!(
+        document.cross_reference().len(),
+        document.cross_reference().identifiers().len()
+    );
+    assert!(!document.cross_reference().is_empty());
+    assert_eq!(document.cross_reference().data(), writer.bytes.as_slice());
+    assert!(format!("{:?}", document.cross_reference()).starts_with("CrossReference"));
 }
 
-/// Verifies: REQ-PDF-2. Technique: state transition (the table replaced
-/// by a repair while the pages are walked, and after they were). Oracle:
-/// invariant (a page's inheritance is read from the table in force: the
-/// repaired table's occurrence of a node, never a place in another).
+/// Verifies: REQ-PDF-2. Technique: state-transition (a repair started
+/// while the pages are walked, and after they were, by one wrong entry;
+/// a page-tree node written twice, its entry naming the first). Oracle:
+/// specification (REQ-PDF-2: an entry whose header matches stays in
+/// force after a repair, so that a page inherits from the node the table
+/// names, whenever the repair came).
 #[test]
-fn a_repair_walks_the_pages_again_in_the_repaired_table() {
+fn a_repair_leaves_the_page_tree_the_table_proves() {
     for later in [false, true] {
         let mut writer = Writer::new("1.7");
         writer.object(1, "<< /Type /Catalog /Pages 2 0 R >>");
@@ -484,24 +565,19 @@ fn a_repair_walks_the_pages_again_in_the_repaired_table() {
         let document = open(&writer.finish()).expect("a file");
         let fonts = |document: &Document| {
             let page = document.page(0).expect("the page");
-            let font = page.resources().get::<Dict<'_>>("Font");
+            let font = page.resources().get::<Dictionary<'_>>("Font");
             (
                 page.rotation(),
                 font.as_ref().is_some_and(|font| font.contains_key("F1")),
                 font.is_some_and(|font| font.contains_key("F2")),
             )
         };
-        if later {
-            assert_eq!(fonts(&document), (Rotation::None, true, false));
-            let page = document.page(0).expect("the page");
-            assert_eq!(page.contents().count(), 1);
-            assert!(document.xref().is_repaired());
-        }
-        assert_eq!(
-            fonts(&document),
-            (Rotation::Quarter, false, true),
-            "{later}"
-        );
+        assert_eq!(fonts(&document), (Rotation::None, true, false), "{later}");
+        let page = document.page(0).expect("the page");
+        assert_eq!(page.contents().count(), 1);
+        assert!(!document.cross_reference().is_repaired());
+        assert!(codes(&document).contains(&Code::CrossReferenceRebuilt));
+        assert_eq!(fonts(&document), (Rotation::None, true, false), "{later}");
         assert_eq!(document.page_count(), 1);
     }
 }
@@ -627,7 +703,15 @@ fn a_page_scan_cut_by_the_budget_finds_the_first_pages() {
         };
         let count = document.page_count();
         let found: Option<Vec<u32>> = (0..count)
-            .map(|number| Some(document.page(number)?.dict().obj_id()?.number))
+            .map(|number| {
+                Some(
+                    document
+                        .page(number)?
+                        .dictionary()
+                        .object_identifier()?
+                        .number,
+                )
+            })
             .collect();
         if let Some(found) = found.filter(|_| count > 0 && count < 200) {
             let expected: Vec<u32> = (3..).take(count).collect();
@@ -672,7 +756,7 @@ fn two_object_streams() -> Vec<u8> {
             member: 0,
         },
     ));
-    let at = writer.xref_stream(40, &entries, "/Size 41 /Root 1 0 R");
+    let at = writer.cross_reference_stream(40, &entries, "/Size 41 /Root 1 0 R");
     writer.end(at);
     writer.finish()
 }
@@ -686,7 +770,7 @@ fn two_object_streams() -> Vec<u8> {
 fn an_object_stream_s_load_spends_a_work_unit() {
     let (document, _) = opened_with_spare_work(&two_object_streams(), 1);
     let member = document
-        .xref()
+        .cross_reference()
         .get::<atomos_pdf_syntax::object::String<'_>>(
             atomos_pdf_syntax::object::ObjectIdentifier::new(30, 0),
         );
@@ -730,7 +814,7 @@ fn object_streams_are_entries_of_the_store() {
         .expect("a file within its bytes");
     let length = |document: &Document, number: u32| {
         document
-            .xref()
+            .cross_reference()
             .get::<atomos_pdf_syntax::object::String<'_>>(
                 atomos_pdf_syntax::object::ObjectIdentifier::new(number, 0),
             )
@@ -739,7 +823,7 @@ fn object_streams_are_entries_of_the_store() {
     let within = |document: &Document| {
         let drawn = budget.drawn(Resource::Bytes);
         assert!(drawn <= budget.limits().bytes);
-        assert!(held + document.xref().borrowed() <= drawn);
+        assert!(held + document.cross_reference().borrowed() <= drawn);
     };
     assert_eq!(length(&document, 30), Some(4000));
     assert_eq!(document.context().store().len(), 1);
@@ -749,7 +833,7 @@ fn object_streams_are_entries_of_the_store() {
     assert_eq!(document.context().store().len(), 1);
     within(&document);
     document.release();
-    assert_eq!(document.xref().borrowed(), 0);
+    assert_eq!(document.cross_reference().borrowed(), 0);
     assert_eq!(
         length(&document, 31),
         Some(4001),
@@ -777,9 +861,9 @@ fn object_streams_are_entries_of_the_store() {
     assert_eq!(budget.drawn(Resource::Bytes), 0);
 }
 
-/// Verifies: REQ-PDF-5. Technique: state transition (an object stream read
+/// Verifies: REQ-PDF-5. Technique: state-transition (an object stream read
 /// through the cross-reference data, then again through the repair a wrong
-/// entry made). Oracle: invariant (both tables borrow the one stream the
+/// entry made, for a member the file's entry misplaces). Oracle: invariant (both tables borrow the one stream the
 /// store handed out, its bytes held once: what the objects borrow counts it
 /// once, and a release lets go of it in both).
 #[test]
@@ -788,7 +872,7 @@ fn a_stream_both_tables_borrow_is_counted_once() {
     writer.object(1, "<< /Type /Catalog /Pages 2 0 R >>");
     writer.object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
     writer.object(3, "<< /Type /Page /Parent 2 0 R >>");
-    writer.object_stream(20, &[(30, "(member)")]);
+    writer.object_stream(20, &[(30, "(member)"), (32, "(other)")]);
     let entries = [
         (0, Place::Free),
         (1, Place::Written),
@@ -807,32 +891,45 @@ fn a_stream_both_tables_borrow_is_counted_once() {
             31,
             Place::Member {
                 stream: 20,
-                member: 1,
+                member: 2,
+            },
+        ),
+        // The wrong index: the repaired table finds it in the same stream.
+        (
+            32,
+            Place::Member {
+                stream: 20,
+                member: 0,
             },
         ),
     ];
-    let at = writer.xref_stream(40, &entries, "/Size 41 /Root 1 0 R");
+    let at = writer.cross_reference_stream(40, &entries, "/Size 41 /Root 1 0 R");
     writer.end(at);
     let mut document = open(&writer.finish()).expect("a file");
     let member = |document: &Document, number: u32| {
         document
-            .xref()
+            .cross_reference()
             .get::<atomos_pdf_syntax::object::String<'_>>(
                 atomos_pdf_syntax::object::ObjectIdentifier::new(number, 0),
             )
             .map(|string| string.as_bytes().to_vec())
     };
     assert_eq!(member(&document, 30).as_deref(), Some(&b"member"[..]));
-    let borrowed = document.xref().borrowed();
+    let borrowed = document.cross_reference().borrowed();
     assert!(borrowed > 0);
-    assert!(!document.xref().is_repaired());
+    assert!(!document.cross_reference().is_repaired());
     assert_eq!(member(&document, 31), None);
-    assert!(document.xref().is_repaired());
+    assert!(codes(&document).contains(&Code::CrossReferenceRebuilt));
+    assert_eq!(member(&document, 32).as_deref(), Some(&b"other"[..]));
     assert_eq!(member(&document, 30).as_deref(), Some(&b"member"[..]));
-    assert_eq!(document.xref().borrowed(), borrowed, "the one stream, once");
+    assert_eq!(
+        document.cross_reference().borrowed(),
+        borrowed,
+        "the one stream, once"
+    );
     assert_eq!(document.context().store().len(), 1);
     document.release();
-    assert_eq!(document.xref().borrowed(), 0);
+    assert_eq!(document.cross_reference().borrowed(), 0);
 }
 
 /// `data` opened with `spare` work units beyond what opening it spends.
@@ -950,7 +1047,7 @@ fn a_dictionary_read_without_room_for_its_index_is_refused() {
     assert!(
         document
             .page(0)
-            .is_some_and(|page| page.dict().contains_key("K39"))
+            .is_some_and(|page| page.dictionary().contains_key("K39"))
     );
 }
 
@@ -994,7 +1091,7 @@ fn a_chain_whose_trailer_names_no_root_is_repaired() {
     writer.raw(b"trailer\n<< /Root 1 0 R >>\n");
     indexed(&mut writer, &[1, 2, 3], "/Size 4");
     let document = open(&writer.finish()).expect("a file repaired");
-    assert!(document.xref().is_repaired());
+    assert!(document.cross_reference().is_repaired());
     assert_eq!(document.page_count(), 1);
 }
 
@@ -1061,7 +1158,7 @@ fn forty_pages_in_streams(indexed: bool, tree: bool) -> Vec<u8> {
                 },
             )
         }));
-        let at = writer.xref_stream(7, &entries, "/Size 50 /Root 1 0 R");
+        let at = writer.cross_reference_stream(7, &entries, "/Size 50 /Root 1 0 R");
         writer.end(at);
     } else {
         writer.raw(b"trailer\n<< /Root 1 0 R >>\n%%EOF\n");
@@ -1176,4 +1273,62 @@ fn every_page_of_a_wide_tree_is_resolved_in_linear_time() {
         }
     });
     assert!(took < Timeout::Answer.duration(), "{took:?}");
+}
+
+/// Verifies: REQ-PDF-4. Technique: state transition (a tree of nodes
+/// written in place, which have no identifier, whose `/Kids` arrays
+/// refer to each other and to themselves; a page in each array). Oracle:
+/// specification of REQ-PDF-4 (a `/Kids` chain that revisits an array is
+/// stopped and said; ISO 32000-2 section 7.7.3.2 makes the tree a tree):
+/// each array is walked once, its two pages are found, and the revisits
+/// are said.
+#[test]
+fn inline_nodes_whose_kids_return_to_each_other_are_walked_once() {
+    let mut writer = Writer::new("1.7");
+    writer.object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    writer.object(2, "<< /Type /Pages /Kids 4 0 R >>");
+    writer.object(4, "[<< /Type /Page >> << /Type /Pages /Kids 5 0 R >>]");
+    writer.object(
+        5,
+        "[<< /Type /Pages /Kids 4 0 R >> << /Type /Pages /Kids 5 0 R >> << /Type /Page >>]",
+    );
+    indexed(&mut writer, &[1, 2, 4, 5], "/Size 6 /Root 1 0 R");
+    let document = open(&writer.finish()).expect("a file");
+    assert_eq!(document.page_count(), 2);
+    assert!(document.page(0).is_some());
+    assert!(document.page(1).is_some());
+    let kept = codes(&document);
+    assert!(kept.contains(&Code::PageTreeCycle));
+    assert!(!kept.contains(&Code::PageTreeRebuilt));
+}
+
+/// Verifies: REQ-PDF-4, REQ-PDF-9. Technique: boundary (40 levels of two
+/// nodes written in place that share one `/Kids` array, 2 to the 40th
+/// paths to the one page were each walked). Oracle: specification of
+/// REQ-PDF-4 (a `/Kids` array is walked once; every later sharer is a
+/// revisit, stopped and said): the one page is found once, and each of
+/// the 40 shared arrays is said once.
+#[test]
+fn inline_nodes_that_share_their_kids_are_walked_once() {
+    let mut writer = Writer::new("1.7");
+    writer.object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    writer.object(2, "<< /Type /Pages /Kids 4 0 R >>");
+    for number in 4..44 {
+        let node = format!("<< /Type /Pages /Kids {} 0 R >>", number + 1);
+        writer.object(number, &format!("[{node} {node}]"));
+    }
+    writer.object(44, "[<< /Type /Page >>]");
+    let numbers: Vec<u32> = [1, 2].into_iter().chain(4..=44).collect();
+    indexed(&mut writer, &numbers, "/Size 45 /Root 1 0 R");
+    let document = open(&writer.finish()).expect("a file");
+    assert_eq!(document.page_count(), 1);
+    assert!(document.page(0).is_some());
+    let revisits = document
+        .context()
+        .diagnostics()
+        .kept()
+        .iter()
+        .filter(|diagnostic| diagnostic.code == Code::PageTreeCycle)
+        .count();
+    assert_eq!(revisits, 40);
 }

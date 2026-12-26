@@ -15,7 +15,7 @@ use atomos_pdf_syntax::object::keys::{
     BASE_ENCODING, DIFFERENCES, ENCODING, FIRST_CHAR, LAST_CHAR, MAC_EXPERT_ENCODING,
     MAC_ROMAN_ENCODING, MISSING_WIDTH, STANDARD_ENCODING, WIDTHS, WIN_ANSI_ENCODING,
 };
-use atomos_pdf_syntax::object::{Array, Dict, Name, Object};
+use atomos_pdf_syntax::object::{Array, Dictionary, Name, Object};
 
 use crate::cmap::{BfString, CMap};
 use crate::tables::{mac_expert, mac_os_roman, mac_roman, standard, win_ansi};
@@ -29,13 +29,13 @@ pub(crate) struct SimpleEncoding {
 }
 
 impl SimpleEncoding {
-    /// The encoding `dict`'s `/Encoding` says: a name, a dictionary with
+    /// The encoding `dictionary`'s `/Encoding` says: a name, a dictionary with
     /// `/BaseEncoding` and `/Differences`, or none, which is the font
     /// program's own.
-    pub(crate) fn new(dict: &Dict<'_>) -> Self {
-        let Some(encoding) = dict.get::<Dict<'_>>(ENCODING) else {
+    pub(crate) fn new(dictionary: &Dictionary<'_>) -> Self {
+        let Some(encoding) = dictionary.get::<Dictionary<'_>>(ENCODING) else {
             return Self {
-                base: Encoding::from_dict(dict, ENCODING),
+                base: Encoding::from_dictionary(dictionary, ENCODING),
                 differences: BTreeMap::new(),
             };
         };
@@ -56,7 +56,7 @@ impl SimpleEncoding {
             }
         }
         Self {
-            base: Encoding::from_dict(&encoding, BASE_ENCODING),
+            base: Encoding::from_dictionary(&encoding, BASE_ENCODING),
             differences,
         }
     }
@@ -115,15 +115,15 @@ impl Widths {
         }
     }
 
-    /// The widths `dict` and its `descriptor` state; no widths -- the
+    /// The widths `dictionary` and its `descriptor` state; no widths -- the
     /// program's own advances -- where it states none or `/LastChar` lies
     /// before `/FirstChar`.
-    pub(crate) fn new(dict: &Dict<'_>, descriptor: &Dict<'_>) -> Self {
+    pub(crate) fn new(dictionary: &Dictionary<'_>, descriptor: &Dictionary<'_>) -> Self {
         let missing = descriptor.get::<f32>(MISSING_WIDTH).unwrap_or(0.0);
         let (Some(first), Some(last), Some(array)) = (
-            dict.get::<usize>(FIRST_CHAR),
-            dict.get::<usize>(LAST_CHAR),
-            dict.get::<Array<'_>>(WIDTHS),
+            dictionary.get::<usize>(FIRST_CHAR),
+            dictionary.get::<usize>(LAST_CHAR),
+            dictionary.get::<Array<'_>>(WIDTHS),
         ) else {
             return Self {
                 values: None,
@@ -214,9 +214,9 @@ impl Encoding {
         }
     }
 
-    /// The base encoding `dict`'s `key` names.
-    fn from_dict(dict: &Dict<'_>, key: &[u8]) -> Self {
-        match dict.get::<Name<'_>>(key).as_deref() {
+    /// The base encoding `dictionary`'s `key` names.
+    fn from_dictionary(dictionary: &Dictionary<'_>, key: &[u8]) -> Self {
+        match dictionary.get::<Name<'_>>(key).as_deref() {
             Some(WIN_ANSI_ENCODING) => Self::WinAnsi,
             Some(MAC_ROMAN_ENCODING) => Self::MacRoman,
             Some(MAC_EXPERT_ENCODING) => Self::MacExpert,
@@ -237,17 +237,17 @@ pub(crate) fn non_nul_to_unicode(to_unicode: Option<&CMap>, code: u32) -> Option
 #[cfg(test)]
 mod tests {
     use atomos_budget::{Budget, Limits};
-    use atomos_pdf_syntax::object::{Dict, FromBytes};
+    use atomos_pdf_syntax::object::{Dictionary, FromBytes};
 
     use super::{Encoding, SimpleEncoding, Widths, non_nul_to_unicode};
     use crate::cmap::{BfString, CMap};
 
-    fn dict(text: &str) -> Dict<'_> {
-        Dict::from_bytes(text.as_bytes()).unwrap_or_default()
+    fn dictionary(text: &str) -> Dictionary<'_> {
+        Dictionary::from_bytes(text.as_bytes()).unwrap_or_default()
     }
 
     fn widths(text: &str) -> Widths {
-        let font = dict(text);
+        let font = dictionary(text);
         Widths::new(&font, &font)
     }
 
@@ -279,16 +279,16 @@ mod tests {
     /// a `/LastChar` before its `/FirstChar`).
     #[test]
     fn a_code_outside_the_widths_takes_the_missing_width_and_a_font_without_widths_none() {
-        let font = dict("<< /FirstChar 65 /LastChar 65 /Widths [500] >>");
-        let descriptor = dict("<< /MissingWidth 250 >>");
+        let font = dictionary("<< /FirstChar 65 /LastChar 65 /Widths [500] >>");
+        let descriptor = dictionary("<< /MissingWidth 250 >>");
         let stated = Widths::new(&font, &descriptor);
         assert_eq!(stated.get(65), Some(500.0));
         assert_eq!(stated.get(66), Some(250.0));
         assert_eq!(stated.missing(), 250.0);
-        let none = Widths::new(&dict("<< >>"), &descriptor);
+        let none = Widths::new(&dictionary("<< >>"), &descriptor);
         assert_eq!(none.get(65), None);
         let inverted = Widths::new(
-            &dict("<< /FirstChar 9 /LastChar 8 /Widths [500] >>"),
+            &dictionary("<< /FirstChar 9 /LastChar 8 /Widths [500] >>"),
             &descriptor,
         );
         assert_eq!(inverted.get(9), None);
@@ -301,7 +301,7 @@ mod tests {
     /// `differences_after_huge_code`.
     #[test]
     fn differences_after_a_code_beyond_a_byte_name_nothing() {
-        let font = dict("<< /Encoding << /Differences [9223372036854775807 /a /b] >> >>");
+        let font = dictionary("<< /Encoding << /Differences [9223372036854775807 /a /b] >> >>");
         let encoding = SimpleEncoding::new(&font);
         assert_eq!(encoding.glyph_name(255, || None), None);
     }
@@ -311,7 +311,7 @@ mod tests {
     /// base encoding over the program's own).
     #[test]
     fn differences_override_the_base_encoding_which_overrides_the_program_s_own() {
-        let font = dict(
+        let font = dictionary(
             "<< /Encoding << /BaseEncoding /WinAnsiEncoding /Differences [65 /Alpha /Beta] >> >>",
         );
         let encoding = SimpleEncoding::new(&font);
@@ -319,10 +319,10 @@ mod tests {
         assert_eq!(encoding.glyph_name(65, || Some("never")), Some("Alpha"));
         assert_eq!(encoding.glyph_name(66, || Some("never")), Some("Beta"));
         assert_eq!(encoding.glyph_name(67, || Some("never")), Some("C"));
-        let builtin = SimpleEncoding::new(&dict("<< >>"));
+        let builtin = SimpleEncoding::new(&dictionary("<< >>"));
         assert!(builtin.is_builtin());
         assert_eq!(builtin.glyph_name(67, || Some("own")), Some("own"));
-        let named = SimpleEncoding::new(&dict("<< /Encoding /MacRomanEncoding >>"));
+        let named = SimpleEncoding::new(&dictionary("<< /Encoding /MacRomanEncoding >>"));
         assert_eq!(named.glyph_name(0xDB, || None), Some("currency"));
         let rebased = SimpleEncoding::new(&font).with_builtin_base();
         assert!(rebased.is_builtin());
@@ -337,14 +337,14 @@ mod tests {
     /// a `/Differences` entry is a code or a name; Annex D's tables).
     #[test]
     fn every_base_encoding_is_read_by_name_and_differences_pass_over_other_objects() {
-        let expert = SimpleEncoding::new(&dict(
+        let expert = SimpleEncoding::new(&dictionary(
             "<< /Encoding << /BaseEncoding /MacExpertEncoding >> >>",
         ));
         assert!(!expert.is_builtin());
         assert_eq!(expert.glyph_name(0o141, || None), Some("Asmall"));
-        let standard = SimpleEncoding::new(&dict("<< /Encoding /StandardEncoding >>"));
+        let standard = SimpleEncoding::new(&dictionary("<< /Encoding /StandardEncoding >>"));
         assert_eq!(standard.glyph_name(0o047, || None), Some("quoteright"));
-        let mixed = SimpleEncoding::new(&dict(
+        let mixed = SimpleEncoding::new(&dictionary(
             "<< /Encoding << /Differences [65 /Alpha (not a name) /Beta] >> >>",
         ));
         assert_eq!(mixed.glyph_name(65, || None), Some("Alpha"));

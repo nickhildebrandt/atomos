@@ -12,7 +12,7 @@
 use atomos_pdf_syntax::object::keys::{
     BASE_FONT, FLAGS, FONT_FAMILY, FONT_NAME, FONT_WEIGHT, ITALIC_ANGLE,
 };
-use atomos_pdf_syntax::object::{Dict, Name};
+use atomos_pdf_syntax::object::{Dictionary, Name};
 use bitflags::bitflags;
 
 use crate::standard::{Family, StandardFont};
@@ -45,7 +45,7 @@ bitflags! {
 
 impl FontFlags {
     /// The flags `descriptor` states; none where it states none.
-    pub(crate) fn of(descriptor: &Dict<'_>) -> Self {
+    pub(crate) fn of(descriptor: &Dictionary<'_>) -> Self {
         descriptor
             .get::<u32>(FLAGS)
             .map_or(Self::empty(), Self::from_bits_truncate)
@@ -75,14 +75,14 @@ pub(crate) struct Described {
 }
 
 impl Described {
-    /// What `dict` and its `descriptor` say, the font's widths judging
+    /// What `dictionary` and its `descriptor` say, the font's widths judging
     /// its fixed pitch: some files set the flag on proportional fonts.
     pub(crate) fn new(
-        dict: &Dict<'_>,
-        descriptor: &Dict<'_>,
+        dictionary: &Dictionary<'_>,
+        descriptor: &Dictionary<'_>,
         widths: impl IntoIterator<Item = f32>,
     ) -> Self {
-        let postscript_name = dict
+        let postscript_name = dictionary
             .get::<Name<'_>>(BASE_FONT)
             .map(|name| strip_subset_prefix(name.as_str()).to_owned());
         let flags = FontFlags::of(descriptor);
@@ -147,7 +147,10 @@ impl Described {
 }
 
 /// Whether a name and a descriptor say bold, and italic.
-pub(crate) fn style_from_name_and_descriptor(name: &str, descriptor: &Dict<'_>) -> (bool, bool) {
+pub(crate) fn style_from_name_and_descriptor(
+    name: &str,
+    descriptor: &Dictionary<'_>,
+) -> (bool, bool) {
     let lower = name.to_ascii_lowercase();
     let bold = descriptor
         .get::<u32>(FONT_WEIGHT)
@@ -185,7 +188,7 @@ fn has_uniform_widths(widths: impl IntoIterator<Item = f32>) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use atomos_pdf_syntax::object::{Dict, FromBytes};
+    use atomos_pdf_syntax::object::{Dictionary, FromBytes};
 
     use super::{Described, FontFlags, strip_subset_prefix};
     use crate::standard::StandardFont;
@@ -196,7 +199,7 @@ mod tests {
     /// design over the flags; a symbol font's name decides none).
     #[test]
     fn a_standard_family_s_design_overrides_the_flags() {
-        let flags = dict("<< /Flags 3 >>");
+        let flags = dictionary("<< /Flags 3 >>");
         let rows = [
             (StandardFont::TimesBold, true, false),
             (StandardFont::CourierOblique, false, true),
@@ -204,7 +207,7 @@ mod tests {
             (StandardFont::Symbol, true, true),
         ];
         for (font, serif, fixed_pitch) in rows {
-            let mut described = Described::new(&dict("<< >>"), &flags, [600.0, 600.0]);
+            let mut described = Described::new(&dictionary("<< >>"), &flags, [600.0, 600.0]);
             assert!(described.serif && described.fixed_pitch);
             described.style_as(font);
             assert_eq!(
@@ -215,8 +218,8 @@ mod tests {
         }
     }
 
-    fn dict(text: &str) -> Dict<'_> {
-        Dict::from_bytes(text.as_bytes()).unwrap_or_default()
+    fn dictionary(text: &str) -> Dictionary<'_> {
+        Dictionary::from_bytes(text.as_bytes()).unwrap_or_default()
     }
 
     /// Verifies: REQ-PDF-42. Technique: partition. Oracle:
@@ -234,8 +237,8 @@ mod tests {
     /// specification (ISO 32000-2 Tables 120 and 121).
     #[test]
     fn a_descriptor_s_flags_weight_slant_and_names_make_the_request() {
-        let font = dict("<< /BaseFont /ABCDEF+Minion-BoldItalic >>");
-        let descriptor = dict(
+        let font = dictionary("<< /BaseFont /ABCDEF+Minion-BoldItalic >>");
+        let descriptor = dictionary(
             "<< /Flags 99 /FontName /ABCDEF+Minion-BoldItalic /FontFamily (Minion) \
              /ItalicAngle -12 >>",
         );
@@ -254,15 +257,15 @@ mod tests {
     /// weight is held to 100..=900).
     #[test]
     fn widths_that_differ_overrule_the_fixed_pitch_flag_and_a_weight_is_bounded() {
-        let font = dict("<< /BaseFont /Plain >>");
-        let descriptor = dict("<< /Flags 1 /FontWeight 2000 >>");
+        let font = dictionary("<< /BaseFont /Plain >>");
+        let descriptor = dictionary("<< /Flags 1 /FontWeight 2000 >>");
         let described = Described::new(&font, &descriptor, [500.0, 600.0]);
         assert!(!described.fixed_pitch);
         assert_eq!(described.weight, 900);
         assert!(described.bold());
-        let light = Described::new(&font, &dict("<< /FontWeight 1 >>"), []);
+        let light = Described::new(&font, &dictionary("<< /FontWeight 1 >>"), []);
         assert_eq!(light.weight, 100);
         assert!(!light.bold() && !light.italic);
-        assert_eq!(FontFlags::of(&dict("<< >>")), FontFlags::empty());
+        assert_eq!(FontFlags::of(&dictionary("<< >>")), FontFlags::empty());
     }
 }

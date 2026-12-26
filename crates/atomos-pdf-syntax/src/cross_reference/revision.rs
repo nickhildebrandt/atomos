@@ -16,7 +16,7 @@ use crate::context::Context;
 use crate::diagnostic::{Code, Diagnostic};
 use crate::held::HeldVec;
 use crate::reader::Reader;
-use crate::scan::find_needle;
+use crate::scan::first_occurrence;
 
 /// One revision of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -60,7 +60,7 @@ pub(crate) fn from_chain(
             .ends
             .iter()
             .take_while(|(_, end)| *end <= oldest.offset)
-            .take(context.limits().sections);
+            .take(context.limits().sections());
         for (_, end) in before {
             revisions.push(Revision {
                 number: revisions.len() + 1,
@@ -120,11 +120,11 @@ impl Markers {
         while held.is_ok()
             && let Some(at) = data
                 .get(from..)
-                .and_then(|tail| find_needle(tail, b"%%EOF"))
+                .and_then(|tail| first_occurrence(tail, b"%%EOF"))
         {
             let at = from + at;
             let mut reader = Reader::new_with(data, at + b"%%EOF".len());
-            let _ = reader.read_eol();
+            let _ = reader.read_end_of_line();
             held = markers.ends.push((at, reader.offset()));
             from = at + 1;
         }
@@ -132,7 +132,7 @@ impl Markers {
         while held.is_ok()
             && let Some(at) = data
                 .get(from..)
-                .and_then(|tail| find_needle(tail, b"startxref"))
+                .and_then(|tail| first_occurrence(tail, b"startxref"))
         {
             let at = from + at;
             let mut reader = Reader::new_with(data, at + b"startxref".len());
@@ -177,7 +177,7 @@ pub(crate) fn from_markers(data: &[u8], context: &Context) -> Vec<Revision> {
     let mut from = 0;
     while let Some(end) = end_after(data, from) {
         // As many revisions as a chain may have sections: a fixed bound.
-        if revisions.len() >= context.limits().sections {
+        if revisions.len() >= context.limits().sections() {
             context.record(Diagnostic::new(Code::SectionChainTooLong).at(end as u64));
             return revisions;
         }
@@ -208,8 +208,8 @@ pub(crate) fn from_markers(data: &[u8], context: &Context) -> Vec<Revision> {
 /// The end of the first `%%EOF` line at or after `from`: the marker, and
 /// the one end of line after it if there is one.
 fn end_after(data: &[u8], from: usize) -> Option<usize> {
-    let found = from + find_needle(data.get(from..)?, b"%%EOF")?;
+    let found = from + first_occurrence(data.get(from..)?, b"%%EOF")?;
     let mut reader = Reader::new_with(data, found + b"%%EOF".len());
-    let _ = reader.read_eol();
+    let _ = reader.read_end_of_line();
     Some(reader.offset())
 }

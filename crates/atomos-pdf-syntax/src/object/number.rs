@@ -101,38 +101,38 @@ impl Number {
         matches!(self.0, Value::Integer(_))
     }
 
-    /// The number at `r`.
-    pub(crate) fn read(r: &mut Reader<'_>) -> Option<Self> {
-        r.attempt(|r| {
-            let start = r.offset();
-            let negative = r.peek_byte() == Some(b'-');
-            let _ = r.forward_if(|byte| matches!(byte, b'+' | b'-'));
+    /// The number at `reader`.
+    pub(crate) fn read(reader: &mut Reader<'_>) -> Option<Self> {
+        reader.attempt(|reader| {
+            let start = reader.offset();
+            let negative = reader.peek_byte() == Some(b'-');
+            let _ = reader.forward_if(|byte| matches!(byte, b'+' | b'-'));
             let mut integer = Some(0_u64);
             let mut digits = 0_usize;
             let mut period = false;
             let mut end = None;
             loop {
-                match r.peek_byte() {
+                match reader.peek_byte() {
                     Some(digit @ b'0'..=b'9') => {
-                        r.forward();
+                        reader.forward();
                         digits = digits.saturating_add(1);
                         integer = integer.and_then(|value| {
                             value.checked_mul(10)?.checked_add(u64::from(digit - b'0'))
                         });
                     }
                     Some(b'.') if !period => {
-                        r.forward();
+                        reader.forward();
                         period = true;
                     }
                     Some(b'-') if digits > 0 => {
-                        end = Some(r.offset());
-                        r.forward_while(|byte| byte.is_ascii_digit() || byte == b'-');
+                        end = Some(reader.offset());
+                        reader.forward_while(|byte| byte.is_ascii_digit() || byte == b'-');
                         break;
                     }
                     _ => break,
                 }
             }
-            if r.peek_byte().is_some_and(is_regular_character) {
+            if reader.peek_byte().is_some_and(is_regular_character) {
                 return None;
             }
             if digits == 0 {
@@ -141,7 +141,7 @@ impl Number {
             if !period && let Some(value) = integer.and_then(|value| signed(negative, value)) {
                 return Some(Self(Value::Integer(value)));
             }
-            let text = r.range(start..end.unwrap_or(r.offset()))?;
+            let text = reader.range(start..end.unwrap_or(reader.offset()))?;
             let value = core::str::from_utf8(text).ok()?.parse().ok()?;
             Some(Self(Value::Real(value)))
         })

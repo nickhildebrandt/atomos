@@ -103,15 +103,18 @@ fn an_empty_update_adds_one_revision_and_changes_no_object() {
         after.revisions().last().map(|revision| revision.end_offset),
         Some(writer.bytes.len() as u64)
     );
-    assert_eq!(before.xref().identifiers(), after.xref().identifiers());
-    for id in before.xref().identifiers() {
+    assert_eq!(
+        before.cross_reference().identifiers(),
+        after.cross_reference().identifiers()
+    );
+    for identifier in before.cross_reference().identifiers() {
         let old = before
-            .xref()
-            .get::<atomos_pdf_syntax::object::Object<'_>>(id);
+            .cross_reference()
+            .get::<atomos_pdf_syntax::object::Object<'_>>(identifier);
         let new = after
-            .xref()
-            .get::<atomos_pdf_syntax::object::Object<'_>>(id);
-        assert_eq!(old, new, "object {}", id.number);
+            .cross_reference()
+            .get::<atomos_pdf_syntax::object::Object<'_>>(identifier);
+        assert_eq!(old, new, "object {}", identifier.number);
     }
 }
 
@@ -148,7 +151,7 @@ fn a_file_without_its_end_marker_ends_its_revision_at_its_end() {
 fn a_revision_of_a_cross_reference_stream_ends_after_its_marker() {
     let mut writer = Writer::new("1.5");
     one_page(&mut writer);
-    let at = writer.xref_stream(
+    let at = writer.cross_reference_stream(
         4,
         &[
             (0, Place::Free),
@@ -183,7 +186,7 @@ fn a_repaired_file_has_a_revision_per_end_marker() {
     writer.raw(b"trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n888888\n%%EOF\n");
     let second_end = writer.bytes.len();
     let document = open(&writer.finish()).expect("a file repaired");
-    assert!(document.xref().is_repaired());
+    assert!(document.cross_reference().is_repaired());
     let ends: Vec<u64> = document
         .revisions()
         .iter()
@@ -212,10 +215,7 @@ fn a_repaired_file_has_no_more_revisions_than_its_limit() {
     let second_end = writer.bytes.len();
     writer.raw(b"%%EOF\n");
     let third_end = writer.bytes.len();
-    let limits = Limits {
-        sections: 2,
-        ..Limits::DEFAULT
-    };
+    let limits = Limits::DEFAULT.with_sections(2);
     let document = Document::read(
         writer.finish(),
         Context::new(Budget::new(BudgetLimits::UNLIMITED), limits),
@@ -293,7 +293,7 @@ fn a_cut_chain_keeps_the_revisions_before_it_from_their_end_markers() {
         revisions,
         [(first_end as u64, false), (second_end as u64, true)]
     );
-    assert!(codes(&document).contains(&Code::StartMissing));
+    assert!(codes(&document).contains(&Code::SectionMissing));
 }
 
 /// A linearised file's shape (ISO 32000-2 Annex F): a first-page section
@@ -323,8 +323,8 @@ fn linearised(writer: &mut Writer) -> usize {
         .windows(placeholder.len())
         .position(|window| window == placeholder)
         .expect("the placeholder");
-    let prev = format!("/Prev {main:010}");
-    writer.bytes[at..at + placeholder.len()].copy_from_slice(prev.as_bytes());
+    let previous = format!("/Prev {main:010}");
+    writer.bytes[at..at + placeholder.len()].copy_from_slice(previous.as_bytes());
     first_page
 }
 

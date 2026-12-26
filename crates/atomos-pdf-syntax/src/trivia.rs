@@ -38,6 +38,6 @@ pub(crate) fn is_regular_character(byte: u8) -> bool {
 }
 
 /// Whether `byte` begins or is an end-of-line marker (CR or LF).
-pub(crate) fn is_eol_character(byte: u8) -> bool {
+pub(crate) fn is_end_of_line_character(byte: u8) -> bool {
     matches!(byte, 0x0a | 0x0d)
 }

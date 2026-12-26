@@ -27,22 +27,38 @@
 //!   0 beyond the image, type 0 (None) stores `x`, 1 (Sub) `x - a`, 2 (Up)
 //!   `x - b`, 3 (Average) `x - floor((a + b) / 2)` and 4 (Paeth) `x -
 //!   PaethPredictor(a, b, c)`, all modulo 256. A row naming another type
-//!   is left as it is stored, as the png crate and hayro read it.
+//!   is left as it is stored, as the png crate and hayro read it, and
+//!   said ([`Code::PredictorRowTypeUnknown`]).
 //!
 //! Undoing a prediction needs no memory beside the data: TIFF's works
 //! within each row; PNG's moves each row down over the filter-type bytes
 //! before it, so the row above is always the one just undone. A last row
-//! that the data cut short is undone as far as it goes.
+//! that the data cut short is undone as far as it goes, and said
+//! ([`Code::PredictorRowShort`]): the parameters promised a whole row.
+//!
+//! [`Code::PredictorRowTypeUnknown`]: crate::diagnostic::Code::PredictorRowTypeUnknown
+//! [`Code::PredictorRowShort`]: crate::diagnostic::Code::PredictorRowShort
 
 use std::cell::Cell;
 
 use super::Output;
-use crate::object::Dict;
+use crate::object::Dictionary;
 use crate::object::keys::{BITS_PER_COMPONENT, COLORS, COLUMNS, PREDICTOR};
 
 /// A predictor's parameters out of range: the data are left as decoded.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) struct OutOfRange;
+
+/// What undoing a prediction met that the parameters did not promise: each
+/// is said by the caller as a diagnostic of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(super) struct Undone {
+    /// The data ended inside a row, which was undone as far as it goes.
+    pub(super) short_row: bool,
+    /// A PNG row named a filter type of none of 0 to 4, and was left as
+    /// it is stored.
+    pub(super) unknown_row_type: bool,
+}
 
 /// The image the predicted data are rows of.
 #[derive(Debug, Clone, Copy)]
@@ -52,15 +68,18 @@ struct Rows {
     columns: usize,
 }
 
-/// Undoes the predictor `params` name on the bytes of `output`.
-pub(super) fn apply(output: &mut Output, params: &Dict<'_>) -> Result<(), OutOfRange> {
-    let predictor = parameter(params, PREDICTOR, 1)?;
+/// Undoes the predictor `parameters` name on the bytes of `output`.
+pub(super) fn apply(
+    output: &mut Output,
+    parameters: &Dictionary<'_>,
+) -> Result<Undone, OutOfRange> {
+    let predictor = parameter(parameters, PREDICTOR, 1)?;
     if predictor == 1 {
-        return Ok(());
+        return Ok(Undone::default());
     }
-    let colours = parameter(params, COLORS, 1)?;
-    let bits_per_component = parameter(params, BITS_PER_COMPONENT, 8)?;
-    let columns = parameter(params, COLUMNS, 1)?;
+    let colours = parameter(parameters, COLORS, 1)?;
+    let bits_per_component = parameter(parameters, BITS_PER_COMPONENT, 8)?;
+    let columns = parameter(parameters, COLUMNS, 1)?;
     if colours == 0 || columns == 0 || !matches!(bits_per_component, 1 | 2 | 4 | 8 | 16) {
         return Err(OutOfRange);
     }
@@ -76,27 +95,32 @@ pub(super) fn apply(output: &mut Output, params: &Dict<'_>) -> Result<(), OutOfR
     };
     match predictor {
         2 => {
-            for row in output.bytes_mut().chunks_mut(length) {
+            let data = output.bytes_mut();
+            let short_row = !data.len().is_multiple_of(length);
+            for row in data.chunks_mut(length) {
                 tiff_row(rows, row);
             }
-            Ok(())
+            Ok(Undone {
+                short_row,
+                unknown_row_type: false,
+            })
         }
         10..=15 => {
-            let kept = png(output.bytes_mut(), bits_per_pixel.div_ceil(8), length);
+            let (kept, undone) = png(output.bytes_mut(), bits_per_pixel.div_ceil(8), length);
             output.truncate(kept);
-            Ok(())
+            Ok(undone)
         }
         _ => Err(OutOfRange),
     }
 }
 
-/// The parameter `key` of `params`, or `default` where it is absent; out
+/// The parameter `key` of `parameters`, or `default` where it is absent; out
 /// of range where it is there but no whole number from 0.
-fn parameter(params: &Dict<'_>, key: &[u8], default: usize) -> Result<usize, OutOfRange> {
-    if !params.contains_key(key) {
+fn parameter(parameters: &Dictionary<'_>, key: &[u8], default: usize) -> Result<usize, OutOfRange> {
+    if !parameters.contains_key(key) {
         return Ok(default);
     }
-    params.get::<usize>(key).ok_or(OutOfRange)
+    parameters.get::<usize>(key).ok_or(OutOfRange)
 }
 
 /// Undoes TIFF's horizontal differencing on one row: each sample, in
@@ -139,10 +163,12 @@ fn tiff_row(rows: Rows, row: &mut [u8]) {
 
 /// Undoes PNG's filters on `data`, rows of `length` bytes each after a
 /// filter-type byte, moving each row over the type bytes before it;
-/// returns how many bytes the rows hold.
-fn png(data: &mut [u8], bytes_per_pixel: usize, length: usize) -> usize {
+/// returns how many bytes the rows hold, and what it met that the
+/// parameters did not promise.
+fn png(data: &mut [u8], bytes_per_pixel: usize, length: usize) -> (usize, Undone) {
     let mut read = 0;
     let mut written = 0;
+    let mut undone = Undone::default();
     while let Some(&kind) = data.get(read) {
         let from = read + 1;
         let to = from.saturating_add(length).min(data.len());
@@ -152,11 +178,13 @@ fn png(data: &mut [u8], bytes_per_pixel: usize, length: usize) -> usize {
             .get(written.saturating_sub(length)..)
             .unwrap_or_default();
         let row = rest.get_mut(..to - from).unwrap_or_default();
+        undone.short_row |= row.len() < length;
+        undone.unknown_row_type |= kind > 4;
         png_row(kind, bytes_per_pixel, above, row);
         written += to - from;
         read = to;
     }
-    written
+    (written, undone)
 }
 
 /// Undoes one PNG filter on `row`, `above` the row before it (empty for

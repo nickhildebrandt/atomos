@@ -14,16 +14,18 @@
 //!
 //! A document collects its diagnostics in one [`Diagnostics`]: the same
 //! deviation met twice (an object resolved on two pages) is recorded once,
-//! at most [`MOST_DIAGNOSTICS`] are kept, and the number of those not kept
-//! is counted, never lost.
+//! at most [`MOST_DIAGNOSTICS`] are kept -- the first in the catalogue's
+//! order, whatever the order they were met in, so that threads reading one
+//! document keep what one thread keeps -- and the recordings of those not
+//! kept are counted, never lost.
 
-use std::collections::BTreeSet;
+use std::collections::BTreeMap;
 use std::sync::{Mutex, PoisonError};
 
 use crate::object::ObjectIdentifier;
 
-/// The most distinct diagnostics a document keeps; past it they are
-/// counted.
+/// The most distinct diagnostics a document keeps: the first in their
+/// order; past it the others are counted.
 pub const MOST_DIAGNOSTICS: usize = 4096;
 
 /// What kind of deviation a diagnostic records.
@@ -59,8 +61,15 @@ impl Class {
 pub enum Code {
     /// The file has no `%PDF-` header in its first kilobyte.
     HeaderMissing,
-    /// `startxref` is missing or points at no cross-reference section.
-    StartMissing,
+    /// The header or the catalogue's `/Version` names no version of PDF
+    /// (section 7.2.2): the header's version was taken for the catalogue's,
+    /// and 1.0 for the header's; at the header's version or of the
+    /// catalogue.
+    VersionUnknown,
+    /// `startxref` is missing, or it, a `/Prev` or an `/XRefStm` points at
+    /// no cross-reference section, at the diagnostic's offset where one
+    /// was named.
+    SectionMissing,
     /// The cross-reference data could not be read and was rebuilt by
     /// scanning the file for objects.
     CrossReferenceRebuilt,
@@ -71,21 +80,31 @@ pub enum Code {
     /// read, as writers produce them).
     EntryLengthNonstandard,
     /// An object number occurs more than once in the scan; the occurrence
-    /// latest in the file was taken, at the diagnostic's offset.
+    /// at the diagnostic's offset was taken: the latest in the file, or the
+    /// catalogue the repair chose.
     DuplicateObjectChosen,
     /// The repair chose a trailer among those the scan found: the latest
     /// whose `/Root` has a page tree, else the latest whose `/Root` is
     /// there; at the diagnostic's offset.
     TrailerChosen,
     /// The scan found no trailer naming a catalogue; the latest object of
-    /// `/Type /Catalog` was taken as the document's catalogue, at the
-    /// diagnostic's offset.
+    /// `/Type /Catalog` in the file was taken as the document's catalogue,
+    /// the occurrence at the diagnostic's offset, which its number then
+    /// names.
     CatalogueChosen,
     /// A `/Prev` or `/XRefStm` chain reached a section it had read before;
     /// the walk stopped there.
     SectionCycle,
     /// The cross-reference chain is longer than the syntax reads.
     SectionChainTooLong,
+    /// A cross-reference section's rows end before its `/Size`, its
+    /// `/Index` or a table's subsection header says; the section was not
+    /// read, at the diagnostic's offset.
+    SectionShort,
+    /// A cross-reference section at the diagnostic's offset -- one a
+    /// `/Prev` or an `/XRefStm` names, or the one `startxref` names -- breaks
+    /// its form; it was not read.
+    SectionBroken,
     /// A stream's `/Length` does not end at `endstream`; its end was found
     /// by searching for the keyword.
     StreamLengthWrong,
@@ -104,6 +123,21 @@ pub enum Code {
     PageTreeRebuilt,
     /// Objects are nested deeper than the syntax reads.
     NestingTooDeep,
+    /// A token in a dictionary or an array is no object: where a key is
+    /// expected it was skipped, and as a value it was read as `null`.
+    ValueUnreadable,
+    /// A real stands where an integer is required; it was read as the
+    /// integer toward zero, within the integer's range.
+    IntegerFromReal,
+    /// A text string holds bytes its encoding does not define (ISO 32000-2
+    /// section 7.9.2.2): a code `PDFDocEncoding` leaves undefined, broken
+    /// UTF-16 or UTF-8, or a language escape no second one closes; each
+    /// was read as U+FFFD.
+    TextStringUndecodable,
+    /// A text string opens with `FF FE`, which section 7.9.2.2 does not
+    /// define; it was read as UTF-16LE, as PDFBox, pdf.js and qpdf read
+    /// it.
+    TextStringLittleEndian,
     /// A stream names a filter the specification does not define.
     FilterUnknown,
     /// A filter's data broke its format; what was decoded before the break
@@ -112,14 +146,28 @@ pub enum Code {
     /// A predictor's parameters are out of range; the data was left as the
     /// filter decoded it.
     PredictorBroken,
+    /// The data end inside a predictor's row; the part of the row there
+    /// was undone as far as it goes.
+    PredictorRowShort,
+    /// A row of PNG prediction names a filter type of none of 0 to 4; the
+    /// row was left as it is stored.
+    PredictorRowTypeUnknown,
     /// An image filter's stream was found and handed on undecoded: its
-    /// codec is not built yet (M22.188).
+    /// codec is not built yet.
     ImageCodecNotBuilt,
     /// A stream's data lives in an external file (`/F`), which is never
     /// read.
     ExternalStream,
+    /// A stream's `/F` is neither a string nor a dictionary, so it names no
+    /// file (section 7.3.8.2, Table 5): it was left out, and the stream's
+    /// own data read.
+    StreamFileIgnored,
     /// The document's budget stopped a decode, a table, a walk or a read.
     BudgetExhausted,
+    /// The document's budget refused a decoder's own memory -- Brotli's
+    /// window, the LZW table -- before the data was decoded further; what
+    /// was decoded before stands.
+    DecoderMemoryRefused,
     /// The file ends without `%%EOF` after its last revision.
     EndMarkerMissing,
     /// A font's embedded program could not be read; the font's glyphs are
@@ -143,9 +191,10 @@ pub enum Code {
 
 impl Code {
     /// Every code, in the catalogue's order.
-    pub const ALL: [Self; 29] = [
+    pub const ALL: [Self; 40] = [
         Self::HeaderMissing,
-        Self::StartMissing,
+        Self::VersionUnknown,
+        Self::SectionMissing,
         Self::CrossReferenceRebuilt,
         Self::EntryOffsetWrong,
         Self::EntryLengthNonstandard,
@@ -154,6 +203,8 @@ impl Code {
         Self::CatalogueChosen,
         Self::SectionCycle,
         Self::SectionChainTooLong,
+        Self::SectionShort,
+        Self::SectionBroken,
         Self::StreamLengthWrong,
         Self::ReferenceUnresolved,
         Self::ObjectStreamCycle,
@@ -161,12 +212,20 @@ impl Code {
         Self::PageTreeCycle,
         Self::PageTreeRebuilt,
         Self::NestingTooDeep,
+        Self::ValueUnreadable,
+        Self::IntegerFromReal,
+        Self::TextStringUndecodable,
+        Self::TextStringLittleEndian,
         Self::FilterUnknown,
         Self::FilterBroken,
         Self::PredictorBroken,
+        Self::PredictorRowShort,
+        Self::PredictorRowTypeUnknown,
         Self::ImageCodecNotBuilt,
         Self::ExternalStream,
+        Self::StreamFileIgnored,
         Self::BudgetExhausted,
+        Self::DecoderMemoryRefused,
         Self::EndMarkerMissing,
         Self::FontProgramBroken,
         Self::FontSubstituted,
@@ -180,7 +239,8 @@ impl Code {
     pub const fn identifier(self) -> &'static str {
         match self {
             Self::HeaderMissing => "pdf-header-missing",
-            Self::StartMissing => "pdf-start-missing",
+            Self::VersionUnknown => "pdf-version-unknown",
+            Self::SectionMissing => "pdf-section-missing",
             Self::CrossReferenceRebuilt => "pdf-cross-reference-rebuilt",
             Self::EntryOffsetWrong => "pdf-entry-offset-wrong",
             Self::EntryLengthNonstandard => "pdf-entry-length-nonstandard",
@@ -189,6 +249,8 @@ impl Code {
             Self::CatalogueChosen => "pdf-catalogue-chosen",
             Self::SectionCycle => "pdf-section-cycle",
             Self::SectionChainTooLong => "pdf-section-chain-too-long",
+            Self::SectionShort => "pdf-section-short",
+            Self::SectionBroken => "pdf-section-broken",
             Self::StreamLengthWrong => "pdf-stream-length-wrong",
             Self::ReferenceUnresolved => "pdf-reference-unresolved",
             Self::ObjectStreamCycle => "pdf-object-stream-cycle",
@@ -196,12 +258,20 @@ impl Code {
             Self::PageTreeCycle => "pdf-page-tree-cycle",
             Self::PageTreeRebuilt => "pdf-page-tree-rebuilt",
             Self::NestingTooDeep => "pdf-nesting-too-deep",
+            Self::ValueUnreadable => "pdf-value-unreadable",
+            Self::IntegerFromReal => "pdf-integer-from-real",
+            Self::TextStringUndecodable => "pdf-text-string-undecodable",
+            Self::TextStringLittleEndian => "pdf-text-string-little-endian",
             Self::FilterUnknown => "pdf-filter-unknown",
             Self::FilterBroken => "pdf-filter-broken",
             Self::PredictorBroken => "pdf-predictor-broken",
+            Self::PredictorRowShort => "pdf-predictor-row-short",
+            Self::PredictorRowTypeUnknown => "pdf-predictor-row-type-unknown",
             Self::ImageCodecNotBuilt => "pdf-image-codec-not-built",
             Self::ExternalStream => "pdf-external-stream",
+            Self::StreamFileIgnored => "pdf-stream-file-ignored",
             Self::BudgetExhausted => "pdf-budget-exhausted",
+            Self::DecoderMemoryRefused => "pdf-decoder-memory-refused",
             Self::EndMarkerMissing => "pdf-end-marker-missing",
             Self::FontProgramBroken => "pdf-font-program-broken",
             Self::FontSubstituted => "pdf-font-substituted",
@@ -216,7 +286,8 @@ impl Code {
     pub const fn class(self) -> Class {
         match self {
             Self::HeaderMissing
-            | Self::StartMissing
+            | Self::VersionUnknown
+            | Self::SectionMissing
             | Self::CrossReferenceRebuilt
             | Self::EntryOffsetWrong
             | Self::EntryLengthNonstandard
@@ -224,23 +295,33 @@ impl Code {
             | Self::TrailerChosen
             | Self::CatalogueChosen
             | Self::StreamLengthWrong
+            | Self::IntegerFromReal
+            | Self::TextStringUndecodable
+            | Self::TextStringLittleEndian
+            | Self::PredictorRowShort
             | Self::PageTreeRebuilt
             | Self::EndMarkerMissing
             | Self::FontProgramBroken
             | Self::FontSubstituted => Class::Repaired,
             Self::SectionCycle
+            | Self::SectionShort
+            | Self::SectionBroken
+            | Self::ValueUnreadable
+            | Self::PredictorRowTypeUnknown
             | Self::ReferenceUnresolved
             | Self::ObjectStreamCycle
             | Self::ObjectStreamBroken
             | Self::PageTreeCycle
             | Self::FilterBroken
             | Self::PredictorBroken
+            | Self::StreamFileIgnored
             | Self::FontTypeUnknown
             | Self::CMapBroken
             | Self::CMapUnknown => Class::Ignored,
-            Self::SectionChainTooLong | Self::NestingTooDeep | Self::BudgetExhausted => {
-                Class::Exhausted
-            }
+            Self::SectionChainTooLong
+            | Self::NestingTooDeep
+            | Self::BudgetExhausted
+            | Self::DecoderMemoryRefused => Class::Exhausted,
             Self::FilterUnknown | Self::ImageCodecNotBuilt | Self::ExternalStream => {
                 Class::Unsupported
             }
@@ -252,7 +333,12 @@ impl Code {
     pub const fn words(self) -> &'static str {
         match self {
             Self::HeaderMissing => "the file has no %PDF- header in its first kilobyte",
-            Self::StartMissing => "startxref is missing or points at no cross-reference section",
+            Self::VersionUnknown => {
+                "the header or the catalogue names no version of PDF; the header's or 1.0 was taken"
+            }
+            Self::SectionMissing => {
+                "startxref is missing, or it, a /Prev or an /XRefStm points at no cross-reference section"
+            }
             Self::CrossReferenceRebuilt => {
                 "the cross-reference data could not be read and was rebuilt by scanning the file"
             }
@@ -261,7 +347,7 @@ impl Code {
             }
             Self::EntryLengthNonstandard => "a cross-reference entry is not 20 bytes long",
             Self::DuplicateObjectChosen => {
-                "an object occurs more than once; the occurrence latest in the file was taken"
+                "an object occurs more than once; the latest occurrence, or the catalogue chosen, was taken"
             }
             Self::TrailerChosen => {
                 "the repair chose the latest trailer whose catalogue is there, a page tree's first"
@@ -271,6 +357,12 @@ impl Code {
             }
             Self::SectionCycle => "the cross-reference chain revisits a section; the walk stopped",
             Self::SectionChainTooLong => "the cross-reference chain is longer than is read",
+            Self::SectionShort => {
+                "a cross-reference section's rows end before its size; the section was not read"
+            }
+            Self::SectionBroken => {
+                "a cross-reference section breaks its form; the section was not read"
+            }
             Self::StreamLengthWrong => {
                 "a stream's /Length does not end at endstream; the keyword was searched for"
             }
@@ -280,15 +372,41 @@ impl Code {
             Self::PageTreeCycle => "the page tree revisits a node; the walk stopped there",
             Self::PageTreeRebuilt => "the page tree could not be read; pages were found by a scan",
             Self::NestingTooDeep => "objects are nested deeper than is read",
+            Self::ValueUnreadable => {
+                "a token in a dictionary or an array is no object; it was skipped or read as null"
+            }
+            Self::IntegerFromReal => {
+                "a real stands where an integer is required; it was read toward zero"
+            }
+            Self::TextStringUndecodable => {
+                "a text string holds bytes its encoding does not define; each run was read as U+FFFD"
+            }
+            Self::TextStringLittleEndian => {
+                "a text string opens with FF FE, which the standard does not define; it was read as UTF-16LE"
+            }
             Self::FilterUnknown => "a stream names a filter the specification does not define",
             Self::FilterBroken => "a filter's data broke its format; what came before stands",
             Self::PredictorBroken => {
                 "a predictor's parameters are out of range; it was not applied"
             }
-            Self::ImageCodecNotBuilt => "an image stream's codec is not built yet (M22.188)",
+            Self::PredictorRowShort => {
+                "the data end inside a predictor's row; the row was undone as far as it goes"
+            }
+            Self::PredictorRowTypeUnknown => {
+                "a PNG predictor's row names no filter type; the row was left as stored"
+            }
+            Self::ImageCodecNotBuilt => {
+                "an image stream's codec is not built yet; the stream was handed on undecoded"
+            }
             Self::ExternalStream => "a stream's data lives in an external file, which is not read",
+            Self::StreamFileIgnored => {
+                "a stream's /F names no file; it was left out and the stream's own data read"
+            }
             Self::BudgetExhausted => {
                 "the document's budget stopped a decode, a table, a walk or a read"
+            }
+            Self::DecoderMemoryRefused => {
+                "the document's budget refused a decoder's own memory; what came before stands"
             }
             Self::EndMarkerMissing => "the file ends without %%EOF after its last revision",
             Self::FontProgramBroken => {
@@ -376,7 +494,9 @@ impl std::fmt::Display for Diagnostic {
 
 #[derive(Debug, Default)]
 struct Recorded {
-    kept: BTreeSet<Diagnostic>,
+    /// The diagnostics kept, each with how often it was recorded: what an
+    /// entry put out by a smaller one brings to `not_kept`.
+    kept: BTreeMap<Diagnostic, u64>,
     not_kept: u64,
 }
 
@@ -393,30 +513,46 @@ impl Diagnostics {
         Self::default()
     }
 
-    /// Records `diagnostic`, unless it is recorded already; past
-    /// [`MOST_DIAGNOSTICS`] it is counted instead.
+    /// Records `diagnostic`, unless it is recorded already. Past
+    /// [`MOST_DIAGNOSTICS`] the first in their order stay: a diagnostic
+    /// after the last kept is counted, and one before it is kept in place
+    /// of the last, whose recordings are counted then.
     pub fn record(&self, diagnostic: Diagnostic) {
         let mut recorded = self.recorded.lock().unwrap_or_else(PoisonError::into_inner);
-        if recorded.kept.contains(&diagnostic) {
+        if let Some(times) = recorded.kept.get_mut(&diagnostic) {
+            *times = times.saturating_add(1);
             return;
         }
-        if recorded.kept.len() < MOST_DIAGNOSTICS {
-            recorded.kept.insert(diagnostic);
+        let put_out = if recorded.kept.len() < MOST_DIAGNOSTICS {
+            recorded.kept.insert(diagnostic, 1);
+            0
+        } else if recorded
+            .kept
+            .last_key_value()
+            .is_some_and(|(last, _)| diagnostic < *last)
+        {
+            recorded.kept.insert(diagnostic, 1);
+            recorded.kept.pop_last().map_or(0, |(_, times)| times)
         } else {
-            recorded.not_kept = recorded.not_kept.saturating_add(1);
-        }
+            1
+        };
+        recorded.not_kept = recorded.not_kept.saturating_add(put_out);
     }
 
     /// The diagnostics kept, in their order (by code, then offset, then
-    /// object): the same file gives the same list.
+    /// object): the same file read the same way gives the same list, in
+    /// whichever order and by however many threads it was read.
     #[must_use]
     pub fn kept(&self) -> Vec<Diagnostic> {
         let recorded = self.recorded.lock().unwrap_or_else(PoisonError::into_inner);
-        recorded.kept.iter().copied().collect()
+        recorded.kept.keys().copied().collect()
     }
 
-    /// How many diagnostics were met past [`MOST_DIAGNOSTICS`], repeats
-    /// included: past the bound they are counted, not compared.
+    /// How often diagnostics that are not kept were recorded, repeats
+    /// included: none exactly when at most [`MOST_DIAGNOSTICS`] distinct
+    /// ones were met, and the same count for the same recordings in any
+    /// order. Distinct ones are not counted: that would mean remembering
+    /// each, without bound, for a file that brings millions.
     #[must_use]
     pub fn not_kept(&self) -> u64 {
         self.recorded
@@ -432,7 +568,7 @@ impl Diagnostics {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .kept
-            .iter()
+            .keys()
             .any(|diagnostic| diagnostic.code == code)
     }
 }

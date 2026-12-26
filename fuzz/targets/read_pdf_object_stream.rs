@@ -19,6 +19,9 @@
 //! the reads' room, which they never draw past; every byte drawn comes
 //! back.
 //!
+//! Dictionary: `fuzz/dict/pdf.dict`, PDF's keywords, keys and filter names,
+//! given to AFL with `-x`.
+//!
 //! Checksums: none: a Flate stream is inflated raw, its zlib Adler-32 not
 //! read, as PDF readers do.
 
@@ -96,7 +99,7 @@ fn exercise(data: &[u8]) {
         };
         let held_within = |document: &Document| {
             let drawn = budget.drawn(Resource::Bytes) - beside.bytes();
-            let borrowed = document.xref().borrowed();
+            let borrowed = document.cross_reference().borrowed();
             assert!(
                 drawn <= kept + room,
                 "{drawn} drawn beside a room of {room}"
@@ -108,7 +111,7 @@ fn exercise(data: &[u8]) {
         };
         let read = |document: &Document, number: u32| {
             let _ = document
-                .xref()
+                .cross_reference()
                 .get::<Object<'_>>(ObjectIdentifier::new(number, 0));
             held_within(document);
         };
@@ -120,11 +123,11 @@ fn exercise(data: &[u8]) {
                 read(&document, 4 + number);
             }
             read(&document, BESIDE);
-            for id in document.xref().identifiers() {
+            for id in document.cross_reference().identifiers() {
                 read(&document, id.number);
             }
             document.release();
-            assert_eq!(document.xref().borrowed(), 0);
+            assert_eq!(document.cross_reference().borrowed(), 0);
         }
         drop(beside);
     }
