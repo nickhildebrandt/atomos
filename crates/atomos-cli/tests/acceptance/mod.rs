@@ -28,6 +28,7 @@ pub(crate) mod kept;
 pub(crate) mod kiosk;
 pub(crate) mod kiosk_memory;
 pub(crate) mod kiosk_session;
+pub(crate) mod kiosk_world;
 pub(crate) mod login;
 pub(crate) mod manual;
 pub(crate) mod media;
