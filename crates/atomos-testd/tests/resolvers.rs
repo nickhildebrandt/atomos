@@ -126,8 +126,9 @@ fn handed(at: &Path) {
 }
 
 /// The image's layer, in `layer`: Unbound's configuration and its TLS
-/// policy as the module writes them, what a test image is told of `world`,
-/// and what this namespace needs besides -- root already, and no pidfile.
+/// policy as the module writes them, atomos's own store it reads, what a
+/// test image is told of `world`, and what this namespace needs besides --
+/// root already, and no pidfile.
 /// The environment the test's drop-ins give Unbound -- after the module's,
 /// which names the policy -- and the daemon.
 fn layered(layer: &Path, world: &str) -> (String, String) {
@@ -163,6 +164,10 @@ fn layered_asking(
         atomos_modules::unbound::TLS_POLICY,
         &atomos_modules::unbound::tls_policy(),
     );
+    // atomos's own store, which Unbound reads (Q-568), where the build
+    // writes it: the scripts bind the distribution's roots onto it, as a
+    // machine's holds them.
+    laid(layer, atomos_cryptography::tls::trust::ATOMOS_BUNDLE, "");
     laid(
         layer,
         "/etc/unbound/atomos.d/99-contained.conf",
@@ -205,6 +210,7 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
     let policy = format!("OPENSSL_CONF={}", atomos_modules::unbound::TLS_POLICY);
     let script = format!(
         "{laid}\n\
+         mount --bind /etc/ssl/certs/ca-certificates.crt {store} || exit 1\n\
          export PATH=/usr/sbin:/usr/bin:/sbin:/bin\n\
          ip link set lo up && ip address add 9.9.9.9/32 dev lo && ip address add \
          149.112.112.112/32 dev lo || exit 1\n\
@@ -236,6 +242,7 @@ fn the_world_s_resolvers_over_tls_answer_the_machine_as_a_test_image_trusts_them
          asked reaches-mended env {daemon_s} {asked}\n\
          echo '== end'\n",
         laid = atomos_testkit::oracle::laid_over_with(&[&layer]),
+        store = atomos_cryptography::tls::trust::ATOMOS_BUNDLE,
         daemon = quoted(DAEMON),
         at = at.display(),
         asked = reaches.asked,
@@ -409,6 +416,7 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
     let (resolver_s, _) = layered_asking(&layer, world, upstream);
     let script = format!(
         "{laid}\n\
+         mount --bind /etc/ssl/certs/ca-certificates.crt {store} || exit 1\n\
          export PATH=/usr/sbin:/usr/bin:/sbin:/bin\n\
          ip link set lo up || exit 1\n\
          for address in 9.9.9.9 149.112.112.112 {project}; do ip address add $address/32 dev lo \
@@ -431,6 +439,7 @@ fn asked_of(upstream: &atomos_modules::unbound::Upstream, world: &str) -> String
          asked world dig @127.0.0.1 +tries=1 +time=5 a.root-servers.net A\n\
          echo '== end'\n",
         laid = atomos_testkit::oracle::laid_over_with(&[&layer]),
+        store = atomos_cryptography::tls::trust::ATOMOS_BUNDLE,
         daemon = quoted(DAEMON),
         at = at.display(),
         project = PROJECT_S,

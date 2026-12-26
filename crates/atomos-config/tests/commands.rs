@@ -21,6 +21,9 @@ const PROGRAMS: &[(&str, &str)] = &[
     // unit's journal after its command runs. No package of Debian's: every
     // image a test asks carries it in atomos's test layer.
     (atomos_config::expectations::reading::TESTD, "atomos-testd"),
+    // The trust claims, by its path as the instance's root's are: Debian's
+    // `ca-certificates`, which the trust module installs, depends on it.
+    ("/usr/bin/openssl", "openssl"),
     // The root's claims (decision 0061): Debian's essential shell, whose
     // `printf '%b'` writes a salt's bytes, NUL among them.
     ("bash", "bash"),

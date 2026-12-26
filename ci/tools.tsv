@@ -111,6 +111,8 @@ package	swtpm	-	tests,effect,measurements,readme,bench	the TPM of every machine 
 package	swtpm-tools	-	tests,effect,measurements,readme,bench	swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343)
 package	tpm2-tools	-	effect	what an acceptance test seeds a machine's TPM with before the machine first starts; the oracles ask Debian's pinned (decision 0077)
 package	openssl	-	tests,bench	OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49)
+package	gnutls-bin	-	tests	certtool, GnuTLS's verifier, the oracle that an organisation's authority is held to the project's domain by the cross-certificate GnuTLS takes for its anchor (decision 0391)
+package	systemd-boot-efi	-	tests	Debian's stub, which the signed PCR policy is held to (decision 0065)
 package	socat	-	tests,effect,measurements	the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067)
 package	busybox-static	-	tests	the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it
 package	publicsuffix	-	tests	the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137)
