@@ -520,30 +520,7 @@ impl Module for Desktop {
                 // The session's unit and the account's bound last: they wait
                 // for the account, which waits for both installs. A person
                 // the file declares no account for is the check's to refuse.
-                // The alarm service and the broker that wakes the machine
-                // are the Clocks' needs (decision 0138): laid where the
-                // Desktop root takes the Clocks, and nowhere else.
-                [
-                    Some(session_step(&person.value, declared, &programs)),
-                    programs
-                        .contains(&&atomos_programs::CLOCKS_ALARMS)
-                        .then(|| alarms_step(&person.value, declared)),
-                    Some(secrets_step(&person.value, declared)),
-                    programs
-                        .contains(&&atomos_programs::REALTIME)
-                        .then(|| realtime_step(&person.value, declared)),
-                    programs
-                        .contains(&&atomos_programs::SCAND)
-                        .then(|| scans_step(&person.value, declared)),
-                    Some(drawing_step(&person.value, declared)),
-                    programs
-                        .contains(&&atomos_programs::POWER)
-                        .then(|| power_step(&person.value, declared)),
-                    Some(opened_step(&person.value, declared)),
-                ]
-                .into_iter()
-                .flatten()
-                .chain(
+                persons_steps(&person.value, declared, &programs).chain(
                     planned
                         .get(&person.value)
                         .map(|uid| held_step(&person.value, *uid, shares, declared)),
@@ -615,6 +592,34 @@ fn carried(step: &Step) -> Result<Vec<&'static atomos_programs::Program>, Error>
             })
         })
         .collect()
+}
+
+/// The steps of `person`'s session where the Desktop root takes
+/// `programs`, declared by the block at `declared`, but the one that binds
+/// the account's share: the session's own, and each service's that a
+/// program of `programs` needs. The alarm service and the broker that wakes
+/// the machine are the Clocks' needs (decision 0138), the realtime grant
+/// the sound server's, the scan service its own program's, and the power
+/// service its own: each laid where the root takes its program, and
+/// nowhere else.
+fn persons_steps(
+    person: &str,
+    declared: Location,
+    programs: &[&'static atomos_programs::Program],
+) -> impl Iterator<Item = Step> {
+    let taken = |program: &'static atomos_programs::Program| programs.contains(&program);
+    [
+        Some(session_step(person, declared, programs)),
+        taken(&atomos_programs::CLOCKS_ALARMS).then(|| alarms_step(person, declared)),
+        Some(secrets_step(person, declared)),
+        taken(&atomos_programs::REALTIME).then(|| realtime_step(person, declared)),
+        taken(&atomos_programs::SCAND).then(|| scans_step(person, declared)),
+        Some(drawing_step(person, declared)),
+        taken(&atomos_programs::POWER).then(|| power_step(person, declared)),
+        Some(opened_step(person, declared)),
+    ]
+    .into_iter()
+    .flatten()
 }
 
 /// The step that installs the atomos Desktop of `programs` and opens
@@ -1930,11 +1935,34 @@ mod tests {
     use atomos_modulekit::module::Error;
 
     use super::{
-        SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, entry_of, environment,
-        session_manager, shell_units, unit, units,
+        SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, entry_of, environment, persons_steps,
+        scans_step, session_manager, shell_units, unit, units,
     };
     use crate::systemd::person::Unit;
     use crate::systemd::{Kind, PersonsOwn, Restart, User};
+
+    #[test]
+    fn a_service_s_step_is_laid_where_the_root_takes_its_program_and_nowhere_else() {
+        // Requirement: the scan service's step is a session's where the
+        // Desktop root takes the scan service, and no session's where it
+        // does not -- the step is the program's, as the alarms' and the
+        // power service's are theirs. No configuration takes it yet
+        // (M22.130), so the root's programs are given. Technique:
+        // equivalence partitioning, the program taken or not. Oracle: the
+        // scan service's own step, by its summary.
+        let declared = atomos_config::error::Location { line: 1, column: 1 };
+        let scans = scans_step("ada", declared).summary;
+        let summaries = |programs: &[&'static atomos_programs::Program]| -> Vec<String> {
+            persons_steps("ada", declared, programs)
+                .map(|step| step.summary)
+                .collect()
+        };
+        let without = summaries(&[&atomos_programs::COMPOSITOR]);
+        let with = summaries(&[&atomos_programs::COMPOSITOR, &atomos_programs::SCAND]);
+        assert!(!without.contains(&scans), "{without:?}");
+        assert_eq!(with.iter().filter(|summary| **summary == scans).count(), 1);
+        assert_eq!(with.len(), without.len() + 1, "{with:?}");
+    }
 
     #[test]
     fn the_session_s_unit_starts_the_compositor_itself_told_the_person_s_bus() {
