@@ -34,6 +34,16 @@ use crate::message::journal::ENTRIES_LEFT_OUT;
 /// The socket journald takes native entries on.
 pub const SOCKET: &str = "/run/systemd/journal/socket";
 
+/// The variable systemd names a process's stream to journald in -- the
+/// device and inode of its standard error, `<device>:<inode>` -- so that
+/// it may say its entries by journald's native protocol instead
+/// (`systemd.exec(5)`). A unit whose processes end by themselves withholds
+/// it (`UnsetEnvironment=`), and its program keeps the stream, whose unit
+/// journald knows as the stream is opened: a datagram's unit journald
+/// learns from its sender's `/proc`, which a process that has ended no
+/// longer has (decision 0256 as amended 2026-12-26).
+pub const STREAM: &str = "JOURNAL_STREAM";
+
 /// The field an [`ENTRIES_LEFT_OUT`] entry counts in.
 const LEFT_OUT: FieldName = FieldName::new("ATOMOS_LEFT_OUT");
 
@@ -90,7 +100,7 @@ pub struct System {
 impl System {
     /// The process's journal, as its environment and standard error say.
     fn of_the_process() -> Self {
-        let named = std::env::var("JOURNAL_STREAM").ok();
+        let named = std::env::var(STREAM).ok();
         Self::over(native(named.as_deref(), Path::new(SOCKET)), program())
     }
 
@@ -235,20 +245,17 @@ fn process() -> &'static Mutex<System> {
 }
 
 /// Makes the process's journal its standard error, as text, which journald
-/// takes with each line's priority. Called first in `main`; false where the
-/// process's journal was made before. For two kinds of program:
+/// takes with each line's priority, whatever [`STREAM`] says. Called first
+/// in `main`; false where the process's journal was made before. For a
+/// process whose own confinement holds no call of a socket's (decision
+/// 0139) -- the network manager's engine -- which its filter would end at
+/// its first entry, were it to open journald's socket.
 ///
-/// - one whose unit hands its standard error to the console as well
-///   (`StandardError=journal+console`) -- the keyring, whose vault that does
-///   not open says why there: journald sends to the console what reaches it
-///   by the stream, and nothing that reaches it by its socket. A test image
-///   has journald forward everything to the console
-///   (`systemd.journald.forward_to_console`), which needs nothing of this;
-/// - one that ends when its work is done, often right after its first line
-///   -- a oneshot, a helper, an instance for one connection: journald learns
-///   a datagram's unit from its sender's `/proc`, which a process that has
-///   ended no longer has, and a stream's as the stream is opened, so that
-///   `journalctl -u` finds every line of it.
+/// Where the stream is kept for what a unit is -- its processes end by
+/// themselves, or what they say reaches the console as well -- the unit
+/// withholds [`STREAM`], and the program needs nothing of this: the one
+/// place that decides it is the unit builder (`atomos-modules`, decision
+/// 0256 as amended 2026-12-26).
 pub fn keep_the_stream() -> bool {
     PROCESS
         .set(Mutex::new(System::over(None, program())))

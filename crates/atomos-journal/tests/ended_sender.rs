@@ -4,14 +4,21 @@
 //! journald learns a datagram's unit from its sender's `/proc`, which a
 //! process that has ended no longer has, and a stream's as the stream says
 //! it -- the unit systemd names in the stream's header as it opens it, for
-//! the program's standard error (`keep_the_stream`). A short program that
+//! the program's standard error, which a program says its entries on where
+//! its unit withholds `JOURNAL_STREAM` ([`atomos_journal::STREAM`]), as
+//! every unit whose processes end by themselves does. A short program that
 //! says its line by the socket and ends at once loses its unit by chance,
 //! and `journalctl -u` does not find the line (the cluster's QEMU run of
 //! 2026-12-25: node2's `atomos-node: k3s starts:` was said at boot and not
-//! found under `k3s.service`); said by the stream, it never does.
+//! found under `k3s.service`); said by the stream of a root unit, it never
+//! does. journald takes the header's unit from a peer that is root alone
+//! (`journald-stream.c`): a unit of another user's stream is attributed by
+//! its `/proc` as well, and loses its unit rarely rather than never
+//! (measurement 0431).
 //!
 //! Technique: fault injection of the race -- journald of Debian's systemd,
-//! in user and mount namespaces of the test's own and in the test's process
+//! in user and mount namespaces of the test's own, where the test and its
+//! senders are root as systemd is, and in the test's process
 //! namespace, so that it reads the senders' `/proc`, stopped while each
 //! sender says its line and ends, and let go after: what a loaded machine
 //! does by chance, every time. A datagram of the living test is the
@@ -26,15 +33,16 @@ use std::process::{Child, Stdio};
 
 use atomos_journal::entry::Entry;
 use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
-use atomos_journal::{Journal as _, Priority, System, keep_the_stream, say};
+use atomos_journal::{Journal as _, Priority, STREAM, System, say};
 use atomos_testkit::timeout::Timeout;
 
 /// The variable that makes this test's own run a sender that says its
 /// line by journald's socket, named in it, and ends.
 const BY_THE_SOCKET: &str = "ATOMOS_JOURNAL_ENDED_BY_THE_SOCKET";
 
-/// The variable that makes this test's own run a sender that keeps the
-/// stream it was handed as its standard error, says its line, and ends.
+/// The variable that makes this test's own run a sender that says its
+/// line on the stream it was handed as its standard error, which no
+/// `JOURNAL_STREAM` names to it, and ends.
 const BY_THE_STREAM: &str = "ATOMOS_JOURNAL_ENDED_BY_THE_STREAM";
 
 /// The unit the stream's header names, as systemd names the unit whose
@@ -111,7 +119,8 @@ fn heard(notify: &UnixDatagram, word: &[u8]) {
 }
 
 /// This test's own program, run as a sender by `variable` set to `value`,
-/// its standard error `stderr`: ended once this returns.
+/// its standard error `stderr`, and no `JOURNAL_STREAM`, as a unit whose
+/// processes end by themselves withholds it: ended once this returns.
 fn sent_by_a_short_program(variable: &str, value: &Path, stderr: Stdio) {
     let program = std::env::current_exe()
         .unwrap_or_else(|error| panic!("this test's program: {}", atomos_error::said(&error)));
@@ -123,6 +132,7 @@ fn sent_by_a_short_program(variable: &str, value: &Path, stderr: Stdio) {
             "--nocapture",
         ])
         .env(variable, value)
+        .env_remove(STREAM)
         .stdout(Stdio::null())
         .stderr(stderr)
         .status()
@@ -159,7 +169,7 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         return;
     }
     if std::env::var_os(BY_THE_STREAM).is_some() {
-        assert!(keep_the_stream(), "the stream kept, first");
+        assert!(std::env::var_os(STREAM).is_none(), "the variable withheld");
         say(
             Priority::Info,
             &ENTRIES_LEFT_OUT,

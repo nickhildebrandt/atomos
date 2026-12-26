@@ -186,14 +186,15 @@ fn words(value: &str) -> Vec<String> {
 }
 
 /// The directories systemd reads a unit's drop-ins from, beside its own:
-/// the type's, `service.d`, and one for each prefix of its name that ends
-/// in a dash -- `a-.service.d` for `a-b.service` -- least specific first.
-fn drop_in_directories(name: &str) -> Vec<String> {
-    let stem = name.trim_end_matches(".service");
-    let mut out = vec!["service.d".to_owned()];
+/// the type's, `service.d` for a service, and one for each prefix of its
+/// name that ends in a dash -- `a-.service.d` for `a-b.service` -- least
+/// specific first.
+fn drop_in_directories(name: &str, kind: &str) -> Vec<String> {
+    let stem = name.trim_end_matches(&format!(".{kind}"));
+    let mut out = vec![format!("{kind}.d")];
     out.extend(
         stem.match_indices('-')
-            .map(|(at, _)| format!("{}-.service.d", &stem[..at])),
+            .map(|(at, _)| format!("{}-.{kind}.d", &stem[..at])),
     );
     out.push(format!("{name}.d"));
     out
@@ -205,51 +206,9 @@ fn drop_in_directories(name: &str) -> Vec<String> {
 /// directories, the one in `/etc` before a package's of the same name, read
 /// in the order of their names.
 pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
-    let entries = image.entries();
-    let text = |path: &str| match entries.get(path).map(|entry| &entry.content) {
-        Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
-        _ => None,
-    };
-    // Whatever is at a name in `/etc` decides it: a link there is an alias,
-    // read under the name it points at, or a unit masked, read by nobody.
-    let mut units: BTreeMap<&str, &str> = BTreeMap::new();
-    for directory in [WRITTEN, SHIPPED] {
-        for path in entries.keys() {
-            if let Some(name) = path.strip_prefix(directory)
-                && !name.contains('/')
-                && name.ends_with(".service")
-            {
-                units.entry(name).or_insert(path);
-            }
-        }
-    }
-    units
+    loaded(image, "service")
         .into_iter()
-        .filter(|(_, path)| text(path).is_some())
-        .map(|(name, path)| {
-            let mut drop_ins: BTreeMap<&str, String> = BTreeMap::new();
-            for directory in [SHIPPED, WRITTEN] {
-                for within in drop_in_directories(name) {
-                    let prefix = format!("{directory}{within}/");
-                    for (file, _) in entries.range(prefix.clone()..) {
-                        let Some(own) = file.strip_prefix(&prefix) else {
-                            break;
-                        };
-                        if !own.contains('/')
-                            && std::path::Path::new(own)
-                                .extension()
-                                .is_some_and(|extension| extension == "conf")
-                            && let Some(contents) = text(file)
-                        {
-                            drop_ins.insert(own, contents);
-                        }
-                    }
-                }
-            }
-            let files: Vec<String> = text(path)
-                .into_iter()
-                .chain(drop_ins.into_values())
-                .collect();
+        .map(|(_, path, files)| {
             let of = |name: &str| {
                 Section(
                     files
@@ -263,6 +222,78 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
                 unit: of("Unit"),
                 service: of("Service"),
             }
+        })
+        .collect()
+}
+
+/// The section of its type's own of every unit of the type `kind` --
+/// `[Timer]` of a timer, `[Socket]` of a socket -- by the unit's name, as
+/// systemd loads the unit: as [`services`] loads a service, a unit masked
+/// read by nobody.
+pub(crate) fn sections(image: &Rootfs, kind: &str, section: &str) -> BTreeMap<String, Section> {
+    loaded(image, kind)
+        .into_iter()
+        .map(|(name, _, files)| {
+            let own = files
+                .iter()
+                .flat_map(|contents| assignments(contents, section))
+                .collect();
+            (name, Section(own))
+        })
+        .collect()
+}
+
+/// Every unit of the type `kind` of the image as systemd loads it: its name,
+/// the path of the file that takes precedence -- the one in
+/// `/etc/systemd/system` before a package's of the same name, a link (an
+/// alias, or a unit masked) not read -- and the text of that file followed
+/// by its drop-ins', from both directories, the one in `/etc` before a
+/// package's of the same name, in the order of their names.
+fn loaded(image: &Rootfs, kind: &str) -> Vec<(String, String, Vec<String>)> {
+    let entries = image.entries();
+    let text = |path: &str| match entries.get(path).map(|entry| &entry.content) {
+        Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
+        _ => None,
+    };
+    let suffix = format!(".{kind}");
+    // Whatever is at a name in `/etc` decides it: a link there is an alias,
+    // read under the name it points at, or a unit masked, read by nobody.
+    let mut units: BTreeMap<&str, &str> = BTreeMap::new();
+    for directory in [WRITTEN, SHIPPED] {
+        for path in entries.keys() {
+            if let Some(name) = path.strip_prefix(directory)
+                && !name.contains('/')
+                && name.ends_with(&suffix)
+            {
+                units.entry(name).or_insert(path);
+            }
+        }
+    }
+    units
+        .into_iter()
+        .filter_map(|(name, path)| {
+            let own = text(path)?;
+            let mut drop_ins: BTreeMap<&str, String> = BTreeMap::new();
+            for directory in [SHIPPED, WRITTEN] {
+                for within in drop_in_directories(name, kind) {
+                    let prefix = format!("{directory}{within}/");
+                    for (file, _) in entries.range(prefix.clone()..) {
+                        let Some(file_name) = file.strip_prefix(&prefix) else {
+                            break;
+                        };
+                        if !file_name.contains('/')
+                            && std::path::Path::new(file_name)
+                                .extension()
+                                .is_some_and(|extension| extension == "conf")
+                            && let Some(contents) = text(file)
+                        {
+                            drop_ins.insert(file_name, contents);
+                        }
+                    }
+                }
+            }
+            let files = std::iter::once(own).chain(drop_ins.into_values()).collect();
+            Some((name.to_owned(), path.to_owned(), files))
         })
         .collect()
 }

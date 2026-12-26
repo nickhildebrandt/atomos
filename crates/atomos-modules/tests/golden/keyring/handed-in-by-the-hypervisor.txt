@@ -14,6 +14,8 @@ Before=atomos-early-key.service shutdown.target
 Type=notify
 Slice=base-storage.slice
 StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStartPre=/bin/sh -c "/usr/sbin/zfs get -H -o value atomos:early-key data > /run/atomos-early/sealed"
 ExecStart=/usr/lib/atomos/atomos-keyring early hypervisor /run/atomos-early/sealed
 Restart=no
@@ -73,6 +75,8 @@ After=dbus.service var-lib-atomos\x2dkeyring-vault.mount
 Type=notify
 Slice=base-trust.slice
 StandardError=journal+console
+# By its stream (decision 0256): what it says reaches the console as well, which only the stream reaches.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/atomos-keyring hypervisor /var/lib/atomos-keyring/vault
 Restart=no
 TimeoutStartSec=infinity

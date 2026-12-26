@@ -54,7 +54,7 @@ mod recording;
 mod system;
 
 pub use recording::{Recorded, Recording};
-pub use system::{Journal, Process, SOCKET, System, keep_the_stream, record, say};
+pub use system::{Journal, Process, SOCKET, STREAM, System, keep_the_stream, record, say};
 
 /// How much a line matters, as syslog and the journal count it: its level,
 /// which the journal's `PRIORITY` field and the prefix `sd-daemon(3)` names

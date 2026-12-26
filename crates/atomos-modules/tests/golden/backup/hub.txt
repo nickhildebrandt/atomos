@@ -128,6 +128,8 @@ After=atomos-pool-import-backups.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
 ExecStart=/usr/lib/atomos/delegate-the-backup hub backups
 Restart=no
@@ -232,6 +234,8 @@ After=atomos-backup-delegation.service atomos-pool-import-backups.service networ
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/pull-a-backup files
 Restart=no
 User=atomos-receive-1
@@ -292,6 +296,8 @@ After=atomos-backup-delegation.service
 [Service]
 Type=oneshot
 Slice=base-agent.slice
+# By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
+UnsetEnvironment=JOURNAL_STREAM
 ExecStart=/usr/lib/atomos/thin-the-backups
 Restart=no
 User=atomos-thin

@@ -56,6 +56,7 @@ use atomos_config::accounts::MACHINE_PIDS;
 use atomos_config::expectations::{CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE};
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Profile, Section};
+use atomos_journal::STREAM;
 use atomos_kernel_modules::Name;
 use atomos_kernel_modules::dependencies::Module;
 use atomos_kernel_modules::tree::Tree;
@@ -1360,6 +1361,8 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
              Slice={TEST_SLICE}\n\
              StandardOutput=journal+console\n\
              StandardError=journal+console\n\
+             # By its stream (decision 0256): its program ends by itself.\n\
+             UnsetEnvironment={STREAM}\n\
              ExecStart={DAEMON} air {TEST_RADIOS}\n\
              {MACHINE_PIDS}=its access points outlive it and are stopped by their PID\n\
              \n\
@@ -1962,6 +1965,8 @@ fn test_layer(
          # serial line and cannot log in to ask.\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
+         # By its stream (decision 0256): its program ends by itself.\n\
+         UnsetEnvironment={STREAM}\n\
          ExecStart={DAEMON} {CLAIMS}\n\
          {MACHINE_PIDS}=it answers claims about every process of the machine and runs breakers \
          against them\n\
