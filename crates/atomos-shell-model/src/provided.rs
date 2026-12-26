@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! What apps provide the shell (decision 0262): the kinds a desktop entry
-//! declares by `Implements=`, the items of the two interfaces of atomos's
-//! own -- live items and date-menu entries -- read bounded from what a
-//! provider sends, the time an item shows drawn from the one moment the
-//! provider gave, and the search's results and their descriptions as
+//! declares by `Implements=`, each provider by its app's name and its
+//! object's path ([`Provider`]), the items of the two interfaces of
+//! atomos's own -- live items and date-menu entries -- read bounded from
+//! what a provider sends, the time an item shows drawn from the one moment
+//! the provider gave, and the search's results and their descriptions as
 //! `org.gnome.Shell.SearchProvider2` hands them over.
 //!
 //! What another process sends is untrusted (the rulebook, R18.2): every
@@ -21,6 +22,7 @@
 //! the text that comes back.
 
 use std::collections::BTreeSet;
+use std::fmt;
 
 use atomos_palette::Accent;
 
@@ -41,6 +43,22 @@ pub const MEDIA: &str = "org.mpris.MediaPlayer2";
 /// entry ([`crate::file_action`]), and the app's action it names run by
 /// `org.freedesktop.Application.ActivateAction` with the files chosen.
 pub const FILE_ACTION: &str = "de.ts13.atomos.FileAction1";
+
+/// The commands' interface (decision 0262 as amended on 2026-12-26): a
+/// declaration, not a D-Bus interface of its own -- an app that declares it
+/// serves [`SEARCH`] over the commands of its active window at
+/// [`Kind::object_path`], beside its own search provider, and the shell
+/// asks it of the app whose window has the focus alone
+/// ([`crate::commands`]).
+pub const COMMANDS: &str = "de.ts13.atomos.Shell.Commands1";
+
+/// The last element of the object path a provider of [`COMMANDS`] serves
+/// at, below its app's own.
+pub const COMMANDS_PATH: &str = "commands";
+
+/// The longest a provider is waited for, in milliseconds: a call past it is
+/// given up and the provider shows nothing for it (decision 0262, point 6).
+pub const DEADLINE_MILLISECONDS: u16 = 1000;
 
 /// The most items a provider's list holds: more than a top bar or a date
 /// menu has room for.
@@ -81,6 +99,9 @@ pub const SHOWN: usize = 5;
 pub enum Kind {
     /// Search results ([`SEARCH`]).
     Search,
+    /// The commands of the app's active window, found from the overview's
+    /// search ([`COMMANDS`]).
+    Commands,
     /// Live items ([`LIVE_ITEMS`]).
     LiveItems,
     /// Date-menu entries ([`DATE_MENU`]).
@@ -94,25 +115,44 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::Search,
+        Self::Commands,
         Self::LiveItems,
         Self::DateMenu,
         Self::Media,
         Self::FileAction,
     ];
 
-    /// The interface the kind is declared by, and served by on the app's
-    /// path where it is a D-Bus interface: every kind's but
-    /// [`Kind::FileAction`]'s, whose action is the app's own.
+    /// The interface the kind is declared by, and served by at
+    /// [`Kind::object_path`] where it is a D-Bus interface: every kind's but
+    /// [`Kind::FileAction`]'s, whose action is the app's own, and
+    /// [`Kind::Commands`]'s, served as [`SEARCH`].
     #[must_use]
     pub const fn interface(self) -> &'static str {
         match self {
             Self::Search => SEARCH,
+            Self::Commands => COMMANDS,
             Self::LiveItems => LIVE_ITEMS,
             Self::DateMenu => DATE_MENU,
             Self::Media => MEDIA,
             Self::FileAction => FILE_ACTION,
+        }
+    }
+
+    /// The object path the kind is served at by the app whose
+    /// `org.freedesktop.Application` is at `application`: that path, as the
+    /// Desktop Entry Specification's `Implements=` has it, but for
+    /// [`Kind::Commands`], `<application>/commands` ([`COMMANDS_PATH`]),
+    /// so that an app's own search provider and its commands are two
+    /// objects.
+    #[must_use]
+    pub fn object_path(self, application: &str) -> String {
+        match self {
+            Self::Commands => format!("{application}/{COMMANDS_PATH}"),
+            Self::Search | Self::LiveItems | Self::DateMenu | Self::Media | Self::FileAction => {
+                application.to_owned()
+            }
         }
     }
 
@@ -129,6 +169,36 @@ impl Kind {
                     .find(|kind| kind.interface() == interface.as_ref())
             })
             .collect()
+    }
+}
+
+/// A provider the shell reaches: an object on the session bus, named by its
+/// app's well-known name and its path. One app can be more than one --
+/// Files' search results at its app's path and its commands below it -- so
+/// whatever the shell keeps of a provider is kept by both.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Provider {
+    /// The app's well-known name on the bus.
+    pub bus_name: String,
+    /// The object's path.
+    pub path: String,
+}
+
+impl Provider {
+    /// The provider of `kind` of the app named `bus_name` whose
+    /// `org.freedesktop.Application` is at `application`.
+    #[must_use]
+    pub fn of(kind: Kind, bus_name: &str, application: &str) -> Self {
+        Self {
+            bus_name: bus_name.to_owned(),
+            path: kind.object_path(application),
+        }
+    }
+}
+
+impl fmt::Display for Provider {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{} at {}", self.bus_name, self.path)
     }
 }
 
@@ -640,7 +710,9 @@ mod tests {
     }
 
     mod declaration {
-        use crate::provided::{DATE_MENU, FILE_ACTION, Kind, LIVE_ITEMS, MEDIA, SEARCH};
+        use crate::provided::{
+            COMMANDS, DATE_MENU, FILE_ACTION, Kind, LIVE_ITEMS, MEDIA, Provider, SEARCH,
+        };
 
         /// Verifies: R14.3. Technique: partition, known, unknown and
         /// repeated interfaces. Oracle: specification (decision 0262's
@@ -655,11 +727,13 @@ mod tests {
                 LIVE_ITEMS,
                 FILE_ACTION,
                 MEDIA,
+                COMMANDS,
             ]);
             assert_eq!(
                 declared.into_iter().collect::<Vec<_>>(),
                 [
                     Kind::Search,
+                    Kind::Commands,
                     Kind::LiveItems,
                     Kind::DateMenu,
                     Kind::Media,
@@ -679,7 +753,42 @@ mod tests {
             let interfaces: Vec<&str> = Kind::ALL.iter().map(|kind| kind.interface()).collect();
             assert_eq!(
                 interfaces,
-                [SEARCH, LIVE_ITEMS, DATE_MENU, MEDIA, FILE_ACTION]
+                [SEARCH, COMMANDS, LIVE_ITEMS, DATE_MENU, MEDIA, FILE_ACTION]
+            );
+        }
+
+        /// Verifies: R21.6. Technique: scenario, every kind. Oracle:
+        /// specification (decision 0262 point 1, and its amendment of
+        /// 2026-12-26: the commands below the app's path).
+        #[test]
+        fn every_kind_is_served_at_its_app_s_path_but_the_commands_below_it() {
+            let application = "/de/ts13/atomos/Files";
+            let paths: Vec<String> = Kind::ALL
+                .iter()
+                .map(|kind| kind.object_path(application))
+                .collect();
+            assert_eq!(
+                paths,
+                [
+                    application,
+                    "/de/ts13/atomos/Files/commands",
+                    application,
+                    application,
+                    application,
+                    application
+                ]
+            );
+            let commands = Provider::of(Kind::Commands, "de.ts13.atomos.Files", application);
+            assert_eq!(
+                commands,
+                Provider {
+                    bus_name: "de.ts13.atomos.Files".to_owned(),
+                    path: "/de/ts13/atomos/Files/commands".to_owned(),
+                }
+            );
+            assert_eq!(
+                commands.to_string(),
+                "de.ts13.atomos.Files at /de/ts13/atomos/Files/commands"
             );
         }
     }

@@ -35,7 +35,7 @@ use atomos_shell::wall_clock;
 use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
 use atomos_shell_model::clock::Format;
-use atomos_shell_model::provided::{Action, Button, Item, Kind, Meta, Time};
+use atomos_shell_model::provided::{Action, Button, Item, Kind, Meta, SEARCH, Time};
 
 use crate::launching::bus;
 use crate::panel::{opened, panel};
@@ -906,10 +906,47 @@ const ANSWERING_NOTHING: &str = r#"<node>
   </interface>
 </node>"#;
 
+/// An introspection of a search whose result sets answer a word where a
+/// list of identifiers is asked for, as a provider of another make may
+/// describe it.
+const ANSWERING_A_WORD: &str = r#"<node>
+  <interface name="org.gnome.Shell.SearchProvider2">
+    <method name="GetInitialResultSet">
+      <arg type="as" name="terms" direction="in"/>
+      <arg type="s" name="results" direction="out"/>
+    </method>
+    <method name="GetSubsearchResultSet">
+      <arg type="as" name="previous_results" direction="in"/>
+      <arg type="as" name="terms" direction="in"/>
+      <arg type="s" name="results" direction="out"/>
+    </method>
+  </interface>
+</node>"#;
+
 /// A provider at `path` of `app` whose answers do not read: its live
-/// items none at all, its date menu's an entry without its identifier.
-fn unreadable(app: &App, path: &str) -> Vec<gio::RegistrationId> {
-    [Interface::LiveItems, Interface::DateMenu]
+/// items none at all, its date menu's an entry without its identifier, its
+/// search's results a word; with the result sets it was asked for, each by
+/// its method and its terms.
+fn unreadable(app: &App, path: &str) -> (Vec<gio::RegistrationId>, Calls) {
+    let search = gio::DBusNodeInfo::for_xml(ANSWERING_A_WORD)
+        .ok()
+        .and_then(|node| node.lookup_interface(SEARCH))
+        .unwrap_or_else(|| panic!("no interface"));
+    let asked: Calls = Rc::default();
+    let recorded = asked.clone();
+    let worded = app
+        .connection()
+        .register_object(path, &search)
+        .method_call(move |_, _, _, _, method, parameters, invocation| {
+            let terms = parameters.child_value(parameters.n_children() - 1);
+            recorded
+                .borrow_mut()
+                .push((method.to_owned(), terms.print(false).to_string()));
+            invocation.return_value(Some(&("nowhere",).to_variant()));
+        })
+        .build()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let registrations = [Interface::LiveItems, Interface::DateMenu]
         .into_iter()
         .map(|interface| {
             let info = if interface == Interface::LiveItems {
@@ -941,7 +978,9 @@ fn unreadable(app: &App, path: &str) -> Vec<gio::RegistrationId> {
                 .build()
                 .unwrap_or_else(|error| panic!("{}", said(&error)))
         })
-        .collect()
+        .chain([worded])
+        .collect();
+    (registrations, asked)
 }
 
 /// Runs the main context until what `app` sent before now has reached the
@@ -984,7 +1023,7 @@ fn a_late_or_unreadable_answer_is_passed_over() {
     let files = played(FILES);
     let calls = searching(&files, FILES_PATH);
     let clocks = played(CLOCKS);
-    let _registrations = unreadable(&clocks, CLOCKS_PATH);
+    let (_registrations, clocks_asked) = unreadable(&clocks, CLOCKS_PATH);
     // Live items answered with nothing, and entries without their
     // identifiers: neither is taken.
     provided.follow(&bus(), declared());
@@ -993,7 +1032,8 @@ fn a_late_or_unreadable_answer_is_passed_over() {
     assert_eq!(provided.live_items().n_items(), 0);
     assert_eq!(provided.date_entries().n_items(), 0);
     // A query typed on before the first is answered: the first's answer
-    // comes, and is passed over.
+    // comes, and is passed over. The Clocks answer each with a word where
+    // a list is asked for, and show no section.
     state.search("nov");
     state.search("nowh");
     until_undrained("both asked", || calls.borrow().len() >= 2);
@@ -1014,6 +1054,26 @@ fn a_late_or_unreadable_answer_is_passed_over() {
     // not read are refused, and nothing is shown.
     answered_through(&files);
     assert_eq!(provided.sections().n_items(), 0);
+    // A result set that is no list is refused and kept as no answer: the
+    // Clocks are asked a narrower text afresh, never within what they
+    // said.
+    let asked_for = |terms: &'static str| {
+        let asked = clocks_asked.clone();
+        move || asked.borrow().iter().any(|(_, asked)| asked == terms)
+    };
+    state.search("wor");
+    until_undrained("the Clocks asked for wor", asked_for("['wor']"));
+    answered_through(&clocks);
+    state.search("word");
+    until_undrained("the Clocks asked for word", asked_for("['word']"));
+    assert_eq!(
+        clocks_asked.borrow().last(),
+        Some(&("GetInitialResultSet".to_owned(), "['word']".to_owned()))
+    );
+    assert_eq!(
+        clocks_asked.borrow().first(),
+        Some(&("GetInitialResultSet".to_owned(), "['nov']".to_owned()))
+    );
     // Items that do not read are passed over, those held kept.
     provided.set_items(Kind::LiveItems, CLOCKS, vec![timer()]);
     // The same items said again -- the answer to the first ask, crossing
@@ -1064,7 +1124,6 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
     assert_eq!(menu.provided(), provided);
     // A section of no icon is headed by its name alone.
     let bare = glib::Object::builder::<SearchSection>()
-        .property("provider", FILES)
         .property("name", "Files")
         .build();
     let row = atomos_shell::overview::section(bare.upcast_ref(), 0);

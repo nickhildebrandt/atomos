@@ -22,7 +22,11 @@ installed entry declares read once for the shell and Files
 (`atomos-shell-interface::declaration`) · **Amended 2026-12-24** by 0329
 point 2 (the coordinator's ruling): an entry declares only where its file
 lies beneath the image's read-only `/usr` · **Amended 2026-12-25** (block
-onepalette): a live item's label colour is `atomos-palette`'s `Accent`
+onepalette): a live item's label colour is `atomos-palette`'s `Accent` ·
+**Amended 2026-12-26** (block commandsearch2, the shell's half of
+D-20261224-1434-8; amendment below): a kind more, the commands of the app
+in front, found from the overview's search, served below the app's path
+(point 1 amended); a provider kept by its name and its path
 
 ## Context
 
@@ -70,7 +74,10 @@ the two standard interfaces (M22.12); the dock reads
    Desktop Entry Specification, "Interfaces"), and served on the session
    bus by the app's well-known name -- its desktop file ID without
    `.desktop` -- at the app's object path, the one its
-   `org.freedesktop.Application` is at (decision 0238). No key file of a
+   `org.freedesktop.Application` is at (decision 0238); but the commands
+   of the app in front, at `<the app's path>/commands` (amended
+   2026-12-26, below: one path cannot hold the app's own
+   `SearchProvider2` and the commands' both). No key file of a
    second format, no `gnome-shell/search-providers/`: the one file the
    shell reads anyway says it. Weather's `.search-provider.ini` goes.
    A helper that is no app (the Clocks' alarm service) declares itself by
@@ -96,6 +103,7 @@ the two standard interfaces (M22.12); the dock reads
    | Quick actions | the Desktop Entry Specification's `Actions=`, run by `org.freedesktop.Application.ActivateAction` | the entry itself |
    | Notifications | `org.freedesktop.Notifications` 1.2 and `org.gtk.Notifications` (decision 0205's rows, M22.12) | GNOME's `X-GNOME-UsesNotifications=true`, which Settings lists |
    | Actions on files, which Files and the viewers offer (added 2026-12-23, [decision 0329](0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md)) | the app's own action, run by `org.freedesktop.Application.ActivateAction` with the files' URIs | `Implements=de.ts13.atomos.FileAction1` and the entry's group of that name |
+   | The commands of the app in front, found from the overview's search (added 2026-12-26, amendment below) | `org.gnome.Shell.SearchProvider2` (GNOME's semantics kept) at `<the app's path>/commands` | `Implements=de.ts13.atomos.Shell.Commands1` |
 
    atomos's own two interfaces are named under the shell's name, as GNOME
    names the interface its shell asks of apps, and carry their major
@@ -300,3 +308,99 @@ and bytes, and a test held the two lists equal; one type now gives both,
 and the leaf crate and its test are gone. A live item's `colour` is read
 by `Accent::of_word` and said by `Accent::word`, as before: the words on
 the bus are unchanged.
+
+## Amendment (2026-12-26, block commandsearch2): the commands of the app in front
+
+The owner's "every function of an app is found by search: in the app and
+from the shell's search, like KDE's command bar and macOS 26's
+Spotlight" (2026-12-24 14:34, D-20261224-1434-8; nick-bericht P8) has
+its app's half in every app's command search (the rulebook, R7.5;
+roadmap M22.410). Its shell's half is a kind of this record's providers,
+as the actions on files are (0329), not a mechanism of its own. Prior
+art: macOS 26's Spotlight finds and runs the menu items of the app in
+front; Ubuntu's Unity HUD searched the app in front's exported menus
+from the shell; GNOME has neither.
+
+1. **Declared by `Implements=de.ts13.atomos.Shell.Commands1`**, a
+   declaration as `FileAction1` is, not a D-Bus interface of its own:
+   an app that declares it serves `org.gnome.Shell.SearchProvider2`,
+   GNOME's semantics kept, over the commands of its active window, at
+   `<the app's path>/commands` -- beside its own search provider at its
+   path, so that Files' file results and Files' commands are two
+   objects (`atomos_shell_model::provided::Kind::Commands`,
+   `object_path`). Every app built on the desktop's application layer
+   declares it; no entry does before that layer serves it (point 6).
+2. **What the app answers** (`atomos_shell_model::commands`), from its
+   active window as it is at the call, never from a list kept:
+   - `GetInitialResultSet` the identifiers of the commands whose titles
+     every term matches and that can run now, ranked as the app's own
+     command search ranks them -- one ranking for both,
+     `atomos_matching::Pattern::fuzzy_ranked` -- at most 64;
+     `GetSubsearchResultSet` the same within the shell's last results;
+   - a command's identifier is its detailed action name (`win.undo`,
+     `win.view::basic`): what its key is set for and what it runs;
+   - `GetResultMetas` its title, and as its description its place (the
+     menu or the section of the shortcuts dialog that holds it) and its
+     keys, those it has, parted by a middle dot;
+   - `ActivateResult` runs the command named only where the window has
+     it and it can run now, after the overview has given the window its
+     focus back, from the widget with the focus, as its key would;
+     any other identifier runs nothing;
+   - `LaunchSearch` presents the window and opens its own command search
+     with the terms typed, one space between each.
+3. **Asked of the app in front alone.** The overview asks the provider
+   of the app whose window has the focus
+   (`atomos_shell_model::desktop::Desktop::focused_application`), where
+   its entry declares the kind, beside the declared search providers,
+   with the same deadline (1 s) and the same bounds
+   (`atomos_shell_model::provided`). The call never starts an app (0239
+   makes every app's name one the bus can start): it carries D-Bus's
+   `NO_AUTO_START`, and an app that has just quit shows nothing.
+4. **A provider is kept by its name and its path** (`provided::Provider`):
+   what the overview keeps of each search provider -- what it answered
+   last, which a narrower text is asked within, and the place of its
+   section -- is kept by both (`atomos_shell_model::search::Search`),
+   so that one app's two providers are two sections and never one
+   narrowing within the other's results.
+5. **Its section** stands first among the providers' sections, after the
+   apps found: the app in front is what the person works in, and its
+   commands the most specific results. It is headed by the app's name
+   and icon and a word that tells it from the app's own results, a
+   message of the shell's (GNOME has none to take).
+6. **Who builds what.** The model -- the kind, the provider's answers,
+   the overview's search state and the one ranking -- is built
+   (`atomos-shell-model`, `atomos-matching`). The server and the
+   overview's section are not built on GTK: the owner's order of
+   2026-12-26 12:11 (one UI library of our own replaces GTK, libadwaita
+   and GLib; no new GTK view and no new GLib or GIO code) gives them to
+   the library -- the application layer serves `Commands1` for every
+   app from its typed actions (uiapplication3), the shell's overview
+   asks and draws it (uiportshell3). Until then no app declares the
+   kind: a declaration with nothing serving it would have the shell ask
+   in vain at every key.
+7. **No AI interface** (D-20261224-1434-6): the commands are offered to
+   the shell's search the person types into, as menus are offered to a
+   screen reader; no program acts through them on its own.
+8. **Who may ask: proposed, not in force** (block commandsearch2, for
+   the coordinator's ruling together with the UI library's application
+   layer). Until it is ruled, the commands keep 0262's open semantics, as
+   every other provider does: any connection of the person's bus may call
+   them, and the protocol's tests run so.
+   - *Why it is asked.* A command reaches more than `ActivateAction`
+     does -- the window's actions and a document's own group besides the
+     application's, where point 5 refuses every group but `app.` -- and
+     its titles can name what the person works on. Today GTK's
+     `GtkApplicationWindow` exports its `win.` actions over
+     `org.gtk.Actions` to any process of the person's all the same, so the
+     rule closes nothing while that export stands.
+   - *The two halves, settled together.* (a) The app answers the commands
+     only where the caller, judged by its pidfd (decision 0216,
+     `atomos-peer`; the bus's `ProcessFD`), runs in the shell's overview
+     unit (`atomos-shell-overview.service`), and refuses every other; and
+     (b) the UI library exports no window action on the bus unasked, so
+     that no other way reaches what (a) guards. Without (b), (a) keeps a
+     window's command titles from other processes, but not its actions.
+   - *Its carrier* is the UI library's application layer
+     (uiapplication3), which serves `Commands1`; the protocol's test on a
+     private bus then runs as the overview's unit, or fakes it in the test
+     world, and a call from another unit is refused.

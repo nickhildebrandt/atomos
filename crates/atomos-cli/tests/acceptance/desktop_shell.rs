@@ -207,7 +207,7 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
 
 /// What GLib says of a D-Bus call that waited its whole deadline for an
 /// answer (`G_IO_ERROR_TIMED_OUT`): the providers' second
-/// (`atomos_shell::providers::DEADLINE_MILLISECONDS`), or GDBus's 25 s.
+/// (`atomos_shell_model::provided::DEADLINE_MILLISECONDS`), or GDBus's 25 s.
 const WAITED_IN_VAIN: &str = "Timeout was reached";
 
 /// Where the person's bus finds the owners it can start, each by its name.

@@ -12,10 +12,16 @@
 //! the volume's icon rises with its level as a scroll moves it within its
 //! range; any file action's declaration is read within its bounds or
 //! refused, and what a menu offers of any actions for any selection keeps
-//! the menu's rule, whatever order the actions came in.
+//! the menu's rule, whatever order the actions came in; what an app answers
+//! the shell's search with over any commands lists only those that run and
+//! match, and describes and runs exactly those; and the overview's search
+//! asks a provider within its own last results alone, and takes no answer
+//! of a text typed over.
 
+use atomos_matching::{Candidate, Pattern};
 use atomos_settingsd::backlight::{Backlight, Kind, STEPS, Scale};
 use atomos_shell_model::calendar;
+use atomos_shell_model::commands::{self, Command};
 use atomos_shell_model::desktop::{APP_ID_BYTES, Client, Event, TITLE_BYTES, WINDOWS};
 use atomos_shell_model::file_action::{
     self, ANY_FILE, Declared, FOLDER, FileAction, MOST_FILES, NAME_CHARACTERS, SHOWN, TYPES,
@@ -23,6 +29,7 @@ use atomos_shell_model::file_action::{
 use atomos_shell_model::launcher::{COUNT, Entry, Heard, Identity, Launchers, Refused, Value};
 use atomos_shell_model::provided::{self, Action, ITEMS, Item, Time};
 use atomos_shell_model::quick_settings::{self, COLUMNS, Direction, Span, level_icon};
+use atomos_shell_model::search::{Question, Search};
 use atomos_shell_model::{Date, Weekday};
 use proptest::prelude::*;
 
@@ -531,5 +538,108 @@ proptest! {
         };
         prop_assert_eq!(apps(&offer.shown), apps(&again.shown));
         prop_assert_eq!(apps(&offer.more), apps(&again.more));
+    }
+}
+
+/// A window's commands: their titles of a few letters, so that typed words
+/// match some, each with an identifier of its own and some that cannot
+/// run.
+fn window_commands() -> impl Strategy<Value = Vec<Command>> {
+    proptest::collection::vec(("[a-dA-D ]{0,8}", any::<bool>()), 0..80).prop_map(|commands| {
+        commands
+            .into_iter()
+            .enumerate()
+            .map(|(index, (title, runs))| Command {
+                identifier: format!("win.command::{index}"),
+                title,
+                place: if index % 2 == 0 {
+                    "View".to_owned()
+                } else {
+                    String::new()
+                },
+                keys: if index % 3 == 0 {
+                    "Ctrl+K".to_owned()
+                } else {
+                    String::new()
+                },
+                runs,
+            })
+            .collect()
+    })
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: R7.5, R21.6. Technique: property, any commands, any
+    /// words and any narrower words. Oracle: invariant (every one found
+    /// runs and matches; as many as run and match, up to the bound; a
+    /// narrower search finds only among the last results) and relation
+    /// (each found is described by its title and chosen).
+    #[test]
+    fn the_commands_found_run_and_match_and_are_described_and_chosen(
+        window in window_commands(),
+        typed in "[a-d ]{0,6}",
+        further in "[a-d]{0,3}",
+    ) {
+        let terms = provided::terms(&typed);
+        let found = commands::result_set(&window, &terms);
+        let matching = |command: &Command| {
+            Pattern::new(&typed)
+                .is_some_and(|pattern| pattern.fuzzy(&Candidate::new(&command.title)).is_some())
+        };
+        let expected = window.iter().filter(|command| command.runs && matching(command)).count();
+        prop_assert_eq!(found.len(), expected.min(provided::RESULTS));
+        let metas = commands::metas(&window, &found);
+        prop_assert_eq!(metas.len(), found.len());
+        for (identifier, meta) in found.iter().zip(&metas) {
+            let command = commands::chosen(&window, identifier);
+            prop_assert!(command.is_some_and(|command| command.runs && matching(command)));
+            prop_assert_eq!(&meta.id, identifier);
+            prop_assert_eq!(Some(&meta.name), command.map(|command| &command.title));
+        }
+        let narrower = format!("{typed}{further}");
+        let within = commands::subsearch(&window, &found, &provided::terms(&narrower));
+        let matching_narrower = |command: &Command| {
+            Pattern::new(&narrower)
+                .is_some_and(|pattern| pattern.fuzzy(&Candidate::new(&command.title)).is_some())
+        };
+        let among = window
+            .iter()
+            .filter(|command| command.runs && found.contains(&command.identifier) && matching_narrower(command))
+            .count();
+        prop_assert_eq!(within.len(), among.min(provided::RESULTS));
+        for identifier in &within {
+            prop_assert!(found.contains(identifier));
+            prop_assert!(commands::chosen(&window, identifier).is_some_and(matching_narrower));
+        }
+    }
+
+    /// Verifies: R21.6. Technique: property, any two texts and answers.
+    /// Oracle: specification (decision 0262 point 6: within the last
+    /// results where the terms narrow, an answer of a text typed over
+    /// passed over).
+    #[test]
+    fn a_provider_is_asked_within_its_last_results_only_where_the_text_narrows(
+        first in "[a-c ]{0,5}",
+        second in "[a-c ]{0,5}",
+        answer in proptest::collection::vec("[a-z]{1,4}", 0..8),
+    ) {
+        let files = provided::Provider::of(provided::Kind::Search, "de.ts13.atomos.Files", "/de/ts13/atomos/Files");
+        let commands = provided::Provider::of(provided::Kind::Commands, "de.ts13.atomos.Files", "/de/ts13/atomos/Files");
+        let mut search = Search::default();
+        let asked = search.begin(&first);
+        let kept = search.answered(&asked, &files, answer.clone());
+        prop_assert_eq!(kept, Some(answer.iter().take(provided::SHOWN).cloned().collect::<Vec<_>>()));
+        let next = search.begin(&second);
+        prop_assert_eq!(search.answered(&asked, &files, answer.clone()), None);
+        let terms = provided::terms(&second);
+        let narrows = !terms.is_empty() && provided::narrows(&provided::terms(&first), &terms);
+        let expected = if narrows {
+            Question::Within { results: answer, terms: terms.clone() }
+        } else {
+            Question::Initial { terms: terms.clone() }
+        };
+        prop_assert_eq!(search.question(&files, &next), expected);
+        prop_assert_eq!(search.question(&commands, &next), Question::Initial { terms });
     }
 }
