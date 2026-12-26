@@ -18,10 +18,38 @@
 //!   it: the service runs outside the session's scope, so `GetSessionByPID`
 //!   of its own process names none.
 //! - **The ends**: the session's `Terminate`, which logind lets the
-//!   session's owner call, and the manager's `PowerOff` and `Reboot`,
-//!   interactive, and `CanPowerOff` and `CanReboot`, which say whether
-//!   polkit would let the person.
+//!   session's owner call.
+//! - **The machine's actions** -- power off, restart, suspend -- each
+//!   asked of logind by the calls one row of [`Action::calls`] names and by
+//!   no other: whether logind lets the person (`CanPowerOff`, `CanReboot`,
+//!   `CanSuspend`, its word read as gnome-session main reads it,
+//!   [`availability_of`]), and the action itself, interactive
+//!   (`PowerOff`, `Reboot`, `Suspend`, each with `true`).
+//!
+//! **The table is what the session manager's grant is made from.** logind
+//! answers these calls for root alone by itself; for any other caller it
+//! asks polkit (systemd 257's `logind-dbus.c`, `bus_test_polkit` and
+//! `bus_verify_polkit_async`), and where polkit's name has no owner it
+//! refuses as `EACCES`: `org.freedesktop.DBus.Error.AccessDenied`,
+//! "Permission denied" -- what every non-root caller is answered on an
+//! image without polkit's daemon, the panel's journal on the laptop among
+//! them. The grant is not made here: it is atomos's own authority's
+//! (roadmap M4.125, brief 01-authority item 6, still to be built), which
+//! is to make it from [`Action::calls`] -- the polkit actions each row
+//! names (`org.freedesktop.login1.power-off`, `.reboot`, `.suspend`, each
+//! with its `-multiple-sessions` and `-ignore-inhibit`, which logind checks
+//! instead where another user has a session or an inhibitor blocks, as
+//! systemd 257's `org.freedesktop.login1.policy` declares them) for
+//! `atomos-session-manager.service` alone. That is the least grant only
+//! together with the session manager's own check: logind sees the session
+//! manager as its caller, so the session manager takes a suspend, a
+//! power-off and a restart from the shell's top bar's unit alone
+//! ([`crate::caller`], read of the caller's credentials on the session
+//! bus) -- else it would pass the grant on to every client of the
+//! session's bus. Until then the session manager passes logind's refusal on, and says in
+//! the journal which polkit actions logind checks.
 
+use atomos_dbus::availability::ActionAvailability;
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::value::Value;
 
@@ -99,32 +127,213 @@ pub fn terminate(session: &str) -> Result<Message, message::Error> {
     call(session, SESSION, "Terminate", Vec::new())
 }
 
-/// The manager's call that restarts the machine where `restart`, or powers
-/// it off, asked interactively.
-///
-/// # Errors
-///
-/// None in practice: every name in it is fixed.
-pub fn machine_end(restart: bool) -> Result<Message, message::Error> {
-    let member = if restart { "Reboot" } else { "PowerOff" };
-    call(MANAGER_PATH, MANAGER, member, vec![true.into()])
+/// An action on the machine the session manager asks logind for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Action {
+    /// The machine powered off.
+    PowerOff,
+    /// The machine restarted.
+    Restart,
+    /// The machine suspended.
+    Suspend,
 }
 
-/// The manager's call that says whether the machine may be restarted
-/// where `restart`, or powered off: `CanReboot` or `CanPowerOff`.
-///
-/// # Errors
-///
-/// None in practice: every name in it is fixed.
-pub fn can(restart: bool) -> Result<Message, message::Error> {
-    let member = if restart { "CanReboot" } else { "CanPowerOff" };
-    call(MANAGER_PATH, MANAGER, member, Vec::new())
+/// The calls one [`Action`] is asked by, and the polkit actions logind
+/// checks for them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Calls {
+    /// The session manager's own method that says whether it may be
+    /// taken, gnome-session's.
+    pub asked_as: &'static str,
+    /// logind's manager's method that says whether it may be taken.
+    pub can: &'static str,
+    /// logind's manager's method that takes it, asked with `true`.
+    pub act: &'static str,
+    /// The polkit actions logind checks a caller other than root for:
+    /// the action's own; where another user has a session; and where an
+    /// inhibitor blocks it (`logind-dbus.c`'s `method_can_shutdown_or_sleep`
+    /// and `verify_shutdown_creds`).
+    pub polkit: [&'static str; 3],
+    /// What the machine does, as the journal says it: `whether the machine
+    /// may <verb>`.
+    pub verb: &'static str,
 }
 
-/// Whether logind's answer `word` to `CanPowerOff` or `CanReboot` lets
-/// the person: `yes`, or `challenge`, where polkit asks for a password
-/// first -- as gnome-session reads it.
+impl Action {
+    /// Every action, in the table's order.
+    pub const ALL: [Self; 3] = [Self::PowerOff, Self::Restart, Self::Suspend];
+
+    /// The table: the calls this action is asked by, and the polkit actions
+    /// logind checks for them -- the one place each is named.
+    #[must_use]
+    pub const fn calls(self) -> Calls {
+        match self {
+            Self::PowerOff => Calls {
+                asked_as: "CanShutdown",
+                can: "CanPowerOff",
+                act: "PowerOff",
+                polkit: [
+                    "org.freedesktop.login1.power-off",
+                    "org.freedesktop.login1.power-off-multiple-sessions",
+                    "org.freedesktop.login1.power-off-ignore-inhibit",
+                ],
+                verb: "power off",
+            },
+            Self::Restart => Calls {
+                asked_as: "CanReboot",
+                can: "CanReboot",
+                act: "Reboot",
+                polkit: [
+                    "org.freedesktop.login1.reboot",
+                    "org.freedesktop.login1.reboot-multiple-sessions",
+                    "org.freedesktop.login1.reboot-ignore-inhibit",
+                ],
+                verb: "restart",
+            },
+            Self::Suspend => Calls {
+                asked_as: "CanSuspend",
+                can: "CanSuspend",
+                act: "Suspend",
+                polkit: [
+                    "org.freedesktop.login1.suspend",
+                    "org.freedesktop.login1.suspend-multiple-sessions",
+                    "org.freedesktop.login1.suspend-ignore-inhibit",
+                ],
+                verb: "suspend",
+            },
+        }
+    }
+
+    /// The action whose session manager's method is `member`, where one
+    /// is.
+    #[must_use]
+    pub fn of_method(member: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|action| action.calls().asked_as == member)
+    }
+
+    /// logind's call that says whether it may be taken.
+    ///
+    /// # Errors
+    ///
+    /// None in practice: every name in it is fixed.
+    pub fn can(self) -> Result<Message, message::Error> {
+        call(MANAGER_PATH, MANAGER, self.calls().can, Vec::new())
+    }
+
+    /// logind's call that takes it, interactively.
+    ///
+    /// # Errors
+    ///
+    /// None in practice: every name in it is fixed.
+    pub fn act(self) -> Result<Message, message::Error> {
+        call(MANAGER_PATH, MANAGER, self.calls().act, vec![true.into()])
+    }
+}
+
+/// logind's word `word` for a `Can` method, as gnome-session main reads
+/// it (`can_take_action` in `gsm-systemd.c`) into its `ActionAvailability`
+/// (atomos-dbus's one definition, which the shell reads too); none for a
+/// word it does not know, which it answers as unavailable.
 #[must_use]
-pub fn allowed(word: &str) -> bool {
-    matches!(word, "yes" | "challenge")
+pub fn availability_of(word: &str) -> Option<ActionAvailability> {
+    match word {
+        "yes" => Some(ActionAvailability::Available),
+        "challenge" | "inhibited" => Some(ActionAvailability::Challenge),
+        "inhibitor-blocked" | "challenge-inhibitor-blocked" => Some(ActionAvailability::Blocked),
+        "no" | "na" => Some(ActionAvailability::Unavailable),
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The table and logind's words, read without a bus.
+
+    use atomos_dbus::availability::ActionAvailability as Availability;
+    use atomos_dbus::value::Value;
+
+    use super::{Action, MANAGER, MANAGER_PATH, availability_of};
+
+    /// Verifies: R23.15. Technique: partition. Oracle: specification.
+    #[test]
+    fn each_word_of_logind_is_read_as_gnome_session_main_reads_it() {
+        // Technique: partition over logind's words, each class and a word
+        // of none. Oracle: gnome-session main's `can_take_action`
+        // (gsm-systemd.c) and `GsmActionAvailability`'s numbers.
+        for (word, availability, number) in [
+            ("yes", Availability::Available, 3),
+            ("challenge", Availability::Challenge, 2),
+            ("inhibited", Availability::Challenge, 2),
+            ("inhibitor-blocked", Availability::Blocked, 1),
+            ("challenge-inhibitor-blocked", Availability::Blocked, 1),
+            ("no", Availability::Unavailable, 0),
+            ("na", Availability::Unavailable, 0),
+        ] {
+            assert_eq!(availability_of(word), Some(availability), "{word}");
+            assert_eq!(availability.number(), number, "{word}");
+        }
+        assert_eq!(availability_of("maybe"), None);
+        assert_eq!(availability_of(""), None);
+    }
+
+    /// Verifies: R23.15. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn each_action_is_asked_by_its_row_s_calls_and_named_by_its_method() {
+        // Technique: decision table, one row an action. Oracle: systemd
+        // 257's logind-dbus.c (the methods and the polkit actions each
+        // checks) and org.freedesktop.login1.policy, and gnome-session
+        // main's org.gnome.SessionManager.xml.
+        for (action, asked_as, can, act, polkit) in [
+            (
+                Action::PowerOff,
+                "CanShutdown",
+                "CanPowerOff",
+                "PowerOff",
+                "power-off",
+            ),
+            (
+                Action::Restart,
+                "CanReboot",
+                "CanReboot",
+                "Reboot",
+                "reboot",
+            ),
+            (
+                Action::Suspend,
+                "CanSuspend",
+                "CanSuspend",
+                "Suspend",
+                "suspend",
+            ),
+        ] {
+            let calls = action.calls();
+            assert_eq!((calls.asked_as, calls.can, calls.act), (asked_as, can, act));
+            assert_eq!(
+                calls.polkit,
+                [
+                    format!("org.freedesktop.login1.{polkit}"),
+                    format!("org.freedesktop.login1.{polkit}-multiple-sessions"),
+                    format!("org.freedesktop.login1.{polkit}-ignore-inhibit"),
+                ]
+            );
+            assert_eq!(Action::of_method(asked_as), Some(action));
+            let asked = action.can().expect("a call");
+            assert_eq!(asked.member().map(|name| -> &str { name }), Some(can));
+            assert_eq!(
+                asked.path().map(|path| -> &str { path }),
+                Some(MANAGER_PATH)
+            );
+            assert_eq!(
+                asked.interface().map(|name| -> &str { name }),
+                Some(MANAGER)
+            );
+            assert_eq!(asked.body().expect("a body"), []);
+            let taken = action.act().expect("a call");
+            assert_eq!(taken.member().map(|name| -> &str { name }), Some(act));
+            assert_eq!(taken.body().expect("a body"), [Value::Boolean(true)]);
+        }
+        assert_eq!(Action::of_method("Shutdown"), None);
+    }
 }
