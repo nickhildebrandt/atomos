@@ -51,7 +51,7 @@ fn read_as_validate_reads(at: &Path) -> Vec<atomos_config::schema::Config> {
         .iter()
         .map(|entry| {
             let machine =
-                project::machine(&entry.file(), &text(at, &entry.file())).expect("the machine");
+                project::image(&entry.file(), &text(at, &entry.file())).expect("the machine");
             (entry, entry.file(), machine)
         })
         .collect();

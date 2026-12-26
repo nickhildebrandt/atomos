@@ -430,7 +430,7 @@ mod tests {
     fn a_machine_of_a_project_with_an_administrator_is_told_its_project_and_who_signs() {
         let assembled = |admitted: bool| {
             let mut read = project("", admitted).expect("it reads");
-            let machine = crate::project::machine("gw.atomos.yaml", "").expect("read");
+            let machine = crate::project::image("gw.atomos.yaml", "").expect("read");
             let mut files = vec![(0, "gw.atomos.yaml".to_owned(), machine)];
             crate::recommended::fill(&mut read, "atomos.project.yaml", &mut files).expect("filled");
             let read_files = files

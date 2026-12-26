@@ -1014,11 +1014,10 @@ What it says, in this order, and where it stops:
 2. **A name the machine never refuses** -- its domain, what it serves or
    reaches, where it takes its updates and its time from, each feed's own
    host -- is said with what it is; so is every name below one.
-3. **A name `dns.allowances` lets through for every client**, the
-   machine's or the project's, or one below it, is said with its reason and
-   the line it is written on. An allowance for the clients of some
-   networks alone is said too, and the machine still asked, for everyone
-   else.
+3. **A name the project's `allowances` lets through for every client**,
+   or one below it, is said with its reason and the line of the project's
+   file it is written on. An allowance for the clients of some networks
+   alone is said too, and the machine still asked, for everyone else.
 4. **The machine's resolver** is asked the name, as a client asks it: over
    DNS, at its address on each network it serves until one answers, and
    then for the version of each feed it keeps -- since when, how many
@@ -1043,11 +1042,14 @@ said: it names the feed, and is the only word on a refusal where the
 machine cannot be asked.
 
 Where the machine refuses the name, or might, the lines that let it through
-follow the summary, on standard output as they are, to go under the
-machine's `dns` block with the reason in your words -- or the project's, for
-every machine of it -- and, as a comment, the networks the machine serves,
-to let it through for their clients alone. Exits with 0 wherever it could
-answer, and 1 where the name or the configuration does not read.
+follow the summary, on standard output as they are, to go into the
+project's `allowances` with the reason in your words -- the one place a name
+is let through -- on the machine asked about alone, its `machines` line
+deleted to let it through on every machine of the project, and, as a
+comment, the networks the machine serves, to let it through for their
+clients alone.
+Exits with 0 wherever it could answer, and 1 where the name or the
+configuration does not read.
 
 ```text
 $ atomos dns why c2.example.net examples/office/gw01.atomos.yaml
@@ -1067,20 +1069,19 @@ Ask why c2.example.net is refused, on examples/office/gw01.atomos.yaml · 7 step
 │ Machine         192.168.10.1 answered NXDOMAIN, without authority, recursion said available      │
 │ Upstream        149.112.112.112 answered NOERROR, without authority, recursion said available:   │
 │                 45.33.32.156, 1.1.1.1                                                            │
-│ Let it through  with the lines below, under the dns block of                                     │
-│                 examples/office/gw01.atomos.yaml, its reason in your own words; under the        │
-│                 project's, in examples/office/atomos.project.yaml, they let it through on every  │
-│                 machine of it                                                                    │
+│ Let it through  with the lines below, in the project's file examples/office/atomos.project.yaml, │
+│                 its reason in your own words: they let it through on this machine alone, until   │
+│                 their `machines` line goes                                                       │
 │ Its journal     on gw01, `journalctl --unit=unbound.service --grep 'c2.example.net'` shows each  │
 │                 refusal of it, under the feed's word: `rpz: applied [<feed>] ...`                │
 ├─ Each feed, as gw01 keeps it ────────────────────────────────────────────────────────────────────┤
 │ abuse.ch Feodo Tracker  kept since 2026-12-15T00:00:00Z, 312 entries; now it lists 45.33.32.156  │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
-dns:
-  allowances:
-    - name: c2.example.net
-      because: <why it is safe>
-      # networks: [private]   -- for their clients alone
+allowances:
+  - name: c2.example.net
+    because: <why it is safe>
+    # networks: [private, admin]   -- for their clients alone
+    machines: [gw01]   # delete the line to let it through on every machine
 ```
 
 (The command's own test: a publisher of its own standing in for Feodo

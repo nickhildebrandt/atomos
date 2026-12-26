@@ -1048,7 +1048,7 @@ fn a_receiver_s_key_table_that_cannot_be_written_stops_the_step_and_says_which()
     });
     // The network versions are pushed from, as the machine's file writes it.
     config.updates =
-        atomos_config::project::machine("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
+        atomos_config::project::image("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
             .expect("it reads")
             .updates;
     let steps = atomos_modules::updates::Updates

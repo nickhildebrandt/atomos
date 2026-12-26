@@ -58,8 +58,8 @@ fn resolve(source: &str, beside: &Path) -> Resolved {
 fn machine_read_with(
     source: &str,
     values: &atomos_config::substitution::Values,
-) -> project::MachineFile {
-    project::machine_with(
+) -> project::ImageFile {
+    project::image_with(
         "gw.atomos.yaml",
         source,
         &Scope {

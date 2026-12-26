@@ -105,7 +105,7 @@ pub(crate) const FORMS: [Form; 9] = [
         name: "the guarding gateway on a pool",
         fixture: "gateway",
         machine: Some(("gateway.atomos.yaml", gateway_on_a_pool)),
-        project: None,
+        project: Some(allowing_project),
         acknowledges: ON_A_POOL,
     },
     Form {
@@ -174,15 +174,12 @@ pub(crate) fn gateway_project_with_wireguard(project: &str) -> String {
     edited(project, private, &format!("{private}{GATEWAY_WIREGUARD}"))
 }
 
-/// Where the gateway names the resolvers it asks upstream.
-const UPSTREAM: &str = "  upstream: [9.9.9.9, 149.112.112.112]\n";
-
-/// The gateway as it ships, a name let through, the tests of the threat
-/// protection added and a page narrowed to countries, acknowledged where
-/// the internet reaches it ([`super::guarding`]).
+/// The gateway as it ships, the tests of the threat protection added and a
+/// page narrowed to countries, acknowledged where the internet reaches it
+/// ([`super::guarding`]); its project lets a name through
+/// ([`guarding_project`]).
 pub(crate) fn guarding_gateway(shipped: &str) -> String {
-    let allowed = edited(shipped, UPSTREAM, &format!("{UPSTREAM}{ALLOWANCE}"));
-    let tested = edited(&allowed, "\ntests:\n", &format!("\ntests:\n{}", tests()));
+    let tested = edited(shipped, "\ntests:\n", &format!("\ntests:\n{}", tests()));
     let acknowledged = edited(
         &tested,
         "\nacknowledge:\n",
@@ -191,25 +188,30 @@ pub(crate) fn guarding_gateway(shipped: &str) -> String {
     format!("{acknowledged}{NARROWED}")
 }
 
-/// The guarding gateway's project: its organisation's TAXII 2.1 collection
-/// first among its threats (roadmap M5.175), fetched with the credentials
-/// its vault holds.
+/// The gateway's project with a name let through ([`ALLOWANCE`]): the
+/// project's `allowances`, the one place a name is let through for the
+/// resolver of every machine of it.
+pub(crate) fn allowing_project(project: &str) -> String {
+    edited(project, "\nthreats:\n", &format!("\n{ALLOWANCE}threats:\n"))
+}
+
+/// The guarding gateway's project: a name let through
+/// ([`allowing_project`]), and its organisation's TAXII 2.1 collection first
+/// among its threats (roadmap M5.175), fetched with the credentials its
+/// vault holds.
 pub(crate) fn guarding_project(project: &str) -> String {
     edited(
-        project,
+        &allowing_project(project),
         "\nthreats:\n",
         &format!("\nthreats:\n{}", collection()),
     )
 }
 
-/// The gateway as it ships, a name let through, on a pool its services keep
-/// their state on ([`kept_on_a_pool`]).
+/// The gateway as it ships on a pool its services keep their state on
+/// ([`kept_on_a_pool`]); its project lets a name through
+/// ([`allowing_project`]).
 pub(crate) fn gateway_on_a_pool(shipped: &str) -> String {
-    kept_on_a_pool(&edited(
-        shipped,
-        UPSTREAM,
-        &format!("{UPSTREAM}{ALLOWANCE}"),
-    ))
+    kept_on_a_pool(shipped)
 }
 
 /// `machine`, which acknowledges its state in memory, on a pool its

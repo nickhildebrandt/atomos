@@ -1017,7 +1017,7 @@ fn declared_by_the_project(at: &Path) -> atomos_update::manifest::Declared {
             let path = at.join(entry.file());
             let display = path.display().to_string();
             let source = std::fs::read_to_string(&path).expect("the machine's file");
-            let machine = project::machine(&display, &source)
+            let machine = project::image(&display, &source)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             (entry, display, machine)
         })

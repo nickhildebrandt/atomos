@@ -26,7 +26,7 @@
 //! directory not everybody may enter -- declare their mode.
 //!
 //! The boundary that stays: [`crate::project::read`],
-//! [`crate::project::machine`], [`crate::project::assemble_every`] and
+//! [`crate::project::image`], [`crate::project::assemble_every`] and
 //! [`crate::expectations::derive`] remain pure and touch no filesystem. §13
 //! requires a byte-identical expectation set from the same configuration, so
 //! nothing here may reach the derivation.

@@ -227,7 +227,7 @@ fn a_machine_pushed_to_with_no_vault_has_no_receiver_and_says_so() {
         // As the machine's file says it, which reads alone: a project that
         // admits an administrator references the receiver's key in the
         // vault, and is told how versions reach the machine.
-        let read = atomos_config::project::machine("desk.atomos.yaml", file).expect("it reads");
+        let read = atomos_config::project::image("desk.atomos.yaml", file).expect("it reads");
         config.updates = read.updates;
         config.vault = read.vault;
         config.published = Some(atomos_config::schema::update::Published {

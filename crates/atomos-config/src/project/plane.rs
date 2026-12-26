@@ -51,7 +51,7 @@ use std::fmt;
 use atomos_yaml::Spanned;
 
 use super::placement::{self, Facts, Placement};
-use super::{Entry, Instances, MachineFile, Project, refused};
+use super::{Entry, ImageFile, Instances, Project, refused};
 use crate::error::{Error, Location};
 use crate::schema::at;
 
@@ -139,7 +139,7 @@ pub enum Kind {
 /// project's order: what each machine provides, then what the project's
 /// file says. A pure function of the files.
 #[must_use]
-pub fn triggers(project: &Project, files: &[(&Entry, &str, &MachineFile)]) -> Vec<Trigger> {
+pub fn triggers(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<Trigger> {
     let mut found: Vec<Trigger> = Vec::new();
     // A pair's two members provide what its one file says, and are one
     // machine to the project: each reason is said once.
@@ -205,7 +205,7 @@ pub fn administrators(project: &Project) -> usize {
 /// The kind of `project`, whose machines `files` are: managed where any
 /// [`triggers`] holds or a plane is written, an image project otherwise.
 #[must_use]
-pub fn kind(project: &Project, files: &[(&Entry, &str, &MachineFile)]) -> Kind {
+pub fn kind(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Kind {
     let found = triggers(project, files);
     if project.lone || found.is_empty() && project.plane.is_none() {
         Kind::Image
@@ -252,7 +252,7 @@ pub struct Perimeter {
 /// What each machine of `files` is to the plane of `project`, in their
 /// order: its [`Management`].
 #[must_use]
-pub fn managed(project: &Project, files: &[(&Entry, &str, &MachineFile)]) -> Vec<Management> {
+pub fn managed(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<Management> {
     let Some(plane) = &project.plane else {
         // Unwritten in a managed project, the choices refused it before.
         return files.iter().map(|_| Management::Image).collect();

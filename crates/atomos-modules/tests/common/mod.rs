@@ -73,6 +73,7 @@ const ZONES: &[&str] = &[
     "Europe/Berlin",
     "Europe/Paris",
     "Europe/Vienna",
+    "Europe/Zurich",
     "America/Sao_Paulo",
 ];
 
@@ -316,7 +317,7 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::schema::Config, Source
         .iter()
         .map(|entry| {
             let path = directory.join(entry.file());
-            let machine = project::machine(&path.display().to_string(), &read(&path))
+            let machine = project::image(&path.display().to_string(), &read(&path))
                 .expect("the machine reads");
             (entry, path.display().to_string(), machine)
         })
@@ -371,11 +372,10 @@ pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) 
     example_in(example, image())
 }
 
-/// [`example`], built on `image`: a stand-in a test made ready first.
-pub(crate) fn example_in(
-    example: &str,
-    mut image: Rootfs,
-) -> (atomos_config::schema::Config, Rootfs) {
+/// A machine of one of the examples, assembled ([`assembled`]) with the
+/// keys a build reads from beside the project, which one in process has
+/// none of.
+fn prepared(example: &str) -> (atomos_config::schema::Config, Sources) {
     let (mut config, sources) = assembled(example);
     // The keys a build reads from beside the project, which one in process
     // has none of: a backup's refuses a key it was not given, the hub's for
@@ -393,15 +393,43 @@ pub(crate) fn example_in(
             }
         }
     }
+    (config, sources)
+}
+
+/// The plan the build of one of the examples runs, as [`example`] derives
+/// it before it builds: each step, in order, of the machine's file
+/// `example` of its project.
+pub(crate) fn plan_of(example: &str) -> atomos_engine::plan::Plan {
+    let (config, sources) = prepared(example);
+    planned(example, &config, &sources)
+}
+
+/// The plan of `config`, the machine `example`, whose build reads `sources`.
+fn planned(
+    example: &str,
+    config: &atomos_config::schema::Config,
+    sources: &Sources,
+) -> atomos_engine::plan::Plan {
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
-        &config,
+        config,
         &registry,
-        &sources,
+        sources,
         &atomos_modulekit::material::Generated::default(),
     )
     .expect("what the steps read");
-    let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
+    atomos_engine::plan::derive(config, &registry, &auxiliary)
+        .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)))
+}
+
+/// [`example`], built on `image`: a stand-in a test made ready first.
+pub(crate) fn example_in(
+    example: &str,
+    mut image: Rootfs,
+) -> (atomos_config::schema::Config, Rootfs) {
+    let (config, sources) = prepared(example);
+    let plan = planned(example, &config, &sources);
+    let registry = atomos_modules::registry().expect("it registers");
     atomos_engine::run::run(
         &plan,
         &registry,

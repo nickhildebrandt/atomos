@@ -429,6 +429,10 @@ pub(crate) fn kept_through_a_reboot(at: &Path) {
     let gateway = changed_in_its_project(at, GATEWAY_CONFIGURATION, |shipped| {
         fixtures::gateway_on_a_pool(&shipped)
     });
+    let project = at.join(atomos_config::project::FILE);
+    let declared = std::fs::read_to_string(&project).expect("the project");
+    std::fs::write(&project, fixtures::allowing_project(&declared))
+        .expect("the project, with its name let through");
     admitted(at.as_os_str());
     crate::common::administrator::acknowledging(at, "gateway.atomos.yaml", fixtures::ON_A_POOL);
     let claims = [LEASES, FEEDS].map(|place| format!("state:outlived{}", place.path));

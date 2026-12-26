@@ -132,18 +132,28 @@ every rule below serves:
 
 ## The files
 
-- **S-FILE-1. A project** is a directory with one project file,
-  `atomos.project.yaml`, and a file for each machine, `<name>.atomos.yaml`.
-  Every atomos undertaking is one, a single machine too
-  ([projects](../planning/projects.md)).
-- **S-FILE-2 (P2). Where each thing is said.** Where a machine stands and
-  how many there are -- its `name`, `file`, `site` and `instances` -- is its
-  entry in the project file; what it is and what it does is its own file;
-  the project's nouns -- sites, networks, links, administrators, tests
-  between machines, the workloads and the entries that keep their data
-  (database clusters, key-value stores, buckets, volumes) -- are the
-  project file's. Nothing is said in both.
-- **S-FILE-3. A machine's file is named after the machine**,
+- **S-FILE-1. A project** is one directory: one project file,
+  `atomos.project.yaml`, an **image file** for each entry of its
+  `machines`, `<name>.atomos.yaml` -- one file describes one image, which
+  one machine or many devices install -- and the files those name. Every
+  atomos undertaking is one, a single machine too
+  ([projects](../planning/projects.md)). An image file stands beside the
+  project file unless its entry's `file` names a path below the project's
+  directory; folders order the files and mean nothing to atomos, and
+  machines are grouped by `sites`, never by folders.
+- **S-FILE-2 (P2). Every key has one home.** What holds for every image of
+  the project stands once at the top of the project file; a fact of a
+  place on its site; where an image stands and how many there are -- its
+  `name`, `file`, `site`, `room` and `instances` -- on its entry; what one
+  build is and does in its image file. What differs between devices
+  installed from one image is an installation fact, and people and their
+  membership in roles are runtime data. Nothing is said in two homes: no
+  project value is a default an image file overrides (Q-518). A key
+  written in a home not its own is refused at its line, naming its home.
+  The table of every key and its home is [decision 0282's
+  layout](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md#amended-2026-12-25-the-projects-layout)
+  (L2), which a test holds to the reader's types.
+- **S-FILE-3. An image file is named after its entry**,
   `<name>.atomos.yaml`, and its entry writes no `file` where it is.
 - **S-FILE-4.** A file is YAML, atomos's subset of YAML 1.2 (decision 0126),
   read by atomos's own reader: one spelling for each kind of value --
@@ -243,7 +253,7 @@ makes; a device vault holds only what that table lets a unit keep.
   (S-LANGUAGE-2; the owner, 2026-12-22 and 2026-12-18; Kubernetes' API
   conventions and Google's API review hold the same).
 - **S-WORD-4 (N4). One word, one sense, one shape, one type** across the
-  project file, the machine file and the settings file. Four variations
+  project file, the image file and the settings file. Four variations
   are stated, and nothing else:
   - a *relation word* (`from`, `to`, `by`, `of`, `between`) refers to what
     its entry relates (S-REF-2) -- a path or a network, never a value of
@@ -272,7 +282,7 @@ makes; a device vault holds only what that table lets a unit keep.
   research of decision 0282); people's CI, editors and scripts read these
   files too.
 - **S-WORD-6 (N6). One word at both levels names one noun**: declared in
-  the project (`networks: - name:`), attached or used in a machine's file
+  the project (`networks: - name:`), attached or used in an image file
   (`networks: - network:`). The glossary row of each such word names both
   sides. *Why:* Docker Compose's top-level and
   service-level `networks` and `volumes`, the established reading.
@@ -525,9 +535,10 @@ nothing is written -- does not exist: what was one is now the
   *record*, never written by hand. A key the language once had and whose
   function left it altogether -- `postgres`, when PostgreSQL went to
   CloudNativePG in k3s (Q-362); `client_groups`, when atomos came to manage
-  networks alone (the owner, 2026-12-16); `use`, `feeds_key` and the two
-  `threat_protection` switches, when every free feed became recommended and
-  the project's `threats` the one list (Q-496, Q-518); `dyndns.every`, when it
+  networks alone (the owner, 2026-12-16); `use`, `feeds_key` and the
+  project's `firewall` block, which held a `threat_protection` switch alone,
+  when every free feed became recommended and the project's `threats` the
+  one list (Q-496, Q-518); `dyndns.every`, when it
   became a bound of the standard (Q-518); a machine's `journal`, when its days
   became the security evidence's in the project's `retention` and its size a
   bound of the standard (decision 0160) -- is *removed*: never written, so its
@@ -675,11 +686,12 @@ And, for every field:
   (`threats`), how often its backups run and how long they are kept
   (`backup`), its sites and their timezones, whether its images take what
   is proprietary (`proprietary`), how long each class of its data is kept
-  (`retention`, decision 0160) -- is the project file's; what is a
-  machine's -- how its image reaches it, its console's layout, its file
-  cache, where its versions arrive -- is its own file's. Nothing is
+  (`retention`, decision 0160) -- is the project file's; what is one
+  build's -- how its image reaches it, its console's layout, its file
+  cache, where its versions arrive -- is its image file's. Nothing is
   inherited or overridden: a choice whose home is the project is refused in
-  a machine's file.
+  an image file, naming its home (S-FILE-2, whose table of homes is
+  decision 0282's layout).
 
 **Where the reader stands.** Since M3.54 the reader holds D7: every
 choice is required where it applies, and `validate` refuses all that are
@@ -850,7 +862,7 @@ acknowledge:
   its line.
 - **S-ACK-7. Each file acknowledges what is raised at its own lines**: the
   project's `acknowledge` answers a finding raised at a line of the
-  project's file, for every machine of it, and a machine's file what its
+  project's file, for every machine of it, and an image file what its
   build raises.
 
 ## Derived, and said
@@ -901,8 +913,8 @@ acknowledge:
 - **S-SUBST-4 (T4). `variables` is a list of entries** (S-SHAPE-2):
   `name`, one of `value`, `file` and `command` (S-SHAPE-3), and beside them
   `parse`, `timeout` and `working_directory`, the tool's own. A project's
-  variables are known in the project's file and in every machine file of
-  it; a machine file's in that file alone; a name in both is refused (no
+  variables are known in the project's file and in every image file of
+  it; an image file's in that file alone; a name in both is refused (no
   shadowing, no override). A variable used nowhere is refused.
 - **S-SUBST-5 (T5). An unknown `${name}` is refused at its span**, naming
   the nearest names; every later error about a substituted value names the
@@ -960,7 +972,7 @@ acknowledge:
 
 The words of the language and what each means, generated from
 [`glossary.yaml`](glossary.yaml): a row for every key word of the schema
--- the project's file, a machine's file and the settings file -- and for
+-- the project's file, an image file and the settings file -- and for
 every enumerated value no catalogue owns, each with its source
 (S-WORD-3); the values a catalogue owns are its row. A word is one of the
 glossary's before a new field takes a word of its own (S-WORD-1,
@@ -987,7 +999,7 @@ today, with what ends it.
 | `admitted` | Who admitted an administrator to their rights, with their signature over the entry, and in a use of the recovery key the administrator that use admitted, by name. *Departs:* An administrator's `admitted` is a block and a use of the recovery key's a reference, two shapes; both records leave the file for the signed ledger (M9.43). | participle; block | English |  |
 | `adopt` | Whether the installer takes a pool already on the disks as it is rather than creating it anew, in the settings file. *Departs:* A yes/no named by a verb where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it. | verb; value | English | `import`, `reuse`, `existing` |
 | `allow` | The URL prefixes a kiosk's page may go to besides its own origin, `https://*.example.com` for a domain and every name below it, `https://example.com/docs/` for the addresses whose path begins so. | verb; values | English | `allowlist`, `whitelist` |
-| `allowances` | The names the threat feeds never block, each with why it is safe and for which networks' clients, on one machine's resolver or on the resolver of every machine of the project. | plural; entries | English | `allowlist`, `whitelist`, `exceptions` |
+| `allowances` | The project's names the threat feeds never block, each with why it is safe and for which networks' clients -- every client where it names none -- on the resolver of every machine of the project. | plural; entries | English | `allowlist`, `whitelist`, `exceptions` |
 | `anonymous_aggregates` | In the project's `retention`, how long counters and trends with no person in them are kept, a duration in whole days, `397d`. | plural; value | English | `aggregates`, `statistics`, `metrics` |
 | `at_start` | Whether a workload's application migrates its database itself when it starts, rather than by the migrator's `command`. *Departs:* A yes/no named by a prepositional phrase where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it. | preposition; value | English | `auto_migrate`, `migrate_on_start` |
 | `audit` | What a test has an auditor find nothing weak in, asked from `from` at `network`, `ssh` for the machine's SSH server or a TLS server by its name, on port 443 or the port after a colon. | singular; value | English | `scan`, `check` |
@@ -1034,7 +1046,7 @@ today, with what ends it.
 | `disk` | In a test, a path on the machine whose filesystem is to have at least `free` space. | singular; value | English | `filesystem`, `volume` |
 | `disks` | How many disks a pool needs, and in the settings file the disks a pool is made of, by serial number. *Departs:* The machine file's `disks` is a count and the settings file's a list of serial numbers; M3.178 renames the settings file's `serials`, and `disks` keeps the count. | plural; value | English | `devices`, `drives`, `vdevs` |
 | `display` | What a kiosk's application is shown on, `graphical` for a graphical screen or `text` for the first console with no display server, written beside `command` and never beside `url`. | singular; value | English | `compositor`, `screen`, `output` |
-| `dns` | The settings of a machine's DNS resolver, where it forwards the names it does not serve, whether it checks DNSSEC, and the names the threat feeds never block, for one machine or for every machine of the project. | singular; block | standard: RFC 1034 | `resolver`, `nameservers` |
+| `dns` | The settings of a machine's DNS resolver, in its image file -- where it forwards the names it does not serve, whether it checks DNSSEC, and the name its resolvers prove over TLS. | singular; block | standard: RFC 1034 | `resolver`, `nameservers` |
 | `dnssec` | Whether the machine's resolver checks every answer's DNSSEC signatures against the root's keys before passing it on, written only as `false`, which the build warns of. *Departs:* A yes/no named by a noun where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it. | singular; value | standard: RFC 4033 | `validate`, `validation` |
 | `domain` | The one domain name the project's instance answers to, inside its networks and from the internet, `home.arpa` for a home. | singular; value | standard: RFC 1034 | `fqdn`, `zone`, `hostname` |
 | `dot_files` | Whether a recursive copy takes along the names beginning with a dot, required beside `recursive` and meaningless without it. *Departs:* A yes/no named by a noun where S-BOOLEAN-6 asks for an adjective or a participle; roadmap M3.247 decides it. | plural; value | English | `hidden`, `include_hidden` |
@@ -1091,7 +1103,7 @@ today, with what ends it.
 | `longitude` | A position's angle east of the prime meridian in decimal degrees, from -180 to 180, on the WGS 84 datum a map shows. | singular; value | standard: WGS 84 (NGA.STND.0036) | `lon`, `lng` |
 | `lookup` | The service a desktop asks for its position from the access points around it and its public address, `beacondb` or `google`, or `none` to ask nobody. | singular; value | English | `provider`, `service`, `geolocation` |
 | `machine` | The machine an entry is about, by its name in the project, a single machine or a member of a router pair by its own name. | singular; reference | English | `host`, `node` |
-| `machines` | The machines of the project, each declared once with its name, file, site and instances, and named elsewhere by those names, as the machines an administrator's right is held on and those that hold an entry of workloads' data. | plural; entries; a reference named for its list | English | `hosts`, `nodes` |
+| `machines` | The machines of the project, each declared once with its name, file, site and instances, and named elsewhere by those names, as the machines an administrator's right is held on, those that hold an entry of workloads' data, and those a DNS allowance holds on. | plural; entries; a reference named for its list | English | `hosts`, `nodes` |
 | `made` | The record of the recovery key's making, the administrator who vouched for it, by name, and their signature over it. | participle; block | English |  |
 | `mail` | A person's mail address, a plain address as RFC 5322 writes one, where they are told what needs them. | mass; value | standard: RFC 5322 | `email`, `e-mail`, `contact` |
 | `memory` | The memory a thing has or is granted, as a size, `256MiB` -- in a test, what the machine has available at least; a database cluster's instance's, a key-value store's most, and one copy of a workload's. | mass; value | English | `ram`, `max_memory`, `resources` |
@@ -1301,7 +1313,8 @@ data](#three-kinds-of-data)):
 | configuration | The project's files and what they say, changed by `atomos publish`, built and tested (Q-356) | `desired state` |
 | runtime data | Records of registered kinds -- people, groups, devices, assignments to roles -- changed through the management API, at once, and recorded in the ledger (Q-356) | `dynamic configuration`, `state` (a pool's, which holds what a machine keeps), a workload's own writes (its state, which the workload-state rule bounds) |
 | observed state | What devices and services report: measured, never set (Q-356) | `actual configuration`, `state` (a pool's) |
-| machine | What a machine's file describes: one computer, a pair, or a class of them (`instances`) | `host`, `node` |
+| machine | What an entry of the project's `machines` stands for, built from its image file: one computer, a pair, or a class of them (`instances`) | `host`, `node` |
+| image file | The file `<name>.atomos.yaml` that describes one image, which one machine or many devices install: what one build is and does (decision 0282's layout) | `machine file`, `host file` |
 | device | One computer an image runs on -- a single machine's, each of a pair's or of a class's -- or a thing atomos does not build. Its record in atomos Identity's directory is runtime data, the device's record (Q-486, Q-487) | `host` |
 | device vault | The vault a device keeps for itself on its first pool: what it makes, its SSH host key first, its first line `atomos device vault`, its key derived from the vault its image carries ([decision 0033](../decisions/0033-the-runtime-vault.md)) | `runtime vault`, `machine vault` (a machine's vault is the one its image carries) |
 
@@ -1317,8 +1330,8 @@ Each row names the rules it holds by their identifiers.
 | S-PRINCIPLE-1, S-PRINCIPLE-2, S-PRINCIPLE-3, S-PRINCIPLE-4, S-PRINCIPLE-5 | The rules that serve each; review of every block that touches the schema (S-EXTEND-1) |
 | S-PRINCIPLE-6 | The schema's types: every block refuses a key it does not take, naming the keys it does (`tests/spellings.rs` refuses each spelling withdrawn) |
 | S-PRINCIPLE-7 | The schema's types: a service's `speaks` read against the catalogue (`atomos_config::protocols::CATALOGUE`), and its `ports` refused as a removed key (`schema::removed::ServicePorts`) |
-| S-FILE-1 | The schema's types: what a person writes is a project file and a machine's file (`project::MachineFile`); what atomos assembles of them (`schema::Config`, a machine's `Network`) has no reader from text |
-| S-FILE-2 | The schema's types: each file's type takes only its own fields |
+| S-FILE-1 | The schema's types: what a person writes is a project file and an image file (`project::ImageFile`); what atomos assembles of them (`schema::Config`, a machine's `Network`) has no reader from text |
+| S-FILE-2 | The schema's types: each home's type -- `Project`, `Site`, `Entry`, `ImageFile` -- takes only its own keys, and a key of another home is refused naming that home (`atomos_config::layout`); the table of decision 0282's layout held to the types by `tests/layout.rs` |
 | S-FILE-3 | The reader of a machine's entry's `file`. Not yet: the `file` that names the file named after the machine refused, a consequence written (M3.56) |
 | S-FILE-4, S-VALUE-1, S-VALUE-2 | The schema's types: one type and one reader for each kind of value; a yes or no by YAML 1.2's rules, `true` or `false` alone, as the project's reader reads every file and everything read with it -- a variable's `value`, a command's structured output, the editor's check (`atomos-yaml`'s resolution, decision 0126, Q-521); where a value of any kind goes, a plain word YAML 1.1 or 1.2 reads as another kind -- `yes`, `NULL`, `0644`, `1:30`, `.inf`, `2026-12-20` -- refused, to be written in quotes (Q-525) |
 | S-FILE-5 | The project's reader: every file read through `atomos_yaml::Document` and its variables substituted on the tree (`atomos_config::substitution`) before its type reads it, as S-SUBST-1 to S-SUBST-5 hold it |
@@ -1351,12 +1364,12 @@ Each row names the rules it holds by their identifiers.
 | S-CLASS-2 | Review, where a recommendation is chosen |
 | S-CLASS-3, S-CLASS-4, S-CLASS-5, S-CLASS-8 | The reader and the configuration's checks, field by field. Not yet: the contract of the classes over the reader's own types (M3.56) |
 | S-CLASS-15 | A list's second entry refused, naming the first (`schema::once`); a consequence, the standard or a choice written outside its home: as S-CLASS-7 |
-| S-CLASS-7, S-CLASS-16 | The reader (`choices.rs`, M3.54): every choice required where it applies, all missing ones refused at once as `choice-not-written`, each with its recommended line. Not yet: its contract (M3.56) -- no default in the reader for a choice, the standard read only as its deviation, each with a breaker. The examples: until M3.57 inverts it, a test holds every example to the reader's old defaults, which it may not write (`no_example_writes_a_default`), and every one-word default the table names to the schema's own (`the_table_s_defaults_are_the_schema_s`) |
+| S-CLASS-7, S-CLASS-16 | The reader (`choices.rs`, M3.54): every choice required where it applies, all missing ones refused at once as `choice-not-written`, each with its recommended line. Not yet: its contract (M3.56) -- no default in the reader for a choice, the standard read only as its deviation, each with a breaker. The examples: `tests/defaults.rs` holds every example to write every choice that applies (`every_example_writes_every_choice_that_applies`, its oracle `atomos_config::choices`) and none to write the standard (`no_example_writes_the_standard`), and every one-word standard the table names to the schema's own (`the_table_s_defaults_are_the_schema_s`) |
 | S-CLASS-9, S-CLASS-10, S-CLASS-11, S-CLASS-12, S-CLASS-13 | `atomos-config`'s tests: [`fields.md`](fields.md), a section for each file, held to the schema's walk of that file (`tests/field_kinds.rs`), which refuses the table broken each way -- in the reader's kinds as it stands. Not yet: the classes, held by M3.56's contract test over the reader's own types; the table generated from the schema, by M3.59 |
 | S-CLASS-14 | The configuration's checks, block by block (§11b) |
 | S-REF-1, S-REF-5 | The check, before anything is built |
 | S-REF-2 | Review; not yet: the schema's walk, a reference's word against the kind it refers to (M3.179) |
-| S-REF-3, S-REF-4 | The schema's types: a machine's file (`project::MachineFile`) has no field for a noun of the project's but its name |
+| S-REF-3, S-REF-4 | The schema's types: an image file (`project::ImageFile`) has no field for a noun of the project's but its name |
 | S-INSTANCE-1, S-INSTANCE-3 | The schema's types: `instances` required; a pair read as its two members |
 | S-INSTANCE-2 | The check, as the project assembles the machine (`project::assemble_one`): the network's `role` and `address`, the link's `between` |
 | S-INSTANCE-4 | Its vault: the fields a class can write, each tested to reach only a shared entry (`a_class_s_vault_holds_only_what_every_device_shares`), and the references that cannot name atomos's own entries. What only one machine may say -- a card's address, a kept domain: the check (`nothing_of_one_in_a_class`). Its host name: the project, filled at boot by `atomos-init`; a `hostname` in its settings is refused at its line (`Settings::read_for`, `Naming::ByItsImage`). The machine ID and every host key: the image's audit, for every image. Each refusal is a test of its own (`crates/atomos-config/tests/project/classes.rs`). Not yet: the device vault's key, which the installer makes each device's |

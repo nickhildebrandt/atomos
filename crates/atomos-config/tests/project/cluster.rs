@@ -592,7 +592,7 @@ fn a_member_read_without_the_others_is_refused() {
         .filter(|entry| entry.name.value == "node1")
         .map(|entry| {
             let path = entry.file();
-            let machine = project::machine(&path, &file).expect("its file reads");
+            let machine = project::image(&path, &file).expect("its file reads");
             (entry, path, machine)
         })
         .collect();

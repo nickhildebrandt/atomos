@@ -938,7 +938,7 @@ fn zones_of(protected: &Protected) -> Result<Vec<(String, String, Vec<String>)>,
                 &[
                     WRITTEN_BY.to_owned(),
                     format!(
-                        "Let through by dns.allowances: {}: {}",
+                        "Let through by the project's allowances: {}: {}",
                         allowed.name, allowed.because
                     ),
                 ],

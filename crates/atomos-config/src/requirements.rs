@@ -1604,7 +1604,7 @@ mod tests {
         // whole.
         let mut pushed = vaulted_and_published();
         pushed.updates =
-            crate::project::machine("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
+            crate::project::image("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
                 .updates;
         assert!(pushed.receives_pushes());

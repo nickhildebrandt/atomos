@@ -28,7 +28,7 @@ use std::net::Ipv4Addr;
 
 use atomos_yaml::Spanned;
 
-use super::{Attachment, Entry, Instances, MachineFile, Member, Project, ProjectNetwork};
+use super::{Attachment, Entry, ImageFile, Instances, Member, Project, ProjectNetwork};
 use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::networks::{
     Addressing, Fixed, Role, mask, parse_cidr, parse_octets, parse_range,
@@ -261,7 +261,7 @@ pub(super) fn subdomains_hide_no_name(
 pub(super) fn tunnels_ended(
     project: &Project,
     project_path: &str,
-    machines: &[(&str, &MachineFile)],
+    machines: &[(&str, &ImageFile)],
 ) -> Result<(), Error> {
     for network in &project.networks {
         let Some(tunnelled) = &network.wireguard else {
@@ -402,7 +402,7 @@ impl Hosts {
 pub(super) fn addresses_from_names(
     project: &Project,
     project_path: &str,
-    machines: &[(&Entry, String, MachineFile)],
+    machines: &[(&Entry, String, ImageFile)],
 ) -> Result<Vec<Vec<FromAName>>, Error> {
     let mut derived: Vec<Vec<FromAName>> = machines.iter().map(|_| Vec::new()).collect();
     for network in &project.networks {
@@ -504,7 +504,7 @@ pub(super) fn addresses_from_names(
 /// [`Error::Invalid`] at the machine's attachment.
 pub(super) fn handed_where_handed_out(
     project: &Project,
-    machines: &[(&Entry, String, MachineFile)],
+    machines: &[(&Entry, String, ImageFile)],
 ) -> Result<(), Error> {
     for network in project
         .networks
@@ -558,7 +558,7 @@ pub(super) fn handed_where_handed_out(
 fn held_before_the_names(
     network: &ProjectNetwork,
     first: u32,
-    machines: &[(&Entry, String, MachineFile)],
+    machines: &[(&Entry, String, ImageFile)],
 ) -> BTreeMap<u32, String> {
     let mut taken: BTreeMap<u32, String> = BTreeMap::new();
     for (entry, _, machine) in machines {
@@ -597,7 +597,7 @@ fn held_before_the_names(
 
 /// A machine's attachment to `network`, as its file writes it, and which of
 /// its attachments that is.
-fn attachment_on<'a>(machine: &'a MachineFile, network: &str) -> Option<(usize, &'a Attachment)> {
+fn attachment_on<'a>(machine: &'a ImageFile, network: &str) -> Option<(usize, &'a Attachment)> {
     machine
         .networks
         .iter()

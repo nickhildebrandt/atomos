@@ -169,7 +169,7 @@ pub(crate) fn flagship_in(at: &Path) -> PathBuf {
 fn its_vault_opens(source: &Path) -> Option<atomos_config::schema::vault::Unlock> {
     let text =
         std::fs::read_to_string(source).unwrap_or_else(|why| panic!("{}: {why}", source.display()));
-    atomos_config::project::machine(&source.display().to_string(), &text)
+    atomos_config::project::image(&source.display().to_string(), &text)
         .unwrap_or_else(|why| panic!("{}: {why}", source.display()))
         .vault
         .map(|vault| vault.value.unlock.value)
@@ -595,7 +595,7 @@ pub(crate) fn tampered_copy(image: &Path, copy: &Path, (from, to): (&[u8], &[u8]
 pub(crate) fn a_virtual_machine(source: &Path) -> Option<String> {
     let text =
         std::fs::read_to_string(source).unwrap_or_else(|why| panic!("{}: {why}", source.display()));
-    let file = atomos_config::project::machine(&source.display().to_string(), &text)
+    let file = atomos_config::project::image(&source.display().to_string(), &text)
         .unwrap_or_else(|why| panic!("{}: {why}", source.display()));
     let vm = file
         .target
@@ -735,7 +735,7 @@ pub(crate) fn plane_written(at: &Path, machine: &str) {
         .filter(|line| !line.starts_with("sleep:"))
         .collect();
     std::fs::write(&file, &kept).expect("written");
-    let read = atomos_config::project::machine(&file.display().to_string(), &kept)
+    let read = atomos_config::project::image(&file.display().to_string(), &kept)
         .unwrap_or_else(|why| panic!("{}: {why}", file.display()));
     assert!(
         read.sleep.is_none(),

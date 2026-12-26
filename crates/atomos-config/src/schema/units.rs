@@ -88,47 +88,61 @@ fn counted<T: Copy>(text: &str, units: &[(&str, T)]) -> Option<(u64, T)> {
         .and_then(|(unit, factor)| Some((whole(&text[..text.len() - unit.len()])?, *factor)))
 }
 
+/// What a field of one of these kinds expects, and the kind its text is
+/// read as: a pair rather than named fields, as nothing of it is a field of
+/// the configuration.
+struct Text<T>(&'static str, PhantomData<fn() -> T>);
+
+impl<T: FromStr> Visitor<'_> for Text<T> {
+    type Value = T;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(self.0)
+    }
+
+    fn visit_str<E: de::Error>(self, written: &str) -> Result<T, E> {
+        written
+            .parse()
+            .map_err(|_| E::custom(format!("expected {}, and found {written:?}", self.0)))
+    }
+
+    fn visit_u64<E: de::Error>(self, written: u64) -> Result<T, E> {
+        Err(E::custom(format!(
+            "expected {}, and found {written}, a number without its unit",
+            self.0
+        )))
+    }
+
+    fn visit_i64<E: de::Error>(self, written: i64) -> Result<T, E> {
+        Err(E::custom(format!(
+            "expected {}, and found {written}, a number without its unit",
+            self.0
+        )))
+    }
+}
+
 /// Read a value of one of these kinds from the text a field holds, and say
-/// what the field expected where it is not one.
+/// what the field expected where it is not one -- a number written without
+/// its unit among them.
 pub(super) fn read<'de, D, T>(deserializer: D, expecting: &'static str) -> Result<T, D::Error>
 where
     D: Deserializer<'de>,
     T: FromStr,
 {
-    /// What the field expects, and the kind its text is read as: a pair
-    /// rather than named fields, as nothing of it is a field of the
-    /// configuration.
-    struct Text<T>(&'static str, PhantomData<fn() -> T>);
-
-    impl<T: FromStr> Visitor<'_> for Text<T> {
-        type Value = T;
-
-        fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-            formatter.write_str(self.0)
-        }
-
-        fn visit_str<E: de::Error>(self, written: &str) -> Result<T, E> {
-            written
-                .parse()
-                .map_err(|_| E::custom(format!("expected {}, and found {written:?}", self.0)))
-        }
-
-        fn visit_u64<E: de::Error>(self, written: u64) -> Result<T, E> {
-            Err(E::custom(format!(
-                "expected {}, and found {written}, a number without its unit",
-                self.0
-            )))
-        }
-
-        fn visit_i64<E: de::Error>(self, written: i64) -> Result<T, E> {
-            Err(E::custom(format!(
-                "expected {}, and found {written}, a number without its unit",
-                self.0
-            )))
-        }
-    }
-
     deserializer.deserialize_any(Text(expecting, PhantomData))
+}
+
+/// Read a value of a kind that is never a number from the word a field
+/// holds, as that kind: a time of day, `22:00`, which YAML 1.1 reads as a
+/// number of base 60, is read as the field says its kind, unquoted, as the
+/// rulebook writes it (Q-525; atomos-yaml reads a word another reader takes
+/// for a number as text where a field asks for text).
+fn read_word<'de, D, T>(deserializer: D, expecting: &'static str) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: FromStr,
+{
+    deserializer.deserialize_str(Text(expecting, PhantomData))
 }
 
 /// How much room something takes: a whole number and a binary unit, `512MiB`.
@@ -650,7 +664,7 @@ impl fmt::Display for TimeOfDay {
 
 impl<'de> Deserialize<'de> for TimeOfDay {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        read(deserializer, Self::EXPECTED)
+        read_word(deserializer, Self::EXPECTED)
     }
 }
 
@@ -1204,6 +1218,24 @@ mod tests {
                 "{refused}"
             );
         }
+    }
+
+    /// A time of day is written as the rulebook's table of values writes
+    /// it, unquoted -- `at: [03:30]` -- although YAML 1.1 reads `22:00` as
+    /// a number of base 60, as the field says its kind (Q-525; the timers'
+    /// grammar, decision 0282's layout L3).
+    ///
+    /// Verifies: S-VALUE-1. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_time_of_day_is_written_unquoted_in_a_field_that_says_its_kind() {
+        let read: Vec<TimeOfDay> =
+            atomos_yaml::read("[03:30, 22:00]").expect("a list of times of day");
+        assert_eq!(
+            read.iter()
+                .map(|at| (at.hour(), at.minute()))
+                .collect::<Vec<_>>(),
+            [(3, 30), (22, 0)]
+        );
     }
 
     #[test]
