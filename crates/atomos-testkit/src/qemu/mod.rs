@@ -42,10 +42,11 @@ use workspaces::{WORKSPACES, workspace_in};
 pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 
-/// Why a machine could not be stopped by its power button.
+/// Why a machine could not be stopped as it was asked: by its power button
+/// ([`Machine::power_off`]), or by QEMU's `quit` ([`Machine::quit`]).
 #[derive(Debug, thiserror::Error)]
 pub enum Unstopped {
-    /// QEMU could not be asked to press it.
+    /// QEMU could not be asked.
     #[error(transparent)]
     Unasked(#[from] monitor::Error),
     /// The machine still ran when its time was up.
@@ -53,6 +54,20 @@ pub enum Unstopped {
     Running {
         /// How long it had.
         patience: Duration,
+    },
+    /// QEMU, told to quit, still ran when its time was up.
+    #[error("QEMU did not end within {patience:?} of its quit")]
+    Unended {
+        /// How long it had.
+        patience: Duration,
+    },
+    /// QEMU, told to quit, ended otherwise than with its status 0: it
+    /// failed, killed or aborted, as it read the command or after it, and
+    /// what it was to write to its disks may never have been written.
+    #[error("QEMU, told to quit, ended with {status}")]
+    Failed {
+        /// How it ended.
+        status: std::process::ExitStatus,
     },
 }
 
@@ -685,6 +700,30 @@ impl Machine {
         match self.guest.try_wait() {
             Ok(Some(_)) => Ok(said),
             _ => Err(Unstopped::Running { patience }),
+        }
+    }
+
+    /// Tell QEMU to quit ([`monitor::Qmp::quit`]), and wait until it has
+    /// ended with its status 0: what a test that reads its disks afterwards
+    /// needs, QEMU's writes to them flushed rather than cut off -- a guest
+    /// that is not to shut down first, which [`Self::power_off`] asks.
+    ///
+    /// An end of QEMU's monitor is its answer to `quit` as much as the
+    /// answer itself (measurement 0417), so the end alone does not tell a
+    /// QEMU that took its leave from one that failed as it read the
+    /// command: its status does.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be told, has not ended within `patience`, or ended
+    /// otherwise than with its status 0.
+    pub fn quit(&mut self, patience: Duration) -> Result<String, Unstopped> {
+        monitor::Qmp::connect(&self.qmp)?.quit()?;
+        let said = self.finished(patience);
+        match self.guest.try_wait() {
+            Ok(Some(status)) if status.success() => Ok(said),
+            Ok(Some(status)) => Err(Unstopped::Failed { status }),
+            _ => Err(Unstopped::Unended { patience }),
         }
     }
 
