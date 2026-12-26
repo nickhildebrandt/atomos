@@ -24,7 +24,7 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_hardware_admission_interface::relay::SOCKET;
 use atomos_journal::Priority;
-use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::event::PollFd;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
@@ -108,12 +108,7 @@ fn ask(socket: &Path, bound: Duration) -> Result<(), Unasked> {
         connection.flush().map_err(Unasked::Failed)?;
         // Nothing within what is left -- none at the bound -- is no answer.
         let left = deadline.saturating_duration_since(Instant::now());
-        let flags = if connection.queued() > 0 {
-            PollFlags::IN | PollFlags::OUT
-        } else {
-            PollFlags::IN
-        };
-        let mut waited = [PollFd::new(&connection, flags)];
+        let mut waited = [PollFd::new(&connection, connection.interest())];
         let ready = atomos_syscall::io::retry_on_intr(|| {
             atomos_syscall::event::poll(&mut waited, Some(&Timespec::from(left)))
         })
