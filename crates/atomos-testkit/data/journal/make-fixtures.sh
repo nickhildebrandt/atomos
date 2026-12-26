@@ -37,6 +37,10 @@
 #                      sequence number ID changes its header
 #   unsealed.journal   a file put away by a journald that did not seal
 #                      (Seal=no)
+#   monitor.journal    a file put away as unsealed.journal is, its line
+#                      the compositor's introduction of a monitor it shows
+#                      (`kms::plan::introduction`), of a monitor made up:
+#                      no make, model or serial number of a real one
 
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
@@ -98,9 +102,17 @@ unshare --map-root-user --mount --uts --pid --fork --kill-child --mount-proc sh 
     journalctl --sync; journalctl --rotate
     cp "$directory"/system@*.journal "$1/unsealed.journal"
     stopped
+    rm "$directory"/*.journal
+
+    journald "Seal=no"
+    echo "Virtual-1: Atomos Example, 1280x800 at 60.000 Hz, scale 1" |
+        systemd-cat -t atomos-compositor; sleep 1
+    journalctl --sync; journalctl --rotate
+    cp "$directory"/system@*.journal "$1/monitor.journal"
+    stopped
 ' sh "$work"
 
-for file in archived active restarted wide unsealed; do
+for file in archived active restarted wide unsealed monitor; do
     cp "$work/$file.journal" "$here/$file.journal"
 done
 chmod 644 "$here"/*.journal
