@@ -93,11 +93,14 @@ pub enum Claim {
     IdleBlanked,
     /// The idle desktop's attack surface, counted.
     AttackSurface,
+    /// Each app of the kit, alone in the person's session on the GPU,
+    /// holds no more memory than its budget.
+    AppMemory,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -116,6 +119,7 @@ impl Claim {
         Self::IdleLit,
         Self::IdleBlanked,
         Self::AttackSurface,
+        Self::AppMemory,
     ];
 
     /// The word the claim is asked by.
@@ -140,6 +144,7 @@ impl Claim {
             Self::IdleLit => "idle-lit",
             Self::IdleBlanked => "idle-blanked",
             Self::AttackSurface => "attack-surface",
+            Self::AppMemory => "app-memory",
         }
     }
 }
@@ -165,6 +170,7 @@ impl Claim {
             Self::Wifi => &["associated-by-sae"],
             Self::Rollback => &["tries-done"],
             Self::AttackSurface => &["person-processes"],
+            Self::AppMemory => &["pss-largest"],
         }
     }
 }
@@ -193,7 +199,8 @@ pub struct Settings {
     pub cycles: Option<u32>,
     /// How long to measure, in seconds: a sleep, an idle or a load.
     pub seconds: Option<u32>,
-    /// How many samples to take: injected inputs, or an animation's runs.
+    /// How many samples to take: injected inputs, an animation's runs, or
+    /// the most starts of each app's series.
     pub samples: Option<u32>,
 }
 

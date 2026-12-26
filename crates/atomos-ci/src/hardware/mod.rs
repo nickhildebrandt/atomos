@@ -114,8 +114,10 @@ commands:
 
 claims: suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency,
         overview, window-switcher, lid, camera, sound, wifi, idle-lit, idle-blanked,
-        attack-surface, and rollback, which judges a trial reboot --rollback left on
-        the machine and takes it away
+        attack-surface, app-memory (each app's memory alone on the GPU against its
+        budget, --samples: the most starts of each app cold and warm, 15 to 45), and
+        rollback, which judges a trial reboot --rollback left on the machine and
+        takes it away
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
         --seconds: the suspend claim's), gestures (--seconds recorded while a
@@ -139,7 +141,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 17] = [
+pub const CLAIMS: [&str; 18] = [
     "suspend",
     "power",
     "thermal",
@@ -157,7 +159,32 @@ pub const CLAIMS: [&str; 17] = [
     "idle-lit",
     "idle-blanked",
     "attack-surface",
+    "app-memory",
 ];
+
+/// The claim that starts each app of the kit, cold and warm, up to its
+/// most starts.
+const APP_MEMORY: &str = "app-memory";
+
+/// The series `app-memory` takes: the kit's ten apps, each started cold
+/// and warm (the harness's own count is atomos's table of programs, which
+/// the driver does not link).
+const APP_SERIES: u64 = 20;
+
+/// The most starts of one of `app-memory`'s series: rule 45's forty-five,
+/// the harness's own bound of `--samples` for it.
+const MOST_STARTS: u32 = 45;
+
+/// The fewest starts one of `app-memory`'s series may take at the most:
+/// rule 45's first look, below which the harness raises `--samples`.
+const FIRST_STARTS: u32 = 15;
+
+/// How long one start of `app-memory` is given, the run's starts taken
+/// together: its unit started and stopped, its first work on the GPU and
+/// its settling -- seconds on the test laptop, so three times the ten
+/// expected. A single start that hangs is ended by the harness's own
+/// bounds (100 s a job, 90 s to draw and settle).
+const START: u64 = 30;
 
 /// The claim whose sleep is held to [`LEAST_SLEEP`].
 const SUSPEND: &str = "suspend";
@@ -280,6 +307,23 @@ impl Numbers {
         .collect()
     }
 
+    /// How long `claim` given these numbers may run: `app-memory` ten
+    /// minutes and thirty seconds for each start its series may take, every
+    /// other claim [`Numbers::within`].
+    #[must_use]
+    pub fn within_for(&self, claim: &str) -> Duration {
+        if claim == APP_MEMORY {
+            let most = u64::from(
+                self.samples
+                    .unwrap_or(MOST_STARTS)
+                    .clamp(FIRST_STARTS, MOST_STARTS),
+            );
+            Duration::from_secs(600 + APP_SERIES * most * START)
+        } else {
+            self.within()
+        }
+    }
+
     /// How long a claim given these numbers may run: ten minutes, and
     /// each cycle its seconds and a minute more, and two seconds a
     /// sample -- an hour of suspend cycles is given its hour. A number not
@@ -396,7 +440,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked or attack-surface)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, pointer-latency, touchpad-latency, overview, window-switcher, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked, attack-surface or app-memory)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -941,7 +985,7 @@ fn looks(label: &str, numbers: &Numbers, within: Option<Duration>) -> Looks {
         Looks {
             quiet: Duration::ZERO,
             every: POLL,
-            within: within.unwrap_or_else(|| numbers.within()),
+            within: within.unwrap_or_else(|| numbers.within_for(label)),
         }
     }
 }
@@ -2052,6 +2096,21 @@ mod tests {
             samples: Some(u32::MAX),
         };
         assert_eq!(most.within(), Duration::from_secs(u64::MAX));
+        // Every start app-memory's series may take, and no more than its
+        // most; another claim as it was.
+        // 600 s, and 30 s for each of twenty series' forty-five starts.
+        assert_eq!(
+            Numbers::default().within_for("app-memory").as_secs(),
+            600 + 20 * 45 * 30
+        );
+        assert_eq!(sampled.within_for("app-memory").as_secs(), 27_600);
+        let few = Numbers {
+            samples: Some(3),
+            ..Numbers::default()
+        };
+        // Fewer than rule 45's first look are raised to it.
+        assert_eq!(few.within_for("app-memory").as_secs(), 600 + 20 * 15 * 30);
+        assert_eq!(long.within_for("suspend"), long.within());
     }
 
     #[test]

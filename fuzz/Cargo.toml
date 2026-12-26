@@ -399,9 +399,10 @@ atomos-frametrace = { path = "../crates/atomos-frametrace" }
 # interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
 # (`read_sound_cards`), a process's files as its accounting reads them
 # (`account_processes`), the sockets' tables and the DRM core's atomic
-# state (`survey_kernel_tables`); and what its captures read: a display's EDID,
-# scrubbed of its serial (`scrub_edid`), and a TPM's public area
-# (`read_tpm_public`).
+# state (`survey_kernel_tables`), a process's and a control group's memory
+# and time and the memory's pressure (`read_app_memory`); and what its
+# captures read: a display's EDID, scrubbed of its serial (`scrub_edid`),
+# and a TPM's public area (`read_tpm_public`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
 # (`read_proxy`), the heads atomos exchanges with a proxy
@@ -2141,6 +2142,10 @@ path = "targets/account_processes.rs"
 [[bin]]
 name = "survey_kernel_tables"
 path = "targets/survey_kernel_tables.rs"
+
+[[bin]]
+name = "read_app_memory"
+path = "targets/read_app_memory.rs"
 
 [[bin]]
 name = "read_sound_cards"
