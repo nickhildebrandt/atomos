@@ -3699,8 +3699,6 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "hex",
- "netlink-packet-core",
- "netlink-packet-route",
  "proptest",
  "serde_json",
  "tempfile",

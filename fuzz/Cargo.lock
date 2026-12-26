@@ -2353,8 +2353,6 @@ dependencies = [
  "atomos-varlink",
  "atomos-version",
  "hex",
- "netlink-packet-core",
- "netlink-packet-route",
  "serde_json",
  "thiserror",
 ]

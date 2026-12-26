@@ -13,8 +13,8 @@ use atomos_vault::project::Vault;
 
 use crate::common::{self, PHRASE, Workspace, opened, run, run_as, says_whole};
 use crate::{
-    PROJECT, admits, admitted_in, beside, files_of, founded, key_of, listed_recovery, opens,
-    plane_on_its_machine, project_with, recovery_scope,
+    admitted_in, files_of, founded, key_of, listed_recovery, opens, plane_on_its_machine,
+    project_with, recovery_scope,
 };
 
 /// The 27 words of the recovery key `said` showed, in order, as a person
