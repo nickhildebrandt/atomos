@@ -17,7 +17,9 @@
 //!   most one more event a key or button held, a few hundred at the very
 //!   most. The release of a press dropped is dropped with it, so that no
 //!   client hears a key go up it never heard go down, and so is a release
-//!   of no press known.
+//!   of no press known. A touchpad's gesture is held as a key is: its end
+//!   kept where its begin was queued, and dropped with a begin dropped;
+//!   its steps between are dropped and counted as any other event.
 //!
 //! What was dropped and merged is taken with the events
 //! ([`Queue::take`]), and the session says it ([`Overflow::said`]): counts
@@ -35,25 +37,34 @@ use super::Event;
 /// MiB at the most (held by a test).
 pub const QUEUED_MOST: usize = 16_384;
 
-/// A key or a button, by the kernel's code: what goes down and comes up.
+/// A key or a button, by the kernel's code, or a touchpad's gesture: what
+/// goes down and comes up.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Held {
     /// A key.
     Key(u32),
     /// A pointer's button.
     Button(u32),
+    /// A touchpad's gesture, from its begin to its end: one at a time.
+    Gesture,
 }
 
 impl Held {
-    /// What `event` presses or releases, and whether it goes down; none
-    /// for a motion or a scroll.
+    /// What `event` presses or releases, and whether it goes down -- a
+    /// gesture's begin and its end as a press and its release; none for a
+    /// motion, a scroll or a gesture's step.
     pub(crate) const fn of(event: &Event) -> Option<(Self, bool)> {
         match *event {
             Event::Key { code, pressed, .. } => Some((Self::Key(code), pressed)),
             Event::Button {
                 button, pressed, ..
             } => Some((Self::Button(button), pressed)),
-            Event::Motion { .. } | Event::Position { .. } | Event::Scroll { .. } => None,
+            Event::GestureBegin { .. } => Some((Self::Gesture, true)),
+            Event::GestureEnd { .. } => Some((Self::Gesture, false)),
+            Event::Motion { .. }
+            | Event::Position { .. }
+            | Event::Scroll { .. }
+            | Event::GestureUpdate { .. } => None,
         }
     }
 }
@@ -300,6 +311,45 @@ mod tests {
             overflow,
             Overflow {
                 dropped: 4,
+                merged: 0
+            }
+        );
+    }
+
+    #[test]
+    fn a_gesture_is_held_as_a_key_is_its_end_kept_where_its_begin_was_queued() {
+        use atomos_wayland::seat::{Gesture, GestureUpdate};
+
+        let begin = |time_us| Event::GestureBegin {
+            time_us,
+            gesture: Gesture::Swipe,
+            fingers: 3,
+        };
+        let end = |time_us| Event::GestureEnd {
+            time_us,
+            cancelled: false,
+        };
+        let mut queue = Queue::default();
+        // A swipe begun before the bound and ended past it, its step past
+        // it dropped; another begun and ended past it, dropped whole.
+        queue.push(begin(0));
+        for index in 1..QUEUED_MOST {
+            queue.push(motion(i64::try_from(index).expect("small"), 0.0, 0.0));
+        }
+        queue.push(Event::GestureUpdate {
+            time_us: 10,
+            update: GestureUpdate::Swipe { dx: 1.0, dy: 0.0 },
+        });
+        queue.push(end(11));
+        queue.push(begin(12));
+        queue.push(end(13));
+        let (events, overflow) = queue.take();
+        assert_eq!(events.len(), QUEUED_MOST + 1);
+        assert_eq!(events[QUEUED_MOST], end(11));
+        assert_eq!(
+            overflow,
+            Overflow {
+                dropped: 3,
                 merged: 0
             }
         );
