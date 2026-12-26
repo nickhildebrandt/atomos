@@ -7,6 +7,7 @@ kernel	Install Linux kernel, microcode and firmware
 manuals	Install manual page viewer (man-db)
 nss	Find every account by asking systemd (libnss-systemd, systemd-userdbd)
 time	Configure time synchronisation over NTS (atomos-time)
+trust	Trust the instance's root and the organisation's authorities
 updates	Count a new version's boots
 keyboard	Set keyboard layout: de
 locale	Set system locale: de_DE.UTF-8
