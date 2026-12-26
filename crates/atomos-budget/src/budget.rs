@@ -93,6 +93,8 @@ pub trait Relief: Send + Sync {
 struct Counters {
     bytes: AtomicU64,
     work: AtomicU64,
+    /// The most bytes the account's reservations have held at once.
+    most_bytes: AtomicU64,
 }
 
 struct Account {
@@ -177,7 +179,8 @@ impl Account {
         Err(available)
     }
 
-    /// Draws `amount` from this account and every ancestor, or from none.
+    /// Draws `amount` from this account and every ancestor, or from none;
+    /// bytes drawn raise each account's most held to what it holds then.
     fn draw(&self, resource: Resource, amount: u64) -> Result<(), Exhausted> {
         let mut account = Some(self);
         while let Some(current) = account {
@@ -190,6 +193,14 @@ impl Account {
                 });
             }
             account = current.parent.as_deref();
+        }
+        if resource == Resource::Bytes {
+            let mut account = Some(self);
+            while let Some(current) = account {
+                let held = current.drawn.bytes.load(Ordering::SeqCst);
+                current.drawn.most_bytes.fetch_max(held, Ordering::SeqCst);
+                account = current.parent.as_deref();
+            }
         }
         Ok(())
     }
@@ -291,6 +302,14 @@ impl Budget {
         self.account.counter(resource).0.load(Ordering::SeqCst)
     }
 
+    /// The most bytes the account's reservations, its children's among
+    /// them, have held at once since it was made: what a decode needed at
+    /// its peak, against which the memory it took can be held.
+    #[must_use]
+    pub fn most_held(&self) -> u64 {
+        self.account.drawn.most_bytes.load(Ordering::SeqCst)
+    }
+
     /// The least that this account or any ancestor has left of `resource`:
     /// what a draw could take now, if nothing else draws first.
     #[must_use]
@@ -303,6 +322,21 @@ impl Budget {
             account = current.parent.as_ref();
         }
         least
+    }
+
+    /// Whether anything can ever stop work drawn from this budget: a
+    /// request it carries, which may go stale, or a limit of work on this
+    /// account or an ancestor. Where nothing can, a worker need not ask.
+    #[must_use]
+    pub fn may_stop(&self) -> bool {
+        let mut account = Some(&self.account);
+        while let Some(current) = account {
+            if current.limits.work != u64::MAX {
+                return true;
+            }
+            account = current.parent.as_ref();
+        }
+        self.ticket.is_some()
     }
 
     /// Holds `bytes` of this account and every ancestor until the
