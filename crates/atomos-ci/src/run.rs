@@ -1329,6 +1329,7 @@ mod tests {
         };
         let mut slot = Slot {
             skips: log.with_extension("skips"),
+            division: log.with_extension("division"),
             log: log.clone(),
             running: Some(Supervised {
                 started,
