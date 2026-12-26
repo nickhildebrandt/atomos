@@ -25,6 +25,7 @@ use atomos_desktop_testkit::layout;
 use atomos_desktop_testkit::wait::{drained, until};
 use atomos_files::window::{SILENT_OPEN_LIMIT, Window};
 use atomos_files_model::location::Location;
+use glib::translate::IntoGlib as _;
 
 use super::operations::answered;
 use super::{
@@ -70,6 +71,10 @@ pub(crate) fn tab_tests() -> Vec<Test> {
         Test::new(
             "work_ends_in_the_tab_it_was_asked_in_after_another_is_shown",
             asked_in,
+        ),
+        Test::new(
+            "a_page_of_another_kind_is_no_tab_of_the_window",
+            foreign_page,
         ),
     ]
 }
@@ -301,9 +306,23 @@ fn last_tab() {
     let overview: adw::TabOverview = part(&window, "tab_overview");
     overview.set_open(true);
     drained();
+    let closed = window.slot().unwrap_or_else(|| panic!("no tab"));
+    let keys = super::browsing::views_keys(&window);
     act(&window, "win.close-tab", None);
     assert_eq!(tabs(&window).n_pages(), 0);
     assert!(window.is_visible(), "the overview keeps the window");
+    // A key typed in the views of a tab no longer in a window is left to
+    // the rest.
+    let taken = keys.emit_by_name::<bool>(
+        "key-pressed",
+        &[
+            &gtk::gdk::Key::slash.into_glib(),
+            &0_u32,
+            &gtk::gdk::ModifierType::empty(),
+        ],
+    );
+    assert!(!taken, "no window to open the location entry in");
+    drop(closed);
     assert!(window.browser().is_none());
     // Without a tab, what acts on a tab's place or items is off, and what
     // still runs does nothing; the tab just closed can be restored.
@@ -321,6 +340,23 @@ fn last_tab() {
     act(&window, "win.home", None);
     act(&window, "win.select-all", None);
     assert_eq!(window.selected(), Vec::<atomos_files::item::Item>::new());
+    for action in [
+        "win.reload",
+        "win.context-menu",
+        "win.close-tab",
+        "tab.close",
+    ] {
+        assert!(enabled(&window, action), "{action} without a tab");
+        act(&window, action, None);
+    }
+    assert_eq!(tabs(&window).n_pages(), 0);
+    assert!(window.is_visible(), "nothing closed the window");
+    assert!(window.visible_dialog().is_none());
+    window.select_paths(&[project.path().join("docs")]);
+    assert_eq!(window.selected(), Vec::<atomos_files::item::Item>::new());
+    // The path bar goes nowhere: there is no tab to go in.
+    let bar: atomos_desktop_kit::location::PathBar = part(&window, "path_bar");
+    assert!(!bar.emit_by_name::<bool>("navigate", &[&"/project/docs"]));
     let made = overview.emit_by_name::<adw::TabPage>("create-tab", &[]);
     loaded(&window);
     assert_eq!(tabs(&window).page_position(&made), 0);
@@ -441,6 +477,7 @@ fn asked_first() {
     let project = AtHome::project();
     let root = project.path().join("many");
     let names = many_folders(&root, SILENT_OPEN_LIMIT + 1);
+    std::fs::write(root.join("notes.txt"), "").unwrap_or_else(|error| panic!("{}", said(&error)));
     let window = window_in(&root);
     let five: Vec<&str> = names
         .iter()
@@ -467,6 +504,23 @@ fn asked_first() {
     answered(&window, "open-all");
     all_loaded(&window);
     assert_eq!(tabs(&window).n_pages(), 12, "Open All opens every one");
+    // Open in New Window asks of windows; Open of folders and a file, of
+    // the tabs and the window of the file's app together.
+    act(&window, "win.open-in-new-window", None);
+    let question: adw::AlertDialog = dialog(&window);
+    assert_eq!(question.body(), "This will open 6 separate windows.");
+    answered(&window, "cancel");
+    let mut seven = six.clone();
+    seven.push("notes.txt");
+    select(&window, &seven);
+    act(&window, "win.open", None);
+    let question: adw::AlertDialog = dialog(&window);
+    assert_eq!(
+        question.body(),
+        "This will open 7 separate tabs and windows."
+    );
+    answered(&window, "cancel");
+    assert_eq!(tabs(&window).n_pages(), 12, "Cancel opens none");
     window.destroy();
 }
 
@@ -531,7 +585,37 @@ fn moved() {
         .unwrap_or_else(|| panic!("the tabs of no window"));
     assert!(torn.is_visible());
     torn.destroy();
+    // A window that has left its application -- as it does as it closes --
+    // makes no other: Move to New Window and Open in New Window leave its
+    // tabs and open none.
+    act(&window, "win.new-tab", None);
+    loaded(&window);
+    window.set_application(None::<&gtk::Application>);
+    let left = application.windows().len();
+    act(&window, "tab.move-to-new-window", None);
+    select(&window, &["docs", "src"]);
+    act(&window, "win.open-in-new-window", None);
+    assert_eq!(tabs(&window).n_pages(), 2);
+    assert_eq!(application.windows().len(), left);
     other.destroy();
+    window.destroy();
+}
+
+/// A page of another kind in the tab view -- libadwaita's takes any
+/// widget -- is no tab of the window: it is given no thumbnails, shows
+/// no place, and its closing keeps nothing to restore.
+fn foreign_page() {
+    let project = AtHome::project();
+    let window = window_in(project.path());
+    let view = tabs(&window);
+    let page = view.append(&gtk::Label::new(Some("another")));
+    drained();
+    assert_eq!(view.n_pages(), 2);
+    assert_eq!(tab_places(&window), [folder(&project, "")]);
+    view.close_page(&page);
+    drained();
+    assert_eq!(view.n_pages(), 1);
+    assert!(!enabled(&window, "win.reopen-tab"), "nothing was kept");
     window.destroy();
 }
 

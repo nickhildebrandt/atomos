@@ -50,7 +50,9 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
     class.install_action("win.empty-trash", None, |window, _, _| window.empty_trash());
     class.install_action("win.copy", None, |window, _, _| window.clip(false));
     class.install_action("win.cut", None, |window, _, _| window.clip(true));
-    class.install_action("win.paste", None, |window, _, _| window.paste());
+    class.install_action("win.paste", None, |window, _, _| {
+        window.in_slot(|slot| window.paste(&slot.browser()));
+    });
     class.install_action("win.star", None, |window, _, _| window.star(true));
     class.install_action("win.unstar", None, |window, _, _| window.star(false));
     install_versions(class);
@@ -66,9 +68,9 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
         }
     });
     class.install_action("win.select-all", None, |window, _, _| {
-        if let Some(slot) = window.slot() {
+        window.in_slot(|slot| {
             slot.selection().select_all();
-        }
+        });
     });
     class.install_action(
         crate::file_actions::ACTION,
@@ -81,9 +83,7 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
         },
     );
     class.install_action("win.context-menu", None, |window, _, _| {
-        if let Some(slot) = window.slot() {
-            window.context_menu(&slot, &slot.view_widget(), None);
-        }
+        window.in_slot(|slot| window.context_menu(slot, &slot.view_widget(), None));
     });
     class.install_action("win.toggle-view", None, |window, _, _| {
         let next = match View::of(&window.settings()) {
@@ -110,32 +110,27 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
 /// path bar's.
 fn install_places(class: &mut <imp::Window as ObjectSubclass>::Class) {
     class.install_action("win.back", None, |window, _, _| {
-        if let Some(browser) = window.browser() {
-            browser.back();
-        }
+        window.in_slot(|slot| slot.browser().back());
     });
     class.install_action("win.forward", None, |window, _, _| {
-        if let Some(browser) = window.browser() {
-            browser.forward();
-        }
+        window.in_slot(|slot| slot.browser().forward());
     });
     class.install_action("win.up", None, |window, _, _| {
-        if let Some(browser) = window.browser() {
-            browser.up();
-        }
+        window.in_slot(|slot| slot.browser().up());
     });
     class.install_action("win.home", None, |window, _, _| {
-        if let Some(browser) = window.browser() {
+        window.in_slot(|slot| {
+            let browser = slot.browser();
             browser.go(Location::Folder(browser.home()));
-        }
+        });
     });
     class.install_action("win.reload", None, |window, _, _| {
-        if let Some(slot) = window.slot() {
+        window.in_slot(|slot| {
             // Read again, the folder may have become or stopped being a
             // version: a snapshot thinned, a dataset mounted over it.
             slot.versions_seen().take();
             slot.browser().reload();
-        }
+        });
     });
     class.install_action("win.search", None, |window, _, _| {
         window.imp().path_bar.search();
@@ -169,19 +164,13 @@ fn install_tabs(class: &mut <imp::Window as ObjectSubclass>::Class) {
         }
     });
     class.install_action("tab.move-to-new-window", None, |window, _, _| {
-        if let Some(page) = window.menu_page() {
-            window.move_to_new_window(&page);
-        }
+        window.in_menu_page(|page| window.move_to_new_window(page));
     });
     class.install_action("tab.close-others", None, |window, _, _| {
-        if let Some(page) = window.menu_page() {
-            window.tab_view().close_other_pages(&page);
-        }
+        window.in_menu_page(|page| window.tab_view().close_other_pages(page));
     });
     class.install_action("tab.close", None, |window, _, _| {
-        if let Some(page) = window.menu_page() {
-            window.tab_view().close_page(&page);
-        }
+        window.in_menu_page(|page| window.tab_view().close_page(page));
     });
 }
 
