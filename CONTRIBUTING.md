@@ -2405,7 +2405,7 @@ can test.
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |
-| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); and the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); and what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83) |
+| `atomos-hardware` | What an image needs of a machine's hardware, at a minimum and a recommended level, as its manifest carries it; what a machine has, read from its kernel's files and its processor; what carries a disk; the one comparison of the two the installer, the updater and `atomos doctor` make (decision 0099); the parts a machine is made of, each with its serials, their record and what changed between two of them (decision 0308); what holds its GPUs and processors back for heat or power, as their drivers say it (roadmap M7.83); and which drivers of an image's tables would take a device, and the devices a machine uses that it has no driver for (decision 0310, M8.46) |
 | `atomos-test-world` | The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the kernel's audit record with AppArmor's refusals in it, and the record of what each copied file was copied from: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace |
 | `atomos-image-names` | The test-image paths and names one side writes into an image and the other reads -- the image's own command line and the test's layer in its initramfs, the breaking run's parameter, the serial line the harness reads, the root's writable layer shown and the test's parts listed, and where the ESP is mounted -- and the root hash's word on the kernel's command line with its one reading, PID 1's, each written once, for the build, atomos-init, the test fitting and the test daemon alike |
 | `atomos-fat` | FAT12, FAT16 and FAT32, atomos's one implementation of them (D-20261223-0355): a volume written whole -- the ESP firmware reads, or what mkfs makes -- read, edited in place in an order a cut power leaves harmless, and checked, read-only and bounded, each finding typed with its class of damage |
@@ -3345,7 +3345,9 @@ inherited from the workspace, each by the crate it is:
   interface of a USB device gets its driver and whose reading and writing
   of the kernel's switches PID 1 makes too, so that one decision holds
   before and after the root is entered (decision 0310) -- as
-  `atomos-pools` and `atomos-update` take its readers; on `atomos-dbus`,
+  `atomos-pools` and `atomos-update` take its readers; on
+  `atomos-hardware`, whose one matcher of an image's driver tables both
+  decide by (M8.46); on `atomos-dbus`,
   over which it hears logind; on `atomos-journal`, `atomos-error` and
   `atomos-version`; on `atomos-syscall` and `atomos-syscall-process`,
   whose netlink socket of the kernel's announcements and `poll(2)` it
@@ -4286,14 +4288,17 @@ inherited from the workspace, each by the crate it is:
   the leaf every crate may reach, by which a file of the hardware's
   throttling that does not read is said whole (§5d rule 39),
   `atomos-cyclonedx-form`, CycloneDX's form on serde and atomos-json, which
-  a machine's hardware bill is written in (roadmap M4.242), and
+  a machine's hardware bill is written in (roadmap M4.242),
   `atomos-syscall-process`, whose one readers of `/proc/meminfo` and of a
   control group's bound and what it holds say the memory a machine has
-  free (roadmap M0.146), and `atomos-hexadecimal`, a leaf in which its
-  record writes identifiers and digests, and is handed the one
-  cryptography library's
-  SHA-256 by the program that reads a machine's parts (decision 0308)
-  rather than reach it. The build derives
+  free (roadmap M0.146), `atomos-hexadecimal`, a leaf in which its record
+  writes identifiers and digests, and `atomos-kernel-modules`, pure as it
+  is, whose tables of an image's drivers it matches a device's `modalias`
+  against: the one matcher, which PID 1 and `atomos-hotplug` decide by
+  which interface of a USB device gets its driver (decision 0310) and the
+  judgement of a device a machine uses without a driver reads (M8.46). It
+  is handed the one cryptography library's SHA-256 by the program that
+  reads a machine's parts (decision 0308) rather than reach it. The build derives
   requirements into it (`atomos-config`, `atomos-engine`), the command line
   and the updater on the target judge a machine with it (`atomos-cli`,
   `atomos-update`), the installer and the pools tell by it what carries a
