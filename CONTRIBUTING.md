@@ -3283,7 +3283,9 @@ inherited from the workspace, each by the crate it is:
   whose confidence sequence its latency claims measure until their samples
   decide, on `atomos-hardware`, whose one reader of the hardware's
   throttling its `thermal` claim counts the processors' throttling by
-  (roadmap M7.83), on `atomos-syscall-process`, `atomos-version` and
+  (roadmap M7.83), on `atomos-peer`, whose app slice and reader of an app's
+  unit name its `power` claim reads (decisions 0227 and 0239), on
+  `atomos-syscall-process`, `atomos-version` and
   `atomos-error`, as every program does; nothing depends on it but its fuzz
   targets. It is a program of its own, not a task of `atomos-ci`, because
   it links `atomos-syscall`,
