@@ -1158,7 +1158,7 @@ impl<S: Screen> Session<S> {
     }
 
     /// Counts the windows' commits of new pixels in the frame record of
-    /// each head they show on.
+    /// each head they show on; then the windows destroyed leave it.
     fn count_commits(&mut self) {
         for commit in self.desktop.take_commits() {
             for (index, head) in self.heads.iter().enumerate() {
@@ -1166,6 +1166,9 @@ impl<S: Screen> Session<S> {
                     self.frames.committed(index, commit.at_us, commit.window);
                 }
             }
+        }
+        for window in self.desktop.take_destroyed() {
+            self.frames.destroyed(window);
         }
     }
 
