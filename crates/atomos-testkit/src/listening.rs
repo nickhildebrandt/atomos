@@ -235,6 +235,10 @@ enum Holding {
 /// # Panics
 ///
 /// Where no candidate can be drawn ([`candidate`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a server told its port by number is started on candidates and proven to hold one, or started again on the next (CONTRIBUTING.md §5d rule 37)"
+)]
 pub fn started<T>(
     transport: Transport,
     start: impl FnMut(u16) -> Result<T, std::io::Error>,
@@ -381,7 +385,9 @@ fn started_by<T>(
 /// could not, and is asked again on another: a number drawn at random from
 /// the unprivileged ports outside the kernel's own range (the module's
 /// words), never a reservation. A port another process is to bind goes
-/// through [`started`].
+/// through [`started`]; a port a protocol fixes for several of a test's
+/// sockets is the protocol's own, in a network of the test's own
+/// ([`crate::network_namespace::isolated`]), never a candidate.
 ///
 /// # Panics
 ///
@@ -1155,6 +1161,10 @@ mod tests {
         let first: u16 = std::fs::read_to_string(UNPRIVILEGED)
             .map_or(1024, |text| text.trim().parse().expect("a port"));
         for _ in 0..256 {
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "the candidate's own test: where it is drawn from"
+            )]
             let port = candidate();
             assert!(port >= first.max(1), "{port}");
             assert!(!(low..=high).contains(&port), "{port} in {low}..={high}");
@@ -1642,6 +1652,10 @@ mod tests {
             .output()
             .expect("openssl runs");
         assert!(made.status.success());
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the start's own test: a taken port first, then candidates, as `started` draws them"
+        )]
         let candidates = std::iter::once(taken).chain(std::iter::repeat_with(candidate));
         let (mut server, port) = started_by(
             candidates,

@@ -579,6 +579,45 @@ pub(crate) fn is_production(path: &str) -> bool {
         && (within.starts_with("src/") || within == "build.rs")
 }
 
+/// Whether `bytes` hold `word` anywhere: a file's text looked through
+/// before it is read, where only a file that names `word` can break a rule.
+pub(crate) fn holds(bytes: &[u8], word: &[u8]) -> bool {
+    bytes.windows(word.len()).any(|window| window == word)
+}
+
+/// A test target of a crate, as Cargo finds it: its root file,
+/// `<crate's directory>/tests/<name>.rs` ([`crate::domains::in_crate`]).
+pub(crate) struct Target<'t> {
+    /// Its root file.
+    pub(crate) root: &'t str,
+    /// The directory of its name beside its root, where its modules lie:
+    /// `<crate's directory>/tests/<name>/`.
+    pub(crate) directory: String,
+    /// Its crate's `tests/common/`, which every target of the crate may
+    /// take shared modules from.
+    pub(crate) common: String,
+}
+
+/// The test targets of the crates under `places` whose root file holds
+/// `word`, in the order of their paths.
+pub(crate) fn targets_naming<'t>(
+    tree: &'t Tree,
+    places: &'t [&'t str],
+    word: &[u8],
+) -> Vec<Target<'t>> {
+    tree.under(places)
+        .filter_map(|(path, bytes)| {
+            let krate = crate::domains::in_crate(path)?;
+            let name = krate.within.strip_prefix("tests/")?.strip_suffix(".rs")?;
+            (!name.contains('/') && holds(bytes, word)).then(|| Target {
+                root: path,
+                directory: format!("{}/tests/{name}/", krate.directory),
+                common: format!("{}/tests/common/", krate.directory),
+            })
+        })
+        .collect()
+}
+
 /// `path` from its crate's root: what follows the crate's directory,
 /// `crates/<name>/` or `crates/<place>/<name>/` ([`crate::domains::in_crate`]),
 /// or the whole path where it is no workspace crate's.

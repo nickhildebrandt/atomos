@@ -796,6 +796,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/version_option.rs | critical | CONTRIBUTING §5d; decision 0068 | whether a program a member builds answers `--version`, by `atomos-version` or the desktop kit's application, for C-MANIFEST-1; a false pass lets a program without `--version` through |
 | crates/atomos-conformance/src/window_waits.rs | critical | CONTRIBUTING §5d | the rule that a window test makes no deadline on the clock; a false pass lets a wait the run queue spends through |
 | crates/atomos-conformance/src/workspace.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the workspace as the index holds it, for the rules that read it; a misread member escapes them |
+| crates/atomos-conformance/src/written_ports.rs | critical | CONTRIBUTING §5d | the rule that a test binds no port written in its code on the network its binary shares; a false pass lets two tests meet on one port and fail by chance |
 | crates/atomos-conformance/src/yaml_corpus.rs | critical | REQ-CI-31 | the rule that every YAML file lies beneath the differential's places; a file missed is YAML no reader is tested on |
 | crates/atomos-connection-table/ | major | Q-229; [0097](../measurements/0097-floods-forgeries-and-the-connection-table.md); REQ-FIREWALL-55; REQ-FIREWALL-87 | the connection table's size and the SYN proxy's thresholds, worked out of the memory at every start before the ruleset loads; a wrong size drops connections, visibly |
 | crates/atomos-console-host/ | major | Q-575; Q-576 | the Console's host-spawn service in the person's session |
