@@ -833,13 +833,24 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
     };
 
     // A message in two parts, the first read alone before the second is
-    // written: answered once whole.
+    // written: answered once whole. The service serves one peer at a time,
+    // so its answer on another connection, asked once the first part was
+    // read, says it has handled that part alone -- the rest is waited for
+    // every time, not only where it came late.
     let mut parted = provider.direct();
+    let mut beside = provider.direct();
     let mut stream = raw(&parted);
     let first = ping(1);
     read_by_the_peer(&stream, || {
         (&stream).write_all(&first[..10]).expect("written");
     });
+    let answer = beside
+        .call(
+            &method(SERVICE, "org.freedesktop.DBus.Peer", "Ping", Vec::new()),
+            PATIENCE,
+        )
+        .expect("answered beside");
+    assert_eq!(answer.kind(), Kind::MethodReturn);
     stream.write_all(&first[10..]).expect("written");
     stream.set_nonblocking(true).expect("as it was");
     answered(&mut parted);
