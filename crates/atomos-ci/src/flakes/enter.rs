@@ -7,6 +7,20 @@
 //! test program starts with every one of them and nothing else of the
 //! driver's.
 //!
+//! Nothing else means no descriptor but the standard streams, and no
+//! jobserver: the job that starts the rounds is handed the run's jobserver
+//! for the cargo it runs -- its two descriptors not closed on exec, and
+//! `CARGO_MAKEFLAGS`, `MAKEFLAGS` and `MFLAGS` naming them --, and every
+//! program it starts would inherit both. So every descriptor above the
+//! standard three is marked close-on-exec here (`close_range(2)`), last
+//! of the conditions, and the jobserver's variables are taken off what
+//! the program is started with. A test program given them held the
+//! driver's pipe: the compositor's leak search, which lists every
+//! descriptor its program holds, counted that pipe in the flakes stage
+//! alone (numbered on the build VMs, 2026-12-26: descriptors 4 and 5, the
+//! run's jobserver, through `unshare` and Valgrind into the compositor;
+//! roadmap M0.438).
+//!
 //! The kernel makes a user namespace only for a process of one thread
 //! (`unshare(2)`), and a test program starts its threads before any test
 //! runs: so the namespace is entered here, by a process of the driver's
@@ -31,6 +45,7 @@ use std::process::ExitCode;
 
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags, set_interface_flags};
+use atomos_syscall_process::process::close_on_exec_from;
 use atomos_syscall_process::thread::{UnshareFlags, unshare};
 
 use crate::process::Program;
@@ -46,6 +61,11 @@ pub const NOT_ENTERED: u8 = 125;
 /// What the line that says why the program was not started begins with,
 /// after `error: `; the why follows a colon.
 pub const UNENTERED: &str = "could not be started under the round's conditions";
+
+/// The variables that name a GNU make jobserver's descriptors, in the
+/// order the `jobserver` crate reads them: the run's, which a test program
+/// is never given (the module's documentation says why).
+pub const JOBSERVER: [&str; 3] = ["CARGO_MAKEFLAGS", "MAKEFLAGS", "MFLAGS"];
 
 /// The variables cargo sets for a test program it runs that a test reads:
 /// its crate's directory and name.
@@ -81,6 +101,10 @@ pub enum Error {
     /// No program after `--`.
     #[error("no program named after --")]
     Unnamed,
+    /// Its descriptors above the standard streams could not be marked
+    /// close-on-exec.
+    #[error("its descriptors above the standard streams could not be marked close-on-exec")]
+    Inherited(#[source] Errno),
     /// It could not be moved into its group.
     #[error("it could not be moved into its group, {}", path.display())]
     Moved {
@@ -233,6 +257,9 @@ pub fn main(arguments: &[String]) -> ExitCode {
         return failed(&error);
     }
     let mut becoming = Program::new(&file).args(&rest);
+    for name in JOBSERVER {
+        becoming = becoming.env_remove(name);
+    }
     if let Some(zone) = &conditions.zone {
         becoming = becoming.env("TZ", zone);
     }
@@ -248,7 +275,8 @@ pub fn main(arguments: &[String]) -> ExitCode {
 }
 
 /// The conditions set on this process, which has one thread: its group,
-/// its mask, its network.
+/// its mask, its network, and its descriptors above the standard streams
+/// closed on exec.
 ///
 /// # Errors
 ///
@@ -282,7 +310,8 @@ fn entered(conditions: &Conditions) -> Result<(), Error> {
         let flags = interface_flags(&socket, "lo").map_err(Error::Flags)?;
         set_interface_flags(&socket, "lo", flags | InterfaceFlags::UP).map_err(Error::Up)?;
     }
-    Ok(())
+    // Last, so that nothing set above hands on what it opened either.
+    close_on_exec_from(3).map_err(Error::Inherited)
 }
 
 /// This process's user and group, as `/proc/self/status` says them: the
