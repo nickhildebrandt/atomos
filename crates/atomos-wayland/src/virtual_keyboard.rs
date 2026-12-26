@@ -350,9 +350,9 @@ where
 #[macro_export]
 macro_rules! delegate_virtual_keyboard {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1: $crate::virtual_keyboard::VirtualKeyboardGlobalData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1: $crate::virtual_keyboard::VirtualKeyboardManagerData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1: $crate::virtual_keyboard::VirtualKeyboardData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1: $crate::virtual_keyboard::VirtualKeyboardGlobalData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1: $crate::virtual_keyboard::VirtualKeyboardManagerData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::virtual_keyboard::server::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1: $crate::virtual_keyboard::VirtualKeyboardData] => $crate::virtual_keyboard::VirtualKeyboardManagerState);
     };
 }
 

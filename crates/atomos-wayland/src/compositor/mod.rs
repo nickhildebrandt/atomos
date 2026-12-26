@@ -926,14 +926,14 @@ pub(crate) fn is_ancestor_or_itself(candidate: &WlSurface, surface: &WlSurface) 
 #[macro_export]
 macro_rules! delegate_compositor {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_surface::WlSurface: $crate::compositor::SurfaceData] => $crate::compositor::CompositorState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_region::WlRegion: $crate::compositor::RegionData] => $crate::compositor::CompositorState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_callback::WlCallback: ()] => $crate::compositor::Inert);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subsurface::WlSubsurface: $crate::compositor::SubsurfaceData] => $crate::compositor::CompositorState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_compositor::WlCompositor: ()] => $crate::compositor::CompositorState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_surface::WlSurface: $crate::compositor::SurfaceData] => $crate::compositor::CompositorState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_region::WlRegion: $crate::compositor::RegionData] => $crate::compositor::CompositorState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_callback::WlCallback: ()] => $crate::compositor::Inert);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subcompositor::WlSubcompositor: ()] => $crate::compositor::CompositorState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_subsurface::WlSubsurface: $crate::compositor::SubsurfaceData] => $crate::compositor::CompositorState);
     };
 }
 
