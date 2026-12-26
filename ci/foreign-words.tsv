@@ -114,3 +114,5 @@ crates/atomos-pdf-syntax/src/object/keys.rs:gray	ISO 32000-2's names /DefaultGra
 crates/atomos-pdf-syntax/src/object/keys.rs:linearized	ISO 32000-2's name /Linearized, which the constant spells as the file writes it
 crates/atomos-pdf-syntax/src/filter/predictor.rs:colors	ISO 32000-2's name /Colors of a predictor's parameters, read by its constant
 crates/atomos-pdf-syntax/src/xref/repair.rs:catalog	ISO 32000-2's name /Catalog, read by its constant
+authorizations	RFC 8555 section 7.1.3: an order's member `authorizations` (atomos-acme)
+finalize	RFC 8555 sections 7.1.3 and 7.4: an order's member `finalize` and the resource it names (atomos-acme)
