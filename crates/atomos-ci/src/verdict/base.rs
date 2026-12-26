@@ -1352,8 +1352,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             std::fs::create_dir_all(root.join("docs")).expect("made");
             std::fs::write(root.join("docs/a.md"), "# A\n").expect("written");
         });
-        let counted = directory.path().join("count");
-        let counted = counted.display().to_string();
+        let counted = directory.path().join("count").display().to_string();
         let more = [("FIXTURE_SEED", "42"), ("FIXTURE_COUNT", counted.as_str())];
         let verdict = judged_planted(&root, &commit, &more);
         let seeded = &verdict.tests[0];
@@ -1418,11 +1417,9 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
         let starts = crate::verdict::starts(&root.join("target/ci/1"));
         let kept = starts.values().next().expect("the kept start");
         let base = super::Base::of(request(&root, &run, "affected/legacy", &commit));
+        let added = root.join("target/profile/deps/added-0123");
         let added = Recorded {
-            program: root
-                .join("target/profile/deps/added-0123")
-                .display()
-                .to_string(),
+            program: added.display().to_string(),
             target: Target::of("test/added"),
             ..kept.clone()
         };
@@ -1676,8 +1673,8 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
     }
 
     /// Verifies: REQ-CI-799. Technique: fault injection over the base's
-    /// place -- held by another run of the job, a lock that cannot be
-    /// opened, a place that cannot be made. Oracle: the module's rule that
+    /// place -- held by another run of the job, a tree that cannot be laid
+    /// out, a lock that cannot be opened, a place that cannot be made. Oracle: the module's rule that
     /// nothing is judged then, the reason said, and nothing laid out.
     #[test]
     fn a_base_whose_place_is_held_or_unmade_judges_nothing() {
@@ -1710,6 +1707,16 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
         );
         assert!(!place.tree().exists());
         drop(held);
+        // A place whose tree cannot be laid out: a file where its
+        // directory goes, and nothing judged.
+        std::fs::write(place.tree(), "no directory").expect("written");
+        let unlaid = asked();
+        assert!(
+            matches!(&unlaid.base, super::OnBase::Unjudged(why)
+                if why.starts_with(&format!("the base {commit} could not be laid out"))),
+            "{unlaid:?}"
+        );
+        std::fs::remove_file(place.tree()).expect("removed");
         // A lock that cannot be opened: a directory in its place.
         std::fs::remove_file(place.lock()).expect("removed");
         std::fs::create_dir(place.lock()).expect("made");
@@ -1903,6 +1910,20 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             moved_maker(&paths(&["crates/a/.cargo-ok", "Cargo.lock"])),
             None
         );
+    }
+
+    /// Verifies: REQ-CI-800. Technique: equivalence partitioning of a
+    /// path's words -- a `.` that leads it, which `Path::components` keeps
+    /// where it drops every later one, a `..` below the root and one that
+    /// climbs past it. Oracle: the module's rule, a path's `.` and `..`
+    /// resolved by its words alone, none past its root.
+    #[test]
+    fn a_path_is_resolved_by_its_words_and_none_past_its_root() {
+        assert_eq!(
+            super::resolved(Path::new("./a/./b/../c")),
+            Some(std::path::PathBuf::from("a/c"))
+        );
+        assert_eq!(super::resolved(Path::new("a/../..")), None);
     }
 
     /// Verifies: REQ-CI-800. Technique: equivalence partitioning of a
