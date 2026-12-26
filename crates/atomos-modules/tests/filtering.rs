@@ -1512,3 +1512,33 @@ fn a_client_without_an_address_still_asks_for_one() {
     );
     assert!(!broken.contains("heard: 8 bytes"), "{broken}");
 }
+
+#[test]
+#[ignore = "an oracle: needs unshare, and the mechanism stage runs it"]
+fn a_namespace_s_holder_that_makes_none_is_ended_when_it_is_given_up() {
+    // `namespaced`, which every oracle script makes its namespaces with,
+    // gives a holder 30 s to make a network namespace of its own. One that
+    // made none -- here a `sleep` that unshares nothing -- is ended then,
+    // and the script told why: never left holding the script's output open
+    // for as long as it holds, where the caller, given no name for it,
+    // could not end it.
+    let ran = atomos_testkit::run::command("timeout")
+        .args(["90", "unshare", "--map-root-user", "--net", "sh", "-c"])
+        .arg(format!(
+            "{}\nnamespaced idle sleep 60 || {{ wait $namespaced_pid; echo \"ended $?\"; }}",
+            common::oracle::NAMESPACED
+        ))
+        .output()
+        .expect("timeout and unshare are installed");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(
+        said.contains("idle: no network namespace of its own within 30 s\n"),
+        "{said}"
+    );
+    // Ended by the signal `kill` sends, 128 + SIGTERM.
+    assert!(said.contains("ended 143\n"), "{said}");
+}
