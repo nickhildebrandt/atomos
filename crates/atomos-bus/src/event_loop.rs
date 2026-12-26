@@ -134,7 +134,8 @@ pub trait Supervisor {
     fn connected(&mut self, broker: &mut Broker, peer: PeerId);
 
     /// A call of `peer` refused for access, with what it was told
-    /// ([`Broker::refused`]): said before `peer`'s end is.
+    /// ([`Broker::refused`]): told before `peer`'s end is, before the
+    /// refusal is written to `peer`, and before the loop stops.
     fn refused(&mut self, peer: PeerId, why: &str);
 
     /// `peer`, ended by the bus for `why`, closed.
@@ -288,49 +289,62 @@ impl EventLoop {
     /// [`Error`] where waiting or the listening socket fails: the bus
     /// cannot go on then.
     pub fn run(&mut self, supervisor: &mut dyn Supervisor) -> Result<(), Error> {
-        loop {
-            let pending = supervisor.pending();
-            let ready = self.wait(supervisor.descriptor(), pending)?;
-            if (ready.supervisor || pending) && supervisor.readable(&mut self.broker).is_break() {
-                return Ok(());
-            }
-            self.reap(supervisor);
-            if ready.listening || !self.accepting {
-                self.accepting = true;
-                self.accept(supervisor)?;
-            }
-            // Each connection that hung up first, read to its end and
-            // closed: a message another connection sent after the close
-            // finds the bus as the close left it -- its names released --
-            // whichever comes first in the connections' order.
-            let (gone, open): (Vec<_>, Vec<_>) = ready
-                .peers
-                .into_iter()
-                .partition(|(_, events)| events.intersects(PollFlags::HUP | PollFlags::ERROR));
-            for (peer, _) in gone {
-                self.drain(peer);
-                self.reap(supervisor);
-            }
-            for (peer, events) in open {
-                if events.contains(PollFlags::IN) {
-                    self.read(peer);
-                }
-                self.reap(supervisor);
-            }
-            self.write();
-            let now = Instant::now();
-            self.deadline = self.broker.expire(now);
-            self.reap(supervisor);
-            match supervisor.handled(&mut self.broker, now) {
-                ControlFlow::Break(()) => return Ok(()),
-                ControlFlow::Continue(next) => self.supervised = next,
-            }
-            self.reap(supervisor);
-            // What the supervisor's answers queued goes out before the
-            // next wait, which wakes for an outbox only once it is not
-            // empty.
-            self.write();
+        while self.round(supervisor)?.is_continue() {}
+        // What the supervisor's last commands made -- a held call refused
+        // once its verdict came, a connection ended -- is told before the
+        // bus stops, as in every other round.
+        self.reap(supervisor);
+        Ok(())
+    }
+
+    /// One round of the loop: a wait, and what it found handled. Whether
+    /// the supervisor said to stop.
+    ///
+    /// # Errors
+    ///
+    /// As [`EventLoop::run`].
+    fn round(&mut self, supervisor: &mut dyn Supervisor) -> Result<ControlFlow<()>, Error> {
+        let pending = supervisor.pending();
+        let ready = self.wait(supervisor.descriptor(), pending)?;
+        if (ready.supervisor || pending) && supervisor.readable(&mut self.broker).is_break() {
+            return Ok(ControlFlow::Break(()));
         }
+        self.reap(supervisor);
+        if ready.listening || !self.accepting {
+            self.accepting = true;
+            self.accept(supervisor)?;
+        }
+        // Each connection that hung up first, read to its end and
+        // closed: a message another connection sent after the close
+        // finds the bus as the close left it -- its names released --
+        // whichever comes first in the connections' order.
+        let (gone, open): (Vec<_>, Vec<_>) = ready
+            .peers
+            .into_iter()
+            .partition(|(_, events)| events.intersects(PollFlags::HUP | PollFlags::ERROR));
+        for (peer, _) in gone {
+            self.drain(peer);
+            self.reap(supervisor);
+        }
+        for (peer, events) in open {
+            if events.contains(PollFlags::IN) {
+                self.read(peer);
+            }
+            self.reap(supervisor);
+        }
+        self.write();
+        let now = Instant::now();
+        self.deadline = self.broker.expire(now);
+        self.reap(supervisor);
+        match supervisor.handled(&mut self.broker, now) {
+            ControlFlow::Break(()) => return Ok(ControlFlow::Break(())),
+            ControlFlow::Continue(next) => self.supervised = next,
+        }
+        self.reap(supervisor);
+        // What the supervisor's answers queued goes out before the next
+        // wait, which wakes for an outbox only once it is not empty.
+        self.write();
+        Ok(ControlFlow::Continue(()))
     }
 
     /// Every connection the broker ended closed, and told the supervisor,
@@ -750,6 +764,140 @@ mod tests {
         ) -> std::ops::ControlFlow<(), Option<std::time::Duration>> {
             std::ops::ControlFlow::Continue(None)
         }
+    }
+
+    /// A supervisor that stops the bus after one round, and keeps what the
+    /// loop tells it, in order: where its descriptor is readable, its one
+    /// command is the verdict on `held`, read in the same batch as its end
+    /// -- the launcher's last word before it ended --; where it is not, it
+    /// says to stop once the round is handled.
+    struct Stopping {
+        descriptor: UnixStream,
+        held: PeerId,
+        told: Vec<String>,
+    }
+
+    impl super::Supervisor for Stopping {
+        fn descriptor(&self) -> std::os::fd::BorrowedFd<'_> {
+            self.descriptor.as_fd()
+        }
+
+        fn pending(&self) -> bool {
+            false
+        }
+
+        fn readable(&mut self, broker: &mut Broker) -> std::ops::ControlFlow<()> {
+            broker.identify(self.held, Ok(Identity { unit: None }));
+            std::ops::ControlFlow::Break(())
+        }
+
+        fn connected(&mut self, _: &mut Broker, _: PeerId) {}
+
+        fn refused(&mut self, peer: PeerId, why: &str) {
+            self.told
+                .push(format!("refused {}: {why}", peer.unique_name()));
+        }
+
+        fn ended(&mut self, peer: PeerId, _: &crate::broker::Ending) {
+            self.told.push(format!("ended {}", peer.unique_name()));
+        }
+
+        fn left(&mut self, peer: PeerId) {
+            self.told.push(format!("left {}", peer.unique_name()));
+        }
+
+        fn handled(
+            &mut self,
+            _: &mut Broker,
+            _: std::time::Instant,
+        ) -> std::ops::ControlFlow<(), Option<std::time::Duration>> {
+            std::ops::ControlFlow::Break(())
+        }
+    }
+
+    /// Verifies: REQ-PERM-268. Technique: state-transition -- a call and
+    /// the connection's end found in one wait, `IN` and `HUP` together.
+    /// Oracle: specification.
+    #[test]
+    fn a_refusal_and_its_connection_s_end_in_one_round_are_told_in_that_order() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        let mut options = driven.broker.options().clone();
+        options.ownership.unlisted = Unlisted::Refused;
+        driven.broker.configure(options);
+        let (mut client, peer) = joined(&mut driven);
+        let name = "de.ts13.atomos.Refused";
+        sent(
+            &mut client,
+            &bus_call("RequestName", vec![name.into(), 0_u32.into()]),
+            2,
+        );
+        drop(client);
+        // The supervisor's descriptor has nothing to read: the one wait
+        // finds the connection alone, its call and its end at once.
+        let (descriptor, _launcher) = UnixStream::pair().expect("a pair");
+        let mut stopping = Stopping {
+            descriptor,
+            held: peer,
+            told: Vec::new(),
+        };
+        driven.run(&mut stopping).expect("stopped");
+        let unique = peer.unique_name();
+        let [refused, left] = stopping.told.as_slice() else {
+            panic!("not a refusal and an end: {:?}", stopping.told);
+        };
+        assert!(
+            refused.starts_with(&format!("refused {unique}: ")) && refused.contains(name),
+            "{:?}",
+            stopping.told
+        );
+        assert_eq!(left, &format!("left {unique}"), "{:?}", stopping.told);
+    }
+
+    /// Verifies: REQ-PERM-268. Technique: state-transition -- a call held
+    /// until its connection's verdict, refused once the verdict comes, in
+    /// the batch whose next word stops the bus. Oracle: specification.
+    #[test]
+    fn a_refusal_made_as_the_bus_stops_is_told_before_it_stops() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut driven = driven(directory.path());
+        let mut options = driven.broker.options().clone();
+        options.ownership.unlisted = Unlisted::Refused;
+        driven.broker.configure(options);
+        let (bus, mut client) = UnixStream::pair().expect("a pair");
+        bus.set_nonblocking(true).expect("not blocking");
+        let (unjudging, _launcher) = UnixStream::pair().expect("a pair");
+        driven.connect(OwnedFd::from(bus), &mut Unjudging(unjudging));
+        let held = *driven.sockets.keys().last().expect("connected");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let hex = hex::encode(uid.to_string());
+        client
+            .write_all(format!("\0AUTH EXTERNAL {hex}\r\nBEGIN\r\n").as_bytes())
+            .expect("authenticated");
+        sent(&mut client, &bus_call("Hello", Vec::new()), 1);
+        let name = "de.ts13.atomos.Refused";
+        sent(
+            &mut client,
+            &bus_call("RequestName", vec![name.into(), 0_u32.into()]),
+            2,
+        );
+        driven.read(held);
+        assert!(driven.broker.is_held(held), "waits for its verdict");
+        let (descriptor, mut launcher) = UnixStream::pair().expect("a pair");
+        launcher.write_all(b"\0").expect("the launcher's word");
+        let mut stopping = Stopping {
+            descriptor,
+            held,
+            told: Vec::new(),
+        };
+        driven.run(&mut stopping).expect("stopped");
+        let [told] = stopping.told.as_slice() else {
+            panic!("not one refusal told: {:?}", stopping.told);
+        };
+        assert!(
+            told.starts_with(&format!("refused {}: ", held.unique_name())) && told.contains(name),
+            "{told}"
+        );
     }
 
     /// Requirement: a test's bus judges each connection in its own process,
