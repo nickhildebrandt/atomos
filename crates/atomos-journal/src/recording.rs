@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A journal that keeps what it is told, for a test to read: each entry's
-//! priority, its message of the catalogue, its text, its fields and the line
-//! that said it. A test matches an entry by the message it is an instance
-//! of, never by its prose (decision 0256 §2): `recording.said()` is the
-//! names of the messages said, in order. A program a test runs on another
-//! thread says its entries to a [`Sending`], which hands each, kept as a
-//! [`Recording`] keeps it, to the test as it is said.
+//! priority, its message of the catalogue, its text, its fields, the line
+//! that said it and whether it is an audit record. A test matches an entry
+//! by the message it is an instance of, never by its prose (decision 0256
+//! §2): `recording.said()` is the names of the messages said, in order. A
+//! program a test runs on another thread says its entries to a [`Sending`],
+//! which hands each, kept as a [`Recording`] keeps it, to the test as it is
+//! said.
 
-use std::sync::mpsc;
+use std::sync::{Arc, Mutex, PoisonError, mpsc};
 
 use crate::Priority;
 use crate::entry::Entry;
@@ -29,12 +30,15 @@ pub struct Recorded {
     /// The line of the source that said it, where its place names one: a
     /// library's may not ([`crate::entry::Place`]).
     pub line: Option<u32>,
+    /// Whether it is an audit record ([`Entry::audited`]), which no limit
+    /// leaves out.
+    pub audit: bool,
 }
 
 impl From<&Entry<'_>> for Recorded {
     /// `entry`, as a recording keeps it: its priority, its message, its
-    /// text, its fields of its own and its line -- not its file, nor
-    /// whether it is an audit record, which no test reads from a recording.
+    /// text, its fields of its own, its line and whether it is an audit
+    /// record -- not its file.
     fn from(entry: &Entry<'_>) -> Self {
         Self {
             priority: entry.priority,
@@ -46,6 +50,7 @@ impl From<&Entry<'_>> for Recorded {
                 .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
                 .collect(),
             line: entry.place.line(),
+            audit: entry.audit,
         }
     }
 }
@@ -100,11 +105,37 @@ impl<T: From<Recorded>> Journal for Sending<T> {
     }
 }
 
+/// A [`Recording`] that threads share: each clone says into the one
+/// recording, under its lock, so that a test reads what a program's
+/// threads said -- a serving loop's, a connection's -- while they run.
+#[derive(Debug, Clone, Default)]
+pub struct SharedRecording(Arc<Mutex<Recording>>);
+
+impl SharedRecording {
+    /// What was said so far, as it was said.
+    #[must_use]
+    pub fn recording(&self) -> Recording {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+impl Journal for SharedRecording {
+    fn record(&mut self, entry: &Entry<'_>) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .record(entry);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::mpsc;
 
-    use super::{Recorded, Recording, Sending};
+    use super::{Recorded, Recording, Sending, SharedRecording};
     use crate::Priority;
     use crate::entry::{Entry, FieldName};
     use crate::message::hardware_harness::HARDWARE_CLAIM;
@@ -112,9 +143,9 @@ mod tests {
     use crate::system::Journal;
 
     /// Requirement: a test reads what a program said by the messages'
-    /// identities, in order, with each entry's priority, text, fields and
-    /// line kept whole. Technique: equivalence -- an entry of a message,
-    /// one of another and one of none.
+    /// identities, in order, with each entry's priority, text, fields, line
+    /// and audit kept whole. Technique: equivalence -- an entry of a
+    /// message, one of another, one of none, and an audit record.
     #[test]
     #[expect(
         clippy::disallowed_methods,
@@ -128,7 +159,7 @@ mod tests {
         let first = line!() - 1;
         recording.record(&Entry::new(Priority::Info, &HARDWARE_CLAIM, "held"));
         recording.record(&Entry::unidentified(Priority::Error, "free"));
-        recording.record(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "4"));
+        recording.record(&Entry::new(Priority::Notice, &ENTRIES_LEFT_OUT, "4").audited());
         assert_eq!(
             recording.said(),
             [
@@ -148,9 +179,11 @@ mod tests {
                 text: "3".to_owned(),
                 fields: vec![("UNIT".to_owned(), "a.service".to_owned())],
                 line: Some(first),
+                audit: false,
             }
         );
         assert_eq!(left_out[1].text, "4");
+        assert!(left_out[1].audit, "an audit record is kept as one");
         assert_eq!(
             recording.of(&HARDWARE_CLAIM)[0].fields,
             Vec::<(String, String)>::new()
@@ -190,6 +223,7 @@ mod tests {
                 text: "5".to_owned(),
                 fields: Vec::new(),
                 line: Some(line),
+                audit: false,
             }))
         );
         drop(heard);
@@ -201,5 +235,26 @@ mod tests {
             entries.try_recv().map(|entry| entry.text).as_deref(),
             Ok("plain")
         );
+    }
+
+    /// Requirement: what any clone of a shared recording is told, from
+    /// any thread, is read whole and in order through every other.
+    /// Technique: two threads' clones and the test's own.
+    #[test]
+    fn a_shared_recording_keeps_what_every_clone_was_told() {
+        let shared = SharedRecording::default();
+        assert_eq!(shared.recording(), Recording::default());
+        let mut first = shared.clone();
+        std::thread::spawn(move || {
+            first.record(&Entry::new(Priority::Info, &HARDWARE_CLAIM, "one"));
+        })
+        .join()
+        .unwrap_or_else(|_| panic!("the thread ran"));
+        let mut second = shared.clone();
+        second.record(&Entry::new(Priority::Warning, &ENTRIES_LEFT_OUT, "two").audited());
+        let said = shared.recording();
+        assert_eq!(said.said(), ["hardware-claim", "entries-left-out"]);
+        assert_eq!(said.entries[1].text, "two");
+        assert!(said.entries[1].audit && !said.entries[0].audit);
     }
 }
