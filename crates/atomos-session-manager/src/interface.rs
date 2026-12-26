@@ -14,8 +14,16 @@
 //!   the property **`InhibitedActions`** (`u`, read), what the held
 //!   inhibitions hold off together, announced by `PropertiesChanged`.
 //! - **`Logout(u mode)`**, **`Shutdown()`** and **`Reboot()`**, the
-//!   session's end ([`crate::ending`]), and **`CanShutdown() -> b`** and
-//!   **`CanReboot() -> b`**, as logind answers for the person.
+//!   session's end ([`crate::ending`]); **`Suspend()`**, the machine
+//!   suspended at once, as gnome-session main suspends it; and
+//!   **`CanShutdown() -> u`**, **`CanReboot() -> u`** and
+//!   **`CanSuspend() -> u`**, gnome-session main's `GsmActionAvailability`
+//!   (0 unavailable, 1 blocked, 2 challenge, 3 available) of what logind
+//!   answers for the person ([`crate::logind::availability_of`]). Where
+//!   logind refuses, the call is refused with logind's own error --
+//!   gnome-session answers 0 there --, so that the shell shows why an
+//!   entry cannot be used instead of hiding it; where logind does not
+//!   answer, with gnome-session's general error ([`forwarded`]).
 //!
 //! At `/org/gnome/SessionManager/Inhibitor<cookie>`,
 //! `org.gnome.SessionManager.Inhibitor`, for each inhibition held: its
@@ -32,7 +40,8 @@
 
 use std::fmt::Write as _;
 
-use atomos_dbus::connection::PROPERTIES;
+use atomos_dbus::connection::{self, PROPERTIES};
+use atomos_dbus::errors::Word;
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::names::{self, ObjectPath};
 use atomos_dbus::signature::Type;
@@ -41,6 +50,7 @@ use atomos_namespace::{ReverseDomainName, Standard};
 
 use crate::ending::{End, Mode};
 use crate::inhibition::{Flags, Held, Inhibition, Refusal};
+use crate::logind::Action;
 
 /// The service's name on the session bus.
 pub const NAME: ReverseDomainName =
@@ -106,11 +116,15 @@ const MANAGER_INTERFACES: &str = r#"  <interface name="org.gnome.SessionManager"
     </method>
     <method name="Shutdown"/>
     <method name="Reboot"/>
+    <method name="Suspend"/>
     <method name="CanShutdown">
-      <arg name="is_available" type="b" direction="out"/>
+      <arg name="availability" type="u" direction="out"/>
     </method>
     <method name="CanReboot">
-      <arg name="is_available" type="b" direction="out"/>
+      <arg name="availability" type="u" direction="out"/>
+    </method>
+    <method name="CanSuspend">
+      <arg name="availability" type="u" direction="out"/>
     </method>
     <signal name="InhibitorAdded">
       <arg name="id" type="o"/>
@@ -213,8 +227,10 @@ pub enum Handled {
     },
     /// It asks for the session's end.
     End(End, Mode),
-    /// It asks whether the machine may power off or restart.
-    Can(End),
+    /// It asks whether the machine may take this action.
+    Can(Action),
+    /// It asks for the machine to suspend.
+    Suspend,
     /// It asks nothing of these objects: no answer, as it is no call.
     Nothing,
 }
@@ -283,6 +299,15 @@ fn manager(
     body: &[Value],
     held: &Held,
 ) -> Result<Handled, Error> {
+    // Whether an action of the machine may be taken: its method is the
+    // table's (`logind::Action::calls`), named nowhere else.
+    if let (Some(INTERFACE) | None, Some(action)) = (interface, Action::of_method(member)) {
+        return if body.is_empty() {
+            Ok(Handled::Can(action))
+        } else {
+            invalid(call)
+        };
+    }
     match (interface, member, body) {
         (Some(INTROSPECTABLE) | None, "Introspect", []) => {
             answer(call, vec![manager_introspection(held).into()])
@@ -341,12 +366,11 @@ fn manager(
         },
         (Some(INTERFACE) | None, "Shutdown", []) => Ok(Handled::End(End::PowerOff, Mode::Normal)),
         (Some(INTERFACE) | None, "Reboot", []) => Ok(Handled::End(End::Restart, Mode::Normal)),
-        (Some(INTERFACE) | None, "CanShutdown", []) => Ok(Handled::Can(End::PowerOff)),
-        (Some(INTERFACE) | None, "CanReboot", []) => Ok(Handled::Can(End::Restart)),
+        (Some(INTERFACE) | None, "Suspend", []) => Ok(Handled::Suspend),
         (
             Some(INTERFACE) | None,
             "Inhibit" | "Uninhibit" | "IsInhibited" | "GetInhibitors" | "Logout" | "Shutdown"
-            | "Reboot" | "CanShutdown" | "CanReboot",
+            | "Reboot" | "Suspend",
             _,
         )
         | (Some(INTROSPECTABLE) | None, "Introspect", _) => invalid(call),
@@ -459,6 +483,49 @@ pub fn answered(call: &Message, body: Vec<Value>) -> Result<Message, Error> {
 /// [`Error`] where it could not be made of `call`.
 pub fn refusal(call: &Message, text: &str) -> Result<Message, Error> {
     Ok(Message::error(call, GENERAL_ERROR, text)?)
+}
+
+/// The refusal of `call` by a caller that may not ask it, saying `text`:
+/// the bus's `AccessDenied`, as logind refuses a caller polkit does not
+/// grant.
+///
+/// # Errors
+///
+/// [`Error`] where it could not be made of `call`.
+pub fn denied(call: &Message, text: &str) -> Result<Message, Error> {
+    Ok(Message::error(
+        call,
+        atomos_dbus::errors::ACCESS_DENIED,
+        text,
+    )?)
+}
+
+/// The refusal of `call`, which was asked of another that failed as
+/// `failure`: the error the other answered, by its own name and text,
+/// where it answered one -- logind's `AccessDenied`, for one --, else --
+/// the bus's word for it, or a callee's that serves nothing of the call
+/// ([`Word::callee_s`]), or no answer -- gnome-session's general error
+/// saying `unanswered` and why: passed on, those would read as said of the
+/// session manager.
+///
+/// # Errors
+///
+/// [`Error`] where it could not be made of `call`.
+pub fn forwarded(
+    call: &Message,
+    failure: &connection::Error,
+    unanswered: &str,
+) -> Result<Message, Error> {
+    Ok(match failure {
+        connection::Error::Refused { name, text } if Word::of(name).callee_s() => {
+            Message::error(call, name, text)?
+        }
+        other => Message::error(
+            call,
+            GENERAL_ERROR,
+            &format!("{unanswered}: {}", atomos_error::said(other)),
+        )?,
+    })
 }
 
 /// The answer to `call` with `body`, as handled.

@@ -14,6 +14,10 @@
 //! - **The session's end**: logout, power-off and restart, asked of the
 //!   person in the shell's end-session dialog with the busy apps listed
 //!   where an app holds the end off, and made by logind.
+//! - **The machine's actions**: whether it may power off, restart or
+//!   suspend, logind's word as gnome-session main answers it, and a
+//!   suspend asked of logind at once -- the shell's power menu asks the
+//!   session manager alone, as gnome-shell main does.
 //!
 //! It is not gnome-session: no client registers, nothing is autostarted,
 //! the session has no phases -- the session's programs are units of the
@@ -22,6 +26,7 @@
 //! A library for what else links it: the program's own `main` and the
 //! tests in `tests/`.
 //!
+//! - [`caller`]: who may ask the machine's suspend, power-off or restart.
 //! - [`inhibition`]: the inhibitions held, their bounds and cookies.
 //! - [`ending`]: the session's end, and when the person is asked.
 //! - [`logind`]: what it asks of logind.
@@ -30,6 +35,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod caller;
 pub mod ending;
 pub mod inhibition;
 pub mod interface;

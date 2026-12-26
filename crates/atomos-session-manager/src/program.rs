@@ -24,6 +24,15 @@
 //! refused. Where the end comes at once, it is asked of logind and its
 //! verdict is the call's answer.
 //!
+//! **The machine's actions** ([`crate::logind::Action`]): whether each may
+//! be taken is logind's word, answered as gnome-session main answers it,
+//! and a suspend is asked of logind at once. A suspend, power-off or
+//! restart is taken only from the shell's top bar ([`crate::caller`]):
+//! any other caller is refused with the bus's `AccessDenied`, said in the
+//! journal, and logind is not asked. Where logind refuses or does
+//! not answer, that is said, and the call is refused with logind's own
+//! error, or gnome-session's general one where logind gave none.
+//!
 //! **Nothing is kept unread** between two waits: each round reads the
 //! session bus until nothing is left, then lets go of what came on the
 //! system bus meanwhile -- the bus's own word, or an answer of logind's
@@ -46,8 +55,10 @@
 
 use std::collections::BTreeMap;
 use std::os::fd::OwnedFd;
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
+use atomos_dbus::availability::ActionAvailability;
 use atomos_dbus::connection::{self, BUS, Connection};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
@@ -58,10 +69,11 @@ use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 
+use crate::caller;
 use crate::ending::{self, Answer, Course, End, Mode};
 use crate::inhibition::{Flags, Held, Inhibition, Limits};
 use crate::interface::{self, Handled};
-use crate::logind;
+use crate::logind::{self, Action};
 
 /// How long a call on a bus is waited for.
 pub const ANSWER: Duration = Duration::from_secs(5);
@@ -77,12 +89,15 @@ pub struct Places {
     pub uid: u32,
     /// How long the person is asked at most about the session's end.
     pub asked_at_most: Duration,
+    /// Where the processes' files are read, the unit of a caller of the
+    /// machine's actions among them ([`crate::caller`]): `/proc`.
+    pub processes: PathBuf,
 }
 
 impl Places {
     /// The machine's, for the person `uid`, as `environment` names them --
     /// the person asked about the session's end for at most
-    /// [`ending::ASKED_AT_MOST`]:
+    /// [`ending::ASKED_AT_MOST`], the processes' files read under `/proc`:
     /// the system bus at `DBUS_SYSTEM_BUS_ADDRESS`, or where the D-Bus
     /// Specification puts it; the session bus at
     /// `DBUS_SESSION_BUS_ADDRESS` -- which the service's unit sets to the
@@ -98,6 +113,7 @@ impl Places {
             session_bus: environment("DBUS_SESSION_BUS_ADDRESS").ok_or(Error::NoSessionBus)?,
             uid,
             asked_at_most: ending::ASKED_AT_MOST,
+            processes: PathBuf::from("/proc"),
         })
     }
 }
@@ -179,6 +195,11 @@ pub struct Service {
     system: Connection,
     session: Connection,
     uid: u32,
+    /// The service's own user, which the caller of a machine's action
+    /// runs as.
+    own: u32,
+    /// Where the processes' files are read.
+    processes: PathBuf,
     held: Held,
     /// logind's inhibitors held for the inhibitions, by their cookies.
     forwarded: BTreeMap<u32, OwnedFd>,
@@ -187,6 +208,11 @@ pub struct Service {
     asked_at_most: Duration,
     /// When systemd is next told the service is alive, where it watches.
     beat_at: Option<Instant>,
+    /// What the journal was told last of each `Can` question logind did
+    /// not answer, by logind's method: said again only once it changes, so
+    /// that a refusal known and documented -- each opening of the power
+    /// menu asks again -- fills no journal.
+    unanswered: BTreeMap<&'static str, String>,
 }
 
 impl Service {
@@ -230,11 +256,14 @@ impl Service {
             system,
             session,
             uid: places.uid,
+            own: atomos_syscall::process::getuid().as_raw(),
+            processes: places.processes.clone(),
             held: Held::new(Limits::SESSION),
             forwarded: BTreeMap::new(),
             asking: None,
             asked_at_most: places.asked_at_most,
             beat_at: None,
+            unanswered: BTreeMap::new(),
         })
     }
 
@@ -321,7 +350,12 @@ impl Service {
         message: &Message,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
-        let answer = match interface::handled(message, &self.held)? {
+        let handled = interface::handled(message, &self.held)?;
+        if let Some(refusal) = self.refused(message, &handled, journal)? {
+            self.session.send(&refusal, ANSWER).map_err(session_bus)?;
+            return Ok(());
+        }
+        let answer = match handled {
             Handled::Nothing => return self.signal(message, journal),
             Handled::Answer(answer) => answer,
             Handled::Inhibit(inhibition) => self.inhibit(message, inhibition, journal)?,
@@ -336,13 +370,53 @@ impl Service {
                 }
             }
             Handled::End(end, mode) => self.end(message, end, mode, journal)?,
-            Handled::Can(end) => {
-                let allowed = self.can(end == End::Restart, journal)?;
-                interface::answered(message, vec![allowed.into()])?
-            }
+            Handled::Can(action) => match self.can(action, journal) {
+                Ok(availability) => {
+                    interface::answered(message, vec![availability.number().into()])?
+                }
+                Err(failure) => interface::forwarded(message, &failure, "logind did not answer")?,
+            },
+            Handled::Suspend => match self.suspend(journal) {
+                Ok(()) => interface::answered(message, Vec::new())?,
+                Err(failure) => interface::forwarded(message, &failure, "logind did not answer")?,
+            },
         };
         self.session.send(&answer, ANSWER).map_err(session_bus)?;
         Ok(())
+    }
+
+    /// The refusal of `call`, which asks what `handled` says, where it asks
+    /// the machine's suspend, power-off or restart of a caller other than
+    /// the shell's top bar ([`crate::caller`]), which is said; `None` for
+    /// every other call, and for the top bar's.
+    fn refused(
+        &mut self,
+        call: &Message,
+        handled: &Handled,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<Option<Message>, Error> {
+        let action = match handled {
+            Handled::Suspend => "suspend",
+            Handled::End(end @ (End::PowerOff | End::Restart), _) => end.word(),
+            _ => return Ok(None),
+        };
+        let Err(why) = caller::judged(
+            &mut self.session,
+            call,
+            self.own,
+            self.uid,
+            &self.processes,
+            ANSWER,
+        ) else {
+            return Ok(None);
+        };
+        let text = format!(
+            "only the shell's top bar ({}) may ask the machine's {action}: {}",
+            caller::panel_unit(),
+            said(&why)
+        );
+        say(journal, Priority::Warning, format_args!("refused: {text}"));
+        Ok(Some(interface::denied(call, &text)?))
     }
 
     /// Holds `inhibition`, asked by `call`, forwarded to logind; its
@@ -676,9 +750,8 @@ impl Service {
                 let session = session.ok_or(connection::Error::Unexpected { method: "Display" })?;
                 self.system.call(&logind::terminate(&session)?, ANSWER)
             }),
-            End::PowerOff | End::Restart => logind::machine_end(end == End::Restart)
-                .map_err(connection::Error::from)
-                .and_then(|call| self.system.call(&call, ANSWER)),
+            End::PowerOff => self.acted(Action::PowerOff),
+            End::Restart => self.acted(Action::Restart),
         };
         match asked {
             Ok(_) => {
@@ -714,31 +787,96 @@ impl Service {
         Ok(logind::display(&display))
     }
 
-    /// Whether logind lets the person power the machine off, or restart it
-    /// where `restart`; `false` where logind cannot be asked, which is said.
+    /// logind's call that takes `action`, interactively: its answer.
+    fn acted(&mut self, action: Action) -> Result<Message, connection::Error> {
+        let call = action.act()?;
+        self.system.call(&call, ANSWER)
+    }
+
+    /// Whether logind lets the person take `action`, its word read as
+    /// gnome-session main reads it -- a word it does not know as
+    /// unavailable, which is said --; logind's failure where it did not
+    /// answer, which is said where it is not the one said last.
     fn can(
         &mut self,
-        restart: bool,
+        action: Action,
         journal: &mut dyn atomos_journal::Journal,
-    ) -> Result<bool, Error> {
-        let asked = self.system.call(&logind::can(restart)?, ANSWER);
-        let word = asked.as_ref().map_or(None, |answer| {
-            answer
-                .body()
-                .ok()
-                .and_then(|body| body.first().and_then(Value::string).map(str::to_owned))
-        });
-        if let Err(error) = &asked {
-            say(
-                journal,
-                Priority::Warning,
-                format_args!(
-                    "logind did not say whether the machine may end: {}",
-                    said(error)
-                ),
-            );
+    ) -> Result<ActionAvailability, connection::Error> {
+        let calls = action.calls();
+        let asked = action
+            .can()
+            .map_err(connection::Error::from)
+            .and_then(|call| self.system.call(&call, ANSWER))
+            .and_then(|answer| {
+                answer
+                    .body()?
+                    .first()
+                    .and_then(Value::string)
+                    .map(str::to_owned)
+                    .ok_or(connection::Error::Unexpected { method: calls.can })
+            });
+        match asked {
+            Ok(word) => {
+                self.unanswered.remove(calls.can);
+                Ok(logind::availability_of(&word).unwrap_or_else(|| {
+                    say(
+                        journal,
+                        Priority::Warning,
+                        format_args!(
+                            "logind said {word:?} to {}, a word not known: the machine may not {}",
+                            calls.can, calls.verb
+                        ),
+                    );
+                    ActionAvailability::Unavailable
+                }))
+            }
+            Err(failure) => {
+                let why = said(&failure);
+                if self.unanswered.get(calls.can) != Some(&why) {
+                    say(
+                        journal,
+                        Priority::Warning,
+                        format_args!(
+                            "logind did not say whether the machine may {}: {why} (polkit's \
+                             actions {})",
+                            calls.verb,
+                            calls.polkit.join(", ")
+                        ),
+                    );
+                    self.unanswered.insert(calls.can, why);
+                }
+                Err(failure)
+            }
         }
-        Ok(word.as_deref().is_some_and(logind::allowed))
+    }
+
+    /// The machine suspended at once -- no dialog, as gnome-session main
+    /// suspends it; logind, asked `Suspend(true)`, honours the apps'
+    /// inhibitors, which gnome-session skips --; logind's failure where it
+    /// refused or did not answer. Either is said, with the polkit actions
+    /// logind checks.
+    fn suspend(
+        &mut self,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), connection::Error> {
+        match self.acted(Action::Suspend) {
+            Ok(_) => {
+                say(journal, Priority::Notice, "the suspend asked of logind");
+                Ok(())
+            }
+            Err(failure) => {
+                say(
+                    journal,
+                    Priority::Warning,
+                    format_args!(
+                        "logind refused the suspend: {} (polkit's actions {})",
+                        said(&failure),
+                        Action::Suspend.calls().polkit.join(", ")
+                    ),
+                );
+                Err(failure)
+            }
+        }
     }
 }
 
