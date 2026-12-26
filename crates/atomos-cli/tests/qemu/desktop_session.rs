@@ -47,9 +47,9 @@ use crate::acceptance::booted::{
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
-    DesktopMachine, a_desktop_built, a_desktop_built_choosing, a_desktop_machine,
-    a_desktop_machine_attacked, a_desktop_machine_on, a_desktop_machine_showing, a_desktop_started,
-    a_killed_compositor_takes_its_lock_s_record_back,
+    CHECK_EVERY_FRAME, DesktopMachine, FRAME_RECORDS, a_desktop_built, a_desktop_built_choosing,
+    a_desktop_machine, a_desktop_machine_asking, a_desktop_machine_attacked, a_desktop_machine_on,
+    a_desktop_machine_showing, a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks,
     an_ended_app_leaves_no_picture, as_ada, dmabuf_line, every_app_draws, from_power_on,
@@ -239,12 +239,13 @@ fn a_sound_card_s_first_sight_measured() {
 
 #[test]
 fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
-    // Roadmap M22.6: the compositor, its check switched on, holds every
+    // Roadmap M22.6: the compositor, asked at its start to check every
+    // frame (a drop-in of the test image, never a signal), holds every
     // frame it draws by its damage to the same frame drawn whole, while
     // every app of the kit, opened by its name on the session bus, draws
     // and a sentence is typed -- and none differs.
     let at = workspace();
-    let desktop = a_desktop_machine(&at).session();
+    let desktop = a_desktop_machine_asking(&at, &[CHECK_EVERY_FRAME]).session();
     frames_of_a_session(&desktop.machine, desktop.port, &desktop.key, true);
 }
 
@@ -788,7 +789,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // (REQ-COMPOSITOR-2, M22.320).
     // Text passes from the Calculator to the Text Editor (M22.5, D-10):
     // copied and pasted, pasted from the primary selection by the middle
-    // button, and dragged and dropped. And an action the Console offers on
+    // button, and dragged and dropped. The overview and the switcher are
+    // shown with each frame's record said, read back as the laptop's run
+    // reads it (M22.401). And an action the Console offers on
     // folders, chosen in Files's context menu, opens the folder in the
     // Console (decision 0329), whose host service starts ada's shell there,
     // and a command typed into the Console's window runs in it (M22.411).
@@ -812,7 +815,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // environment, so that a run that blesses its pictures draws what one
     // that does not draws (CONTRIBUTING.md §5d rule 32).
     let at = workspace();
-    let powered_on = a_desktop_machine(&at);
+    let powered_on = a_desktop_machine_asking(&at, &[FRAME_RECORDS]);
     its_start_said(&powered_on, &at);
     // Nothing of the session is acted on before the machine's claims are
     // told: one of them stops the session and starts it anew.
@@ -861,7 +864,11 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
-    acceptance::desktop::the_compositor_is_told_its_session_by_systemd(port, &root);
+    acceptance::desktop::the_compositor_is_told_its_session_by_systemd(
+        port,
+        &root,
+        &[FRAME_RECORDS],
+    );
     let shell = the_shell_of_her_first_session(&machine, port, (&key, &root));
     // A logout (M0.200): ada opens every app and logs out with them open,
     // the compositor ends cleanly and leaves nothing, and she is logged in
@@ -889,7 +896,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // bar's clock joins once the shell's parts run in the session
     // (00-sessioncompose).
     acceptance::zone_change::a_change_of_zone_is_followed(port, &key, &root);
-    acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, &key);
+    // The overview and the switcher with each frame's record said (roadmap
+    // M22.401), as the laptop's prepared run says them: the compositor
+    // asked for them at its start, by the test image's drop-in.
+    acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, (&key, &root));
     text_passes_between_two_apps(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);

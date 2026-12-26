@@ -1140,6 +1140,7 @@ dependencies = [
  "atomos-frametrace",
  "atomos-hardware",
  "atomos-journal",
+ "atomos-motion",
  "atomos-mounts",
  "atomos-node",
  "atomos-peer",
