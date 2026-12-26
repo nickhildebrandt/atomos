@@ -9,6 +9,36 @@
 //!
 //! Every buffer OpenSSL writes is checked against what the cipher may write
 //! before it is handed over, and a refusal is an error, never a panic.
+//!
+//! **Associated data comes before the data, by construction.** An AEAD
+//! cipher authenticates its associated data (an update without an output)
+//! together with the message; given after the message's data, OpenSSL
+//! before 3.5.10 left it out of AES-SIV's tag while it answered success
+//! (CVE-2026-120666), so that what the caller meant to authenticate was
+//! not. A [`CipherCtx`] keeps the phase of its message beside OpenSSL's
+//! object: once data went through it (an update with an output) or the
+//! message was finished, associated data is refused
+//! ([`Refusal::OutOfOrder`]) until a key or an IV starts the next message.
+//! There is no borrowed form of the context: every update goes through the
+//! one type that keeps the phase. AES-SIV's associated data stays a vector
+//! of strings, one update each (RFC 5297's S2V), as many as come before the
+//! data.
+//!
+//! ```
+//! use atomos_openssl::cipher::Cipher;
+//! use atomos_openssl::cipher_ctx::CipherCtx;
+//! use atomos_openssl::error::Refusal;
+//!
+//! let cipher = Cipher::aes_256_gcm_siv().expect("AES-256-GCM-SIV");
+//! let mut context = CipherCtx::new().expect("a context");
+//! context
+//!     .encrypt_init(Some(&cipher), Some(&[1; 32]), Some(&[2; 12]))
+//!     .expect("ready to encrypt");
+//! context.cipher_update(b"bound", None).expect("associated data first");
+//! context.cipher_update_vec(b"plain", &mut Vec::new()).expect("then the data");
+//! let refused = context.cipher_update(b"late", None).expect_err("after the data");
+//! assert!(matches!(refused.refusal(), Some(Refusal::OutOfOrder(_))));
+//! ```
 
 use std::ffi::{c_int, c_uchar, c_ulong};
 use std::{fmt, ptr};
@@ -23,23 +53,40 @@ foreign_type_and_impl_send_sync! {
     type CType = ffi::EVP_CIPHER_CTX;
     fn drop = ffi::EVP_CIPHER_CTX_free;
 
-    /// A symmetric cipher context, freed when it is dropped.
-    pub struct CipherCtx;
-    /// A symmetric cipher context, borrowed.
-    pub struct CipherCtxRef;
+    /// OpenSSL's cipher context, freed when it is dropped: the object a
+    /// [`CipherCtx`] holds, never handed out of it.
+    pub(crate) struct Context;
+    /// OpenSSL's cipher context, borrowed: the owner's form, which nothing
+    /// outside [`Context`] names.
+    pub(crate) struct ContextRef;
+}
+
+/// Where the message through a context is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Phase {
+    /// Before its data: an AEAD cipher takes associated data.
+    Associated,
+    /// Data went through, or the message was finished: associated data is
+    /// refused until a key or an IV starts the next message.
+    Data,
+}
+
+/// A symmetric cipher context, freed when it is dropped: OpenSSL's object,
+/// and the phase of the message through it.
+pub struct CipherCtx {
+    /// OpenSSL's object.
+    context: Context,
+    /// The phase of its message.
+    phase: Phase,
 }
 
 impl fmt::Debug for CipherCtx {
-    /// By its name alone: its state is a key's.
+    /// By its name and its message's phase alone: its state is a key's.
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("CipherCtx")
-    }
-}
-
-impl fmt::Debug for CipherCtxRef {
-    /// By its name alone: its state is a key's.
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("CipherCtxRef")
+        formatter
+            .debug_struct("CipherCtx")
+            .field("phase", &self.phase)
+            .finish_non_exhaustive()
     }
 }
 
@@ -62,6 +109,12 @@ pub(crate) const OTHER_KEY: Refusal =
 pub(crate) const OTHER_IV: Refusal =
     Refusal::WrongLength("an IV of another length than the cipher's");
 
+/// The refusal of associated data after the message's data.
+pub(crate) const AFTER_DATA: Refusal = Refusal::OutOfOrder(
+    "associated data after the data: give it before the data, or start the next message with a \
+     key or an IV",
+);
+
 /// A length handed to OpenSSL as a C `int`; refused where it does not fit
 /// (OS-6).
 fn c_length(length: usize, what: &'static str) -> Result<c_int, ErrorStack> {
@@ -83,17 +136,25 @@ impl CipherCtx {
         ffi::init();
         // SAFETY: OS-2: initialised above. OS-4: a null answer is refused by
         // `cvt_p` before the owner takes the new context.
-        unsafe {
-            let context = cvt_p(ffi::EVP_CIPHER_CTX_new())?;
-            Ok(CipherCtx::from_ptr(context))
-        }
+        let context = unsafe { Context::from_ptr(cvt_p(ffi::EVP_CIPHER_CTX_new())?) };
+        Ok(CipherCtx {
+            context,
+            phase: Phase::Associated,
+        })
     }
-}
 
-impl CipherCtxRef {
+    /// OpenSSL's object, owned by the context.
+    fn as_ptr(&self) -> *mut ffi::EVP_CIPHER_CTX {
+        self.context.as_ptr()
+    }
+
     /// Readies the context to encrypt (`EVP_EncryptInit_ex`): with the
     /// cipher, the key and the IV given, each of which may come in a later
-    /// call (a cipher first, then a key and IV of lengths set between).
+    /// call (a cipher first, then a key and IV of lengths set between). A
+    /// key or an IV of some bytes starts a message, whose associated data
+    /// is taken again; a call with neither, or with the empty IV of a
+    /// cipher that takes none (AES-SIV, which OpenSSL then leaves as it
+    /// was), leaves the message where it is.
     ///
     /// # Errors
     ///
@@ -157,6 +218,11 @@ impl CipherCtxRef {
                 key.map_or(ptr::null(), <[u8]>::as_ptr),
                 iv.map_or(ptr::null(), <[u8]>::as_ptr),
             ))?;
+        }
+        // A key or an IV of some bytes, taken, starts the next message; a
+        // refused one left the phase as it was.
+        if key.is_some() || iv.is_some_and(|iv| !iv.is_empty()) {
+            self.phase = Phase::Associated;
         }
         Ok(())
     }
@@ -294,14 +360,19 @@ impl CipherCtxRef {
     }
 
     /// Runs `input` through the cipher (`EVP_CipherUpdate`), writing into
-    /// `output` and answering how many bytes it wrote; without an output,
-    /// an AEAD cipher takes `input` as additional authenticated data.
+    /// `output` and answering how many bytes it wrote: the message's data,
+    /// after which it takes no associated data. Without an output, an AEAD
+    /// cipher takes `input` as additional authenticated data, before the
+    /// data alone; AES-SIV takes each such update as one string of its
+    /// associated data's vector.
     ///
     /// # Errors
     ///
     /// Where `output` is shorter than the cipher may write for `input` (the
     /// input and a block), no output is given to a cipher that is no AEAD
-    /// one, the context has no cipher yet, or OpenSSL refuses.
+    /// one or after the message's data went through or it was finished
+    /// ([`Refusal::OutOfOrder`]), the context has no cipher yet, or OpenSSL
+    /// refuses.
     pub fn cipher_update(
         &mut self,
         input: &[u8],
@@ -311,20 +382,23 @@ impl CipherCtxRef {
             input.len(),
             "an input longer than OpenSSL counts in a C int",
         )?;
-        match &output {
-            Some(output) => {
-                if output.len() < self.output_size(input, input_length)? {
-                    return Err(ErrorStack::refused(Refusal::ShortBuffer(
-                        "an output shorter than the cipher may write",
-                    )));
-                }
+        if let Some(output) = &output {
+            if output.len() < self.output_size(input, input_length)? {
+                return Err(ErrorStack::refused(Refusal::ShortBuffer(
+                    "an output shorter than the cipher may write",
+                )));
             }
-            None => {
-                if self.flags()? & ffi::EVP_CIPH_FLAG_AEAD_CIPHER as c_ulong == 0 {
-                    return Err(ErrorStack::refused(Refusal::Unsupported(
-                        "no output for a cipher that takes no authenticated data",
-                    )));
-                }
+            // Data handed to OpenSSL is the message's, whether it takes it
+            // or not: no associated data follows it.
+            self.phase = Phase::Data;
+        } else {
+            if self.flags()? & ffi::EVP_CIPH_FLAG_AEAD_CIPHER as c_ulong == 0 {
+                return Err(ErrorStack::refused(Refusal::Unsupported(
+                    "no output for a cipher that takes no authenticated data",
+                )));
+            }
+            if self.phase == Phase::Data {
+                return Err(ErrorStack::refused(AFTER_DATA));
             }
         }
         let mut written = 0;
@@ -372,7 +446,8 @@ impl CipherCtxRef {
     /// Finishes the encryption or decryption (`EVP_CipherFinal`), writing
     /// what remains -- a padded last block -- into the end of `output`,
     /// which grows by it; a decryption with an AEAD cipher is checked
-    /// against its tag here.
+    /// against its tag here. The message is then over: it takes no more
+    /// associated data.
     ///
     /// # Errors
     ///
@@ -380,6 +455,7 @@ impl CipherCtxRef {
     /// cipher yet; `output` is then as it was.
     pub fn cipher_final_vec(&mut self, output: &mut Vec<u8>) -> Result<usize, ErrorStack> {
         let block_size = self.block_size()?;
+        self.phase = Phase::Data;
         let base = output.len();
         output.resize(base + block_size, 0);
         let mut written = 0;
@@ -405,11 +481,14 @@ impl CipherCtxRef {
 
 #[cfg(test)]
 mod tests {
-    use std::ffi::c_int;
+    use std::ffi::{CStr, c_int};
 
-    use super::{CipherCtx, OTHER_IV, OTHER_KEY, c_length};
-    use crate::cipher::Cipher;
-    use crate::error::Refusal;
+    use proptest::collection::vec;
+    use proptest::prelude::{any, prop_assert_eq, proptest};
+
+    use super::{AFTER_DATA, CipherCtx, OTHER_IV, OTHER_KEY, c_length};
+    use crate::cipher::{Cipher, CipherRef};
+    use crate::error::{ErrorStack, Refusal};
 
     /// SP 800-38A's F.2.1, CBC-AES128.Encrypt: its key, IV, two blocks of
     /// plaintext and their ciphertext, in hexadecimal.
@@ -624,8 +703,10 @@ mod tests {
                 atomos_error::said(&refused)
             );
         }
-        assert_eq!(format!("{context:?}"), "CipherCtx");
-        assert_eq!(format!("{:?}", *context), "CipherCtxRef");
+        assert_eq!(
+            format!("{context:?}"),
+            "CipherCtx { phase: Associated, .. }"
+        );
     }
 
     #[test]
@@ -659,5 +740,240 @@ mod tests {
         assert!(context.cipher_update(&input, None).is_err());
         assert!(context.cipher_update_vec(&input, &mut vec![]).is_err());
         assert!(context.tag(&mut []).is_err(), "no cipher yet");
+    }
+
+    /// The AEADs a context takes associated data for, by the names the
+    /// tests fetch them by: the two of `Cipher`'s own (the seal's and
+    /// NTS's) and `symm`'s ChaCha20-Poly1305.
+    const AEADS: [&CStr; 3] = [c"ChaCha20-Poly1305", c"AES-256-GCM-SIV", c"AES-128-SIV"];
+
+    /// A context of `cipher` readied to encrypt or decrypt under a key and,
+    /// where the cipher takes one, an IV, each of the cipher's length.
+    fn ready(cipher: &CipherRef, encrypt: bool) -> CipherCtx {
+        let (key, iv) = (
+            vec![1_u8; cipher.key_length()],
+            vec![2_u8; cipher.iv_length()],
+        );
+        let iv = (!iv.is_empty()).then_some(&iv[..]);
+        let mut context = CipherCtx::new().expect("a context");
+        if encrypt {
+            context.encrypt_init(Some(cipher), Some(&key), iv)
+        } else {
+            context.decrypt_init(Some(cipher), Some(&key), iv)
+        }
+        .expect("ready");
+        context
+    }
+
+    /// The rest of a message through `context`: its associated data, one
+    /// update a piece, then `plain`, finished, and the tag -- the sealed
+    /// bytes and the tag.
+    fn sealed(context: &mut CipherCtx, associated: &[&[u8]], plain: &[u8]) -> (Vec<u8>, Vec<u8>) {
+        for piece in associated {
+            context.cipher_update(piece, None).expect("associated data");
+        }
+        let mut out = vec![];
+        context
+            .cipher_update_vec(plain, &mut out)
+            .expect("the data");
+        context.cipher_final_vec(&mut out).expect("finished");
+        let mut tag = vec![0; 16];
+        context.tag(&mut tag).expect("the tag");
+        (out, tag)
+    }
+
+    /// Holds that `refused` is the refusal of associated data after the
+    /// data.
+    fn after_the_data(refused: Result<usize, ErrorStack>) {
+        let refused = refused.expect_err("associated data after the data refused");
+        assert!(
+            refused.refusal() == Some(AFTER_DATA),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(
+            AFTER_DATA.to_string(),
+            "associated data after the data: give it before the data, or start the next \
+             message with a key or an IV"
+        );
+    }
+
+    /// Verifies: associated data is taken before the message's data alone
+    /// (CVE-2026-120666: OpenSSL before 3.5.10 left AES-SIV's late
+    /// associated data out of the tag and answered success). Technique:
+    /// state transition, every AEAD a context takes associated data for,
+    /// both ways: associated data -> data -> associated data refused, and
+    /// refused after the message was finished; associated data twice
+    /// before the data taken, and the message opens to its plaintext.
+    /// Oracle: the refusal named by its type, and the round trip.
+    #[test]
+    fn associated_data_after_the_data_or_the_message_s_end_is_refused_by_every_aead() {
+        for name in AEADS {
+            let cipher = Cipher::fetch(name).expect("the AEAD");
+            let mut sealing = ready(&cipher, true);
+            sealing
+                .cipher_update(b"first", None)
+                .expect("before the data");
+            sealing
+                .cipher_update(b"second", None)
+                .expect("before the data");
+            let mut out = vec![];
+            sealing
+                .cipher_update_vec(b"the message", &mut out)
+                .expect("the data");
+            after_the_data(sealing.cipher_update(b"late", None));
+            sealing.cipher_final_vec(&mut out).expect("finished");
+            after_the_data(sealing.cipher_update(b"later", None));
+            let mut tag = [0; 16];
+            sealing.tag(&mut tag).expect("the tag");
+            // The same message opened: the tag first, as the seal and NTS
+            // give it, then its associated data, then the data.
+            let mut opening = ready(&cipher, false);
+            opening.set_tag(&tag).expect("the tag set");
+            opening
+                .cipher_update(b"first", None)
+                .expect("before the data");
+            opening
+                .cipher_update(b"second", None)
+                .expect("before the data");
+            let mut opened = vec![];
+            opening
+                .cipher_update_vec(&out, &mut opened)
+                .expect("the data");
+            after_the_data(opening.cipher_update(b"late", None));
+            opening
+                .cipher_final_vec(&mut opened)
+                .expect("the tag holds");
+            assert_eq!(opened, b"the message", "{name:?}");
+            // A finish with no update of data ends the message too, whether
+            // OpenSSL takes it or not: AES-SIV's S2V ends with the plaintext,
+            // so OpenSSL refuses to finish one that had none; the other two
+            // finish over nothing.
+            let mut nothing = ready(&cipher, true);
+            nothing
+                .cipher_update(b"bound", None)
+                .expect("before the data");
+            let finished = nothing.cipher_final_vec(&mut vec![]);
+            assert_eq!(finished.is_ok(), name != c"AES-128-SIV", "{name:?}");
+            after_the_data(nothing.cipher_update(b"", None));
+        }
+    }
+
+    /// Verifies: a key or an IV starts the next message, which takes its
+    /// associated data again and seals as a new context's would; an
+    /// initialisation with neither, a refused one, and AES-SIV's empty IV
+    /// leave the message where it was. Technique: state transition.
+    /// Oracle: the same message through a fresh context.
+    #[test]
+    fn a_key_or_an_iv_starts_a_message_that_takes_associated_data_again() {
+        for name in AEADS {
+            let cipher = Cipher::fetch(name).expect("the AEAD");
+            let (key, iv) = (
+                vec![1_u8; cipher.key_length()],
+                vec![2_u8; cipher.iv_length()],
+            );
+            let fresh = sealed(&mut ready(&cipher, true), &[b"bound"], b"the message");
+            let mut context = ready(&cipher, true);
+            assert_eq!(sealed(&mut context, &[b"bound"], b"the message"), fresh);
+            context
+                .encrypt_init(None, None, None)
+                .expect("nothing changed");
+            after_the_data(context.cipher_update(b"bound", None));
+            context
+                .encrypt_init(None, Some(&key[1..]), None)
+                .expect_err("a key of another length");
+            after_the_data(context.cipher_update(b"bound", None));
+            if iv.is_empty() {
+                // OpenSSL takes AES-SIV's IV of nothing and leaves its S2V
+                // where it was: no message starts.
+                context
+                    .encrypt_init(None, None, Some(&[]))
+                    .expect("the empty IV");
+                after_the_data(context.cipher_update(b"bound", None));
+            }
+            context
+                .encrypt_init(None, Some(&key), None)
+                .expect("the key again");
+            if iv.is_empty() {
+                assert_eq!(
+                    sealed(&mut context, &[b"bound"], b"the message"),
+                    fresh,
+                    "{name:?}"
+                );
+            } else {
+                // A key alone starts a message; the IV is the one it had.
+                context
+                    .cipher_update(b"bound", None)
+                    .expect("a new message");
+                context
+                    .cipher_update_vec(b"the message", &mut vec![])
+                    .expect("the data");
+                context
+                    .encrypt_init(None, None, Some(&iv))
+                    .expect("the IV again");
+                assert_eq!(
+                    sealed(&mut context, &[b"bound"], b"the message"),
+                    fresh,
+                    "{name:?}"
+                );
+            }
+        }
+    }
+
+    /// `associated` cut where `cuts` fall, a piece of nothing where two
+    /// cuts meet or one falls at an end: one to five pieces.
+    fn pieces<'a>(associated: &'a [u8], cuts: &[usize]) -> Vec<&'a [u8]> {
+        let mut cuts: Vec<usize> = cuts
+            .iter()
+            .map(|cut| cut % (associated.len() + 1))
+            .collect();
+        cuts.sort_unstable();
+        let mut pieces = vec![];
+        let mut start = 0;
+        for cut in cuts.into_iter().chain([associated.len()]) {
+            pieces.push(&associated[start..cut]);
+            start = cut;
+        }
+        pieces
+    }
+
+    /// Verifies: the property's cutting gives the pieces it says, pieces of
+    /// nothing among them, and every byte once. Technique: example-based.
+    /// Oracle: the pieces written out by hand.
+    #[test]
+    fn associated_data_is_cut_where_the_cuts_fall_with_empty_pieces_between() {
+        assert_eq!(pieces(b"abcd", &[]), [&b"abcd"[..]]);
+        assert_eq!(pieces(b"abcd", &[1, 3]), [&b"a"[..], b"bc", b"d"]);
+        assert_eq!(pieces(b"abcd", &[0, 2, 2]), [&b""[..], b"ab", b"", b"cd"]);
+        assert_eq!(pieces(b"ab", &[7]), [&b"a"[..], b"b"], "7 mod 3");
+        assert_eq!(pieces(b"", &[5, 9]), [&b""[..], b"", b""]);
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: an AEAD's associated data is one string, however it is
+        /// handed over -- in one update, or in up to five, pieces of
+        /// nothing among them -- for every AEAD of one string the binding
+        /// reaches (CVE-2026-88823: OpenSSL before 3.5.10 took a piece of
+        /// nothing for AES-GCM-SIV as a reset of what came before it).
+        /// AES-SIV is not among them: each of its updates is a string of
+        /// its own (RFC 5297's S2V over a vector), which NTS's tests hold
+        /// against RFC 5297's appendix A.2. Technique: property. Oracle:
+        /// the AEAD's definition -- its associated data a string, not a
+        /// sequence of calls.
+        #[test]
+        fn associated_data_in_pieces_seals_as_the_whole_of_it(
+            associated in vec(any::<u8>(), 0..64),
+            plain in vec(any::<u8>(), 0..64),
+            cuts in vec(any::<usize>(), 0..5),
+        ) {
+            let pieces = pieces(&associated, &cuts);
+            for name in [c"ChaCha20-Poly1305", c"AES-256-GCM-SIV", c"AES-256-GCM"] {
+                let cipher = Cipher::fetch(name).expect("the AEAD");
+                let whole = sealed(&mut ready(&cipher, true), &[&associated], &plain);
+                let parts = sealed(&mut ready(&cipher, true), &pieces, &plain);
+                prop_assert_eq!(&parts, &whole, "{:?} in {} pieces", name, pieces.len());
+            }
+        }
     }
 }
