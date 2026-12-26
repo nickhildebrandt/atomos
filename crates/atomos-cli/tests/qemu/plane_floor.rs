@@ -7,6 +7,7 @@
 
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
+use atomos_test_world::early::EarlyTasks;
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -24,6 +25,31 @@ const HARDWARE: [&str; 4] = [
     "updates:hardware_disks",
     "updates:hardware_memory",
 ];
+
+/// That the machine that `said` it bounded its early units' tasks at the
+/// default every later unit has: the test daemon's reading as it started,
+/// before any claim reloaded systemd (roadmap M4.231, decision 0152 §4),
+/// which proves the start -- the journal made before `systemd-sysctl`, and
+/// no reload since -- or the test fails saying why.
+fn the_early_units_share_one_figure(said: &str, machine: &str) {
+    let line = reported(said)
+        .into_iter()
+        .find(|line| line.starts_with(atomos_test_world::early::PREFIX))
+        .unwrap_or_else(|| {
+            panic!(
+                "the {machine} machine's daemon read no early bound:\n{}",
+                tail(said)
+            )
+        });
+    let early = EarlyTasks::read(line)
+        .unwrap_or_else(|| panic!("the {machine} machine's daemon read no early bound: {line}"));
+    if let Err(why) = early.proves() {
+        panic!(
+            "on the {machine} machine {}: {line}",
+            atomos_error::said(&why)
+        );
+    }
+}
 
 /// The vaulted machine built in `at`, its own vault's passphrase `own`,
 /// booted in `memory` mebibytes -- on its floor where `floored` -- behind its
@@ -75,7 +101,7 @@ fn the_vaulted_machine_booted(
     said
 }
 
-/// Verifies: REQ-PLANE-14, REQ-PLANE-15. Technique: boundary-value. Oracle: specification.
+/// Verifies: REQ-PLANE-14, REQ-PLANE-15, REQ-BOOT-209, REQ-BOOT-213. Technique: boundary-value. Oracle: specification.
 #[test]
 fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not() {
     // Q-513 through decision 0099, by the comparison the installer, `atomos
@@ -86,12 +112,19 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
     // priority, each of its claims failing. The breaker is the same build
     // on the same overlay, given its floor and nothing else: every one of
     // them holds.
+    // On both, a machine of more than 4 GiB, the journal's unit -- made
+    // before systemd-sysctl ran -- is bounded at the default every later
+    // unit has, as the daemon read it before anything reloaded systemd:
+    // the command line set `pid_max` first. Its breaker is the command line
+    // without `sysctl.kernel.pid_max=`, which leaves the journal 4,915 tasks
+    // against 9,441 (decision 0152 §4).
     let at = workspace();
     let configuration = vaulted(&at, |fixture| fixture);
     let own = vaulted_built(&at, &configuration);
     its_raw_disk(&at);
 
     let short = the_vaulted_machine_booted(&at, "short", &own, (8192, false));
+    the_early_units_share_one_figure(&short, "short");
     for claim in HARDWARE {
         assert!(
             !claim_held(&short, claim),
@@ -112,6 +145,7 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
     );
 
     let floored = the_vaulted_machine_booted(&at, "floored", &own, (8192, true));
+    the_early_units_share_one_figure(&floored, "floored");
     for claim in HARDWARE {
         assert!(
             claim_held(&floored, claim),

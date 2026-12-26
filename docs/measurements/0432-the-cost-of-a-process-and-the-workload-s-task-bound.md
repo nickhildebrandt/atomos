@@ -111,8 +111,11 @@ invalidated (src/core/cgroup.c:5245), an empty mask is not carried over
 An operator's test that held the journal's `pids.max` to
 `DefaultTasksMax` on 8 GiB held with the word taken off the command line
 as well (the breakwaits breaker of 2026-12-26). The table's last row read
-the group right after the reload, before anything started. A reading of
-the early groups before the daemon's first reload is roadmap M4.231.
+the group right after the reload, before anything started. The reading of
+the early groups before the daemon's first reload is the daemon's own
+line as it starts (`TESTD early-tasks`, roadmap M4.231), which the QEMU
+test `plane_floor` holds on 8 GiB: the journal at the default, made before
+`systemd-sysctl`, and no reload since.
 
 ### The workloads' own tasks
 
