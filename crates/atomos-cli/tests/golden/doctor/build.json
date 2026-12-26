@@ -1,0 +1,100 @@
+{
+  "findings": [
+    {
+      "id": "build-machine-short",
+      "kind": "operational",
+      "text": "build.subordinate-ids: step `mapping` failed: the sandbox could not be set up: /usr/bin/newuidmap would not map this user's subordinate ids (exit status: 1): newuidmap: write to uid_map failed: Operation not permitted. It maps only a range /etc/subuid and /etc/subgid -- or a directory, through NSS -- give this user, and none another user's range covers -- install `uidmap`, give the user a range of 65536 (`usermod --add-subuids 100000-165535 --add-subgids 100000-165535 <user>`) and build from a process without no_new_privs; until then a package step runs only from the cache"
+    },
+    {
+      "id": "build-machine-short",
+      "kind": "operational",
+      "text": "build.network: http://deb.debian.org/debian/dists/trixie/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian/dists/trixie/InRelease: the connection failed: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111); http://deb.debian.org/debian-security/dists/trixie-security/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian-security/dists/trixie-security/InRelease: the connection failed: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111) -- let this machine reach the archive, or name the proxy it reaches it through with https_proxy and http_proxy"
+    }
+  ],
+  "result": {
+    "build": [
+      {
+        "failing": "refuses",
+        "id": "build.not-root",
+        "row": "M15.55",
+        "runs": "build-start",
+        "state": "reserved"
+      },
+      {
+        "failing": "refuses",
+        "id": "build.sandbox",
+        "runs": "package-steps",
+        "state": "unreached",
+        "step": "mapping"
+      },
+      {
+        "failing": "informs",
+        "found": "step `mapping` failed: the sandbox could not be set up: /usr/bin/newuidmap would not map this user's subordinate ids (exit status: 1): newuidmap: write to uid_map failed: Operation not permitted. It maps only a range /etc/subuid and /etc/subgid -- or a directory, through NSS -- give this user, and none another user's range covers",
+        "id": "build.subordinate-ids",
+        "refused": {
+          "causes": [],
+          "errno": null,
+          "step": "mapping"
+        },
+        "runs": "package-steps",
+        "state": "short"
+      },
+      {
+        "failing": "refuses",
+        "found": "<this machine's>",
+        "id": "build.space",
+        "runs": "build-start",
+        "state": "<this machine's>"
+      },
+      {
+        "failing": "warns",
+        "found": "<this machine's>",
+        "id": "build.memory",
+        "runs": "build-start",
+        "state": "<this machine's>"
+      },
+      {
+        "failing": "warns",
+        "found": "<this machine's>",
+        "id": "build.clock",
+        "runs": "build-start",
+        "state": "<this machine's>"
+      },
+      {
+        "failing": "refuses",
+        "found": "the machine's store of roots yields roots",
+        "id": "build.trust-store",
+        "runs": "doctor",
+        "state": "held"
+      },
+      {
+        "failing": "warns",
+        "found": "http://deb.debian.org/debian/dists/trixie/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian/dists/trixie/InRelease: the connection failed: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111); http://deb.debian.org/debian-security/dists/trixie-security/InRelease through http://127.0.0.1:9 did not answer: http://deb.debian.org/debian-security/dists/trixie-security/InRelease: the connection failed: the proxy http://127.0.0.1:9 cannot be reached: Connection refused (os error 111)",
+        "id": "build.network",
+        "runs": "doctor",
+        "state": "short"
+      },
+      {
+        "failing": "warns",
+        "id": "build.threads",
+        "row": "M15.55",
+        "runs": "build-start",
+        "state": "reserved"
+      },
+      {
+        "failing": "refuses",
+        "id": "build.vm-kvm",
+        "row": "M15.43",
+        "runs": "build-start",
+        "state": "reserved"
+      },
+      {
+        "failing": "warns",
+        "found": "<this machine's>",
+        "id": "host.cpu",
+        "runs": "doctor",
+        "state": "<this machine's>"
+      }
+    ]
+  }
+}

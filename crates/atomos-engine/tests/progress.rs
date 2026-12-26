@@ -91,8 +91,7 @@ fn every_step_is_said_to_begin_and_end_in_order_and_how() {
     }
 }
 
-/// A module whose one step installs packages, which a build with no sandbox
-/// refuses before it fetches anything.
+/// A module whose one step installs packages, and names no archive.
 struct Installs;
 
 impl Module for Installs {
@@ -128,9 +127,12 @@ impl Legacy for Installs {
 }
 
 #[test]
-fn a_build_that_cannot_install_stops_at_its_first_stage() {
-    // A build that cannot install stops before it fetches anything: the
-    // stage that asks whether the sandbox can be made began, and did not end.
+fn a_build_without_a_sandbox_is_not_refused_before_the_archive_is_read() {
+    // A build whose sandbox cannot be made may still take every step from
+    // the cache (decision 0055): the archive is asked first, which says
+    // what the cache holds. Here no module names an archive, so it stops
+    // at the indexes -- the stage after the release -- before the sandbox
+    // is asked.
     let registry = Registry::new(vec![Box::new(Installs)], |_| {
         atomos_modulekit::registry::Derived::new(1, true)
     })
@@ -144,8 +146,12 @@ fn a_build_that_cannot_install_stops_at_its_first_stage() {
         &atomos_engine::material::Given::new(),
         &recorded,
     );
-    assert!(refused.is_err(), "no sandbox, no build");
-    assert_eq!(recorded.said(), ["began 0"]);
+    let Err(refused) = refused else {
+        panic!("no archive, no build");
+    };
+    let said = atomos_error::said(&refused);
+    assert!(said.contains("no module names an archive"), "{said}");
+    assert_eq!(recorded.said(), ["began 0", "ended 0 Ran", "began 1"]);
 }
 
 /// A module whose step builds from source and signs what it installs, as
@@ -190,8 +196,8 @@ impl Legacy for Signs {
 #[test]
 fn a_build_that_signs_a_module_goes_on_as_any_other() {
     // Every build has its db key (Q-405), so a plan with a step that signs
-    // a module begins as any other, and stops where any build does without
-    // a sandbox.
+    // a module begins as any other, and stops where any build does whose
+    // modules name no archive: at the indexes.
     let registry = Registry::new(vec![Box::new(Signs)], |_| {
         atomos_modulekit::registry::Derived::new(1, true)
     })
@@ -205,8 +211,12 @@ fn a_build_that_signs_a_module_goes_on_as_any_other() {
         &atomos_engine::material::Given::new(),
         &recorded,
     );
-    assert!(refused.is_err(), "a build without a sandbox");
-    assert_eq!(recorded.said(), ["began 0"], "the sandbox asked, as ever");
+    assert!(refused.is_err(), "a build without an archive");
+    assert_eq!(
+        recorded.said(),
+        ["began 0", "ended 0 Ran", "began 1"],
+        "the archive asked, as ever"
+    );
 }
 
 #[test]
@@ -227,9 +237,9 @@ fn every_stage_is_known_before_the_first_begins() {
     assert_eq!(
         stages.names(),
         [
-            "Check build sandbox",
             "Verify signed Debian archive release",
             "Read package indexes",
+            "Check build sandbox",
             "Fetch rescue shell (busybox-static)",
             "install something",
             "Extract kernel for boot image",
@@ -256,9 +266,9 @@ fn every_stage_is_known_before_the_first_begins() {
             .map(|kind| (kind.phase(), kind.module()))
             .collect::<Vec<_>>(),
         [
+            ("fetch", None),
+            ("fetch", None),
             ("check", None),
-            ("fetch", None),
-            ("fetch", None),
             ("fetch", None),
             ("step", Some(module)),
             ("assemble", None),

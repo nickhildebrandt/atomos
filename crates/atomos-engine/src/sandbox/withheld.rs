@@ -6,7 +6,9 @@
 
 use std::path::Path;
 
-use super::{Error, OrUnavailable as _};
+use super::Error;
+use super::probe::Step;
+use super::steps::InStep as _;
 
 /// How many user namespaces may be made in the sandbox's, as its own `/proc`
 /// says it: a limit of the namespace's own, which its root may lower, and
@@ -74,7 +76,10 @@ pub(super) fn withhold_from_the_programs(limit: &Path) -> Result<(), Error> {
         ("gaining privileges by running a file", &privileges),
     ];
     for (what, step) in steps {
-        step().or_unavailable(format_args!("the programs could not be kept from {what}"))?;
+        step().in_step(
+            Step::Withheld,
+            format_args!("the programs could not be kept from {what}"),
+        )?;
     }
     Ok(())
 }

@@ -181,41 +181,6 @@ impl Own {
     }
 }
 
-/// Whether a kernel of `release` -- `6.12.41+deb13-amd64`, as `uname -r`
-/// says it -- keeps `user.` extended attributes on a tmpfs: [`LINUX`] or
-/// newer. A release that does not start with a version is not one.
-///
-/// # Errors
-///
-/// [`OldLinux`]: a build machine of that release lays no sandbox.
-pub fn linux(release: &str) -> Result<(), OldLinux> {
-    let mut numbers = release
-        .split(|character: char| !character.is_ascii_digit())
-        .map(str::parse::<u32>);
-    let new_enough = match (numbers.next(), numbers.next()) {
-        (Some(Ok(major)), Some(Ok(minor))) => (major, minor) >= LINUX,
-        _ => false,
-    };
-    new_enough.then_some(()).ok_or_else(|| OldLinux {
-        release: release.to_owned(),
-    })
-}
-
-/// A kernel older than [`LINUX`], whose tmpfs keeps no `user.` extended
-/// attributes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "this machine runs Linux {release:?}, whose tmpfs keeps no extended attributes in the \
-     `user.` namespace, which the programs' upper layer is marked with: a build machine needs \
-     Linux {}.{} or newer (Q-308)",
-    LINUX.0,
-    LINUX.1
-)]
-pub struct OldLinux {
-    /// The release, as the kernel says it.
-    pub release: String,
-}
-
 /// What the build machine has for the rooms of its runs: its memory and
 /// its swap, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -575,37 +540,8 @@ mod tests {
 
     use super::{
         Ballast, Crowded, Free, Given, Group, Held, LAYING, LAYING_BYTES, Machine, Own, Short,
-        allowance, linux, said, written,
+        allowance, said, written,
     };
-
-    /// Verifies: Q-308. Technique: boundary (5.19, 6.5, 6.6, 7.0), partition (no version). Oracle: specification.
-    /// Linux 6.6 for a build machine: each side of the boundary, and releases
-    /// that are no version.
-    #[test]
-    fn a_kernel_keeps_user_attributes_on_a_tmpfs_from_6_6_on() {
-        for (release, kept) in [
-            ("6.6.0", true),
-            ("6.6", true),
-            ("6.12.41+deb13-amd64", true),
-            ("7.0.0-rc1", true),
-            ("6.5.13", false),
-            ("6.1.0-28-amd64", false),
-            ("5.19.0", false),
-            ("6", false),
-            ("", false),
-            ("linux", false),
-            ("6.x", false),
-        ] {
-            assert_eq!(linux(release).is_ok(), kept, "{release:?}");
-        }
-        let old = linux("6.1.0-28-amd64").expect_err("older than 6.6");
-        assert_eq!(
-            atomos_error::said(&old),
-            "this machine runs Linux \"6.1.0-28-amd64\", whose tmpfs keeps no extended \
-             attributes in the `user.` namespace, which the programs' upper layer is marked \
-             with: a build machine needs Linux 6.6 or newer (Q-308)"
-        );
-    }
 
     /// Verifies: Q-308. Technique: boundary (a byte each side). Oracle: specification.
     /// The RAM and swap the bounds need, checked: a room is held by memory and
