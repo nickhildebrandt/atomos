@@ -44,6 +44,8 @@ use std::os::fd::AsFd as _;
 use std::sync::{Arc, Mutex, Weak};
 
 use atomos_wayland_protocols::WireString;
+use atomos_wayland_protocols::ext_data_control::server::ext_data_control_device_v1::ExtDataControlDeviceV1;
+use atomos_wayland_protocols::ext_data_control::server::ext_data_control_offer_v1::ExtDataControlOfferV1;
 use atomos_wayland_protocols::wayland::server::wl_data_device::{self, WlDataDevice};
 use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
     self, DndAction, WlDataDeviceManager,
@@ -58,9 +60,10 @@ use wayland_server::{
 };
 
 use crate::compositor::{Role, give_role, role};
+use crate::data_control::Held;
 use crate::locking::locked;
 use crate::seat::{Inner, SeatData, SeatState};
-use crate::selection::{self, Offered, Protocol, SelectionHandler, may_be_offered};
+use crate::selection::{self, Judged, Offered, Protocol, SelectionHandler, Source, may_be_offered};
 use crate::serial::Serial;
 
 /// The version of `wl_data_device_manager` served: 4, with drag-and-drop
@@ -117,11 +120,11 @@ pub trait DataDeviceHandler: SelectionHandler {
 /// What a `wl_data_source` carries: what its client said of it.
 #[derive(Debug, Default)]
 pub struct DataSourceData {
-    inner: Mutex<Source>,
+    inner: Mutex<SourceState>,
 }
 
 #[derive(Debug, Default)]
-struct Source {
+struct SourceState {
     offered: Offered,
     actions: Option<DndAction>,
     /// Whether a drag was asked for with it: its actions are set before.
@@ -165,7 +168,7 @@ fn source_actions(source: &WlDataSource) -> DndAction {
 
 /// How an offer is made: the compositor's state type's, so that the seat
 /// can make one for the device of a client the focus moves to.
-type Introduce = fn(&WlDataDevice, &WlDataSource, Purpose) -> Option<WlDataOffer>;
+type Introduce = fn(&WlDataDevice, Offering<'_>) -> Option<WlDataOffer>;
 
 /// What a `wl_data_device` carries: the seat it is for, that seat's
 /// shared state, and how offers are made on it.
@@ -184,22 +187,40 @@ impl DataDeviceData {
     }
 }
 
-/// What an offer is for.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Purpose {
-    /// The clipboard.
-    Selection,
-    /// A drag over a surface of the offer's client.
-    Drag,
+/// What an offer is made of.
+#[derive(Debug, Clone, Copy)]
+enum Offering<'a> {
+    /// The clipboard's source.
+    Selection(&'a Source<WlDataSource>),
+    /// The source of a drag over a surface of the offer's client.
+    Drag(&'a WlDataSource),
 }
 
-/// What a `wl_data_offer` carries: the source it offers, the seat whose
-/// selection or drag it is of, and, for a drag, how far the drag went.
+/// What a `wl_data_offer` carries: the seat whose selection or drag it is
+/// of, and what it offers.
 #[derive(Debug)]
 pub struct DataOfferData {
-    source: WlDataSource,
     seat: Weak<Mutex<Inner>>,
-    drag: Option<Mutex<DragOffer>>,
+    of: Of,
+}
+
+/// What an offer offers.
+#[derive(Debug)]
+enum Of {
+    /// The clipboard's source: a client's, or the clipboard history's.
+    Selection(Source<WlDataSource>),
+    /// A drag's source, and how far the drag went with this offer.
+    Drag(WlDataSource, Mutex<DragOffer>),
+}
+
+impl Of {
+    /// How far the drag went with the offer, where it is a drag's.
+    const fn drag(&self) -> Option<&Mutex<DragOffer>> {
+        match self {
+            Self::Drag(_, drag) => Some(drag),
+            Self::Selection(_) => None,
+        }
+    }
 }
 
 /// How far a drag went with one offer.
@@ -265,13 +286,21 @@ impl Protocol for Clipboard {
 
     const NONE_ON_LEAVING: bool = false;
 
-    fn introduce(device: &WlDataDevice, source: &WlDataSource) -> Option<WlDataOffer> {
+    fn introduce(device: &WlDataDevice, source: &Source<WlDataSource>) -> Option<WlDataOffer> {
         let data = device.data::<DataDeviceData>()?;
-        (data.introduce)(device, source, Purpose::Selection)
+        (data.introduce)(device, Offering::Selection(source))
     }
 
     fn selection(device: &WlDataDevice, offer: Option<&WlDataOffer>) {
         device.selection(offer);
+    }
+
+    fn control_selection(device: &ExtDataControlDeviceV1, offer: Option<&ExtDataControlOfferV1>) {
+        device.selection(offer);
+    }
+
+    fn held(source: &Source<WlDataSource>) -> Held {
+        Held::Clipboard(source.clone())
     }
 
     fn cancelled(source: &WlDataSource) {
@@ -283,6 +312,12 @@ impl Protocol for Clipboard {
     /// and so is told nothing of a refusal, as of a drag's end (`cancel`).
     fn refused(source: &WlDataSource) {
         cancel(Some(source));
+    }
+
+    fn mime_types(source: &WlDataSource) -> Vec<WireString> {
+        source
+            .data::<DataSourceData>()
+            .map_or_default(DataSourceData::mime_types)
     }
 
     fn offers(source: &WlDataSource, mime_type: &str) -> bool {
@@ -300,40 +335,43 @@ impl Protocol for Clipboard {
     }
 }
 
-/// An offer of `source` made on `device` for `purpose`, its mime types --
-/// and, for a drag from version 3, the source's actions -- told after it.
-fn introduce<D>(
-    device: &WlDataDevice,
-    source: &WlDataSource,
-    purpose: Purpose,
-) -> Option<WlDataOffer>
+/// An offer of `offering` made on `device`, its mime types -- and, for a
+/// drag from version 3, the source's actions -- told after it.
+fn introduce<D>(device: &WlDataDevice, offering: Offering<'_>) -> Option<WlDataOffer>
 where
     D: Dispatch<WlDataOffer, DataOfferData> + 'static,
 {
     let client = device.client()?;
     let handle = DisplayHandle::from(device.handle().upgrade()?);
     let seat = Arc::downgrade(device.data::<DataDeviceData>()?.shared.inner());
-    let mime_types = source.data::<DataSourceData>()?.mime_types();
-    let drag = (purpose == Purpose::Drag).then(|| Mutex::new(DragOffer::default()));
+    let (mime_types, of) = match offering {
+        Offering::Selection(source) => (
+            selection::mime_types::<Clipboard>(source),
+            Of::Selection(source.clone()),
+        ),
+        Offering::Drag(source) => (
+            Clipboard::mime_types(source),
+            Of::Drag(source.clone(), Mutex::new(DragOffer::default())),
+        ),
+    };
     let offer = client
         .create_resource::<WlDataOffer, DataOfferData, D>(
             &handle,
             device.version(),
-            DataOfferData {
-                source: source.clone(),
-                seat,
-                drag,
-            },
+            DataOfferData { seat, of },
         )
         .ok()?;
     device.data_offer(&offer);
     for mime_type in mime_types {
         offer.offer(mime_type);
     }
-    if purpose == Purpose::Drag && offer.version() >= wl_data_offer::EVENT_SOURCE_ACTIONS_SINCE {
+    let Offering::Drag(source) = offering else {
+        return Some(offer);
+    };
+    if offer.version() >= wl_data_offer::EVENT_SOURCE_ACTIONS_SINCE {
         offer.source_actions(source_actions(source));
     }
-    if purpose == Purpose::Drag && offer.version() < wl_data_offer::REQUEST_SET_ACTIONS_SINCE {
+    if offer.version() < wl_data_offer::REQUEST_SET_ACTIONS_SINCE {
         // A target older than version 3 sets no actions: it copies, as
         // Weston's and Mutter's `data_offer_choose_action` take it, where
         // the source copies; the source is told.
@@ -452,7 +490,7 @@ impl SeatState {
             let offer = drag.source.as_ref().and_then(|source| {
                 device
                     .data::<DataDeviceData>()
-                    .and_then(|data| (data.introduce)(device, source, Purpose::Drag))
+                    .and_then(|data| (data.introduce)(device, Offering::Drag(source)))
             });
             device.enter(serial.into(), surface, x, y, offer.as_ref());
             offers.extend(offer);
@@ -578,7 +616,7 @@ fn is_acceptable(offer: &WlDataOffer) -> bool {
 
 /// `action` done on what `offer` holds of a drag, where it is a drag's.
 fn with_drag_offer<T>(offer: &WlDataOffer, action: impl FnOnce(&mut DragOffer) -> T) -> Option<T> {
-    let drag = offer.data::<DataOfferData>()?.drag.as_ref()?;
+    let drag = offer.data::<DataOfferData>()?.of.drag()?;
     Some(action(&mut locked(drag)))
 }
 
@@ -657,7 +695,15 @@ where
     ) {
         match request {
             wl_data_source::Request::Offer { mime_type } => {
-                let _kept = locked(&data.inner).offered.offer(client, handle, mime_type);
+                let marks = mime_type.as_str() == selection::SECRET_MARK;
+                let seat = {
+                    let mut held = locked(&data.inner);
+                    let _kept = held.offered.offer(client, handle, mime_type);
+                    held.offered.seat.clone()
+                };
+                if marks {
+                    selection::mark_offered::<Clipboard>(seat.as_ref(), source);
+                }
             }
             wl_data_source::Request::SetActions { dnd_actions } => {
                 let mut held = locked(&data.inner);
@@ -689,7 +735,9 @@ where
         };
         let ended = {
             let mut inner = locked(&seat);
-            inner.selections.source_gone::<Clipboard>(source);
+            inner
+                .selections
+                .source_gone::<Clipboard>(&Source::Own(source.clone()));
             let dragged = inner
                 .selections
                 .drag
@@ -727,7 +775,10 @@ where
                     return;
                 }
                 let serial = Serial::from(serial);
-                let granted = state.grants_selection(&client.id(), serial);
+                let judged = Judged {
+                    granted: state.grants_selection(&client.id(), serial),
+                    from_sensitive_field: state.copies_from_sensitive_field(&client.id()),
+                };
                 if let Some(data) = source
                     .as_ref()
                     .and_then(|source| source.data::<DataSourceData>())
@@ -739,7 +790,7 @@ where
                     &client.id(),
                     source,
                     (serial, latest),
-                    granted,
+                    judged,
                 );
             }
             wl_data_device::Request::StartDrag {
@@ -823,12 +874,8 @@ where
                         "a finished offer receives nothing",
                     );
                 } else {
-                    selection::forward::<Clipboard>(
-                        is_live(client, data),
-                        &data.source,
-                        mime_type,
-                        fd.as_fd(),
-                    );
+                    let (live, source) = live_source(client, data);
+                    selection::forward::<Clipboard>(live, &source, mime_type, fd.as_fd());
                 }
             }
             wl_data_offer::Request::Accept { mime_type, .. } => accept(offer, data, mime_type),
@@ -847,41 +894,44 @@ where
         // `destroy_data_offer` cancels it -- but for a target older than
         // version 3, which has no `finish`: its drop is done once it lets
         // the offer go, and the source is told it finished.
-        let unfinished = data
-            .drag
-            .as_ref()
-            .is_some_and(|drag| locked(drag).stage == Stage::Dropped);
-        if !unfinished || !data.source.is_alive() {
+        let Of::Drag(source, drag) = &data.of else {
+            return;
+        };
+        let unfinished = locked(drag).stage == Stage::Dropped;
+        if !unfinished || !source.is_alive() {
             return;
         }
         if offer.version() < wl_data_offer::REQUEST_FINISH_SINCE {
-            if data.source.version() >= wl_data_source::EVENT_DND_FINISHED_SINCE {
-                data.source.dnd_finished();
+            if source.version() >= wl_data_source::EVENT_DND_FINISHED_SINCE {
+                source.dnd_finished();
             }
         } else {
-            cancel(Some(&data.source));
+            cancel(Some(source));
         }
     }
 }
 
-/// Whether the offer of `data`, made to `client`, may still ask its source
-/// for data: a selection's while its source is the clipboard and its
-/// client has the focus; a drag's while the drag is over its surface or
-/// was dropped there and not finished.
-fn is_live(client: &Client, data: &DataOfferData) -> bool {
-    if !data.source.is_alive() {
-        return false;
-    }
-    match &data.drag {
-        Some(drag) => matches!(locked(drag).stage, Stage::Over | Stage::Dropped),
-        None => selection::still_offered::<Clipboard>(&data.seat, &data.source, &client.id()),
+/// The source of the offer of `data`, made to `client`, and whether the
+/// offer may still ask it for data: a selection's while its source is the
+/// clipboard and its client has the focus; a drag's while the source lives
+/// and the drag is over its surface or was dropped there and not finished.
+fn live_source(client: &Client, data: &DataOfferData) -> (bool, Source<WlDataSource>) {
+    match &data.of {
+        Of::Selection(source) => (
+            selection::still_offered::<Clipboard>(&data.seat, source, &client.id()),
+            source.clone(),
+        ),
+        Of::Drag(source, drag) => (
+            source.is_alive() && matches!(locked(drag).stage, Stage::Over | Stage::Dropped),
+            Source::Own(source.clone()),
+        ),
     }
 }
 
 /// Whether the offer of `data` is a drag's its target finished with.
 fn is_finished(data: &DataOfferData) -> bool {
-    data.drag
-        .as_ref()
+    data.of
+        .drag()
         .is_some_and(|drag| locked(drag).stage == Stage::Finished)
 }
 
@@ -889,7 +939,7 @@ fn is_finished(data: &DataOfferData) -> bool {
 /// told, while the drag is over the target or dropped there. A selection's
 /// offer takes it as feedback that changes nothing.
 fn accept(offer: &WlDataOffer, data: &DataOfferData, mime_type: Option<WireString>) {
-    let Some(drag) = &data.drag else {
+    let Of::Drag(source, drag) = &data.of else {
         return;
     };
     let mut held = locked(drag);
@@ -903,7 +953,7 @@ fn accept(offer: &WlDataOffer, data: &DataOfferData, mime_type: Option<WireStrin
             if held.accepted != mime_type {
                 held.accepted.clone_from(&mime_type);
                 drop(held);
-                data.source.target(mime_type);
+                source.target(mime_type);
             }
         }
     }
@@ -918,7 +968,7 @@ fn set_actions(
     actions: WEnum<DndAction>,
     preferred: WEnum<DndAction>,
 ) {
-    let Some(drag) = &data.drag else {
+    let Of::Drag(source, drag) = &data.of else {
         offer.post_error(
             wl_data_offer::Error::InvalidOffer,
             "a selection's offer takes no actions",
@@ -956,7 +1006,7 @@ fn set_actions(
     }
     held.actions = actions;
     held.preferred = preferred;
-    let chosen = choose_action(source_actions(&data.source), actions, preferred);
+    let chosen = choose_action(source_actions(source), actions, preferred);
     if chosen == held.chosen || held.stage == Stage::Left {
         return;
     }
@@ -966,8 +1016,8 @@ fn set_actions(
     if !dropped {
         offer.action(chosen);
     }
-    if data.source.version() >= wl_data_source::EVENT_ACTION_SINCE {
-        data.source.action(chosen);
+    if source.version() >= wl_data_source::EVENT_ACTION_SINCE {
+        source.action(chosen);
     }
 }
 
@@ -975,7 +1025,7 @@ fn set_actions(
 /// type was accepted and a final action chosen -- not none and not ask
 /// -- and the source told `dnd_finished`.
 fn finish(offer: &WlDataOffer, data: &DataOfferData) {
-    let Some(drag) = &data.drag else {
+    let Of::Drag(source, drag) = &data.of else {
         offer.post_error(
             wl_data_offer::Error::InvalidFinish,
             "a selection's offer is not finished",
@@ -1016,8 +1066,8 @@ fn finish(offer: &WlDataOffer, data: &DataOfferData) {
     }
     held.stage = Stage::Finished;
     drop(held);
-    if data.source.version() >= wl_data_source::EVENT_DND_FINISHED_SINCE {
-        data.source.dnd_finished();
+    if source.version() >= wl_data_source::EVENT_DND_FINISHED_SINCE {
+        source.dnd_finished();
     }
 }
 

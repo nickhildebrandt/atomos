@@ -12,6 +12,13 @@ use atomos_wayland::access::{Access, SandboxIdentity};
 use atomos_wayland::data_device::DATA_DEVICE_MANAGER_VERSION;
 use atomos_wayland::primary_selection::PRIMARY_SELECTION_VERSION;
 use atomos_wayland::serial::Serial;
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1::{
+    self, ExtDataControlDeviceV1,
+};
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_offer_v1::{
+    self, ExtDataControlOfferV1,
+};
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_source_v1;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_device_v1::{
     self, ZwpPrimarySelectionDeviceV1,
@@ -170,6 +177,9 @@ pub(crate) fn transfer_events(events: &[Event]) -> usize {
                     | Event::PrimaryDevice(..)
                     | Event::PrimaryOffer(..)
                     | Event::PrimarySource(..)
+                    | Event::ControlDevice(..)
+                    | Event::ControlOffer(..)
+                    | Event::ControlSource(..)
             )
         })
         .count()
@@ -222,6 +232,11 @@ pub(crate) fn offered_types(events: &[Event], offer: &ObjectId) -> Vec<String> {
                 Some(mime_type.clone())
             }
             Event::PrimaryOffer(id, zwp_primary_selection_offer_v1::Event::Offer { mime_type })
+                if id == offer =>
+            {
+                Some(String::from(mime_type.clone()))
+            }
+            Event::ControlOffer(id, ext_data_control_offer_v1::Event::Offer { mime_type })
                 if id == offer =>
             {
                 Some(String::from(mime_type.clone()))
@@ -289,12 +304,15 @@ pub(crate) fn primary_source_events(
 
 /// The accesses copy and paste and drag and drop are partitioned by, each
 /// with whether its client takes part: the lock screen's role, which never
-/// does (decision 0303, item 4) -- the control -- a sandboxed app's, and a
-/// public client's, which take part alike, nothing depending on what
+/// does (decision 0303, item 4) -- the control -- the clipboard history's,
+/// which is told the selections by data-control alone, so that no window
+/// of its is offered one marked sensitive (item 7), a sandboxed app's, and
+/// a public client's, which take part alike, nothing depending on what
 /// program a client is (SE-16, SE-17).
-pub(crate) fn partitions() -> [(Access, bool); 3] {
+pub(crate) fn partitions() -> [(Access, bool); 4] {
     [
         (Access::Shell(ShellRole::Lock), false),
+        (Access::Shell(ShellRole::ClipboardHistory), false),
         (
             Access::Sandboxed(SandboxIdentity {
                 engine: Some("de.ts13.atomos.sandbox".to_owned()),
@@ -305,4 +323,52 @@ pub(crate) fn partitions() -> [(Access, bool); 3] {
         ),
         (Access::Public, true),
     ]
+}
+
+/// Which of the two selections a data-control device was told of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Which {
+    /// The clipboard: `selection`.
+    Clipboard,
+    /// The primary selection: `primary_selection`.
+    Primary,
+}
+
+/// The selection of `which` the data-control `device` was last told of
+/// among `events`; `None` where it was told of none.
+pub(crate) fn controlled_of(
+    events: &[Event],
+    device: &ExtDataControlDeviceV1,
+    which: Which,
+) -> Option<Selected<ExtDataControlOfferV1>> {
+    events
+        .iter()
+        .filter_map(|event| match event {
+            Event::ControlDevice(
+                id,
+                ext_data_control_device_v1::Event::Selection { id: offer },
+            ) if *id == device.id() && which == Which::Clipboard => {
+                Some(Selected::of(offer.clone()))
+            }
+            Event::ControlDevice(
+                id,
+                ext_data_control_device_v1::Event::PrimarySelection { id: offer },
+            ) if *id == device.id() && which == Which::Primary => Some(Selected::of(offer.clone())),
+            _ => None,
+        })
+        .next_back()
+}
+
+/// The events of the data-control source `source`, taken.
+pub(crate) fn control_source_events(
+    events: Vec<Event>,
+    source: &ObjectId,
+) -> Vec<ext_data_control_source_v1::Event> {
+    events
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::ControlSource(id, event) if id == *source => Some(event),
+            _ => None,
+        })
+        .collect()
 }

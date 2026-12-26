@@ -30,6 +30,11 @@ pub enum ShellRole {
     /// (`js/ui/closeDialog.js`). A process of its own, so that it is shown
     /// whatever another component does.
     CloseDialog,
+    /// The clipboard history (Super+V, roadmap M22.161): the one client
+    /// told whatever any program copies, through data-control, and that
+    /// may set either selection without the focus. A process of its own,
+    /// so that no other component holds what was copied.
+    ClipboardHistory,
     /// Notifications, as banners and in their list.
     Notifications,
     /// The lock screen, the one client that may lock and unlock the
@@ -56,11 +61,12 @@ pub enum ShellRole {
 
 impl ShellRole {
     /// Every role, in the order of the enumeration.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Panel,
         Self::Overview,
         Self::Switcher,
         Self::CloseDialog,
+        Self::ClipboardHistory,
         Self::Notifications,
         Self::Lock,
         Self::Greeter,
@@ -78,6 +84,7 @@ impl ShellRole {
             Self::Overview => "overview",
             Self::Switcher => "switcher",
             Self::CloseDialog => "close-dialog",
+            Self::ClipboardHistory => "clipboard-history",
             Self::Notifications => "notifications",
             Self::Lock => "lock",
             Self::Greeter => "greeter",
