@@ -183,7 +183,8 @@ pub(crate) fn a_kiosk_of_a_heavy_page(workspace: &Workspace) -> PageKiosk {
     let kiosk = a_kiosk_of(
         workspace,
         &a_heavy_page_s_configuration(&served.url("kiosk-memory.html")),
-    );
+    )
+    .session();
     reachable(&kiosk);
     let page = PageKiosk { kiosk, served };
     painted(

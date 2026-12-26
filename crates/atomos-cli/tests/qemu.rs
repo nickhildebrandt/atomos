@@ -712,12 +712,15 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         Display::for_screen(true),
         user_network(),
     );
+    // Its claims told before anything is asked of its page: one of them
+    // stops the kiosk's session and starts it anew.
+    let told = machine.claims_told();
+    it_handed_over(&plain(told.said()));
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
 
-    it_handed_over(&said);
     // systemd greets with the system's name, atomos's (M24.56); the
     // display's description is the machine's name for a person.
     let welcome = format!("Welcome to atomos {}!", atomos_version::VERSION);
@@ -799,12 +802,13 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
         the_screen_blanks_and_wakes, the_workload_killed_leaves_the_holder,
     };
     let workspace = workspace();
-    let kiosk = a_kiosk_of_one_program(&workspace);
-    let (kernel, power) = first_frame(&kiosk);
+    let powered_on = a_kiosk_of_one_program(&workspace);
+    let (kernel, power) = first_frame(&powered_on);
     println!(
         "the program's first frame: {kernel:?} after the kernel started, {power:?} after \
          power-on"
     );
+    let kiosk = powered_on.session();
     reachable(&kiosk);
     it_came_up(&kiosk);
     the_program_fills_the_screen(&kiosk, "the kiosk as it starts");
