@@ -346,6 +346,20 @@ fn a_pool_is_made_found_imported_and_let_go_and_each_refusal_is_said_by_zfs_s_re
         listed && said.trim() == format!("{pool}\t{}", state.guid),
         "zpool does not list the pool imported:\n{said}"
     );
+    // Let go by its name alone, as the pools' creating act lets go a pool
+    // whose look failed: a name no pool is imported by is refused, and the
+    // pool's own lets it go.
+    let none = told(zfs.let_go("atomos-none", BUSY_WHOLE, |_, _| {}));
+    assert!(
+        none.starts_with("opening the pool atomos-none: ") && none.ends_with("(EZFS_NOENT)"),
+        "{none}"
+    );
+    zfs.let_go(&pool, BUSY_WHOLE, |step, _| napped(step))
+        .expect("let go by its name");
+    assert!(
+        !zpool(&["list", "-H", "-o", "name", &pool]).0,
+        "{pool} is still imported once let go by its name"
+    );
 }
 
 /// Verifies: REQ-ZFS-8. Technique: state transition of a pool's scrub and

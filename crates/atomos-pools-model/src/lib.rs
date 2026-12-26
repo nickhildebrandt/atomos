@@ -162,8 +162,8 @@ use configuration::Identity;
 use tables::{Shown, shown};
 
 pub use creating::{
-    AskedAgain, Creation, LEAST_ASHIFT, Uncommitted, Waiting, ashift, committed, creation, kept,
-    layout, readied, uncommitted, unmarked, waits_for,
+    AskedAgain, Creation, LEAST_ASHIFT, MOST_ASHIFT, Uncommitted, Waiting, ashift, committed,
+    creation, kept, layout, readied, uncommitted, unmarked, waits_for,
 };
 pub use labels::{Content, LABEL, content, label_places};
 pub use tables::{Entry, entry};
