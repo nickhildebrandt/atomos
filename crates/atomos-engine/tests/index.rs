@@ -288,6 +288,7 @@ fn record() -> atomos_engine::manifest::Manifest {
                 static_built_using: Vec::new(),
             }],
             laid: Vec::new(),
+            accounts: atomos_engine::manifest::Accounts::default(),
             warnings: Vec::new(),
             requirements: atomos_hardware::requirements::Requirements::default(),
             declaration: String::new(),
