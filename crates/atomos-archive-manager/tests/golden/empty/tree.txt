@@ -15,7 +15,7 @@ Window AtomosArchiveManagerWindow [named]
                             Presentation GtkImage
                             Label GtkLabel "No Archive Opened" [named]
                             Label GtkLabel "Open an archive or create a new one." [named]
-                        Generic GtkBox
+                        Group AdwWrapBox
                           Button GtkButton "Open" [named]
                             Label GtkLabel "Open" [named]
                           Button GtkButton "New Archive" [named]
