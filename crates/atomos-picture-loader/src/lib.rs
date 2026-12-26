@@ -61,18 +61,29 @@ use atomos_picture::protocol::{
 /// sixteen bits a sample with alpha.
 pub const LARGEST_FRAME: u64 = MOST_PIXELS * 8;
 
+/// The descriptors the helper may hold: the default of every program of
+/// the person's (`RLIMIT_NOFILE`'s soft limit as systemd sets it). Not a
+/// wall: what keeps the helper from opening anything is its list of
+/// system calls, which holds no `open`, `socket` or `accept`, so its
+/// descriptors are the three it is handed and its frames' memory files.
+/// The number is the bound the kernel holds a descriptor's send to: it
+/// refuses the frame's memory with `ETOOMANYREFS` while the person's
+/// programs together hold more descriptors in flight than the sender's
+/// limit, and a busy desktop holds more than eight (decision 0247 §9).
+pub const DESCRIPTORS: u64 = 1024;
+
 /// The helper's limits: an address space for two of the largest frame --
 /// a whole picture and its colours converted beside it -- and a gibibyte
 /// for the picture's file and the decoders' working memory; a
 /// memory file the size of the largest frame -- the frame's memory is the
 /// one file it writes, and the kernel counts a memory file's size against
-/// this limit as any file's; eight descriptors; and thirty seconds of
+/// this limit as any file's; [`DESCRIPTORS`]; and thirty seconds of
 /// processor time, which a picture at the limit of pixels decodes and
 /// converts within on the development host.
 pub const LIMITS: Limits = Limits {
     address_space: 2 * LARGEST_FRAME + (1 << 30),
     file_size: LARGEST_FRAME,
-    descriptors: 8,
+    descriptors: DESCRIPTORS,
     processor_seconds: 30,
 };
 
@@ -127,23 +138,42 @@ pub fn confine() {
     });
 }
 
-/// The helper's work on what it was handed: [`serve`]d, or nothing where
-/// its descriptors could not be taken -- there is nothing to answer on.
-/// `given` is borrowed and never dropped: the descriptors it holds are the
-/// helper's to the end, which its filter makes.
+/// The helper's work on what it was handed: [`serve`]d, and why it ended
+/// said to the journal ([`layers::say_why_the_work_ended`]), or nothing
+/// where its descriptors could not be taken -- there is nothing to answer
+/// on. `given` is borrowed and never dropped: the descriptors it holds are
+/// the helper's to the end, which its filter makes.
 pub fn work(given: &mut Result<Given, io::Error>) {
     if let Ok(Given { image, channel }) = given {
-        serve(image, channel);
+        layers::say_why_the_work_ended(&serve(image, channel));
     }
 }
 
+/// Why the helper's work ended: its channel failed.
+#[derive(Debug, thiserror::Error)]
+pub enum Ended {
+    /// A request could not be received: the channel is no socket, or the
+    /// kernel refused the receive.
+    #[error("the decode helper's request could not be received")]
+    Received(#[source] io::Error),
+    /// An answer could not be sent: the program's end is gone, or the
+    /// kernel refused the message -- a frame's memory with `ETOOMANYREFS`
+    /// among it ([`DESCRIPTORS`]).
+    #[error("the decode helper's answer could not be sent")]
+    Sent(#[source] io::Error),
+}
+
 /// The helper's work: the picture read from `image`, then each request
-/// read from `channel` and answered, for as long as requests come. A
-/// channel that fails ends the work.
-pub fn serve(image: &mut impl Read, channel: &UnixDatagram) {
+/// read from `channel` and answered, for as long as requests come, and
+/// why it ended: a channel that fails ends the work.
+pub fn serve(image: &mut impl Read, channel: &UnixDatagram) -> Ended {
     let picture = read_picture(image);
     let mut request = [0; REQUEST_LENGTH + 1];
-    while let Ok(length) = channel.recv(&mut request) {
+    loop {
+        let length = match channel.recv(&mut request) {
+            Ok(length) => length,
+            Err(error) => return Ended::Received(error),
+        };
         let answered = Request::read(&request[..length])
             .map_err(|_| Refusal::Request)
             .and_then(|request| {
@@ -154,8 +184,8 @@ pub fn serve(image: &mut impl Read, channel: &UnixDatagram) {
             Ok(answer) => memory::sent(channel, &answer),
             Err(refusal) => channel.send(&Message::Refused(refusal).bytes()).map(|_| ()),
         };
-        if sent.is_err() {
-            return;
+        if let Err(error) = sent {
+            return Ended::Sent(error);
         }
     }
 }

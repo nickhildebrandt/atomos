@@ -26,6 +26,7 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::{OsStr, OsString};
+use std::io::Read as _;
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, RawFd};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
@@ -40,7 +41,7 @@ use atomos_confinement::layers::{
 use atomos_confinement::system_calls::{AllowList, Entry, REFUSED};
 use atomos_confinement::trace;
 use atomos_image_viewer_model::metadata;
-use atomos_picture::client::{Error, Loader};
+use atomos_picture::client::{Error, Loader, Status};
 use atomos_picture::protocol::{
     self, Colour, Format, LONGEST_MESSAGE, MemoryFormat, Message, Refusal, Request, Space,
 };
@@ -48,7 +49,7 @@ use atomos_picture_loader::decode;
 use atomos_picture_loader::{LIMITS, answer, given, memory, resize, serve, system_calls};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::io::retry_on_intr;
-use atomos_syscall::net::{RecvFlags, recvmsg};
+use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall::process::{ChildStatus, sched_getaffinity, sched_setaffinity};
 use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
@@ -137,6 +138,10 @@ fn main() {
             a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement,
         ),
         Trial::test(
+            "a_frame_is_handed_over_while_the_user_holds_many_descriptors_in_flight",
+            a_frame_is_handed_over_while_the_user_holds_many_descriptors_in_flight,
+        ),
+        Trial::test(
             "the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over",
             the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over,
         ),
@@ -188,7 +193,7 @@ fn probe(arguments: &[String]) -> ! {
         Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
         Ok(()) => match argument(1) {
             "work" => {
-                serve(&mut given.image, &given.channel);
+                let _ = serve(&mut given.image, &given.channel);
                 None
             }
             "ready" => Some("ok".to_owned()),
@@ -715,6 +720,43 @@ fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Re
     }
 }
 
+/// The descriptors the person's programs hold in flight while a frame is
+/// handed over: a busy desktop's, its compositor's buffers and keymaps,
+/// D-Bus and the other helpers' frames.
+const IN_FLIGHT: usize = 64;
+
+/// Verifies: M22.112. Technique: fault injection (descriptors in flight).
+/// Oracle: specification (`unix(7)`, `ETOOMANYREFS`: the kernel refuses a
+/// descriptor's send while the sending user holds more in flight than the
+/// sender's `RLIMIT_NOFILE`; decision 0247 §9).
+///
+/// The test's user holds [`IN_FLIGHT`] descriptors in flight on a channel
+/// nobody reads -- counted, as the kernel counts them, over every process
+/// of the user, the helper's included -- and the helper still hands its
+/// frame over.
+fn a_frame_is_handed_over_while_the_user_holds_many_descriptors_in_flight() -> Result<(), Failed> {
+    let directory = directory();
+    let (path, held) = written(directory.path(), "photo.jpg", &images::photo_jpeg(64, 48));
+    let (unread, sender) = UnixDatagram::pair().expect("a channel");
+    let descriptors = vec![held.as_fd(); IN_FLIGHT];
+    sendmsg(&sender, b"held", &descriptors, SendFlags::NOSIGNAL).map_err(|error| {
+        format!(
+            "{IN_FLIGHT} descriptors not put in flight: {}",
+            atomos_error::said(&error)
+        )
+    })?;
+    let mut loader =
+        Loader::start(Path::new(HELPER), &path).map_err(|error| atomos_error::said(&error))?;
+    let request = Request::fitted(32, 24, Colour::Native).expect("a box");
+    let frame = loader.frame(request, Timeout::Answer.duration());
+    drop(unread);
+    let frame = frame.map_err(|error| atomos_error::said(&error))?;
+    match (frame.header().width, frame.header().height) {
+        (32, 24) => Ok(()),
+        other => Err(format!("the frame: {other:?}").into()),
+    }
+}
+
 fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() -> Result<(), Failed>
 {
     let directory = directory();
@@ -746,19 +788,18 @@ fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() 
     }
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the helper inherits the test's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b)"
-)]
+/// Verifies: M22.112. Technique: fault injection (a channel that is no
+/// socket). Oracle: specification (decision 0139: a helper's exit is a call
+/// off its list; decision 0247 section 9: it says why its work ended first).
 fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Result<(), Failed> {
     let directory = directory();
     let (_, picture) = written(directory.path(), "picture.png", b"\x89PNG\r\n\x1a\n");
     // Its channel a file, not a socket: its first receive fails, its work
-    // ends, and its exit is a call off its list.
+    // ends, it says why, and its exit is a call off its list.
     let (_, channel) = written(directory.path(), "channel", b"");
     let environment = environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
-    let standard_error = std::io::stderr();
+    let (mut said, standard_error) = std::io::pipe().map_err(|error| atomos_error::said(&error))?;
     let mut helper = Helper::start(&Program {
         path: Path::new(HELPER),
         arguments: &[],
@@ -770,12 +811,21 @@ fn a_helper_whose_channel_fails_ends_its_work_and_is_ended_by_its_filter() -> Re
         environment: &environment,
     })
     .map_err(|error| atomos_error::said(&error))?;
-    match helper.wait_within(Timeout::Answer.duration()) {
-        Ok(Some(ChildStatus::Killed(Signal::SYS))) => Ok(()),
-        other => {
-            let _ = helper.end();
-            Err(format!("a helper without a channel: {other:?}").into())
-        }
+    drop(standard_error);
+    let ended = helper.wait_within(Timeout::Answer.duration());
+    if !matches!(ended, Ok(Some(ChildStatus::Killed(Signal::SYS)))) {
+        let _ = helper.end();
+        return Err(format!("a helper without a channel: {ended:?}").into());
+    }
+    let mut line = String::new();
+    said.read_to_string(&mut line)
+        .map_err(|error| atomos_error::said(&error))?;
+    let expected = "<3>the decode helper's request could not be received: \
+                    Socket operation on non-socket (os error 88)\n";
+    if line == expected {
+        Ok(())
+    } else {
+        Err(format!("it said {line:?}").into())
     }
 }
 
@@ -804,7 +854,7 @@ fn a_helper_that_does_not_answer_or_ends_early_is_said_as_such() -> Result<(), F
         Loader::start(&ending, &picture).map_err(|error| atomos_error::said(&error))?;
     match loader.frame(request, Timeout::Answer.duration()) {
         Err(Error::Ended {
-            status: ChildStatus::Exited(3),
+            status: Status(ChildStatus::Exited(3)),
         }) => Ok(()),
         other => Err(format!("an ending helper: {other:?}").into()),
     }

@@ -14,6 +14,7 @@ Document Scanner
 EFI System Partition
 GUID Partition Table
 IP address
+Image Viewer
 Kubernetes Lease
 MAC address
 MBCO

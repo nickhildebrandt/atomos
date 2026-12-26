@@ -1,0 +1,340 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: Loupe main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/loupe/-/issues\n"
+"POT-Creation-Date: 2024-04-18 09:02+0000\n"
+"PO-Revision-Date: 2024-04-22 14:30+0200\n"
+"Last-Translator: \n"
+"Language-Team: Friulian <fur@li.org>\n"
+"Language: fur\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-Generator: Poedit 3.4.2\n"
+
+msgid "_Open"
+msgstr "_Vierç"
+
+msgid "Rotate _Left"
+msgstr ""
+
+msgid "Rotate _Right"
+msgstr ""
+
+msgid "Image Viewer"
+msgstr "Visualizadôr imagjins"
+
+msgid "Main Menu"
+msgstr "Menù principâl"
+
+msgid "Toggle Fullscreen"
+msgstr "Comute modalitât plen visôr"
+
+msgid "View Images"
+msgstr "Visualize imagjins"
+
+msgid "Drag and drop images here"
+msgstr "Strissine e mole lis imagjins achì"
+
+msgid "_Open Files"
+msgstr "_Vierç files"
+
+msgid "Previous Image"
+msgstr "Imagjin precedente"
+
+msgid "Next Image"
+msgstr "Imagjin sucessive"
+
+msgid "Zoom Out"
+msgstr "Impiçulìs"
+
+msgid "Toggle Zoom"
+msgstr ""
+
+msgid "Zoom In"
+msgstr "Ingrandìs"
+
+msgid "Could not Load Image"
+msgstr "Impussibil cjariâ la imagjin"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr "Fabio Tomat <f.t.public@gmail.com>, 2024"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Siere il barcon"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Jes"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "Scurtis di _tastiere"
+
+msgid "_Help"
+msgstr "_Jutori"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Anule"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Back"
+msgstr "In_daûr"
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr "Posizion"
+
+msgid "View Options"
+msgstr ""
+
+msgid "View images"
+msgstr "Visualize imagjins"
+
+msgid "_About Image Viewer"
+msgstr "_Informazions su Visualizadôr imagjins"
+
+msgid "Open Image"
+msgstr "Vierç imagjin"
+
+msgid "Supported image formats"
+msgstr "Formâts imagjin supuartâts"
+
+msgid "All files"
+msgstr "Ducj i files"
+
+msgid "Image copied to clipboard"
+msgstr "Imagjin copiade intes notis"
+
+#. Translators: The zoom level of the image shown; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d %%"
+msgstr ""
+
+msgid "The image format is not supported."
+msgstr ""
+
+msgid "The image is damaged."
+msgstr ""
+
+msgid "The image is too large to be shown."
+msgstr ""
+
+msgid "The image could not be read."
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Navigate Images"
+msgstr "Navighe tra lis imagjins"
+
+msgctxt "shortcut window"
+msgid "Rotate Image"
+msgstr "Volte la imagjin"
+
+msgctxt "shortcut window"
+msgid "Zoom Image"
+msgstr "Ingrandìs la imagjin"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Open Files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Copy Image to Clipboard"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Next Image"
+msgstr "Imagjin sucessive"
+
+msgctxt "shortcut window"
+msgid "Previous Image"
+msgstr "Imagjin precedente"
+
+msgctxt "shortcut window"
+msgid "First Image"
+msgstr "Prime imagjin"
+
+msgctxt "shortcut window"
+msgid "Last Image"
+msgstr "Ultime imagjin"
+
+msgctxt "shortcut window"
+msgid "Rotate Clockwise"
+msgstr "Volte in sens orari"
+
+msgctxt "shortcut window"
+msgid "Rotate Counterclockwise"
+msgstr "Volte in sens antiorari"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Ingrandìs"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Impiçulìs"
+
+msgctxt "shortcut window"
+msgid "Best Fit"
+msgstr "Adate"
+
+msgctxt "shortcut window"
+msgid "Original Scale"
+msgstr "Scjale origjinâl"
+
+msgctxt "shortcut window"
+msgid "200% Scale"
+msgstr "Scjale al 200%"
+
+msgctxt "shortcut window"
+msgid "Toggle Fullscreen"
+msgstr "Comute la modalitât plen visôr"
+
+msgctxt "shortcut window"
+msgid "Leave Fullscreen"
+msgstr "Jes dal plen visôr"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Picture;Graphics;Loupe;"
+msgstr "Imagjin;Figure;Grafiche;Loupe;"
+
+msgid "Browse through your images and inspect their metadata with:"
+msgstr "Sgarfe tra lis tôs imagjins e ispezione i lôr metadâts cun:"
+
+msgid "Extendable and sandboxed image decoding"
+msgstr "Decodifiche de imagjin isolade e slungjabile"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximized when it was last closed."
+msgstr ""

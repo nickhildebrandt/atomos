@@ -1,0 +1,347 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: loupe main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/loupe/-/issues\n"
+"POT-Creation-Date: 2025-03-05 23:37+0000\n"
+"PO-Revision-Date: 2025-03-08 22:15+0200\n"
+"Last-Translator: \n"
+"Language-Team: Lithuanian <gnome-lt@lists.akl.lt>\n"
+"Language: lt\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Plural-Forms: nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);\n"
+"X-Generator: Poedit 3.5\n"
+
+msgid "_Open"
+msgstr "_Atverti"
+
+msgid "Rotate _Left"
+msgstr ""
+
+msgid "Rotate _Right"
+msgstr ""
+
+msgid "Image Viewer"
+msgstr "Paveikslėlių žiūryklė"
+
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgid "Toggle Fullscreen"
+msgstr "Perjungti viso ekrano veikseną"
+
+msgid "View Images"
+msgstr "Rodyti paveikslėlius"
+
+msgid "Drag and drop images here"
+msgstr "Atitempkite paveikslėlius čia"
+
+msgid "_Open Files"
+msgstr "_Atverti failus"
+
+msgid "Previous Image"
+msgstr "Ankstesnis paveikslėlis"
+
+msgid "Next Image"
+msgstr "Kitas paveikslėlis"
+
+msgid "Zoom Out"
+msgstr "Atitolinti"
+
+msgid "Toggle Zoom"
+msgstr "Perjungti mastelį"
+
+msgid "Zoom In"
+msgstr "Priartinti"
+
+msgid "Could not Load Image"
+msgstr "Nepavyko įkelti paveikslėlio"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"Išvertė:\n"
+"Aurimas Černius <aurisc4@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_Klaviatūros trumpiniai"
+
+msgid "_Help"
+msgstr "_Žinynas"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "Atsisakyti"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+
+msgid "_Back"
+msgstr "_Grįžti"
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr "Vieta"
+
+msgid "View Options"
+msgstr ""
+
+msgid "View images"
+msgstr "Žiūrėti paveikslėlius"
+
+msgid "_About Image Viewer"
+msgstr "_Apie paveikslėlių žiūryklę"
+
+msgid "Open Image"
+msgstr "Atverti paveikslėlį"
+
+msgid "Supported image formats"
+msgstr "Palaikomi paveikslėlių formatai"
+
+msgid "All files"
+msgstr "Visi failai"
+
+msgid "Image copied to clipboard"
+msgstr "Paveikslėlis nukopijuotas į iškarpinę"
+
+#. Translators: The zoom level of the image shown; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d %%"
+msgstr ""
+
+msgid "The image format is not supported."
+msgstr ""
+
+msgid "The image is damaged."
+msgstr ""
+
+msgid "The image is too large to be shown."
+msgstr ""
+
+msgid "The image could not be read."
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Navigate Images"
+msgstr "Judėti paveikslėliais"
+
+msgctxt "shortcut window"
+msgid "Rotate Image"
+msgstr "Pasukti paveikslėlį"
+
+msgctxt "shortcut window"
+msgid "Zoom Image"
+msgstr "Paveikslėlio mastelis"
+
+msgctxt "shortcut window"
+msgid "View"
+msgstr "Rodinys"
+
+msgctxt "shortcut window"
+msgid "Open Files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Copy Image to Clipboard"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Next Image"
+msgstr "Kitas paveikslėlis"
+
+msgctxt "shortcut window"
+msgid "Previous Image"
+msgstr "Ankstesnis paveikslėlis"
+
+msgctxt "shortcut window"
+msgid "First Image"
+msgstr "Pirmas paveikslėlis"
+
+msgctxt "shortcut window"
+msgid "Last Image"
+msgstr "Paskutinis paveikslėlis"
+
+msgctxt "shortcut window"
+msgid "Rotate Clockwise"
+msgstr "Pasukti pagal laikrodžio rodyklę"
+
+msgctxt "shortcut window"
+msgid "Rotate Counterclockwise"
+msgstr "Pasukti prieš laikrodžio rodyklę"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "Priartinti paveikslėlį"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "Atitolinti paveikslėlį"
+
+msgctxt "shortcut window"
+msgid "Best Fit"
+msgstr "Geriausias"
+
+msgctxt "shortcut window"
+msgid "Original Scale"
+msgstr "Pradinis dydis"
+
+msgctxt "shortcut window"
+msgid "200% Scale"
+msgstr "200% mastelis"
+
+msgctxt "shortcut window"
+msgid "Toggle Fullscreen"
+msgstr "Perjungti viso ekrano veikseną"
+
+msgctxt "shortcut window"
+msgid "Leave Fullscreen"
+msgstr "Palikti viso ekrano veikseną"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Picture;Graphics;Loupe;"
+msgstr "Paveikslėlis;Grafika;Loupe;"
+
+msgid "Browse through your images and inspect their metadata with:"
+msgstr "Naršykite savo paveikslėlius ir peržiūrėkite jų metaduomenis su:"
+
+msgid "Extendable and sandboxed image decoding"
+msgstr "Plečiamas ir apribotas paveikslėlio iškodavimas"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximized when it was last closed."
+msgstr ""

@@ -1221,6 +1221,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
+ "atomos-name-order",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -1228,7 +1229,6 @@ dependencies = [
  "proptest",
  "tempfile",
  "thiserror",
- "unicode-normalization",
 ]
 
 [[package]]
@@ -1489,14 +1489,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-image-viewer"
+version = "0.1.0"
+dependencies = [
+ "atomos-confinement",
+ "atomos-desktop-kit",
+ "atomos-desktop-testkit",
+ "atomos-error",
+ "atomos-gettext",
+ "atomos-image-viewer-model",
+ "atomos-journal",
+ "atomos-picture",
+ "atomos-picture-loader",
+ "atomos-testkit",
+ "gio",
+ "glib",
+ "gtk4",
+ "libadwaita",
+ "png",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-name-order",
  "atomos-png",
  "atomos-testkit",
  "flate2",
  "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -1926,6 +1951,15 @@ dependencies = [
  "atomos-testkit",
  "proptest",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-name-order"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "unicode-normalization",
 ]
 
 [[package]]

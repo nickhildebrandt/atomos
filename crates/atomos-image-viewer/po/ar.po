@@ -1,0 +1,366 @@
+msgid ""
+msgstr ""
+"Project-Id-Version: loupe main\n"
+"Report-Msgid-Bugs-To: https://gitlab.gnome.org/GNOME/loupe/-/issues\n"
+"POT-Creation-Date: 2025-01-31 13:29+0000\n"
+"PO-Revision-Date: 2025-03-08 22:22+0300\n"
+"Last-Translator: Khalid Abu Shawarib <khalid.shawarib@gmail.com>\n"
+"Language-Team: Arabic <doc@arabeyes.org>\n"
+"Language: ar\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"X-DL-Lang: ar\n"
+"X-DL-Module: loupe\n"
+"X-DL-Branch: main\n"
+"X-DL-Domain: po\n"
+"X-DL-State: Translating\n"
+"Plural-Forms: nplurals=6; plural= n==0 ? 0 : n==1 ? 1 : n==2 ? 2 : n%100>=3 && n%100<=10 ? 3 : n%100>=11 && n%100<=99 ? 4 : 5;\n"
+"X-Generator: Gtranslator 47.1\n"
+
+msgid "_Open"
+msgstr "ا_فتح"
+
+msgid "Rotate _Left"
+msgstr ""
+
+msgid "Rotate _Right"
+msgstr ""
+
+msgid "Image Viewer"
+msgstr "عارض الصور"
+
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgid "Toggle Fullscreen"
+msgstr "بدِّل ملء الشاشة"
+
+msgid "View Images"
+msgstr " طالع الصور"
+
+msgid "Drag and drop images here"
+msgstr "اسحب وأفلت الصور هنا"
+
+msgid "_Open Files"
+msgstr "ا_فتح ملفات"
+
+msgid "Previous Image"
+msgstr "الصورة السابقة"
+
+msgid "Next Image"
+msgstr "الصورة التالية"
+
+msgid "Zoom Out"
+msgstr "بعِّد"
+
+msgid "Toggle Zoom"
+msgstr ""
+
+msgid "Zoom In"
+msgstr "قرِّب"
+
+msgid "Could not Load Image"
+msgstr "تعذَّر تحميل الصورة"
+
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgid "translator-credits"
+msgstr ""
+"خالد أبوشوارب <kas@gnome.org>\n"
+"علي <ali_yo19@proton.me>\n"
+"علي جلال <AleuqabAli@gmail.com>"
+
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرج"
+
+msgid "_Preferences"
+msgstr ""
+
+msgid "_Keyboard Shortcuts"
+msgstr "_اختصارات لوحة المفاتيح"
+
+msgid "_Help"
+msgstr "ال_مساعدة"
+
+msgid "Part of the atomos Desktop."
+msgstr ""
+
+#. Translators: %1$s is where the licence's text is on the machine, a link to keep as it is; %2$s is the licence's name
+msgid "This program comes with absolutely no warranty. You may share and change it under the terms of the <a href=\"%1$s\">%2$s</a>."
+msgstr ""
+
+#. Translators: %1$s and %4$s are where the licences' texts are on the machine, links to keep as they are; %2$s is the original's licence; %3$s is the year the atomos Desktop changed it; %5$s is the licence of the changed version
+msgid "Licensed under the <a href=\"%1$s\">%2$s</a>. The atomos Desktop changed it in %3$s, and the changed version is licensed under the <a href=\"%4$s\">%5$s</a>."
+msgstr ""
+
+#. Translators: %s is where the library's copyright file is on the machine, a link to keep as it is
+msgid "Its licences and authors are named in <a href=\"%s\">its copyright file</a>."
+msgstr ""
+
+#. Translators: %s is the name of the project the app is based on, such as GNOME Calculator
+msgid "Authors of %s"
+msgstr ""
+
+msgid "GNU General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU General Public License, version 3 or later"
+msgstr ""
+
+msgid "GNU Library General Public License, version 2 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 2.1 or later"
+msgstr ""
+
+msgid "GNU Lesser General Public License, version 3 or later"
+msgstr ""
+
+msgid "Apache License, Version 2.0"
+msgstr ""
+
+msgid "The manual is not installed"
+msgstr ""
+
+msgid "The manual could not be opened"
+msgstr ""
+
+msgid "Operations"
+msgstr ""
+
+msgid "Cancel"
+msgstr "ألغِ"
+
+msgid "Finished"
+msgstr ""
+
+msgid "Cancelled"
+msgstr ""
+
+#. Translators: %d is how many operations ended while no window of the app was open
+msgid "%d operation has ended"
+msgid_plural "%d operations have ended"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
+
+msgid "Operations are running"
+msgstr ""
+
+msgid "Operation Still Running"
+msgid_plural "Operations Still Running"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
+
+msgid "It can keep running after the window closes, and a notification tells when it has ended."
+msgid_plural "They can keep running after the window closes, and a notification tells when they have ended."
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
+
+msgid "_Keep Running"
+msgstr ""
+
+msgid "_Cancel Operation"
+msgid_plural "_Cancel Operations"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+msgstr[4] ""
+msgstr[5] ""
+
+msgid "_Back"
+msgstr "_عُد"
+
+msgid "Search"
+msgstr ""
+
+msgid "Location"
+msgstr "الموضع"
+
+msgid "View Options"
+msgstr ""
+
+msgid "View images"
+msgstr "طالع الصور"
+
+msgid "_About Image Viewer"
+msgstr "_عن عارض الصور"
+
+msgid "Open Image"
+msgstr "افتح صورة"
+
+msgid "Supported image formats"
+msgstr "صيغ الصور المدعومة"
+
+msgid "All files"
+msgstr "كل الملفات"
+
+msgid "Image copied to clipboard"
+msgstr "نُسِخت الصورة إلى الحافظة"
+
+#. Translators: The zoom level of the image shown; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
+msgid "%d %%"
+msgstr ""
+
+msgid "The image format is not supported."
+msgstr ""
+
+msgid "The image is damaged."
+msgstr ""
+
+msgid "The image is too large to be shown."
+msgstr ""
+
+msgid "The image could not be read."
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Navigate Images"
+msgstr "التنقل بين الصور"
+
+msgctxt "shortcut window"
+msgid "Rotate Image"
+msgstr "تدوير الصورة"
+
+msgctxt "shortcut window"
+msgid "Zoom Image"
+msgstr "تقريب الصورة"
+
+#, fuzzy
+msgctxt "shortcut window"
+msgid "View"
+msgstr "حركة إطار العرض"
+
+msgctxt "shortcut window"
+msgid "Open Files"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Copy Image to Clipboard"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Next Image"
+msgstr "الصورة التالية"
+
+msgctxt "shortcut window"
+msgid "Previous Image"
+msgstr "الصورة السابقة"
+
+msgctxt "shortcut window"
+msgid "First Image"
+msgstr "أول صورة"
+
+msgctxt "shortcut window"
+msgid "Last Image"
+msgstr "آخر صورة"
+
+msgctxt "shortcut window"
+msgid "Rotate Clockwise"
+msgstr "دوِّر مع عقارب الساعة"
+
+msgctxt "shortcut window"
+msgid "Rotate Counterclockwise"
+msgstr "دوِّر عكس عقارب الساعة"
+
+msgctxt "shortcut window"
+msgid "Zoom In"
+msgstr "قرِّب"
+
+msgctxt "shortcut window"
+msgid "Zoom Out"
+msgstr "بعِّد"
+
+msgctxt "shortcut window"
+msgid "Best Fit"
+msgstr "أنسب احتواء"
+
+msgctxt "shortcut window"
+msgid "Original Scale"
+msgstr "التحجيم الأصلي"
+
+msgctxt "shortcut window"
+msgid "200% Scale"
+msgstr "تحجيم 200%"
+
+msgctxt "shortcut window"
+msgid "Toggle Fullscreen"
+msgstr "بدِّل ملء الشاشة"
+
+msgctxt "shortcut window"
+msgid "Leave Fullscreen"
+msgstr "اخرج من ملء الشاشة"
+
+#. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
+msgid "Picture;Graphics;Loupe;"
+msgstr "Picture;Graphics;Loupe;رسوميات;صور;عدسة;لوب;"
+
+msgid "Browse through your images and inspect their metadata with:"
+msgstr "تصفح صورك وتفقد البيانات الوصفية مع:"
+
+msgid "Extendable and sandboxed image decoding"
+msgstr "فك ترميز صور معزول وقابل للتمديد"
+
+msgid "Window width"
+msgstr ""
+
+msgid "The width the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window height"
+msgstr ""
+
+msgid "The height the main window had when it was last closed, not maximized; -1 leaves the window its own."
+msgstr ""
+
+msgid "Window maximized"
+msgstr ""
+
+msgid "Whether the main window was maximized when it was last closed."
+msgstr ""

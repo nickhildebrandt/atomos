@@ -659,11 +659,11 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
+ "atomos-name-order",
  "atomos-syscall",
  "atomos-syscall-process",
  "jiff",
  "thiserror",
- "unicode-normalization",
 ]
 
 [[package]]
@@ -969,6 +969,7 @@ dependencies = [
 name = "atomos-image-viewer-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-name-order",
  "atomos-png",
  "thiserror",
 ]
@@ -1176,6 +1177,13 @@ name = "atomos-multiprecision"
 version = "0.1.0"
 dependencies = [
  "thiserror",
+]
+
+[[package]]
+name = "atomos-name-order"
+version = "0.1.0"
+dependencies = [
+ "unicode-normalization",
 ]
 
 [[package]]
@@ -1414,6 +1422,7 @@ dependencies = [
  "atomos-version",
  "moxcms",
  "png",
+ "thiserror",
  "zune-jpeg",
 ]
 

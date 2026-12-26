@@ -40,8 +40,12 @@ atomos-version = { workspace = true }
 # The picture's ICC profile read and applied (decision 0247).
 moxcms = { workspace = true }
 # The picture decoded by the memory-safe decoders glycin uses (decisions
-# 0235 and 0247): PNG and JPEG, each whole (measurement 0173).
+# 0235 and 0247): a PNG, whole (measurement 0173).
 png = { workspace = true }
+# Why the helper's work ended, the error it says to the journal with its
+# cause (§5d rule 39); in the tests, why an answer stopped short.
+thiserror = { workspace = true }
+# The other of glycin's decoders: a JPEG, whole (measurement 0173).
 zune-jpeg = { workspace = true }
 
 [dev-dependencies]
@@ -56,9 +60,6 @@ libtest-mimic = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }
-# Why a helper's answer stopped short, an error said with its causes
-# (§5d rule 39).
-thiserror = { workspace = true }
 
 [lints]
 workspace = true
