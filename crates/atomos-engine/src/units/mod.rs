@@ -830,6 +830,17 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
     services_of(image, Manager::System)
 }
 
+/// The section of its type's own of every unit of the type `kind` --
+/// `[Timer]` of a timer, `[Socket]` of a socket -- by the unit's name, as
+/// systemd loads the unit: as [`services`] loads a service, a unit masked
+/// read by nobody.
+pub(crate) fn sections(image: &Rootfs, kind: &str, section: &str) -> BTreeMap<String, Section> {
+    loaded(image, kind, section)
+        .into_iter()
+        .map(|unit| (unit.name().to_owned(), unit.service))
+        .collect()
+}
+
 /// Every unit of the type `kind` of the machine's manager in the image, as
 /// [`services`] reads a service, the assignments of its section `own` in
 /// [`Loaded::service`]: a socket's `[Socket]`.

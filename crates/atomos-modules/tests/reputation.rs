@@ -289,7 +289,9 @@ fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_load
     );
     assert!(
         reloaded.ends_with(
-            "[Service]\nExecReload=/usr/bin/systemctl --no-block restart atomos-feeds-sets.service\n"
+            "[Service]\nExecReload=/usr/bin/systemctl --no-block restart atomos-feeds-sets.service\n\
+             # By its stream (decision 0256): a command beside its program ends by itself, \
+             perhaps before journald has read its last lines.\nUnsetEnvironment=JOURNAL_STREAM\n"
         ),
         "{reloaded}"
     );
