@@ -30,21 +30,24 @@
 //!   of the row ([`compared`]).
 //! - A row nobody touches grows old with the calendar, not with a change:
 //!   that is no gate's to refuse (archreview-r48, R48-4: a check whose
-//!   verdict a date turns red fails every lane at once). [`lapsed`] names
-//!   each such row for the CI's scheduled job `technology-choices`, which
-//!   the driver hands the day.
+//!   verdict a date turns red fails every lane at once).
+//!   [`lapsed`](crate::technology_register::lapsed) names each such row for
+//!   the CI's scheduled job `technology-choices`, which the driver hands
+//!   the day. The register is read by its one reader,
+//!   [`technology_register`](crate::technology_register), which that job's
+//!   program counts as its own code.
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
-use pulldown_cmark::HeadingLevel;
-
-use super::{missing, read, standards::cells};
+use super::missing;
 use crate::change::{Change, ChangeRule, Compared, Pair};
 use crate::day::Day;
 use crate::lists::questions::{is_question, questions};
+use crate::markdown::read;
 use crate::records::out_of_force;
 use crate::roadmap::{self, PATH as ROADMAP};
+use crate::technology_register::{LOOK_DAYS, REGISTER, Row, register};
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The id of the rule over the register in one tree.
@@ -52,12 +55,6 @@ const ID: &str = "C-TECHNOLOGY-1";
 
 /// The id of the rule over the rows a change writes.
 const LOOKED_ID: &str = "C-TECHNOLOGY-2";
-
-/// The page that keeps the register, from the repository's root.
-pub const REGISTER: &str = "docs/planning/performance.md";
-
-/// The heading of its section.
-const SECTION: &str = "Technology choices";
 
 /// The decisions' records, from the repository's root.
 const DECISIONS: &str = "docs/decisions/";
@@ -71,25 +68,10 @@ const QUESTIONS: &str = "docs/QUESTIONS.md";
 /// What a finding of an absent place names as its reader.
 const READER: &str = "the register of technology choices";
 
-/// How many days a look lasts: seven rounds of the standing review, which
-/// takes two layers a round, walk every layer within it (oldtechnology,
-/// §7).
-pub const LOOK_DAYS: i64 = 60;
-
 /// How many days after the day of the run, UTC, a look may be dated: a
 /// day is written where its writer is, and no time zone is more than a day
 /// ahead of UTC (UTC+14).
 const AHEAD_DAYS: i64 = 1;
-
-/// The register's columns, in their order.
-const COLUMNS: [&str; 6] = [
-    "Layer",
-    "Choice",
-    "Chosen by",
-    "Alternatives compared",
-    "Open gap, carried by",
-    "Looked at",
-];
 
 /// The layers of the system the register looks at, each at least once:
 /// the list the standing review takes two of a round.
@@ -113,162 +95,6 @@ const LAYERS: [&str; 14] = [
 /// What a row's cell says where no record chose the choice, or no gap is
 /// open.
 const NONE: &str = "none";
-
-/// A row of the register, as written.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Row<'a> {
-    /// Its line, from one.
-    line: usize,
-    /// Its cells, in the order of [`COLUMNS`].
-    cells: [&'a str; 6],
-}
-
-impl<'a> Row<'a> {
-    /// The layer and the choice: what names the row.
-    fn key(&self) -> (&'a str, &'a str) {
-        (self.cells[0], self.cells[1])
-    }
-
-    /// The records that chose it.
-    fn chosen_by(&self) -> &'a str {
-        self.cells[2]
-    }
-
-    /// The alternatives compared, each attributed to its record.
-    fn alternatives(&self) -> &'a str {
-        self.cells[3]
-    }
-
-    /// The open gap, and the rows that carry it.
-    fn carried_by(&self) -> &'a str {
-        self.cells[4]
-    }
-
-    /// The day it was last looked at, as written.
-    fn looked_at(&self) -> &'a str {
-        self.cells[5]
-    }
-}
-
-/// The register a page holds: its rows, and what is wrong with its form,
-/// each by its line.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct Register<'a> {
-    /// The line of its columns' head; none where the page holds no table.
-    head: Option<usize>,
-    /// Its rows of the right number of cells.
-    rows: Vec<Row<'a>>,
-    /// What is wrong with its form: the line, from one, and what.
-    wrong: Vec<(usize, String)>,
-}
-
-/// Whether `cell` is a cell of a table's delimiter row: hyphens, a colon
-/// at either end where the column is aligned.
-fn is_delimiter(cell: &str) -> bool {
-    let dashes = cell.strip_prefix(':').unwrap_or(cell);
-    let dashes = dashes.strip_suffix(':').unwrap_or(dashes);
-    !dashes.is_empty() && dashes.bytes().all(|byte| byte == b'-')
-}
-
-/// The register `text` holds: the first table of its section `##
-/// Technology choices`, its head, its delimiter row, and its rows to its
-/// first line that is no row. A row of a table further down the section is
-/// wrong: the section holds the one table, so that no row stands where
-/// neither rule nor the scheduled job reads it.
-fn register(text: &str) -> Register<'_> {
-    let page = read(text);
-    let sections: Vec<(usize, bool)> = page
-        .headings
-        .iter()
-        .filter(|heading| heading.level == HeadingLevel::H2)
-        .map(|heading| (heading.start, heading.text == SECTION))
-        .chain(std::iter::once((text.len(), false)))
-        .collect();
-    let Some(section) = sections
-        .windows(2)
-        .find(|pair| pair[0].1)
-        .map(|pair| pair[0].0..pair[1].0)
-    else {
-        return Register {
-            wrong: vec![(
-                0,
-                format!("has no \"## {SECTION}\" section, the register of D-20261224-0545-5"),
-            )],
-            ..Register::default()
-        };
-    };
-    let first = page.line(section.start);
-    let mut lines = text[section]
-        .lines()
-        .enumerate()
-        .map(|(index, line)| (first + index, line))
-        .skip_while(|(_, line)| !line.trim_start().starts_with('|'));
-    let Some((head, said)) = lines.next() else {
-        return Register {
-            wrong: vec![(first, format!("holds no table under \"## {SECTION}\""))],
-            ..Register::default()
-        };
-    };
-    let mut register = Register {
-        head: Some(head),
-        ..Register::default()
-    };
-    if cells(said) != COLUMNS {
-        register.wrong.push((
-            head,
-            format!(
-                "heads the register with other columns than {}, in this order",
-                COLUMNS.join(", ")
-            ),
-        ));
-        return register;
-    }
-    let delimited = lines.next().filter(|(_, said)| {
-        let cells = cells(said);
-        cells.len() == COLUMNS.len() && cells.iter().all(|cell| is_delimiter(cell))
-    });
-    if delimited.is_none() {
-        register.wrong.push((
-            head + 1,
-            "is no delimiter row `| --- |` of the register's six columns, under its head"
-                .to_owned(),
-        ));
-        return register;
-    }
-    let mut last = head + 1;
-    for (line, said) in lines
-        .by_ref()
-        .take_while(|(_, line)| line.trim_start().starts_with('|'))
-    {
-        last = line;
-        match <[&str; 6]>::try_from(cells(said)) {
-            Ok(cells) => register.rows.push(Row { line, cells }),
-            Err(cells) => register.wrong.push((
-                line,
-                format!(
-                    "is a row of {} cells, and the register has {} columns",
-                    cells.len(),
-                    COLUMNS.len()
-                ),
-            )),
-        }
-    }
-    register.wrong.extend(
-        lines
-            .filter(|(_, line)| line.trim_start().starts_with('|'))
-            .map(|(line, _)| {
-                (
-                    line,
-                    format!(
-                        "is a row of a table after the register, which ends at line {last}: the \
-                         section \"## {SECTION}\" holds its one table, and a row apart from it is \
-                         read by no rule and no job"
-                    ),
-                )
-            }),
-    );
-    register
-}
 
 /// The words of `cell`: its runs of letters, digits and the characters
 /// `keep` names, each without a point at its end.
@@ -606,69 +432,6 @@ fn check(tree: &Tree) -> Vec<Finding> {
     findings
 }
 
-/// Why the register could not be read for its looks: a gate refuses each
-/// of these as C-TECHNOLOGY-1's, so that the scheduled job meets one only
-/// where the commit it reads was never gated.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// The page is not there.
-    #[error("{REGISTER} is not there (C-TECHNOLOGY-1)")]
-    Absent,
-    /// The register is out of its form.
-    #[error("{REGISTER}:{line}: {said} (C-TECHNOLOGY-1)")]
-    Unformed {
-        /// The line, from one; nought for the page.
-        line: usize,
-        /// What is wrong there.
-        said: String,
-    },
-    /// The register holds no row.
-    #[error("{REGISTER} holds no row of its register of technology choices (C-TECHNOLOGY-1)")]
-    Empty,
-}
-
-/// Each row of the register in `tree` last looked at more than
-/// [`LOOK_DAYS`] days before `today`, as the scheduled job says it. A row
-/// whose day is no day of the calendar is C-TECHNOLOGY-1's, which every
-/// gate holds.
-///
-/// # Errors
-///
-/// The page is not there, its register is out of its form, or holds no
-/// row: no look of it can be counted.
-pub fn lapsed(tree: &Tree, today: Day) -> Result<Vec<String>, Unread> {
-    let bytes = tree.file(REGISTER).ok_or(Unread::Absent)?;
-    let text = String::from_utf8_lossy(bytes);
-    let register = register(&text);
-    if register.rows.is_empty() {
-        return Err(register
-            .wrong
-            .into_iter()
-            .next()
-            .map_or(Unread::Empty, |(line, said)| Unread::Unformed {
-                line,
-                said,
-            }));
-    }
-    Ok(register
-        .rows
-        .iter()
-        .filter_map(|row| {
-            let day = Day::written(row.looked_at())?;
-            let age = today.days_since(day);
-            let (layer, choice) = row.key();
-            (age > LOOK_DAYS).then(|| {
-                format!(
-                    "{REGISTER}:{}: {layer}, \"{choice}\": last looked at on {day}, {age} days ago, \
-                     more than {LOOK_DAYS}: look at it again against the newest stable state of \
-                     the art (D-20261224-0545-5)",
-                    row.line
-                )
-            })
-        })
-        .collect())
-}
-
 /// `cell` with each link to a decision's or a measurement's file reduced to
 /// the record's number, `](0125)`: a record's file renamed is the same
 /// record.
@@ -758,7 +521,8 @@ fn holds_the_file(tree: &Tree, path: &str) -> bool {
 /// other than by a mechanical rename ([`compared`]) -- says a look of at
 /// most [`LOOK_DAYS`] days before the day of the run, UTC, and of at most
 /// [`AHEAD_DAYS`] after it. A row the step leaves as the tree before it
-/// has it is no finding, however old: that lapse is [`lapsed`]'s to say.
+/// has it is no finding, however old: that lapse is
+/// [`lapsed`](crate::technology_register::lapsed)'s to say.
 fn looked(change: &Change<'_>) -> Vec<Finding> {
     let Some(bytes) = change.tree.file(REGISTER) else {
         return Vec::new();
@@ -1134,11 +898,12 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        HEAD, LAYERS, LOOK_DAYS, LOOKED, RECORDS, REGISTER, RULE, Unread, WHOLE, attributed,
-        carriers, is_delimiter, lapsed, looked, named_questions, record, register,
+        HEAD, LAYERS, LOOKED, RECORDS, RULE, WHOLE, attributed, carriers, looked, named_questions,
+        record,
     };
     use crate::change::Change;
     use crate::day::Day;
+    use crate::technology_register::{LOOK_DAYS, REGISTER, Unread, is_delimiter, lapsed, register};
     use crate::{Finding, Tree};
 
     /// What each finding says, as `<path>:<line> <message>`.
@@ -1561,8 +1326,11 @@ mod tests {
     #[test]
     fn a_row_no_change_touches_lapses_into_the_scheduled_job() {
         let tree = tree(WHOLE);
-        assert_eq!(lapsed(&tree, day("2027-02-22")), Ok(Vec::new()));
-        let lapses = lapsed(&tree, day("2027-02-23")).expect("a register");
+        assert_eq!(
+            lapsed(tree.file(REGISTER), day("2027-02-22")),
+            Ok(Vec::new())
+        );
+        let lapses = lapsed(tree.file(REGISTER), day("2027-02-23")).expect("a register");
         assert_eq!(lapses.len(), LAYERS.len());
         assert_eq!(
             lapses[0],
@@ -1577,9 +1345,10 @@ mod tests {
         let counted = |text: &[u8]| {
             let mut tree = Tree::new();
             tree.insert(REGISTER, text);
-            lapsed(&tree, day("2026-12-24")).map_err(|unread| atomos_error::said(&unread))
+            lapsed(tree.file(REGISTER), day("2026-12-24"))
+                .map_err(|unread| atomos_error::said(&unread))
         };
-        assert_eq!(lapsed(&Tree::new(), day("2026-12-24")), Err(Unread::Absent));
+        assert_eq!(lapsed(None, day("2026-12-24")), Err(Unread::Absent));
         assert_eq!(
             Unread::Absent.to_string(),
             "docs/planning/performance.md is not there (C-TECHNOLOGY-1)"
@@ -1706,7 +1475,7 @@ mod tests {
             for finding in looked(&step(&none, &tree, "2026-12-24")) {
                 prop_assert_eq!(finding.path.as_str(), REGISTER);
             }
-            match lapsed(&tree, day("2027-12-24")) {
+            match lapsed(tree.file(REGISTER), day("2027-12-24")) {
                 Ok(lapses) => {
                     for lapse in lapses {
                         prop_assert!(lapse.starts_with("docs/planning/performance.md:"), "{}", lapse);

@@ -428,15 +428,19 @@ fn described(base: &str, history: &History, introduced: &[String], today: Day) -
             .into_iter()
             .map(|ending| format!("  NOTE  {ending}")),
     );
-    if let Ok(lapses) = atomos_conformance::documents::lapsed(history.last(), today)
-        && !lapses.is_empty()
+    if let Ok(lapses) = atomos_conformance::technology_register::lapsed(
+        history
+            .last()
+            .file(atomos_conformance::technology_register::REGISTER),
+        today,
+    ) && !lapses.is_empty()
     {
         lines.push(format!(
             "  NOTE  {} row(s) of {} were last looked at more than {} days ago: `cargo xtask \
              schedule run technology-choices` names them (D-20261224-0545-5)",
             lapses.len(),
-            atomos_conformance::documents::REGISTER,
-            atomos_conformance::documents::LOOK_DAYS
+            atomos_conformance::technology_register::REGISTER,
+            atomos_conformance::technology_register::LOOK_DAYS
         ));
     }
     lines
