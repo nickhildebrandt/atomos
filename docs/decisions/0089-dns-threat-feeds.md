@@ -265,3 +265,23 @@ hours to find -- where a feed is doubtful, the protection fails open.
   decision. A wrong feed on a company's forty gateways needs a way out
   that is not forty allowances; the project's acknowledged switch is that
   way, said at every build.
+
+**Amended 2026-12-25** (projectlayout, roadmap M3.292; [decision 0282's
+layout](0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md#amended-2026-12-25-the-projects-layout),
+L4): the allowances have one home, the project's top-level `allowances`.
+The project's `dns` block, which held them alone, is gone, and a
+machine's `dns.allowances` with it: since the client groups went (the
+owner, 2026-12-16) a machine's allowance could name only networks the
+project declares, or every client of the machine, which the project's
+allowance says naming the same networks -- so a forty-gateway company
+and a single router write an allowance the same way, once, and a machine
+takes each that holds on it -- naming it among its `machines`, or naming
+none -- for the networks it serves, or every client where it names none.
+**Confirmed 2026-12-25** (the coordinator, ruling on the review of
+M3.292, as the reading of the owner's rule of 2026-12-22 20:23): the
+networks are the project's, so an allowance has one home there, naming its
+machines; a machine's own allowance is the project's naming that machine.
+The project's `dns.threat_protection`, removed before (Q-518, decision
+0100), went with its block. What this record says above of the machine's
+and the project's `dns.allowances` reads, from this day, as the project's
+`allowances`.

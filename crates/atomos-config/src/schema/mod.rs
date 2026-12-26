@@ -74,7 +74,7 @@ pub use vault_ref::VaultRef;
 /// A complete system description: one machine, as everything after the
 /// check reads it -- assembled from its entry, its file and the project's
 /// blocks it is on ([`crate::project::assemble_every`]), and never read from text:
-/// what a person writes is a [`crate::project::MachineFile`] and the
+/// what a person writes is a [`crate::project::ImageFile`] and the
 /// project's file, and nothing reads a second dialect of the two.
 #[derive(Debug)]
 pub struct Config {
@@ -239,7 +239,7 @@ pub struct Config {
     pub from_the_project: Vec<crate::project::FromTheProject>,
 
     /// A field a machine's file of a project writes with nothing in it:
-    /// found as the file is read ([`crate::project::machine`]) and said once
+    /// found as the file is read ([`crate::project::image`]) and said once
     /// the assembled machine's own fields are checked -- a field's own check
     /// says more of an empty list it requires.
     pub written_empty: Option<Box<crate::error::Error>>,
@@ -293,9 +293,10 @@ pub struct Config {
     /// `telemetry`, taken from the project as the machine is assembled.
     pub telemetry: Option<Spanned<telemetry::Telemetry>>,
 
-    /// The project's `dns` block -- its allowances -- taken from the project
-    /// as the machine is assembled (decision 0089).
-    pub project_dns: Option<dns::ProjectDns>,
+    /// The project's `allowances` -- the names the threat feeds never block
+    /// -- taken from the project as the machine is assembled (decision
+    /// 0089).
+    pub allowances: Vec<dns::Allowance>,
 
     /// The project's administrators as this machine knows them (decision
     /// 0096, amended 2026-12-23): each admitted one's name, and where the
@@ -836,6 +837,17 @@ impl Config {
             .map_or(self.name.value.host_name(), |hostname| {
                 hostname.value.as_str()
             })
+    }
+
+    /// The name the project file knows it by, as [`crate::project::Entry::known_as`]
+    /// says it of its entry: a member of a router pair by its pair's
+    /// (decision 0128), any other machine by its own -- what an allowance's
+    /// `machines` names.
+    #[must_use]
+    pub fn known_as(&self) -> &str {
+        self.pair
+            .as_ref()
+            .map_or(self.name.value.as_reference(), |pair| pair.name.as_str())
     }
 
     /// The name the networks it provides know it by: its pair's, where it

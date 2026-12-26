@@ -31,7 +31,7 @@ use std::fmt::Write as _;
 use atomos_yaml::Spanned;
 
 use crate::error::{Error, Location};
-use crate::project::{Entry, Instances, MachineFile, Project};
+use crate::project::{Entry, ImageFile, Instances, Project};
 use crate::schema::networks::{Internet, Isolation};
 use crate::schema::retention::{Class, Periods, Retention};
 use crate::schema::storage::Holds;
@@ -229,7 +229,7 @@ impl fmt::Display for Missing {
 /// it provides nothing, and `sleep` is its choice.
 pub(crate) fn provided(
     project: &Project,
-    (name, machine): (&str, &MachineFile),
+    (name, machine): (&str, &ImageFile),
     plane: Option<&str>,
 ) -> Option<String> {
     if plane == Some(name) {
@@ -268,7 +268,7 @@ pub(crate) fn provided(
 /// role). The person's own SSH into their machine, and root's, which
 /// administers it, serve nobody else, so a machine reached by them alone
 /// still sleeps as its person chooses.
-fn ssh_served(machine: &MachineFile) -> Option<&str> {
+fn ssh_served(machine: &ImageFile) -> Option<&str> {
     let ssh = machine.ssh.as_ref()?;
     let own = machine
         .desktop
@@ -342,9 +342,9 @@ pub struct Settled {
 pub fn settle(
     project: &Project,
     project_path: &str,
-    read: &[(&Entry, String, MachineFile)],
+    read: &[(&Entry, String, ImageFile)],
 ) -> Result<Settled, Error> {
-    let files: Vec<(&Entry, &str, &MachineFile)> = read
+    let files: Vec<(&Entry, &str, &ImageFile)> = read
         .iter()
         .map(|(entry, path, machine)| (*entry, path.as_str(), machine))
         .collect();
@@ -365,7 +365,7 @@ pub(crate) type Gathered = (Option<BackupDays>, Vec<Option<Chosen>>, Vec<Missing
 pub(crate) fn gathered(
     project: &Project,
     project_path: &str,
-    files: &[(&Entry, &str, &MachineFile)],
+    files: &[(&Entry, &str, &ImageFile)],
 ) -> Result<Gathered, Error> {
     let mut missing = Vec::new();
     let backup = project_choices(project, project_path, files, &mut missing)?;
@@ -416,11 +416,11 @@ fn site_of<'p>(project: &'p Project, entry: &Entry) -> Option<&'p crate::project
 struct Asked<'a> {
     project: &'a Project,
     /// Every machine's file of the project read with it.
-    files: &'a [(&'a Entry, &'a str, &'a MachineFile)],
+    files: &'a [(&'a Entry, &'a str, &'a ImageFile)],
     entry: &'a Entry,
     index: usize,
     path: &'a str,
-    machine: &'a MachineFile,
+    machine: &'a ImageFile,
     /// The machine the project's plane runs on: written, or recommended
     /// where it is missing -- so that the choices a refusal proposes at
     /// once hold together. None in an image project.
@@ -911,7 +911,7 @@ pub(crate) fn indent_of_key<T>(value: &Spanned<T>, key: &str) -> String {
 fn project_choices(
     project: &Project,
     path: &str,
-    read: &[(&Entry, &str, &MachineFile)],
+    read: &[(&Entry, &str, &ImageFile)],
     missing: &mut Vec<Missing>,
 ) -> Result<Option<BackupDays>, Error> {
     sites(project, path, missing);
@@ -938,7 +938,7 @@ fn project_choices(
 fn plane(
     project: &Project,
     path: &str,
-    read: &[(&Entry, &str, &MachineFile)],
+    read: &[(&Entry, &str, &ImageFile)],
     missing: &mut Vec<Missing>,
 ) -> Result<Option<String>, Error> {
     use crate::project::placement::{self, Placement};
@@ -1198,7 +1198,7 @@ fn periods(project: &Project) -> Option<Periods> {
 fn time(
     project: &Project,
     path: &str,
-    read: &[(&Entry, &str, &MachineFile)],
+    read: &[(&Entry, &str, &ImageFile)],
     missing: &mut Vec<Missing>,
 ) {
     let files = || read.iter().map(|(_, _, machine)| *machine);
@@ -1249,7 +1249,7 @@ fn time(
 fn threats(
     project: &Project,
     path: &str,
-    read: &[(&Entry, &str, &MachineFile)],
+    read: &[(&Entry, &str, &ImageFile)],
     missing: &mut Vec<Missing>,
 ) -> Result<(), Error> {
     let protected = read
@@ -1305,7 +1305,7 @@ fn threats(
 fn location(
     project: &Project,
     path: &str,
-    read: &[(&Entry, &str, &MachineFile)],
+    read: &[(&Entry, &str, &ImageFile)],
     missing: &mut Vec<Missing>,
 ) -> Result<(), Error> {
     use crate::schema::location::Lookup;
@@ -1393,7 +1393,7 @@ fn lookup_missing(
 fn backup(
     project: &Project,
     path: &str,
-    read: &[(&Entry, &str, &MachineFile)],
+    read: &[(&Entry, &str, &ImageFile)],
     missing: &mut Vec<Missing>,
 ) -> Option<BackupDays> {
     let held = read.iter().any(|(_, _, machine)| {
@@ -1516,7 +1516,7 @@ fn tunnels(project: &Project, path: &str, missing: &mut Vec<Missing>) {
 fn countries_settled(
     path: &str,
     site: Option<&crate::project::Site>,
-    machine: &MachineFile,
+    machine: &ImageFile,
 ) -> Result<(), Error> {
     let radio = machine
         .hardware

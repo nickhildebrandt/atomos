@@ -28,7 +28,7 @@
 //!   among the fields that hold a value the kinds are compared, an opening
 //!   and its narrowing one kind, the two sides of who reaches what. Apart
 //!   are a record, a removed key, a reference named, by P3, for the list it
-//!   refers to in a block that encloses it (`dns.allowances.networks`), and
+//!   refers to in a block that encloses it (`allowances.networks`), and
 //!   a test's kind key -- a row of `tests` whose absence reads `none: a
 //!   kind of test, ...` (`tests.dhcp` beside `networks.dhcp`).
 //! - **Required is said, and why.** A field the schema reads with no
@@ -172,7 +172,7 @@ fn leaf_of(path: &str) -> &str {
 /// order they are first seen: every row but a record, a removed key, a
 /// test's kind key, and a reference named, by P3, for the list it refers to
 /// -- a value whose leaf is that of a list declared in a block that
-/// encloses it, or at the file's top (`dns.allowances.networks`, the names
+/// encloses it, or at the file's top (`allowances.networks`, the names
 /// of `networks`): one word for one thing, said where it is declared.
 fn compared<'a>(rows: &[&'a Listed]) -> Vec<(&'a str, Vec<&'a Listed>)> {
     let lists: BTreeSet<(&str, &str)> = rows

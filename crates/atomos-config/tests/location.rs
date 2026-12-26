@@ -33,7 +33,7 @@ const CHOSEN: &str = "target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep
 fn assembled_only(source: &str, machine: &str) -> Result<Config, Error> {
     let read = project::read(project::FILE, source)?;
     let entry = &read.machines[0];
-    let file = project::machine(&entry.file(), &format!("{CHOSEN}{machine}"))?;
+    let file = project::image(&entry.file(), &format!("{CHOSEN}{machine}"))?;
     let mut every =
         project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), file)])?;
     Ok(every.remove(0).2)
@@ -155,7 +155,7 @@ fn a_machine_read_without_the_desktop_takes_the_block_its_lookup_unwritten() {
     let read = project::read(project::FILE, &source)
         .unwrap_or_else(|error| panic!("refused: {}", atomos_error::said(&error)));
     let entry = &read.machines[0];
-    let file = project::machine(&entry.file(), CHOSEN).expect("the file reads");
+    let file = project::image(&entry.file(), CHOSEN).expect("the file reads");
     let config = project::assemble_every(&read, project::FILE, vec![(entry, entry.file(), file)])
         .unwrap_or_else(|error| panic!("refused: {}", atomos_error::said(&error)))
         .remove(0)

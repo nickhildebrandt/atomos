@@ -1,0 +1,32 @@
+apt	Lay the root filesystem: Debian's essential and required packages
+bus	Install the system bus (dbus)
+firewall	Configure firewall (nftables): deny by default, 6 openings, 1 forwarding route
+hardening	Harden kernel settings, and enable IP forwarding
+health	Watch the hardware's health (smartmontools)
+kernel	Install Linux kernel, microcode and firmware
+manuals	Install manual page viewer (man-db)
+memory	Swap to compressed memory (zRAM, zstd), and bound every login
+nss	Find the accounts systemd makes up by name (libnss-systemd)
+time	Configure time synchronisation over NTS (atomos-time), serving 10.2.0.0/24
+updates	Count a new version's boots
+zfs	Build OpenZFS 2.4.5 for the kernel, sign and install it
+keyboard	Set keyboard layout: de
+keyring	Install the libraries atomos-keyring links
+keyring	Keep the vault's passphrase sealed to the TPM
+locale	Set system locale: de_AT.UTF-8
+networks	Install NetworkManager to manage the interfaces
+networks	Configure DNS forwarding (Unbound) over TLS: 9.9.9.9, 149.112.112.112
+networks	Configure DHCP (Kea) on: vienna-office
+threats	Threat feeds: refuse what feodo list; drop what feodo, drop list
+wireguard	Configure WireGuard: the link berlin-vienna to gw-berlin on port 51820
+hostname	Set hostname: gw-vienna
+ingress	Compile the XDP ingress program and attach it: 1:vienna-office/10=early,dhcp,storm@10.2.0.0 2:vienna-line=early
+journal	Configure the journal: on the pool system, 90 days
+setup	Write atomos Setup's target, which the UKI's Setup profile starts into
+identity	Write OS identification: gw-vienna
+networks	Configure DHCP and DNS for network vienna-office
+storage	Create and import the pools system and mount /var/log/journal, /var/lib/kea, /var/lib/atomos-feeds, /var/lib/systemd/timesync, /var/lib/systemd/timers
+timezone	Set timezone: Europe/Vienna
+layers	Place the base and the workload in slices of their own
+sleep	Never sleep: lid, keys and idling ignored
+keyring	Write the units that run atomos-keyring

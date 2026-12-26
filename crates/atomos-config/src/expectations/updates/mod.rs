@@ -1265,7 +1265,7 @@ mod tests {
         )
         .expect("parses");
         config.updates =
-            crate::project::machine("gw.atomos.yaml", "updates:\n  reachable_from: [lan]\n")
+            crate::project::image("gw.atomos.yaml", "updates:\n  reachable_from: [lan]\n")
                 .expect("parses")
                 .updates;
         config.published = Some(Published {

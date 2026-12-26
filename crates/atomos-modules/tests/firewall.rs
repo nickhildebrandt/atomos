@@ -1623,7 +1623,7 @@ fn the_receiver_s_ipv6_senders_are_counted_by_their_64_on_a_network_of_the_proje
         entries: atomos_brake::kept::Kept::default(),
     });
     // The network versions are pushed from, as the machine's file writes it.
-    config.updates = atomos_config::project::machine(
+    config.updates = atomos_config::project::image(
         "router.atomos.yaml",
         "updates: { reachable_from: [private] }\n",
     )

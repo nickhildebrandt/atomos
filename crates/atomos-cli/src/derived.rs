@@ -1133,7 +1133,7 @@ mod tests {
                  encrypted: true\n    datasets:\n      - name: srv\n        path: /srv\n{holds}"
             );
             let file = entry.file();
-            let machine = atomos_config::project::machine(&file, &text).expect("the machine");
+            let machine = atomos_config::project::image(&file, &text).expect("the machine");
             files.push((index, file, machine));
         }
         atomos_config::recommended::fill(&mut project, "atomos.project.yaml", &mut files)
@@ -1217,8 +1217,7 @@ mod tests {
         let mut files = Vec::new();
         for (index, entry) in project.machines.iter().enumerate() {
             let file = entry.file();
-            let machine =
-                atomos_config::project::machine(&file, &text(&file)).expect("the machine");
+            let machine = atomos_config::project::image(&file, &text(&file)).expect("the machine");
             files.push((index, file, machine));
         }
         atomos_config::recommended::fill(&mut project, "atomos.project.yaml", &mut files)

@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 
 use atomos_config::error::Error;
 use atomos_config::project::placement::{self, Placement};
-use atomos_config::project::{self, Entry, MachineFile, Project};
+use atomos_config::project::{self, Entry, ImageFile, Project};
 use atomos_config::recommended;
 use atomos_config::schema::storage::Holds;
 use proptest::prelude::*;
@@ -92,7 +92,7 @@ fn a_pool_holds_a_set_of_its_four_words_each_written_once() {
     for holds in ["    holds: [cache]\n", "    holds: builds\n"] {
         assert!(
             matches!(
-                project::machine("nas.atomos.yaml", &tank_on_hall(holds)),
+                project::image("nas.atomos.yaml", &tank_on_hall(holds)),
                 Err(Error::Parse { .. })
             ),
             "{holds}"
@@ -150,7 +150,7 @@ fn builds_and_tests_are_refused_at_the_word_in_an_image_project_and_on_a_class()
 /// class -- what the placement model chooses among.
 struct Placing {
     project: Project,
-    files: Vec<(String, MachineFile)>,
+    files: Vec<(String, ImageFile)>,
 }
 
 impl Placing {
@@ -166,11 +166,11 @@ impl Placing {
         text.push_str("  - name: desks\n    instances: many\n");
         let project = project::read(project::FILE, &text)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let mut files: Vec<(String, MachineFile)> = machines
+        let mut files: Vec<(String, ImageFile)> = machines
             .iter()
             .map(|(name, source)| {
                 let path = format!("{name}.atomos.yaml");
-                let file = project::machine(&path, source)
+                let file = project::image(&path, source)
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
                 (path, file)
             })
@@ -179,12 +179,12 @@ impl Placing {
         // candidate.
         files.push((
             "desks.atomos.yaml".to_owned(),
-            project::machine("desks.atomos.yaml", POOLED).expect("it reads"),
+            project::image("desks.atomos.yaml", POOLED).expect("it reads"),
         ));
         Self { project, files }
     }
 
-    fn files(&self) -> Vec<(&Entry, &str, &MachineFile)> {
+    fn files(&self) -> Vec<(&Entry, &str, &ImageFile)> {
         self.project
             .machines
             .iter()

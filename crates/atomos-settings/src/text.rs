@@ -346,3 +346,62 @@ pub(crate) fn write(settings: &Settings) -> String {
     }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::File;
+
+    /// The decision record whose amendment holds the layout's table.
+    const RECORD: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../docs/decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md"
+    );
+
+    /// The keys the settings file reads, as its reader offers them when it
+    /// is handed one it does not: one no key is, as none has a hyphen.
+    fn read_keys() -> Vec<String> {
+        match atomos_yaml::read::<File>("layout-probe: 0\n")
+            .err()
+            .as_ref()
+            .map(atomos_yaml::Error::kind)
+        {
+            Some(atomos_yaml::Kind::UnknownField { expected, .. }) => {
+                expected.iter().map(|key| (*key).to_owned()).collect()
+            }
+            other => panic!("the probe is refused as a key the file does not take: {other:?}"),
+        }
+    }
+
+    /// The keys the layout's table (decision 0282, L2) gives the
+    /// installation as their home.
+    fn installation_rows() -> Vec<String> {
+        let text = std::fs::read_to_string(RECORD).expect("the record");
+        let (_, after) = text
+            .split_once("### L2. The keys read today and their homes")
+            .expect("the layout's table");
+        let (section, _) = after.split_once("\n### ").expect("the section ends");
+        section
+            .lines()
+            .filter_map(|line| {
+                let mut cells = line.strip_prefix("| `")?.split(" | ");
+                let key = cells.next()?.trim_end_matches('`');
+                (cells.next()? == "installation").then(|| key.to_owned())
+            })
+            .collect()
+    }
+
+    /// The installation's keys are the settings file's, read from the type
+    /// its reader reads, and the layout's table names each with the
+    /// installation as its home, and no other.
+    ///
+    /// Verifies: S-FILE-2. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_settings_file_s_keys_are_the_layout_s_rows_for_the_installation() {
+        let mut keys = read_keys();
+        let mut rows = installation_rows();
+        keys.sort();
+        rows.sort();
+        assert_ne!(keys, Vec::<String>::new());
+        assert_eq!(keys, rows);
+    }
+}

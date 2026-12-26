@@ -3,7 +3,7 @@
 //! A machine's file, `<name>.atomos.yaml`, fed bytes nobody wrote.
 //!
 //! This is the whole of level one and level two: read by the machine's
-//! file's parser, `project::machine`, each declaration validated, then the
+//! file's parser, `project::image`, each declaration validated, then the
 //! file checked against itself, as the one machine of a project that
 //! declares nothing else -- every choice the file leaves out written as
 //! recommended (`recommended::alone`, the documented test-only helper, so

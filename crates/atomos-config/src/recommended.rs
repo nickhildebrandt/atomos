@@ -20,7 +20,7 @@ use atomos_yaml::Spanned;
 
 use crate::choices::{Fill, gathered};
 use crate::error::Error;
-use crate::project::{Entry, MachineFile, Project};
+use crate::project::{Entry, ImageFile, Project};
 use crate::schema::Config;
 use crate::schema::retention::Retention;
 use crate::schema::units::{Duration, Share};
@@ -42,10 +42,10 @@ use crate::schema::update::Updates;
 pub fn fill(
     project: &mut Project,
     project_path: &str,
-    files: &mut [(usize, String, MachineFile)],
+    files: &mut [(usize, String, ImageFile)],
 ) -> Result<(), Error> {
     let missing = {
-        let read: Vec<(&Entry, &str, &MachineFile)> = files
+        let read: Vec<(&Entry, &str, &ImageFile)> = files
             .iter()
             .map(|(index, path, file)| (&project.machines[*index], path.as_str(), file))
             .collect();
@@ -64,7 +64,7 @@ pub fn fill(
 ///
 /// # Errors
 ///
-/// As [`crate::project::read`], [`crate::project::machine`], [`fill`] and
+/// As [`crate::project::read`], [`crate::project::image`], [`fill`] and
 /// [`crate::project::assemble_every`]; a machine the project has no entry
 /// for.
 pub fn assembled(
@@ -96,7 +96,7 @@ fn assembled_in(
         files.push((
             index,
             (*path).to_owned(),
-            crate::project::machine(path, text)?,
+            crate::project::image(path, text)?,
         ));
     }
     fill(&mut project, project_path, &mut files)?;
@@ -133,7 +133,7 @@ fn unknown(project_path: &str, project_source: &str, name: &str) -> Error {
 
 /// The file of the machine whose entry is the project's `index`th, where
 /// it was read.
-fn file(files: &mut [(usize, String, MachineFile)], index: usize) -> Option<&mut MachineFile> {
+fn file(files: &mut [(usize, String, ImageFile)], index: usize) -> Option<&mut ImageFile> {
     files
         .iter_mut()
         .find(|(entry, _, _)| *entry == index)
@@ -157,9 +157,9 @@ fn chosen_location(project: &mut Project, lookup: crate::schema::location::Looku
 
 /// `change` made to the machine file at `index` of `files`.
 fn changed(
-    files: &mut [(usize, String, MachineFile)],
+    files: &mut [(usize, String, ImageFile)],
     index: usize,
-    change: impl FnOnce(&mut MachineFile),
+    change: impl FnOnce(&mut ImageFile),
 ) {
     if let Some(file) = file(files, index) {
         change(file);
@@ -167,7 +167,7 @@ fn changed(
 }
 
 /// One missing choice written as recommended.
-fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fill: Fill) {
+fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill: Fill) {
     let days = |days: u64| Some(nowhere(Duration::of_days(days)));
     match fill {
         Fill::Target(index, target) => changed(files, index, |file| {
@@ -467,13 +467,13 @@ pub fn write(path: &std::path::Path) -> Result<(), std::io::Error> {
             // A router pair's members are of one file: its choices written
             // once (decision 0128).
             if file.is_file() && !paths.contains(&display) {
-                let machine = crate::project::machine(&display, &std::fs::read_to_string(&file)?)
+                let machine = crate::project::image(&display, &std::fs::read_to_string(&file)?)
                     .map_err(refused)?;
                 paths.push(display.clone());
                 read.push((entry, display, machine));
             }
         }
-        let read: Vec<(&Entry, &str, &MachineFile)> = read
+        let read: Vec<(&Entry, &str, &ImageFile)> = read
             .iter()
             .map(|(entry, display, machine)| (*entry, display.as_str(), machine))
             .collect();
@@ -487,7 +487,7 @@ pub fn write(path: &std::path::Path) -> Result<(), std::io::Error> {
             .unwrap_or("machine");
         let project = crate::project::lone(name).map_err(refused)?;
         let machine =
-            crate::project::machine(&display, &std::fs::read_to_string(path)?).map_err(refused)?;
+            crate::project::image(&display, &std::fs::read_to_string(path)?).map_err(refused)?;
         paths.push(display.clone());
         gathered(
             &project,

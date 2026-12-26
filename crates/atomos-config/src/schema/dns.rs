@@ -42,16 +42,17 @@
 //! refuses a name a feed of the catalogue lists as malware's, phishing's or a
 //! botnet's -- a list of advertising is to be a category a project opts into,
 //! never recommended (Q-569), and none is in the catalogue yet (roadmap M5.54)
-//! -- and says each refusal in the journal. `allowances` lets a name through,
-//! for the networks it names, with the reason it is safe; the project's own
-//! `dns.allowances` lets one through on every machine of it. Which feeds, and a
-//! keyed feed's key, the project's `threats` says ([`super::threats`]).
+//! -- and says each refusal in the journal. The project's `allowances` lets a
+//! name through on every machine of it, for the networks it names, with the
+//! reason it is safe: its one home, as the networks are the project's
+//! (decision 0282's layout, L4). Which feeds, and a keyed feed's key, the
+//! project's `threats` says ([`super::threats`]).
 
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::at;
-use super::removed::{ClientGroups, FeedsKey, Removed, ThreatProtection};
+use super::removed::{ClientGroups, FeedsKey, Removed};
 use crate::error::Error;
 
 /// How many resolvers a machine that serves DNS needs.
@@ -215,40 +216,14 @@ pub struct Dns {
     #[serde(default)]
     pub tls_name: Option<Spanned<String>>,
 
-    /// The names the threat feeds never block here, each with why it is
-    /// safe, for the networks it names -- every client of the machine where it
-    /// names none (decision 0089). Absent, every
-    /// name a feed lists is refused but those atomos needs itself and those
-    /// the project allows.
-    #[serde(default)]
-    pub allowances: Vec<Allowance>,
-
     /// abuse.ch's key: removed, and refused where written ([`FeedsKey`]).
     #[serde(default)]
     pub feeds_key: Removed<FeedsKey>,
 }
 
-/// The project's `dns` block: what holds for the resolver of every machine
-/// of it (decision 0089).
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ProjectDns {
-    /// The names the threat feeds never block on any machine of the
-    /// project, each with why it is safe -- for every client, or for the
-    /// clients of the project's networks it names. Said among each
-    /// machine's decisions.
-    #[serde(default)]
-    pub allowances: Vec<Allowance>,
-
-    /// The threat protection's switch: removed, and refused where written
-    /// ([`ThreatProtection`]).
-    #[serde(default)]
-    pub threat_protection: Removed<ThreatProtection>,
-}
-
-/// A name the threat feeds never block, for whom, and why: a machine's,
-/// for the networks it serves, and the project's, on every machine of it,
-/// for the project's networks.
+/// A name the threat feeds never block, for whom, and why: an entry of the
+/// project's `allowances`, on every machine of it whose clients it is for --
+/// every client, or the clients of the project's networks it names.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Allowance {
@@ -260,6 +235,11 @@ pub struct Allowance {
     /// client's.
     #[serde(default)]
     pub networks: Vec<Spanned<String>>,
+    /// The machines it holds on, each by the name the project file knows
+    /// it by -- a router pair by its pair's. Absent, every machine of the
+    /// project that asks upstream.
+    #[serde(default)]
+    pub machines: Vec<Spanned<String>>,
     /// A scope of named clients inside a network: removed, and refused
     /// where written ([`ClientGroups`]).
     #[serde(default)]
@@ -409,7 +389,7 @@ pub(super) fn validate(path: &str, block: &Spanned<Dns>) -> Result<(), Error> {
         }
         .at());
     }
-    validate_allowances(path, "dns.allowances", &dns.allowances)
+    Ok(())
 }
 
 /// The name the resolvers prove over TLS, which every question is asked
@@ -468,16 +448,41 @@ fn proven(path: &str, block: &Spanned<Dns>) -> Result<(), Error> {
     }
 }
 
-/// The project's block: its allowances, as a machine's are held, each
-/// network one of the project's.
+/// The project's `allowances`: each a name a feed could list, said once,
+/// with a reason, each network it names one of the project's and each
+/// machine one of its entries, by the name the project file knows it by
+/// (`machines`).
 ///
 /// # Errors
 ///
 /// [`Error::Invalid`] at the first field that is not one of these.
-pub fn validate_project(path: &str, dns: &ProjectDns, networks: &[&str]) -> Result<(), Error> {
-    validate_allowances(path, "dns.allowances", &dns.allowances)?;
-    let unknown = dns
-        .allowances
+pub fn validate_allowances(
+    path: &str,
+    allowances: &[Allowance],
+    networks: &[&str],
+    machines: &[&str],
+) -> Result<(), Error> {
+    each_allowance(path, allowances)?;
+    let stranger = allowances
+        .iter()
+        .flat_map(|allowance| &allowance.machines)
+        .find(|machine| !machines.contains(&machine.value.as_str()));
+    if let Some(machine) = stranger {
+        return Err(crate::error::Invalid {
+            path: path.to_owned(),
+            location: at(machine),
+            field: "allowances.machines".to_owned(),
+            problem: format!("{} is no machine of the project", machine.value),
+            expected: format!(
+                "a machine under `machines`, by the name the project file knows it by: {}",
+                machines.join(", ")
+            ),
+            found: format!("{:?}", machine.value),
+            remedy: "name a machine of the project, a router pair by its pair's name".to_owned(),
+        }
+        .at());
+    }
+    let unknown = allowances
         .iter()
         .flat_map(|allowance| &allowance.networks)
         .find(|network| !networks.contains(&network.value.as_str()));
@@ -485,7 +490,7 @@ pub fn validate_project(path: &str, dns: &ProjectDns, networks: &[&str]) -> Resu
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(network),
-            field: "dns.allowances.networks".to_owned(),
+            field: "allowances.networks".to_owned(),
             problem: format!("{} is no network of the project", network.value),
             expected: "a network the project declares".to_owned(),
             found: format!("{:?}", network.value),
@@ -497,9 +502,10 @@ pub fn validate_project(path: &str, dns: &ProjectDns, networks: &[&str]) -> Resu
     Ok(())
 }
 
-/// Each allowance of `field` a name a feed could list, said once, with a
-/// reason, and naming each network at most once.
-fn validate_allowances(path: &str, field: &str, allowances: &[Allowance]) -> Result<(), Error> {
+/// Each allowance a name a feed could list, said once, with a reason, and
+/// naming each network and each machine at most once.
+fn each_allowance(path: &str, allowances: &[Allowance]) -> Result<(), Error> {
+    let field = "allowances";
     let refuse =
         |field: &str, location, problem: String, expected: &str, found: String, remedy: &str| {
             Err(crate::error::Invalid {
@@ -554,20 +560,24 @@ fn validate_allowances(path: &str, field: &str, allowances: &[Allowance]) -> Res
                  read later",
             );
         }
-        let list = &allowance.networks;
-        for (index, entry) in list.iter().enumerate() {
-            if list[..index]
-                .iter()
-                .any(|before| before.value == entry.value)
-            {
-                return refuse(
-                    &format!("{field}.networks"),
-                    at(entry),
-                    format!("{} is named twice", entry.value),
-                    "each once",
-                    format!("{:?}", entry.value),
-                    "a network is named once in an allowance",
-                );
+        for (list, scope, what) in [
+            (&allowance.networks, "networks", "a network"),
+            (&allowance.machines, "machines", "a machine"),
+        ] {
+            for (index, entry) in list.iter().enumerate() {
+                if list[..index]
+                    .iter()
+                    .any(|before| before.value == entry.value)
+                {
+                    return refuse(
+                        &format!("{field}.{scope}"),
+                        at(entry),
+                        format!("{} is named twice", entry.value),
+                        "each once",
+                        format!("{:?}", entry.value),
+                        &format!("{what} is named once in an allowance"),
+                    );
+                }
             }
         }
     }

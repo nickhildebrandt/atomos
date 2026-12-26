@@ -80,10 +80,10 @@ fn a_machine_that_asks_no_resolver_upstream_refuses_nothing_as_a_threat() {
 }
 
 /// The office copied into a directory of the test's own, its project's
-/// file ending in `project` and the router's `dns` block in `dns`.
-fn office_with(project: &str, dns: &str) -> tempfile::TempDir {
+/// file ending in `project`.
+fn office_with(project: &str) -> tempfile::TempDir {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
-    for file in ["files.atomos.yaml", "motd"] {
+    for file in ["files.atomos.yaml", "gw01.atomos.yaml", "motd"] {
         std::fs::copy(Path::new(OFFICE).join(file), directory.path().join(file)).expect("copied");
     }
     let office = std::fs::read_to_string(Path::new(OFFICE).join("atomos.project.yaml"))
@@ -104,13 +104,6 @@ fn office_with(project: &str, dns: &str) -> tempfile::TempDir {
     };
     let written = kept.join("\n") + "\n" + project;
     std::fs::write(directory.path().join("atomos.project.yaml"), written).expect("written");
-    let gateway = std::fs::read_to_string(Path::new(OFFICE).join("gw01.atomos.yaml"))
-        .expect("the router")
-        .replace(
-            "  upstream: [9.9.9.9, 149.112.112.112]\n",
-            &format!("  upstream: [9.9.9.9, 149.112.112.112]\n{dns}"),
-        );
-    std::fs::write(directory.path().join("gw01.atomos.yaml"), gateway).expect("written");
     directory
 }
 
@@ -124,25 +117,33 @@ fn line_of(file: &Path, wanted: &str) -> usize {
         + 1
 }
 
+/// The office's router, in the copy of the office in `directory`.
+fn router_in(directory: &tempfile::TempDir) -> String {
+    directory
+        .path()
+        .join("gw01.atomos.yaml")
+        .display()
+        .to_string()
+}
+
 #[test]
 fn a_name_let_through_for_every_client_is_said_with_its_reason_and_line() {
     let directory = office_with(
-        "",
-        "  allowances:\n    - name: vendor.example.net\n      because: the printers' \
-         firmware, which a feed listed by mistake\n",
+        "\nallowances:\n  - name: vendor.example.net\n    because: the printers' firmware, \
+         which a feed listed by mistake\n",
     );
-    let file = directory.path().join("gw01.atomos.yaml");
-    let line = line_of(&file, "    - name: vendor.example.net");
+    let project = directory.path().join("atomos.project.yaml");
+    let line = line_of(&project, "  - name: vendor.example.net");
     let stdout = answered(&[
         "dns",
         "why",
         "files.vendor.example.net",
-        &file.display().to_string(),
+        &router_in(&directory),
     ]);
     assert_eq!(
         report_line(&stdout, "Refused"),
-        "never: the machine's dns.allowances lets vendor.example.net through, with every name \
-         below it, for every client"
+        "never: the project's allowances let vendor.example.net through, with every name below \
+         it, for every client"
     );
     assert_eq!(
         report_line(&stdout, "Because"),
@@ -150,34 +151,34 @@ fn a_name_let_through_for_every_client_is_said_with_its_reason_and_line() {
     );
     assert_eq!(
         report_line(&stdout, "Written"),
-        format!("{}:{line}", file.display())
+        format!("{}:{line}", project.display())
     );
     assert!(!stdout.contains("allowances:"), "{stdout}");
 }
 
 #[test]
-fn a_name_the_project_lets_through_is_said_with_the_project_s_line() {
+fn of_two_names_the_project_lets_through_the_one_asked_is_said_with_its_own_line() {
     let directory = office_with(
-        "\ndns:\n  allowances:\n    - name: calendar.example.net\n      because: the \
+        "\nallowances:\n  - name: vendor.example.net\n    because: the printers' firmware, \
+         which a feed listed by mistake\n  - name: calendar.example.net\n    because: the \
          office's shared calendar\n",
-        "",
     );
     let project = directory.path().join("atomos.project.yaml");
-    let line = line_of(&project, "    - name: calendar.example.net");
+    let line = line_of(&project, "  - name: calendar.example.net");
     let stdout = answered(&[
         "dns",
         "why",
         "www.calendar.example.net",
-        &directory
-            .path()
-            .join("gw01.atomos.yaml")
-            .display()
-            .to_string(),
+        &router_in(&directory),
     ]);
     assert_eq!(
         report_line(&stdout, "Refused"),
-        "never: the project's dns.allowances lets calendar.example.net through, with every \
-         name below it, for every client"
+        "never: the project's allowances let calendar.example.net through, with every name \
+         below it, for every client"
+    );
+    assert_eq!(
+        report_line(&stdout, "Because"),
+        "the office's shared calendar"
     );
     assert_eq!(
         report_line(&stdout, "Written"),
@@ -194,21 +195,11 @@ fn a_project_that_takes_no_feed_of_names_refuses_nothing_as_a_threat_and_says_wh
         "\nthreats:\n  - feed: drop\nacknowledge:\n  - warning: threat-feed-left-out\n    \
          digest: a8095f3077de5c697ab65636f00d5c4de8419595182e6fe2cd4d64e8986b2b3f\n    because: \
          the office's provider filters names upstream\n",
-        "",
     );
     // Where the list is written: its first feed's line.
     let project = directory.path().join("atomos.project.yaml");
     let line = line_of(&project, "  - feed: drop");
-    let stdout = answered(&[
-        "dns",
-        "why",
-        "c2.example.net",
-        &directory
-            .path()
-            .join("gw01.atomos.yaml")
-            .display()
-            .to_string(),
-    ]);
+    let stdout = answered(&["dns", "why", "c2.example.net", &router_in(&directory)]);
     assert_eq!(
         report_line(&stdout, "Refused"),
         "never as a threat: the project's `threats` takes no feed of names, a risk it \

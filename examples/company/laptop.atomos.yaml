@@ -1,0 +1,19 @@
+# laptop: the image every engineer's laptop at the head office is enrolled
+# with, a class -- many devices, one image. The gateway hands each its
+# address, its resolver and its clock on the head office's network; a
+# laptop's name comes from its image at boot, the class's and its machine
+# ID, and its disks and wiring from its installation.
+
+description: An engineer's laptop at the head office
+
+keyboard: de  # the console's layout, until the installer offers the project's (M3.180)
+locale: de_DE.UTF-8  # messages and formats, until the installer offers the project's (M3.180)
+sleep: allowed  # lid, keys and idle time may suspend it; never for one that must stay up
+
+networks:
+  - network: berlin-office
+
+hardware: [intel_graphics, audio]
+
+packages: [firefox-esr]
+target: installation  # installed on the machine's own disks; vm for a virtual machine

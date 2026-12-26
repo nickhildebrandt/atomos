@@ -1,0 +1,48 @@
+# gw-berlin: the gateway of the Berlin site. It runs the site's
+# network and goes out over its line; a WireGuard link joins it to the
+# head office, which the project declares once. The domain, the clock, the networks and the
+# names the threat feeds let through are the project's, in
+# atomos.project.yaml beside this file.
+
+acknowledge:
+  - warning: data-without-backup
+    digest: 6bb354091d84d9fef149d3d5fb40bf143915555323942cd79700a8f204271d29
+    because: the company example shows the layout; the studio's shows a site whose hub pulls its machines
+  - warning: unbuilt-tpm-staging
+    digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
+    because: atomos Setup seals the vault to the TPM once it is built (M8.24); until then the image is built and tested
+
+description: Gateway of the Berlin site
+
+keyboard: de  # the console's layout, until the installer offers the project's (M3.180)
+locale: de_DE.UTF-8  # messages and formats, until the installer offers the project's (M3.180)
+
+networks:
+  - network: berlin-office
+    role: provider
+  - network: berlin-line
+    address: 203.0.113.10/29  # the line's fixed address, where the branches reach the head office
+    gateway: 203.0.113.9
+
+# Two resolvers, which are the company's choice, not atomos's.
+dns:
+  upstream: [9.9.9.9, 149.112.112.112]
+
+# The site's clients go out over its line.
+firewall:
+  routes:
+    - from: berlin-office
+      to: berlin-line
+
+# Its leases, the threat feeds' lists and its timers' records outlive a
+# restart on a pool of two disks that mirror each other.
+pools:
+  - name: system
+    disks: 2
+
+# The vault keeps the link's key, and opens with a key the installer seals
+# to this machine's TPM.
+vault:
+  unlock: tpm
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+file_cache: 50%  # of the memory left once what the machine runs has its share

@@ -22,11 +22,12 @@ threats:
     key: vault:feeds-key
 time:
   servers: [ptbtime1.ptb.de, ptbtime4.ptb.de, sth1.nts.netnod.se, sth2.nts.netnod.se]
-dns:
-  allowances:
-    - name: calendar.partner.example.net
-      because: the partner's shared calendar, which a feed listed by mistake
-      networks: [lan]
+allowances:
+  - name: calendar.partner.example.net
+    because: the partner's shared calendar, which a feed listed by mistake
+    networks: [lan]
+  - name: files.vendor.example.net
+    because: the printers' firmware, which a feed listed by mistake
 sites:
   - name: berlin
     timezone: Europe/Berlin

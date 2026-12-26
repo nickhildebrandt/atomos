@@ -647,7 +647,7 @@ impl Resolution {
     ///
     /// A machine's file is refused, or the project's machines together are.
     pub(crate) fn assembled(&self) -> Result<Vec<Machine>, Error> {
-        let read = self.machine_files()?;
+        let read = self.image_files()?;
         let used: Vec<_> = read
             .iter()
             .map(|(_, _, machine)| machine.used.clone())
@@ -683,14 +683,14 @@ impl Resolution {
     ///
     /// # Errors
     ///
-    /// A machine's file is refused.
-    fn machine_files(
+    /// An image file is refused.
+    fn image_files(
         &self,
     ) -> Result<
         Vec<(
             &atomos_config::project::Entry,
             String,
-            atomos_config::project::MachineFile,
+            atomos_config::project::ImageFile,
         )>,
         Error,
     > {
@@ -705,7 +705,7 @@ impl Resolution {
                 }),
             };
             let machine =
-                atomos_config::project::machine_with(&written.display, &written.source, &scope)?;
+                atomos_config::project::image_with(&written.display, &written.source, &scope)?;
             read.push((entry, written.display.clone(), machine));
         }
         Ok(read)
@@ -755,11 +755,11 @@ pub(crate) fn platform(
         project.read,
         project.variables,
     )?;
-    let files = project.machine_files()?;
+    let files = project.image_files()?;
     let read: Vec<(
         &atomos_config::project::Entry,
         &str,
-        &atomos_config::project::MachineFile,
+        &atomos_config::project::ImageFile,
     )> = files
         .iter()
         .map(|(entry, path, machine)| (*entry, path.as_str(), machine))

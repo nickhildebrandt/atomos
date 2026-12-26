@@ -362,7 +362,7 @@ fn a_project_without_its_retention_is_refused_with_the_line_to_copy() {
     )
     .expect("the project reads");
     let entry = &project.machines[0];
-    let file = atomos_config::project::machine(
+    let file = atomos_config::project::image(
         "solo.atomos.yaml",
         "target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n",
     )

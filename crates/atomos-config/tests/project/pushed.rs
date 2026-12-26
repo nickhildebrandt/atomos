@@ -95,12 +95,12 @@ fn office_project() -> String {
 fn office_files<'a>(
     project: &'a project::Project,
     desk: &str,
-) -> Result<Vec<(&'a project::Entry, String, project::MachineFile)>, Error> {
+) -> Result<Vec<(&'a project::Entry, String, project::ImageFile)>, Error> {
     project
         .machines
         .iter()
         .zip([GW, desk, LAPTOP])
-        .map(|(entry, text)| Ok((entry, entry.file(), project::machine(&entry.file(), text)?)))
+        .map(|(entry, text)| Ok((entry, entry.file(), project::image(&entry.file(), text)?)))
         .collect()
 }
 
@@ -142,7 +142,7 @@ fn office_machines() -> Result<[Config; 3], Error> {
     .into_iter()
     .map(|mut config| {
         if config.vault.is_none() {
-            config.vault = project::machine("vault.atomos.yaml", "vault:\n  unlock: passphrase\n")
+            config.vault = project::image("vault.atomos.yaml", "vault:\n  unlock: passphrase\n")
                 .expect("it reads")
                 .vault;
         }
@@ -159,7 +159,7 @@ fn office_machines() -> Result<[Config; 3], Error> {
 /// receiver needs it.
 fn desk_saying(updates: &str) -> Result<Config, Error> {
     let [_, mut desk, _] = office_machines()?;
-    desk.updates = project::machine("desk.atomos.yaml", updates)?.updates;
+    desk.updates = project::image("desk.atomos.yaml", updates)?.updates;
     if desk.pushed().is_none() {
         desk.vault = None;
     }
@@ -339,7 +339,7 @@ fn written_empty_nothing_reaches_the_receiver_and_nothing_is_opened() {
 fn updates_written_without_its_one_field_is_refused_as_it_is_read() {
     // D1: the block's one field is what writing it says; a block without
     // it would say nothing, and is refused as the file is read.
-    let Err(error) = project::machine("desk.atomos.yaml", "updates: {}\n") else {
+    let Err(error) = project::image("desk.atomos.yaml", "updates: {}\n") else {
         panic!("an empty `updates` taken");
     };
     let said = atomos_error::said(&error);
@@ -382,7 +382,7 @@ fn a_network_the_project_does_not_declare_is_never_recommended() {
         .iter()
         .zip([GW, desk, LAPTOP])
         .map(|(entry, text)| {
-            let file = project::machine(&entry.file(), text).expect("the file reads");
+            let file = project::image(&entry.file(), text).expect("the file reads");
             (entry, entry.file(), file)
         })
         .collect();

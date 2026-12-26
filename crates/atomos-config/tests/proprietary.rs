@@ -54,8 +54,7 @@ fn the_consent_is_true_or_false_and_nothing_else() {
     }
     // Written in a machine's file, it is no key of a machine's: the consent
     // has one home, the project (P1).
-    let Err(error) = atomos_config::project::machine("gw.atomos.yaml", "proprietary: true\n")
-    else {
+    let Err(error) = atomos_config::project::image("gw.atomos.yaml", "proprietary: true\n") else {
         panic!("a machine's own consent taken");
     };
     assert!(

@@ -460,10 +460,9 @@ fn threats(config: &Config) -> Vec<Decision> {
                 .to_owned(),
         },
     ];
-    let project: Vec<String> = protection
+    let allowed: Vec<String> = protection
         .allowed
         .iter()
-        .filter(|allowed| allowed.project)
         .map(|allowed| {
             if allowed.networks.is_empty() {
                 allowed.name.clone()
@@ -472,13 +471,21 @@ fn threats(config: &Config) -> Vec<Decision> {
             }
         })
         .collect();
-    if !project.is_empty() {
+    if !allowed.is_empty() {
+        let lines: Vec<String> = protection
+            .allowed
+            .iter()
+            .map(|allowed| allowed.at.line.to_string())
+            .collect();
         out.push(Decision {
             about: "allowed",
-            decided: project.join(", "),
-            because: "the project's dns.allowances, which hold on every machine of it whose \
-                      clients they name"
-                .to_owned(),
+            decided: allowed.join(", "),
+            because: format!(
+                "the project's allowances, at line {} of its file, which hold on the machines \
+                 they name, every machine where they name none, for the clients of the \
+                 networks they name",
+                lines.join(", ")
+            ),
         });
     }
     out

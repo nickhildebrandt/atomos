@@ -27,8 +27,8 @@
 //!   revocation. The resolver asks them first, and
 //!   a pass there ends the search: a feed that lists one, poisoned or by
 //!   mistake, cannot cut the machine off from its own next version.
-//! - **The names let through** are the machine's `dns.allowances` and the
-//!   project's, each scoped to networks, with its reason.
+//! - **The names let through** are the project's `allowances`, each for
+//!   every client or the clients of the networks it names, with its reason.
 //!
 //! A machine runs it wherever it runs a resolver that asks upstream: where
 //! its `dns` block names resolvers. One with no way out asks nobody, and has
@@ -50,7 +50,7 @@ use atomos_feeds::settings::Needed;
 use atomos_yaml::Spanned;
 
 use crate::error::Location;
-use crate::schema::dns::{Allowance, Dns};
+use crate::schema::dns::Allowance;
 use crate::schema::networks::Role;
 use crate::schema::services::Service;
 use crate::schema::{Config, at};
@@ -203,11 +203,11 @@ pub struct Allowed {
     pub because: String,
     /// The networks whose clients it is let through for.
     pub networks: Vec<String>,
-    /// Where it is written.
+    /// The machines it holds on, each by the name the project file knows it
+    /// by: none for every machine of the project.
+    pub machines: Vec<String>,
+    /// Where it is written, in the project's file.
     pub at: Location,
-    /// Whether it is written in the project's file, rather than the
-    /// machine's.
-    pub project: bool,
 }
 
 impl Allowed {
@@ -217,8 +217,15 @@ impl Allowed {
         self.networks.is_empty()
     }
 
-    /// `allowance`, written in the project's file where `project` says so.
-    fn of(allowance: &Allowance, project: bool) -> Self {
+    /// Whether it holds on the machine the project file knows as
+    /// `known_as`: on every machine where it names none.
+    #[must_use]
+    pub fn holds_on(&self, known_as: &str) -> bool {
+        self.machines.is_empty() || self.machines.iter().any(|machine| machine == known_as)
+    }
+
+    /// `allowance`, as the project's file writes it.
+    pub(crate) fn of(allowance: &Allowance) -> Self {
         Self {
             name: allowance
                 .name
@@ -231,8 +238,12 @@ impl Allowed {
                 .iter()
                 .map(|network| network.value.clone())
                 .collect(),
+            machines: allowance
+                .machines
+                .iter()
+                .map(|machine| machine.value.clone())
+                .collect(),
             at: at(&allowance.name),
-            project,
         }
     }
 
@@ -267,7 +278,7 @@ pub fn network_tag(network: &str) -> String {
 /// [`crate::schema::dns::RESILIENT`] resolvers.
 #[must_use]
 pub fn of(config: &Config) -> Option<Protection> {
-    config.forwards_to().map(|dns| derived(config, &dns.value))
+    config.forwards_to().map(|_| derived(config))
 }
 
 /// The project's feeds `config` takes, in the catalogue's order: each its
@@ -340,8 +351,8 @@ pub fn left_out(config: &Config) -> Vec<Feed> {
         .collect()
 }
 
-/// The protection of `config`, which asks upstream as `dns` says.
-pub(crate) fn derived(config: &Config, dns: &Dns) -> Protection {
+/// The protection of `config`, which asks upstream.
+pub(crate) fn derived(config: &Config) -> Protection {
     let feeds: Vec<Feed> = taken(config)
         .into_iter()
         .filter(|feed| feed.resolved())
@@ -352,35 +363,32 @@ pub(crate) fn derived(config: &Config, dns: &Dns) -> Protection {
         .filter(|network| network.role.value == Role::Provider)
         .map(|network| network.name.value.as_str())
         .collect();
-    // The project's, where it holds for some client of this machine: every
-    // client, or one of a network it serves.
-    let project = config
-        .project_dns
+    let known_as = config.known_as();
+    // The project's, where it holds on this machine and for some client of
+    // it: every client, or one of a network it serves.
+    let allowed = config
+        .allowances
         .iter()
-        .flat_map(|project| &project.allowances)
-        .filter(|allowance| {
-            allowance.networks.is_empty()
-                || allowance
+        .map(Allowed::of)
+        .filter(|allowed| allowed.holds_on(known_as))
+        .filter(|allowed| {
+            allowed.everywhere()
+                || allowed
                     .networks
                     .iter()
-                    .any(|network| served.contains(&network.value.as_str()))
+                    .any(|network| served.contains(&network.as_str()))
         })
-        .map(|allowance| {
-            let mut allowed = Allowed::of(allowance, true);
+        .map(|mut allowed| {
             allowed
                 .networks
                 .retain(|network| served.contains(&network.as_str()));
             allowed
-        });
+        })
+        .collect();
     Protection {
         passed: passed(config, &every_feed(config, feeds.clone())),
         feeds,
-        allowed: dns
-            .allowances
-            .iter()
-            .map(|allowance| Allowed::of(allowance, false))
-            .chain(project)
-            .collect(),
+        allowed,
     }
 }
 

@@ -57,7 +57,7 @@ fn exercise(data: &[u8], project: &[Spanned<Variable>], shared: &Values) {
             values: shared,
         }),
     };
-    let _ = atomos_config::project::machine_with("fuzz.atomos.yaml", source, &scope);
+    let _ = atomos_config::project::image_with("fuzz.atomos.yaml", source, &scope);
 }
 
 /// The project's variables and their values, read once.

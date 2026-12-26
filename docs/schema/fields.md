@@ -92,11 +92,6 @@ row of each.
 | `desktop` | feature | nothing |
 | `desktop.users` | fact | Refused: the people who sit at the machine, persons `users` declares; nobody is guessed to, and a session for nobody is refused |
 | `dns` | feature | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
-| `dns.allowances` | list | none: every name a threat feed lists is refused, but those the machine and atomos need and those the project lets through (decision 0089) |
-| `dns.allowances.because` | fact | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
-| `dns.allowances.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
-| `dns.allowances.name` | identity | Refused: the name let through, with every name below it |
-| `dns.allowances.networks` | narrowing | every network the machine serves |
 | `dns.dnssec` | standard | true, the standard: every answer checked against the root's keys; written only as `false`, which passes answers on unchecked (`dns-without-dnssec`); `true` written states nothing, and is turned away |
 | `dns.feeds_key` | removed | none: refused wherever it is written: a keyed feed's key is its entry's `key` in the project's `threats` (Q-518, decision 0100) |
 | `dns.tls_name` | fact | derived where every resolver `upstream` names is one atomos knows -- Quad9's, Cloudflare's, DNS4EU's, Google's -- and all prove one name; refused where atomos knows not every one (D4, M3.55); `none` asks in the clear (`dns-in-the-clear`) |
@@ -295,6 +290,12 @@ row of each.
 | `administrators.rights.machines` | record | every machine of the project, where `sites` is not written either |
 | `administrators.rights.right` | record | Refused: written by atomos's admin commands and signed; never by hand |
 | `administrators.rights.sites` | record | every machine of the project, where `machines` is not written either |
+| `allowances` | list | none: every name a threat feed lists is refused, but those the machine and atomos need (decision 0089) |
+| `allowances.because` | fact | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
+| `allowances.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
+| `allowances.machines` | narrowing | every machine of the project |
+| `allowances.name` | identity | Refused: the name let through on every machine, with every name below it |
+| `allowances.networks` | narrowing | every client of every machine |
 | `backup` | part | choice-not-written: where a pool of the project holds its site's backups, its `every` and `keep`; nothing elsewhere |
 | `backup.every` | choice | choice-not-written: where a pool of the project holds its site's backups; 1d is recommended |
 | `backup.keep` | choice | choice-not-written: where a pool of the project holds its site's backups; 90d is recommended |
@@ -345,13 +346,6 @@ row of each.
 | `database_clusters.name` | identity | Refused: the cluster's name, which its endpoints and objects carry |
 | `database_clusters.postgresql` | removed | none: refused wherever it is written -- atomos releases the newest stable PostgreSQL major, and a new one reaches a cluster only with an atomos release that tested it (the owner's decision of 2026-12-22, 21:39) |
 | `description` | fact | none |
-| `dns` | settings | none: no name let through |
-| `dns.allowances` | list | none |
-| `dns.allowances.because` | fact | Refused: why the name is safe; a name a security list blocks is let through only for a reason somebody can read later |
-| `dns.allowances.client_groups` | removed | none: refused wherever it is written -- atomos manages networks alone, and a device's network comes from its 802.1X certificate or its port (the owner's decision of 2026-12-16) |
-| `dns.allowances.name` | identity | Refused: the name let through on every machine, with every name below it |
-| `dns.allowances.networks` | narrowing | every client of every machine |
-| `dns.threat_protection` | removed | none: refused wherever it is written: the feeds a machine that asks upstream takes are the project's `threats` (Q-518, decision 0100) |
 | `domain` | fact | none |
 | `firewall` | removed | none: refused wherever it is written: the threat feeds a machine that forwards takes are the project's `threats` (Q-518, decision 0100) |
 | `host_keys` | list | none: no machine is certified, and every client that trusts the project's SSH host authority refuses its key -- the project's machines, and each administrator's computer `atomos ssh trust` wrote for; a client without the authority asks about it, as OpenSSH's default does |

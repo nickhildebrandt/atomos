@@ -56,7 +56,7 @@ fn reference(kind: Kind) -> BTreeSet<Vec<String>> {
             path.file_name()
                 .and_then(|name| name.to_str())
                 .is_some_and(|name| match kind {
-                    Kind::Machine => name.ends_with(".atomos.yaml"),
+                    Kind::Image => name.ends_with(".atomos.yaml"),
                     Kind::Project => name == project::FILE,
                 })
         })
@@ -212,27 +212,27 @@ const UNWRITTEN: &[Unwritten] = &[
         text: "retention:\n  security_evidence: 90d\n  anonymous_aggregates: 397d\n",
     },
     Unwritten {
-        kind: Kind::Machine,
+        kind: Kind::Image,
         field: "tests.on",
         refused: "tests.on",
         text: "tests:\n  - name: telnet-closed\n    on: evidence\n    port: tcp/23\n    from: \
                lan\n    holds: false\nnetworks:\n  - network: lan\n",
     },
     Unwritten {
-        kind: Kind::Machine,
+        kind: Kind::Image,
         field: "tests.by",
         refused: "tests.by",
         text: "tests:\n  - name: telnet-closed\n    by: evidence\n    port: tcp/23\n    \
                holds: false\nnetworks:\n  - network: lan\n",
     },
     Unwritten {
-        kind: Kind::Machine,
+        kind: Kind::Image,
         field: "postgres",
         refused: "syntax",
         text: "postgres:\n  databases:\n    - name: notes\n",
     },
     Unwritten {
-        kind: Kind::Machine,
+        kind: Kind::Image,
         field: "tests.postgres",
         refused: "syntax",
         text: "tests:\n  - name: notes\n    postgres: SELECT true\n",
@@ -244,45 +244,38 @@ const UNWRITTEN: &[Unwritten] = &[
         text: "tests:\n  - name: notes\n    on: evidence\n    postgres: SELECT true\n",
     },
     Unwritten {
-        kind: Kind::Machine,
+        kind: Kind::Image,
         field: "firewall.client_groups",
         refused: "syntax",
         text: "firewall:\n  client_groups:\n    - name: printers\n",
     },
     Unwritten {
-        kind: Kind::Machine,
+        kind: Kind::Image,
         field: "firewall.routes.client_groups",
         refused: "syntax",
         text: "firewall:\n  routes:\n    - from: lan\n      to: wan\n      client_groups: [admins]\n",
     },
     Unwritten {
-        kind: Kind::Machine,
-        field: "dns.allowances.client_groups",
-        refused: "syntax",
-        text: "dns:\n  allowances:\n    - name: a.example.net\n      because: one\n      \
-               client_groups: [printers]\n",
-    },
-    Unwritten {
         kind: Kind::Project,
-        field: "dns.allowances.client_groups",
+        field: "allowances.client_groups",
         refused: "syntax",
-        text: "dns:\n  allowances:\n    - name: a.example.net\n      because: one\n      \
-               client_groups: [printers]\n",
+        text: "allowances:\n  - name: a.example.net\n    because: one\n    client_groups: \
+               [printers]\n",
     },
     Unwritten {
-        kind: Kind::Machine,
+        kind: Kind::Image,
         field: "journal",
         refused: "syntax",
         text: "journal:\n  keep: 90d\n",
     },
     Unwritten {
-        kind: Kind::Machine,
+        kind: Kind::Image,
         field: "dyndns.every",
         refused: "syntax",
         text: "dyndns:\n  address_from: https://ip.example.net\n  every: 5min\n",
     },
     Unwritten {
-        kind: Kind::Machine,
+        kind: Kind::Image,
         field: "dns.feeds_key",
         refused: "syntax",
         text: "dns:\n  feeds_key: vault:feeds\n",
@@ -295,18 +288,12 @@ const UNWRITTEN: &[Unwritten] = &[
     },
     Unwritten {
         kind: Kind::Project,
-        field: "dns.threat_protection",
-        refused: "syntax",
-        text: "dns:\n  threat_protection: false\n",
-    },
-    Unwritten {
-        kind: Kind::Project,
         field: "firewall",
         refused: "syntax",
         text: "firewall:\n  threat_protection: false\n",
     },
     Unwritten {
-        kind: Kind::Machine,
+        kind: Kind::Image,
         field: "services.ports",
         refused: "syntax",
         text: "services:\n  - name: web\n    command: [/usr/sbin/nginx]\n    ports: [tcp/80]\n",
@@ -340,7 +327,7 @@ fn said(kind: Kind, text: &str) -> Result<(), Error> {
     // where it does not apply among them.
     let (project_source, machine) = match kind {
         Kind::Project => (format!("{PROJECT}{text}"), ""),
-        Kind::Machine => (PROJECT.to_owned(), text),
+        Kind::Image => (PROJECT.to_owned(), text),
     };
     atomos_config::recommended::assembled(
         project::FILE,
@@ -353,7 +340,7 @@ fn said(kind: Kind, text: &str) -> Result<(), Error> {
 /// The fields of the schema of `kind` the reference does not write, nor
 /// shows refused in a file of that kind.
 fn missing(kind: Kind) -> Vec<String> {
-    let machines = reference(Kind::Machine);
+    let machines = reference(Kind::Image);
     let written = reference(kind);
     every_field(kind)
         .iter()
@@ -372,7 +359,7 @@ fn missing(kind: Kind) -> Vec<String> {
 
 #[test]
 fn the_reference_writes_every_field_the_schema_reads() {
-    let machine = every_field(Kind::Machine);
+    let machine = every_field(Kind::Image);
     let project = every_field(Kind::Project);
     // The walk reaches every block: a block it could not open would read as
     // a field with nothing below it, and pass.
@@ -399,7 +386,7 @@ fn the_reference_writes_every_field_the_schema_reads() {
         };
         assert_eq!(below(&machine), below(&project), "{own} is one type");
     }
-    for kind in [Kind::Machine, Kind::Project] {
+    for kind in [Kind::Image, Kind::Project] {
         let missing = missing(kind);
         assert!(
             missing.is_empty(),
@@ -412,7 +399,7 @@ fn the_reference_writes_every_field_the_schema_reads() {
 
 #[test]
 fn the_reference_writes_nothing_a_file_may_not() {
-    for kind in [Kind::Machine, Kind::Project] {
+    for kind in [Kind::Image, Kind::Project] {
         let wrong: Vec<String> = reference(kind)
             .iter()
             .filter(|path| unwritten(kind, path))
@@ -459,12 +446,12 @@ fn a_machine_s_field_the_project_s_file_writes_is_missing_still() {
     // The two kinds apart: `tests.on`, the machine a project's test is of,
     // is read into the type a machine's test is too -- written in the
     // project's file, it does not stand for the machine's.
-    let machine = every_field(Kind::Machine);
+    let machine = every_field(Kind::Image);
     let name: Vec<String> = vec!["tests".to_owned(), "on".to_owned()];
     assert!(machine.contains(&name));
     assert!(writes(&reference(Kind::Project), &name));
-    assert!(!writes(&reference(Kind::Machine), &name));
-    assert!(unwritten(Kind::Machine, &name));
+    assert!(!writes(&reference(Kind::Image), &name));
+    assert!(unwritten(Kind::Image, &name));
     assert!(!unwritten(Kind::Project, &name));
 }
 

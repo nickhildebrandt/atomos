@@ -1,0 +1,28 @@
+# files: the head office's file server, which every site reaches. Its
+# address on the head office's network is written, so the gateway answers
+# its name as that address.
+
+acknowledge:
+  - warning: data-without-backup
+    digest: 7701a109d2b17fe8f3d867184b9e62dd971e22ec0a9e5b20b9a9cf5f0a55309e
+    because: the company example shows the layout; the studio's shows a site whose hub pulls its machines
+
+description: File server of Meridian Instruments
+
+keyboard: de  # the console's layout, until the installer offers the project's (M3.180)
+locale: C.UTF-8  # messages and formats; a person's language where people use it
+
+networks:
+  - network: berlin-office
+    address: 10.1.0.5
+
+# The shares under /srv, on two disks that mirror each other.
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: srv
+        path: /srv
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+file_cache: 50%  # of the memory left once what the machine runs has its share

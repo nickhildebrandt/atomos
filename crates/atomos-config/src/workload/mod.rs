@@ -61,7 +61,7 @@ use std::collections::BTreeSet;
 use atomos_yaml::Spanned;
 
 use crate::error::{Anchor, Error, Location};
-use crate::project::{Attachment, Entry, Instances, MachineFile, Project};
+use crate::project::{Attachment, Entry, ImageFile, Instances, Project};
 use crate::schema::at;
 use crate::schema::buckets::Bucket;
 use crate::schema::database_clusters::{Database, DatabaseCluster};
@@ -238,7 +238,7 @@ impl<'a> Context<'a> {
     /// declaration lands (roadmap M5.1), every other single machine is one;
     /// then the cluster's machines are.
     #[must_use]
-    pub fn of(project: &'a Project, files: &[(&Entry, &str, &MachineFile)]) -> Self {
+    pub fn of(project: &'a Project, files: &[(&Entry, &str, &ImageFile)]) -> Self {
         let providers: Vec<&'a str> = project
             .machines
             .iter()
