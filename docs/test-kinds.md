@@ -212,7 +212,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-test-image | yes | yes | yes | no -- it parses nothing of its own: the UKI it is handed is read by atomos-image's reader (`read_image`), and the world's lines by atomos-test-world's (`read_world`) |
 | atomos-testd | yes | yes | yes | yes |
 | atomos-hardware-admission-interface | yes | no -- the domain is laid whole by atomos-hotplug's integration test `confinement`, over a machine's sysfs as the service sees it, and the bus's switches by PID 1's and the service's tests of the rounds that write them | no -- it holds no state space of its own beyond a bus's directories, each case of which its unit tests lay one by one | no -- it reads no format of its own: a switch is the kernel's `0` or `1` and a class or number two hexadecimal digits, each refused otherwise by its unit tests |
-| atomos-hotplug | yes | yes | yes | no -- it reads no format of its own: the decision reads what the kernel made of a device, and logind's messages through atomos-dbus's reader, which is fuzzed |
+| atomos-hotplug | yes | yes | yes | yes |
 | atomos-terminal-text | yes | yes | yes | yes |
 | atomos-node-health | yes | yes | yes | yes |
 | atomos-test-setup | no -- each of its modes is run whole by its integration tests, against a software TPM | yes | no -- it reads its own words and files whole; the installation it makes is atomos-tpm's, and the files it writes atomos-tpm's and atomos-vault's, held by those crates' property tests, and the NV indices it defines are atomos-tpm's too, held by its software-TPM oracles | no -- what it writes is read by atomos-tpm and atomos-vault, which read_vault_seal, read_device_master_wrap and read_device_key_escrow fuzz |
