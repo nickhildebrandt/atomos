@@ -238,6 +238,8 @@ pub fn group_of(uid: u32, unit: &UserUnit<'_>) -> String {
 pub struct User {
     /// The user's ID.
     uid: u32,
+    /// The group its process ran in when it connected.
+    gid: u32,
 }
 
 impl User {
@@ -251,6 +253,7 @@ impl User {
         let credentials = atomos_syscall::net::sockopt::socket_peercred(stream).map_err(untold)?;
         Ok(Self {
             uid: credentials.uid.as_raw(),
+            gid: credentials.gid.as_raw(),
         })
     }
 
@@ -258,6 +261,17 @@ impl User {
     #[must_use]
     pub fn uid(self) -> u32 {
         self.uid
+    }
+
+    /// The group its process ran in when it connected, by its ID: the
+    /// effective group the kernel names (`SO_PEERCRED`), never one of its
+    /// supplementary groups. What a service judges its peer by where one
+    /// group's processes alone may ask it, whichever user they run as --
+    /// the USB admission service, which runs in its relay's group and
+    /// takes a peer of that group for the relay (decision 0310).
+    #[must_use]
+    pub fn gid(self) -> u32 {
+        self.gid
     }
 }
 
@@ -1031,7 +1045,10 @@ mod tests {
             (Errno::NODATA, false),
         ] {
             let caller = Caller {
-                user: User { uid: 1000 },
+                user: User {
+                    uid: 1000,
+                    gid: 1000,
+                },
                 process: Err(errno),
             };
             assert_eq!(caller.user().uid(), 1000);

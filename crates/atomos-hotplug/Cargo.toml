@@ -30,15 +30,13 @@ atomos-init = { workspace = true }
 atomos-journal = { workspace = true }
 # The relay's interface's name, atomos's own (decision 0319).
 atomos-namespace = { workspace = true }
-# The relay judged by its account: the peer's uid the kernel names
-# (decision 0216).
+# The relay judged by its group: the peer's user and group the kernel
+# names (decision 0216).
 atomos-peer = { workspace = true }
 # The kernel: its announcements' netlink socket and the poll the service
 # waits in (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-# The relay's account, which systemd's user database names (decision 0317).
-atomos-user-database = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 # The relay's interface, Varlink as every lower-level service of atomos's
 # speaks (D-20261220-2252), and its messages' JSON.
@@ -51,8 +49,6 @@ thiserror = { workspace = true }
 # A test's system bus with logind played on it (§7), and every wait of a
 # test bounded by its category (§5d rule 35).
 atomos-testkit = { workspace = true }
-# The user database a test's machine answers for the relay's account with.
-atomos-user-database = { features = ["multiplexer"], workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # arguments and output (decision 0104).
 libtest-mimic = { workspace = true }

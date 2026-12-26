@@ -519,6 +519,20 @@ fn asks_the_time_service_alone(service: &Service, case: Root) -> bool {
 /// name, root with any socket, and a declaration that it leaves nothing
 /// behind from anybody but a user of the moment, or one that is not a line.
 fn unsayable_user(service: &Service) -> Option<String> {
+    // A group in place of root's own is for a case of root's that serves a
+    // local socket to that group's account alone, and is that account's
+    // group: an account and a user of the moment run in their own.
+    match (&service.user, &service.peer_group) {
+        (_, None) => {}
+        (User::Root(case), Some(group)) if case.served() == Some(group.as_str()) => {}
+        (_, Some(group)) => {
+            return Some(format!(
+                "it runs in the group {group:?} in place of its user's own, which only a case of \
+                 root's that serves a local socket does, in the group of the one account it \
+                 serves (§12b)"
+            ));
+        }
+    }
     match &service.user {
         User::Fixed(name) if name == "root" || name.parse::<u32>() == Ok(0) => {
             return Some(format!(

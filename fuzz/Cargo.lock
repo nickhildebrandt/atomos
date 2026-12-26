@@ -961,7 +961,6 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "serde_json",

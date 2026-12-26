@@ -144,6 +144,8 @@ fn a_message_s_descriptors_come_with_it_and_with_no_other() {
 fn what_the_socket_does_not_take_waits_and_is_sent_later() {
     let (ours, mut theirs) = UnixStream::pair().expect("a socket pair");
     let mut sending = Connection::new(ours, 1 << 24, Descriptors::Refused);
+    // Nothing waiting: a wait waits for what comes alone.
+    assert_eq!(sending.interest(), PollFlags::IN);
     // A message larger than the socket's buffer: sent in parts.
     let parameters = serde_json::json!({ "filler": "x".repeat(1 << 21) });
     let serde_json::Value::Object(parameters) = parameters else {
@@ -153,8 +155,10 @@ fn what_the_socket_does_not_take_waits_and_is_sent_later() {
     sending.send(&big, vec![file(b"x").into()]);
     assert!(!sending.flush().expect("in part"));
     assert!(sending.queued() > 0);
-    // Sent in part, it is still one message waiting.
+    // Sent in part, it is still one message waiting, and a wait waits
+    // for room to send the rest too.
     assert_eq!(sending.queued_messages(), 1);
+    assert_eq!(sending.interest(), PollFlags::IN | PollFlags::OUT);
     let mut read = Vec::new();
     let mut chunk = vec![0; 1 << 16];
     while read.len() < big.len() + 1 {
@@ -165,6 +169,7 @@ fn what_the_socket_does_not_take_waits_and_is_sent_later() {
     assert_eq!(&read[..big.len()], &big[..]);
     assert_eq!(read[big.len()], 0);
     assert_eq!(sending.queued(), 0);
+    assert_eq!(sending.interest(), PollFlags::IN);
 }
 
 #[test]
@@ -225,6 +230,38 @@ fn what_is_not_a_message_ends_the_connection() {
 fn a_peer_gone_in_the_middle_of_a_message_is_said_so() {
     let (mut connection, mut theirs) = pair(Descriptors::Refused, 64);
     theirs.write_all(b"{\"par").expect("sent");
+    drop(theirs);
+    readable(&connection);
+    assert_eq!(connection.fill().expect("read"), Filled::Read);
+    assert!(matches!(connection.fill(), Err(Error::EndedInMessage)));
+}
+
+// Requirement: a connection a peer ends after its last message's end ends
+// between two messages, and every message that came whole is still taken
+// (the doc of `Filled::Ended`) -- a call that asks no answer, sent just
+// before its peer goes, is heard. Technique: boundary values -- one whole
+// message and the end in one read, and a whole message with a part of the
+// next. Oracle: the Varlink specification: each message ends with a NUL.
+#[test]
+fn a_peer_gone_after_a_whole_message_ends_between_two_and_its_message_is_taken() {
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 64);
+    theirs.write_all(b"{\"parameters\":{}}\0").expect("sent");
+    drop(theirs);
+    readable(&connection);
+    assert_eq!(connection.fill().expect("read"), Filled::Read);
+    assert_eq!(connection.fill().expect("read"), Filled::Ended);
+    assert!(matches!(
+        connection
+            .received()
+            .expect("whole")
+            .map(|taken| taken.message),
+        Some(Message::Reply(_))
+    ));
+    assert!(connection.received().expect("whole").is_none());
+    let (mut connection, mut theirs) = pair(Descriptors::Refused, 64);
+    theirs
+        .write_all(b"{\"parameters\":{}}\0{\"par")
+        .expect("sent");
     drop(theirs);
     readable(&connection);
     assert_eq!(connection.fill().expect("read"), Filled::Read);

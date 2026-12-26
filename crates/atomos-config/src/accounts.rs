@@ -80,8 +80,10 @@ pub const MACHINE_PIDS: &str = "X-AtomosMachinePIDs";
 pub const WHOLE_PROC: &str = "X-AtomosWholeProc";
 
 /// The service accounts atomos's own modules make under a fixed name, which
-/// no configuration declares (§12b): a declared account of the same name
-/// would be the same account only by coincidence.
+/// no configuration declares, nor puts a person in the group of (§12b): a
+/// declared account of the same name would be the same account only by
+/// coincidence, and a person in its group would reach what is that
+/// account's.
 pub const ATOMOS: &[&str] = &[
     crate::schema::backup::ACCOUNTS[0],
     crate::schema::backup::ACCOUNTS[1],
@@ -91,6 +93,7 @@ pub const ATOMOS: &[&str] = &[
     crate::schema::kiosk::SCREEN_ACCOUNT,
     crate::schema::time::ACCOUNT,
     crate::schema::time::SERVER_ACCOUNT,
+    crate::expectations::RELAY_ACCOUNT,
 ];
 
 /// What the names of a family of service accounts atomos's own modules make
@@ -295,9 +298,10 @@ mod tests {
     #[test]
     fn every_account_atomos_s_modules_make_under_a_fixed_name_is_atomos_s_alone() {
         // The backup's, the account the receiver of pushed versions runs
-        // as, a graphical kiosk's compositor's, and the time service's
+        // as, a graphical kiosk's compositor's, the time service's
         // synchronising process's (decision 0207) and its server's (roadmap
-        // M5.155): each once, and nothing else.
+        // M5.155), and the USB admission service's relay's (decision 0310):
+        // each once, and nothing else.
         let made: Vec<&str> = crate::schema::backup::ACCOUNTS
             .into_iter()
             .chain([
@@ -305,6 +309,7 @@ mod tests {
                 crate::schema::kiosk::SCREEN_ACCOUNT,
                 crate::schema::time::ACCOUNT,
                 crate::schema::time::SERVER_ACCOUNT,
+                crate::expectations::RELAY_ACCOUNT,
             ])
             .collect();
         assert_eq!(super::ATOMOS, made);
@@ -313,6 +318,7 @@ mod tests {
         assert!(!super::is_atomos("atomos-receiver"));
         assert!(super::is_atomos("atomos-time"));
         assert!(super::is_atomos("atomos-time-serve"));
+        assert!(super::is_atomos("atomos-hotplug-relay"));
     }
 
     fn users(source: &str) -> Vec<crate::schema::User> {

@@ -73,8 +73,9 @@
 //! [`Root::PeripheralsOpening`]): the kernel's switches are files of
 //! root's. Neither reaches the system bus: where a person sits at the
 //! machine, the relay ([`relay`]) hears logind there as an account of its
-//! own with no capability, and tells the service on a socket the service
-//! judges by its peer's credentials (roadmap M4.176).
+//! own with no capability, and tells the service on a socket only the
+//! relay's group reaches, which the service runs in and judges each peer
+//! by (roadmap M4.176).
 //!
 //! [§12]: ../../../CONTRIBUTING.md
 
@@ -453,8 +454,11 @@ pub const USBCORE_DEFAULT: &str = "/sys/module/usbcore/parameters/authorized_def
 /// for systemd's readiness and the relay's socket, which it binds in its
 /// runtime directory; of the machine's `/run` it sees systemd's socket for
 /// its readiness alone -- neither the system bus's nor the manager's
-/// private socket (roadmap M4.176) -- and, seated, systemd's user
-/// database's, which names the relay's account (decision 0317). Started
+/// private socket (roadmap M4.176), nor systemd's user database's. Seated,
+/// it runs in the relay's group (`Group=`), which systemd names as it
+/// starts the unit: the socket's directory and the socket are that group's
+/// alone to reach, and the program takes a peer of that group that is not
+/// root for the relay -- no account asked of anybody. Started
 /// again at once whatever ended it, and on its failure for good the unit
 /// that opens every gate is started ([`opening`]); its runtime directory
 /// outlasts each run until the machine stops, and the out-of-memory killer
@@ -484,20 +488,13 @@ pub fn admission(seated: bool) -> Service {
     service.directories.runtime_preserved = true;
     service.directories.private_runtime = true;
     service.writable = SWITCHES.iter().map(|path| (*path).to_owned()).collect();
-    let mut shown = vec![Shown {
+    service.own_run = Some(vec![Shown {
         path: NOTIFY_SOCKET.to_owned(),
         needed: false,
-    }];
+    }]);
     if seated {
-        // The relay's account, asked of systemd's user database once at
-        // the start (decision 0317), whose socket every image carries.
-        shown.push(Shown {
-            path: atomos_hotplug::program::USER_DATABASE.to_owned(),
-            needed: true,
-        });
-        service.after = vec!["systemd-userdbd.socket".to_owned()];
+        service.peer_group = Some(atomos_hotplug::relay::ACCOUNT.to_owned());
     }
-    service.own_run = Some(shown);
     service.limits.spared = true;
     service.limits.memory = Some(ADMISSION_MEMORY.to_owned());
     service.limits.tasks = Some(ADMISSION_TASKS);
@@ -525,9 +522,10 @@ const ADMISSION_TASKS: u32 = 2;
 /// bus's socket, which it is a client on, logind's sessions' directory,
 /// which it watches, and the directory of the admission service's socket,
 /// which it watches and connects to; nothing else. A fixed account rather
-/// than a user of the moment: the service asks systemd's user database for
-/// the relay's uid once at its start and refuses every other peer, so
-/// the uid must be the same before and after either restarts. After the
+/// than a user of the moment: the admission service runs in its group,
+/// which it reaches the socket by and the service judges each peer by, so
+/// the group must be there before either starts and the same after either
+/// restarts. After the
 /// admission service, which makes the socket's directory, logind and the
 /// bus, and before anybody logs in; started again whatever ended it, after
 /// a wait that grows and with no start limit (`RELAY_RECOVERY`), and only
