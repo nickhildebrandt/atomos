@@ -32,6 +32,7 @@ use atomos_desktop_testkit::wait::until_telling;
 use atomos_event_loop::{Generic, PostAction, Received, Sender, Signals};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
+use atomos_wayland_protocols::role::ShellRole;
 use gtk::gdk;
 use serde_json::json;
 
@@ -202,7 +203,7 @@ fn served(
             move |(), session: &mut Session<Headless>| {
                 if let Ok((stream, _)) = accepting.accept() {
                     session
-                        .serve_greeter(stream)
+                        .insert_shell_client(stream, ShellRole::Greeter, None)
                         .map_err(std::io::Error::other)?;
                 }
                 Ok(PostAction::Continue)

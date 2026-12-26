@@ -13,17 +13,19 @@ What is built and what still waits is said at the end, plainly.
 ## The parts
 
 ```text
-  atomos-greeter.service: its logind session    atomos-login (service account,
-  (class greeter, PAM service atomos-greeter)   group shadow)
+  atomos-greeter-session.service: its logind    atomos-login (service account,
+  session (class greeter, PAM atomos-greeter)   group shadow)
   +-------------------------------------+       +------------------------------+
   | compositor, greeter mode (leader)   |       | ListPeople, Begin, Answer,   |
-  |   | connects, hands the connection  | Varl. | Cancel, StartSession         |
-  |   v                                 | ink   |   |                |         |
-  | greeter (GTK 4) --------------------+------>|   v                v         |
-  +-------------------------------------+       | Linux-PAM      systemd:      |
-                                                | /etc/pam.d/    StartUnit     |
-  atomos-desktop@alice.service: its session     | atomos-login   (polkit: this |
-  (class user, PAM service atomos-desktop)      |                template only)|
+  +-------------------------------------+ Varl. | Cancel, StartSession         |
+      ^ Wayland, judged by its unit       ink   |   |                |         |
+  +---+---------------------------------+       |   |                |         |
+  | atomos-greeter.service (GTK 4),     |------>|   v                v         |
+  | user-<g>-session.slice, as greeter  |       | Linux-PAM      systemd:      |
+  +-------------------------------------+       | /etc/pam.d/    StartUnit     |
+                                                | atomos-login   (polkit: this |
+  atomos-desktop@alice.service: its session     |                template only)|
+  (class user, PAM service atomos-desktop)      |                              |
   +-------------------------------------+       +---------------------+--------+
   | compositor (leader)                 |                             |
   |   | connects, hands it to role Lock |  Begin, for alice only      |
@@ -39,10 +41,16 @@ What is built and what still waits is said at the end, plainly.
   0270), counts every failed attempt against its account's run, and
   asks systemd to start the session of the person it authenticated. It
   starts no process of its own as anybody.
-- **The greeter**: GNOME's login screen in look and behaviour, a GTK 4
-  program that the compositor in greeter mode starts on a pre-connected
-  socket, as the one client of that compositor -- in greeter mode there is
-  no public Wayland socket at all.
+- **The greeter**, the login screen: GNOME's login screen in look and
+  behaviour, a GTK 4 program the system manager starts as a unit of its
+  own, `atomos-greeter.service`, as the greeter's account, in that
+  account's session slice, bound both ways to its compositor's unit,
+  `atomos-greeter-session.service` -- the compositor in greeter mode,
+  leader of the greeter's logind session, which starts no program and
+  serves the login screen's unit alone: every other connection to its
+  socket is closed before a byte of it is read. The greeter connects to
+  the login daemon itself (`--login-socket`), which answers it by the same
+  unit (Q-652, answered 2026-12-25).
 - **The session**: a system unit per person, `atomos-desktop@<account>`,
   with `User=` and `PAMName=`, which opens the logind session -- class,
   seat, the devices the compositor takes -- and runs the person's
@@ -143,23 +151,44 @@ its whole tree is in the scope and none is in the unit's own group. The
 scope is not delegated, so no process of the session can make a group of
 its own below it, and roles cannot be told apart by their groups.
 
-So the daemon answers **a session's leader**, and root, and nobody else:
+So the daemon answers root, the login screen by its unit, a lock screen
+by its session's leadership, and nobody else:
 
 - root, the user every program of the machine's own that asks PAM runs
   as -- `login` on a console, polkit's helper -- through
   `atomos-login verify` (below); it may begin for any person, and never
   start a session;
-- the greeter is the leader of a session of class `greeter` opened
-  through `atomos-greeter`, running as the greeter's account;
+- the greeter is a process of the login screen's unit,
+  `atomos-greeter.service`, listed in that unit's own control group
+  directly in the greeter's account's session slice
+  (`/user.slice/user-<g>.slice/user-<g>-session.slice/atomos-greeter.service`),
+  running as the greeter's account (`atomos-peer`'s `judged_in_session`);
 - a lock screen is the leader of a session of class `user` opened through
   `atomos-desktop`, running as a person of this machine.
 
-The leader is the compositor. It connects to the daemon and hands the
-connection to the role it starts, the greeter or the lock screen, as it
-hands each role its own pre-connected Wayland socket (desktop-quality
-SE-17). The panel, an input method and an app run in the same session, but
-none of them is its leader, so none can ask whether a password is right or
-spend a person's guesses. The pidfd names the process that connected
+**The greeter by its unit** (Q-652, answered 2026-12-25): the greeter is
+a unit of the system manager, as each of the shell's parts is, rather
+than a program the compositor starts -- one mechanism for every part of
+the desktop. A unit that is no session's leaves its processes in its own
+group, which only root can write (`cgroup.procs` of a system unit, not
+delegated): a process of the greeter's account elsewhere -- in its
+logind session's scope, in its service manager, in a unit of another
+name -- is in another group, and a unit of the same name under another
+slice, a person's service manager's among them, has another path. The
+greeter's compositor runs in that session's scope, not in the greeter's
+unit, and is no greeter to the daemon. What the leader's check gave stays
+given: the kernel names the peer by its pidfd, the process must be alive
+once judged, and no other process of the account can reach the greeter's
+(`kernel.yama.ptrace_scope=2`: only a process holding `CAP_SYS_PTRACE`
+attaches to another, and none of the account's holds it).
+No second greeter: the unit is one, and the system manager runs it once.
+
+The lock screen keeps the leader's check: its compositor connects and
+hands the connection to the role it starts, as it hands each role its own
+pre-connected Wayland socket (desktop-quality SE-17). The panel, an input
+method and an app run in the same session, but none of them is its
+leader, so none can ask whether a password is right or spend a person's
+guesses. The pidfd names the process that connected
 for as long as it is open, and the process must still be there once it is
 judged, so a reused number passes nothing. Every connection that is not
 answered is closed at once, unanswered, and why is written to the journal.
@@ -170,8 +199,8 @@ A connection that says nothing for an answer's time and a step's (150 s)
 while an authentication is under way is ended. An idle one is kept
 however long it is silent -- the greeter on its list of people, a lock
 screen on its clock: the leader handed its role the one connection it
-has, which the role cannot make again, and only a leader or root holds a
-connection at all. Of the eight connections served at once the last is
+has, which the role cannot make again, and only the greeter, a leader or
+root holds a connection at all. Of the eight connections served at once the last is
 kept for the greeter: lock screens never keep the machine's screen from
 it. The machine's people are read as a connection is taken: an account
 added while the greeter waits is listed, and can be named, once the
@@ -386,51 +415,59 @@ Waiting, each its own block:
 
 1. **The wiring** into the desktop module, once the desktop machine's
    session unit is on develop: the template `atomos-desktop@.service`, the
-   greeter's unit and account, the daemon's unit and its account, the PAM services, the polkit rule and polkit itself with its
+   daemon's unit and its account, the PAM services `atomos-desktop` and
+   `atomos-login`, the getty that follows the login screen's failure, the
+   boot to the login screen (the greeter's units, account and PAM service
+   are built, item 3), the polkit rule and polkit itself with its
    hardening drop-in, `desktop:` for more than one person, and the QEMU
    cases (a wrong password, the wait, the session starting as the right
    person only); the console's and polkit's stacks handed to `verify`; a
    password stack that refuses every program setting a password, so that a
    password is changed through the daemon alone; and, as this wiring's
    acceptance, the QEMU claims that a weak password is refused at the
-   console and in the greeter alike and that their count is one (M6.29).
+   console and in the greeter alike and that their count is one (M6.29),
+   and the greeter-mode QEMU case carried on to the session handed over
+   (`crates/atomos-cli/tests/qemu/greeter.rs`, which stops at the login
+   connection answered; roadmap M22.366, 2026-12-26).
 2. **The greeter**: the program is built (2026-12-22, `atomos-greeter`
    and its model; [its port](ports/greeter.md)) on the login client,
    `atomos-login-client` -- the connection, the prompt and its password
    buffer, which the lock screen shares -- and held to the real daemon by
-   its window tests; what waits is its start -- the
-   compositor's greeter mode, item 3 -- and the hand-over to the
-   person's session.
+   its window tests, and started by its own unit beside the compositor's
+   greeter mode (item 3); what waits is the hand-over to the person's
+   session.
 3. **The compositor's greeter mode** -- built (2026-12-23, block
-   greetermode; [the compositor's map](ports/compositor.md)), in part as an
-   interim form: `--greeter` binds no Wayland socket at all, starts the
-   greeter as its one client on a socket it connected itself, in the role
-   `Greeter`, hands it the connection to the daemon it made as its
-   session's leader -- every connection to the daemon made by one function,
-   `login_daemon::connected` --, and ends when the greeter ends, with the
-   greeter's exit status as its own, so that the greeter's unit counts each
-   failure (DQ-18). **Interim** (the coordinator, 2026-12-24; Q-652
-   withdrawn): the compositor's start of the greeter (`--greeter PROGRAM`,
-   `Greeter::start`, `Session::start_greeter`, the compositor's one start
-   of a program, `shell::greeter`'s own since the shell's supervisor ended
-   -- archreview R66-2, 2026-12-25), the hand-over at descriptor 3 by session
-   leadership and "no listener at all" are replaced by 01-greeterunit: the
-   greeter a unit of the system manager, its role granted by its unit's
-   name, the login daemon answering that unit, the compositor listening
-   for that one unit -- one mechanism for every part of the desktop, and no
-   program started by the compositor. What carries over: the lock's record,
-   the greeter's keys and role, the end with the greeter and its exit
-   status. What waits: the unit that starts it, with the greeter's account and PAM
-   service (item 1); the lock role's connection, which keeps what it has
-   until its own blocks (lockclient1, loginforms). The handover frame each
-   compositor takes and gives the screen up through is built (decision
-   0269, M22.166); the order of [the handover](#the-handover) is the
-   wiring's. Built with it: **a compositor that restarts -- a crash, a
-   restart asked for -- starts locked** where its session was not known
-   to be unlocked (locked, or its lock changing), before it accepts input
-   or draws a client; it keeps the record in its unit's file descriptor
-   store ([desktop](../modules/desktop.md)). A session never locked starts
-   as it did.
+   greetermode; 2026-12-25, block greeterunit, roadmap M22.366;
+   [the compositor's map](ports/compositor.md)): `--greeter` binds its
+   socket in its unit's runtime directory and serves on it the login
+   screen's unit alone -- a process of `atomos-greeter.service` in the
+   greeter's account's session slice, as that account, in the role
+   `Greeter`; every other connection is closed before a byte of it is
+   read, and said. It starts no program and holds no connection to the
+   daemon: the greeter connects itself (`--login-socket`), answered by its
+   unit. The desktop module lays both units, the account `atomos-greeter`
+   and its PAM service ([desktop](../modules/desktop.md)): the compositor's
+   unit wants the login screen's, each bound to the other, so that a stop
+   of either stops the other; the login screen started again alone on a
+   failure, three times in a minute at most, then failed, which stops its
+   compositor (DQ-18); a compositor that crashed is started again, and the
+   login screen, its display gone, ends and is started again after it. Installed, not started at boot: what boots to the login
+   screen, the daemon's unit and the getty that follows the login
+   screen's failure are the wiring's (item 1). The greeter's keys and role
+   carry over from block greetermode. The handover frame each compositor
+   takes and gives the screen up through is built (decision 0269,
+   M22.166); the order of [the handover](#the-handover) is the wiring's.
+   Built with it: **a compositor that restarts -- a crash, a restart asked
+   for -- starts locked** where its session was not known to be unlocked
+   (locked, or its lock changing), before it accepts input or draws a
+   client; it keeps the record in its unit's file descriptor store
+   ([desktop](../modules/desktop.md)). A session never locked starts as it
+   did. The lock role's connection keeps what it has until its own blocks
+   (lockclient1, loginforms). **The login screen's liveness waits**, a
+   row of its own: the compositor holds the greeter privileged and never
+   ends it as hung, so a login screen that hangs holds the screen until
+   its unit or an administrator ends it -- nothing yet tells a hung one
+   from a slow one (a watchdog of the unit's, or the compositor's ping).
 4. **The lock screen's client** (M22.11): GTK 4 cannot hold an
    `ext_session_lock_surface` on Debian 13 (gtk4-layer-shell's session lock
    arrives in 1.1, trixie has 1.0.4); the lock role's toplevel is placed by

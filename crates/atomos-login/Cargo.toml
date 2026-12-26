@@ -12,7 +12,6 @@ description = "The login daemon of the atomos Desktop: who may log in at the mac
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
-carried = false
 role = "service"
 
 [dependencies]
@@ -38,6 +37,9 @@ atomos-password-policy = { workspace = true }
 # Who is at the other end of the socket: the process by its pidfd, judged
 # by the logind session it belongs to (decision 0216).
 atomos-peer = { workspace = true }
+# The login screen's program, whose unit the greeter is answered by
+# (block greeterunit).
+atomos-programs = { workspace = true }
 # A password on its way from the greeter to PAM, wiped when it goes and
 # never printed (decision 0156).
 atomos-secret = { workspace = true }

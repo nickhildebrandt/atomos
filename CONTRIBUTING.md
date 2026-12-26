@@ -489,13 +489,11 @@ lays itself before it reads a byte of that work. Nothing on the machine is
 hoped for, which is what the ban is about. The clause is as narrow as the
 mechanism: one primitive starts a helper, `atomos-syscall`'s `pidfd_spawn`
 -- the C library's pidfd_spawn(3), an explicit map of descriptors and no
-other, an environment the caller writes whole, no `PATH` -- and two modules
-call it: `atomos-confinement`'s launcher (`launch.rs`), and, the second
-caller, `atomos-compositor`'s `shell::greeter`, which in greeter mode
-starts the greeter under §15.16 with its two sockets at 3 and 4 and
-nothing else of the compositor's, an interim form until 01-greeterunit
-makes the greeter a unit; in both, `Command` and the `exec` family stay
-refused -- inside the very function whose `#[expect]` lifts Clippy's
+other, an environment the caller writes whole, no `PATH` -- and one module
+calls it, `atomos-confinement`'s launcher (`launch.rs`): the compositor
+starts no program, the greeter being a unit of the system manager as the
+shell's components are (Q-652, answered 2026-12-25); there `Command` and
+the `exec` family stay refused -- inside the very function whose `#[expect]` lifts Clippy's
 refusal of `pidfd_spawn` as everywhere else, for the `lint` stage's rule
 of §7a rule 17 holds what a lift names to the rows that grant its file.
 The compositor's `shell::supervisor`, which started the shell's
@@ -503,7 +501,7 @@ components under §15.16 and was to start the input method's front end,
 `/usr/bin/fcitx5`, as well, ended on 2026-12-24 (D-20261222-2030), when
 the shell's components became units of the person's session. It is
 not a way to run a program of the machine's, a shell or another's binary,
-and a third caller is a change to this paragraph and to the check that
+and a second caller is a change to this paragraph and to the check that
 holds it. Which crates may start a
 helper at all is the direction table's (§5): a crate reaches the launcher
 only by a row that names `atomos-confinement`, and each such row is reviewed as
@@ -558,7 +556,7 @@ refuses `nix`, whose `exec` family is safe to call. Each refusal is a row of
 the one owner table, `ci/owners.tsv` (§7a rule 17), which names the files
 granted to lift it -- the handover's `exec` in `atomos-init` and
 `atomos-syscall`, the helpers' launcher of `atomos-confinement`, the
-compositor's start of the greeter (§15.16), the exceptions of §15 and the test
+exceptions of §15 and the test
 kit's one way, `atomos_testkit::run` -- each lifting it by an `#[expect]`
 with its reason; the `lint` stage's rule of §7a rule 17 holds every lift to a
 granted file and every grant to a lift, and what each lift names to what its
@@ -1368,8 +1366,8 @@ can test.
 | `atomos-qr` | QR codes read from a greyscale image: each symbol's finder patterns found, its grid sampled through the perspective it is seen in, its codewords corrected by Reed-Solomon and its segments decoded, every input bounded (adopted from rqrr) |
 | `atomos-cargo-configuration` | The workspace's one reader of Cargo's configuration, `.cargo/config.toml`: the keys the repository's configuration may hold, each read strictly and every other line refused, for the CI's deps stage and the image programs' build |
 | `atomos-greeter-model` | The greeter's model, without a screen: GNOME's login screen as one state machine, the login daemon's replies read and bounded for the call they answer, the people's order and the messages |
-| `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus |
-| `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
+| `atomos-greeter` | The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, a unit of its own that connects to the login daemon's socket itself, with the top bar's clock, accessibility and power menus |
+| `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection to the daemon's socket, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
@@ -10161,19 +10159,11 @@ when apt left:
     starts in 60 s -- a part's unit starts it again after waits growing to
     5 s, never given up. Its widening for the input method's front end
     (Q-551) was never built, and ends with it: the front end's route is
-    to be decided anew. **What remains, interim** (block greetermode; the
-    coordinator, 2026-12-24 and 2026-12-25, archreview R66-2): in greeter
-    mode `atomos-compositor`'s `shell::greeter` starts one program, the
-    greeter at the absolute path `--greeter` names, with no argument, no
-    `PATH` lookup and no shell, by `pidfd_spawn` with an explicit map of
-    descriptors: `/dev/null`, the compositor's standard output and error,
-    the login daemon's connection the compositor made at 3 and the Wayland
-    socket it connected itself at 4, every other descriptor closed; its
-    environment written whole, a fixed list of the compositor's own and
-    `ATOMOS_LOGIN_SOCKET=3` and `WAYLAND_SOCKET=4`. It is never started
-    again: the compositor ends with it, and its unit decides what follows.
-    01-greeterunit makes the greeter a unit, its role granted by its unit,
-    and ends this exception.
+    to be decided anew. **The greeter's interim start ended 2026-12-25**
+    (block greeterunit; Q-652 answered): the start of the greeter that
+    block greetermode left in greeter mode (`shell::greeter`) is gone; the
+    greeter is a unit of the system manager, `atomos-greeter.service`,
+    granted its role by its unit, and the compositor starts no program.
 18. **The build may run the image's seven cache builders, last**
     ([Q-664](docs/QUESTIONS.md), granted by the owner on 2026-12-24,
     D-20261224-1427; roadmap M22.390). Exactly these seven programs, each

@@ -153,6 +153,10 @@ mod realtime;
 // (decision 0202, roadmap M12.50).
 #[path = "qemu/power.rs"]
 mod power;
+// The login screen a unit of the system manager beside its compositor,
+// answered by that unit alone, ending with it (roadmap M22.366, Q-652).
+#[path = "qemu/greeter.rs"]
+mod greeter;
 // A machine on its pool: encrypted, its OpenZFS signed, rebooted while it
 // creates it, a mirror without a member, the journal and a router's kept
 // places on it (decisions 0054, 0094; Q-370).
@@ -733,8 +737,8 @@ fn a_session_s_processes_live_in_logind_s_scope() {
         in_unit.contains("Read-only file system") && !in_unit.contains("(exit 0)"),
         "{in_unit}"
     );
-    // The login daemon answers no kiosk: its sessions are the greeter's and
-    // the desktop's, by class and PAM service.
+    // The login daemon answers no kiosk: the session whose leader it
+    // answers is the desktop's, by class and PAM service.
     assert!(matches!(
         atomos_peer::judged_session_process(uid, leader, &roots, &atomos_login::caller::SESSIONS),
         Err(atomos_peer::Refusal::Sessionless { .. })

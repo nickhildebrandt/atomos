@@ -16,10 +16,10 @@
 //! ([`statistics`]), keeps each output's frame record ([`frame_record`]),
 //! starts the person's graphical session ([`starting`]) and ends it
 //! ([`ending`]), the shell's components it
-//! starts and keeps running ([`shell`]), the kiosk it is instead of a
-//! desktop on a kiosk machine ([`kiosk`]), the login screen it is in greeter
-//! mode, serving its one client and nobody else ([`shell::greeter`], on
-//! the login daemon's connection it makes, [`login_daemon`]), the lock it
+//! grants their roles by their units ([`shell`]), the kiosk it is instead
+//! of a desktop on a kiosk machine ([`kiosk`]), the login screen it is in
+//! greeter mode, serving the greeter's unit and nobody else
+//! ([`shell::grant`]), the lock it
 //! keeps across its own restart ([`lock_record`]), and the filter it puts
 //! itself under first, against switching the consoles ([`console`]). The map
 //! of what follows, and of what of Mutter each part ports, is
@@ -44,7 +44,6 @@ pub mod journal;
 pub mod kiosk;
 pub mod kms;
 pub mod lock_record;
-pub mod login_daemon;
 pub mod logind;
 pub mod monitor;
 pub mod paint;

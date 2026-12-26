@@ -119,6 +119,10 @@ atomos-kernel-modules = { workspace = true }
 # place, as the service's own.
 atomos-mdns = { workspace = true }
 atomos-modulekit = { workspace = true }
+# The login daemon's socket the login screen's unit names, built as the
+# daemon builds it (decision 0319); and BlueZ's name the bus policy's test
+# asks the bus for, a standard's atomos does not coin.
+atomos-namespace = { workspace = true }
 # The journal shipper's settings, written by the writer its program reads
 # them with, and the credential's name its unit is given: one format
 # between the module and the program, as the threats module's is with its
@@ -214,9 +218,6 @@ atomos-init = { workspace = true }
 # The libraries the keyring is linked against, which the keyring module's
 # oracle asks Debian about: held in one place with the program's own test.
 atomos-keyring = { workspace = true }
-# BlueZ's name the bus policy's test asks the bus for, a standard's
-# atomos does not coin (decision 0319).
-atomos-namespace = { workspace = true }
 # The network test fetches what a build gives its package steps (§15.5) the
 # way a build does: through the archive client.
 atomos-oci = { workspace = true }

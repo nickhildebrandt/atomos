@@ -543,7 +543,6 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/kms/ | major | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | the DRM screen, mode and page flips; a fault is a black or torn screen, recoverable |
 | crates/atomos-compositor/src/lib.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | the crate's surface |
 | crates/atomos-compositor/src/lock_record.rs | critical | M22.109; M22.17 | the session's lock kept across the compositor's restart in its unit's descriptor store; a record lost or read as unlocked shows a locked session after a crash (the security review's S3) |
-| crates/atomos-compositor/src/login_daemon.rs | critical | M22.16; M22.17 | the login daemon's connection the greeter is handed, made by the compositor as its session's leader; a connection to another peer hands the person's password to it |
 | crates/atomos-compositor/src/logind.rs | critical | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md); REQ-PERM-100; REQ-PERM-101 | every input and display device taken from logind |
 | crates/atomos-compositor/src/main.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | the program's options and start |
 | crates/atomos-compositor/src/monitor/ | major | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | a monitor as configured, without a device; a fault is a wrong mode, visible |
@@ -552,9 +551,8 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/screen_lock.rs | critical | M22.5; M22.109; REQ-LOGIN-73; REQ-LOGIN-74 | when the screen locks, before sleep included, and what logind is told; a missed lock leaves the session open |
 | crates/atomos-compositor/src/session/ | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md); [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | one session's display, desktop and frame loop |
 | crates/atomos-compositor/src/session/captures.rs | major | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md) | a session's captures: drawn, read back without the compositor's thread waiting for the GPU, delivered to their taker |
-| crates/atomos-compositor/src/shell/ | major | M22.109; [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | serves the shell's components, which their own units start, and the greeter it starts itself; a fault is a missing panel, visible |
-| crates/atomos-compositor/src/shell/grant.rs | critical | REQ-PERM-99 | privileged Wayland interfaces only to a process of the component's own unit |
-| crates/atomos-compositor/src/shell/greeter.rs | critical | M22.17; REQ-PERM-99 | the greeter started on the login daemon's connection and a socket the compositor connected, nothing else handed on; a fault gives the login's connection or the greeter's role to another program |
+| crates/atomos-compositor/src/shell/ | major | M22.109; [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | serves the shell's components and the greeter, which their own units start; a fault is a missing panel or login screen, visible |
+| crates/atomos-compositor/src/shell/grant.rs | critical | REQ-PERM-99 | privileged Wayland interfaces and the greeter's role only to a process of the role's own unit, and a greeter's compositor serves nobody else |
 | crates/atomos-compositor/src/starting.rs | major | M0.203; [0294](../decisions/0294-the-hand-over-between-sessions-compositors.md) | the person's graphical session started once the compositor serves; a fault leaves the apps unstarted, visible |
 | crates/atomos-compositor/src/statistics.rs | minor | [0225](../decisions/0225-the-fluidity-harness.md) | the frame statistics of a session |
 | crates/atomos-compositor/src/time.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | CLOCK_MONOTONIC in microseconds |
@@ -1235,7 +1233,7 @@ at the rates that measurement assumes.
 | crates/atomos-login/ | major | M22.16; [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md) | the login daemon between the greeter and PAM |
 | crates/atomos-login/data/de.ts13.atomos.Login.varlink | critical | REQ-LOGIN-50 | the interface's description |
 | crates/atomos-login/src/authentication.rs | critical | M22.16; [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md); REQ-LOGIN-42; REQ-LOGIN-43; REQ-LOGIN-44; REQ-LOGIN-45; REQ-LOGIN-53 | one PAM transaction for one account and the wait after failures; a wrong verdict lets a person in without the password |
-| crates/atomos-login/src/caller.rs | critical | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-LOGIN-36; REQ-LOGIN-37; REQ-LOGIN-38; REQ-LOGIN-39 | who is at the other end of the socket, by pidfd and logind; a wrong identity lets any process ask for a verdict or a session |
+| crates/atomos-login/src/caller.rs | critical | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-LOGIN-36; REQ-LOGIN-37; REQ-LOGIN-38; REQ-LOGIN-39 | who is at the other end of the socket, by pidfd, the login screen's unit and logind; a wrong identity lets any process ask for a verdict or a session |
 | crates/atomos-login/src/lib.rs | critical | M22.16; REQ-LOGIN-51 | the crate's surface |
 | crates/atomos-login/src/main.rs | critical | M22.16; [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md); REQ-LOGIN-16; REQ-LOGIN-32; REQ-LOGIN-57 | binds the socket every account may reach and keeps each account's failures; a fault removes the wait that bounds guessing |
 | crates/atomos-login/src/people.rs | critical | M22.16; REQ-LOGIN-41 | the accounts of persons who may log in at the screen; a service account listed becomes a way in |

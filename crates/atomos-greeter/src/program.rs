@@ -1,26 +1,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The program: `atomos-greeter`, which the compositor in greeter mode
-//! starts as its one client, on the connection to the login daemon it made
-//! (`ATOMOS_LOGIN_SOCKET=3`, `atomos_login_client::connection`) beside GTK's own Wayland
-//! socket (`WAYLAND_SOCKET`).
+//! The program: `atomos-greeter`, a unit of the system manager of its own,
+//! `atomos-greeter.service`, run as the greeter's account in that
+//! account's session slice. It connects to the login daemon itself, at the
+//! socket its command line names -- `atomos-greeter --login-socket PATH`,
+//! the path absolute, `/run/atomos-login/de.ts13.atomos.Login` on a
+//! machine -- and the daemon answers it by its unit
+//! (`atomos_login_client::connection`). It reaches the compositor in
+//! greeter mode as any GTK program does, by `WAYLAND_DISPLAY`, which its
+//! unit sets; the compositor serves it by its unit too.
 //!
-//! [`run`] is the machine's: the connection handed over, the machine's
-//! clock, the system bus for logind and the journal, and the end asked by
-//! `SIGTERM` or `SIGINT`. [`serve`] is the same program with what it
-//! reaches named, which the tests run on their own.
+//! [`run`] is the machine's: the daemon connected to at the path named,
+//! the machine's clock, the system bus for logind and the journal, and the
+//! end asked by `SIGTERM` or `SIGINT`. [`serve`] is the same program with
+//! what it reaches named, which the tests run on their own.
 //!
 //! Exit codes: 0 after an end asked for -- the person's session started,
 //! the greeter's unit is stopped; 69 (`EX_UNAVAILABLE`) where the greeter
-//! has no connection to the daemon, or lost it: its unit starts it again
-//! with a new one, and after three failures in a minute starts the
-//! recovery console instead (DQ-18, `docs/desktop/login.md`); 70
-//! (`EX_SOFTWARE`) where GTK cannot start.
+//! has no connection to the daemon -- its command line names no absolute
+//! path of the daemon's socket, or nothing listens there -- or lost it:
+//! its unit starts it again with a new one, three times in a minute at
+//! most, and is failed then -- what follows is the login wiring's (DQ-18,
+//! `docs/desktop/login.md`); 70 (`EX_SOFTWARE`) where GTK cannot start.
 
 use std::cell::Cell;
 use std::future::Future;
 use std::os::unix::net::UnixStream;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -46,6 +52,54 @@ pub const UNAVAILABLE: u8 = 69;
 
 /// The exit code of a greeter whose toolkit could not start: `EX_SOFTWARE`.
 pub const SOFTWARE: u8 = 70;
+
+/// The option that names the login daemon's socket, followed by its
+/// absolute path: the one option the greeter takes, `--version` aside.
+pub const LOGIN_SOCKET: &str = "--login-socket";
+
+/// Why the command line names no path of the login daemon's socket.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+enum CommandLine {
+    /// No [`LOGIN_SOCKET`].
+    #[error("no {} PATH names the login daemon's socket", LOGIN_SOCKET)]
+    NoLoginSocket,
+    /// [`LOGIN_SOCKET`] without the path after it.
+    #[error("{} needs the path of the login daemon's socket", LOGIN_SOCKET)]
+    NoPath,
+    /// A path that is not absolute.
+    #[error("{} needs an absolute path, not \"{}\"", LOGIN_SOCKET, .0.display())]
+    RelativePath(PathBuf),
+    /// An argument the greeter does not know.
+    #[error("unknown argument {:?}; known: {} PATH, --version", .0, LOGIN_SOCKET)]
+    Unknown(String),
+}
+
+/// The path of the login daemon's socket `arguments` name: exactly
+/// [`LOGIN_SOCKET`] and an absolute path.
+fn login_socket(arguments: &[String]) -> Result<PathBuf, CommandLine> {
+    match arguments {
+        [] => Err(CommandLine::NoLoginSocket),
+        [option] if option == LOGIN_SOCKET => Err(CommandLine::NoPath),
+        [option, path] if option == LOGIN_SOCKET => {
+            let path = PathBuf::from(path);
+            if path.is_absolute() {
+                Ok(path)
+            } else {
+                Err(CommandLine::RelativePath(path))
+            }
+        }
+        [option, _, unknown, ..] if option == LOGIN_SOCKET => {
+            Err(CommandLine::Unknown(unknown.clone()))
+        }
+        [unknown, ..] => Err(CommandLine::Unknown(unknown.clone())),
+    }
+}
+
+/// A connection to the login daemon at the socket `arguments` name.
+fn connected(arguments: &[String]) -> Result<UnixStream, Box<dyn std::error::Error>> {
+    let path = login_socket(arguments)?;
+    Ok(connection::connected(&path)?)
+}
 
 /// The greeter's stylesheet: gnome-shell's login screen, ported.
 pub const STYLESHEET: &str = include_str!("../data/style.css");
@@ -95,11 +149,9 @@ pub fn run() -> ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, "atomos-greeter") {
         return ExitCode::from(status);
     }
-    // The compositor's connection is taken before GTK opens anything, so
-    // that its number is still the compositor's.
-    let socket = std::env::var(connection::VARIABLE)
-        .map_err(|_| connection::Error::Unset)
-        .and_then(|value| connection::taken(&value));
+    // The daemon is connected to once, before GTK opens anything: a
+    // greeter that cannot reach it ends before it shows a screen.
+    let socket = connected(&arguments);
     translation::bind_or_warn(DOMAIN, Path::new(LOCALE_DIRECTORY));
     match socket {
         Ok(socket) => serve(machine(), socket, ended_by_signal()),
@@ -107,14 +159,14 @@ pub fn run() -> ExitCode {
             journal::failed(
                 Priority::Error,
                 "the greeter has no connection to the login daemon",
-                &error,
+                error.as_ref(),
             );
             ExitCode::from(UNAVAILABLE)
         }
     }
 }
 
-/// The end the service manager or the compositor asks for: `SIGTERM` or
+/// The end asked for: `SIGTERM`, as the service manager asks it, or
 /// `SIGINT`, whichever comes first, from the moment the future is first
 /// waited for.
 pub fn ended_by_signal() -> impl Future<Output = ()> {

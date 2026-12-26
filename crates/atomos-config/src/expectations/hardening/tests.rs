@@ -8,7 +8,8 @@
 use proptest::prelude::*;
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, SCAN_EXPOSURE, UNHELD, confinement_of, pattern_matches,
+    A_32_BIT_PROGRAM, Breaker, Check, GREETER_EXPOSURE, GREETER_SESSION_EXPOSURE,
+    GREETER_SESSION_UNIT, GREETER_UNIT, SCAN_EXPOSURE, UNHELD, confinement_of, pattern_matches,
     scan_service,
 };
 
@@ -250,6 +251,46 @@ fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
     assert_eq!((bytes[4], bytes[5], bytes[16], bytes[18]), (1, 1, 2, 3));
     // mov eax, 1; xor ebx, ebx; int 0x80: exit(0).
     assert_eq!(&bytes[84..], &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80]);
+}
+
+/// Requirement: the login screen's units are each held under their
+/// ceiling, and claimed nothing more: laid, they run only once the boot
+/// to the login screen starts them (roadmap M22.366, M22.16). Technique:
+/// equivalence partitioning -- the two units, each its own ceiling.
+/// Oracle: `systemd-analyze security --threshold`'s exit, as the scan
+/// service's claim asks it.
+#[test]
+fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
+    let claims = confinement_of(vec![
+        (GREETER_SESSION_UNIT.to_owned(), GREETER_SESSION_EXPOSURE),
+        (GREETER_UNIT.to_owned(), GREETER_EXPOSURE),
+    ]);
+    let checks: Vec<(&str, &Check)> = claims
+        .iter()
+        .map(|claim| (claim.id.as_str(), &claim.check))
+        .collect();
+    let under = |ceiling: u32, unit: &str| Check::CommandSucceeds {
+        argv: [
+            "systemd-analyze".to_owned(),
+            "security".to_owned(),
+            format!("--threshold={ceiling}"),
+            unit.to_owned(),
+        ]
+        .to_vec(),
+    };
+    assert_eq!(
+        checks,
+        [
+            (
+                "hardening:confined/atomos-greeter-session.service",
+                &under(GREETER_SESSION_EXPOSURE, GREETER_SESSION_UNIT)
+            ),
+            (
+                "hardening:confined/atomos-greeter.service",
+                &under(GREETER_EXPOSURE, GREETER_UNIT)
+            ),
+        ]
+    );
 }
 
 /// Requirement: where the machine runs it, the scan service is measured

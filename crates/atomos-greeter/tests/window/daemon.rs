@@ -6,8 +6,9 @@
 //! said by `pam_echo` -- and an attempts' file of its own (integration
 //! tests of the greeter's reader with the daemon's writer; the oracle: what
 //! the window shows, the sessions the daemon started and the attempts it
-//! counted). The connection is handed to the greeter as the compositor
-//! hands it: made, then given.
+//! counted). The connection is made as the greeter makes its own, to the
+//! daemon's socket by its path, and given to the greeter served in the
+//! test's process.
 //!
 //! A visible prompt is not among them: no module of Debian's
 //! `libpam-modules` asks one once the account is named, which the greeter

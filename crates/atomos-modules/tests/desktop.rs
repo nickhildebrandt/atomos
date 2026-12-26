@@ -618,6 +618,90 @@ fn the_session_s_own_processes_are_weighed_below_her_apps_for_memory() {
     }
 }
 
+/// Requirement: a desktop machine lays the login screen as a unit of the
+/// system manager beside its compositor's (roadmap M22.366, Q-652): the
+/// compositor in greeter mode leading a session of the greeter class on
+/// the first console through the PAM service `atomos-greeter`, as that
+/// account; the login screen as the same account in the session slice of
+/// the account's id as the image has it, three starts in a minute at most
+/// (DQ-18); each wanted or bound by the other.
+/// Technique: scenario over the image a desktop's file builds. Oracle:
+/// systemd.unit(5), systemd.service(5), systemd.exec(5) -- what each
+/// directive the units hold means.
+#[test]
+fn a_desktop_machine_lays_its_login_screen_as_a_unit_bound_to_its_compositor_s() {
+    use atomos_modules::desktop::{GREETER, GREETER_SESSION, GREETER_SOCKET};
+
+    let image = build(&desktop(""), &Recording::default());
+    let passwd = text(&image, "/etc/passwd");
+    let uid = passwd
+        .lines()
+        .find_map(|line| line.strip_prefix(&format!("{GREETER}:x:")))
+        .and_then(|rest| rest.split(':').next())
+        .unwrap_or_else(|| panic!("no account {GREETER} in {passwd}"));
+    let compositor = text(
+        &image,
+        &format!("/etc/systemd/system/{GREETER_SESSION}.service"),
+    );
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-compositor --greeter\n".to_owned(),
+        "Type=notify\n".to_owned(),
+        format!("User={GREETER}\n"),
+        format!("PAMName={GREETER}\n"),
+        "TTYPath=/dev/tty1\n".to_owned(),
+        "Environment=XDG_SESSION_CLASS=greeter\n".to_owned(),
+        format!("RuntimeDirectory={GREETER_SESSION}\n"),
+        "Restart=on-failure\n".to_owned(),
+        "OnFailure=atomos-consoles.service\n".to_owned(),
+        format!("Wants={GREETER}.service\n"),
+        format!("BindsTo={GREETER}.service\n"),
+    ] {
+        assert!(compositor.contains(&line), "{line:?} in {compositor}");
+    }
+    let screen = text(&image, &format!("/etc/systemd/system/{GREETER}.service"));
+    for line in [
+        "ExecStart=/usr/lib/atomos/atomos-greeter --login-socket \
+         /run/atomos-login/de.ts13.atomos.Login\n"
+            .to_owned(),
+        format!("User={GREETER}\n"),
+        format!("Slice=user-{uid}-session.slice\n"),
+        "Restart=on-failure\n".to_owned(),
+        "RestartMode=direct\n".to_owned(),
+        "RestartSec=1s\n".to_owned(),
+        "StartLimitIntervalSec=60\n".to_owned(),
+        "StartLimitBurst=3\n".to_owned(),
+        format!("BindsTo={GREETER_SESSION}.service\n"),
+        format!("Environment=WAYLAND_DISPLAY={GREETER_SOCKET}\n"),
+        "RestrictAddressFamilies=AF_UNIX\n".to_owned(),
+    ] {
+        assert!(screen.contains(&line), "{line:?} in {screen}");
+    }
+    // Ordered after its compositor and after the login daemon, whose
+    // socket it connects to at once: a login screen started before either
+    // would find no socket and spend its starts.
+    let after: Vec<&str> = screen
+        .lines()
+        .filter_map(|line| line.strip_prefix("After="))
+        .flat_map(|units| units.split(' '))
+        .collect();
+    for unit in [
+        format!("{GREETER_SESSION}.service"),
+        "atomos-login.service".to_owned(),
+    ] {
+        assert!(after.contains(&unit.as_str()), "{unit} in {screen}");
+    }
+    // Its PAM service opens the session as the person's does.
+    let pam = text(&image, "/etc/pam.d/atomos-greeter");
+    assert!(
+        pam.ends_with(
+            "account  required  pam_unix.so\n\
+             session  required  pam_unix.so\n\
+             session  required  pam_systemd.so\n"
+        ),
+        "{pam}"
+    );
+}
+
 #[test]
 fn a_desktop_session_puts_the_consoles_back_on_the_screen_where_a_failure_starts_it() {
     use atomos_config::schema::desktop::{CONSOLES_UNIT, RESCUE_UNITS};
@@ -1153,6 +1237,34 @@ fn systemd_analyze_scores_the_session_manager_s_unit_under_its_ceiling() {
     );
     // The score read back into the run's evidence.
     eprintln!("{SESSION_MANAGER_UNIT}: {score}");
+}
+
+#[test]
+#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+fn systemd_analyze_scores_the_login_screen_s_units_under_their_ceilings() {
+    // Technique: an independent oracle -- systemd's own scoring of the
+    // units as the build writes them. Oracle: the ceilings the booted
+    // machine is held to (`hardening:confined/atomos-greeter.service`,
+    // `hardening:confined/atomos-greeter-session.service`).
+    use atomos_config::expectations::{
+        GREETER_EXPOSURE, GREETER_SESSION_EXPOSURE, GREETER_SESSION_UNIT, GREETER_UNIT,
+    };
+    for (unit, program, ceiling) in [
+        (
+            GREETER_SESSION_UNIT,
+            atomos_programs::COMPOSITOR.path,
+            GREETER_SESSION_EXPOSURE,
+        ),
+        (
+            GREETER_UNIT,
+            atomos_programs::GREETER.path,
+            GREETER_EXPOSURE,
+        ),
+    ] {
+        let score = scored_under(unit, program, ceiling);
+        // The score read back into the run's evidence.
+        eprintln!("{unit}: {score}");
+    }
 }
 
 /// That `systemd-analyze security` scores `unit`, as the build of a

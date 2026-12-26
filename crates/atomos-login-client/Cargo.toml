@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show"
+description = "The login daemon's client of the atomos Desktop: the connection to the daemon's socket, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show"
 
 # A password entry's text kept as a secret: masked for GTK, read in
 # place, wiped where it is taken away, on a headless display.
@@ -24,9 +24,6 @@ atomos-greeter-model = { workspace = true }
 # The box the password buffer keeps a person's text in, wiped when it goes
 # (decision 0156).
 atomos-secret = { workspace = true }
-# The connection the compositor hands on, taken by its number before GTK
-# opens anything, and checked to be a Unix socket.
-atomos-syscall = { workspace = true }
 # Varlink (decision 0136): the daemon's messages read and written on the
 # connection, an answer written in memory that is wiped when it goes.
 atomos-varlink = { workspace = true }

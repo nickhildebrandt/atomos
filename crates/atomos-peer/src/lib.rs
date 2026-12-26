@@ -369,6 +369,34 @@ impl Caller {
         self.judged_by(|uid, pid| judged_session_process(uid, pid, roots, allowed))
     }
 
+    /// Whether the process is one of the system unit `unit` that runs
+    /// directly in its own user's session slice
+    /// ([`unit::session_group`]): listed by that unit's own group's
+    /// `cgroup.procs` under `roots`, and still there once judged. How a
+    /// system service that sees no other user's `/proc` tells a program
+    /// of a session the image runs as a unit of its own -- the login
+    /// screen, which the login daemon answers by its unit
+    /// (`atomos-login`'s `caller`) -- from every other process of the same
+    /// user: a system unit's group that delegates nothing is root's, so no
+    /// process moves itself into it, and only root makes or changes a
+    /// system unit; a group below the unit's is none of it. The user is
+    /// the kernel's word, and the slice is that user's alone: the same name
+    /// in another person's slice, in a person's own service manager, in a
+    /// session's scope or anywhere else lists none of its processes here.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Unnamable`] for a unit that is no one component of a
+    /// path, before anything is read; [`Refusal::Outside`] for a process
+    /// the group does not list -- the unit not running among it --;
+    /// [`Refusal::Unreadable`] and [`Refusal::Unlisted`] for a group's
+    /// processes that cannot be read or do not read; [`Refusal::Gone`]
+    /// where the process ended while it was judged.
+    pub fn judged_in_session(self, roots: &Roots, unit: &str) -> Result<Judged<()>, Refusal> {
+        one_component([unit])?;
+        self.judged_by(|uid, pid| in_session(uid, pid, roots, unit))
+    }
+
     /// Where in its own user's service manager the process runs, its files
     /// read under `processes` (`/proc` on a machine), and still there once
     /// read ([`unit::placed`]): `None` where it runs outside that manager
@@ -627,9 +655,14 @@ pub fn judged_process(
 /// Every unit of `allowed` one whose slice and name each name one
 /// component of a path: what [`UserUnit`] says.
 fn named(allowed: &[UserUnit<'_>]) -> Result<(), Refusal> {
-    let unnamable = allowed
-        .iter()
-        .flat_map(|unit| [unit.slice, unit.name])
+    one_component(allowed.iter().flat_map(|unit| [unit.slice, unit.name]))
+}
+
+/// Every one of `words` one component of a path: neither empty, `.` nor
+/// `..`, and with neither `/` nor NUL in it.
+fn one_component<'a>(words: impl IntoIterator<Item = &'a str>) -> Result<(), Refusal> {
+    let unnamable = words
+        .into_iter()
         .find(|word| matches!(*word, "" | "." | "..") || word.contains(['/', '\0']));
     match unnamable {
         Some(word) => Err(Refusal::Unnamable {
@@ -669,6 +702,28 @@ fn listed(uid: u32, pid: u32, roots: &Roots, allowed: &[UserUnit<'_>]) -> Result
         }
     }
     Err(Refusal::Outside { pid, uid })
+}
+
+/// Whether process `pid`, running as user `uid`, is one of the system unit
+/// `unit`, already [`one_component`], directly in that user's session
+/// slice, as the unit's own group's processes under `roots` list them: a
+/// unit that does not run has no group, and lists nobody.
+fn in_session(uid: u32, pid: u32, roots: &Roots, unit: &str) -> Result<(), Refusal> {
+    let group = roots
+        .groups
+        .join(unit::session_group(uid, unit).trim_start_matches('/'))
+        .join("cgroup.procs");
+    let listed = present(read(&group))?.unwrap_or_default();
+    let members = members::read(&listed).map_err(|source| Refusal::Unlisted {
+        uid,
+        unit: unit.to_owned(),
+        source,
+    })?;
+    if members.contains(&pid) {
+        Ok(())
+    } else {
+        Err(Refusal::Outside { pid, uid })
+    }
 }
 
 /// A file's text, or none where it is not there.
@@ -1212,6 +1267,111 @@ mod tests {
         assert_eq!(found(42), c3);
         // The malformed session's own process is in no session that may ask.
         assert_eq!(found(43), None);
+    }
+
+    /// The login screen's unit, as the tests judge a caller by it.
+    const SCREEN: &str = "atomos-greeter.service";
+
+    /// A caller judged by [`Caller::judged_in_session`] against [`SCREEN`]
+    /// under `roots`: the test's own process at the other end of a socket
+    /// pair, as the kernel names it.
+    fn judged_screen(roots: &Roots, unit: &str) -> Result<super::Judged<()>, Refusal> {
+        let (near, _far) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        Caller::of(&near)
+            .expect("named by the kernel")
+            .judged_in_session(roots, unit)
+    }
+
+    /// Writes that the group of [`SCREEN`] in user `uid`'s session slice
+    /// lists `procs`.
+    fn listing(roots: &Roots, uid: u32, procs: &str) {
+        let group = roots
+            .groups
+            .join(super::unit::session_group(uid, SCREEN).trim_start_matches('/'));
+        std::fs::create_dir_all(&group).expect("a group");
+        std::fs::write(group.join("cgroup.procs"), procs).expect("its processes");
+    }
+
+    /// Requirement: the login daemon answers the login screen by its unit
+    /// in its account's session slice, and nothing else of that account's
+    /// (block greeterunit; decision 0216's root-owned path). Technique:
+    /// equivalence partitioning of where the process is listed. Oracle:
+    /// the unit's own group's `cgroup.procs`, at the one path
+    /// `unit::session_group` writes, of the user the kernel names.
+    #[test]
+    fn a_process_of_the_unit_in_its_own_session_slice_is_judged_its_unit_s() {
+        let at = tempfile::tempdir().expect("a directory");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let own = std::process::id();
+        let roots = rooted(&at.path().join("listed"), None, &[]);
+        listing(&roots, uid, &format!("7\n{own}\n"));
+        let judged = judged_screen(&roots, SCREEN).expect("its unit's");
+        assert_eq!(judged.user().uid(), uid);
+        assert_eq!(judged.pid(), own);
+        // Not listed there: another process of the unit's, the unit not
+        // running, and the unit of the same name in another user's session
+        // slice that lists the process.
+        let outside = |roots: &Roots| {
+            judged_screen(roots, SCREEN)
+                .map(|_| ())
+                .map_err(|refusal| said(&refusal))
+        };
+        let expected = Err(format!(
+            "process {own} of user {uid} is in none of the units that may ask"
+        ));
+        let roots = rooted(&at.path().join("other"), None, &[]);
+        listing(&roots, uid, "7\n");
+        assert_eq!(outside(&roots), expected);
+        let roots = rooted(&at.path().join("stopped"), None, &[]);
+        assert_eq!(outside(&roots), expected);
+        let roots = rooted(&at.path().join("another's"), None, &[]);
+        listing(&roots, uid.wrapping_add(1), &format!("{own}\n"));
+        assert_eq!(outside(&roots), expected);
+        // Another unit's name, its own group listing the process.
+        let roots = rooted(&at.path().join("named"), None, &[]);
+        listing(&roots, uid, &format!("{own}\n"));
+        assert_eq!(
+            judged_screen(&roots, "atomos-greeter-session.service")
+                .map(|_| ())
+                .map_err(|refusal| said(&refusal)),
+            expected
+        );
+    }
+
+    /// Requirement: a unit that is no component is refused before anything
+    /// is read, and a group's processes that do not read are refused and
+    /// said whole. Technique: error guessing. Oracle: [`Refusal`]'s texts.
+    #[test]
+    fn a_unit_judged_by_its_session_group_fails_closed_and_says_why() {
+        let at = tempfile::tempdir().expect("a directory");
+        let uid = atomos_syscall::process::getuid().as_raw();
+        let roots = rooted(&at.path().join("roots"), None, &[]);
+        for unit in ["", ".", "..", "a/b.service", "a\0.service"] {
+            assert!(
+                matches!(judged_screen(&roots, unit), Err(Refusal::Unnamable { .. })),
+                "{unit:?}"
+            );
+        }
+        listing(&roots, uid, "forty-two\n");
+        assert_eq!(
+            judged_screen(&roots, SCREEN)
+                .map(|_| ())
+                .map_err(|refusal| said(&refusal)),
+            Err(format!(
+                "the processes of user {uid}'s {SCREEN} do not read: the line \"forty-two\" of \
+                 the group's processes is no process ID"
+            ))
+        );
+        // A group's processes that are no file.
+        let roots = rooted(&at.path().join("unreadable"), None, &[]);
+        let group = roots
+            .groups
+            .join(super::unit::session_group(uid, SCREEN).trim_start_matches('/'));
+        std::fs::create_dir_all(group.join("cgroup.procs")).expect("a directory in its place");
+        assert!(matches!(
+            judged_screen(&roots, SCREEN),
+            Err(Refusal::Unreadable { .. })
+        ));
     }
 
     #[test]

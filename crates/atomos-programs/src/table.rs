@@ -269,9 +269,9 @@ pub const GREETER: Program = Program {
     path: "/usr/lib/atomos/atomos-greeter",
     identifier: None,
     data: &[Datum::Catalogue],
-    desktop: false,
-    needs: &[],
-    carried: false,
+    desktop: true,
+    needs: &[&LOGIN],
+    carried: true,
     tested_on_machines: false,
     profile: "release",
 };
@@ -361,7 +361,7 @@ pub const LOGIN: Program = Program {
     data: &[],
     desktop: false,
     needs: &[],
-    carried: false,
+    carried: true,
     tested_on_machines: false,
     profile: "release",
 };

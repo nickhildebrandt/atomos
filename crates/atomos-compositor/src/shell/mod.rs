@@ -23,8 +23,9 @@
 //! that no window's content ever leaves it; a component draws only its own
 //! widgets, placed by its role.
 //!
-//! In greeter mode the compositor serves no component but the greeter, its
-//! one client, which it starts itself, and ends with it ([`greeter`]).
+//! In greeter mode the compositor serves no component but the greeter, the
+//! login screen, a unit of its own granted the greeter's role by that unit
+//! as a component is by its own ([`grant`]); it starts no program in any
+//! mode.
 
 pub mod grant;
-pub mod greeter;

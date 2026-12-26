@@ -1,30 +1,31 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A greeter's session: its one client the greeter it started, on a socket
-//! it connected itself and in the greeter's role, handed the login
-//! daemon's connection; the session stopping when the greeter ends, with
-//! the greeter's status -- each with a program of the test's own standing
-//! in for the greeter (roadmap M22.17, `docs/desktop/login.md`); and the
-//! greeter's window, suspended in the dark, shown again only as it draws
-//! after its return.
+//! A greeter's session: it serves the greeter alone -- the login screen,
+//! a unit of its own whose processes alone the grant gives the greeter's
+//! role -- and closes every other connection to its socket before a byte
+//! of it is read (block greeterunit, `docs/desktop/login.md`); the
+//! greeter's keys and globals; and the greeter's window, suspended in the
+//! dark, shown again only as it draws after its return. The grant itself,
+//! by the unit's name in the account's session slice, is
+//! `shell::grant`'s, tested there; a machine runs the units
+//! (`atomos-cli`'s QEMU case of greeter mode).
 
 mod common;
 
-use std::io::{BufRead as _, BufReader};
+use std::io::Read as _;
 use std::os::unix::net::UnixStream;
-use std::path::{Path, PathBuf};
-use std::time::Instant;
 
 use atomos_compositor::capture::Asked;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::kiosk::Kiosk;
-use atomos_compositor::session::{self, Session, SessionLocations};
-use atomos_compositor::shell::greeter::{Ended, Greeter};
+use atomos_compositor::session::{self, Session};
+use atomos_compositor::shell::grant::GREETER_ALONE;
 use atomos_compositor::time::Monotonic;
 use atomos_event_loop::EventLoop;
-use atomos_syscall::process::ChildStatus;
+use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
+use atomos_wayland::socket::ListeningSocketSource;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
 use wayland_client::protocol::wl_compositor::WlCompositor;
 
@@ -57,25 +58,17 @@ const GREEN_READ: [u8; 4] = [0, 0xff, 0, 0xff];
 const BLUE: u32 = 0xff00_00ff;
 const BLUE_READ: [u8; 4] = [0, 0, 0xff, 0xff];
 
-/// A program at `directory/greeter` that runs `body` as a shell script.
-fn greeter(directory: &Path, body: &str) -> PathBuf {
-    let path = directory.join("greeter");
-    atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{body}\n"), 0o755);
-    path
-}
-
-/// Where the greeter's compositor was told its session is, by its unit:
-/// its runtime directory, and no bus.
-fn the_greeter_s_locations() -> SessionLocations {
-    SessionLocations {
-        runtime_directory: PathBuf::from("/run/atomos-greeter"),
-        bus: None,
-    }
-}
-
-/// A headless session and its loop, with no listening socket: as greeter
-/// mode makes them.
-fn a_greeter_s_session() -> (Session<Headless>, EventLoop<Session<Headless>>) {
+/// A headless session, a greeter's where `greeter` says so, listening on
+/// a socket in a directory of the test's own, and its loop; the
+/// socket's path.
+fn session_listening(
+    greeter: bool,
+    runtime: &std::path::Path,
+) -> (
+    Session<Headless>,
+    EventLoop<Session<Headless>>,
+    std::path::PathBuf,
+) {
     let screen = Headless::new(
         atomos_graphics::Size {
             width: 320,
@@ -87,161 +80,75 @@ fn a_greeter_s_session() -> (Session<Headless>, EventLoop<Session<Headless>>) {
     )
     .expect("a headless screen");
     let mut session = Session::new(screen, us(), None).expect("a session");
+    if greeter {
+        session.set_greeter();
+    }
     let signals = session::signals().expect("the signals");
     let event_loop = session::event_loop(&mut session, signals).expect("its loop");
-    (session, event_loop)
+    let socket = ListeningSocketSource::bind_free(runtime).expect("the socket bound");
+    let path = runtime.join(socket.name());
+    session::listen(&event_loop.handle(), socket).expect("its socket listened on");
+    (session, event_loop, path)
 }
 
-/// Turns `event_loop` until `session` stops, within an answer's time.
-fn until_stopping(session: &mut Session<Headless>, event_loop: &mut EventLoop<Session<Headless>>) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while !session.is_stopping() {
-        assert!(Instant::now() < deadline, "the session did not stop");
-        session::turn(event_loop, session, Timeout::Answer.duration()).expect("a turn");
-    }
-}
-
+/// Requirement: a greeter's compositor serves the login screen's unit
+/// alone, and closes every other connection before a byte of it is read
+/// -- another process of the greeter's account among them, which this
+/// test's own process, of the compositor's user and of no such unit, is
+/// (block greeterunit). Technique: state transition of a connection
+/// accepted, with a desktop's session as the control. Oracle: the
+/// session's clients, the end of the connection the client reads, and
+/// the line said.
 #[test]
-fn the_greeter_is_the_session_s_one_client_and_the_session_stops_with_its_status() {
-    // State transitions: started -- served, the only client -- ended, the
-    // session stopping with the greeter's own exit status.
-    let directory = tempfile::tempdir().expect("a directory");
-    let program = greeter(
-        directory.path(),
-        "echo \"greeter $ATOMOS_LOGIN_SOCKET $WAYLAND_SOCKET\" >&3\nread -r go <&3\nexit 5",
-    );
-    let (mut session, mut event_loop) = a_greeter_s_session();
-    assert_eq!(session.client_count(), 0);
-    let (login, daemon) = UnixStream::pair().expect("the daemon's connection");
-    session.start_greeter(&program, login, &the_greeter_s_locations());
-    assert_eq!(session.client_count(), 1);
-    assert!(!session.is_stopping());
-    // The connection handed on is the daemon's: what the greeter writes on
-    // its 3 comes out here.
-    let mut heard = String::new();
-    BufReader::new(daemon.try_clone().expect("a copy"))
-        .read_line(&mut heard)
-        .expect("the greeter's line");
-    assert_eq!(heard, "greeter 3 4\n");
-    std::io::Write::write_all(&mut &daemon, b"go\n").expect("answered");
-    until_stopping(&mut session, &mut event_loop);
-    assert_eq!(session.greeter_ended(), Some(Ended(ChildStatus::Exited(5))));
-    let said = session.take_said();
+fn a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread() {
+    let runtime = atomos_testkit::shallow::directory("greeter").expect("a directory");
+    let (mut session, mut event_loop, path) = session_listening(true, runtime.path());
+    let mut client = UnixStream::connect(&path).expect("connected");
+    std::io::Write::write_all(&mut client, b"unread").expect("written before the accept");
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    let said = loop {
+        session::turn(&mut event_loop, &mut session, Timeout::Answer.duration()).expect("a turn");
+        let said = session.take_said();
+        if said.iter().any(|(_, line)| line == GREETER_ALONE) {
+            break said;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "the connection was not refused: {said:?}"
+        );
+    };
     assert!(
-        said.iter()
-            .any(|(_, line)| line
-                == "the greeter ended (exit status: 5); the compositor ends with it"),
+        said.contains(&(Priority::Notice, GREETER_ALONE.to_owned())),
         "{said:?}"
     );
-}
-
-#[test]
-fn a_greeter_that_cannot_be_started_stops_the_session_as_a_failure() {
-    let directory = tempfile::tempdir().expect("a directory");
-    let missing = directory.path().join("nothing");
-    let (mut session, mut event_loop) = a_greeter_s_session();
-    let (login, _daemon) = UnixStream::pair().expect("the daemon's connection");
-    session.start_greeter(&missing, login, &the_greeter_s_locations());
-    assert!(session.is_stopping());
-    assert_eq!(session.greeter_ended().map(Ended::status), Some(1));
-    // Its near end was served before the start failed: its peer gone, the
-    // next turn lets it go -- no client is left that nobody runs.
-    session::turn(&mut event_loop, &mut session, Timeout::Answer.duration()).expect("a turn");
     assert_eq!(session.client_count(), 0);
-}
-
-#[test]
-fn a_greeter_ended_by_the_session_s_stop_is_gone_and_the_session_succeeds() {
-    let directory = tempfile::tempdir().expect("a directory");
-    let program = greeter(directory.path(), "echo \"$$\" >&3\nexec sleep 600");
-    let (mut session, _event_loop) = a_greeter_s_session();
-    let (login, daemon) = UnixStream::pair().expect("the daemon's connection");
-    session.start_greeter(&program, login, &the_greeter_s_locations());
-    let mut process = String::new();
-    BufReader::new(daemon)
-        .read_line(&mut process)
-        .expect("the greeter's process");
-    let process = format!("/proc/{}", process.trim());
-    assert!(Path::new(&process).exists());
-    session.stop_greeter();
-    // Killed and reaped: gone, not even a zombie; and no end of its own.
-    assert!(!Path::new(&process).exists());
-    assert_eq!(session.greeter_ended(), None);
-}
-
-#[test]
-fn a_greeter_started_by_hand_is_handed_both_sockets_at_their_numbers() {
-    let directory = tempfile::tempdir().expect("a directory");
-    let program = greeter(
-        directory.path(),
-        "[ -S /proc/self/fd/3 ] && [ -S /proc/self/fd/4 ] && exit 3\nexit 9",
+    // Closed by the compositor with what the client wrote still unread:
+    // the kernel resets a Unix connection closed over bytes it was sent
+    // and never read (`unix_release_sock`), and no Wayland event came
+    // before it. Closed already, as the session's count says: the read
+    // ends at once.
+    let mut heard = Vec::new();
+    let read = client.read_to_end(&mut heard);
+    assert_eq!(
+        read.map_err(|error| error.kind()),
+        Err(std::io::ErrorKind::ConnectionReset)
     );
-    let (login, _daemon) = UnixStream::pair().expect("the daemon's connection");
-    let (_near, far) = UnixStream::pair().expect("its Wayland socket");
-    let greeter = Greeter::start(
-        &program,
-        login,
-        far,
-        std::env::vars_os(),
-        &the_greeter_s_locations(),
-    )
-    .expect("the greeter started");
-    // Its pidfd turns readable once it ended.
-    assert!(
-        atomos_testkit::peers::readable(&*greeter.process(), Timeout::Answer),
-        "the greeter did not end"
-    );
-    assert_eq!(greeter.ended(), Some(Ended(ChildStatus::Exited(3))));
-}
+    assert_eq!(heard, Vec::<u8>::new());
 
-#[test]
-fn a_greeter_is_told_the_runtime_directory_and_bus_its_compositor_was_told() {
-    // Its environment written whole (`shell::greeter`): the locations the
-    // compositor's unit named, never the variables PAM left in its own environment.
-    let directory = tempfile::tempdir().expect("a directory");
-    let program = greeter(directory.path(), "env | sort >&3");
-    let environment: Vec<(std::ffi::OsString, std::ffi::OsString)> = vec![
-        ("HOME".into(), "/var/lib/atomos-greeter".into()),
-        ("XDG_RUNTIME_DIR".into(), "/run/user/990".into()),
-        (
-            "DBUS_SESSION_BUS_ADDRESS".into(),
-            "unix:path=/run/user/990/bus".into(),
-        ),
-    ];
-    for (bus, told) in [
-        (None, vec!["XDG_RUNTIME_DIR=/run/atomos-greeter"]),
-        (
-            Some("unix:path=/run/atomos-greeter/bus"),
-            vec![
-                "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/atomos-greeter/bus",
-                "XDG_RUNTIME_DIR=/run/atomos-greeter",
-            ],
-        ),
-    ] {
-        let (login, daemon) = UnixStream::pair().expect("the daemon's connection");
-        let (_near, far) = UnixStream::pair().expect("its Wayland socket");
-        let locations = SessionLocations {
-            bus: bus.map(str::to_owned),
-            ..the_greeter_s_locations()
-        };
-        let greeter = Greeter::start(&program, login, far, environment.clone(), &locations)
-            .expect("the greeter started");
-        let mut said = String::new();
-        std::io::Read::read_to_string(&mut &daemon, &mut said).expect("its environment");
-        let session: Vec<&str> = said
-            .lines()
-            .filter(|line| line.starts_with("XDG_RUNTIME_DIR=") || line.starts_with("DBUS_"))
-            .collect();
-        assert_eq!(session, told, "{bus:?}");
+    // The control: a desktop's serves the same connection, as a public
+    // client.
+    let runtime = atomos_testkit::shallow::directory("desktop").expect("a directory");
+    let (mut session, mut event_loop, path) = session_listening(false, runtime.path());
+    let _client = UnixStream::connect(&path).expect("connected");
+    let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+    while session.client_count() == 0 {
         assert!(
-            said.lines()
-                .any(|line| line == "HOME=/var/lib/atomos-greeter")
+            std::time::Instant::now() < deadline,
+            "the desktop's did not serve it"
         );
-        assert!(
-            atomos_testkit::peers::readable(&*greeter.process(), Timeout::Answer),
-            "the greeter did not end"
-        );
+        session::turn(&mut event_loop, &mut session, Timeout::Answer.duration()).expect("a turn");
     }
+    assert_eq!(session.client_count(), 1);
 }
 
 /// A greeter's session, headless, on a seat of a test logind that records

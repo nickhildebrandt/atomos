@@ -9,6 +9,7 @@
 use atomos_testkit::qemu::{plain, workspace};
 
 use crate::acceptance::realtime::a_seated_desktop;
+use crate::common::shown_property;
 use crate::nothing_failed_to_start;
 
 /// The power service's socket, as the claim and the program name it.
@@ -18,14 +19,6 @@ const SOCKET: &str = atomos_config::expectations::POWER_SOCKET;
 /// Varlink client.
 fn get_state() -> String {
     format!("varlinkctl call {SOCKET} de.ts13.atomos.Power.GetState '{{}}'")
-}
-
-/// The value of `property` in what `systemctl show -p` printed.
-fn shown_property<'a>(shown: &'a str, property: &str) -> &'a str {
-    shown
-        .lines()
-        .find_map(|line| line.strip_prefix(&format!("{property}=")))
-        .unwrap_or_else(|| panic!("no {property} in:\n{shown}"))
 }
 
 #[test]

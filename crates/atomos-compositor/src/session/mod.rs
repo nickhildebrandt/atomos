@@ -46,10 +46,13 @@
 //! ([`crate::kiosk::Blanking`]). A monitor plugged while they are blank
 //! stays blank until input wakes them all.
 //!
-//! A greeter's session ([`Session::start_greeter`]) serves one client, the
-//! greeter it started on a socket it connected itself, and ends with it: its
-//! loop has no listening socket at all ([`event_loop`] makes none; only
-//! [`listen`] adds one, which greeter mode never calls).
+//! A greeter's session ([`Session::set_greeter`]) serves the greeter
+//! alone -- the login screen, a unit of its own whose processes alone the
+//! grant gives the greeter's role (`shell::grant`) -- and closes every
+//! other connection before a byte of it is read; it keeps the virtual
+//! terminals' keys alone. It ends with the login screen's unit, which its
+//! own is bound to, and the login screen's with it: the service manager
+//! stops either with the other.
 
 mod captures;
 mod first_frames;
@@ -68,7 +71,6 @@ use std::time::{Duration, Instant};
 
 use atomos_graphics::{Readbacks, Rect, Ticket};
 use atomos_journal::{Journal, Priority};
-use atomos_syscall::process::ChildStatus;
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
 use atomos_wayland::clients::{self, Clients, Unserved};
@@ -104,7 +106,7 @@ use crate::lock_record;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::paint::View;
 use crate::shell;
-use crate::shell::greeter::{Ended, Greeter};
+use crate::shell::grant::Served;
 use crate::statistics::{Statistics, is_late};
 use crate::time::callback_time;
 use first_frames::FirstShown;
@@ -397,13 +399,9 @@ pub struct Session<S> {
     kiosk_client: Option<Connected>,
     /// A switch logind accepted and has not said made yet, waited for.
     switching: Option<Switching>,
-    /// The greeter, while it runs: a greeter's session's one client.
-    greeter: Option<Greeter>,
-    /// The greeter's pidfd, from its start until the loop takes it
-    /// ([`turn`]), to be watched until it becomes readable.
-    greeter_unwatched: Option<Arc<OwnedFd>>,
-    /// How the greeter ended, once it has: the session stops with it.
-    greeter_ended: Option<Ended>,
+    /// What it serves, and so grants by unit: a desktop's shell's parts,
+    /// or the greeter alone ([`Session::set_greeter`]).
+    served: Served,
     /// What waits for every monitor's first frame ([`Session::once_shown`]).
     first_shown: Option<FirstShown>,
 }
@@ -455,9 +453,7 @@ impl<S: Screen> Session<S> {
             blanking: None,
             kiosk_client: None,
             switching: None,
-            greeter: None,
-            greeter_unwatched: None,
-            greeter_ended: None,
+            served: Served::Desktop,
             first_shown: None,
         };
         session.take_seat(session.now_us()?)?;
@@ -822,93 +818,14 @@ impl<S: Screen> Session<S> {
         self.blanking.as_ref().is_some_and(Blanking::is_blanked)
     }
 
-    /// Ends the greeter, where it runs: the session stops.
-    pub fn stop_greeter(&mut self) {
-        if let Some(greeter) = self.greeter.take() {
-            greeter.stop();
-        }
-    }
-
-    /// Starts the greeter from `program` on `login`, the login daemon's
-    /// connection, told the session's `locations`, as the session's one
-    /// client: the near end of its Wayland
-    /// socket served in the greeter's role ([`ShellRole::Greeter`]), its
-    /// pidfd watched from the next [`turn`]. Where it cannot be started, that
-    /// is said and the session stops, ended as a greeter that failed.
-    pub fn start_greeter(
-        &mut self,
-        program: &Path,
-        login: UnixStream,
-        locations: &SessionLocations,
-    ) {
-        // Served before it is started: no greeter runs that is not served.
-        // Where it cannot be started, the near end's peer is gone and the
-        // client is let go as any whose peer closed.
-        let started = UnixStream::pair().and_then(|(near, far)| {
-            self.serve_greeter(near).map_err(io::Error::other)?;
-            Greeter::start(program, login, far, std::env::vars_os(), locations)
-        });
-        match started {
-            Ok(greeter) => {
-                self.greeter_unwatched = Some(greeter.process());
-                self.greeter = Some(greeter);
-                self.said.push((
-                    Priority::Info,
-                    format!("started the greeter from {}", program.display()),
-                ));
-            }
-            Err(error) => {
-                self.said.push((
-                    Priority::Error,
-                    format!(
-                        "the greeter could not be started from {}: {}; the compositor ends",
-                        program.display(),
-                        atomos_error::said(&error)
-                    ),
-                ));
-                self.greeter_ended = Some(Ended(ChildStatus::Exited(1)));
-                self.stopping = true;
-            }
-        }
-    }
-
-    /// Serves `stream` as the greeter's connection, in the greeter's role
-    /// ([`ShellRole::Greeter`], which holds no privileged global), and keeps
-    /// the virtual terminals' keys alone from here on, as GNOME's login
-    /// screen does ([`Keys::Greeter`]).
-    ///
-    /// # Errors
-    ///
-    /// [`Unserved`]: past a bound of the connections, or when the stream
-    /// cannot be duplicated or made non-blocking.
-    pub fn serve_greeter(&mut self, stream: UnixStream) -> Result<(), Unserved> {
+    /// Makes the session a greeter's: it serves the greeter alone, the
+    /// login screen's unit's connections, and closes every other before a
+    /// byte of it is read ([`Session::accept`]); and it keeps the virtual
+    /// terminals' keys alone from here on, as GNOME's login screen does
+    /// ([`Keys::Greeter`]).
+    pub fn set_greeter(&mut self) {
+        self.served = Served::Greeter;
         self.input.set_keys(Keys::Greeter);
-        // Served before its program starts, which is handed the other end:
-        // no process is named for it yet, so a greeter that stops answering
-        // has its connection closed rather than its process ended.
-        self.insert_shell_client(stream, ShellRole::Greeter, None)
-    }
-
-    /// How the greeter ended, where the session stopped with it: the
-    /// compositor's own exit status is its.
-    #[must_use]
-    pub const fn greeter_ended(&self) -> Option<Ended> {
-        self.greeter_ended
-    }
-
-    /// Waits for the greeter, whose pidfd became readable: it ended, and the
-    /// session stops with it -- as a greeter that failed where how it ended
-    /// cannot be read, which only another's wait for it could make so, and
-    /// nothing in the compositor waits for it ([`Greeter::ended`]).
-    fn reap_greeter(&mut self) {
-        let ended = self
-            .greeter
-            .take()
-            .and_then(|greeter| greeter.ended())
-            .unwrap_or(Ended(ChildStatus::Exited(1)));
-        self.greeter_ended = Some(ended);
-        self.stopping = true;
-        self.said.push((Priority::Notice, ended.said()));
     }
 
     /// Keeps the session's lock in `record` from here on, and starts it as
@@ -931,9 +848,9 @@ impl<S: Screen> Session<S> {
     }
 
     /// Serves a client of `role` on `stream`, as [`Session::accept`] serves
-    /// one whose process the grant judged a component's ([`shell::grant`]):
-    /// the way a greeter's session serves the greeter it started, and a test
-    /// a component of the shell, or the input method, its connection. It
+    /// one whose process the grant judged a component's or the greeter's
+    /// ([`shell::grant`]): the way a test serves a component of the shell,
+    /// the greeter, or the input method, its connection. It
     /// sees the privileged globals its role is given (desktop-quality
     /// SE-17), and no other client ever can. A program may hold more than
     /// one such connection. Its `process`, a pidfd of the program, is what
@@ -971,12 +888,20 @@ impl<S: Screen> Session<S> {
                 self.connect_kiosk_client(stream, process);
             }
             Accepted::Client { stream, process } => {
-                let (access, said) =
-                    shell::grant::access(&stream, self.uid, Path::new(shell::grant::PROCESSES));
+                let (access, said) = shell::grant::access(
+                    &stream,
+                    self.uid,
+                    self.served,
+                    Path::new(shell::grant::PROCESSES),
+                );
                 self.said.extend(said);
-                self.accept_as(Accepted::Client { stream, process }, || {
-                    ClientAccess::new(access)
-                });
+                // A greeter's refuses every client but the greeter: the
+                // connection closed here, unread.
+                if let Some(access) = access {
+                    self.accept_as(Accepted::Client { stream, process }, || {
+                        ClientAccess::new(access)
+                    });
+                }
             }
             accepted => self.accept_as(accepted, ClientAccess::public),
         }

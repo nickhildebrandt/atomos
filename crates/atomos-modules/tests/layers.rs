@@ -131,8 +131,12 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
 /// `user-<uid>.slice`, below no layer: the owner's decision that a person's
 /// session's programs run there (2026-12-23, 07:20 and 08:22; decision
 /// 0209), which decision 0152's table does not place: her session manager
-/// and the four parts of her shell, each a unit of the system run as her.
-const PERSONAL: [&str; 5] = [
+/// and the four parts of her shell, each a unit of the system run as her;
+/// and the login screen, in its account's session slice, where its
+/// compositor and the login daemon know it by its unit (Q-652, answered
+/// 2026-12-25).
+const PERSONAL: [&str; 6] = [
+    "atomos-greeter.service",
     "atomos-session-manager.service",
     "atomos-shell-panel.service",
     "atomos-shell-overview.service",

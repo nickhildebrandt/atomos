@@ -242,6 +242,44 @@ const SESSION_MANAGER_BUS: &str = "/run/atomos-session-manager/bus";
 /// that is new at every start, which the apps connect to by its path.
 pub const SOCKET: &str = "/run/atomos-desktop/wayland-1";
 
+/// The login screen's compositor's unit (roadmap M22.366): a session of
+/// the greeter class on the first console, as the login screen's account,
+/// the compositor in it serving the login screen's unit alone
+/// (`--greeter`). Installed, not started at boot: what boots to the login
+/// screen is the login daemon's block's (M22.16).
+pub const GREETER_SESSION: &str = "atomos-greeter-session";
+
+/// The login screen: its account, its PAM service, and its unit's name
+/// without `.service` -- the greeter's program's name, by which the login
+/// daemon and the greeter's compositor know its unit
+/// (`atomos_peer::unit::session_program`; Q-652 answered 2026-12-25).
+pub const GREETER: &str = atomos_programs::GREETER.name;
+
+/// The login screen's PAM service's file.
+const GREETER_PAM_FILE: &str = "/etc/pam.d/atomos-greeter";
+
+/// The greeter's compositor's socket: the first name it binds in its
+/// unit's runtime directory, the login screen's to connect to by its path.
+pub const GREETER_SOCKET: &str = "/run/atomos-greeter-session/wayland-1";
+
+/// The login daemon's socket, which the login screen connects to itself
+/// (`atomos_login::protocol::SOCKET`).
+const LOGIN_SOCKET: &str = atomos_namespace::varlink_socket!("atomos-login", "Login");
+
+/// How long after its failure the login screen is started again: longer
+/// than the 100 ms after which its compositor is (systemd's default
+/// `RestartSec=`), so that a crash of the compositor, which ends the login
+/// screen too, starts the compositor first.
+const GREETER_RESTARTED_AFTER: &str = "1s";
+
+/// How often the login screen may start: three times in a minute, its own
+/// restarts among them, then failed (DQ-18) -- what follows its failure,
+/// the consoles, is the login daemon's block's to say (`OnFailure=`).
+const GREETER_STARTS: Starts = Starts::AtMost {
+    starts: 3,
+    seconds: 60,
+};
+
 /// The person's service manager's environment, from the image: what every
 /// app started in it reads.
 pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
@@ -435,8 +473,8 @@ const POWER_WRITABLE: &str = include_str!("../../atomos-power/data/writable");
 
 /// What marks the step of the alarms, the step of the session's unit, the
 /// step of the Secret Service, the step of the grant, the step of the scan
-/// service, the drawing unit's step, the power service's step and the
-/// account's step, among the module's.
+/// service, the drawing unit's step, the login screen's step, the power
+/// service's step and the account's step, among the module's.
 const PART: &str = "part";
 
 /// The step of the alarms.
@@ -460,6 +498,10 @@ const SCANS_PART: &str = "scans";
 
 /// The step of the drawing unit and its account.
 const DRAWING_PART: &str = "drawing";
+
+/// The step of the login screen: its account, its PAM service and its two
+/// units.
+const GREETER_PART: &str = "greeter";
 
 /// The step of the power service.
 const POWER_PART: &str = "power";
@@ -529,6 +571,7 @@ impl Module for Desktop {
                         .then(|| realtime_step(&person.value, declared)),
                     taken(&atomos_programs::SCAND).then(|| scans_step(&person.value, declared)),
                     Some(drawing_step(&person.value, declared)),
+                    taken(&atomos_programs::GREETER).then(|| greeter_step(&person.value, declared)),
                     taken(&atomos_programs::POWER).then(|| power_step(&person.value, declared)),
                     Some(opened_step(&person.value, declared)),
                 ]
@@ -561,6 +604,7 @@ impl Module for Desktop {
             Some(ACCOUNT_PART) => return held(build, person, step),
             Some(REALTIME_PART) => return realtime_laid(build),
             Some(DRAWING_PART) => return drawing_laid(build),
+            Some(GREETER_PART) => return greeter_laid(build),
             Some(POWER_PART) => return systemd::install(build.image, ID, &power()),
             _ => {}
         }
@@ -929,6 +973,55 @@ fn drawing_step(person: &str, declared: Location) -> Step {
 fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
     account::install(build.image, &Account::service(DRAWING))?;
     systemd::install(build.image, ID, &drawing_unit())
+}
+
+/// The step that lays the login screen, declared by the block at
+/// `declared`: its account -- the four account files read to choose its
+/// ids, and written with its lines --, its PAM service, and the units of
+/// its compositor and of itself. `person` names the step as the session's
+/// does; the login screen is the machine's, whoever logs in.
+fn greeter_step(person: &str, declared: Location) -> Step {
+    let step = Step::new(
+        ID,
+        "Install the login screen: its account, its PAM service, its compositor's unit and its own",
+        crate::limits::WRITES,
+    );
+    let step = account::DATABASES.iter().fold(step, |step, file| {
+        step.reads(Place::path(file)).writes(Place::path(file))
+    });
+    systemd::written_by(&greeter_session())
+        .into_iter()
+        .chain(systemd::written_by(&login_screen(None)))
+        .chain([Place::path(GREETER_PAM_FILE)])
+        .fold(step, Step::writes)
+        .declared("desktop", declared)
+        .with("person", person.to_owned())
+        .with(PART, GREETER_PART)
+}
+
+/// The login screen laid into the image: its account, then its PAM
+/// service, and the units -- the login screen's in the session slice of
+/// the account's id as the image has it.
+fn greeter_laid(build: &mut Build<'_>) -> Result<(), Error> {
+    account::install(build.image, &Account::service(GREETER))?;
+    systemfile::install(
+        build.image,
+        &SystemFile {
+            path: GREETER_PAM_FILE.to_owned(),
+            contents: pam(),
+            because: "the login screen's session, opened by its compositor's unit (desktop)"
+                .to_owned(),
+        },
+    )?;
+    let uid = account::uid(build.image, GREETER).ok_or_else(|| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "the login screen's unit, and the image has no account {GREETER:?}, which was made \
+             just before it"
+        ),
+    })?;
+    systemd::install(build.image, ID, &greeter_session())?;
+    systemd::install(build.image, ID, &login_screen(Some(uid)))
 }
 
 /// The step that installs the power service, declared by the block at
@@ -1708,6 +1801,133 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
     service.requires.push(drawing.clone());
     service.after.push(drawing);
     service.environment_file = Some(DRAWING_FILE.to_owned());
+    service
+}
+
+/// The login screen's compositor's unit: a session of the greeter class on
+/// the first console, as the login screen's account and through its PAM
+/// service, and the compositor in it serving the login screen's unit alone
+/// (`--greeter`), which it starts and ends with -- each bound to the other
+/// (`BindsTo=`): the login screen's end, or its failure past its start
+/// limit, stops the compositor, and the compositor's stop stops the login
+/// screen. A login screen that crashed is started again alone, its
+/// compositor kept. A compositor that crashed is started again directly
+/// (`RestartMode=direct`, as it starts others on its failure), which
+/// systemd passes to no unit bound to it: the login screen ends of itself,
+/// its display gone -- GTK exits at a lost connection --, and is started
+/// again after the compositor, a start of its three; one that cannot start
+/// puts the consoles back on the screen, as the person's session does
+/// (decision 0269). It starts no program of its own: the system manager
+/// starts both (Q-652 answered 2026-12-25).
+fn greeter_session() -> Service {
+    let mut service = Service::new(
+        GREETER_SESSION,
+        "The atomos Desktop's login screen, its compositor in a session of its own",
+    )
+    // No network: the login screen reaches it by its socket, and udev says
+    // over netlink that a screen or a keyboard came or went.
+    .reaching(Network::Kernel);
+    service.start = vec![
+        atomos_programs::COMPOSITOR.path.to_owned(),
+        "--greeter".to_owned(),
+    ];
+    // Up once it serves (`READY=1`): the login screen, ordered after it,
+    // finds its socket there.
+    service.kind = Kind::Notify;
+    service.limits.files = Some(COMPOSITOR_FILES);
+    service.user = User::Fixed(GREETER.to_owned());
+    service.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
+    service.restart = Restart::OnFailure;
+    service.on_failure = vec![CONSOLES_UNIT.to_owned()];
+    let screen = format!("{GREETER}.service");
+    service.wants.push(screen.clone());
+    service.bound_to.push(screen);
+    service.session = Some(Session {
+        pam: GREETER.to_owned(),
+        console: CONSOLE,
+        screen: Screen::NodesFromLogind,
+    });
+    service.directories.runtime.push(GREETER_SESSION.to_owned());
+    service.environment = [
+        // A session of the login screen's on the seat: logind's greeter
+        // class, which no person's account is.
+        ("XDG_SESSION_CLASS", "greeter"),
+        ("XDG_SESSION_TYPE", "wayland"),
+        ("XDG_SESSION_DESKTOP", "atomos"),
+    ]
+    .into_iter()
+    .map(|(name, value)| (name.to_owned(), value.to_owned()))
+    .collect();
+    // What it draws with, as the person's session's compositor finds it.
+    let drawing = format!("{DRAWING}.service");
+    service.requires.push(drawing.clone());
+    service.after.push(drawing);
+    service.environment_file = Some(DRAWING_FILE.to_owned());
+    service
+}
+
+/// The login screen's unit, for its account of the id `uid` where the
+/// account is made: the greeter, as that account, in the account's session
+/// slice -- the place by which the login daemon and the greeter's
+/// compositor know it (`atomos_peer::Caller::judged_in_session`), which
+/// no other process of the account's is in. A client of its compositor by
+/// the compositor's socket, and of the login daemon by the daemon's;
+/// started again when it failed, three times in a minute at most, and
+/// failed then (DQ-18); started and stopped with its compositor.
+fn login_screen(uid: Option<u32>) -> Service {
+    let mut service = Service::new(GREETER, "The atomos Desktop's login screen")
+        // Its sockets are local ones alone: its compositor's and the login
+        // daemon's.
+        .reaching(Network::Unix);
+    service.start = vec![
+        atomos_programs::GREETER.path.to_owned(),
+        "--login-socket".to_owned(),
+        LOGIN_SOCKET.to_owned(),
+    ];
+    service.kind = Kind::Exec;
+    service.user = User::Fixed(GREETER.to_owned());
+    // Started again a second after it failed: a compositor that crashed,
+    // which ends it too, is started again directly after 100 ms, and the
+    // login screen's start, ordered after its compositor's, then waits for
+    // it rather than finding no socket and spending another of its starts.
+    // And alone (`RestartMode=direct`): its compositor, bound to it, keeps
+    // its session -- in systemd's normal mode a restart of the login screen
+    // would restart every unit bound to it.
+    service.restart = Restart::OnFailureAfter(GREETER_RESTARTED_AFTER);
+    service.starts = GREETER_STARTS;
+    let compositor = format!("{GREETER_SESSION}.service");
+    service.bound_to.push(compositor.clone());
+    service.after.push(compositor);
+    // And after the login daemon, which says it is ready once its socket is
+    // bound and served (`Type=notify`): started together, the login screen
+    // connects to a socket there, rather than finding none and spending its
+    // starts. An order alone -- the daemon's unit and its start are the login
+    // wiring's -- and one on a unit not installed orders nothing.
+    service
+        .after
+        .push(format!("{}.service", atomos_programs::LOGIN.name));
+    service.directories.runtime.push(GREETER.to_owned());
+    service.directories.private_runtime = true;
+    // It draws on the GPU's render node, where the machine has one.
+    service.devices.push(Device::GraphicsCompute);
+    // Its runtime directory its own, where GTK keeps what it keeps for a
+    // run; its compositor's socket named by its path.
+    let runtime = format!("/run/{GREETER}");
+    service.environment = [
+        ("WAYLAND_DISPLAY", GREETER_SOCKET),
+        ("XDG_SESSION_TYPE", "wayland"),
+        ("XDG_RUNTIME_DIR", runtime.as_str()),
+        ("GSETTINGS_SCHEMA_DIR", SCHEMAS),
+    ]
+    .into_iter()
+    .map(|(variable, value)| (variable.to_owned(), value.to_owned()))
+    .collect();
+    service.environment_file = Some(DRAWING_FILE.to_owned());
+    service.after.push(format!("{DRAWING}.service"));
+    if let Some(uid) = uid {
+        service.slice = Some(atomos_peer::unit::session_slice(uid));
+        service.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
+    }
     service
 }
 

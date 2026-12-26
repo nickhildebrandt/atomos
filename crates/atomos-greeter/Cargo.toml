@@ -6,14 +6,15 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, speaking to the login daemon over the connection the compositor hands it, with the top bar's clock, accessibility and power menus"
+description = "The greeter of the atomos Desktop: GNOME's login screen on GTK 4 and libadwaita, a unit of its own that connects to the login daemon's socket itself, with the top bar's clock, accessibility and power menus"
 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
-carried = false
 data = ["catalogue"]
+desktop = true
+needs = ["atomos-login"]
 role = "service"
 
 # The greeter on a headless display, its login daemon the real one on a
@@ -38,8 +39,8 @@ atomos-gettext = { workspace = true }
 atomos-greeter-model = { workspace = true }
 # The journal's priorities.
 atomos-journal = { workspace = true }
-# The connection to the login daemon the compositor hands on, and the
-# prompt, which the lock screen shares.
+# The connection to the login daemon, and the prompt, which the lock
+# screen shares.
 atomos-login-client = { workspace = true }
 # The top bar's clock: gnome-desktop's formats finished as the shell's
 # clock finishes them -- one clock for the desktop and its login screen,
@@ -54,6 +55,9 @@ glib = { workspace = true }
 # The end the service manager asks for, on GLib's main loop.
 glib-unix = { workspace = true }
 gtk = { workspace = true }
+# Why its command line names no socket of the login daemon's, as every
+# error of atomos's is declared (§5d rule 22).
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The compositor the greeter runs on, a headless session of it on a thread
@@ -76,7 +80,8 @@ atomos-graphics = { workspace = true }
 atomos-login = { workspace = true }
 # The daemon's throttle and list, as the daemon is made with them.
 atomos-password-policy = { workspace = true }
-# The descriptor a test hands the built program, as the compositor does.
+# The built program started with the test's channels, its end waited for
+# by its pidfd, and the kernel's word of who connected to a test's socket.
 atomos-syscall = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35), and whether the run
 # compares with its golden files or blesses them, the one reading of
@@ -87,6 +92,9 @@ atomos-testkit = { workspace = true }
 atomos-varlink = { workspace = true }
 # The scale of that session's screen, one.
 atomos-wayland = { workspace = true }
+# The role that session serves the window's connection in, the greeter's,
+# as its compositor serves the login screen's unit.
+atomos-wayland-protocols = { workspace = true }
 serde_json = { workspace = true }
 # The directories the tests write into (§5d rule 31).
 tempfile = { workspace = true }

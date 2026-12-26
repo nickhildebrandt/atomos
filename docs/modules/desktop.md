@@ -110,6 +110,36 @@ app's Help opens, and **the browser** it opens in, offline.
   the environment would withhold, a call Rust 2024 makes `unsafe`; and
   judged as the part starts, the socket her service manager has not made
   yet would count as foreign.
+- **The login screen** (roadmap M22.366; Q-652, answered 2026-12-25):
+  two units, installed and not started at boot -- what boots to the login
+  screen, the login daemon's unit and the getty that follows the login
+  screen's failure are the login's wiring's (M22.16). Its compositor's,
+  `atomos-greeter-session.service`, opens a logind session of the
+  greeter class on the first console as the account `atomos-greeter`,
+  through its PAM service `/etc/pam.d/atomos-greeter` (the session's three
+  lines), and runs `atomos-compositor --greeter` in it, which binds
+  `/run/atomos-greeter-session/wayland-1` and serves the login screen's
+  unit alone. The login screen's, `atomos-greeter.service`, runs
+  `atomos-greeter --login-socket /run/atomos-login/de.ts13.atomos.Login`
+  as the same account in that account's session slice,
+  `user-<uid>-session.slice` -- the place by which its compositor and the
+  login daemon know it. The compositor's unit wants the login screen's, and
+  each is bound to the other (`BindsTo=`): a stop of either stops the
+  other. The login screen is ordered after its compositor and after the
+  login daemon's unit, `atomos-login.service` (an order alone: started
+  together, it finds the daemon's socket bound). It is started again alone a second after a failure
+  (`RestartMode=direct`, its compositor kept), three times in a minute at
+  most (`StartLimitBurst=3`, `StartLimitIntervalSec=60`, DQ-18), and is
+  failed then, which stops its compositor. The compositor is started again
+  directly on a failure, which systemd passes to no unit bound to it: the
+  login screen ends of itself as its display goes -- GTK exits at a lost
+  connection -- and is started again behind the new compositor, whose
+  start, 100 ms after its crash, comes before the login screen's second:
+  one start of its three. A compositor that cannot start puts the consoles back on the
+  screen, as the person's session does. The greeter's program and the
+  login daemon's are the Desktop root's. A step of its own makes the
+  account, writes the PAM service and the units, the login screen's once
+  the account's id is known.
 - **The session's end** (roadmap M0.200): the person logs out as logind
   ends every session -- logind's `TerminateSession` for her own session,
   which logind grants its own account. The machine's shutdown ends it
@@ -436,9 +466,11 @@ the browse's window, and nothing else of multicast DNS.
 ### What stands in for what is not built yet
 
 - **The login** (roadmap M22.16, the login daemon; M22.17, the greeter):
-  there is no login screen yet, so the session opens at boot for the
-  machine's one person with nothing asked -- an automatic login. A desktop
-  for more than one person is refused until the greeter exists. Whoever can
+  the login screen's units are laid but not started -- the boot to them
+  and the login daemon's unit are the wiring's --, so the session opens at
+  boot for the machine's one person with nothing asked -- an automatic
+  login. A desktop for more than one person is refused until the wiring
+  boots to the login screen. Whoever can
   reach the machine's keyboard is that person, and nothing warns of it yet:
   whether the risk analysis warns of an automatic login, by the machine's
   physical security, is an open question (F49.1, Q-338).
@@ -634,7 +666,7 @@ compositor writes is one they could write, and a shader binary planted
 there would be run by the compositor's driver. It is the
 session's confinement's (`systemd::MESA_ENVIRONMENT`), which refuses a
 unit that says it again, so the kiosk's compositor says it too, and so
-will the greeter's once it exists; the software rasteriser is the
+does the login screen's; the software rasteriser is the
 drawing unit's to say, above, and the kiosk's compositor's own, as a
 kiosk has none. On a machine with a GPU the hardware
 harness's `renderer` claim reads the compositor's lines of the boot and

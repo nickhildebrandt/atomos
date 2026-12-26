@@ -555,6 +555,17 @@ pub enum Starts {
     /// However often it is asked (`StartLimitIntervalSec=0`): for a oneshot
     /// each of several others starts again before it runs.
     Unlimited,
+    /// At most `starts` times within `seconds` (`StartLimitBurst=`,
+    /// `StartLimitIntervalSec=`), its own restarts among them, and failed
+    /// at the next: for a service whose failure another unit is to follow
+    /// (`OnFailure=`) once it fails again and again rather than at its
+    /// first end -- the login screen, three starts in a minute (DQ-18).
+    AtMost {
+        /// The starts the window holds, at least one.
+        starts: u32,
+        /// The window, in seconds, at least one.
+        seconds: u32,
+    },
 }
 
 /// How long a service's start may take ([`Service::start_patience`]).
@@ -1212,6 +1223,14 @@ pub enum Restart {
     Always,
     /// Only when it failed.
     OnFailure,
+    /// Only when it failed, after the span it names (`RestartSec=`), and
+    /// alone (`RestartMode=direct`): for a client of a unit that is bound
+    /// to it and started again directly after 100 ms -- the login screen
+    /// and its compositor. Alone, its restart restarts no unit bound to it,
+    /// which keeps its session; after its span, its own start comes behind
+    /// that unit's, which it is ordered after, when that unit's crash
+    /// ended it too.
+    OnFailureAfter(&'static str),
     /// Only when it ended saying "again, later" ([`Backoff::status`]), after a
     /// wait that doubles from the first to the last: for a run that found
     /// the world not ready yet -- a network that came up late. Never for a
@@ -1777,7 +1796,7 @@ impl Restart {
             // `RestartForceExitStatus=` says beside `Restart=no`.
             Self::Never | Self::OnceABoot | Self::Backing(_) => "no",
             Self::Always | Self::Persisting(_) => "always",
-            Self::OnFailure | Self::Recovering(_) => "on-failure",
+            Self::OnFailure | Self::OnFailureAfter(_) | Self::Recovering(_) => "on-failure",
         }
     }
 }
@@ -1843,6 +1862,12 @@ fn what_it_is(out: &mut String, service: &Service) {
     }
     if service.restart == Restart::OnceABoot {
         let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
+    }
+    if let Starts::AtMost { starts, seconds } = service.starts {
+        let _ = writeln!(
+            out,
+            "StartLimitIntervalSec={seconds}\nStartLimitBurst={starts}"
+        );
     }
     if let Some(then) = &service.then_starts {
         let _ = writeln!(out, "OnSuccess={then}.service");
@@ -1998,8 +2023,11 @@ fn restarts(out: &mut String, service: &Service) {
     let _ = writeln!(out, "Restart={}", service.restart.directive());
     // What fails for good alone starts [`Service::on_failure`]: a crash a
     // restart answers passes no failed state (`RestartMode=direct`), and
-    // so starts none of them.
-    if !service.on_failure.is_empty() && !matches!(service.restart, Restart::Never) {
+    // so starts none of them; and a client that restarts alone
+    // ([`Restart::OnFailureAfter`]) restarts no unit bound to it with it.
+    if (matches!(service.restart, Restart::OnFailureAfter(_)) || !service.on_failure.is_empty())
+        && !matches!(service.restart, Restart::Never)
+    {
         let _ = writeln!(out, "RestartMode=direct");
     }
     let waits = match service.restart {
@@ -2010,8 +2038,15 @@ fn restarts(out: &mut String, service: &Service) {
         Restart::Recovering(recovery) | Restart::Persisting(recovery) => {
             Some((recovery.first, recovery.steps, recovery.last))
         }
-        Restart::Never | Restart::OnceABoot | Restart::Always | Restart::OnFailure => None,
+        Restart::Never
+        | Restart::OnceABoot
+        | Restart::Always
+        | Restart::OnFailure
+        | Restart::OnFailureAfter(_) => None,
     };
+    if let Restart::OnFailureAfter(wait) = service.restart {
+        let _ = writeln!(out, "RestartSec={wait}");
+    }
     if let Some((first, steps, last)) = waits {
         let _ = writeln!(out, "RestartSec={first}");
         let _ = writeln!(out, "RestartSteps={steps}");

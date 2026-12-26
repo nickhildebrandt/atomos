@@ -151,7 +151,7 @@ pub fn ask(address: &str) -> Result<(), Error> {
 }
 
 /// Ends `session`, turned by `event_loop`, as the module says: its
-/// `listening` socket removed, where it has one -- a greeter's has none --,
+/// `listening` socket removed, where it has one,
 /// its graphical session asked to end through the session's bus at `bus`
 /// where there is one, once `start` is closed, and its clients waited for;
 /// every line said through `say`.

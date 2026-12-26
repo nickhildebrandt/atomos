@@ -378,7 +378,10 @@ impl<S: Screen> World<S> {
     /// the greeter's role.
     pub(crate) fn greeter(mut session: Session<S>, clock: Stepped) -> Self {
         let (client, server) = UnixStream::pair().expect("a socket pair");
-        session.serve_greeter(server).expect("the greeter served");
+        session.set_greeter();
+        session
+            .insert_shell_client(server, ShellRole::Greeter, None)
+            .expect("the greeter served");
         let connection = Connection::from_socket(client).expect("a connection");
         let queue = connection.new_event_queue();
         Self::of_client(session, connection, queue, Some(clock))
