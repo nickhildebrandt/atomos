@@ -859,7 +859,9 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
 }
 
 /// Hosts the code base names in an address that no machine reaches: names
-/// RFC 2606 and 6761 keep for examples and tests, the loopback, the feeds'
+/// RFC 2606 and 6761 keep for examples and tests, the loopback by its name
+/// and by its address (a server's own etcd, which testd asks for its voters
+/// at `https://127.0.0.1:2379`, never leaves the machine), the feeds'
 /// terms and DB-IP's own page, which a message names and nothing fetches;
 /// the project's website, which an app's About dialog shows a person as a
 /// link and the person's browser opens, judged by the protection like any
@@ -911,6 +913,9 @@ fn reached_by_nobody(host: &str) -> bool {
         || reserved
             .iter()
             .any(|top| host.ends_with(&format!(".{top}")))
+        || host
+            .parse::<std::net::Ipv4Addr>()
+            .is_ok_and(|address| address.is_loopback())
 }
 
 /// The crates the workspace runs as its own tools and never ships: each
@@ -1082,6 +1087,8 @@ fn every_host_atomos_reaches_is_never_refused() {
     assert!(reached_by_nobody("www.example.com"));
     assert!(reached_by_nobody("mirror"));
     assert!(reached_by_nobody("router.local"));
+    assert!(reached_by_nobody("127.0.0.1"));
+    assert!(!reached_by_nobody("192.0.2.1"));
     assert!(!reached_by_nobody("deb.debian.org"));
 }
 

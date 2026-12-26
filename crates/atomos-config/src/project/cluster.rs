@@ -135,6 +135,11 @@ pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities.service";
 /// pool.
 pub const CLUSTER_DATA: &str = "/var/lib/rancher/k3s";
 
+/// Where k3s keeps its certificates on a member, under [`CLUSTER_DATA`]:
+/// the cluster's authorities the vault laid down, and what k3s issued with
+/// them -- among them etcd's, which a client of etcd is taken by.
+pub const K3S_TLS: &str = "/var/lib/rancher/k3s/server/tls";
+
 /// Below [`CLUSTER_DATA`], where `atomos-node cluster-join` lays the policy
 /// of the Pod Security labels for k3s to apply at its start (decision
 /// 0148): among the manifests its deploy controller applies.

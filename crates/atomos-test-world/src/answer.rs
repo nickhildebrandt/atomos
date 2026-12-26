@@ -43,6 +43,52 @@ pub const INTERRUPTED: char = '[';
 /// which the daemon asks it in the attack round alone.
 pub const ATTACK: &str = "attack";
 
+/// The longest the daemon waits before it takes this server's voter: the
+/// other voters' quorum waited for as long as a start of k3s takes (240 s),
+/// a pause between two looks (2 s) and one look past it (20 s: the
+/// members asked of the member on the server, then its metrics). What the
+/// harness adds to its own patience with a breaker that takes a voter, and
+/// with the line's question whether the quorum is kept.
+pub const VOTER_WAITED: std::time::Duration = std::time::Duration::from_secs(240 + 2 + 20);
+
+/// What a claim's command or its breaker takes away from the machine for
+/// the while it runs, beyond what it is about (decision 0148, amended
+/// 2026-12-26): the claims file's first field of an [`ATTACK`], and the
+/// breakers file's last field of a breaker that takes this server's voter.
+/// Said by the claim that does it, never by a list of names, so that the
+/// daemon asks before it takes, and the next claim of its sort is asked so
+/// too.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Takes {
+    /// The workload alone: what it freezes, kills or starves is the
+    /// workload's, held to its own bound.
+    Workload,
+    /// This server's voter of its cluster's etcd with it: k3s frozen,
+    /// starved, stopped or killed (decision 0148) -- taken only while the
+    /// other voters keep the cluster's quorum without it.
+    Voter,
+}
+
+impl Takes {
+    /// Every one there is.
+    pub const ALL: [Self; 2] = [Self::Workload, Self::Voter];
+
+    /// The word the claims and breakers files write it in.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Workload => "workload",
+            Self::Voter => "voter",
+        }
+    }
+
+    /// The one `word` names, where it names one.
+    #[must_use]
+    pub fn read(word: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|takes| takes.word() == word)
+    }
+}
+
 /// Why the daemon says an attack is asked elsewhere: the round that asks it
 /// is a start's attack round, which this start or this round on the
 /// daemon's line does not ask -- never where it held or failed, so that a
@@ -305,7 +351,27 @@ fn decimal(text: &str) -> Option<u64> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Answer, Key, Speaker, Verdict};
+    use super::{Answer, Key, Speaker, Takes, Verdict};
+
+    #[test]
+    fn what_a_claim_takes_reads_back_from_its_word_and_from_no_other() {
+        // Requirement: decision 0148, amended 2026-12-26 -- a claim says
+        // what it takes in one word both files write. Technique: round trip
+        // over every value, and equivalence partitioning of the words read:
+        // each one's own, its case changed, empty, another field's.
+        // Oracle: the specification's words, docs/boot/testd.md.
+        assert_eq!(
+            Takes::ALL.map(Takes::word),
+            ["workload", "voter"],
+            "the specification's words"
+        );
+        for takes in Takes::ALL {
+            assert_eq!(Takes::read(takes.word()), Some(takes));
+        }
+        for word in ["Voter", "", "commands", "attack"] {
+            assert_eq!(Takes::read(word), None, "{word:?}");
+        }
+    }
 
     /// The answer lines of the specification, `docs/boot/testd.md`: the
     /// daemon's and the prober's examples, each line as it is written there.

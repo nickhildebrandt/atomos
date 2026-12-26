@@ -1337,7 +1337,7 @@ fn measured_on_a_pool_of(
     let own = vault_secret(at, "passphrase_pooled");
     let assembled = super::vm::assembled(&configuration);
     let claims = atomos_config::expectations::derive(&assembled);
-    let Some(Check::Attack { argv }) = claims
+    let Some(Check::Attack { argv, .. }) = claims
         .iter()
         .find(|claim| claim.id == "exhaustion:disk_fill")
         .map(|claim| &claim.check)

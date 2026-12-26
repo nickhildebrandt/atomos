@@ -267,6 +267,12 @@ fn to_break(
 /// minute to come back, and the daemon's own patience with it.
 const ONE: Duration = Duration::from_mins(2);
 
+/// How long one claim's breaker has: as long as its mender, and as long as
+/// the daemon waits for the other voters of a cluster to keep the quorum
+/// without this server's, for a breaker that takes it (decision 0148,
+/// amended 2026-12-26).
+const BREAK: Duration = ONE.saturating_add(atomos_test_world::answer::VOTER_WAITED);
+
 /// How long the prober has to ask one claim once: a port scan's patience.
 const ONCE: Duration = Duration::from_mins(1);
 
@@ -291,7 +297,7 @@ fn broken_from_a_network(
     if horizon && let Some(came) = beyond(&asked_once_more(prober, "beyond", id)?) {
         return Ok(came);
     }
-    let broke = image.told(&format!("break {id}"), ONE, |line| {
+    let broke = image.told(&format!("break {id}"), BREAK, |line| {
         report::done(line, "broke", id).is_some()
     })?;
     if let Some(Err(why)) = report::done(&broke, "broke", id) {
@@ -484,6 +490,16 @@ mod tests {
             origin: format!("{id}:1"),
             broken,
         }
+    }
+
+    #[test]
+    fn a_breaker_is_waited_for_as_long_as_the_daemon_waits_for_the_quorum() {
+        // Oracle: the daemon's longest wait before it takes a voter, past
+        // the mender's own patience.
+        assert_eq!(
+            super::BREAK,
+            super::ONE + atomos_test_world::answer::VOTER_WAITED
+        );
     }
 
     #[test]

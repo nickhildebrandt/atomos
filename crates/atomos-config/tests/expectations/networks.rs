@@ -1183,6 +1183,105 @@ fn a_network_that_hands_addresses_out_is_claimed_a_zone_of_its_own_under_its_nam
     assert_eq!(zone(""), None, "no pool, no zone of its name");
 }
 
+/// A server on two networks at fixed addresses, `lab` and `store`, a member
+/// of its site's cluster on `lab`, its data on its pool -- or, with `cluster`
+/// false, of no cluster and with no pool, which nothing would mount.
+fn on_two_networks(cluster: bool) -> atomos_config::schema::Config {
+    let (block, pool) = if cluster {
+        (
+            "    cluster:\n      machines: [node1]\n      network: lab\n",
+            "pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    mirrored: false\n    \
+             encrypted: true\nvault:\n  unlock: hypervisor\nacknowledge:\n  - warning: \
+             pool-without-integrity\n    subject: data\n    because: the hypervisor keeps the \
+             disk\n",
+        )
+    } else {
+        ("", "")
+    };
+    let project = format!(
+        "name: lab\nsites:\n  - name: lab\n    timezone: UTC\n{block}networks:\n  - name: lab\n    \
+         range: 10.9.1.0/24\n    internet: none\n  - name: store\n    range: 10.9.2.0/24\n    \
+         internet: none\nmachines:\n  - name: node1\n    instances: one\n"
+    );
+    let machine = format!(
+        "target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\n  - network: store\n    \
+         address: 10.9.2.11\n{pool}"
+    );
+    let mut machines =
+        atomos_config::recommended::every(&project, &[&machine]).expect("the server assembles");
+    machines.remove(0)
+}
+
+/// Verifies: decision 0148, amended 2026-12-26, as the coordinator ruled on
+/// the review of block quorumfirst (finding 1, (a)). Requirement: on a member
+/// of a site's cluster, every breaker of commands of the network the cluster
+/// speaks on takes this server's voter -- the link taken down cuts it off from
+/// the other voters as surely as k3s stopped -- and says so; derived from the
+/// cluster's network, never from a list of claims. Technique: partition --
+/// the cluster's network, another network of the same member, and the same
+/// machine in no cluster. Oracle: the decision, and `nmcli device disconnect`
+/// taking the link down (nmcli(1)).
+#[test]
+fn a_breaker_of_the_cluster_s_network_takes_the_voter_and_no_other_does() {
+    let member = atomos_config::expectations::derive(&on_two_networks(true));
+    let alone = atomos_config::expectations::derive(&on_two_networks(false));
+    let of = |claims: &[atomos_config::expectations::Expectation], network: &str| {
+        claims
+            .iter()
+            .filter(|claim| {
+                claim.id.starts_with("networks:") && claim.id.ends_with(&format!("/{network}"))
+            })
+            .map(|claim| (claim.id.clone(), claim.breaker.clone()))
+            .collect::<Vec<_>>()
+    };
+    // The cluster's network: each breaker of commands it had alone, the
+    // same scripts, now one that takes the voter; the rest as they were.
+    let lab = of(&member, "lab");
+    let lab_alone = of(&alone, "lab");
+    assert_eq!(lab.len(), lab_alone.len());
+    let mut taking = 0;
+    for ((id, breaker), (_, alone)) in lab.iter().zip(&lab_alone) {
+        match (breaker, alone) {
+            (
+                Breaker::TakesAVoter { breaks, mends },
+                Breaker::Commands {
+                    breaks: was_breaks,
+                    mends: was_mends,
+                },
+            ) => {
+                assert_eq!((breaks, mends), (was_breaks, was_mends), "{id}");
+                taking += 1;
+            }
+            (Breaker::Commands { .. } | Breaker::TakesAVoter { .. }, _) => {
+                panic!("{id}: {breaker:?}, alone {alone:?}")
+            }
+            (other, _) => assert_eq!(other, alone, "{id}"),
+        }
+    }
+    assert!(
+        lab.iter().any(|(id, breaker)| id == "networks:up/lab"
+            && matches!(breaker, Breaker::TakesAVoter { breaks, .. }
+                if breaks == "nmcli device disconnect 'lab'")),
+        "{lab:?}"
+    );
+    assert!(taking >= 2, "{lab:?}");
+    // Another network of the same member, and the machine of no cluster:
+    // nothing of theirs takes a voter.
+    assert_eq!(of(&member, "store"), of(&alone, "store"));
+    assert!(
+        of(&member, "store")
+            .iter()
+            .any(|(id, breaker)| id == "networks:up/store"
+                && matches!(breaker, Breaker::Commands { .. }))
+    );
+    assert!(
+        alone
+            .iter()
+            .all(|claim| !matches!(claim.breaker, Breaker::TakesAVoter { .. })),
+        "a machine of no cluster has no voter to take"
+    );
+}
+
 /// NetworkManager's lines of the session `external` in the vault's
 /// passphrase test of 2026-12-25: its audit of the keyring's update.
 const UPDATE: &str = "<info>  [1798221642.4505] audit: op=\"connection-update\" \
