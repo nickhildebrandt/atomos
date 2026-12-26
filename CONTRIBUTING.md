@@ -1756,8 +1756,8 @@ can test.
 | `atomos-network-manager` | The atomos Network Manager (decision 0121): the one writer of a machine's links, their addresses, routes and rules, driving the kernel towards the network plan over route netlink, telling systemd when it holds it, and serving its model over Varlink -- a stream of whole objects, the facts agents tell and the enforcement they ask for, each made in one transaction (decision 0136); and Wi-Fi Personal over wpa_supplicant's D-Bus interface, each network joined under an address of its own (decisions 0243, 0137), the profiles a person keeps (decision 0245), and a link's engine: the parser of one link's protocols, with no capability, on the sockets the reconciler hands it at fixed slots, confined so that none of them sends by another card (roadmap M21.6) |
 | `atomos-wake-interface` | What the broker that wakes a suspended machine and a person's alarm service speak (decision 0138): where the broker listens, the one unit it answers, and the eight bytes of a request and the byte of its answer, written and read |
 | `atomos-wake` | The one process that holds CAP_WAKE_ALARM (decision 0138): a suspended machine woken at the instant a logged-in person's alarm service asks for, one instant on the boot clock per person, kept as long as the service's connection, and asked by nobody else |
-| `atomos-hardware-admission-interface` | How a USB device is admitted to its driver, as PID 1, the USB admission service and the test daemon read it (decision 0310): the kernel's switches of the USB bus in sysfs, read and written through a handle of each device, and the Landlock domain the service lays on itself |
-| `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
+| `atomos-hardware-admission-interface` | How a USB device is admitted to its driver, as PID 1, the USB admission service and the test daemon read it (decision 0310): the kernel's switches of the USB bus in sysfs, read and written through a handle of each device, the Landlock domain the service lays on itself, and its relay's account and socket |
+| `atomos-hotplug` | The service that decides which interface of a USB device gets its driver, and when (decision 0310): every interface at once while a person's session is unlocked, while locked hubs, input and screens, what is fixed in the machine and what was there at the lock alone, the seat's presence from logind with a latch on its Lock and on sleep -- heard by a relay that is not root and told on a socket the service judges --, a device whose driver ended it refused, and every gate opened, loudly, where it cannot run and no device ended it |
 | `atomos-varlink` | Varlink (decision 0136): its messages read and written, a stream cut into them by one framer that does no input or output, a synchronous connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-metrics` | A program's metrics as `io.systemd.Metrics` carries them (decision 0324): the family type, its names and labels checked by construction, the one writer and reader of `Describe` and `List` replies, bounded and fuzzed, a provider's server for one connection, the reader's client by one deadline, and the record a program keeps between its runs |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
@@ -2484,19 +2484,24 @@ inherited from the workspace, each by the crate it is:
   `atomos-hardware-admission-interface`, whose reading and writing of the
   kernel's switches PID 1 makes too and whose Landlock domain it lays on
   itself; on `atomos-dbus`,
-  over which it hears logind; on `atomos-journal`, `atomos-error` and
+  over which its relay hears logind; on `atomos-varlink`, `atomos-namespace`
+  and `serde_json`, the interface and protocol the relay tells the service
+  in, and `atomos-peer`, by whose credentials the service judges the
+  relay's connection (roadmap M4.176); on `atomos-journal`, `atomos-error` and
   `atomos-version`; on `atomos-syscall` and `atomos-syscall-process`,
   whose netlink socket of the kernel's announcements and `poll(2)` it
   waits in (decision 0125); and on `atomos-crc`, whose FNV-1a a device's
   mark is named by (roadmap M0.296), a leaf on nothing. It runs on the
   target, nothing from the build side.
 - `atomos-hardware-admission-interface` depends on `atomos-syscall` and
-  `atomos-syscall-process` alone, through which it opens the bus's
-  directories and lays the Landlock domain (decision 0125): what PID 1,
-  the USB admission service and the test daemon share of a device's
-  admission, so that none links another's program (§5d rule 4). The
-  decision is PID 1's and the service's rounds its own; `atomos-testd`
-  lays the domain as the service lays it, to break it from inside.
+  `atomos-syscall-process`, through which it opens the bus's directories
+  and lays the Landlock domain (decision 0125), and on `atomos-namespace`,
+  which its relay's socket is named in (decision 0319): what PID 1, the
+  USB admission service, its relay, the hardening module and the test
+  daemon share of a device's admission, so that none links another's
+  program (§5d rule 4). The decision is PID 1's and the service's rounds
+  its own; `atomos-testd` lays the domain as the service lays it, to break
+  it from inside.
 - `atomos-wake` depends on `atomos-journal`, `atomos-error`,
   `atomos-version`, `atomos-peer`, by which it judges a caller (decision
   0216), and `atomos-syscall` and `atomos-syscall-process`, whose timers
@@ -11772,7 +11777,10 @@ network namespace of its own (`AF_NETLINK AF_UNIX`, `PrivateNetwork=yes`; the
 coordinator, 2026-12-24 10:05): the kernel sends its announcements into every
 network namespace the initial user namespace owns (since Linux 4.18), a
 system unit's own among them, so the machine's routes, sockets and abstract
-sockets stay out of its netlink's and `AF_UNIX`'s reach. systemd and
+sockets stay out of its netlink's and `AF_UNIX`'s reach; its `AF_UNIX` is
+for systemd's readiness and its relay's socket alone, which it binds in its
+runtime directory -- the system bus is not in its `/run`, as presence
+reaches it from a relay of an account of its own (roadmap M4.176). systemd and
 D-Bus take any process of
 root's that reaches them for an administrator, whatever its capabilities,
 and the keyring takes a process of root's in a unit for systemd setting
