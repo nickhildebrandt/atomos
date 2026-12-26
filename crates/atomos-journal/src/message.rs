@@ -122,12 +122,34 @@ pub static HARDWARE_STEP: Message = Message {
              output.",
 };
 
+/// A program said, as it ended, what the unit it ran in held at most
+/// (measurement 0240, amended 2026-12-26): every part of the updater a unit
+/// starts.
+pub static UNIT_MEMORY_PEAK: Message = Message {
+    id: 0x6959_6718_e1b3_455e_80f2_933f_aa90_733f,
+    name: "unit-memory-peak",
+    subject: "The most memory a unit held",
+    explanation: "A program of atomos's ended and said the most memory the \
+                  unit it ran in held until then, as the kernel counts it for \
+                  the unit's group (memory.peak). _SYSTEMD_UNIT names the \
+                  unit and ATOMOS_MEMORY_PEAK is the number of bytes. systemd \
+                  says the same of a unit that stops only where it used a \
+                  second of processor time, 64 MiB or a mebibyte of a disk, \
+                  and a unit made for one connection is gone once it ends: \
+                  the program says it itself, so that every run of it can be \
+                  held to the share of the memory its measurement gives it.",
+    remedy: "Nothing: the entry is a reading. Where the number is above the \
+             part's share in measurement 0240, the part grew: measure it \
+             again and find what it holds.",
+};
+
 /// Every message of the catalogue, in the order of their names.
 pub static MESSAGES: &[&Message] = &[
     &ACCESS_DECISION,
     &ENTRIES_LEFT_OUT,
     &HARDWARE_CLAIM,
     &HARDWARE_STEP,
+    &UNIT_MEMORY_PEAK,
 ];
 
 /// The catalogue as systemd's message catalogue writes it: for each

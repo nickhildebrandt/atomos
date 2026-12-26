@@ -16,6 +16,12 @@
 //! that has ended -- a oneshot, a job -- has no control group left, and
 //! systemd keeps its peak while it stays loaded. One source for the line
 //! and the claim, for running and ended units alike.
+//!
+//! What no readout can ask -- an instance for one connection, unloaded as
+//! it ends, and a unit of a machine that reboots after it -- says its own
+//! peak as it ends where a test holds it to a share: every part of the
+//! updater, by its group's `memory.peak`, the counter systemd's property is
+//! read from (`atomos_peer::peak`; measurement 0240, amended 2026-12-26).
 
 use std::time::Duration;
 

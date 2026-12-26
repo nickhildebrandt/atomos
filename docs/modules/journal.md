@@ -397,6 +397,7 @@ journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 | `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
 | `hardware-claim` | `7d7c86db3e4546c5a5ce95cbb7efa89f` | info, warning or error, by the verdict | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), for each claim it measured on the machine: the claim, its verdict, its measures and the record whole |
 | `hardware-step` | `45442b8452934b0ba8f91088937db3d3` | info | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), at a step of a run as it happens: a recording's start and its end |
+| `unit-memory-peak` | `69596718e1b3455e80f2933faa90733f` | info | every part of the updater a unit starts, but the brake's metrics, as it ends ([measurement 0240](../measurements/0240-the-memory-each-built-part-holds.md), amended 2026-12-26): what its unit held at most, `ATOMOS_MEMORY_PEAK` in bytes, which the pushed machine's test holds to a push's share |
 
 The catalogue is written once, in `atomos_journal::message`; a test or a
 reader matches an entry by its identifier, never by its words. Its

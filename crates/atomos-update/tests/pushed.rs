@@ -101,6 +101,7 @@ fn pushed_context(machine: &Machine) -> Context {
         idle: Timeout::Answer.duration(),
         credentials: None,
         clocks: common::clocks(true),
+        peak: common::held,
     }
 }
 
@@ -1037,6 +1038,125 @@ fn the_receiver_carries_the_report_back_whole() {
     assert_eq!(
         (report.machine.as_str(), report.version.as_str()),
         ("gw", RUNNING)
+    );
+}
+
+/// The lock of the one publication of `machine`, taken as another
+/// receiver takes it for `administrator`.
+fn under_way_for(machine: &Machine, administrator: &str) -> atomos_update::receive::Alone {
+    atomos_update::receive::alone(&machine.updater(), administrator)
+        .expect("asked")
+        .expect("taken")
+}
+
+/// What the lock's file of `machine` holds.
+fn publication_named(machine: &Machine) -> String {
+    std::fs::read_to_string(machine.path(atomos_update::machine::PUBLICATION)).expect("read")
+}
+
+/// Verifies: REQ-UPDATE-229. Technique: state-transition. Oracle:
+/// specification.
+///
+/// While one administrator's publication is under way, a second
+/// administrator's report and push, once admitted, are refused at once --
+/// no report's service and no writer is reached, none listens here -- each
+/// told who began the one under way and that they may ask again; once it
+/// ended, the lock is free and its file empty; a holder that has not
+/// written its name yet is named another administrator.
+#[test]
+fn a_second_publication_while_one_is_under_way_is_refused_at_once_with_who_began_it() {
+    let machine = Machine::new(None);
+    let receiving = Receiving::new();
+    let refusal = Verdict::Refused {
+        said: atomos_update::receive::under_way("gw", Some("ada")),
+    };
+    let held = under_way_for(&machine, "ada");
+    assert_eq!(publication_named(&machine), "ada\n");
+    let (status, said) = received_from(
+        &machine,
+        &receiving,
+        (&machine.key, "nick", "report:gw"),
+        &receiving.pin,
+        |mut stream| {
+            let mut said = String::new();
+            stream.read_to_string(&mut said).map(|_| said)
+        },
+    );
+    assert_eq!(status, 0);
+    assert_eq!(said.expect("connected").expect("read"), refusal.line());
+    let update = Update::of(NEWER, &machine.key);
+    let files = served(&machine, &update);
+    let (status, verdict) = received_from(
+        &machine,
+        &receiving,
+        (&machine.key, "nick", "update:gw"),
+        &receiving.pin,
+        move |stream| {
+            answered(&mut Conversation::new(stream), &files)
+                .map_err(|error| atomos_error::said(&error))
+        },
+    );
+    assert_eq!(status, 0);
+    assert_eq!(verdict.expect("connected"), Ok(refusal));
+    // Ended: let go, its name emptied, taken again by the next.
+    drop(held);
+    assert_eq!(publication_named(&machine), "");
+    let again = under_way_for(&machine, "nick");
+    assert_eq!(publication_named(&machine), "nick\n");
+    drop(again);
+    // Held by one that wrote no name yet.
+    let file = atomos_syscall_process::locked::opened(
+        &machine.path(atomos_update::machine::PUBLICATION),
+        false,
+    )
+    .expect("opened");
+    let nameless = atomos_syscall_process::locked::Locked::try_exclusive(file).expect("taken");
+    assert_eq!(
+        atomos_update::receive::alone(&machine.updater(), "nick")
+            .expect("asked")
+            .map(|_| ())
+            .map_err(|began| atomos_update::receive::under_way("gw", began.as_deref())),
+        Err(
+            "a publication another administrator began is under way on gw, which takes one at \
+             a time: ask again once it has ended"
+                .to_owned()
+        )
+    );
+    drop(nameless);
+}
+
+/// Verifies: REQ-UPDATE-229. Technique: fault-injection. Oracle:
+/// specification.
+///
+/// The lock's directory missing -- its unit makes it -- is a fault of the
+/// machine's, said with the file, for a report as for a push: nothing is
+/// carried without the lock.
+#[test]
+fn a_receiver_whose_lock_of_a_publication_cannot_be_taken_fails() {
+    let machine = Machine::new(None);
+    let receiving = Receiving::new();
+    let file = machine.path(atomos_update::machine::PUBLICATION);
+    std::fs::remove_dir(file.parent().expect("its directory")).expect("taken away");
+    for principal in ["report:gw", "update:gw"] {
+        let (status, _) = received_from(
+            &machine,
+            &receiving,
+            (&machine.key, "nick", principal),
+            &receiving.pin,
+            tls::Stream::close,
+        );
+        assert_eq!(status, 1, "{principal}");
+    }
+    let unlocked = atomos_update::receive::alone(&machine.updater(), "nick")
+        .map(|_| ())
+        .map_err(|error| atomos_error::said(&error));
+    assert_eq!(
+        unlocked,
+        Err(format!(
+            "the lock of a publication, {}: {}",
+            file.display(),
+            std::io::Error::from_raw_os_error(2)
+        ))
     );
 }
 

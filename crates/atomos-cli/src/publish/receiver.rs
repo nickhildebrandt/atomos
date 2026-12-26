@@ -145,6 +145,14 @@ impl Link for Receiver<'_> {
             })?;
         tls.close();
         anyhow::ensure!(!said.is_empty(), "{} said no report", self.machine);
+        // A machine that carries another's publication refuses this one at
+        // once, in the one line a refusal is said in (decision 0098,
+        // amended 2026-12-26): said as it is, never read as a report.
+        if let Some(Verdict::Refused { said }) =
+            std::str::from_utf8(&said).ok().and_then(Verdict::read)
+        {
+            anyhow::bail!("{} refused {principal}: {said}", self.machine);
+        }
         Ok(said)
     }
 
@@ -264,6 +272,41 @@ mod tests {
             none.map_err(|error| error.to_string()),
             Err("gw said no report".to_owned())
         );
+    }
+
+    /// Verifies: REQ-UPDATE-229. Technique: partition. Oracle:
+    /// specification.
+    ///
+    /// A report asked while the machine carries another's publication: the
+    /// refusal it answers with said as it is, and never read as a report;
+    /// a report whose first line merely begins so is a report.
+    #[test]
+    fn a_report_refused_for_a_publication_under_way_is_said_as_the_machine_said_it() {
+        let key = PrivateKey::generate().expect("a key");
+        let line = Verdict::Refused {
+            said: atomos_update::receive::under_way("gw", Some("ada")),
+        }
+        .line();
+        let (port, pin) = machine(&key, move |mut tls| {
+            tls.write_all(line.as_bytes()).expect("said");
+            tls.close();
+        });
+        let refused = asking(port, &pin, &key, |receiver| receiver.report());
+        assert_eq!(
+            refused.map_err(|error| error.to_string()),
+            Err(
+                "gw refused report:gw: a publication ada began is under way on gw, which takes \
+                 one at a time: ask again once it has ended"
+                    .to_owned()
+            )
+        );
+        let (port, pin) = machine(&key, |mut tls| {
+            tls.write_all(b"atomos-report\nrefused nothing\n")
+                .expect("said");
+            tls.close();
+        });
+        let report = asking(port, &pin, &key, |receiver| receiver.report());
+        assert_eq!(report.expect("read"), b"atomos-report\nrefused nothing\n");
     }
 
     #[test]
