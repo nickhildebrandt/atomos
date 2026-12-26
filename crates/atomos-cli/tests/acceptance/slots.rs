@@ -2551,7 +2551,6 @@ pub(crate) fn taken_with_the_record_missing(update: &Updated, started: Started, 
     booted
 }
 
-
 /// What a project of a test of the velocity brake (decision 0097) says
 /// beside the fixture's: the administrators it admits more than the
 /// acceptance tests' own, its `brake` block, and the entries the version

@@ -3630,6 +3630,10 @@ name = "judge_parts_evidence"
 path = "targets/judge_parts_evidence.rs"
 
 [[bin]]
+name = "check_cards_brought_up"
+path = "targets/check_cards_brought_up.rs"
+
+[[bin]]
 name = "read_pam_stack"
 path = "targets/read_pam_stack.rs"
 
