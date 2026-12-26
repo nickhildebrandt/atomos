@@ -1292,7 +1292,7 @@ atomos-cli	serde_derive 1.0.228	default
 atomos-cli	serde_json 1.0.157	default,float_roundtrip,std
 atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
-atomos-cli	smallvec 1.16.1	const_generics,const_new,union
+atomos-cli	smallvec 1.16.7	const_generics,const_new,union
 atomos-cli	strsim 0.11.1	-
 atomos-cli	syn 2.0.119	clone-impls,default,derive,full,parsing,printing,proc-macro
 atomos-cli	syn 3.0.10	clone-impls,default,derive,full,parsing,printing,proc-macro
