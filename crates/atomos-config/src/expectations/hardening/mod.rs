@@ -757,13 +757,6 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
          to reach every device it sets up",
     ),
     (
-        "NetworkManager-dispatcher.service",
-        "runs, as root, the scripts packages put in its directory, when NetworkManager asks \
-         over the bus, which only root may address, and exits when idle: what each script \
-         needs is its package's to say, and a confinement here would be a guess about all of \
-         them",
-    ),
-    (
         "nm-priv-helper.service",
         "ships confined by NetworkManager: no network, and no capability but reading what \
          root reads",
@@ -831,12 +824,6 @@ pub const RESEARCHED: &[Researched] = &[
         page: "docs/modules/hardening.md",
         checked: "2026-10-23",
         until: "2027-04-24",
-    },
-    Researched {
-        unit: "NetworkManager-dispatcher.service",
-        page: "docs/modules/networkmanager.md",
-        checked: "2026-10-17",
-        until: "2027-04-18",
     },
     Researched {
         unit: "nm-priv-helper.service",
@@ -1593,7 +1580,6 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(crate::project::AUTHORITIES_UNIT),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
-    unprofiled("NetworkManager-dispatcher.service"),
     unprofiled("nm-priv-helper.service"),
     unprofiled("wpa_supplicant.service"),
     unprofiled("unbound.service"),

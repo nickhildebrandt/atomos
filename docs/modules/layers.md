@@ -27,7 +27,7 @@ once, on it.
 `Service` carries its `layer` (`Service::in_layer`) and says `Slice=` its
 layer's slice; a package's daemon it confines names its layer in its
 `Daemon`; and a package's service run as shipped -- sshd, nftables,
-NetworkManager's wait and dispatcher -- is placed by a drop-in that says
+NetworkManager's wait -- is placed by a drop-in that says
 nothing else, `40-atomos-layer.conf` (`systemd::place`, a `Changed` of
 `slice` alone, written by `systemd::change`). There is no other way to name a slice. A unit nobody
 declared -- an operator's service -- is in the workload: protection is a
