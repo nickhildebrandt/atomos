@@ -12,29 +12,92 @@
 //! restate (`shortcuts::common`, R23.9).
 //!
 //! A key that means something only where the focus is in a view -- the
-//! clipboard's, Delete, F2, Return, the context menu's, Select All -- is
+//! clipboard's, Delete, F2, Return and Ctrl+Return and Shift+Return
+//! (Open in New Tab and Window), the context menu's, Select All -- is
 //! the views' own ([`VIEW_KEYS`]), as upstream binds it to its view, so
 //! that a text entry keeps its own meaning of it: its row names no action.
-//! `/` and `~` open the location entry from a view.
+//! `/` and `~` open the location entry from a view. The tabs' moves --
+//! Ctrl+Page Up and Down, Shift+Ctrl+Page Up and Down, Ctrl+Tab and
+//! Shift+Ctrl+Tab, Alt with a digit -- are libadwaita's tab view's own
+//! (`AdwTabViewShortcuts`): their rows name no action either. Its
+//! Ctrl+Home and Ctrl+End, with Shift or without, are taken from it
+//! (R23.3): they are the grid's and the list's, to the first item and the
+//! last, and the location entry's, as GTK binds them.
 
 use atomos_desktop_kit::shortcuts::Shortcut;
-use atomos_desktop_kit::translation::SECTION_GENERAL;
 
 use crate::messages;
 
 /// Files's own keys, in the order of the shortcuts dialog, after the kit's
-/// common rows: New Window joins their section.
-pub const TABLE: [Shortcut; 25] = [
+/// common rows: its windows and tabs, then its actions, its views, its
+/// selection, its navigation and its search, as upstream's dialog has them.
+pub const TABLE: [Shortcut; 35] = [
     Shortcut::action(
-        SECTION_GENERAL,
+        messages::SECTION_WINDOWS,
         messages::SHORTCUT_NEW_WINDOW,
         "app.new-window",
         &["<Control>n"],
+    ),
+    Shortcut::action(
+        messages::SECTION_WINDOWS,
+        messages::SHORTCUT_NEW_TAB,
+        "win.new-tab",
+        &["<Control>t"],
+    ),
+    Shortcut::action(
+        messages::SECTION_WINDOWS,
+        messages::SHORTCUT_ALL_TABS,
+        "overview.open",
+        &["<Shift><Control>o"],
+    ),
+    Shortcut::action(
+        messages::SECTION_WINDOWS,
+        messages::SHORTCUT_RESTORE_TAB,
+        "win.reopen-tab",
+        &["<Shift><Control>t"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_WINDOWS,
+        messages::SHORTCUT_PREVIOUS_TAB,
+        &["<Control>Page_Up"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_WINDOWS,
+        messages::SHORTCUT_NEXT_TAB,
+        &["<Control>Page_Down"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_WINDOWS,
+        messages::SHORTCUT_OPEN_TAB,
+        &[
+            "<Alt>1", "<Alt>2", "<Alt>3", "<Alt>4", "<Alt>5", "<Alt>6", "<Alt>7", "<Alt>8",
+            "<Alt>9", "<Alt>0",
+        ],
+    ),
+    Shortcut::focused(
+        messages::SECTION_WINDOWS,
+        messages::SHORTCUT_MOVE_TAB_LEFT,
+        &["<Shift><Control>Page_Up"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_WINDOWS,
+        messages::SHORTCUT_MOVE_TAB_RIGHT,
+        &["<Shift><Control>Page_Down"],
     ),
     Shortcut::focused(
         messages::SECTION_ACTIONS,
         messages::SHORTCUT_OPEN,
         &["Return", "<Control>o"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_ACTIONS,
+        messages::SHORTCUT_OPEN_IN_NEW_TAB,
+        &["<Control>Return"],
+    ),
+    Shortcut::focused(
+        messages::SECTION_ACTIONS,
+        messages::SHORTCUT_OPEN_IN_NEW_WINDOW,
+        &["<Shift>Return"],
     ),
     Shortcut::focused(
         messages::SECTION_ACTIONS,
@@ -169,8 +232,10 @@ pub const TABLE: [Shortcut; 25] = [
 
 /// The views' own keys and the window action each activates, where the
 /// focus is in the grid or the list.
-pub const VIEW_KEYS: [(&str, &str); 9] = [
+pub const VIEW_KEYS: [(&str, &str); 11] = [
     ("<Control>o", "win.open"),
+    ("<Control>Return", "win.open-in-new-tab"),
+    ("<Shift>Return", "win.open-in-new-window"),
     ("<Shift>F10", "win.context-menu"),
     ("Menu", "win.context-menu"),
     ("<Control>x", "win.cut"),
