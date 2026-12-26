@@ -297,7 +297,7 @@ fn role() -> impl Strategy<Value = (String, Option<&'static str>)> {
 
 /// Whether `name` is a role's name the rules take on its own: the grammar
 /// of names, and none of the rights' words.
-fn a_name(name: &str) -> bool {
+fn a_role_name(name: &str) -> bool {
     atomos_config::schema::units::is_name(name, 63) && Right::read(name).is_none()
 }
 
@@ -330,7 +330,7 @@ proptest! {
         let entries: Vec<&str> = entries.iter().map(String::as_str).collect();
         let blocks = catalogue(&entries);
         let first_refused = roles.iter().zip(&lines).find_map(|((name, description), line)| {
-            if !a_name(name) {
+            if !a_role_name(name) {
                 Some(("roles.name", *line))
             } else if description.is_some_and(|text| text.contains('\n')) {
                 Some(("roles.description", line + 1))
