@@ -29,6 +29,16 @@
 //! until it is in place, so that a run cut short between two renames -- the
 //! power gone -- is finished by the next `atomos admin renew`, which finds
 //! the project naming it.
+//!
+//! **The register last.** Where the project keeps an admission register
+//! (decision 0379 item 15), the renewal is logged there once every file is
+//! in place: one act, the new key granted to the same person with the same
+//! rights in place of the old key, which it removes, signed by the old key,
+//! now `<key>.previous` ([`crate::register::renewed`]). A run that stops
+//! before leaves the register listing the old key unremoved; the next
+//! `atomos admin renew` finds that ([`crate::register::lags`]) and logs the
+//! renewal, signed by the key before, and renews nothing anew. Until it has,
+//! `--forget-previous` keeps the key before, which that takes.
 
 use std::path::{Path, PathBuf};
 
@@ -195,8 +205,11 @@ pub(crate) fn renew(
     let path = vault::beside(project);
     let _lock = vault::locked(&path, vault::LOCK_WAIT)?;
     match listing {
-        Listed::Current if held.in_place()? => {
+        Listed::Current if held.in_place()? || lagging(project, &held)? => {
             taken_away(&renewing)?;
+            if let Some(previous) = &held.previous {
+                crate::register::renewed(project, (previous, &held.current), output)?;
+            }
             said(
                 project,
                 (&record, &record),
@@ -228,6 +241,7 @@ pub(crate) fn renew(
             let cleared = taken_away(&renewing);
             done?;
             cleared?;
+            crate::register::renewed(project, (&held.current, &new), output)?;
             said(
                 project,
                 (&record, &renewed.next),
@@ -248,6 +262,7 @@ pub(crate) fn renew(
             changes.extend(put_in_place(&held, &kept, &new.public()?)?);
             applied(&changes, RENEWAL)?;
             taken_away(&renewing)?;
+            crate::register::renewed(project, (&held.current, &new), output)?;
             said(
                 project,
                 (&record, &record),
@@ -259,6 +274,7 @@ pub(crate) fn renew(
         Listed::Previous(previous) => {
             let renewed = renewed(project, &read, &record, (&previous, &held.current))?;
             applied(&renewed.replacements(project, &path)?, RENEWAL)?;
+            crate::register::renewed(project, (&previous, &held.current), output)?;
             said(
                 project,
                 (&record, &renewed.next),
@@ -267,6 +283,21 @@ pub(crate) fn renew(
                 output,
             )
         }
+    }
+}
+
+/// Whether the register of the project whose file is `project` lags behind
+/// a renewal its file holds: it still lists, unremoved, the key before the
+/// one `held` holds -- a run cut short after the files were written, which
+/// the next run finishes in the register, signed by the key before.
+///
+/// # Errors
+///
+/// A key before that cannot be read, and a register that does not read.
+fn lagging(project: &Path, held: &Held) -> Result<bool, Error> {
+    match &held.previous {
+        Some(previous) => crate::register::lags(project, &previous.public()?),
+        None => Ok(false),
     }
 }
 
@@ -314,6 +345,12 @@ fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> 
         matches!(listing, Listed::Current) && held.renewing.is_none(),
         unfinished
     );
+    let lags = format!(
+        "the admission register beside {} lists the key before, which signs the renewal there: \
+         `atomos admin renew` finishes it first, and then forget the key before",
+        project.display()
+    );
+    anyhow::ensure!(!lagging(project, held)?, lags);
     taken_away(&previous)?;
     let mut summary = Summary::new("Key before forgotten");
     summary.row(["Taken away", &previous.display().to_string()]);

@@ -46,6 +46,7 @@ mod proof;
 mod publish;
 mod reading;
 mod recipes;
+mod register;
 mod restore;
 mod scan;
 mod slot;

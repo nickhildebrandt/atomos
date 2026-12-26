@@ -272,6 +272,9 @@ pub(crate) fn published(
     let administrator = signer(project, asked.key)?;
     let (config, _) = reading::assembled(project, name)?;
     pushable(&config, name)?;
+    // The admission register before every push (decision 0379 item 15):
+    // nothing to a machine it locked, wiped or revoked.
+    crate::register::pushable(project, name)?;
     let waiting = Waiting {
         link,
         patience: asked.patience,
@@ -957,6 +960,148 @@ mod tests {
                 &Output::new(false),
             )
         }
+    }
+
+    /// The register beside `project`'s file, its one administrator the
+    /// project's key, gw admitted and its standing decided by each of
+    /// `kinds` in turn, at `now`.
+    fn registered(project: &Project, kinds: &[atomos_register::act::Kind]) {
+        use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Role};
+        use atomos_register::identity::{Id, Subject};
+        let root = crate::register::directory(&project.file());
+        let signer = atomos_ledger::key::Composite::new(
+            &atomos_register::checkpoint::origin("office"),
+            &atomos_secret::Key::new(Box::new([7; 32])),
+        )
+        .expect("a checkpoint key");
+        let verifier = atomos_ledger::key::Verifier::of(&signer)
+            .expect("its verifier")
+            .write();
+        let mut kept =
+            atomos_register::kept::Kept::open(&root, signer, "office").expect("the register");
+        std::fs::write(
+            root.join(crate::register::VERIFIER),
+            format!("{verifier}\n"),
+        )
+        .expect("the verifier");
+        let public = project.key.public().expect("public");
+        let limits = atomos_brake::limits::Limits::default();
+        let identity = b"gw's endorsement key".to_vec();
+        let about = Id::of("office", Subject::Device, &identity);
+        let mut acts = vec![
+            Act {
+                project: "office".to_owned(),
+                kind: Kind::Grant,
+                id: ActId([1; 32]),
+                subject: Subject::Administrator,
+                about: kept.register().key_id(&public),
+                body: Body::Grant {
+                    person: Person([1; 16]),
+                    key: public,
+                    expires: atomos_vault::administrator::Day::at(1_000_000_000),
+                    rights: atomos_vault::administrator::rights::Grants::full(),
+                },
+            },
+            Act {
+                project: "office".to_owned(),
+                kind: Kind::Admit,
+                id: ActId([2; 32]),
+                subject: Subject::Device,
+                about,
+                body: Body::Admission(Admission {
+                    identity,
+                    name: Some("gw".to_owned()),
+                    site: Some("berlin".to_owned()),
+                    class: None,
+                    owner: None,
+                    role: Role::Endpoint,
+                    keys: Vec::new(),
+                }),
+            },
+        ];
+        for (at, kind) in (3u8..).zip(kinds) {
+            acts.push(Act {
+                project: "office".to_owned(),
+                kind: kind.clone(),
+                id: ActId([at; 32]),
+                subject: Subject::Device,
+                about,
+                body: Body::Bare,
+            });
+        }
+        for act in acts {
+            kept.offer(act.signed(&project.key).expect("signed"), 1_000, &limits)
+                .expect("logged");
+        }
+    }
+
+    #[test]
+    fn nothing_is_pushed_to_a_machine_the_register_locked_wiped_or_revoked() {
+        use atomos_register::act::Kind;
+        let project = Project::new();
+        let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        let image = project.built("20240101T0000Z", "trixie", 1);
+        for (kinds, standing, ending) in [
+            (&[Kind::Lock][..], "locked", "atomos device unlock gw"),
+            (
+                &[Kind::Lock, Kind::Wipe][..],
+                "wiped",
+                "never unlocked: `atomos device revoke gw`, and then `atomos device lift gw`",
+            ),
+            (&[Kind::Revoke][..], "revoked", "atomos device lift gw"),
+        ] {
+            let root = crate::register::directory(&project.file());
+            if root.exists() {
+                std::fs::remove_dir_all(&root).expect("taken away");
+            }
+            registered(&project, kinds);
+            let said = atomos_error::said(
+                project
+                    .published(&image, &machine)
+                    .expect_err("refused")
+                    .as_ref(),
+            );
+            assert!(
+                said.contains(&format!("says gw is {standing}")) && said.contains(ending),
+                "{said}"
+            );
+            assert!(machine.written().is_empty(), "{:?}", machine.written());
+        }
+        // Lifted, it is pushed to as any machine the register admits.
+        let root = crate::register::directory(&project.file());
+        std::fs::remove_dir_all(&root).expect("taken away");
+        registered(&project, &[Kind::Revoke, Kind::Lift]);
+        assert_eq!(
+            project.published(&image, &machine).expect("published"),
+            "20240101T0000Z"
+        );
+        // A machine the register names not at all is pushed to as before:
+        // its admission is not yet the register's.
+        std::fs::remove_dir_all(&root).expect("taken away");
+        registered(&project, &[Kind::Lock]);
+        crate::register::pushable(&project.file(), "laptop").expect("not named");
+    }
+
+    #[test]
+    fn a_register_that_does_not_read_holds_every_push_back() {
+        let project = Project::new();
+        let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
+        let image = project.built("20240101T0000Z", "trixie", 1);
+        registered(&project, &[]);
+        let root = crate::register::directory(&project.file());
+        std::fs::write(
+            root.join(crate::register::VERIFIER),
+            "another+00000000+AAAA\n",
+        )
+        .expect("written over");
+        let said = atomos_error::said(
+            project
+                .published(&image, &machine)
+                .expect_err("refused")
+                .as_ref(),
+        );
+        assert!(said.contains("is no verifier key"), "{said}");
+        assert!(machine.written().is_empty(), "{:?}", machine.written());
     }
 
     #[test]
