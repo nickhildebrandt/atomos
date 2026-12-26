@@ -138,7 +138,7 @@ fn place_shown() {
         &serving,
         &crate::registered(),
         &crate::sources_of(&own),
-        Places::system(),
+        Places::of(&crate::launched()),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     let menu = serving
