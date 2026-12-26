@@ -3458,6 +3458,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-world",
  "atomos-testkit",
  "hex",
  "jiff",
