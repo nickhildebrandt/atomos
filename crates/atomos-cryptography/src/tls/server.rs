@@ -208,9 +208,7 @@ impl Server {
 /// client of atomos's resumes one, a resumed session shows no certificate
 /// again (which a [`super::Receiver`] admits by), and a ticket is sealed
 /// under a key of the server's whose loss would let its holder resume the
-/// sessions it sealed. A server of the edge alone resumes, by
-/// [`super::Tickets`] its acceptor is given ([`super::nonblocking`],
-/// decision 0261 as amended on 2026-12-25).
+/// sessions it sealed (decision 0261, as amended on 2026-12-26).
 pub(super) fn acceptor(
     certificate: &X509Ref,
     key: &PKeyRef<Private>,
