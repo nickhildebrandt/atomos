@@ -124,6 +124,7 @@ use crate::capture::identifiers;
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Hardware, Placing, Timing, Typing, Watching};
 use crate::input::Uinput;
+use crate::journal_reader::{BATCH, BATCHES};
 use crate::machine::Machine;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -403,7 +404,7 @@ pub fn run(resize: Resize, machine: &Machine, settings: &Settings) -> Record {
             ),
         );
     };
-    let lines = match renderer::read(machine, &[person.pid], (renderer::BATCH, renderer::BATCHES)) {
+    let lines = match renderer::read(machine, &[person.pid], (BATCH, BATCHES)) {
         Ok(read) => read
             .lines
             .into_iter()
@@ -1446,9 +1447,9 @@ mod tests {
         session_of, standing, standing_of, step_times, sweep, taken_away, unfilled,
     };
     use crate::capture::identifiers::BUS;
-    use crate::claims::renderer::{BOOT_ID, JOURNALS, MACHINE_ID};
     use crate::command::Settings;
     use crate::injection::{self, Blanks, Drive, Placing, Recording, Timing, Typing, Watching};
+    use crate::journal_reader::{BOOT_ID, JOURNALS, MACHINE_ID};
     use crate::machine::Machine;
     use crate::record::{Record, Verdict};
     use crate::session::COMPOSITOR;
@@ -2253,13 +2254,14 @@ mod tests {
         let mut drive = Scripted::new(Vec::new());
         drive.attach = Some(injection::Error::Unread {
             node: "/dev/input/event23".to_owned(),
+            bound: injection::ATTACHING,
         });
         let record = asked(Resize::Files, 1, &mut drive);
         assert_eq!(record.verdict, Verdict::Unmet);
         assert_eq!(
             record.evidence,
             [
-                "the virtual devices were not attached: no compositor opened /dev/input/event23 within 10 s"
+                "the virtual devices were not attached: no compositor said it took /dev/input/event23 within 10s"
             ]
         );
         assert_eq!(
@@ -2280,12 +2282,13 @@ mod tests {
         // away: said, and nothing is a skip.
         drive.attach = Some(injection::Error::Unread {
             node: "/dev/input/event23".to_owned(),
+            bound: injection::ATTACHING,
         });
         drive.refuse_detach = true;
         let record = asked(Resize::Files, 1, &mut drive);
         assert_eq!(record.verdict, Verdict::Invalid);
         assert!(
-            record.evidence[0].contains("within 10 s; and not taken away: "),
+            record.evidence[0].contains("within 10s; and not taken away: "),
             "{record:?}"
         );
     }
