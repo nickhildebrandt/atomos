@@ -88,6 +88,7 @@ mod provider;
 mod quorum;
 mod radios;
 mod read_cost;
+mod reloaded;
 mod scanners;
 mod service_manager;
 mod settling;
@@ -275,9 +276,9 @@ fn main() -> ExitCode {
         restart: RESTART,
         reboot: REBOOT,
     };
-    asked::serve(endurance::serving(|command| {
+    asked::serve(reloaded::serving(endurance::serving(|command| {
         on_the_line(command, &mut line)
-    }));
+    })));
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
     } else {
@@ -393,8 +394,9 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         // full its connection table is, around a flood (measurement 0097),
         // and what each part held at most, once a test asked everything of it
         // (decision 0099) -- said; the prober's commands, the breaking run on
-        // a boot that asks for none, and the long run's sampling, which its
-        // own module answered before this, nothing.
+        // a boot that asks for none, the long run's sampling and a lease's
+        // name asked again once the resolver was reloaded, which their own
+        // modules answered before this, nothing.
         asked => print!("{}", asked::answered(&asked, READ_FROM)),
     }
 }
