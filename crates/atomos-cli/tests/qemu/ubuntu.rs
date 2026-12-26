@@ -381,8 +381,8 @@ fn payload(at: &Path) -> PathBuf {
         std::fs::write(
             payload.join(format!("{name}.atomos.yaml")),
             format!(
-                "{}\nvariables:\n  inner:\n    command: [{INSTALLED}/atomos, {arguments}]\n\
-                 description: \"{{{{ inner }}}}\"\n",
+                "{}\nvariables:\n  - name: inner\n    command: [{INSTALLED}/atomos, {arguments}]\n\
+                 description: \"${{inner}}\"\n",
                 std::fs::read_to_string(
                     Path::new(MANUAL)
                         .join("listings/get-started/first-image/first-image.atomos.yaml")
@@ -707,7 +707,8 @@ fn downloaded(file: &Pinned) -> PathBuf {
     into
 }
 
-/// The person's library and tracer, compiled into `payload`.
+/// The person's library and tracer, and the hands that type `atomos
+/// init`'s answers, compiled into `payload`.
 fn compiled(payload: &Path) {
     for (source, arguments) in [
         (
@@ -715,6 +716,7 @@ fn compiled(payload: &Path) {
             &["-shared", "-fPIC", "-o", "preloaded.so"][..],
         ),
         ("traced.c", &["-o", "traced"][..]),
+        ("typist.c", &["-o", "typist"][..]),
     ] {
         let ran = Run::new("cc")
             .current_dir(payload)
@@ -896,14 +898,17 @@ fn configured() -> Vec<(&'static str, String)> {
 }
 
 /// The person's project made by `atomos init`, and the manual's machine put
-/// in it.
+/// in it: what they answer typed in, the recovery key's words written to a
+/// file of their home, as onto paper, and typed back from it (the
+/// `typist`, as tests/common/recovery.rs types them here).
 fn init() -> String {
     format!(
-        "{PERSON}WorkingDirectory={HOME}/first-image\n{}\
-         ExecStart={INSTALLED}/atomos init --mail you@example.org --people 1\n\
+        "{PERSON}WorkingDirectory={HOME}/first-image\n\
+         ExecStart={HOME}/typist {HOME}/recovery-key 300 true \"{PASSPHRASE}\" \"{PASSPHRASE}\" -- \
+         {INSTALLED}/atomos init --mail you@example.org --people 1 \
+         --recovery-key-file {HOME}/recovery-key\n\
          ExecStart=/usr/bin/install -m 0644 {PAYLOAD}/first-image.atomos.yaml \
-         first-image.atomos.yaml\n",
-        standard_input(&["true", PASSPHRASE, PASSPHRASE])
+         first-image.atomos.yaml\n"
     )
 }
 
@@ -985,6 +990,7 @@ fn setup() -> String {
         format!("/usr/bin/install {person} -m 0644 /dev/null {HOME}/crafted/ready"),
         format!("/usr/bin/install {person} -m 0644 -t {HOME} {PAYLOAD}/preloaded.so"),
         format!("/usr/bin/install {person} -m 0755 -t {HOME} {PAYLOAD}/traced"),
+        format!("/usr/bin/install {person} -m 0755 -t {HOME} {PAYLOAD}/typist"),
         format!("/usr/bin/install {person} -m 0755 -t {HOME}/copy {programs}"),
         format!("/usr/bin/install {person} -m 0644 /dev/null {HOME}/reports"),
     ]
