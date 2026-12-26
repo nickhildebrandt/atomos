@@ -921,6 +921,7 @@ dependencies = [
  "atomos-journal",
  "atomos-mounts",
  "atomos-node",
+ "atomos-peer",
  "atomos-statistics",
  "atomos-syscall",
  "atomos-syscall-process",

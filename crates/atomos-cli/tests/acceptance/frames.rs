@@ -5,9 +5,10 @@
 //! changed nothing not at all -- checked against the same frames drawn
 //! whole, and measured (measurement 0155).
 //!
-//! The machine is the desktop machine of [`super::desktop`]. The session's
-//! apps draw by themselves as the session starts them, and the test types a
-//! sentence on the machine's keyboard; the compositor's frame statistics
+//! The machine is the desktop machine of [`super::desktop`]. Every app of
+//! the kit is opened by its name on the session bus, as a launcher opens it,
+//! and draws, and the test types a sentence on the machine's keyboard; the
+//! compositor's frame statistics
 //! and each output's frame record, which it says as it stops, are read
 //! from the machine's console and printed on lines that start with
 //! [`MEASURED`]. The console, not the
@@ -32,7 +33,8 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{as_ada, served};
+use super::desktop::{app_identifiers, as_ada, served};
+use super::desktop_apps::{claimed_and_logged_in, opened};
 
 /// What starts every line of the measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0155";
@@ -57,10 +59,12 @@ const KEY_GAP: Duration = Duration::from_millis(120);
 /// statistics as it stops (roadmap M7.75): liveness alone, since QEMU
 /// draws in software and its speed is no measure -- the output counted
 /// the frames the session drew, and what it said of a fallen rate is
-/// printed with the measurement.
-fn the_frame_record(machine: &Machine) {
-    let record = said(
+/// printed with the measurement. Read past the console's first `before`
+/// bytes, of the compositor the session's work was drawn by.
+fn the_frame_record(machine: &Machine, before: usize) {
+    let record = said_after(
         machine,
+        before,
         |line| line.contains(" presented, ") && line.contains(" missed at "),
         Timeout::Answer.duration(),
     );
@@ -81,19 +85,10 @@ fn the_frame_record(machine: &Machine) {
     }
 }
 
-/// The first line of `machine`'s console that `matches`, waited for within
-/// `patience`.
-pub(crate) fn said(
-    machine: &Machine,
-    matches: impl Fn(&str) -> bool,
-    patience: Duration,
-) -> String {
-    said_after(machine, 0, matches, patience)
-}
-
-/// [`said`], of what the console said past its first `before` bytes (as
-/// [`plain`] gives them): a line a program says again once it is started
-/// anew, read of the run that said it last.
+/// The first line of `machine`'s console past its first `before` bytes (as
+/// [`plain`] gives them) that `matches`, waited for within `patience`: a
+/// line a program says again once it is started anew, read of the run that
+/// said it last.
 pub(crate) fn said_after(
     machine: &Machine,
     before: usize,
@@ -139,10 +134,15 @@ fn signalled(port: u16, key: &Path, signal: &str) {
     );
 }
 
-/// The session's frames on `machine` while its apps draw and a sentence is
-/// typed, the check switched on where `checked`: the compositor's
+/// The session's frames on `machine` while every app of the kit, opened by
+/// its name on the session bus, draws and a sentence is typed, the check
+/// switched on before them where `checked`: the compositor's
 /// statistics line, printed, once it stopped. Where checked, no frame may
-/// differ from it drawn whole.
+/// differ from it drawn whole. The image's claims are answered and `ada`
+/// logged in first ([`claimed_and_logged_in`]): one claim starts the
+/// workload again, and with it the compositor and her session, which
+/// would end the apps opened before it, and the check with them; what the
+/// compositor before it said is read past.
 pub(crate) fn frames_of_a_session(
     machine: &Machine,
     port: u16,
@@ -150,18 +150,27 @@ pub(crate) fn frames_of_a_session(
     checked: bool,
 ) -> String {
     served(machine);
+    claimed_and_logged_in(machine, port, key);
+    // What the console said so far: the lines of a compositor before the
+    // workload started again, its statistics among them, are none of this
+    // one's.
+    let before = plain(&machine.said()).len();
     if checked {
         signalled(port, key, CHECK_SIGNAL);
-        said(
+        said_after(
             machine,
+            before,
             |line| line.contains("the check of every frame against it drawn whole is on"),
             Timeout::Answer.duration(),
         );
     }
-    // The apps the session started, drawn and still.
+    // Every app of the kit opened by its name on the session bus, as a
+    // launcher opens it -- the session starts none at login -- each window
+    // drawn under the check, and still.
+    opened(port, key, &app_identifiers());
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the apps the session started given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as said_times waits"
+        reason = "debt (ci/pauses.tsv): the apps opened given ten seconds to draw and hold still; the event it should wait on instead: the compositor's line of each app's first frame, watched on the serial console as said_times waits"
     )]
     std::thread::sleep(Duration::from_secs(10));
     let started = Instant::now();
@@ -194,13 +203,14 @@ pub(crate) fn frames_of_a_session(
     // The screen as the session left it, kept in the workspace.
     let _ = machine.screen();
     signalled(port, key, "TERM");
-    let statistics = said(
+    let statistics = said_after(
         machine,
+        before,
         |line| line.contains("frames: ") && line.contains(" differing;"),
         Timeout::Answer.duration(),
     );
     println!("{MEASURED}: checked {checked}: {statistics}");
-    the_frame_record(machine);
+    the_frame_record(machine, before);
     if checked {
         let console = plain(&machine.said());
         let differed: Vec<&str> = console

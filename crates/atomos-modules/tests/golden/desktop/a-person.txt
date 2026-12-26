@@ -880,10 +880,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.ArchiveManager
-ExecStart=/usr/bin/atomos-archive-manager
+ExecStart=/usr/bin/atomos-archive-manager --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -901,10 +902,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.Calculator
-ExecStart=/usr/bin/atomos-calculator
+ExecStart=/usr/bin/atomos-calculator --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -922,10 +924,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.Camera
-ExecStart=/usr/bin/atomos-camera
+ExecStart=/usr/bin/atomos-camera --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -943,10 +946,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.Clocks
-ExecStart=/usr/bin/atomos-clocks
+ExecStart=/usr/bin/atomos-clocks --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -964,10 +968,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.Console
-ExecStart=/usr/bin/atomos-console
+ExecStart=/usr/bin/atomos-console --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -985,10 +990,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.Files
-ExecStart=/usr/bin/atomos-files
+ExecStart=/usr/bin/atomos-files --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1006,10 +1012,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.SoundRecorder
-ExecStart=/usr/bin/atomos-sound-recorder
+ExecStart=/usr/bin/atomos-sound-recorder --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1027,10 +1034,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.SystemMonitor
-ExecStart=/usr/bin/atomos-system-monitor
+ExecStart=/usr/bin/atomos-system-monitor --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1048,10 +1056,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.SystemSettings
-ExecStart=/usr/bin/atomos-system-settings
+ExecStart=/usr/bin/atomos-system-settings --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1069,10 +1078,11 @@ PartOf=graphical-session.target
 [Service]
 Type=dbus
 BusName=de.ts13.atomos.TextEditor
-ExecStart=/usr/bin/atomos-text-editor
+ExecStart=/usr/bin/atomos-text-editor --gapplication-service
 Slice=app.slice
-Restart=always
-RestartSec=2s
+# Never started again once it ended: an app the person closed stays
+# closed, and an end by a fault is said in the journal by its manager.
+Restart=no
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
@@ -1112,7 +1122,6 @@ WantedBy=graphical-session.target
 Description=The atomos Desktop's session
 ConditionUser=ada
 BindsTo=graphical-session.target
-Wants=app-de.ts13.atomos.ArchiveManager.service app-de.ts13.atomos.Calculator.service app-de.ts13.atomos.Camera.service app-de.ts13.atomos.Clocks.service app-de.ts13.atomos.Console.service app-de.ts13.atomos.Files.service app-de.ts13.atomos.SoundRecorder.service app-de.ts13.atomos.SystemMonitor.service app-de.ts13.atomos.SystemSettings.service app-de.ts13.atomos.TextEditor.service
 == /usr/lib/systemd/user/atomos-secret-service.service  file, 0644, 0:0
 # Written by atomos: atomos-secret-service.service, a unit of ada's service manager.
 # Changes here are replaced on the next build; change the configuration instead.

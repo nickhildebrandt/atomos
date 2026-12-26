@@ -2,10 +2,10 @@
 
 //! A desktop machine's memory, driven to its bounds (Q-229, measurement
 //! 0193): the person's session -- the compositor and every app of the kit,
-//! all running -- kept through a login that fills all it may hold, and
-//! through a program of the session's own that grows past everything the
-//! logins may hold together; and the machine's services touched by
-//! neither.
+//! each opened as a launcher opens it, all running -- kept through a login
+//! that fills all it may hold, and through a program of the session's own
+//! that grows past everything the logins may hold together; and the
+//! machine's services touched by neither.
 //!
 //! Everything the kernel says of the memory around each step is printed,
 //! under lines that start [`READ`]: the machine's account, compressed swap,
@@ -38,7 +38,8 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
-use super::desktop::{as_ada, quoted, the_session_s_apps_run};
+use super::desktop::{as_ada, quoted};
+use super::desktop_apps::every_app_opened;
 use super::login::{HeldLogin, logged_in, logged_in_as};
 
 /// What starts every line that names a part of the readout.
@@ -466,16 +467,18 @@ fn lines_said(machine: &Machine) -> usize {
     plain(&machine.said()).lines().count()
 }
 
-/// The person's session -- the compositor and every app of the kit -- kept
-/// whole through an SSH login of her own that fills its `/tmp`, `/var/tmp`
-/// and `/dev/shm`: the login is killed at its fifth, inside its own scope
-/// and nowhere else, and the session's processes are the ones they were.
+/// The person's session -- the compositor and every app of the kit, each
+/// opened by its name on the session bus as a launcher opens it
+/// ([`every_app_opened`]) -- kept whole through an SSH login of her own that
+/// fills its `/tmp`, `/var/tmp` and `/dev/shm`: the login is killed at its
+/// fifth, inside its own scope and nowhere else, and the session's
+/// processes are the ones they were.
 pub(crate) fn a_login_that_fills_memory_leaves_the_session(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
 ) {
-    let units = the_session_s_apps_run(machine, port, key);
+    let units = every_app_opened(machine, port, key);
     let session = the_session_s_processes(port, key, root, &units);
     let before = readout(port, root, "all apps running");
     let said_before = lines_said(machine);
@@ -534,12 +537,13 @@ pub(crate) fn a_login_that_fills_memory_leaves_the_session(
 /// killed. The second account -- root's -- is logged in over SSH from before
 /// the first readout to after the last, as a second person is, so that both
 /// read the one slice of the account's the kernel killed in ([`HeldLogin`]).
+/// Every app of the kit is opened first ([`every_app_opened`]).
 pub(crate) fn a_second_account_meets_its_own_bound(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
 ) {
-    let units = the_session_s_apps_run(machine, port, key);
+    let units = every_app_opened(machine, port, key);
     let session = the_session_s_processes(port, key, root, &units);
     let account = HeldLogin::opened("root", port, root);
     assert!(
@@ -610,13 +614,14 @@ pub(crate) fn a_second_account_meets_its_own_bound(
 /// what is cold of the session goes to compressed swap first, then the
 /// kernel kills the program inside `user.slice`; the compositor and every
 /// app are the processes they were, and the services lose no process and
-/// keep what they held.
+/// keep what they held. Every app of the kit is opened first
+/// ([`every_app_opened`]).
 pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     machine: &Machine,
     port: u16,
     (key, root): (&Path, &Path),
 ) {
-    let units = the_session_s_apps_run(machine, port, key);
+    let units = every_app_opened(machine, port, key);
     every_part_drawn(machine);
     let session = the_session_s_processes(port, key, root, &units);
     let sizes = logged_in_as(

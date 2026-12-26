@@ -123,11 +123,15 @@
 //!   and nothing warns of it yet: whether the risk analysis warns of an
 //!   automatic login, by the machine's physical security, is the owner's
 //!   open question (F49.1, Q-338).
-//! - **Apps started on use** (M22.124): the dock starts an app by
-//!   D-Bus activation, and the session still starts every app of the kit
-//!   and starts one again two seconds after it is closed, until the block
-//!   that lays every program of the session in the person's slice takes
-//!   that out.
+//! - **Apps started on use** (M22.430, rulebook R22.63): no app starts
+//!   at login. The dock, a file opened in an app, or another program starts
+//!   an app by D-Bus activation, its unit running it as a `GApplication`
+//!   service, which shows the window its call asks and no other; an app the
+//!   person closed stays closed, and one that ended by a fault is said in
+//!   the journal and not started again, until the session's one restart
+//!   form is decided (an open question of the owner's). The apps' units stay
+//!   units of the person's service manager until the block that lays every
+//!   program of the session in the person's slice moves them.
 //! - **The notifications** (M22.12, the shell's notification daemon): no
 //!   notification server runs in the session yet, so the notification an
 //!   alarm or a timer sends reaches nobody. For a ringing alarm, which asks
@@ -246,9 +250,10 @@ pub const SOCKET: &str = "/run/atomos-desktop/wayland-1";
 /// app started in it reads.
 pub const ENVIRONMENT: &str = "/etc/environment.d/60-atomos-desktop.conf";
 
-/// The name of the person's session's target, which starts every app of
-/// the kit and binds `graphical-session.target`, and which the compositor
-/// starts once it serves and its first frame is on every monitor.
+/// The name of the person's session's target, which binds
+/// `graphical-session.target` -- and so starts the session's
+/// infrastructure, never an app -- and which the compositor starts once it
+/// serves and its first frame is on every monitor.
 const UNITS: &str = "atomos-desktop";
 
 /// The descriptors the compositor opens of its own, beside those its
@@ -280,9 +285,6 @@ const COMPOSITOR_FILES: u32 = {
     assert!(files <= u32::MAX as usize, "a limit systemd can read");
     files as u32
 };
-
-/// What an app is started again after, once it was closed or ended.
-const RESTARTED_AFTER: &str = "2s";
 
 /// How many descriptors systemd keeps for the compositor across a restart:
 /// one, its lock's record (`atomos_compositor::lock_record`), a byte the
@@ -1329,12 +1331,11 @@ pub fn alarms_bus_file() -> String {
 /// The session bus's file that starts the app `identifier` for its name
 /// (decision 0239): by systemd, through the app's own unit,
 /// `app-<identifier>.service` as `atomos_peer::unit::app_unit` names it,
-/// which the session starts it by too -- never
-/// by the bus itself, whose `Exec=` the specification asks for and nothing
-/// runs. A launcher's `Activate`, `Open` or `ActivateAction` reaches the
-/// app by it where it does not run; so does the alarm service, which opens
-/// the Clocks for a ringing alarm where no notification server runs (the
-/// stand-in for M22.12).
+/// the one way an app is started -- never by the bus itself, whose `Exec=`
+/// the specification asks for and nothing runs. A launcher's `Activate`,
+/// `Open` or `ActivateAction` reaches the app by it where it does not run;
+/// so does the alarm service, which opens the Clocks for a ringing alarm
+/// where no notification server runs (the stand-in for M22.12).
 #[must_use]
 pub fn bus_file(identifier: &str) -> String {
     format!(
@@ -1497,7 +1498,7 @@ fn taken(program: &atomos_programs::Program) -> bool {
 }
 
 /// The apps the Desktop root takes, in the table's order: each a unit the
-/// session starts.
+/// bus starts it by when it is used.
 fn apps() -> Vec<&'static atomos_programs::Program> {
     atomos_programs::desktop()
         .into_iter()
@@ -1506,21 +1507,18 @@ fn apps() -> Vec<&'static atomos_programs::Program> {
 }
 
 /// The person's units of the session: the target, which the compositor
-/// starts once it serves and its first frame is on every monitor, which
-/// starts every app of the kit and binds the
-/// graphical session; and each app, started again two seconds after it
-/// ended -- the stand-in for apps started on use alone (M22.124).
+/// starts once it serves and its first frame is on every monitor, and
+/// which binds the graphical session; and each app, which the bus starts
+/// when it is used and nothing starts at login (M22.430).
 fn units() -> Vec<Unit> {
     let apps = apps().into_iter().map(|app| Unit::App {
         identifier: app.identifier.unwrap_or_default().to_owned(),
         description: format!("{}, an app of the atomos Desktop", app.name),
         program: app.path.to_owned(),
-        restarted_after: RESTARTED_AFTER.to_owned(),
     });
     let session = Unit::Session {
         name: UNITS.to_owned(),
         description: "The atomos Desktop's session".to_owned(),
-        wants: apps.clone().map(|app| app.file()).collect(),
     };
     std::iter::once(session).chain(apps).collect()
 }
@@ -1842,13 +1840,14 @@ mod tests {
     //! `tests/desktop.rs`'s.
 
     use atomos_desktop_entry::keyfile::{Unwritable, Value};
+    use atomos_modulekit::effects::Place;
     use atomos_modulekit::module::Error;
 
     use super::{
         SESSION, SHELL_RECOVERY, SOCKET, UNITS, alarms_entry, entry_of, environment,
         session_manager, shell_units, unit, units,
     };
-    use crate::systemd::person::Unit;
+    use crate::systemd::person;
     use crate::systemd::{Kind, PersonsOwn, Restart, User};
 
     #[test]
@@ -1963,8 +1962,11 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.63. Technique: partition. Oracle: specification -- the
+    /// session's units write their files alone, so that no target starts
+    /// an app.
     #[test]
-    fn the_session_s_target_starts_every_app_once_the_compositor_serves() {
+    fn the_session_s_target_starts_the_graphical_session_and_no_app() {
         let units = units();
         let [session, apps @ ..] = units.as_slice() else {
             panic!("{units:?}");
@@ -1976,14 +1978,20 @@ mod tests {
                 .start
                 .ends_with(&["--session-target".to_owned(), session.file()])
         );
-        let Unit::Session { wants, .. } = session else {
-            panic!("{session:?}");
-        };
         assert_eq!(apps.len(), super::apps().len());
+        // What the session's units write is each one's file alone: no link
+        // has a target start any of them, so the session starts the
+        // graphical session it binds, and with it the infrastructure's
+        // services alone; each app is started when it is used.
         assert_eq!(
-            *wants,
-            apps.iter().map(Unit::file).collect::<Vec<_>>(),
-            "{session:?}"
+            units
+                .iter()
+                .flat_map(person::written_by)
+                .collect::<Vec<_>>(),
+            units
+                .iter()
+                .map(|unit| Place::path(format!("{}/{}", person::DIRECTORY, unit.file())))
+                .collect::<Vec<_>>()
         );
         assert!(environment().starts_with(&format!("WAYLAND_DISPLAY={SOCKET}\n")));
     }

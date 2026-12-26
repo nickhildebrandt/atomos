@@ -244,9 +244,10 @@ question waits for the amendment of decision 0041 (R14.2).
 
 `--version` (`-v`) prints `atomos-clocks <version>` and exits 0, as
 upstream's prints `Clocks 51.0`. GApplication's own options remain; the
-bus starts the Clocks by their own unit, which runs them without
-`--gapplication-service` while the session starts every app (decision
-0239).
+bus starts the Clocks by their own unit, which runs them as a
+`GApplication` service, `--gapplication-service` (decision 0239 as amended
+on 2026-12-25): started for the alarm service's `Activate`, they show
+their window.
 
 ## 6. Tests
 

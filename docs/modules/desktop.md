@@ -5,9 +5,10 @@
 The atomos Desktop on the machine's screen, for the person the configuration
 names (Q-465, roadmap M12.1): a machine with a `desktop` block starts
 straight into that person's session, the compositor drawing on the screen
-and every app of the kit in it -- Text Editor, Calculator, Clocks, Sound
-Recorder, Archive Manager and Settings -- with **the atomos Manual**, which every
-app's Help opens, and **the browser** it opens in, offline.
+and every app of the kit there to be opened -- Text Editor, Calculator,
+Clocks, Sound Recorder, Archive Manager and Settings, none started before it
+is used (rulebook R22.63) -- with **the atomos Manual**, which every app's
+Help opens, and **the browser** it opens in, offline.
 
 - **The atomos Desktop's own programs and data** -- its internal programs,
   which no person starts by name: under `/usr/lib/atomos` those a unit
@@ -92,8 +93,8 @@ app's Help opens, and **the browser** it opens in, offline.
   that are not hers are not read -- the part runs on their defaults,
   said in one line --, and a bus that is not hers is not reached: the
   compositor serves its privileged interfaces on no bus and starts no
-  session's target over it, so that none of the session's apps starts,
-  and says both as an error. Handing the directory over
+  session's target over it, so that the person's graphical session does
+  not start, and says both as an error. Handing the directory over
   by a descriptor a process of hers opened was the other way: it would
   carry her right to write it, so that read-only would rest on the part's
   own discipline rather than on a mount; and a place of root's to bind it
@@ -442,9 +443,15 @@ the browse's window, and nothing else of multicast DNS.
   reach the machine's keyboard is that person, and nothing warns of it yet:
   whether the risk analysis warns of an automatic login, by the machine's
   physical security, is an open question (F49.1, Q-338).
-- **The shell** (the dock and the overview): there is nothing yet to start
-  an app from, so the session starts every app of the kit, and starts one
-  again two seconds after it is closed. Every window opens centred.
+- **Apps on use** (roadmap M22.430, rulebook R22.63): no app starts at
+  login. The session's target, `atomos-desktop.target`, wants no unit; an
+  app's unit is started by the session bus when the app is used -- the
+  dock, a file opened in it, the alarm service -- and runs the app as a
+  `GApplication` service, which shows the window its call asks and no
+  other. An app the person closed stays closed, and one that ended by a
+  fault is said in the journal by the person's service manager and not
+  started again, until the session's one restart form is decided. Every
+  window opens centred.
 - **The notifications** (M22.12, the shell's notification daemon): no
   notification server runs in the session yet, so an alarm's or a timer's
   notification, which the alarm service sends to
@@ -456,7 +463,7 @@ the browse's window, and nothing else of multicast DNS.
   `de.ts13.atomos.Clocks`, which their file of the session bus,
   `/usr/share/dbus-1/services/de.ts13.atomos.Clocks.service`, starts by
   their unit, `app-de.ts13.atomos.Clocks.service`, where they do not run,
-  as it starts every app for a launcher;
+  as it starts every app for a launcher, and they show their window;
   their ringing page has Stop and Snooze. A timer asks nothing of the
   person and opens nothing. The stand-in goes when M22.12 lands. Whether
   the bell is heard -- GStreamer's `autoaudiosink` reaching a sound card --
@@ -859,23 +866,38 @@ under Secure Boot with a screen, and holds that the compositor serves on the
 screen -- how long after the kernel's start said in the run's log and
 judged by nothing, waited for only until a boot that hangs fails it, and
 measured apart on a quiet machine ([measurement
-0208](../measurements/0208-the-desktop-s-time-to-serve.md)) -- that the session
-started every app -- printing how long after power-on the first app's window
-was on the screen, read off it every quarter of a second once the compositor
-serves, what the kiosk's image is compared with ([kiosk](kiosk.md#measured))
--- and that each app, started alone in the person's service manager, draws
-its window: the screen, once still, held to the app's reference picture
+0208](../measurements/0208-the-desktop-s-time-to-serve.md)) -- that the
+session revealed its first screen -- printing how long after power-on, read
+from the compositor's line on the console as the kiosk's first frame is,
+what the kiosk's image is compared with ([kiosk](kiosk.md#measured)) --
+that no app ran since the login, before any is opened (rulebook R22.63),
+and that what does start with the session runs -- her session's target,
+the graphical session, the Secret Service, the alarm service (which ends
+once idle, so started and ended with success) and each part of the shell
+-- and that each app, opened alone by its name on the session bus as a
+launcher opens it, draws its window: the screen, once still, held to the app's reference picture
 (`tests/golden/desktop/<app>.ppm.gz`, blessed with `ATOMOS_BLESS=1`). Once
-the machine has answered its claims, `ada` logs out with every app open
-(`acceptance::desktop_logout`): the compositor says it ended the graphical
+the machine has answered its claims, `ada` opens every app and logs out
+with every app open (`acceptance::desktop_logout`): the compositor says it ended the graphical
 session and that every app left, systemd that it exited with status 0 within
 five seconds of the logout, each app was stopped by her service manager, the
 session's scope holds no process, logind gave the card back -- the card's
 one client left is logind's own opening, its master, which it holds for the
 session logged in to again -- and nothing on the machine said an error; then
-every app runs and draws again in the second login, which every later step
-of the test is of. What the logout and the login said is printed under
-`READ logout`. In that login it holds the desktop's memory to its budgets
+in the second login no app ran until one is opened -- each closed with the
+session stays closed -- and every app, opened again, draws, in the login
+every later step of the test is of. What the logout and the login said is printed under
+`READ logout`. The ends of the compositor are a test of their own,
+`a_desktop_session_s_compositor_ended_leaves_its_apps_closed`, on a machine
+of its own after its first login, so that none waits on a step of the
+session's work: the graphics device the compositor's alone, the drawing unit
+run again as the session's unit restarts by itself, and the compositor
+killed with every app open -- each app ends with its display, its end said a
+failure by her service manager, and stays closed until it is opened again,
+then running for the compositor that serves anew -- and a boot made to break
+what the machine claims. The console held against her processes, and the
+session ended with its holder, is another,
+`a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends`. In that login it holds the desktop's memory to its budgets
 (`crates/atomos-cli/tests/fixtures/desktop/memory-budgets.tsv`, rulebook
 R22.7 and R22.9; [measurement
 0186](../measurements/0186-the-desktop-apps-memory.md)): with the session

@@ -172,14 +172,6 @@ impl Browser {
         .into()
     }
 
-    /// Whether it has gone nowhere since it was made: no place before or
-    /// after the one it shows.
-    #[must_use]
-    pub fn untouched(&self) -> bool {
-        let imp = self.imp();
-        imp.back.borrow().is_empty() && imp.forward.borrow().is_empty()
-    }
-
     /// Goes to `place`, the place shown so far kept in the history. The
     /// place shown again is read again only where it failed; a browser that
     /// has read nothing yet reads whatever it is sent to, the place it

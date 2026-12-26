@@ -260,7 +260,6 @@ fn a_person_s_unit_starts_a_program_by_its_path_and_no_interpreter() {
         identifier: "de.ts13.atomos.Test".to_owned(),
         description: "A test".to_owned(),
         program: program.to_owned(),
-        restarted_after: "2s".to_owned(),
     };
     for program in ["/bin/sh", "sh", "/usr/bin/x -c y", "+/usr/bin/x"] {
         let error = install(&mut Rootfs::new(), "ada", &app(program)).expect_err(program);
