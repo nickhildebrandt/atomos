@@ -3187,6 +3187,7 @@ dependencies = [
  "atomos-systemd-client",
  "atomos-test-world",
  "atomos-time-record",
+ "atomos-unbound-control",
  "atomos-varlink",
  "atomos-version",
  "hex",
