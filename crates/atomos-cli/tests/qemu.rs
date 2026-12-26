@@ -357,7 +357,7 @@ use acceptance::atomos_test::{
 use acceptance::booted::{
     beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
     left_out_of, nothing_failed_to_start, nothing_failed_to_start_but, pool_disks, pool_listed,
-    reported, tail, the_system_came_up,
+    reported, tail, the_boot_waits_for_no_card, the_system_came_up,
 };
 use acceptance::building::{
     PinnedDownload, SIGNED_CONFIGURATION, Starting, after_sealing, around, build_from,
@@ -691,6 +691,8 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         .collect();
     assert_eq!(lacking, ["private", "admin"]);
     nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS, &lacking);
+    // And the boot after the staging waited for neither card.
+    the_boot_waits_for_no_card(said, &lacking);
     nothing_to_raise_is_said_outstanding(&machine);
     // Its writer's claim asks the kernel first whether the clock is set,
     // and fails at once where it is not, the writer never started: it would
