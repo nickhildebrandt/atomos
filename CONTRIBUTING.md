@@ -2672,9 +2672,10 @@ what each binary crate declares in `[package.metadata.atomos]` -- `role`,
 root whatever app is chosen), `carried`, `tested_on_machines`, `profile`,
 or `host`
 for a program of the build host (the command line, `command-line`; the
-workspace's tools, `tool`) -- and never typed by hand: a binary crate that
-declares neither is refused by the table's test, and so is an installed
-program that does not link `atomos-version` ([decision
+workspace's tools, `tool`, which declares `tested_on_machines = true` beside
+it where a machine's test runs the tool) -- and never typed by hand: a
+binary crate that declares neither is refused by the table's test, and so
+is an installed program that does not link `atomos-version` ([decision
 0068](docs/decisions/0068-every-program-names-its-commit.md)). **Where a
 program lives is its role's**, atomos's own rule: one a unit, D-Bus
 activation, the session's supervisor or systemd as a generator starts is a
@@ -2691,7 +2692,12 @@ what each needs, and a program no root reaches yet declares
 `tested_on_machines = true` too, and the effect stage builds it as it would
 ship, after the release's programs and apart from them -- no package carries
 it, and a test takes every program of atomos's through the table, which
-names one built for no test (`atomos_testkit::measured::program`). Those the Desktop root does not take are separate files
+names one built for no test (`atomos_testkit::measured::program`). A tool a
+machine's test puts on its machine (the hardware test harness) is in the
+table the same way, apart from the programs and with no role
+(`atomos_programs::TESTED_TOOLS`), and built and taken as they are, never
+by a build of its own in a step of the CI. Those the Desktop root does not
+take are separate files
 beside the `atomos` binary, found by it and never through a shell
 ([Q-042](docs/QUESTIONS.md#settled)), linked the same way against the
 image's own libraries — the build checks the image has them, and

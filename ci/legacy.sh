@@ -5267,6 +5267,22 @@ coverage_machines() {
             cargo build --quiet --locked "${RELEASE_CONFIG[@]}" --profile "$profile" $packages \
                 --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
         done < <(release_desktop_profiles)
+        # The programs no image carries and the tools that a machine's test
+        # runs, as the effect stage builds them -- a cargo run of their own
+        # for each profile after the release's (release_tested_profiles) --,
+        # built for measuring too, where the tests take them from. A unit
+        # that runs one is told the share and its counters are read back; a
+        # tool a test runs over SSH is told none, and counts nothing
+        # (atomos_engine::measured).
+        tested="$(release_tested_profiles)" || exit
+        mapfile -t rows <<<"$tested"
+        for row in "${rows[@]}"; do
+            read -r profile packages <<<"$row"
+            [ -n "$profile" ] || continue
+            # shellcheck disable=SC2086 # the packages' arguments, a word each
+            cargo build --quiet --locked "${RELEASE_CONFIG[@]}" --profile "$profile" $packages \
+                --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
+        done
         for target in "${order[@]}"; do
             cargo test --quiet -p "${target%%/*}" --test "${target#*/}" --features "${gated[$target]}" --no-run \
                 --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
@@ -5823,36 +5839,40 @@ stage_effect() {
     # own. Built as a release ships them, with ci/release-flags.sh's flags:
     # the release step takes these very bytes.
     release_built "L3-L4 tests" || return
-    # And the programs no image carries yet that a machine's test runs
-    # (ci/release-flags.sh's release_tested_programs, the table's set
-    # `tested`): built as they would ship, with the release's flags, in a
-    # cargo run of their own after the release's, so that the programs a
-    # release ships keep the features cargo unified for them, and their
-    # bytes; the release step never asks for these, and no package carries
-    # them. A test takes one only through the table (atomos_programs::
-    # for_machines), which names a program built for no test.
-    local tested package profile
-    local -A by_profile=()
-    if ! tested="$(release_tested_programs)"; then
+    # And the programs no image carries yet and the tools of the build
+    # host's that a machine's test runs (ci/release-flags.sh's
+    # release_tested_programs, the table's set `tested`): built as they would
+    # ship, with the release's flags, in a cargo run of their own for each
+    # profile after the release's (release_tested_profiles), so that the
+    # programs a release ships keep the features cargo unified for them, and
+    # their bytes; the release step never asks for these, and no package
+    # carries them. A test takes one only through the table
+    # (atomos_testkit::measured::program), which names one built for no test.
+    local tested by_profile row package profile arguments directory
+    local -a rows=()
+    if ! tested="$(release_tested_programs)" || ! by_profile="$(release_tested_profiles)"; then
         fail "L3-L4 tests: the programs a machine's test runs could not be read from crates/atomos-programs/programs.tsv"
         return
     fi
-    while read -r package profile; do
-        [ -n "$package" ] && by_profile[$profile]+=" -p $package"
-    done <<<"$tested"
-    for profile in "${!by_profile[@]}"; do
+    mapfile -t rows <<<"$by_profile"
+    for row in "${rows[@]}"; do
+        read -r profile arguments <<<"$row"
+        [ -n "$profile" ] || continue
         # shellcheck disable=SC2086 # the -p arguments, one word each
-        if ! cargo_step "the programs no image carries that a machine's test runs, as they would ship:${by_profile[$profile]//-p /}" cargo \
-             cargo build --quiet "${RELEASE_CONFIG[@]}" ${by_profile[$profile]} --profile "$profile"; then
+        if ! cargo_step "the programs no image carries and the tools that a machine's test runs, as they would ship: ${arguments//-p /}" cargo \
+             cargo build --quiet "${RELEASE_CONFIG[@]}" $arguments --profile "$profile"; then
             return
         fi
     done
-    # And the crates each of them is built from, beside the release's
-    # (release_lay's crates): what `atomos` names beneath a program it lays
-    # into an image, which a machine's test lays them into too.
+    # And the crates each of those programs is built from, beside the
+    # release's (release_lay's crates): what `atomos` names beneath a program
+    # it lays into an image, which a machine's test lays them into too. A
+    # tool has no directory in an image (`-`), and no list.
     local named="" packages=()
-    while read -r package profile; do
-        [ -n "$package" ] || continue
+    while read -r package _ directory; do
+        if [ -z "$package" ] || [ "$directory" = - ]; then
+            continue
+        fi
         named+="${named:+ }$package=$package"
         packages+=("$package")
     done <<<"$tested"

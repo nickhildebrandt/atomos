@@ -11,9 +11,13 @@ description = "The hardware test harness: the program a machine under test runs 
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): a tool of the project's, which
 # `cargo xtask hardware` copies to a machine under test for one run and no
-# image carries (decision 0263).
+# image carries (decision 0263); and which a machine's test runs too -- the
+# touchpad of the acceptance tests' desktop machine and kiosks (roadmap
+# M22.425) --, so that the effect stage builds it as the programs a
+# machine's test runs.
 [package.metadata.atomos]
 host = "tool"
+tested_on_machines = true
 
 [[bin]]
 name = "atomos-hardware-harness"

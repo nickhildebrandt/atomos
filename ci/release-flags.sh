@@ -264,27 +264,50 @@ release_desktop_profiles() {
     done
 }
 
-# The programs no image carries yet that a machine's test runs, one a line:
-# the package that builds it -- the program's name -- and the cargo profile
-# it would ship with. Read from atomos's one table of programs as
+# The programs no image carries yet that a machine's test runs, and the
+# tools of the build host's a machine's test runs, one a line: the package
+# that builds it -- the program's name --, the cargo profile it would ship
+# with, and the directory its role lays it in under an image's root, `-` for
+# a tool, which no image carries. Read from atomos's one table of programs as
 # release_desktop_programs reads it: the set `tested`, which a crate
-# declares with `tested_on_machines = true` (crates/atomos-programs). The
-# effect stage builds them after the programs a release ships, in a cargo
-# run of their own, so that the features cargo unifies for the release's
-# programs, and so their bytes, are the release's (stage_effect, ci/legacy.sh);
-# the release step never asks for them, and no package carries them.
+# declares with `tested_on_machines = true` (crates/atomos-programs), a
+# program's beside `carried = false` and a tool's beside `host = "tool"`.
+# The effect stage builds them after the programs a release ships, in a
+# cargo run of their own for each profile (release_tested_profiles), so that
+# the features cargo unifies for the release's programs, and so their bytes,
+# are the release's (stage_effect, ci/legacy.sh); the machines' coverage
+# builds them so for measuring (coverage_machines); the release step never
+# asks for them, and no package carries them.
 release_tested_programs() {
-    local table program package profile set
+    local table program package directory profile set
     table="$(dirname "${BASH_SOURCE[0]}")/../crates/atomos-programs/programs.tsv"
     if [ ! -r "$table" ]; then
         echo "release_tested_programs: the table of programs $table cannot be read" >&2
         return 1
     fi
-    while IFS=$'\t' read -r program package _ profile set; do
+    while IFS=$'\t' read -r program package directory profile set; do
         if [ "${program:0:1}" != "#" ] && [ "$set" = tested ]; then
-            printf '%s %s\n' "$package" "$profile"
+            printf '%s %s %s\n' "$package" "$profile" "$directory"
         fi
     done <"$table"
+}
+
+# release_tested_programs by their profiles, one a line: the profile, then
+# a `-p` and the package of each built with it -- the arguments of the one
+# cargo run that builds them, which the effect stage and the machines'
+# coverage each make for a profile. Fails where the table cannot be read.
+release_tested_profiles() {
+    local tested package profile
+    local -A packages=()
+    tested="$(release_tested_programs)" || return 1
+    while read -r package profile _; do
+        if [ -n "$package" ]; then
+            packages[$profile]+=" -p $package"
+        fi
+    done <<<"$tested"
+    for profile in "${!packages[@]}"; do
+        printf '%s%s\n' "$profile" "${packages[$profile]}"
+    done
 }
 
 # The atomos Desktop as an image with a desktop session carries it, built

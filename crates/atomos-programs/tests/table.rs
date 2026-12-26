@@ -10,7 +10,9 @@
 //! in `[package.metadata.atomos]` either `host`, a program of the build
 //! host (`command-line`, the `atomos` a release installs, or `tool`, the
 //! workspace's own tasks and the manual's builder, never installed), or
-//! `role`, a program of atomos's an image may carry, with its facts. A
+//! `role`, a program of atomos's an image may carry, with its facts. A tool
+//! a machine's test runs declares `tested_on_machines = true` beside its
+//! `host`, and is in the table apart from the programs, with no role. A
 //! binary that declares neither, a fact of no known key or form, a need on
 //! no program, and an installed program that does not link
 //! `atomos-version` (decision 0068: every program names its commit) are
@@ -21,7 +23,9 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cargo::manifest::{self, Fact, Manifest};
-use atomos_programs::{Datum, PROGRAMS, Role, beside, closure, desktop, program};
+use atomos_programs::{
+    Datum, PROGRAMS, Role, TESTED_TOOLS, beside, closure, desktop, program, tested_tool,
+};
 
 /// The workspace's crates, whose manifests declare the programs.
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
@@ -64,6 +68,35 @@ struct Declared {
     profile: String,
 }
 
+/// What a package declares of its one tool a machine's test runs.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct DeclaredTool {
+    name: String,
+    package: String,
+}
+
+/// What a package's one binary is, as it declares it: a program an image
+/// may carry, a tool of the host's a machine's test runs, or a program of
+/// the host's alone, in no table.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Declaration {
+    Program(Declared),
+    TestedTool(DeclaredTool),
+    Host,
+}
+
+/// What the workspace's manifests declare: its programs an image may carry
+/// and its tools a machine's test runs, each by name.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Derived {
+    programs: BTreeMap<String, Declared>,
+    tools: BTreeMap<String, DeclaredTool>,
+}
+
+/// The cargo profile a program declares none of is built with, and every
+/// tool a machine's test runs.
+const RELEASE: &str = "release";
+
 /// The facts a program's crate may declare.
 const FACTS: [&str; 9] = [
     "role",
@@ -77,9 +110,9 @@ const FACTS: [&str; 9] = [
     "profile",
 ];
 
-/// The program `package` declares, of its one binary `name`, or none for a
-/// program of the build host; or why its declaration is refused.
-fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Declared>, String> {
+/// What `package` declares its one binary `name` is; or why its
+/// declaration is refused.
+fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Declaration, String> {
     let facts = &manifest.program;
     if let Some(key) = facts.keys().find(|key| !FACTS.contains(&key.as_str())) {
         return Err(format!("{package} declares `{key}`, no fact of a program"));
@@ -100,35 +133,23 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         .linked
         .iter()
         .any(|linked| linked == "atomos-version");
-    match (text("host")?.as_deref(), text("role")?) {
-        (Some("tool"), None) if facts.len() == 1 => return Ok(None),
-        (Some("command-line"), None) if facts.len() == 1 && linked => return Ok(None),
-        (Some("command-line"), None) if facts.len() == 1 => {
-            return Err(format!(
-                "{package} builds {name}, installed, which does not link atomos-version \
-                 (decision 0068)"
-            ));
-        }
-        (Some(_), _) => {
-            return Err(format!(
-                "{package} declares `host`, which is `command-line` or `tool` and alone"
-            ));
-        }
-        (None, None) => {
-            return Err(format!(
-                "{package} builds {name} and declares neither `role` nor `host` in \
-                 [package.metadata.atomos]"
-            ));
-        }
-        (None, Some(_)) if !linked => {
-            return Err(format!(
-                "{package} builds {name}, which an image may carry, and does not link \
-                 atomos-version (decision 0068)"
-            ));
-        }
-        (None, Some(_)) => {}
+    if let Some(host) = text("host")? {
+        let keys: Vec<&str> = facts.keys().map(String::as_str).collect();
+        let tested = truth("tested_on_machines", false)?;
+        return hosted(package, name, &host, &keys, tested, linked);
     }
-    let role = text("role")?.unwrap_or_default();
+    let Some(role) = text("role")? else {
+        return Err(format!(
+            "{package} builds {name} and declares neither `role` nor `host` in \
+             [package.metadata.atomos]"
+        ));
+    };
+    if !linked {
+        return Err(format!(
+            "{package} builds {name}, which an image may carry, and does not link \
+             atomos-version (decision 0068)"
+        ));
+    }
     let role = Role::ALL
         .into_iter()
         .find(|known| known.word() == role)
@@ -172,9 +193,51 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         needs,
         carried: truth("carried", true)?,
         tested_on_machines: truth("tested_on_machines", false)?,
-        profile: text("profile")?.unwrap_or_else(|| "release".to_owned()),
+        profile: text("profile")?.unwrap_or_else(|| RELEASE.to_owned()),
     })
-    .map(Some)
+    .map(Declaration::Program)
+}
+
+/// What `package` declares its one binary `name` is where it declares the
+/// `host` it is a program of, its facts named by `keys`: the command line,
+/// alone and linking atomos-version where `linked` says so; or a tool,
+/// alone or with `tested_on_machines`, and a tool a machine's test runs
+/// where `tested` says so. Or why the declaration is refused, with the way
+/// out.
+fn hosted(
+    package: &str,
+    name: &str,
+    host: &str,
+    keys: &[&str],
+    tested: bool,
+    linked: bool,
+) -> Result<Declaration, String> {
+    match host {
+        "tool"
+            if keys
+                .iter()
+                .all(|key| *key == "host" || *key == "tested_on_machines") =>
+        {
+            Ok(if tested {
+                Declaration::TestedTool(DeclaredTool {
+                    name: name.to_owned(),
+                    package: package.to_owned(),
+                })
+            } else {
+                Declaration::Host
+            })
+        }
+        "command-line" if keys == ["host"] && linked => Ok(Declaration::Host),
+        "command-line" if keys == ["host"] => Err(format!(
+            "{package} builds {name}, installed, which does not link atomos-version \
+             (decision 0068)"
+        )),
+        _ => Err(format!(
+            "{package} declares `host`, which is `command-line` or `tool` and alone; a \
+             tool a machine's test runs declares `tested_on_machines = true` beside it, and \
+             a program an image may carry declares `role` instead"
+        )),
+    }
 }
 
 /// `declared`, where its facts hold together; or why they do not: a
@@ -191,11 +254,12 @@ fn held_together(declared: Declared) -> Result<Declared, String> {
     Ok(declared)
 }
 
-/// Every program the workspace at `root` builds, by name, or the first
-/// refusal.
-fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
+/// Every program and tested tool the workspace at `root` builds, by name,
+/// or the first refusal.
+fn derived(root: &Path) -> Result<Derived, String> {
     let workspace = read(&root.join("Cargo.toml"));
     let mut programs = BTreeMap::new();
+    let mut tools = BTreeMap::new();
     for member in &workspace.members {
         let directory = root.join(member);
         let manifest = read(&directory.join("Cargo.toml"));
@@ -215,11 +279,15 @@ fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
         match binaries.as_slice() {
             [] if manifest.program.is_empty() => {}
             [] => return Err(format!("{package} declares a program and builds none")),
-            [name] => {
-                if let Some(declared) = declared(&package, name, &manifest)? {
+            [name] => match declared(&package, name, &manifest)? {
+                Declaration::Program(declared) => {
                     programs.insert(name.clone(), declared);
                 }
-            }
+                Declaration::TestedTool(declared) => {
+                    tools.insert(name.clone(), declared);
+                }
+                Declaration::Host => {}
+            },
             _ => return Err(format!("{package} builds more programs than one")),
         }
     }
@@ -232,7 +300,7 @@ fn derived(root: &Path) -> Result<BTreeMap<String, Declared>, String> {
             ));
         }
     }
-    Ok(programs)
+    Ok(Derived { programs, tools })
 }
 
 /// The name of a program's constant: its name without `atomos-`, in
@@ -244,14 +312,15 @@ fn constant(name: &str) -> String {
         .replace('-', "_")
 }
 
-/// The table's text, of `programs`.
-fn written(programs: &BTreeMap<String, Declared>) -> String {
+/// The table's text, of what the workspace declares.
+fn written(derived: &Derived) -> String {
+    let Derived { programs, tools } = derived;
     let mut text = String::from(
         "// SPDX-License-Identifier: Apache-2.0\n\n\
          //! The table, derived from every workspace member's\n\
          //! `[package.metadata.atomos]` and @generated by `tests/table.rs`,\n\
          //! written again by it under `ATOMOS_BLESS=1`: never edited by hand.\n\n\
-         use crate::{Datum, Program, Role};\n",
+         use crate::{Datum, Program, Role, Tool};\n",
     );
     for declared in programs.values() {
         let role = match declared.role {
@@ -302,6 +371,25 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
         let _ = writeln!(text, "    {},", constant(&declared.name));
     }
     text.push_str("];\n");
+    for declared in tools.values() {
+        let _ = write!(
+            text,
+            "\n/// `{name}`, built by `crates/{package}`.\n\
+             pub const {constant}: Tool = Tool {{\n    \
+             name: {name:?},\n    package: {package:?},\n    profile: {RELEASE:?},\n}};\n",
+            name = declared.name,
+            package = declared.package,
+            constant = constant(&declared.name),
+        );
+    }
+    text.push_str(
+        "\n/// Every tool of the build host's a machine's test runs, by name.\n\
+         pub const TESTED_TOOLS: &[Tool] = &[\n",
+    );
+    for declared in tools.values() {
+        let _ = writeln!(text, "    {},", constant(&declared.name));
+    }
+    text.push_str("];\n");
     text
 }
 
@@ -311,9 +399,11 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
 /// `beside` for
 /// every other program an image carries, which a release ships beside the
 /// command line, `tested` for one no root reaches yet that a machine's test
-/// runs, which the effect stage builds as it would ship, and `none` for
-/// every other one no root reaches yet.
-fn sets(programs: &BTreeMap<String, Declared>) -> BTreeMap<&str, &'static str> {
+/// runs and for every tool a machine's test runs, which the effect stage
+/// builds as they would ship, and `none` for every other program no root
+/// reaches yet.
+fn sets(derived: &Derived) -> BTreeMap<&str, &'static str> {
+    let Derived { programs, tools } = derived;
     let mut open: Vec<&str> = programs
         .values()
         .filter(|declared| declared.carried && (declared.desktop || declared.role == Role::App))
@@ -338,28 +428,46 @@ fn sets(programs: &BTreeMap<String, Declared>) -> BTreeMap<&str, &'static str> {
             };
             (name, set)
         })
+        .chain(tools.keys().map(|name| (name.as_str(), "tested")))
         .collect()
 }
 
-/// The lines the release's shell steps read, of `programs`.
-fn lines(programs: &BTreeMap<String, Declared>) -> String {
+/// The lines the release's shell steps read, of what the workspace
+/// declares: a program or a tested tool a line, by name.
+fn lines(derived: &Derived) -> String {
     let mut text = String::from(
-        "# atomos's programs, derived from every workspace member's\n\
-         # [package.metadata.atomos] and @generated by\n\
+        "# atomos's programs and the tools a machine's test runs, derived from\n\
+         # every workspace member's [package.metadata.atomos] and @generated by\n\
          # crates/atomos-programs/tests/table.rs, written again by it under\n\
-         # ATOMOS_BLESS=1: never edited by hand.\n\
+         # ATOMOS_BLESS=1: never edited by hand. A tool has no directory (-).\n\
          # <program>\t<package>\t<directory>\t<profile>\t<set: desktop, beside, tested, none>\n",
     );
-    let sets = sets(programs);
-    for declared in programs.values() {
+    let sets = sets(derived);
+    let rows = derived
+        .programs
+        .values()
+        .map(|declared| {
+            (
+                declared.name.as_str(),
+                (
+                    declared.package.as_str(),
+                    declared.role.directory().trim_start_matches('/'),
+                    declared.profile.as_str(),
+                ),
+            )
+        })
+        .chain(derived.tools.values().map(|declared| {
+            (
+                declared.name.as_str(),
+                (declared.package.as_str(), "-", RELEASE),
+            )
+        }))
+        .collect::<BTreeMap<_, _>>();
+    for (name, (package, directory, profile)) in rows {
         let _ = writeln!(
             text,
-            "{}\t{}\t{}\t{}\t{}",
-            declared.name,
-            declared.package,
-            declared.role.directory().trim_start_matches('/'),
-            declared.profile,
-            sets[declared.name.as_str()]
+            "{name}\t{package}\t{directory}\t{profile}\t{}",
+            sets[name]
         );
     }
     text
@@ -372,20 +480,20 @@ fn lines(programs: &BTreeMap<String, Declared>) -> String {
 #[test]
 fn the_table_is_what_the_workspace_s_manifests_declare() {
     let root = root();
-    let programs = derived(&root).unwrap_or_else(|why| panic!("{why}"));
-    atomos_testkit::golden::held(root.join(TABLE), written(&programs));
-    atomos_testkit::golden::held(root.join(LINES), lines(&programs));
+    let derived = derived(&root).unwrap_or_else(|why| panic!("{why}"));
+    atomos_testkit::golden::held(root.join(TABLE), written(&derived));
+    atomos_testkit::golden::held(root.join(LINES), lines(&derived));
 }
 
 /// Requirement: the release's shell steps read the same sets the programs
 /// do -- one derivation, two forms. Technique: equivalence of the two
 /// computations, the declarations' here and the library's. Oracle: the
-/// library's `desktop`, `beside` and the programs tested on machines,
-/// against this file's own closure.
+/// library's `desktop`, `beside`, and the programs and tools tested on
+/// machines, against this file's own closure.
 #[test]
 fn the_sets_the_shell_reads_are_the_library_s() {
-    let programs = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
-    let sets = sets(&programs);
+    let derived = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
+    let sets = sets(&derived);
     let named = |set: &str| -> Vec<&str> {
         sets.iter()
             .filter(|(_, held)| **held == set)
@@ -397,15 +505,14 @@ fn the_sets_the_shell_reads_are_the_library_s() {
     };
     assert_eq!(named("desktop"), of_the_library(desktop()));
     assert_eq!(named("beside"), of_the_library(beside()));
-    assert_eq!(
-        named("tested"),
-        of_the_library(
-            PROGRAMS
-                .iter()
-                .filter(|program| program.tested_on_machines)
-                .collect()
-        )
-    );
+    let mut tested: Vec<&str> = PROGRAMS
+        .iter()
+        .filter(|program| program.tested_on_machines)
+        .map(|program| program.name)
+        .chain(TESTED_TOOLS.iter().map(|tool| tool.name))
+        .collect();
+    tested.sort_unstable();
+    assert_eq!(named("tested"), tested);
 }
 
 /// Requirement: every binary target is in the table but the host's own,
@@ -414,7 +521,7 @@ fn the_sets_the_shell_reads_are_the_library_s() {
 /// by fact. Oracle: the manifests.
 #[test]
 fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
-    let programs = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
+    let Derived { programs, tools } = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
     let named: Vec<&str> = PROGRAMS.iter().map(|program| program.name).collect();
     assert_eq!(
         named,
@@ -434,6 +541,16 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
             declared.needs
         );
     }
+    assert_eq!(
+        TESTED_TOOLS
+            .iter()
+            .map(|tool| (tool.name, tool.package, tool.profile))
+            .collect::<Vec<_>>(),
+        tools
+            .values()
+            .map(|tool| (tool.name.as_str(), tool.package.as_str(), RELEASE))
+            .collect::<Vec<_>>()
+    );
 }
 
 /// Requirement: a program lives where its role puts it (the coordinator's
@@ -512,11 +629,6 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "`surname`, no fact of a program",
         ),
         (
-            "host = \"server\"\n",
-            true,
-            "`host`, which is `command-line` or `tool`",
-        ),
-        (
             "role = \"app\"\nneeds = \"atomos-b\"\n",
             true,
             "`needs`, which is strings",
@@ -577,14 +689,121 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
         why.contains("does not link atomos-version (decision 0068)"),
         "{why}"
     );
+}
+
+/// The refusal of a `host` declared with what cannot stand beside it, and
+/// its way out.
+const WAY_OUT: &str = "`host`, which is `command-line` or `tool` and alone; a tool a machine's \
+                       test runs declares `tested_on_machines = true` beside it, and a program \
+                       an image may carry declares `role` instead";
+
+/// Requirement: a program of the build host declares `host` alone -- a tool
+/// a machine's test runs `tested_on_machines` beside it -- and any other
+/// combination is refused naming its package and the way out; the command
+/// line links atomos-version (decision 0068). Technique: one breaker per
+/// refusal, on a workspace of one member, and the two forms it takes.
+/// Oracle: the derivation's contract, as this file's documentation states
+/// it.
+#[test]
+fn a_program_of_the_host_declared_otherwise_is_refused_with_the_way_out() {
+    let version = "[dependencies]\natomos-version = { workspace = true }\n";
+    for (declared, binary, refused) in [
+        ("host = \"server\"\n", true, WAY_OUT),
+        (
+            "host = \"tool\"\ntested_on_machines = true\ncarried = false\n",
+            true,
+            WAY_OUT,
+        ),
+        (
+            "host = \"command-line\"\ntested_on_machines = true\n",
+            true,
+            WAY_OUT,
+        ),
+        ("host = \"tool\"\nrole = \"service\"\n", true, WAY_OUT),
+        (
+            "host = \"tool\"\ntested_on_machines = \"yes\"\n",
+            true,
+            "`tested_on_machines`, which is true or false",
+        ),
+        (
+            "host = \"tool\"\ntested_on_machines = true\n",
+            false,
+            "declares a program and builds none",
+        ),
+    ] {
+        let workspace = tempfile_workspace(declared, version, binary);
+        let why = derived(workspace.path()).expect_err(declared);
+        assert!(why.contains(refused), "{why}");
+        assert!(why.starts_with("atomos-a "), "{why}");
+    }
     let command = tempfile_workspace("host = \"command-line\"\n", "", true);
     let why = derived(command.path()).expect_err("unversioned command line");
     assert!(
         why.contains("does not link atomos-version (decision 0068)"),
         "{why}"
     );
+    let versioned = tempfile_workspace("host = \"command-line\"\n", version, true);
+    assert_eq!(derived(versioned.path()), Ok(Derived::default()));
     let tool = tempfile_workspace("host = \"tool\"\n", "", true);
-    assert_eq!(derived(tool.path()), Ok(BTreeMap::new()));
+    assert_eq!(derived(tool.path()), Ok(Derived::default()));
+}
+
+/// Requirement: a tool of the host's is in the table, apart from the
+/// programs and with no role, where its crate declares that a machine's test
+/// runs it, and only there -- so that the effect stage builds it, and builds
+/// no other tool (the coordinator's brief testedtools, 2026-12-26).
+/// Technique: decision table over `tested_on_machines` -- declared true,
+/// declared false, not declared -- on a workspace of one member. Oracle: the
+/// derivation's contract, as this file's documentation states it, and the
+/// shell's line of a tool, which names no directory.
+#[test]
+fn a_tool_is_in_the_table_where_a_machine_s_test_runs_it_and_only_there() {
+    let tested = tempfile_workspace("host = \"tool\"\ntested_on_machines = true\n", "", true);
+    let derived_tested = derived(tested.path());
+    let tool = DeclaredTool {
+        name: "atomos-a".to_owned(),
+        package: "atomos-a".to_owned(),
+    };
+    assert_eq!(
+        derived_tested,
+        Ok(Derived {
+            programs: BTreeMap::new(),
+            tools: BTreeMap::from([("atomos-a".to_owned(), tool)]),
+        })
+    );
+    let derived_tested = derived_tested.unwrap_or_default();
+    assert_eq!(
+        lines(&derived_tested).lines().last(),
+        Some("atomos-a\tatomos-a\t-\trelease\ttested")
+    );
+    assert!(
+        written(&derived_tested).contains(
+            "pub const A: Tool = Tool {\n    name: \"atomos-a\",\n    package: \"atomos-a\",\n    \
+             profile: \"release\",\n};\n\n/// Every tool of the build host's a machine's test \
+             runs, by name.\npub const TESTED_TOOLS: &[Tool] = &[\n    A,\n];\n"
+        ),
+        "{}",
+        written(&derived_tested)
+    );
+    for declared in [
+        "host = \"tool\"\ntested_on_machines = false\n",
+        "host = \"tool\"\n",
+    ] {
+        let untested = tempfile_workspace(declared, "", true);
+        let derived_untested = derived(untested.path());
+        assert_eq!(derived_untested, Ok(Derived::default()), "{declared}");
+        let derived_untested = derived_untested.unwrap_or_default();
+        assert!(
+            written(&derived_untested).ends_with("pub const TESTED_TOOLS: &[Tool] = &[\n];\n"),
+            "{declared}"
+        );
+        assert!(
+            lines(&derived_untested)
+                .lines()
+                .all(|line| line.starts_with('#')),
+            "{declared}"
+        );
+    }
 }
 
 /// A workspace of one member, `atomos-a`, declaring `declared` in
@@ -644,14 +863,34 @@ impl Drop for Scratch {
 }
 
 /// Requirement: a program is found by its name, and only a program of the
-/// table is. Technique: equivalence classes. Oracle: the table.
+/// table is; a tool a machine's test runs likewise, among the tools alone.
+/// Technique: equivalence classes. Oracle: the table.
 #[test]
-fn a_program_is_found_by_its_name() {
+fn a_program_and_a_tested_tool_are_found_by_their_names() {
     for listed in PROGRAMS {
         assert_eq!(program(listed.name), Some(listed));
     }
     assert_eq!(program("atomos"), None, "the command line is the host's");
     assert_eq!(program("atomos-xtask"), None, "a tool is the host's");
+    for listed in TESTED_TOOLS {
+        assert_eq!(tested_tool(listed.name), Some(listed));
+        assert_eq!(program(listed.name), None, "a tool is no program");
+    }
+    assert_eq!(
+        tested_tool("atomos-hardware-harness").map(|tool| tool.package),
+        Some("atomos-hardware-harness"),
+        "the hardware harness, which a machine's test puts on its machine"
+    );
+    assert_eq!(
+        tested_tool("atomos-xtask"),
+        None,
+        "a tool no machine's test runs"
+    );
+    assert_eq!(
+        tested_tool("atomos-device-signer"),
+        None,
+        "a program is no tool"
+    );
 }
 
 /// Requirement: a program carries the data its crate declares, each kind
