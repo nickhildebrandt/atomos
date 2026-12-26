@@ -3,17 +3,17 @@
 //! What a build gives its steps' programs in place of a network (§15.5).
 #![expect(
     clippy::disallowed_methods,
-    reason = "the tests of what a build gives its programs run the dpkg step, a recipe and the facility's question through it (§7a rule 17)"
+    reason = "the tests of what a build gives its programs run the dpkg step and a recipe through it (§7a rule 17)"
 )]
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use atomos_modulekit::facility::{self, Environment, Facility};
+use atomos_modulekit::facility::{self, Facility};
 use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::packages::{Installation, VARIABLES};
-use atomos_modulekit::recipes::{OpenZfs, Question, Recipe, XdpIngress};
+use atomos_modulekit::recipes::{OpenZfs, Recipe, XdpIngress};
 use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox, Wanted};
@@ -22,13 +22,13 @@ use super::{Supplied, Supplies, Unadmitted, Watched};
 use crate::index::Catalogue;
 use crate::manifest::digest;
 
-/// A sandbox that answers every question with the question, and keeps
-/// the programs it was asked to run, and under whose grant.
+/// A sandbox that keeps the programs it was asked to run, and under whose
+/// grant.
 #[derive(Default)]
 struct Answering {
     ran: Mutex<Vec<(Holder, Vec<String>)>>,
     given: Mutex<Vec<BTreeMap<String, String>>>,
-    /// The room each grant it was lent came with, run or asked.
+    /// The room each grant it was lent to run came with.
     rooms: Mutex<Vec<Option<Room>>>,
 }
 
@@ -50,19 +50,6 @@ impl Sandbox for Answering {
             .expect("held by nobody")
             .push(environment.clone());
         Ok(())
-    }
-    fn ask(&self, _: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
-        self.rooms
-            .lock()
-            .expect("held by nobody")
-            .push(grant.room());
-        let command = grant.asked();
-        let environment = grant.variables();
-        self.given
-            .lock()
-            .expect("held by nobody")
-            .push(environment.clone());
-        Ok(format!("asked {}", command.join(" ")).into_bytes())
     }
     /// The grant's commands kept as a run's, under its holder, and its
     /// variables as given: nothing built.
@@ -204,11 +191,10 @@ fn a_build_that_gives_no_recipe_lays_no_environment_for_one() {
     assert!(answering.ran.lock().expect("held by nobody").is_empty());
 }
 
-/// Verifies: Q-308. Technique: partition (room, none; image, environment; run, ask). Oracle: specification (the room the step declared).
-/// Every run held to its step's room: what a step runs or asks, in the
-/// image or in the environment the facility gives it, reaches the sandbox
-/// under the step's room, dated as before; a sandbox lent no room lends
-/// none.
+/// Verifies: Q-308. Technique: partition (room, none; image, environment). Oracle: specification (the room the step declared).
+/// Every run held to its step's room: what a step runs, in the image or in
+/// the environment the facility gives it, reaches the sandbox under the
+/// step's room, dated as before; a sandbox lent no room lends none.
 #[test]
 fn every_program_a_step_runs_is_held_to_its_step_s_room() {
     let answering = Answering::default();
@@ -245,14 +231,14 @@ fn every_program_a_step_runs_is_held_to_its_step_s_room() {
     Installation::default()
         .installed(&environment, &mut image)
         .expect("ran");
-    let unheld: &dyn Facility = &Supplied {
+    let unheld = Supplied {
         sandbox: &answering,
         supplies: None,
         room: None,
     };
-    Question::UserIds
-        .asked(unheld, &mut Environment::new())
-        .expect("asked");
+    Installation::default()
+        .installed(&unheld, &mut image)
+        .expect("ran");
     assert_eq!(
         answering.rooms.lock().expect("held by nobody").as_slice(),
         [Some(room), Some(room), None]
@@ -267,7 +253,7 @@ fn every_program_a_step_runs_is_held_to_its_step_s_room() {
 #[test]
 fn every_program_is_given_the_archive_s_moment_unless_its_step_gives_one() {
     // Q-277: the date of the release's own suite, as SOURCE_DATE_EPOCH,
-    // to every program run and every one asked -- and a step's own
+    // to every program run and every recipe built -- and a step's own
     // value stands.
     let answering = Answering::default();
     let fetch = |_: &str, _: u64| -> Result<Vec<u8>, crate::upstream::Unfetched> { Ok(Vec::new()) };
@@ -287,7 +273,7 @@ fn every_program_is_given_the_archive_s_moment_unless_its_step_gives_one() {
         supplies: Some(&dated),
         room: None,
     };
-    let (mut image, mut environment) = (Rootfs::new(), Environment::new());
+    let mut image = Rootfs::new();
     Installation::default()
         .installed(&supplied, &mut image)
         .expect("ran");
@@ -295,9 +281,6 @@ fn every_program_is_given_the_archive_s_moment_unless_its_step_gives_one() {
         .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
         .collect();
     let facility: &dyn Facility = &supplied;
-    Question::UserIds
-        .asked(facility, &mut environment)
-        .expect("asked");
     let root = Rootfs::new();
     let over = facility::Recipe {
         root: &root,
@@ -316,16 +299,10 @@ fn every_program_is_given_the_archive_s_moment_unless_its_step_gives_one() {
         variables.insert(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned());
         variables
     };
-    let asked = [
-        ("LC_ALL", "C.UTF-8"),
-        ("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"),
-    ]
-    .map(|(name, value)| (name.to_owned(), value.to_owned()));
     assert_eq!(
         given.as_slice(),
         [
             dated(own),
-            dated(BTreeMap::from(asked)),
             Recipe::OpenZfs(DATED_BY_ITSELF).variables(),
             Recipe::XdpIngress(UNDATED).variables(),
         ]
@@ -452,18 +429,6 @@ fn a_step_s_programs_reach_the_sandbox_and_mark_the_step() {
             vec!["/usr/bin/dpkg".to_owned(), "--audit".to_owned()]
         )]
     );
-    // What a recipe asks of its environment is asked there, of the
-    // facility's sandbox -- not of the image's, so the step is not
-    // marked for it -- and answered as it was said.
-    let asking = watched();
-    let facility: &dyn Facility = &asking;
-    assert_eq!(
-        Question::GroupIds
-            .asked(facility, &mut Environment::new())
-            .expect("answered"),
-        b"asked /usr/bin/cat /proc/self/gid_map"
-    );
-    assert!(!asking.used.load(Ordering::Relaxed));
     // What the programs want fetched is the build's to fetch, and this
     // one read no index: refused, and nothing ran for it.
     let fetching = watched();

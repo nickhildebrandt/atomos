@@ -510,13 +510,12 @@ impl Supplied<'_> {
 }
 
 /// The name a refusal of the build's own facility carries, where no
-/// module's step asked: atomos's own programs ([`crate::programs`]).
+/// module's step asked: the build's own.
 const BUILD: ModuleId = ModuleId::new("build");
 
 /// The build facility its programs run in: what the build gives a recipe,
-/// and itself as the environment's sandbox -- the facility atomos's own
-/// programs are built in ([`crate::programs`]), and the one a step that
-/// builds from source is given, through the step's watched sandbox.
+/// and itself as the environment's sandbox -- the one a step that builds
+/// from source is given, through the step's watched sandbox.
 impl Facility for Supplied<'_> {
     fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {
         self.recipes()?;
@@ -589,7 +588,7 @@ impl Facility for Watched<'_> {
         self.supplied.sign_module(module)
     }
 
-    /// What the facility's doors run, ask and build in: never the step's
+    /// What the facility's door builds in: never the step's
     /// watched sandbox, so that a recipe built through it leaves the step
     /// unmarked. No program of it touches the image -- its root is the
     /// environment, read-only, and only its output comes back, for the step

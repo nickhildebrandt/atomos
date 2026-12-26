@@ -2,11 +2,11 @@
 
 //! The addresses below which the build's own code fetches, whatever the
 //! project names: Debian's archive and its history on snapshot.debian.org,
-//! the Rust project's releases and crates.io's crates. Each is a constant
-//! here, which the code that fetches below it names and the threat
-//! protection reads (`atomos_config::threats`): a base the build moves to
-//! another host is passed by the same edit, never refused by a feed that
-//! lists it (decision 0089, roadmap M5.53). The archive fetcher asks each
+//! and crates.io's crates. Each is a constant here, which the code that
+//! fetches below it names and the threat protection reads
+//! (`atomos_config::threats`): a base the build moves to another host is
+//! passed by the same edit, never refused by a feed that lists it (decision
+//! 0089, roadmap M5.53). The archive fetcher asks each
 //! under the archive's policy (`atomos_https::policy::ARCHIVE`), which
 //! reaches any host: the project's sources and recipes name the rest.
 
@@ -21,7 +21,12 @@ pub const DEBIAN_ARCHIVE: &str = "https://deb.debian.org/";
 /// host.
 pub const DEBIAN_ARCHIVE_PLAIN: &str = "http://deb.debian.org/";
 
-/// The Rust project's releases: a toolchain and its signature.
+/// The Rust project's releases: a toolchain and its signature, below which
+/// the reader of a Rust release (`atomos_engine::programs::toolchain`)
+/// holds a release's components to be. Not in [`ALL`]: no build fetches
+/// below it since decision 0045's builder went (2026-12-26) --
+/// `atomos-manual-build`'s `rust verify` reads the files it is handed -- so
+/// the threat protection passes its host no more.
 pub const RUST_RELEASES: &str = "https://static.rust-lang.org/dist";
 
 /// Where crates.io serves every crate's `.crate`, by name and version.
@@ -38,10 +43,6 @@ pub const ALL: &[(&str, &str)] = &[
     (
         DEBIAN_SNAPSHOT,
         "Debian's archive as it was, which a lock list pins",
-    ),
-    (
-        RUST_RELEASES,
-        "the Rust project's releases, which the image programs are compiled with",
     ),
     (
         CRATES,
