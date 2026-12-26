@@ -2600,6 +2600,7 @@ dependencies = [
  "atomos-error",
  "atomos-escl-simulator",
  "atomos-etcd",
+ "atomos-frametrace",
  "atomos-hardware",
  "atomos-http",
  "atomos-image-names",
