@@ -37,6 +37,7 @@ use super::{
 use crate::accounts::MACHINE_PIDS;
 use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
+use crate::schema::dns::Resolution;
 use crate::schema::networks::Role;
 use command_line::command_line;
 use helpers::{confined_helpers, helper_layers};
@@ -211,6 +212,22 @@ pub const RESOLVER_NOT_UNPACKED: [&str; 5] = [
     "/usr/libexec/unbound-helper",
     "/etc/init.d/unbound",
     "/etc/insserv.conf.d/unbound",
+];
+
+/// What of Unbound's package an image does not carry because atomos's own
+/// client speaks Unbound's control protocol (decision 0313): Debian's
+/// `unbound-control`, which read Unbound's whole configuration and listed
+/// the machine's addresses over netlink for each command; the script that
+/// makes it certificates for a control over TLS no machine opens; and
+/// munin's plugin, a shell script that runs it for a munin no machine has
+/// (no shell program ships, the owner, D-20261223-0745). Unbound's own
+/// reload is `atomos-unbound-reload`, the feeds' loader and the lease names
+/// tell it by the client, and a breaker that sets a view's zone asks the
+/// test daemon. The manual pages stay, as every package's do.
+pub const RESOLVER_CONTROL_NOT_UNPACKED: [&str; 3] = [
+    "/usr/sbin/unbound-control",
+    "/usr/sbin/unbound-control-setup",
+    "/usr/share/munin/plugins/unbound_munin_",
 ];
 
 /// The ceiling for the DHCP server of a network, Kea, in tenths: Debian's
@@ -1968,7 +1985,8 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
 
 /// That the resolver, where one is served, runs under atomos's own unit and
 /// no other: systemd reads it from [`RESOLVER_UNIT`], as the `unbound`
-/// account, reloaded by `unbound-control` and with nothing run around its
+/// account, reloaded by atomos's own program (`atomos-unbound-reload`,
+/// decision 0313) and with nothing run around its
 /// start; and nothing of [`RESOLVER_NOT_UNPACKED`] is on the machine (Q-091,
 /// measurement 0225). Asked of the running machine, as systemd reads the
 /// unit -- so that a package's unit a filter missed, which atomos's own would
@@ -2004,16 +2022,50 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
                 "-c".to_owned(),
                 format!(
                     "test \"{}\" = {RESOLVER_UNIT} && test \"{}\" = unbound && test -z \"{}{}\" && \
-                     case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
-                     esac && {}",
+                     case \"{}\" in *'argv[]={reload} ;'*) ;; *) exit 1 ;; esac && {}",
                     shown("FragmentPath"),
                     shown("User"),
                     shown("ExecStartPre"),
                     shown("ExecStopPost"),
                     shown("ExecReload"),
                     gone.join(" && "),
+                    reload = atomos_programs::UNBOUND_RELOAD.path,
                 ),
             ],
+        },
+    })
+}
+
+/// That Debian's control program of Unbound is not on a machine that runs
+/// the resolver, nor its certificates' script or munin's plugin that runs it
+/// ([`RESOLVER_CONTROL_NOT_UNPACKED`], decision 0313) -- not shipped at all,
+/// as the modules of [`module_tree`]'s categories are: atomos's own client
+/// is the one that tells Unbound -- its reload, the feeds' loader, the
+/// lease names -- and a program that read the resolver's configuration and
+/// the machine's addresses to tell it anything is not there to run. Asked
+/// of the running machine, so that a filter dpkg did not apply is found.
+/// Broken by a program put where Debian's was, and taken away again.
+///
+/// Class P: each path of [`RESOLVER_CONTROL_NOT_UNPACKED`] absent.
+fn unbound_control_not_shipped(config: &Config) -> Option<Expectation> {
+    if !matches!(config.resolution(), Resolution::Local(_)) {
+        return None;
+    }
+    let [control, ..] = RESOLVER_CONTROL_NOT_UNPACKED;
+    let gone: Vec<String> = RESOLVER_CONTROL_NOT_UNPACKED
+        .iter()
+        .map(|path| format!("test ! -e {path}"))
+        .collect();
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("ln -s /usr/bin/true {control}"),
+            mends: format!("rm {control}"),
+        },
+        id: "hardening:not_shipped/unbound_control".to_owned(),
+        level: Level::Two,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec!["sh".to_owned(), "-c".to_owned(), gone.join(" && ")],
         },
     })
 }
@@ -2387,6 +2439,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(udisks_udf_read_only(config));
     out.extend(confinement(config));
     out.extend(resolver_s_own_unit(config));
+    out.extend(unbound_control_not_shipped(config));
     every_unit_held(config, &mut out);
     out.push(nothing_denied());
     if config.desktop.is_none() && config.kiosk.is_none() {
