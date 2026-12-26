@@ -224,6 +224,11 @@ const PLAIN: &str = "plain";
 /// [`SIZED_BY_THE_POOL`] for the bytes.
 const RESERVE: &str = "reserve:";
 
+/// The input saying how many journals journald may rotate at once on the
+/// machine, which the journal's room is sized for beside its pool
+/// (`atomos_config::schema::Config::journals`): `journals:<pool>`, a number.
+const JOURNALS: &str = "journals:";
+
 /// The bytes a reservation the machine sizes from its pool is said as: the
 /// journal's, [`atomos_config::schema::storage::journal_reservation`] of the pool's size.
 const SIZED_BY_THE_POOL: &str = "tenth";
@@ -553,6 +558,10 @@ fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
         .collect::<Vec<_>>()
         .join("\n");
     step.with(format!("{RESERVE}{}", first.name.value), room)
+        .with(
+            format!("{JOURNALS}{}", first.name.value),
+            config.journals().to_string(),
+        )
         .writes(unit(&reserving))
         .writes(unit(&format!("local-fs.target.wants/{reserving}")))
 }
@@ -902,7 +911,13 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             early_loaded(build.image, pool, value)?;
         } else if let Some(pool) = key.strip_prefix(RESERVE) {
             let early = step.inputs.contains_key(&format!("{EARLY}{pool}"));
-            reserving(build.image, pool, &room_of(pool, value)?, early)?;
+            let room = room_of(pool, value)?;
+            let journals = step
+                .inputs
+                .get(&format!("{JOURNALS}{pool}"))
+                .and_then(|journals| journals.parse::<u64>().ok())
+                .ok_or_else(|| unplanned(&format!("the journals of {pool} said as no number")))?;
+            reserving(build.image, pool, (&room, journals), early)?;
         }
     }
     each_mounted(build.image, &datasets)?;
@@ -1292,7 +1307,8 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
 /// the early key's unit made them -- by a unit of its own -- `room` the datasets
 /// and their bytes, none for the journal's, which keeps what journald fills
 /// at most of a filesystem the pool bounds and the room of its writes above
-/// it ([`atomos_config::schema::storage::journal_reservation`]). The rest
+/// it for the machine's `journals`
+/// ([`atomos_config::schema::storage::journal_reservation`]). The rest
 /// of the pool filled, they still have theirs:
 /// journald keeps writing, and the keyring keeps what it is handed. A
 /// reservation the pool has no room for is said at the error level, and
@@ -1300,10 +1316,10 @@ fn room_of<'a>(pool: &str, value: &'a str) -> Result<Vec<(&'a str, Option<u64>)>
 fn reserving(
     image: &mut Rootfs,
     pool: &str,
-    room: &[(&str, Option<u64>)],
+    (room, journals): (&[(&str, Option<u64>)], u64),
     early: bool,
 ) -> Result<(), Error> {
-    let script = reserve(pool, room);
+    let script = reserve(pool, room, journals);
     let mut service = Service::new(
         reserve_unit(pool).trim_end_matches(".service"),
         format!("Keep room on the pool {pool} for what atomos keeps on it"),
@@ -1329,15 +1345,16 @@ fn reserving(
 }
 
 /// What sets the reservations of [`reserving`], as `sh` runs it: the
-/// journal's [`atomos_config::schema::storage::journal_reservation`] of the pool's size.
-fn reserve(pool: &str, room: &[(&str, Option<u64>)]) -> String {
+/// journal's [`atomos_config::schema::storage::journal_reservation`] of the
+/// pool's size for the machine's `journals`.
+fn reserve(pool: &str, room: &[(&str, Option<u64>)], journals: u64) -> String {
     let mut script = format!(
         "failed=0; \
          size=$({ZPOOL} get -Hp -o value size {pool}) || exit 1; \
          {journal}; \
          reserve() {{ {ZFS} set reservation=\"$2\" \"$1\" || {{ echo \"<3>$1 keeps no room of \
          its own: the pool {pool} has not $2 bytes left for it\"; failed=1; }}; }};",
-        journal = journal_reservation_said()
+        journal = journal_reservation_said(journals)
     );
     for (one, size) in room {
         let bytes = size.map_or_else(|| "$journal".to_owned(), |size| size.to_string());
@@ -1846,6 +1863,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
                 ("data/atomos-journal", None),
                 ("data/atomos-keyring", Some(67_108_864)),
             ],
+            atomos_config::schema::journal::TESTED_JOURNALS,
         )
         .replace(super::ZPOOL, &by(&at.join("zpool")))
         .replace(super::ZFS, &by(&at.join("zfs")));
@@ -1882,7 +1900,7 @@ case \"$2\" in \"reservation=$REFUSED\") exit 1 ;; esac
             assert!(
                 asked.starts_with(&format!(
                     "set reservation={} data/atomos-journal\n",
-                    journal_reservation(size)
+                    journal_reservation(size, atomos_config::schema::journal::TESTED_JOURNALS)
                 )),
                 "{size}: {asked}"
             );
@@ -2232,7 +2250,14 @@ esac
             units.push((loading(&datasets.keyed, false), Some(&keyed)));
         }
         let room: Vec<(&str, Option<u64>)> = vec![("data/atomos-journal", None)];
-        units.push((super::reserve("data", &room), None));
+        units.push((
+            super::reserve(
+                "data",
+                &room,
+                atomos_config::schema::journal::TESTED_JOURNALS,
+            ),
+            None,
+        ));
         for (script, credentials) in units {
             let output = ran(at, &script, credentials.map(PathBuf::as_path), crash_at);
             if !output.status.success() {

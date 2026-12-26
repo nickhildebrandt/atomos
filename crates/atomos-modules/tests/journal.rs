@@ -121,11 +121,12 @@ fn a_machine_without_a_pool_keeps_its_journal_in_memory_for_ninety_days() {
             "SplitMode=uid",
             "Seal=no",
             "RuntimeMaxUse=64M",
+            "SystemMaxFileSize=16M",
             "Compress=yes",
             "MaxRetentionSec=0",
             "MaxFileSec=777600s",
-            "SystemMaxFiles=1100",
-            "RuntimeMaxFiles=1100"
+            "SystemMaxFiles=1356",
+            "RuntimeMaxFiles=1356"
         ]
     );
     // The ninety days are the retention's, over journald's directory in
@@ -180,11 +181,12 @@ fn a_machine_with_a_pool_keeps_it_on_the_first_in_a_dataset_nothing_runs_from() 
             "SplitMode=uid",
             "Seal=no",
             "RuntimeMaxUse=64M",
+            "SystemMaxFileSize=16M",
             "Compress=yes",
             "MaxRetentionSec=0",
             "MaxFileSec=259200s",
-            "SystemMaxFiles=1100",
-            "RuntimeMaxFiles=1100"
+            "SystemMaxFiles=1356",
+            "RuntimeMaxFiles=1356"
         ]
     );
     kept_by_the_retention(
@@ -325,15 +327,16 @@ fn a_file_is_written_for_a_tenth_of_the_days_kept_and_as_many_kept_as_they_need(
     // smaller of journald's month and a tenth of the security evidence's days, so an entry
     // outlives its days by no more than that tenth; and journald's count of
     // files raised to what those days need in a hundred journals -- the
-    // system's and each person's -- so that no file goes by its count
-    // before its days. Technique: boundary value analysis -- a day, a week,
+    // system's and each person's -- and to the 256 files journald's most is
+    // cut into by size (decision 0094 as amended 2026-12-25), so that no
+    // file goes by its count before its days. Technique: boundary value analysis -- a day, a week,
     // the last days a tenth of which is under a month, the longest keep.
     for (days, file_for, files) in [
-        (1, 8_640, 1_100),
-        (7, 60_480, 1_100),
-        (304, 2_626_560, 1_100),
-        (305, 2_629_800, 1_200),
-        (3650, 2_629_800, 12_100),
+        (1, 8_640, 1_356),
+        (7, 60_480, 1_356),
+        (304, 2_626_560, 1_356),
+        (305, 2_629_800, 1_456),
+        (3650, 2_629_800, 12_356),
     ] {
         let configuration = text(
             &build_on(

@@ -321,3 +321,13 @@ made, and ends well; and that `journalctl --verify` passes after it.
 > security evidence's, the project's `retention.security_evidence`; every
 > text the journal module and the time service write names that class.
 > The mechanism stays as decided.
+
+> **Amended 2026-12-25** (landmends; [decision 0094](0094-one-state-model.md)
+> as amended the same day): journald's files are 16 MiB at most
+> (`SystemMaxFileSize=16M`), so that its rotation's hash tables fit the
+> journal's room on a full pool. Its most of 4 GiB is then cut into 256
+> files by size alone, closed by a busy machine before their days, where
+> journald's own 128 MiB made 32; the count of files counts them besides
+> the files the days need in a hundred journals (`SystemMaxFiles=` and
+> `RuntimeMaxFiles=`, 1 356 for any keep up to 304 days, where it was
+> 1 100), so that the count still removes no file before its days.

@@ -1087,6 +1087,16 @@ fn a_step_the_planner_does_not_make_is_refused_rather_than_guessed_at() {
             ][..],
             "the room of data said as",
         ),
+        // The journals the journal's room is for said as no number.
+        (
+            &[
+                ("pool:data", "plain 1 single internal"),
+                ("arc", "50"),
+                ("reserve:data", "data/atomos-journal 134217728"),
+                ("journals:data", "three"),
+            ][..],
+            "the journals of data said as no number",
+        ),
         // A key no dataset is encrypted with (Q-399).
         (
             &[

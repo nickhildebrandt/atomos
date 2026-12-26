@@ -466,8 +466,9 @@ const PROBE_BLOCK: u32 = 4096;
 /// as it says it as it starts -- by a file of the attacker's in its dataset,
 /// which ZFS counts as it counts journald's (journald's own files reach it
 /// at tens of kilobytes a second) --, and once every place took its writes,
-/// journald rotates its journal: the file renamed and another made
-/// (decision 0100). Broken by the journal's room without the room of its
+/// journald rotates every journal file it keeps, the system's and each
+/// user's: each renamed and another made ([`every_journal_rotated`];
+/// decision 0100). Broken by the journal's room without the room of its
 /// writes ([`crate::schema::journal::room`]), every other left as it is, and
 /// kept again by the unit that keeps them.
 fn disk_fill(config: &Config) -> Option<Expectation> {
@@ -493,7 +494,7 @@ fn disk_fill(config: &Config) -> Option<Expectation> {
          \"the attacker stopped writing with $left bytes of the pool left: it was not the pool \
          that refused it\"; zpool sync {name}; from=$(awk 'NR > 2 {{ last = $1 }} END {{ print \
          last + 0 }}' \
-         /proc/spl/kstat/zfs/{name}/txgs); \
+         /proc/spl/kstat/zfs/{name}/txgs); was_written=$({written}); \
          reserved=$(zfs get -Hp -r -s local -o name,value reservation {name} | awk '$2 > 0 {{ \
          print $1 }}'); \
          probe() {{ at=$1; trap 'rm -f \"$at/.atomos-attack-probe\" \
@@ -513,31 +514,16 @@ fn disk_fill(config: &Config) -> Option<Expectation> {
          and refreservation $(zfs get -Hp -o value used,available,reservation,refreservation \
          \"$kept\" | paste -sd ' '); the journal's files $(du -sb /var/log/journal 2>&1 | \
          cut -f1) bytes; the most the pool dirtied in three transaction groups since it was \
-         filled {dirtied} bytes; the pool's dirty bytes by transaction group $(awk 'NR > 2 {{ \
-         print $1 \":\" $4 }}' \
-         /proc/spl/kstat/zfs/{name}/txgs | tail -n 4 | paste -sd ' '); $(zpool list -Hp -o \
+         filled {dirtied} bytes; the pool's dirty bytes by transaction group {by_group}; \
+         written since, by dataset: {by_dataset}; $(zpool list -Hp -o \
          name,size,allocated,free,freeing {name}); said \
          $(cat \"$said\"); $(zfs list -Hp -r -o name,used,available,reservation,refreservation \
          {name} | tr '\\n\\t' '; ')\"; \
          rm -f \"$said\"; \
          noted \"with the pool filled from above, $kept took {ROUNDS} files made, written, synced \
          and renamed, every other place written at once\"; done; \
-         archived=$(find \"$journaled\" -name 'system@*.journal' | wc -l); journalctl --rotate; \
-         [ \"$(find \"$journaled\" -name 'system@*.journal' | wc -l)\" -gt \"$archived\" ] || \
-         fail \"journald, at its most, did not rotate once the pool was filled: used, available \
-         and reservation $(zfs get -Hp -o value used,available,reservation {journal} | paste \
-         -sd ' ')\"; \
-         dirtied={dirtied}; [ \"$dirtied\" -le {DIRTIED} ] || fail \"the pool dirtied $dirtied \
-         bytes in three transaction groups once it was filled, more than the {DIRTIED} the \
-         journal's room was proven under (schema::journal::DIRTIED): the rooms are to be proven \
-         anew\"; [ \"$dirtied\" -ge {PROBE_BLOCK} ] || fail \"the pool's dirt since it \
-         was filled read $dirtied bytes in three transaction groups, under writes of a \
-         {PROBE_BLOCK}-byte block to every kept place: the reading measured nothing; the pool's \
-         dirty bytes by transaction group from $from $(awk 'NR > 2 {{ print $1 \":\" $4 }}' \
-         /proc/spl/kstat/zfs/{name}/txgs | tail -n 6 | paste -sd ' ')\"; \
-         noted \"with the journal at journald's most, $most bytes, and the pool filled from \
-         above, journald rotated; the most the pool dirtied in three transaction groups since \
-         it was filled: $dirtied bytes\"; \
+         {rotated}\
+         {dirt}\
          systemd-run --quiet --wait --collect --slice=base-agent.slice \
          --unit=atomos-layers-marker echo atomos-marker-filled; \
          {marked} >/dev/null || fail \"the journal took no line once the pool was filled\"; \
@@ -545,7 +531,12 @@ fn disk_fill(config: &Config) -> Option<Expectation> {
          be taken away\"",
         judged = judged("the pool was filled from above"),
         at_its_most = at_journald_s_most(name, &journal, &attacker),
+        dirt = dirt_judged(name),
         dirtied = dirtied_since(name),
+        by_group = dirtied_by_group(name),
+        by_dataset = written_since(name),
+        written = written_by_dataset(name),
+        rotated = every_journal_rotated(&journal),
         filled = reading::says_line(
             "--since \"@$since\" -u atomos-attack-1 -o cat",
             "atomos-attack-filled",
@@ -559,7 +550,7 @@ fn disk_fill(config: &Config) -> Option<Expectation> {
     );
     Some(Expectation {
         breaker: Breaker::Commands {
-            breaks: broken(name, &journal),
+            breaks: broken(&journal),
             mends: format!("systemctl restart {}", reserve_unit(name)),
         },
         id: "exhaustion:disk_fill".to_owned(),
@@ -594,16 +585,26 @@ fn at_journald_s_most(name: &str, journal: &str, attacker: &str) -> String {
          zpool sync {name}; }}; trap taken EXIT; trap \
          'exit 124' \
          TERM; \
-         most=$({started} | sed -n 's/^System Journal (.*) is .*, \
-         max \\([0-9.]*\\)\\([KMGT]\\)\\{{0,1\\}}, .*/\\1 \\2/p' | head -n 1 | \
-         awk '{{ m = 1; if ($2 == \"K\") m = 2^10; if ($2 == \"M\") m = 2^20; if \
-         ($2 == \"G\") m = 2^30; if ($2 == \"T\") m = 2^40; printf \"%d\", $1 * m }}'); \
+         most={most}; \
          [ -n \"$most\" ] || fail \"journald said no most for the journal it keeps on the pool\"; \
          used=$(zfs get -Hp -o value used {journal}); [ \"$most\" -le \"$used\" ] || dd \
          if=/dev/urandom of=\"$journaled/.atomos-attack-journal\" bs=1M count=$(((most - used) \
          / 1048576)) conv=fsync >/dev/null 2>&1 || fail \"the journal's dataset took no file up \
          to journald's most, $most bytes: $(zfs get -Hp -o value used,available,reservation \
          {journal} | paste -sd ' ')\"; ",
+        most = journald_s_most(),
+    )
+}
+
+/// The most journald keeps of the journal on the pool, in bytes, as it said
+/// it the first time it started this boot (`System Journal (...) is ...,
+/// max ...`); empty where it said none. A substitution.
+fn journald_s_most() -> String {
+    format!(
+        "$({started} | sed -n 's/^System Journal (.*) is .*, \
+         max \\([0-9.]*\\)\\([KMGT]\\)\\{{0,1\\}}, .*/\\1 \\2/p' | head -n 1 | \
+         awk '{{ m = 1; if ($2 == \"K\") m = 2^10; if ($2 == \"M\") m = 2^20; if \
+         ($2 == \"G\") m = 2^30; if ($2 == \"T\") m = 2^40; printf \"%d\", $1 * m }}')",
         started = reading::read("-b -u systemd-journald -o cat"),
     )
 }
@@ -625,14 +626,119 @@ fn dirtied_since(name: &str) -> String {
     )
 }
 
-/// What breaks [`disk_fill`]: the journal's room, `journal` on the pool
-/// `name`, without the room of journald's writes above what it fills -- as
-/// that pool's size gives it ([`crate::schema::journal::room`]) -- what the
-/// room holds, taken away alone, every other place's left as it is.
-fn broken(name: &str, journal: &str) -> String {
+/// [`disk_fill`]'s judgement of the pool `name`'s dirt once every place
+/// took its writes and journald rotated: the most it dirtied in three
+/// groups ([`dirtied_since`]) at most [`DIRTIED`], the load the journal's
+/// room was proven under, and at least [`PROBE_BLOCK`], which every group
+/// holding a write dirtied -- each said with the groups' dirt
+/// ([`dirtied_by_group`]) and what each dataset was written
+/// ([`written_since`]), and noted with how many journal files journald
+/// rotated. The script's part, which reads `$from`, `$was_written`, `$most`
+/// and `$opened`.
+fn dirt_judged(name: &str) -> String {
     format!(
-        "size=$(zpool get -Hp -o value size {name}) && {} && zfs set \
-         reservation=$(($(zfs get -Hp -o value reservation {journal}) - room)) {journal}",
-        crate::schema::storage::journal_reservation_said()
+        "dirtied={dirtied}; by_group={by_group}; by_dataset={by_dataset}; \
+         [ \"$dirtied\" -le {DIRTIED} ] || fail \"the pool dirtied $dirtied \
+         bytes in three transaction groups once it was filled, more than the {DIRTIED} the \
+         journal's room was proven under (schema::journal::DIRTIED): the rooms are to be proven \
+         anew; the pool's dirty bytes by transaction group $by_group; written since, by \
+         dataset: $by_dataset\"; [ \"$dirtied\" -ge {PROBE_BLOCK} ] || fail \"the pool's dirt since it \
+         was filled read $dirtied bytes in three transaction groups, under writes of a \
+         {PROBE_BLOCK}-byte block to every kept place: the reading measured nothing; the pool's \
+         dirty bytes by transaction group from $from $(awk 'NR > 2 {{ print $1 \":\" $4 }}' \
+         /proc/spl/kstat/zfs/{name}/txgs | tail -n 6 | paste -sd ' ')\"; \
+         noted \"with the journal at journald's most, $most bytes, and the pool filled from \
+         above, journald rotated the $(echo $opened | wc -w) journal files it held open; the most the pool \
+         dirtied in three transaction groups since \
+         it was filled: $dirtied bytes; the pool's dirty bytes by transaction group \
+         $by_group; written since, by dataset: $by_dataset\"; ",
+        dirtied = dirtied_since(name),
+        by_group = dirtied_by_group(name),
+        by_dataset = written_since(name),
+    )
+}
+
+/// [`disk_fill`]'s rotation, once every place took its writes: journald
+/// told to rotate (`journalctl --rotate`, which returns once it has), and
+/// every journal file it kept before -- the system's and each user's, by
+/// `SplitMode=uid` one for each user that logged -- gone from its name, an
+/// archive now, and each it held open made again: a file of its name, not
+/// the one before, which journald writes next. One it did not hold open it
+/// archives and makes no new one for, and an archive that holds nothing it
+/// deletes at once, so a count of archives says nothing (QEMU, 2026-12-25:
+/// two users' empty journals). The files journald holds open are read from
+/// its own descriptors (`/proc/<pid>/fd`), each file by its inode. journald
+/// rotates the system's file first and each user's after it, so a room that
+/// holds one rotation is used up by the system's, and a user's then fails,
+/// "Failed to create new user journal: No space left on device" (the router
+/// on a pool's breaking run of 2026-12-25, which counted the system's
+/// archives alone and held while broken). The journal's dataset `journal`;
+/// the script's part, which reads `$journaled` and sets `$opened`.
+fn every_journal_rotated(journal: &str) -> String {
+    format!(
+        "inode() {{ stat -c %i \"$1\" 2>/dev/null; }}; journals=$(find \"$journaled\" -name \
+         '*.journal' ! -name '*@*'); opened=$(find /proc/$(systemctl show -P MainPID \
+         systemd-journald)/fd -lname '*.journal' -printf '%l\\n' | grep -v @); \
+         rotations=$(for file in $journals; do echo \"$file $(inode \"$file\")\"; done); \
+         journalctl --rotate; unrotated=$(echo \"$rotations\" | while read -r file was; do \
+         [ -n \"$file\" ] || continue; now=$(inode \"$file\"); if printf '%s\\n' \"$opened\" | \
+         grep -qxF \"$file\"; then [ -n \"$now\" ] && [ \"$now\" != \"$was\" ]; else [ \"$now\" != \
+         \"$was\" ]; fi || echo \"${{file##*/}}\"; done | paste -sd ' '); [ -n \"$opened\" ] && [ \
+         -z \"$unrotated\" ] || fail \"journald, at its most, did not rotate every journal it \
+         keeps once the pool was filled: ${{unrotated:-it held none open}}; used, available and \
+         reservation $(zfs get -Hp -o value used,available,reservation {journal} | paste -sd \
+         ' ')\"; "
+    )
+}
+
+/// What the pool `name` dirtied in each transaction group from the one
+/// `$from` names on, as `<group>:<bytes>` in a row (OpenZFS's `ndirty`,
+/// written once a group is synced): which groups [`dirtied_since`]'s most
+/// came from, beside the claim's figure. A substitution.
+fn dirtied_by_group(name: &str) -> String {
+    format!(
+        "$(awk -v from=\"$from\" 'NR > 2 && $1 + 0 >= from + 0 {{ print $1 \":\" $4 }}' \
+         /proc/spl/kstat/zfs/{name}/txgs | paste -sd ' ')"
+    )
+}
+
+/// The bytes each dataset of the pool `name` has had written to it since
+/// it was mounted, a line `<dataset> <bytes>` each, as OpenZFS counts them
+/// in the dataset's own statistics (`/proc/spl/kstat/zfs/<pool>/objset-*`,
+/// `nwritten`, `dataset_kstats_update_write_kstats`). A command.
+fn written_by_dataset(name: &str) -> String {
+    format!(
+        "for kstat in /proc/spl/kstat/zfs/{name}/objset-*; do awk '$1 == \"dataset_name\" {{ \
+         dataset = $3 }} $1 == \"nwritten\" {{ bytes = $3 }} END {{ print dataset, bytes + 0 \
+         }}' \"$kstat\"; done"
+    )
+}
+
+/// What each dataset of the pool `name` was written since `$was_written` --
+/// [`written_by_dataset`]'s lines taken once the pool was filled -- as
+/// `<dataset> <bytes>;` in a row, the datasets written alone: which
+/// writer the pool's dirt in [`disk_fill`] came from. A substitution.
+fn written_since(name: &str) -> String {
+    format!(
+        "$({} | awk -v before=\"$was_written\" 'BEGIN {{ n = split(before, line, \"\\n\"); for (i = \
+         1; i <= n; i++) {{ split(line[i], word, \" \"); was[word[1]] = word[2] }} }} $2 - \
+         was[$1] > 0 {{ printf \"%s %d; \", $1, $2 - was[$1] }}')",
+        written_by_dataset(name)
+    )
+}
+
+/// What breaks [`disk_fill`]: the journal's dataset, `journal`, keeping
+/// what journald fills and no room above it -- its reservation set to
+/// journald's most ([`journald_s_most`]), which the claim brings the
+/// journal to -- every other place's left as it is. Not the room of
+/// journald's writes alone taken away: the pool's tenth the journal keeps
+/// beneath it is above journald's own tenth of what it sees, and on a pool
+/// of some gigabytes that difference alone held a rotation of
+/// [`crate::schema::journal::FILE_MOST`]'s files (QEMU, 2026-12-25, the
+/// flagship's gateway: 9.8 MB dirtied, the breaker held).
+fn broken(journal: &str) -> String {
+    format!(
+        "most={most} && [ -n \"$most\" ] && zfs set reservation=$most {journal}",
+        most = journald_s_most(),
     )
 }

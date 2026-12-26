@@ -253,3 +253,27 @@ becomes "What follows from a configuration".
 > lines a second and four processes spinning, QEMU, 2026-12-24), not on a
 > pool of 50 GiB. journald takes lines again by itself once the flood ends (the test
 > `a_journal_flooded_on_a_full_pool_loses_no_line_in_silence_and_takes_lines_again_by_itself`).
+
+> **Amended 2026-12-25** (landmends, item 3; [decision 0094](0094-one-state-model.md)
+> amended the same day): atomos writes `SystemMaxFileSize=16M`, departing
+> from journald's own file size -- an eighth of what it keeps, at most
+> 128 MiB, which every pool of about 10 GiB and more reaches. It is
+> atomos's standard and no field: it follows from the journal's room on a
+> full pool, which a rotation of journald's files must fit, and from no
+> machine's wish. Measured (QEMU, 2026-12-25, a pool of 12 GiB): at 128 MiB
+> one rotation of three journals dirtied 14.30 MB in one transaction group,
+> charged 343 MB against the 295 MB the journal had above what journald
+> fills, and a file made there was refused 3 times in 8; at 16 MiB the
+> same 16 rounds all held, the pool dirtying 8.1 to 11.1 MB in three groups.
+> The cost: journald's most of 4 GiB is 256 files rather than 32, each
+> removed whole by its days, journald's count of files raised by those 256
+> ([decision 0295](0295-the-journal-kept-by-the-clock-as-set.md) as
+> amended), and `journalctl` merging more files as it reads: a whole read
+> rose from 0.565 s to 1.251 s, the medians of five reads each, the two
+> by turns -- 464 thousand entries, about 345 MB, in 43 files of 8 MiB
+> against 310 of 1 MiB, scaled to an eighth of the bytes at the same file
+> counts (QEMU, 2026-12-26, build16, the guest's load 2.5)
+> ([journal](../modules/journal.md#the-readers-cost); open as roadmap
+> M7.87). The claim
+> `journal:files_at_most` holds that the size is in effect, broken by
+> journald's own 128 MiB.

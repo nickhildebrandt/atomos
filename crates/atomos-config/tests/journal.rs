@@ -120,6 +120,12 @@ fn every_machine_is_asked_that_nothing_keeps_a_log_beside_the_journal() {
             in_effect(claim(&claims, "journal:compressed"), "Compress"),
             "test \"$value\" = 'yes'"
         );
+        // The files the journal's room on a full pool is proven for
+        // (decision 0094 as amended 2026-12-25).
+        assert_eq!(
+            in_effect(claim(&claims, "journal:files_at_most"), "SystemMaxFileSize"),
+            "test \"$value\" = '16M'"
+        );
         let read = claim(&claims, "journal:read_whole");
         assert!(
             matches!(read.check, Check::CommandOutputExcludes { .. }),

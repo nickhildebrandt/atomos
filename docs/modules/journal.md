@@ -44,7 +44,7 @@ manual's [retention](../../manual/src/concepts/retention.md).
 | --- | --- |
 | A pool in `pools` | The journal on the first pool, in the dataset `<pool>/atomos-journal`, mounted at `/var/log/journal`; `Storage=persistent` |
 | No pool | `Storage=volatile`: in memory, lost at every boot |
-| Every machine | `RuntimeMaxUse=64M`; `Compress=yes`; `ForwardToSyslog=no`; `SplitMode=uid` ([who reads it](#who-reads-the-journal)); `Seal=no` ([not sealed](#not-sealed-not-tamper-evident)); `MaxRetentionSec=0`, `MaxFileSec=` a tenth of `retention.security_evidence` at most a month, and `atomos-time-retain-journal.service` hourly from its timer ([kept for its days](#kept-for-its-days)) |
+| Every machine | `RuntimeMaxUse=64M`; `SystemMaxFileSize=16M`, the files the journal's room on a full pool is proven for (decision 0094 as amended 2026-12-25); `Compress=yes`; `ForwardToSyslog=no`; `SplitMode=uid` ([who reads it](#who-reads-the-journal)); `Seal=no` ([not sealed](#not-sealed-not-tamper-evident)); `MaxRetentionSec=0`, `MaxFileSec=` a tenth of `retention.security_evidence` at most a month, and `atomos-time-retain-journal.service` hourly from its timer ([kept for its days](#kept-for-its-days)) |
 
 The build says which, among the decisions at the end of every build:
 
@@ -122,8 +122,9 @@ the boot's first units with it. So journald is told to keep nothing by age
 (`MaxRetentionSec=0`), to begin a new file after a tenth of the days at
 most (`MaxFileSec=`, never more than its own month: 2.4 hours for a day, nine
 days for ninety) and to keep as many files as those days need in a hundred
-journals (`SystemMaxFiles=`, `RuntimeMaxFiles=`, 1 100 up to 304 days),
-and once an hour a
+journals, and the 256 files its most of 4 GiB is cut into by size besides
+([files of 16 MiB](#files-of-16-mib)) (`SystemMaxFiles=`,
+`RuntimeMaxFiles=`, 1 356 up to 304 days), and once an hour a
 oneshot unit, root with no capability, no network and only journald's two
 directories to write:
 
@@ -164,6 +165,49 @@ directories to write:
 With no step, every date is the stamp: an entry goes once its days have
 passed, within the hour and at most a tenth of the days later. journald's
 own bounds on its share of the disk and of memory stay journald's.
+
+## Files of 16 MiB
+
+journald writes files of 16 MiB at most (`SystemMaxFileSize=16M`), where its
+own rule makes them an eighth of what it keeps, at most 128 MiB — 128 MiB on
+every pool of about 10 GiB and more. That is a departure from journald's
+default, for the journal's room on a full pool (decision 0094 as amended
+2026-12-25; decision 0100 as amended the same day). A file journald makes
+carries a hash table sized for the file at its most — 16 bytes for every 576
+bytes of it — which it zeroes at once; every rotation makes the system's
+file and each person's anew, and on a full pool OpenZFS charges each byte so
+dirtied 24 times until its transaction group is synced. At 128 MiB a rotation
+of three journals dirtied 14.30 MB in one group, was charged 343 MB against the
+295 MB the journal had left above what it fills, and a file made there was
+refused 3 times in 8 (QEMU, 2026-12-25, a pool of 12 GiB). At 16 MiB the same
+rotation dirties 4.8 MB, charged 127 MiB, which the journal's least room of
+128 MiB holds; a machine with more people's journals gets more room, a
+rotation's worth for each (`atomos_config::schema::journal::room`).
+
+**The cost.** journald's most of 4 GiB is 256 files rather than 32. Each file
+is removed whole once its days have passed (decision 0295), so a busy
+machine's journal is kept in finer steps; journald's count of files counts
+the 256 besides those the days need (above). `journalctl` merges the files
+it reads, entry by entry: what that costs a reader is measured in
+[the reader's cost](#the-readers-cost) below.
+
+### The reader's cost
+
+Measured, scaled (QEMU, 2026-12-26, build16, the guest's load 2.5 to 2.6):
+journald took 900 to 3 400 lines a second in a guest on a loaded build
+machine, so the journal was measured at an eighth of 4 GiB with the same
+file counts -- 464 thousand entries, about 345 MB, kept once in 43 files of
+8 MiB and once in 310 of 1 MiB, the ratio of journald's 128 MiB to these
+16 MiB. Each was read whole (`journalctl -D <directory> -b -o cat`) five
+times, the two by turns: 0.547 to 0.581 s for 43 files, median 0.565 s,
+and 1.249 to 1.274 s for 310, median 1.251 s -- 2.2 times as long, about
+2.6 ms more for each further file at that many entries, as `journalctl`
+merges every file entry by entry. At journald's most, eight times the
+entries, that is about 4.5 s against 10 s. The cost is accepted against a
+journal write refused on a full pool (decision 0100 as amended
+2026-12-25); what a read bounded by time or by boot costs, and how to make
+it less -- fewer hash tables per file, or a read by time that opens only
+the files of its span -- is open (roadmap M7.87).
 
 ## Prerequisites
 
@@ -281,7 +325,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 
 | Assertion | Why it is there |
 | --- | --- |
-| Without a pool: `Storage=volatile`, `RuntimeMaxUse=64M`, `Compress=yes`, `MaxRetentionSec=0`, `MaxFileSec=777600s`, `SystemMaxFiles=1100`, `RuntimeMaxFiles=1100`, and no mount; the retention's unit and timer, `atomos-time retain-journal 90 unsettable /run/log/journal`; with a pool, the pool's directory required and memory's `-` optional; `MaxFileSec=` and `SystemMaxFiles=` at a day, a week, 304, 305 and 3650 days; the keeper `steered` on a machine whose clock the time service sets, `unsettable` on one nothing can set; the steerer's unit the retention reads is the time module's (`crates/atomos-modules/tests/journal.rs`) | Memory, bounded, for the security evidence's period by the clock as set; a file per tenth of the days |
+| Without a pool: `Storage=volatile`, `RuntimeMaxUse=64M`, `SystemMaxFileSize=16M`, `Compress=yes`, `MaxRetentionSec=0`, `MaxFileSec=777600s`, `SystemMaxFiles=1356`, `RuntimeMaxFiles=1356`, and no mount; the retention's unit and timer, `atomos-time retain-journal 90 unsettable /run/log/journal`; with a pool, the pool's directory required and memory's `-` optional; `MaxFileSec=` and `SystemMaxFiles=` at a day, a week, 304, 305 and 3650 days; the keeper `steered` on a machine whose clock the time service sets, `unsettable` on one nothing can set; the steerer's unit the retention reads is the time module's (`crates/atomos-modules/tests/journal.rs`) | Memory, bounded, for the security evidence's period by the clock as set; a file per tenth of the days |
 | `atomos_time::retention` and `tests/retention.rs`: journal files journald's format holds (a boot set right, a boot a year behind stepped forward 253 days, a boot nothing set and one set after it in one file, written by systemd-journal-remote with their stamps, `atomos_testkit::stepped`; journald's own) -- the boot a year behind kept ten minutes after its step, removed two days after; each file dated by its newest entry (a file begun by a boot never set kept by its newest of a set boot); a boot never set dated by the first record that follows it in its sequence, never by one in another sequence or before it, and never earlier than written (property); such a file with none after it, or stamped after the set clock, held and named with its bytes, exit 4, also where no running boot is named; an active file of an earlier boot past its days named and kept, the running boot's own not; the running boot taken from the last directory holding a `system.journal`, none where it cannot be read; exactly the archives older than the days removed (property); a line of another unit saying a step no record; a step recorded in one of journald's directories dating the boot's beginning archived in the other; the state after a step dating the boot where the step's line was lost; a suspend dating an entry later, never earlier; an unreadable file never dated by its name -- kept where it could not be opened, under either dating, and where damaged dated only by the first record after the next file of its kind (unit partition and property, never early); the moment judged by read only after the clock is known set, and nothing removed where the clock was stepped either way since the judgement (slewed, the round goes on; property: every step beyond a slew seen); a boot recorded set judged however long the kernel has not called its clock synchronised; a clock not set holding everything and naming what its stamps would remove, with room, bound and what to do; the running boot's setting said, stepped or found right; a required directory missing warned of; a file unread said and kept; boundary at exactly the days kept; dating of entries before, in the window after and after a step's record, forward and back (properties for any step) | The days kept, by the clock as set; what cannot be judged held and said |
 | The QEMU tests `a_machine_started_with_its_clock_a_year_behind_is_stepped_forward_once_and_slewed_after` and `..._days_ahead_is_stepped_back_once_...`: after the step the journal still begins with the boot's first line, the kernel's; journald's `MaxRetentionSec=` is 0, `MaxFileSec=` nine days, and the retention's timer active; the journal of a boot the time service set on 2026-12-01 (`atomos_testkit::stepped::SET`, journald's format, its record in it) put in the journal's directory is kept by the build's unit, its timer stopped meanwhile and started after, its days changed by a drop-in in `/run`, told as many days as it is old and thirty more, and removed -- alone, said -- by it told a day; that run says the running boot's clock was stepped by the steerer's step and ends `success`, as does the unit as built; `journalctl --verify` passes after it; the journal's files with their bytes kept as evidence | The record of a step survives it, on the machine as built, removed by the unit in its own sandbox |
 | With a pool: `Storage=persistent`, the mount of `atomos-journal` from the first pool's label at `/var/log/journal`, `nodev,nosuid,noexec` | The first pool, and nothing run from it |
@@ -306,7 +350,7 @@ nothing they would have written reaches the image ([`apt`](apt.md)).
 | `journal:read_by_whom` | L3 | With a pool: two persons and the system each write a line; an administrator of `adm` reads all three, a person their own and neither the other's nor the system's. Broken by `SplitMode=none` in a drop-in and journald restarted; mended by taking it away and restarting journald (Q-557) |
 | `journal:boot_kept` | L3 | A line said now, and synced, is in the kept journal under `/var/log/journal`, of this boot: journald writes there still. Broken by `journalctl --relinquish-var`, which sends it to memory; mended by `journalctl --flush` (Q-287) |
 | `journal:not_forwarded` | L2 | What systemd makes of journald's configuration has `ForwardToSyslog` in effect as anything but `yes`: the last a file assigns, as later files override earlier ones |
-| `journal:in_memory_at_most`, `journal:compressed` | L2 | The same view has `RuntimeMaxUse=64M` and `Compress=yes` in effect — not only written somewhere in it, where a later file could say otherwise |
+| `journal:in_memory_at_most`, `journal:compressed`, `journal:files_at_most` | L2 | The same view has `RuntimeMaxUse=64M`, `Compress=yes` and `SystemMaxFileSize=16M` in effect — not only written somewhere in it, where a later file could say otherwise; the last broken by `SystemMaxFileSize=128M`, journald's own largest |
 | `journal:keep` | L3 | The same view has `MaxRetentionSec=` in effect as 0, the retention's unit runs `atomos-time retain-journal` with `keep`'s days, its timer is active, and its last run's `Result` is `success` -- a run that could not remove a file, or holds one its stamps say has passed its days, fails it. Broken by journald told to keep the days itself (`MaxRetentionSec=<keep>d`) |
 
 **Its fault**: the kept machine of

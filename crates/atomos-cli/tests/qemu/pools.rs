@@ -29,6 +29,7 @@ use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::pooled::{
     answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
+    journal_at_its_largest_measured, journal_rooms_measured,
     keeps_its_journal_on_the_pool_across_a_restart,
     keeps_its_journal_through_a_flood_on_a_full_pool,
     kept_as_its_own_after_a_reboot_asked_while_it_is_created, loads_the_openzfs_its_build_signed,
@@ -233,4 +234,25 @@ fn what_a_copy_costs_with_block_cloning_on_and_off_is_measured_on_a_machine_with
     // off, five rounds each, its time and the room it takes, printed as
     // `MEASURED cloning`.
     copies_measured(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when what the journal's writes dirty on a full pool, or the rooms above what journald fills, are asked again (decision 0094 as amended 2026-12-25)"]
+fn the_journal_s_rooms_are_measured_where_journald_s_files_are_its_largest() {
+    // Decision 0094 as amended 2026-12-25: exhaustion:disk_fill asked in
+    // sixteen rounds on a pool of 12 GiB, at the least room, below it, and
+    // at the most with a service logging besides, printed as `MEASURED
+    // journal`.
+    journal_rooms_measured(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when journald's file size, or the journal's least room at its largest journal, is asked again (decisions 0094 and 0100 as amended 2026-12-25)"]
+fn what_journald_s_file_size_costs_a_reader_and_the_least_room_at_its_largest_journal_are_measured()
+{
+    // Decisions 0094 and 0100 as amended 2026-12-25: a journal at
+    // journald's most of 4 GiB read whole at 128 MiB files and at
+    // FILE_MOST, five times each, and exhaustion:disk_fill asked eight
+    // times at the least room there, printed as `MEASURED`.
+    journal_at_its_largest_measured(&workspace());
 }

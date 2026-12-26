@@ -58,20 +58,28 @@ fn every_image_is_claimed_to_keep_its_base_and_the_pool_s_room_only_where_it_has
         .iter()
         .find(|claim| claim.id == "exhaustion:disk_fill")
         .expect("the pool's claim");
-    // Broken by the journal's room without the room of journald's writes
-    // above what it fills, as the machine's pool gives it, every other
-    // place's left as it is.
+    // Broken by the journal's dataset keeping what journald fills and no
+    // room above it -- its reservation journald's most, read as the claim
+    // reads it to bring the journal there -- every other place's left as it
+    // is (the router's and the flagship's breaker runs, 2026-12-25: the
+    // pool's tenth beneath the room alone held a rotation of 16 MiB files).
     let Breaker::Commands { breaks, .. } = &filled.breaker else {
         panic!("{:?}", filled.breaker);
     };
-    assert_eq!(
-        *breaks,
-        format!(
-            "size=$(zpool get -Hp -o value size data) && {} && zfs set \
-             reservation=$(($(zfs get -Hp -o value reservation data/atomos-journal) - room)) \
-             data/atomos-journal",
-            atomos_config::schema::storage::journal_reservation_said()
-        )
+    let Some(most) = breaks
+        .strip_suffix(" && [ -n \"$most\" ] && zfs set reservation=$most data/atomos-journal")
+        .and_then(|read| read.strip_prefix("most="))
+    else {
+        panic!("{breaks}");
+    };
+    let Check::Attack { argv } = &filled.check else {
+        panic!("{:?}", filled.check);
+    };
+    assert!(
+        most.starts_with("$(")
+            && most.contains("max ")
+            && argv.concat().contains(&format!("most={most}; ")),
+        "the breaker reads journald's most as the claim does: {most}"
     );
 }
 
@@ -1074,6 +1082,227 @@ fn a_claim_asked_again_finds_its_pool_freed_of_the_attack_before() {
         script.contains("$(zpool list -Hp -o name,size,allocated,free,freeing data)"),
         "{script}"
     );
+}
+
+/// Requirement: the pool's dirt the claim bounds is said with where it came
+/// from -- each transaction group's, and what each dataset was written --
+/// so that a reading above the bound names its writer (the flagship's
+/// effect run of 2026-12-25 read 28647424 bytes and said no more).
+/// Technique: the claim's own words, run over OpenZFS's statistics stood in
+/// for: the pool's groups and two datasets' counts before the probes, one
+/// dataset written after. Oracle: OpenZFS's kstat files, `txgs` (`ndirty`
+/// the fourth column) and `objset-*` (`dataset_name`, `nwritten`), as
+/// `spa_stats.c` and `dataset_kstats.c` write them.
+#[test]
+fn the_pool_s_dirt_is_said_by_group_and_by_the_dataset_written() {
+    let claims = layered(POOLED);
+    let script = script_in(&claims, "exhaustion:disk_fill");
+    let between = |from: &str, to: &str| {
+        let (_, rest) = script
+            .split_once(from)
+            .unwrap_or_else(|| panic!("{from} in {script}"));
+        let (said, _) = rest
+            .split_once(to)
+            .unwrap_or_else(|| panic!("{to} after {from} in {script}"));
+        format!("{from}{said}")
+    };
+    let before = between("was_written=", "; reserved=");
+    let by_group = between("by_group=", "; by_dataset=");
+    let by_dataset = between("by_dataset=", "; [ \"$dirtied\"");
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let objset = |file: &str, dataset: &str, written: u64| {
+        std::fs::write(
+            at.join(file),
+            format!(
+                "52 1 0x01 7 2160 5310000000 5320000000\nname type data\n\
+                 dataset_name 7 {dataset}\nwrites 4 3\nnwritten 4 {written}\nreads 4 0\n\
+                 nread 4 0\n"
+            ),
+        )
+        .expect("a dataset's statistics");
+    };
+    objset("objset-0x36", "data/atomos-journal", 1000);
+    objset("objset-0x54", "data/srv", 7);
+    std::fs::write(
+        at.join("txgs"),
+        "18 0 0x01 3 336 5310000000 5320000000\n\
+         txg      birth            state ndirty       nread        nwritten     reads    writes   \
+         otime        qtime        wtime        stime\n\
+         40       5310000000       C     1048576      0            1048576      0        8        \
+         1            1            1            1\n\
+         41       5311000000       C     2097152      0            2097152      0        9        \
+         1            1            1            1\n\
+         42       5312000000       O     0            0            0            0        0        \
+         0            0            0            0\n",
+    )
+    .expect("the pool's groups");
+    let stood_in =
+        |words: &str| words.replace("/proc/spl/kstat/zfs/data", &at.display().to_string());
+    // The journal's probes, after the reading before them.
+    let probed = format!(
+        "sed -i 's/^nwritten 4 1000$/nwritten 4 50152/' {}",
+        at.join("objset-0x36").display()
+    );
+    let ran = atomos_testkit::run::command("bash")
+        .args([
+            "-c",
+            &format!(
+                "from=41; {}; {probed}; {}; {}; echo \"$by_group\"; echo \"$by_dataset\"",
+                stood_in(&before),
+                stood_in(&by_group),
+                stood_in(&by_dataset),
+            ),
+        ])
+        .output()
+        .expect("bash runs");
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "41:2097152 42:0\ndata/atomos-journal 49152; \n"
+    );
+}
+
+/// Requirement: the journal on a full pool rotates whole -- every file
+/// journald keeps gone from its name, and each it holds open made again --
+/// and a rotation that leaves one behind fails the claim, naming it.
+/// Technique: the router on a pool's breaking run of 2026-12-25 as a case:
+/// the journal's room taken away, journald rotated the system's file and
+/// then said "Failed to create new user journal: No space left on device",
+/// and the claim, counting the system's archives alone, held while broken;
+/// and the measurement of that day, where journald deleted two users'
+/// empty archives at once, so that no count of archives grew. The claim's
+/// own words run over a journal directory, a process holding the files
+/// journald holds open, and `journalctl --rotate` stood in for by one that
+/// archives each file and makes those it is told again. Oracle:
+/// systemd-journald(8)'s file names, `<name>@<ids>.journal` for an archive,
+/// and journald's rotation (`server_rotate`): each file it holds open
+/// archived and opened again, each other archived alone, and an empty
+/// archive deleted.
+#[test]
+fn every_journal_file_journald_keeps_rotates_on_the_full_pool() {
+    let claims = layered(POOLED);
+    let script = script_in(&claims, "exhaustion:disk_fill");
+    let rotation = script
+        .split_once("inode() {")
+        .and_then(|(_, rest)| rest.split_once("dirtied="))
+        .map(|(rotation, _)| format!("inode() {{{rotation}"))
+        .expect("the claim's rotation");
+    for (case, held, made_again, emptied, said) in [
+        (
+            "both held and made again, the user's empty archive deleted",
+            "3<system.journal 4<user-1000.journal",
+            "system user-1000",
+            "rm user-1000@*.journal",
+            "",
+        ),
+        (
+            "the user's held and not made again",
+            "3<system.journal 4<user-1000.journal",
+            "system",
+            ":",
+            "journald, at its most, did not rotate every journal it keeps once the pool was \
+             filled: user-1000.journal; used, available and reservation 1 2 3\n",
+        ),
+        (
+            "the user's not held, archived alone",
+            "3<system.journal",
+            "system",
+            ":",
+            "",
+        ),
+    ] {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let journaled = at.join("journal");
+        let kept = journaled.join("f72063491cb84d4d83eb1c0991fa57b3");
+        std::fs::create_dir_all(&kept).expect("the machine's journal directory");
+        for file in [
+            "system.journal",
+            "user-1000.journal",
+            "system@0b8e-0000000000000001-0006.journal",
+        ] {
+            std::fs::write(kept.join(file), "").expect("a journal file");
+        }
+        let tools = journald_stood_in(at, &kept, made_again, emptied);
+        let ran = atomos_testkit::run::command("bash")
+            .args([
+                "-c",
+                &format!(
+                    "cd {kept}; ( exec {held} sleep 30 ) & holder=$!; echo $holder > {pid}; \
+                     cd /; fail() {{ echo \"$*\"; kill $holder; exit 1; }}; journaled={journaled}; \
+                     {rotation}kill $holder",
+                    kept = kept.display(),
+                    pid = at.join("journald").display(),
+                    journaled = journaled.display(),
+                ),
+            ])
+            .env(
+                "PATH",
+                format!(
+                    "{}:{}",
+                    tools.display(),
+                    std::env::var("PATH").unwrap_or_default()
+                ),
+            )
+            .output()
+            .expect("bash runs");
+        assert_eq!(
+            (
+                ran.status.success(),
+                String::from_utf8_lossy(&ran.stdout).as_ref()
+            ),
+            (said.is_empty(), said),
+            "{case}: {}",
+            String::from_utf8_lossy(&ran.stderr)
+        );
+    }
+}
+
+/// The tools [`every_journal_file_journald_keeps_rotates_on_the_full_pool`]
+/// stands in for, in `at`: `journalctl --rotate` archiving the system's
+/// and the user's file in `kept`, making those `made_again` names anew and
+/// then running `emptied`; `systemctl` saying journald's process as the
+/// file `journald` in `at` holds it; and `zfs` saying three numbers.
+fn journald_stood_in(
+    at: &std::path::Path,
+    kept: &std::path::Path,
+    made_again: &str,
+    emptied: &str,
+) -> std::path::PathBuf {
+    let tools = at.join("tools");
+    std::fs::create_dir(&tools).expect("a directory for the stand-ins");
+    atomos_testkit::executable::write(
+        tools.join("journalctl"),
+        format!(
+            "#!/bin/sh\n[ \"$*\" = --rotate ] || exit 2\ncd {}\n\
+             for name in system user-1000; do\n\
+             mv \"$name.journal\" \"$name@0b8e-0000000000000002-0007.journal\"\ndone\n\
+             for name in {made_again}; do : > \"$name.journal\"; done\n{emptied}\n",
+            kept.display()
+        ),
+        0o755,
+    );
+    // journald, as the claim finds it: its process by its unit.
+    atomos_testkit::executable::write(
+        tools.join("systemctl"),
+        format!(
+            "#!/bin/sh\n[ \"$*\" = 'show -P MainPID systemd-journald' ] || exit 2\n\
+             cat {}\n",
+            at.join("journald").display()
+        ),
+        0o755,
+    );
+    atomos_testkit::executable::write(
+        tools.join("zfs"),
+        "#!/bin/sh\nprintf '1\\n2\\n3\\n'\n",
+        0o755,
+    );
+    tools
 }
 
 #[test]

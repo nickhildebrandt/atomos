@@ -154,13 +154,16 @@ fn every_example_a_refusal_offers_is_a_size_the_check_accepts() {
 /// ([`atomos_config::schema::storage::reservable`]).
 #[test]
 fn the_smallest_pool_holds_what_the_first_pool_keeps() {
+    use atomos_config::schema::journal::TESTED_JOURNALS;
     use atomos_config::schema::storage::{
         KEYRING_RESERVATION, journal_reservation, pool_size, reservable,
     };
     use atomos_config::schema::vm::MINIMUM_POOL;
 
     // A virtual machine's pool is one partition: one top-level device.
-    let kept = |partition: u64| KEYRING_RESERVATION + journal_reservation(pool_size(partition, 1));
+    let kept = |partition: u64| {
+        KEYRING_RESERVATION + journal_reservation(pool_size(partition, 1), TESTED_JOURNALS)
+    };
     assert!(
         reservable(MINIMUM_POOL, 1) >= kept(MINIMUM_POOL),
         "{} and {}",

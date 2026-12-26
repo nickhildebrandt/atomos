@@ -154,6 +154,16 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 &for_journald(crate::schema::journal::IN_MEMORY),
             ),
         },
+        Expectation {
+            breaker: set("SystemMaxFileSize", "128M"),
+            id: "journal:files_at_most".to_owned(),
+            level: Level::Two,
+            origin: Origin::defaulted("journal"),
+            check: is(
+                "SystemMaxFileSize",
+                &for_journald(crate::schema::journal::FILE_MOST),
+            ),
+        },
         kept_for(config),
     ];
     out.extend(where_kept(config));

@@ -273,34 +273,37 @@ pub const JOURNAL_RESERVATION_MOST: u64 = 4 << 30;
 /// `SystemMaxUse=`).
 pub const JOURNAL_SHARE: u64 = 10;
 
-/// The room the journal's dataset keeps on a pool of `size` bytes: what
-/// journald fills at most -- [`JOURNAL_SHARE`] of a filesystem the pool's
-/// size bounds, at most [`JOURNAL_RESERVATION_MOST`] -- and the room of its
-/// writes above it ([`super::journal::room`]), so that a journal at its
-/// limit still rotates on a pool filled from above (decisions 0094, 0100).
+/// The room the journal's dataset keeps on a pool of `size` bytes for
+/// `journals` journals: what journald fills at most -- [`JOURNAL_SHARE`] of
+/// a filesystem the pool's size bounds, at most [`JOURNAL_RESERVATION_MOST`]
+/// -- and the room of its writes above it ([`super::journal::room`]), so
+/// that a journal at its limit still rotates on a pool filled from above
+/// (decisions 0094, 0100).
 #[must_use]
-pub const fn journal_reservation(size: u64) -> u64 {
+pub const fn journal_reservation(size: u64, journals: u64) -> u64 {
     let filled = size / JOURNAL_SHARE;
     let filled = if filled < JOURNAL_RESERVATION_MOST {
         filled
     } else {
         JOURNAL_RESERVATION_MOST
     };
-    filled + super::journal::room(size)
+    filled + super::journal::room(size, journals)
 }
 
-/// [`journal_reservation`] as `sh` works it out of the pool's size in
-/// `$size`: the room of journald's writes into `$room`
+/// [`journal_reservation`] for `journals` journals as `sh` works it out of
+/// the pool's size in `$size`: the room of journald's writes into `$room`
 /// ([`super::journal::room`]), and the whole into `$journal`. One group of
 /// commands, which succeeds.
 #[must_use]
-pub fn journal_reservation_said() -> String {
-    use super::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE};
+pub fn journal_reservation_said(journals: u64) -> String {
+    use super::journal::{ROOM_LEAST, ROOM_MOST, ROOM_SHARE, rotated};
     format!(
         "{{ room=$((size / {ROOM_SHARE})); [ \"$room\" -ge {ROOM_LEAST} ] || room={ROOM_LEAST}; \
-         [ \"$room\" -le {ROOM_MOST} ] || room={ROOM_MOST}; journal=$((size / {JOURNAL_SHARE})); \
+         [ \"$room\" -le {ROOM_MOST} ] || room={ROOM_MOST}; [ \"$room\" -ge {rotation} ] || \
+         room={rotation}; journal=$((size / {JOURNAL_SHARE})); \
          [ \"$journal\" -le {JOURNAL_RESERVATION_MOST} ] || journal={JOURNAL_RESERVATION_MOST}; \
-         journal=$((journal + room)); }}"
+         journal=$((journal + room)); }}",
+        rotation = rotated(journals)
     )
 }
 
@@ -827,6 +830,17 @@ impl super::Config {
             .max(place.writers)
     }
 
+    /// How many journals journald may rotate at once on this machine:
+    /// [`super::journal::TESTED_JOURNALS`] and one for each person it
+    /// declares, whose programs' entries journald keeps in a file of their
+    /// own (`SplitMode=uid`); a service's account has a system id, whose
+    /// entries are the system's.
+    #[must_use]
+    pub fn journals(&self) -> u64 {
+        let persons = self.users.iter().filter(|user| !user.service.value).count();
+        super::journal::TESTED_JOURNALS.saturating_add(u64::try_from(persons).unwrap_or(u64::MAX))
+    }
+
     /// The bytes [`Self::reserved`] keeps on a state pool created on
     /// partitions of `partition` bytes: what each dataset is sized to, and
     /// the journal's [`journal_reservation`] of the pool, where the machine
@@ -837,7 +851,10 @@ impl super::Config {
         let Some(first) = self.journal_pool() else {
             return 0;
         };
-        let journal = journal_reservation(pool_size(partition, first.top_level_devices()));
+        let journal = journal_reservation(
+            pool_size(partition, first.top_level_devices()),
+            self.journals(),
+        );
         self.reserved()
             .iter()
             .map(|(_, size)| size.unwrap_or(journal))
@@ -1080,6 +1097,7 @@ mod tests {
         JOURNAL_RESERVATION_MOST, JOURNAL_SHARE, KEYRING_RESERVATION, MODELLED_OPENZFS,
         hides_the_system, journal_reservation, least_holding, pool_size, reservable,
     };
+    use crate::schema::journal::TESTED_JOURNALS;
     use crate::state::LEAST_ROOM;
 
     const MIB: u64 = 1 << 20;
@@ -1212,13 +1230,13 @@ mod tests {
         // records keeps.
         assert_eq!(
             pooled((2, false), false).reserved_on(512 * MIB),
-            journal_reservation(992 * MIB) + 2 * LEAST_ROOM
+            journal_reservation(992 * MIB, TESTED_JOURNALS) + 2 * LEAST_ROOM
         );
     }
 
     #[test]
     fn the_journal_keeps_what_journald_fills_at_most_and_the_room_of_its_writes_above_it() {
-        use super::super::journal::{ROOM_LEAST, ROOM_MOST, room};
+        use super::super::journal::{ROOM_LEAST, ROOM_MOST, room, rotated};
         // journald fills a tenth of the filesystem it keeps its journal on,
         // 4 GiB at most, where it is told no `SystemMaxUse=` -- atomos
         // tells it none: journald.conf(5) of the systemd atomos ships
@@ -1245,18 +1263,33 @@ mod tests {
             1 << 50,
             u64::MAX,
         ] {
-            assert_eq!(
-                journal_reservation(size),
-                (size / JOURNAL_SHARE).min(JOURNAL_RESERVATION_MOST) + room(size),
-                "{size}"
-            );
+            for journals in [TESTED_JOURNALS, TESTED_JOURNALS + 1, 64] {
+                assert_eq!(
+                    journal_reservation(size, journals),
+                    (size / JOURNAL_SHARE).min(JOURNAL_RESERVATION_MOST) + room(size, journals),
+                    "{size} {journals}"
+                );
+            }
         }
         // The room of journald's writes: a hundredth of the pool, 128 MiB on
         // a pool under 12.5 GiB, 512 MiB from 50 GiB on.
-        assert_eq!(room(2 * GIB), ROOM_LEAST);
-        assert_eq!(room(25 * GIB), 256 * MIB);
-        assert_eq!(room(50 * GIB), ROOM_MOST);
-        assert_eq!(journal_reservation(40 * GIB), 4 * GIB + 40 * GIB / 100);
+        assert_eq!(room(2 * GIB, TESTED_JOURNALS), ROOM_LEAST);
+        assert_eq!(room(25 * GIB, TESTED_JOURNALS), 256 * MIB);
+        assert_eq!(room(50 * GIB, TESTED_JOURNALS), ROOM_MOST);
+        assert_eq!(
+            journal_reservation(40 * GIB, TESTED_JOURNALS),
+            4 * GIB + 40 * GIB / 100
+        );
+        // And never less than a rotation of every journal at once charges:
+        // a person more on the least pool is given the rotation's own room,
+        // and so many persons that their rotation passes the most as well.
+        assert_eq!(
+            room(2 * GIB, TESTED_JOURNALS + 1),
+            rotated(TESTED_JOURNALS + 1)
+        );
+        assert!(rotated(TESTED_JOURNALS + 1) > ROOM_LEAST);
+        assert_eq!(room(50 * GIB, 64), rotated(64));
+        assert!(rotated(64) > ROOM_MOST);
     }
 
     #[test]
@@ -1275,7 +1308,7 @@ mod tests {
         assert_eq!(tenth.least_member("data"), crate::schema::vm::MINIMUM_POOL);
         assert_eq!(
             tenth.reserved_on(512 * MIB),
-            journal_reservation(496 * MIB) + KEYRING_RESERVATION + 2 * LEAST_ROOM
+            journal_reservation(496 * MIB, TESTED_JOURNALS) + KEYRING_RESERVATION + 2 * LEAST_ROOM
         );
         assert_eq!(
             tenth.reserved_on(1 << 50),
@@ -1283,7 +1316,7 @@ mod tests {
         );
         assert_eq!(
             config(false).reserved_on(512 * MIB),
-            journal_reservation(496 * MIB) + 2 * LEAST_ROOM
+            journal_reservation(496 * MIB, TESTED_JOURNALS) + 2 * LEAST_ROOM
         );
         // Without a pool, nothing is reserved and any pool is the least.
         let none = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("reads");

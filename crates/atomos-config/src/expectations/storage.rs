@@ -117,7 +117,7 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
     let mut check = format!(
         "size=$(zpool get -Hp -o value size {}) && {} && ",
         quoted(name),
-        crate::schema::storage::journal_reservation_said()
+        crate::schema::storage::journal_reservation_said(config.journals())
     );
     for (one, size) in &reserved {
         let _ = write!(

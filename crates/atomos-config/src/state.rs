@@ -236,15 +236,37 @@ pub const KEA_LEASES: &str = "/var/lib/kea/kea-leases4-*.csv";
 /// (`exhaustion:disk_fill`'s probe on a keeper's pool, QEMU, 2026-12-24).
 #[must_use]
 pub const fn room(writers: u64) -> u64 {
-    const INFLATION: u64 = 24;
     const GROUPS: u64 = 3;
-    const DNODE: u64 = 512;
-    const INDIRECT: u64 = 128 << 10;
-    const MICRO_ZAP: u64 = 128 << 10;
-    let dirtied = (16 << 10) + 5 * INDIRECT + MICRO_ZAP;
-    let held = 2 * (MICRO_ZAP + DNODE) + 2 * DNODE;
-    (INFLATION * (GROUPS * dirtied + writers * held)).next_power_of_two()
+    (INFLATION * (GROUPS * MADE + writers * HELD)).next_power_of_two()
 }
+
+/// What OpenZFS charges every byte dirtied on a full pool while its
+/// transaction group is in flight, and every byte a transaction holds:
+/// `spa_asize_inflation`, 24 ([`room`]).
+pub const INFLATION: u64 = 24;
+
+/// A record of a dataset, in bytes: OpenZFS's own `recordsize`, 128 KiB,
+/// which every dataset of a state pool keeps.
+pub const RECORD: u64 = 128 << 10;
+
+/// What a file made dirties in its transaction group, in bytes: a new
+/// dnode's block, the meta-dnode's five indirect blocks and its directory's
+/// micro-ZAP block, 784 KiB ([`room`]).
+pub const MADE: u64 = (16 << 10) + 5 * INDIRECT + MICRO_ZAP;
+
+/// What a file's making holds in its transaction, in bytes: two ZAPs at the
+/// micro-ZAP's most and a dnode each, and two bonus buffers of a dnode,
+/// 258 KiB ([`room`]).
+pub const HELD: u64 = 2 * (MICRO_ZAP + DNODE) + 2 * DNODE;
+
+/// A dnode, in bytes: OpenZFS's `DNODE_MIN_SIZE`.
+const DNODE: u64 = 512;
+
+/// An indirect block, in bytes: OpenZFS's `DN_MAX_INDBLKSHIFT`, 128 KiB.
+const INDIRECT: u64 = 128 << 10;
+
+/// A micro-ZAP's block at its most, in bytes: 128 KiB.
+const MICRO_ZAP: u64 = 128 << 10;
 
 /// The least room a place keeps, in bytes: [`room`] for one writer at a
 /// time, 64 MiB. No place is given less than its writers' room: checked as

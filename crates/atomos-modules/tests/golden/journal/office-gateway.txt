@@ -9,15 +9,17 @@ SplitMode=uid
 # Not sealed: not tamper-evident until atomos seals the journal itself.
 Seal=no
 RuntimeMaxUse=64M
+# Files no larger than the journal's room on a full pool was proven at.
+SystemMaxFileSize=16M
 Compress=yes
 # Kept for retention.security_evidence by the clock as the time service set it, by
 # atomos-time-retain-journal: never by the clock as it read when an entry came.
 MaxRetentionSec=0
 # A file spans a tenth of those days at most: no entry outlives them by more.
 MaxFileSec=777600s
-# Files enough for those days in every journal: a file goes by its days, not count.
-SystemMaxFiles=1100
-RuntimeMaxFiles=1100
+# Files enough for those days in every journal and the most cut by size: none goes by count.
+SystemMaxFiles=1356
+RuntimeMaxFiles=1356
 == /etc/systemd/journald.conf.d/syslog.conf  file, 0644, 0:0
 # Written by atomos: an atomos machine has no syslog daemon.
 # Changes here are replaced on the next build; change the configuration instead.

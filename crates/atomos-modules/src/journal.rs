@@ -43,6 +43,12 @@
 //!   of the days at most (`MaxFileSec=`), so an entry outlives its days by
 //!   no more than that tenth.
 //!
+//! - **Files of 16 MiB at most** (`SystemMaxFileSize=`): journald makes each
+//!   file with a hash table sized for the file at its most and writes it at
+//!   once, and on a full pool OpenZFS charges what is in flight many times
+//!   over against the journal's room; the room is proven for files of this
+//!   size (`atomos_config::schema::journal::FILE_MOST`, decision 0094).
+//!
 //! How long an entry is kept is the security evidence's period, which the
 //! project's `retention` writes once for every machine (decision 0160): the
 //! journal is security evidence. How much of the pool the journal may take
@@ -54,8 +60,9 @@ use std::fmt::Write as _;
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::journal::{
-    DIRECTORY, IN_MEMORY, RETENTION, VOLATILE_DIRECTORY, for_journald,
+    DIRECTORY, FILE_MOST, IN_MEMORY, RETENTION, VOLATILE_DIRECTORY, for_journald,
 };
+use atomos_config::schema::storage::JOURNAL_RESERVATION_MOST;
 use atomos_config::schema::time::{self, PROGRAM};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -224,6 +231,15 @@ impl Module for Journal {
              Seal=no\n",
         );
         let _ = writeln!(contents, "RuntimeMaxUse={}", for_journald(IN_MEMORY));
+        // The largest file journald writes: what the journal's room on a
+        // full pool was proven at, whose hash tables a rotation writes at
+        // once (`atomos_config::schema::journal::FILE_MOST`).
+        let _ = write!(
+            contents,
+            "# Files no larger than the journal's room on a full pool was proven at.\n\
+             SystemMaxFileSize={}\n",
+            for_journald(FILE_MOST)
+        );
         // journald's own default, said rather than inherited: what is kept is
         // compressed where it is long enough to gain from it.
         contents.push_str("Compress=yes\n");
@@ -242,7 +258,7 @@ impl Module for Journal {
              MaxRetentionSec=0\n\
              # A file spans a tenth of those days at most: no entry outlives them by more.\n\
              MaxFileSec={file_for}s\n\
-             # Files enough for those days in every journal: a file goes by its days, not count.\n\
+             # Files enough for those days in every journal and the most cut by size: none goes by count.\n\
              SystemMaxFiles={files}\n\
              RuntimeMaxFiles={files}\n"
         );
@@ -275,12 +291,21 @@ impl Module for Journal {
 /// For an entry kept `days`: how many seconds journald writes a file for
 /// -- a tenth of the days, at most its own month, and so at least 2.4 hours
 /// -- and how many files it keeps, enough for the days in each of
-/// [`JOURNALS`] journals: the files the days span, and the one written.
+/// [`JOURNALS`] journals -- the files the days span, and the one written --
+/// and for the files journald's most is cut into by their size besides:
+/// 256, 4 GiB in files of
+/// [`FILE_MOST`](atomos_config::schema::journal::FILE_MOST) (decision 0094
+/// as amended 2026-12-25), which a busy machine closes before their days.
 fn files_kept(days: u64) -> (u64, u64) {
     let kept = days.saturating_mul(86_400);
     let file_for = (kept / FILE_SHARE).min(MONTH);
     let files = kept.div_ceil(file_for.max(1)).saturating_add(1);
-    (file_for, files.saturating_mul(JOURNALS))
+    (
+        file_for,
+        files
+            .saturating_mul(JOURNALS)
+            .saturating_add(JOURNAL_RESERVATION_MOST / FILE_MOST),
+    )
 }
 
 /// The unit that keeps the journal for `days` (the security evidence's

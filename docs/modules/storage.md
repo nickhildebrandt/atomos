@@ -170,13 +170,16 @@ itself and renamed. The journal's is what journald fills at most — a tenth of
 the filesystem it keeps the journal on, 4 GiB at most, journald's own sizing
 of a journal it is told nothing about (journald.conf(5)), which the pool's
 size bounds — and the room of journald's writes above it, a hundredth of the
-pool, at least 128 MiB and at most 512 MiB: no field (decision 0100). The
+pool, at least 128 MiB and at most 512 MiB, and never less than a rotation of
+every journal the machine keeps charges — its tested three and one for each
+person it declares, in journald's files of 16 MiB at most
+([journal](journal.md#files-of-16-mib)): no field (decision 0100). The
 least holds the claims' own load on a full pool — every attack, its logging
 and a rotation —, the most that and a service logging 200 lines a second.
 **Below a pool of about 50 GiB, a full pool with sustained logging at some
 hundred lines a second may lose lines for seconds, and the journal says how
 many**; journald takes lines again by itself once the flood ends (decision
-0094, amended 2026-12-24); the runtime
+0094, amended 2026-12-24 and 2026-12-25); the runtime
 vault's is 64 MiB, a file of kilobytes rewritten beside itself by its one
 writer: what OpenZFS may charge one writer on a full pool (decision 0094,
 amended 2026-12-24). `atomos-pool-reserve-<pool>` sets them at every boot
