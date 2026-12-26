@@ -696,6 +696,42 @@ fn a_program_starts_with_every_condition_of_its_round() {
     assert_eq!(lines.get(4), Some(&" "), "{text}");
 }
 
+/// A probe of what a program inherits, said a line each: its descriptors,
+/// as `ls` lists them -- its own directory's among them, 3 -- and the
+/// jobserver's variables, `-` where one is not set.
+const INHERITED: &str = "#!/bin/bash\n\
+    echo $(ls /proc/self/fd)\n\
+    echo \"${CARGO_MAKEFLAGS--} ${MAKEFLAGS--} ${MFLAGS--}\"\n";
+
+/// Verifies: REQ-CI-6083. Technique: scenario through the driver's own
+/// program, started holding the run's jobserver open on exec, with its
+/// variables, as it inherits them from the job that starts the rounds.
+/// Oracle: specification -- the program starts with the standard streams
+/// alone and no jobserver, nothing of the driver's beside its
+/// conditions.
+#[test]
+fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
+    let root = tempfile::tempdir().expect("a directory of the test's own");
+    let probe = root.path().join("probe");
+    atomos_testkit::executable::write(&probe, INHERITED, 0o755);
+    let path = root.path().join("log");
+    let log = std::fs::File::create(&path).expect("made");
+    let jobserver = jobserver::Client::new(2).expect("a jobserver");
+    let mut started = atomos_ci::process::Program::new(PROGRAM)
+        .args(["flakes", "enter", "--umask", "022", "--"])
+        .arg(&probe)
+        .start(&log, Some(&jobserver))
+        .expect("started");
+    assert_eq!(
+        started
+            .wait(Timeout::Start.duration(), None)
+            .expect("waited"),
+        atomos_ci::process::Waited::Exited(atomos_ci::process::Exit::Code(0))
+    );
+    let said = std::fs::read_to_string(&path).expect("read");
+    assert_eq!(said, "0 1 2 3\n- - -\n");
+}
+
 /// Verifies: REQ-CI-448. Technique: fault injection -- a condition that
 /// cannot be set, and words out of their form. Oracle: specification --
 /// the program never started, the status the stage reads as such, and

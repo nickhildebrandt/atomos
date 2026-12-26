@@ -90,6 +90,26 @@ pub(crate) fn umask(mask: u32) -> u32 {
     unsafe { libc::umask(mask) }
 }
 
+/// `close_range(2)` from `first` to the last number, with
+/// `CLOSE_RANGE_CLOEXEC` and no other flag: every descriptor there marked
+/// close-on-exec, none closed (SC-8).
+pub(crate) fn close_range_on_exec(first: libc::c_uint) -> Result<(), Errno> {
+    // SAFETY: SC-16 -- integers only; SC-8 -- the one flag passed is
+    // `CLOSE_RANGE_CLOEXEC`, which changes each descriptor's flag and
+    // closes none, so no `OwnedFd` or `BorrowedFd` of another thread's is
+    // made invalid; the kernel closes them only at an `execve(2)`, which
+    // replaces the process's memory, and every value that owned or
+    // borrowed them, with the program's.
+    checked(unsafe {
+        libc::close_range(
+            first,
+            libc::c_uint::MAX,
+            libc::CLOSE_RANGE_CLOEXEC.cast_signed(),
+        )
+    })
+    .map(drop)
+}
+
 /// `prctl(PR_SET_CHILD_SUBREAPER)`: whether this process takes in the
 /// orphans among its descendants.
 pub(crate) fn set_child_subreaper(set: bool) -> Result<(), Errno> {

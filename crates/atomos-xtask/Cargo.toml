@@ -32,6 +32,10 @@ atomos-frametrace = { workspace = true }
 # programs written by a process of their own (§5d rule 36), each run to a
 # deadline.
 atomos-testkit = { workspace = true }
+# The run's jobserver, handed to a flakes round's `enter` open on exec, as
+# the job that starts the rounds holds it: the test program it becomes is to
+# inherit none of it.
+jobserver = { workspace = true }
 # The trend's rows `cargo xtask hardware` keeps, read as JSON (decision
 # 0263).
 serde_json = { workspace = true }

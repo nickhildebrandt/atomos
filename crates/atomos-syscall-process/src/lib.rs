@@ -9,6 +9,7 @@
 //! call fails with, the signals a process notes and sends, the process
 //! groups and children it ends and waits for, the orphans it reaps, the
 //! parent whose end it hears, its mask of permissions, its terminal, the
+//! descriptors a program it becomes inherits ([`process`]), the
 //! locks it holds on files ([`locked`]), the namespaces its thread leaves
 //! ([`thread`]), and a network card's index and flags, read and set by its
 //! name ([`netdevice`]) -- the loopback of a network of its own brought up

@@ -396,6 +396,12 @@ mod tests {
             // tests' own (decision 0200); `unshare` and the card's index and
             // flags read moved beneath beside it, their `unsafe` unchanged.
             "set_interface_flags",
+            // every descriptor above the standard streams marked
+            // close-on-exec, `close_range(2)` with `CLOSE_RANGE_CLOEXEC`
+            // alone, by which the CI's driver starts a flakes round's test
+            // program with nothing else of the driver's (decision 0200,
+            // roadmap M0.438).
+            "close_range_on_exec",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the

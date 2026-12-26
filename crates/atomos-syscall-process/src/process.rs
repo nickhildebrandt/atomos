@@ -5,7 +5,8 @@
 
 //! A process's own: its ID, the signals it sends and notes, the children
 //! and the process groups it ends and waits for, the orphans it takes in,
-//! the parent whose end it hears, and its mask of permissions.
+//! the parent whose end it hears, its mask of permissions, and the
+//! descriptors a program it becomes inherits.
 
 use std::num::NonZeroI32;
 
@@ -294,6 +295,22 @@ pub fn set_parent_process_death_signal(signal: Option<Signal>) -> Result<(), Err
 /// to answer.
 pub fn parent_process_death_signal() -> Result<Option<Signal>, Errno> {
     raw::process::parent_death_signal().map(|number| (number != 0).then_some(Signal(number)))
+}
+
+/// `close_range(2)` with `CLOSE_RANGE_CLOEXEC`: every descriptor of this
+/// process from `first` on marked close-on-exec. From 3, a program the
+/// process becomes (`execve(2)`) inherits the standard input, output and
+/// error alone -- as systemd starts a service with nothing it was not
+/// given. None is closed: what this process holds stays open and its own
+/// until the program replaces it.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NOSYS`] before Linux 5.9, which has
+/// no such call, and [`Errno::INVAL`] from 5.9 and 5.10, which have no such
+/// flag.
+pub fn close_range_on_exec(first: u32) -> Result<(), Errno> {
+    raw::process::close_range_on_exec(first)
 }
 
 #[cfg(test)]
