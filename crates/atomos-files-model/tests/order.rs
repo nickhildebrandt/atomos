@@ -1,12 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! How a view sorts: names as GLib's filename collation key reads them,
-//! each sort key of upstream's `nautilus_file_compare_for_sort`, folders
-//! first and reversed, and the laws of a total order.
+//! How a view sorts: each sort key of upstream's
+//! `nautilus_file_compare_for_sort`, folders first and reversed, and the
+//! laws of a total order. Names are ordered by the one order of file
+//! names, `atomos-name-order`, whose own tests hold it.
 
 use std::cmp::Ordering;
 
-use atomos_files_model::order::{NameKey, SortKey, Sorted, compare, compare_names};
+use atomos_files_model::order::{SortKey, Sorted, compare};
 use proptest::prelude::*;
 
 /// A file of the given name, size and time, of the type "Text".
@@ -29,80 +30,6 @@ fn folder_entry(name: &str) -> Sorted<'_> {
         modified: Some(0),
         kind: "Folder",
     }
-}
-
-/// `names` sorted as a view sorts them by name.
-fn sorted_names<'a>(names: &[&'a str]) -> Vec<&'a str> {
-    let mut sorted = names.to_vec();
-    sorted.sort_by(|a, b| compare_names(a, b));
-    sorted
-}
-
-#[test]
-fn numbers_sort_by_their_value() {
-    assert_eq!(
-        sorted_names(&["file10", "file2", "file1", "file20b", "file3"]),
-        ["file1", "file2", "file3", "file10", "file20b"]
-    );
-    assert_eq!(
-        sorted_names(&["a100", "a99", "a0100"]),
-        ["a99", "a100", "a0100"]
-    );
-}
-
-#[test]
-fn leading_zeros_sort_after_the_same_number_without() {
-    assert_eq!(
-        sorted_names(&["file001", "file01", "file1", "file2"]),
-        ["file1", "file01", "file001", "file2"]
-    );
-    assert_eq!(sorted_names(&["a00", "a0", "a1"]), ["a0", "a00", "a1"]);
-}
-
-#[test]
-fn a_dot_sorts_before_any_other_character() {
-    // GLib's own example: event.c and event.h stand together.
-    assert_eq!(
-        sorted_names(&["eventgenerator.c", "event.h", "event.c"]),
-        ["event.c", "event.h", "eventgenerator.c"]
-    );
-    assert_eq!(
-        sorted_names(&["a1", "a.1", "ab", "a"]),
-        ["a", "a.1", "a1", "ab"]
-    );
-}
-
-#[test]
-fn case_and_accents_count_only_between_names_alike() {
-    assert_eq!(
-        sorted_names(&["c", "B", "a", "\u{e9}", "f", "e", "E"]),
-        ["a", "B", "c", "e", "E", "\u{e9}", "f"]
-    );
-    // A compatibility form sorts with its letters.
-    assert_eq!(
-        sorted_names(&["\u{fb01}x", "fj", "fia"]),
-        ["fia", "\u{fb01}x", "fj"]
-    );
-}
-
-#[test]
-fn names_starting_with_a_dot_or_a_hash_sort_last() {
-    assert_eq!(
-        sorted_names(&[".config", "zebra", "#draft#", "Apple"]),
-        ["Apple", "zebra", ".config", "#draft#"]
-    );
-}
-
-#[test]
-fn equal_keys_are_ordered_by_their_bytes() {
-    let composed = "\u{e9}";
-    let decomposed = "e\u{301}";
-    assert_eq!(NameKey::of(composed), NameKey::of(decomposed));
-    assert_eq!(
-        compare_names(composed, decomposed),
-        composed.as_bytes().cmp(decomposed.as_bytes())
-    );
-    assert_eq!(compare_names("x", "x"), Ordering::Equal);
 }
 
 #[test]
@@ -325,15 +252,6 @@ fn an_entry(fields: &Fields) -> Sorted<'_> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    #[test]
-    fn names_are_in_a_total_order(a in a_sortable_name(), b in a_sortable_name(), c in a_sortable_name()) {
-        prop_assert_eq!(compare_names(&a, &b), compare_names(&b, &a).reverse());
-        prop_assert_eq!(compare_names(&a, &b) == Ordering::Equal, a == b);
-        let mut three = [a, b, c];
-        three.sort_by(|x, y| compare_names(x, y));
-        prop_assert_ne!(compare_names(&three[0], &three[2]), Ordering::Greater);
-    }
-
     #[test]
     fn every_sort_is_a_total_order(
         a in a_sorted_entry(),
