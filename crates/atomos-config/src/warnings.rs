@@ -301,6 +301,13 @@ entries! {
     /// refuses the machine.
     SSH_HOST_CERTIFICATE_ENDING = "ssh-host-certificate-ending", Security, Operational, Configuration, None,
         "A machine's SSH host certificate ends within two months, or it ships none";
+    /// An organisation's authority the project names ends within
+    /// `Trust::WARNED_DAYS` (D-20261223-0652-4): the day it ends, every
+    /// certificate it signed is refused on the project's machines, the
+    /// organisation's own sites among them, until the project names the
+    /// authority that follows it.
+    AUTHORITY_ENDING = "authority-ending", Security, Operational, Configuration, None,
+        "An organisation's authority the project names ends within two months";
     /// `ssh.users` names root, which logs in by a generated key (Q-178).
     ROOT_OVER_SSH = "root-over-ssh", Security, Held(High), Configuration, None,
         "Root may log in over SSH, by key";
