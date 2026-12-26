@@ -48,13 +48,15 @@ machine's hypervisor at every moment it is needed.**
    harness asks the machine's own monitor socket (`atomos_qemu::monitor::
    behind`) and answers on a port of the prober's, `de.ts13.atomos.clock`, a
    numbered question `now <n>` with `<n>` and the nanoseconds since the
-   epoch (`atomos-cli`'s `testing::timekeeping`). The number tells a late
-   answer -- to a question the prober gave up on -- from the one it awaits,
-   which it passes over rather than taking a time read seconds before. The
-   line is said once for the harness, the prober's daemon and its relay
-   (`atomos_test_world::clock`, read by `read_world_clock` under the fuzzer). A
-   machine not yet started is the host's, so a prober that boots first
-   keeps the host's until it does.
+   epoch (`atomos-cli`'s `testing::timekeeping`, reading and answering it
+   by `atomos_qemu::timekeeping`, as an acceptance test that stands the
+   prober beside a machine of its own does too). The number tells a late
+   answer -- to a question the prober gave up on -- from the one it
+   awaits, which it passes over rather than taking a time read seconds
+   before. The line is said once for the harness, the prober's daemon and
+   its relay (`atomos_test_world::clock`, read by `read_world_clock` under
+   the fuzzer). A machine not yet started is the host's, so a prober that
+   boots first keeps the host's until it does.
 2. **The prober's clock is set to it at every time request it serves.** Its
    world's time servers stay chronyd (`local stratum 1`, serving its own
    clock, with NTS), bound to `127.0.0.123` in each namespace and reached

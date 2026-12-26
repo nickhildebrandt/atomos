@@ -111,15 +111,10 @@ impl Clock {
         }
     }
 
-    /// How many times as long anything is waited for: once on the real
-    /// clock; on the virtual one twenty times, as a boot took eight times
-    /// as long idle (measurement 0061) and a busy machine emulated takes
-    /// longer still.
+    /// How many times as long anything is waited for: as long as its
+    /// accelerator says ([`Accelerator::slower`]).
     pub(crate) fn slower(self) -> u32 {
-        match self {
-            Self::Real => 1,
-            Self::Virtual => 20,
-        }
+        self.accelerator().slower()
     }
 }
 
@@ -1288,9 +1283,8 @@ pub(super) mod tests {
         assert!(why.contains("\"fast\""), "{why}");
         assert_eq!(Clock::Real.accelerator(), Accelerator::Kvm);
         assert_eq!(Clock::Virtual.accelerator(), Accelerator::Emulated);
-        assert_eq!(Clock::Real.slower(), 1);
-        // Twenty times on the virtual clock (measurement 0061).
-        assert_eq!(Clock::Virtual.slower(), 20);
+        // Waited for as its accelerator is.
+        assert_eq!(Clock::Virtual.slower(), Accelerator::Emulated.slower());
     }
 
     /// A boot as a test image's serial line begins it: the kernel's banner,

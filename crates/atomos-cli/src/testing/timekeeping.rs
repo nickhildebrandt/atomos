@@ -1,14 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The world's clock kept to the machine's (decision 0132, measurement
-//! 0120). On the virtual clock a machine's time leaps to its next timer
-//! whenever it idles and runs at its instructions' pace while it works: no
-//! clock outside it keeps pace, and a claim judged against one is judged by
-//! the moment it is asked (measurement 0108). So the world the prober stands
-//! for keeps the machine's time: the host's wall clock, less how far the
-//! machine's clock is behind the host's as QEMU accounts for it
-//! ([`monitor::behind`]) -- the host's time when the machine started, and
-//! the machine's own since. Until it starts, the host's.
+//! 0120): on the virtual clock the world the prober stands for keeps the
+//! machine's time, as [`atomos_qemu::timekeeping`] reads and answers it --
+//! the host's wall clock less how far the machine's clock is behind the
+//! host's as QEMU accounts for it, and the host's until the machine starts.
+//! What is `atomos test`'s own here is how the port is connected to, and
+//! where why it stopped is written.
 //!
 //! The prober reads it on a port of its own, `de.ts13.atomos.clock`
 //! ([`atomos_qemu::machine::CLOCK_PORT`]), in the line `atomos_test_world::clock`
@@ -17,16 +15,14 @@
 //! answer. Each answer is read when it is asked, as the machine's clock is a
 //! moment later something else.
 
-use std::io::BufReader;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Error};
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
-use atomos_qemu::monitor;
-use atomos_test_world::clock::serve;
+use atomos_qemu::timekeeping::{WorldClock, answer};
 
 /// How long the prober's QEMU is given to listen on the port's socket once
 /// it was started.
@@ -43,32 +39,13 @@ const LISTENING: Duration = Duration::from_secs(30);
 ///
 /// The run's directory cannot be opened.
 pub(super) fn answering(directory: &Path, port: PathBuf, machine: PathBuf) -> Result<(), Error> {
-    let opened =
-        Directory::open(directory).with_context(|| format!("opening {}", directory.display()))?;
+    let opening =
+        || Directory::open(directory).with_context(|| format!("opening {}", directory.display()));
+    let opened = opening()?;
+    let clock = WorldClock::of(opening()?, machine);
     std::thread::spawn(move || {
-        // Whether the machine's hypervisor ever answered: until it has, the
-        // machine has not started, and the world's time is the host's.
-        let started = std::cell::Cell::new(false);
-        let now = || {
-            let address = opened.address(&machine).map_err(|error| said(&error))?;
-            let behind = match UnixStream::connect(&address) {
-                Ok(stream) => {
-                    started.set(true);
-                    monitor::behind(stream).map_err(|error| said(&error))?
-                }
-                Err(_) if !started.get() => Some(0),
-                Err(error) => {
-                    return Err(format!(
-                        "the machine's hypervisor at {} no longer answers: {}",
-                        machine.display(),
-                        said(&error)
-                    ));
-                }
-            };
-            world(SystemTime::now(), behind)
-        };
         let ended = listened(&opened, &port, Instant::now() + LISTENING)
-            .and_then(|stream| serve(BufReader::new(stream.try_clone()?), stream, now));
+            .and_then(|stream| answer(stream, clock));
         if let Err(error) = ended {
             let _ = std::fs::write(
                 port.with_extension("log"),
@@ -77,28 +54,6 @@ pub(super) fn answering(directory: &Path, port: PathBuf, machine: PathBuf) -> Re
         }
     });
     Ok(())
-}
-
-/// The world's time at `host`, the host's wall clock, for a machine whose
-/// clock is `behind` milliseconds behind the host's, in nanoseconds since
-/// the Unix epoch -- or why there is none: QEMU keeps no account of the
-/// machine's clock, or a time before the epoch.
-fn world(host: SystemTime, behind: Option<i64>) -> Result<u128, String> {
-    let behind = behind.ok_or(
-        "QEMU keeps no account of how far the machine's clock is behind the host's: its \
-         processors are not emulated on the virtual clock",
-    )?;
-    let host = host
-        .duration_since(SystemTime::UNIX_EPOCH)
-        .map_err(|_| "the host's clock is before 1970".to_owned())?
-        .as_nanos();
-    let behind = i128::from(behind) * 1_000_000;
-    i128::try_from(host)
-        .ok()
-        .and_then(|host| u128::try_from(host - behind).ok())
-        .ok_or_else(|| {
-            format!("the machine's clock, {behind} ns behind the host's, is before 1970")
-        })
 }
 
 /// The prober's port at `socket` in `directory`, connected to once its QEMU
@@ -131,33 +86,12 @@ mod tests {
     use std::io::{BufRead as _, BufReader, Write as _};
     use std::os::unix::net::UnixListener;
     use std::path::{Path, PathBuf};
-    use std::time::{Duration, Instant, SystemTime};
+    use std::time::{Duration, Instant};
 
     use atomos_syscall::fs::inotify::WatchFlags;
     use atomos_test_world::clock;
 
-    use super::{listened, world};
-
-    #[test]
-    fn the_world_s_time_is_the_host_s_less_how_far_the_machine_is_behind() {
-        let host = SystemTime::UNIX_EPOCH + Duration::from_hours(500_000);
-        // Ahead of the host's by 841 s, as a machine that idled is.
-        assert_eq!(world(host, Some(-841_385)), Ok(1_800_000_841_385_000_000));
-        assert_eq!(world(host, Some(1_000)), Ok(1_799_999_999_000_000_000));
-        assert_eq!(world(host, Some(0)), Ok(1_800_000_000_000_000_000));
-        assert!(
-            world(host, None).is_err_and(|why| why.starts_with("QEMU keeps no account of how far")),
-            "a machine on the host's clock has no account to read"
-        );
-        assert_eq!(
-            world(SystemTime::UNIX_EPOCH - Duration::from_secs(1), Some(0)),
-            Err("the host's clock is before 1970".to_owned())
-        );
-        assert_eq!(
-            world(SystemTime::UNIX_EPOCH, Some(1)),
-            Err("the machine's clock, 1000000 ns behind the host's, is before 1970".to_owned())
-        );
-    }
+    use super::listened;
 
     #[test]
     fn the_port_is_connected_to_once_its_qemu_listens() {
@@ -200,103 +134,28 @@ mod tests {
     }
 
     #[test]
-    fn the_world_keeps_the_host_s_time_until_the_machine_runs_and_its_own_after() {
+    fn the_prober_s_port_is_answered_once_it_listens_and_a_run_without_its_directory_is_refused() {
+        // Requirement: `answering` connects to the prober's port and answers
+        // it by `atomos_qemu::timekeeping::answer`, whose answers are that
+        // module's own test (decision 0132); a run's directory it cannot
+        // open is refused before anything is answered. Technique: a port
+        // listened on, one question. Oracle: an answer under its number.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let port = directory.path().join("prober.clock.sock");
         let listener = UnixListener::bind(&port).expect("bound");
         let monitor = directory.path().join("image.qmp.sock");
-        super::answering(directory.path(), port, monitor.clone()).expect("answering on the port");
-        let (stream, _) = listener.accept().expect("connected");
-        let mut writer = stream.try_clone().expect("cloned");
-        let mut reader = BufReader::new(stream);
-        let mut number = 0;
-        let mut ask = || {
-            number += 1;
-            writer
-                .write_all(clock::question(number).as_bytes())
-                .expect("asked");
-            let mut line = String::new();
-            reader.read_line(&mut line).expect("answered");
-            let answer = clock::read(&line).expect("an answer");
-            assert_eq!(answer.number, number);
-            answer.time.map_err(|why| why.0)
-        };
-        let host = || {
-            SystemTime::now()
-                .duration_since(SystemTime::UNIX_EPOCH)
-                .expect("after 1970")
-                .as_nanos()
-        };
-        // Nothing answers at the machine's hypervisor: the host's time.
-        let before = host();
-        let unstarted = ask().expect("a time");
-        assert!(before <= unstarted && unstarted <= host(), "{unstarted}");
-        // Its hypervisor, played: 5 s ahead of the host's clock, then
-        // refusing, as QEMU on KVM does. Each answer is a connection of its
-        // own, and the only one.
-        let hypervisor = UnixListener::bind(&monitor).expect("bound");
-        let qemu = std::thread::spawn(move || {
-            for answer in [
-                r#"{"return": {"human-readable-text": "Host - Guest clock  -5000 ms\n"}}"#,
-                r#"{"error": {"class": "GenericError"}}"#,
-            ] {
-                let (stream, _) = hypervisor.accept().expect("connected");
-                let mut writer = stream.try_clone().expect("cloned");
-                let mut reader = BufReader::new(stream);
-                writer
-                    .write_all(b"{\"QMP\": {\"version\": {}}}\n")
-                    .expect("greeted");
-                for said in ["{\"return\": {}}", answer] {
-                    let mut line = String::new();
-                    reader.read_line(&mut line).expect("heard");
-                    writer
-                        .write_all(format!("{said}\n").as_bytes())
-                        .expect("said");
-                }
-            }
-        });
-        let before = host();
-        let ahead = ask().expect("a time");
-        let five = 5_000_000_000;
-        assert!(
-            before + five <= ahead && ahead <= host() + five,
-            "{ahead} is not five seconds ahead of {before}"
-        );
-        let why = ask().expect_err("refused");
-        assert!(
-            why.starts_with("QMP refused {\"execute\":\"x-query-jit\"}"),
-            "{why}"
-        );
-        qemu.join().expect("the hypervisor's side");
-        // Its hypervisor gone, as the machine ended: why, answered, and never
-        // the host's time again.
-        std::fs::remove_file(&monitor).expect("gone");
-        let why = ask().expect_err("ended");
-        assert!(
-            why.starts_with(&format!(
-                "the machine's hypervisor at {} no longer answers: ",
-                monitor.display()
-            )),
-            "{why}"
-        );
-        // A hypervisor's socket outside the run's directory: why, answered.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let port = directory.path().join("prober.clock.sock");
-        let listener = UnixListener::bind(&port).expect("bound");
-        super::answering(directory.path(), port, "/elsewhere/image.qmp.sock".into())
-            .expect("answering on the port");
+        super::answering(directory.path(), port, monitor).expect("answering on the port");
         let (stream, _) = listener.accept().expect("connected");
         (&stream)
             .write_all(clock::question(1).as_bytes())
             .expect("asked");
-        let mut answer = String::new();
+        let mut line = String::new();
         BufReader::new(stream)
-            .read_line(&mut answer)
+            .read_line(&mut line)
             .expect("answered");
-        assert!(
-            answer.starts_with("1 !the socket /elsewhere/image.qmp.sock"),
-            "{answer}"
-        );
+        let answer = clock::read(&line).expect("an answer");
+        assert_eq!(answer.number, 1);
+        assert!(answer.time.is_ok(), "{line}");
         assert!(
             super::answering(
                 Path::new("/nonexistent/run"),
