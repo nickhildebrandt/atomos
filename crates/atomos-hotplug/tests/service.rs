@@ -9,10 +9,10 @@ mod common;
 
 use std::cell::Cell;
 
+use atomos_hardware::drivers::Families;
 use atomos_hotplug::service::{Service, USB_NAME, USB_STATE};
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
-use atomos_init::peripherals::drivers::Families;
 use atomos_journal::message::Message;
 use atomos_journal::message::hotplug::{
     USB_ADMITTED, USB_CONTROLLER_NOT_HELD, USB_DEVICE_ENDED_THE_SERVICE, USB_DEVICE_NOT_CONFIGURED,
