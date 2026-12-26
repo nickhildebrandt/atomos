@@ -157,6 +157,12 @@ mod cut_off;
 // resolver alone (roadmap M5.245).
 #[path = "qemu/pods_asking.rs"]
 mod pods_asking;
+
+// A router whose ruleset does not load brings no card up and answers
+// nothing (REQ-FIREWALL-17, REQ-FIREWALL-216).
+#[path = "qemu/unloaded.rs"]
+mod unloaded;
+
 // The names a router answers of its neighbour, broken from its network
 // (round 15, Q-230).
 #[path = "qemu/answered.rs"]
@@ -429,6 +435,54 @@ const UNBOUND: &[(&str, &str)] = &[
     ("ingress:privilege_unheld", NO_CLOCK),
 ];
 
+/// That the gateway built without its settings answered, in what it `said`
+/// after the staging, as such a machine does, `asked` claims asked of it:
+/// each of [`BUILT_WITHOUT_ITS_SETTINGS`] `ok`, none of [`UNBOUND`] asked,
+/// and each of [`UNSET_WITHOUT_ITS_NETWORKS`] failed.
+fn answered_as_built_without_its_settings(said: &str, asked: usize) {
+    for claim in BUILT_WITHOUT_ITS_SETTINGS {
+        assert!(
+            reported(said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(said)
+        );
+    }
+    // Every claim asked holds but the three told failing -- more than half
+    // of them answered `ok`, the rest those only the prober or the
+    // installer answers -- and none left out was asked: the credential
+    // reached the daemon, which otherwise waits 195 s for what cannot hold.
+    every_claim_it_makes_about_itself(said, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
+    let unasked: Vec<String> = said
+        .lines()
+        .filter_map(atomos_test_world::answer::Answer::read)
+        .filter(|answer| {
+            UNBOUND
+                .iter()
+                .any(|(name, _)| atomos_test_world::selection::names(name, &answer.id))
+        })
+        .map(|answer| answer.id)
+        .collect();
+    assert!(
+        unasked.is_empty(),
+        "claims left out were asked: {unasked:?}"
+    );
+    // Nothing failed to start at either start: the one the stand-in staged
+    // in, whose reboot may come while the pool is created, and the one
+    // after -- but the instances its untrue claims were asked in, which
+    // fail as their report.
+    for (claim, why) in UNSET_WITHOUT_ITS_NETWORKS {
+        assert!(
+            reported(said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD failed {claim} "))),
+            "{claim} is not untrue, where {why}:\n{}",
+            tail(said)
+        );
+    }
+}
+
 /// The gateway's configuration, built in `at`, installed on its disks and
 /// started on a machine of `processor`: it hands over, creates its pool and
 /// holds every claim it makes but those it cannot built without its
@@ -518,47 +572,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
             .any(|secret| started.contains(secret)),
         "a secret was said on the console"
     );
-    for claim in BUILT_WITHOUT_ITS_SETTINGS {
-        assert!(
-            reported(said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not answered:\n{}",
-            tail(said)
-        );
-    }
-    // Every claim asked holds but the three told failing -- more than half
-    // of them answered `ok`, the rest those only the prober or the
-    // installer answers -- and none left out was asked: the credential
-    // reached the daemon, which otherwise waits 195 s for what cannot hold.
-    every_claim_it_makes_about_itself(said, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
-    let unasked: Vec<String> = said
-        .lines()
-        .filter_map(atomos_test_world::answer::Answer::read)
-        .filter(|answer| {
-            UNBOUND
-                .iter()
-                .any(|(name, _)| atomos_test_world::selection::names(name, &answer.id))
-        })
-        .map(|answer| answer.id)
-        .collect();
-    assert!(
-        unasked.is_empty(),
-        "claims left out were asked: {unasked:?}"
-    );
-    // Nothing failed to start at either start: the one the stand-in staged
-    // in, whose reboot may come while the pool is created, and the one
-    // after -- but the instances its untrue claims were asked in, which
-    // fail as their report.
-    for (claim, why) in UNSET_WITHOUT_ITS_NETWORKS {
-        assert!(
-            reported(said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD failed {claim} "))),
-            "{claim} is not untrue, where {why}:\n{}",
-            tail(said)
-        );
-    }
+    answered_as_built_without_its_settings(said, asked);
     // The networks no profile brings up have no card on this machine: what
     // is bound to one is not started with it ([`NO_DEVICE`]).
     let lacking: Vec<&str> = UNBOUND
