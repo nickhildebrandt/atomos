@@ -204,20 +204,30 @@ impl Zfs {
 
     /// The pool `name` created on the layout `tree`, with the pool's
     /// properties `properties` and its root dataset's `root`
-    /// (`zpool_create()`, `<libzfs.h>`). Never forced: a device that holds
-    /// anything is refused by libzfs, as `zpool create` without `-f`.
-    /// Every feature the kernel module loaded supports is enabled, as
-    /// `zpool create` enables them -- libzfs itself enables none, and a
-    /// pool without them refuses even lz4 -- but one `properties` names,
-    /// which is as it says, as `zpool create -o feature@<name>=` has it.
+    /// (`zpool_create()`, `<libzfs.h>`). libzfs looks at nothing a device
+    /// holds: the look for a file system or a pool on a device is `zpool
+    /// create`'s own (`is_device_in_use()`, `cmd/zpool/zpool_vdev.c`,
+    /// OpenZFS 2.4.5), and `zpool_create()` refuses a device only where the
+    /// kernel finds it held (`EBUSY`) -- so the caller looks at each device,
+    /// opened alone, right before it hands it over
+    /// (`atomos_pools_model::readied`).
+    /// Each feature the kernel module loaded supports and the feature sets
+    /// of the property `compatibility` name is enabled, as `zpool create -o
+    /// compatibility=` enables them (`zpool_load_compat()`); every one the
+    /// module supports where the property is not given, or is `off` --
+    /// libzfs itself enables none, and a pool without them refuses even
+    /// lz4 -- but one `properties` names, which is as it says, as `zpool
+    /// create -o feature@<name>=` has it.
     /// The property `ashift` is set on each leaf as well, as `zpool create
     /// -o ashift=` sets it ([`Tree::nvroot`]).
     ///
     /// # Errors
     ///
-    /// [`Error::Library`], with libzfs's reason; [`Error::Nul`]; a list
-    /// that cannot be handed over.
+    /// [`Error::Compatibility`], where the feature sets cannot be read
+    /// whole; [`Error::Library`], with libzfs's reason; [`Error::Nul`]; a
+    /// list that cannot be handed over.
     #[doc(alias = "zpool_create")]
+    #[doc(alias = "zpool_load_compat")]
     pub fn create(
         &self,
         name: &str,
@@ -233,9 +243,12 @@ impl Zfs {
             .find(|(property, _)| *property == vdev::ASHIFT)
             .and_then(|(_, value)| value.parse().ok());
         let tree = list(&tree.nvroot(ashift))?;
+        let sets = properties
+            .iter()
+            .find(|(property, _)| *property == COMPATIBILITY)
+            .map_or("", |(_, value)| *value);
         let features: Vec<String> = self
-            .library
-            .features()
+            .features(sets)?
             .iter()
             .map(|feature| format!("feature@{feature}"))
             .filter(|feature| !properties.iter().any(|(given, _)| given == feature))
@@ -250,6 +263,22 @@ impl Zfs {
             0 => Ok(()),
             _ => Err(self.refused(format!("creating the pool {name}"))),
         }
+    }
+
+    /// The pool features a pool [`Zfs::create`] creates with the feature
+    /// sets `sets` -- the property `compatibility`'s value, empty where it
+    /// is not given -- has enabled, in `spa_feature_table`'s order: each the
+    /// kernel module loaded supports and the sets name, read by
+    /// `zpool_load_compat()` as `zpool create -o compatibility=` reads them.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Compatibility`], where the sets cannot be read whole;
+    /// [`Error::Nul`].
+    #[doc(alias = "zpool_load_compat")]
+    pub fn features(&self, sets: &str) -> Result<Vec<String>, Error> {
+        let named = compatible_named(sets, self.library.compatible(&c_string(sets)?))?;
+        Ok(enabled(&self.library.features(), &named))
     }
 
     /// The pools of the GUID `guid` whose labels the devices `devices`
@@ -458,6 +487,41 @@ fn found(searched: Result<raw::Searched, raw::Unsearched>, guid: u64) -> Result<
     }
 }
 
+/// The pool property that names the feature sets a pool is created with.
+const COMPATIBILITY: &str = "compatibility";
+
+/// Which features, in the table's order, the feature sets `sets` name, as
+/// `zpool_load_compat()` answered (`compatible`): a feature unknown in a
+/// set OpenZFS ships taken as `zpool create` takes it, a warning; anything
+/// else unread refused, as `zpool create` refuses it.
+///
+/// # Errors
+///
+/// [`Error::Compatibility`], with libzfs's report.
+fn compatible_named(sets: &str, compatible: raw::Compatible) -> Result<Vec<bool>, Error> {
+    match compatible.status {
+        raw::ffi::ZPOOL_COMPATIBILITY_OK | raw::ffi::ZPOOL_COMPATIBILITY_WARNTOKEN => {
+            Ok(compatible.named)
+        }
+        _ => Err(Error::Compatibility {
+            sets: sets.to_owned(),
+            report: compatible.report,
+        }),
+    }
+}
+
+/// The name of each of `features` -- in the table's order, each its name
+/// and whether the kernel module supports it -- that the module supports
+/// and `named` names at its place.
+fn enabled(features: &[(String, bool)], named: &[bool]) -> Vec<String> {
+    features
+        .iter()
+        .zip(named)
+        .filter(|((_, supported), named)| *supported && **named)
+        .map(|((name, _), _)| name.clone())
+        .collect()
+}
+
 /// `list` packed and unpacked into a list the library is given.
 ///
 /// # Errors
@@ -472,7 +536,62 @@ pub(crate) fn list(list: &NvList) -> Result<raw::List, Error> {
 mod tests {
     use atomos_zfs_model::nvlist::{NvList, Value, read};
 
-    use super::{Encryption, Error, Found, c_string, found, list, numbered, raw, strings};
+    use super::{
+        Encryption, Error, Found, c_string, compatible_named, enabled, found, list, numbered, raw,
+        strings,
+    };
+
+    /// Verifies: REQ-ZFS-6. Technique: equivalence partitioning of the
+    /// features: supported and named, supported and not named, named and
+    /// not supported, every one named; and of what
+    /// `zpool_load_compat()` answers: read, read with a warning, and each
+    /// refusal. Oracle: specification (`zpool create -o compatibility=`,
+    /// `cmd/zpool/zpool_main.c`, OpenZFS 2.4.5: a feature is added where
+    /// the module supports it and the set names it).
+    #[test]
+    fn a_pool_is_created_with_the_features_its_sets_name_and_the_module_has() {
+        let features = [
+            ("async_destroy".to_owned(), true),
+            ("fast_dedup".to_owned(), true),
+            ("not_in_the_module".to_owned(), false),
+            ("lz4_compress".to_owned(), true),
+        ];
+        let named = [true, false, true, true];
+        assert_eq!(
+            enabled(&features, &named),
+            ["async_destroy", "lz4_compress"]
+        );
+        // Every feature named, as for no set or `off`: those the module has.
+        assert_eq!(
+            enabled(&features, &[true; 4]),
+            ["async_destroy", "fast_dedup", "lz4_compress"]
+        );
+        let answered = |status| raw::Compatible {
+            status,
+            named: named.to_vec(),
+            report: "said".to_owned(),
+        };
+        for read in [
+            raw::ffi::ZPOOL_COMPATIBILITY_OK,
+            raw::ffi::ZPOOL_COMPATIBILITY_WARNTOKEN,
+        ] {
+            assert_eq!(
+                compatible_named("openzfs-2.4", answered(read)).expect("read"),
+                named
+            );
+        }
+        for refused in [
+            raw::ffi::ZPOOL_COMPATIBILITY_BADFILE,
+            raw::ffi::ZPOOL_COMPATIBILITY_BADTOKEN,
+            raw::ffi::ZPOOL_COMPATIBILITY_NOFILES,
+        ] {
+            assert!(matches!(
+                compatible_named("openzfs-2.4", answered(refused)),
+                Err(Error::Compatibility { sets, report })
+                    if sets == "openzfs-2.4" && report == "said"
+            ));
+        }
+    }
 
     /// Verifies: REQ-ZFS-6, REQ-ZFS-10. Technique: equivalence partitioning
     /// of what a search answers: no list, packed or not; bytes that are no
