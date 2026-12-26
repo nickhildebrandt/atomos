@@ -296,8 +296,38 @@ msgstr "Výstup"
 msgid "_Output Device"
 msgstr "_Výstupní zařízení"
 
+msgid "_Configuration"
+msgstr "_Nastavení"
+
 msgid "O_utput Volume"
 msgstr "Hlasitost výstu_pu"
+
+msgid "_Balance"
+msgstr "V_yvážení"
+
+msgid "Fad_e"
+msgstr "Vybl_ednutí"
+
+msgid "_Subwoofer"
+msgstr "_Subwoofer"
+
+msgid "Balance"
+msgstr "Vyvážení"
+
+msgid "Fade"
+msgstr "Prolínání"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr "_Testovat"
+
+msgid "Test Speakers"
+msgstr "Testovat reproduktory"
+
+msgid "Select a Speaker"
+msgstr "Vyberte reproduktor"
 
 msgid "Output Device"
 msgstr "Výstupní zařízení"
@@ -310,6 +340,9 @@ msgstr "Vstup"
 
 msgid "_Input Device"
 msgstr "Vs_tupní zařízení"
+
+msgid "Con_figuration"
+msgstr "Na_stavení"
 
 msgid "I_nput Volume"
 msgstr "Hlasitost vst_upu"
@@ -328,6 +361,51 @@ msgstr "Zrušit ztlumení"
 
 msgid "Volume"
 msgstr "Hlasitost"
+
+msgid "Volume Levels"
+msgstr "Úrovně hlasitosti"
+
+msgid "No Sound Playing"
+msgstr "Nepřehrává se žádný zvuk"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Název"
