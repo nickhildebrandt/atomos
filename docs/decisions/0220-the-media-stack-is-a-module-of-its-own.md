@@ -13,7 +13,8 @@ the sound server) · [measurement
 0157](../measurements/0157-the-media-stack-s-closure-and-confinement.md) ·
 [the module's page](../modules/media.md) · **Amended by:**
 [0253](0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md) (point 3:
-the grant is `atomos-realtime`'s, not the login daemon's)
+the grant is `atomos-realtime`'s, not the login daemon's), [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (points 1,
+5 and 6: atomos Media in GStreamer's place)
 
 **Amended 2026-12-22** (the coordinator; block systemusers): the sound
 services are a person's alone. Every service manager reads the user units,
@@ -34,6 +35,40 @@ skips them, which is no failure; the claims
 carries `su`. The memory module's login claims, and the media module's
 claims asked in an account's login, open their session through
 `runuser -l`, whose PAM stack the memory module writes as a login's.
+
+**Amended 2026-12-26** by
+[decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+(the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250:
+atomos Media in GStreamer's place; Q-650 answered for FFmpeg by the
+coordinator's derivation, 23:11). Points 2 to 4, the sound stack and its
+confinement, stand. Points 1, 5 and 6 read:
+
+- **Point 1.** The module owns the sound stack, as before, and atomos
+  Media's system half with a desktop session: its workers and FFmpeg's
+  builds. The engine itself is a library in each program that plays or
+  records.
+- **Point 5, atomos Media by the consent.** With a desktop session the
+  module lays the worker `atomos-media-host` and FFmpeg's royalty-free
+  build (`libav*`), with the libraries it links (dav1d, libopus,
+  libvorbis, LAME, libvpx, SVT-AV1, libva and libdrm); with `proprietary:
+  true` also the `_pool` build (`libav*_pool`) and its worker
+  `atomos-media-host-pool`. The VA-API drivers stay the graphics
+  categories', under the same consent. Nothing is ranked: the build's
+  component list is the allow-list, so the ranks of the decoders R22.18
+  never plays through, and their file
+  `/etc/environment.d/61-atomos-media.conf`, go, as do GStreamer's sets,
+  `gstreamer1.0-pipewire`, `gstreamer1.0-gtk4` and
+  `libgtk-4-media-gstreamer`.
+- **Point 6, claims:** the sound server's claims stand; GStreamer's
+  plugins' claims give way to claims of what point 5 lays by the
+  consent, each build and worker by its name, pointed at the desktop
+  session's line.
+
+The module keeps GStreamer's sets until the last app's port has left
+them; the brief gstreamerexit removes them, their claims and the
+environment file, and holds their absence by a hard check. The closure's
+figures below are GStreamer's, measured; the brief 01-ffmpegrecipe
+measures atomos Media's.
 
 ## Context
 

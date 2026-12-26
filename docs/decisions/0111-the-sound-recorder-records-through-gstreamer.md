@@ -1,13 +1,35 @@
 # 0111 -- The Sound Recorder records, plays and decodes through GStreamer, by `gstreamer-rs`
 
-**Date:** 2026-12-18 · **Status:** amended (2026-12-25, below); accepted (the port agent's,
+**Date:** 2026-12-18 · **Status:** superseded in part 2026-12-26 by 0399
+(its means: GStreamer by `gstreamer-rs`); amended (2026-12-25, below); accepted (the port agent's,
 within the owner's decision that GNOME's apps are ported to Rust with the
 same behaviour, and the rulebook's R22.18 and R22.20, both `[pending DQ-2]`,
 which this decision does not settle) · **Paragraphs:** §3, §4, §11 · [the
 port's specification](../desktop/ports/sound-recorder.md) · **Amended by:**
 [decision 0143](0143-the-sound-recorder-s-capture-settings.md): the MP3
 profile, the microphone and the capture's settings; §6 amended 2026-12-25
-(below): GStreamer started first in `main`
+(below): GStreamer started first in `main` · **Superseded in part
+by:** [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+(its means)
+
+> **Superseded in part 2026-12-26** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250):
+> atomos Media takes GStreamer's place. The Sound Recorder records, plays,
+> measures and decodes through the engine `atomos-media`: it captures the
+> microphone by `atomos-pipewire`'s stream client in its own process, and
+> the confined worker `atomos-media-host` encodes, muxes, decodes for the
+> waveform and reads each recording's duration with FFmpeg's libraries of
+> atomos's own build; playback is the engine's, the level meter the
+> engine's reading of the samples. Points 1 to 6's means -- `gstreamer` and
+> `gstreamer-pbutils`, `pulsesrc`, `encodebin`, `playbin3`, the
+> `Discoverer`, the plugin registry and its scanner -- go with the app's
+> port onto the engine (the briefs uimediahost2 and the Sound Recorder's
+> port), which deletes them in the same block. What stays: the model
+> knows no media framework; the devices the session chooses; nothing
+> waits on the main thread; a format the build lacks is said by its name.
+> The consequence on `gst-plugin-scanner` and R22.16 falls with
+> GStreamer: the worker starts no helper and reads no registry.
 
 ## Context
 

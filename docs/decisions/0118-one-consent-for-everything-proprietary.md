@@ -12,7 +12,10 @@ configuration") · **Paragraphs:** §6a, §11b, §12c · [the
 warning](../warnings/proprietary-left-out.md) · **Amended by:**
 [0300](0300-the-exit-from-debian.md) (2026-12-23: the consent guards
 firmware, microcode and patent-pool codecs by a licence per recipe and file,
-not by Debian's components)
+not by Debian's components),
+[0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+(2026-12-26: FFmpeg named by its patent-pool codecs, in a build of their
+own; GStreamer's sets leave)
 
 > **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
 > (the owner, voice, 02:06, 02:29). The consent `proprietary`, its warning
@@ -36,6 +39,23 @@ not by Debian's components)
 >    "everything comes from official Debian" reads "everything comes from
 >    the official releases atomos builds, or the finished binaries 0300
 >    names".
+
+> **Amended 2026-12-26** by
+> [decision 0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
+> (the owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250:
+> atomos Media in GStreamer's place; Q-650 answered for FFmpeg by the
+> coordinator's derivation, 23:11). The named list says codecs, not
+> projects. "FFmpeg" on it, and on the 0300 amendment's point 2, means
+> FFmpeg's patent-pool codecs -- H.264, HEVC and AAC, their decoders,
+> parsers, VA-API acceleration and encoders -- which only the `_pool`
+> build carries (`libav*_pool`, with its worker `atomos-media-host-pool`),
+> laid only under `proprietary: true`. The royalty-free build (`libav*`,
+> with `atomos-media-host`: VP8, VP9, AV1, Theora, Opus, Vorbis, FLAC, MP3,
+> ALAC, PCM) carries none of them, is in every image with atomos Media and
+> is not on the list. Without the consent those formats are refused by
+> name. GStreamer's libav, "ugly" and "bad" sets leave the image with
+> GStreamer (the brief gstreamerexit), and with them the paragraph on the
+> "bad" set below.
 
 ## Context
 
