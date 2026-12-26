@@ -2,8 +2,8 @@
 
 //! A module page's table of parameters says of each field what
 //! docs/schema/fields.md says of its absence. The table of fields is the one
-//! statement of it, held to the schema by `tests/field_kinds.rs` and
-//! `tests/defaults.rs`; a page that says it again, in its `Default` and
+//! statement of it, the schema registry's, generated from the descriptions
+//! beside the reader's types (decision 0320); a page that says it again, in its `Default` and
 //! `Required` columns, says the same: absence means nothing, never
 //! something (decision 0100), and a page that names a default for a choice
 //! tells its reader what the reader refuses.
@@ -170,7 +170,7 @@ fn parameters() -> Vec<Parameter> {
 /// file's first. None where a path is not the table's, or the cell is not
 /// such a list.
 fn resolved<'a>(rows: &'a Rows, field: &str) -> Vec<(String, &'a Row)> {
-    let mut files: &[&str] = &["machine", "project"];
+    let mut files: &[&str] = &["image", "project"];
     let mut named = field;
     if let Some(rest) = named.strip_prefix("the project's ") {
         files = &["project"];
@@ -233,7 +233,8 @@ fn disagreement(parameter: &Parameter, path: &str, row: &Row) -> Option<String> 
 /// it names by its path what docs/schema/fields.md says of its absence
 /// (decision 0100; rules.md D7). Technique: specification-based
 /// conformance, one judgement per class of absence. Oracle: the table of
-/// fields, held to the schema by `tests/field_kinds.rs` and `tests/defaults.rs`.
+/// fields, the schema registry's, generated from the descriptions beside
+/// the reader's types.
 #[test]
 fn every_module_page_s_parameters_say_what_the_table_says_of_absence() {
     let rows = common::fields::rows();
@@ -311,12 +312,12 @@ fn a_page_s_row_is_judged_by_the_class_of_its_field_s_absence() {
 #[test]
 fn a_page_s_row_names_its_field_by_its_path() {
     let rows: Rows = [
-        (("machine", "users.shell"), "choice"),
-        (("machine", "target"), "choice"),
+        (("image", "users.shell"), "choice"),
+        (("image", "target"), "choice"),
         (("project", "proprietary"), "choice"),
         (("project", "domain"), "fact"),
-        (("machine", "firewall.routes.from"), "fact"),
-        (("machine", "firewall.routes.to"), "fact"),
+        (("image", "firewall.routes.from"), "fact"),
+        (("image", "firewall.routes.to"), "fact"),
     ]
     .into_iter()
     .map(|((file, path), kind)| ((file.to_owned(), path.to_owned()), row(kind, "")))

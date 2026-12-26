@@ -51,6 +51,7 @@ use super::secret_floor::SecretField;
 use super::storage::LONGEST_POOL_NAME;
 use super::units::{Duration, Malformed};
 use crate::error::{Error, Location};
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use resume::{ResumeToken, Unresumable};
 
 /// How often atomos recommends a machine is backed up, in days: every day
@@ -1555,6 +1556,46 @@ pub struct Settings {
     /// How long a hub keeps a backup: a duration in whole days.
     #[serde(default)]
     pub keep: Option<Spanned<Duration>>,
+}
+
+impl Described for Settings {
+    const BLOCK: &'static Block = {
+        let (every, keep) = match None::<&Self> {
+            Some(Self { every, keep }) => (Some(every), Some(keep)),
+            None => (None, None),
+        };
+        &Block {
+            name: "Settings",
+            help: "The project's `backup`: how often its machines are backed up, and how long a \
+                hub keeps what it received -- choices, each written where a pool of the project \
+                holds backups (Q-518).",
+            closed: true,
+            fields: &[
+                Field::of(
+                    every,
+                    "every",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: where a pool of the project holds its site's backups; \
+                            1d is recommended",
+                    ),
+                    "How often: a duration in whole days.",
+                )
+                .recommending(crate::choices::recommended_backup_every),
+                Field::of(
+                    keep,
+                    "keep",
+                    Kind::Choice,
+                    Absence::Unwritten(
+                        "choice-not-written: where a pool of the project holds its site's backups; \
+                            90d is recommended",
+                    ),
+                    "How long a hub keeps a backup: a duration in whole days.",
+                )
+                .recommending(crate::choices::recommended_backup_keep),
+            ],
+        }
+    };
 }
 
 /// The project's `backup` on its own terms: `every` a whole number of days

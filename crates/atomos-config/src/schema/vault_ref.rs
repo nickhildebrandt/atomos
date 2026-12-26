@@ -28,6 +28,7 @@ use std::str::FromStr;
 use atomos_yaml::Spanned;
 use serde::{Deserialize, Deserializer};
 
+use crate::schema::registry::{Shape, Shaped, Value};
 /// The longest entry name the vault keeps.
 const LONGEST: usize = atomos_brake::kept::NAME;
 
@@ -39,6 +40,10 @@ const PREFIX: &str = "vault:";
 #[derive(Clone, PartialEq, Eq)]
 pub struct VaultRef {
     entry: String,
+}
+
+impl Shaped for VaultRef {
+    const SHAPE: Shape = Shape::Value(Value::Secret);
 }
 
 /// The reference as it is written, by the debug form too.
@@ -168,17 +173,9 @@ impl<'de> Deserialize<'de> for VaultRef {
     where
         D: Deserializer<'de>,
     {
-        /// The text written, asked for as a newtype of the name
-        /// [`crate::diagnostic::VAULT_REF`] says, by which the schema's walk
-        /// knows a field a secret is referred to in; a reader that knows no
-        /// such name reads the text inside. No block of a file: it has no
-        /// field.
-        #[derive(Deserialize)]
-        struct VaultRef(String);
-        let VaultRef(written) = VaultRef::deserialize(deserializer)?;
         // Refused as the value is read, its parts handed to the reader
         // whole: shown as every value refused at its field is.
-        written
+        String::deserialize(deserializer)?
             .parse()
             .map_err(|refused: Refused| atomos_yaml::refuse(refused.said()))
     }
