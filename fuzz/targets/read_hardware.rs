@@ -4,10 +4,10 @@
 //! read it (Q-318, §7: every parser boundary): what the kernel writes in
 //! each file of sysfs and efivarfs they read -- a memory block's size, a
 //! switch, a count, an ACPI device's address, a byte, an `NVMe` namespace's
-//! EUI-64, a device's `uevent`, the Secure Boot variables, a disk's sector
-//! size, write cache and zones, a SCSI disk's declared zones, RAID level
-//! and address, an ATA disk's IDENTIFY, a disk's model against the list of
-//! drive-managed ones -- the list of
+//! EUI-64, a device's `uevent`, a device's runtime power state, the Secure
+//! Boot variables, a disk's sector size, write cache and zones, a SCSI
+//! disk's declared zones, RAID level and address, an ATA disk's IDENTIFY, a
+//! disk's model against the list of drive-managed ones -- the list of
 //! processors online in `/sys/devices/system/cpu/online`, and the record
 //! the hardware unit leaves in `/run` for the writer, which reads it
 //! confined. The input's first byte chooses the reader, the rest is its
@@ -39,6 +39,12 @@ fn exercise(data: &[u8]) {
             }
             if let Some(count) = sysfs::count(&text) {
                 assert_eq!(format!("{count}\n"), text);
+            }
+            // A runtime power state: one of the kernel's words and a
+            // line's end, asleep only as `suspended` or `suspending`.
+            if let Some(status) = sysfs::runtime_status(&text) {
+                assert!(text.ends_with('\n'));
+                assert_eq!(status.is_asleep(), text.starts_with("suspend"));
             }
             if let Some(address) = sysfs::acpi_address(&text) {
                 let written = if address > u64::from(u32::MAX) {
