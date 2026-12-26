@@ -651,23 +651,7 @@ fn hold_all(files: &Files) {
 
 /// Holds `file` to `text`, or writes it under `ATOMOS_BLESS=1`.
 fn hold(file: &str, text: &str) {
-    let at = format!("{CRATE}/src/tables/{file}");
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
-        if let Some(directory) = std::path::Path::new(&at).parent() {
-            std::fs::create_dir_all(directory)
-                .unwrap_or_else(|error| panic!("{at}: {}", atomos_error::said(&error)));
-        }
-        std::fs::write(&at, text)
-            .unwrap_or_else(|error| panic!("{at}: {}", atomos_error::said(&error)));
-        return;
-    }
-    let held = std::fs::read_to_string(&at)
-        .unwrap_or_else(|error| panic!("{at}: {}", atomos_error::said(&error)));
-    assert!(
-        held == text,
-        "{at} is not what its sources make: `ATOMOS_BLESS=1 cargo test -p atomos-pdf-font \
-         --test tables` writes it again"
-    );
+    atomos_testkit::golden::held(format!("{CRATE}/src/tables/{file}"), text);
 }
 
 /// Verifies: REQ-PDF-38. Technique: exhaustive. Oracle: reference (the

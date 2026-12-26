@@ -30,18 +30,7 @@ fn golden() -> std::path::PathBuf {
 #[test]
 fn the_tests_actions_compile_to_the_golden_table() {
     let written = table().json().expect("written");
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|bless| bless == "1") {
-        std::fs::create_dir_all(golden().parent().expect("a directory")).expect("made");
-        std::fs::write(golden(), &written).expect("blessed");
-    }
-    let golden = std::fs::read_to_string(golden()).unwrap_or_else(|error| {
-        panic!(
-            "{} is not there: write it with ATOMOS_BLESS=1 and read it: {}",
-            golden().display(),
-            atomos_error::said(&error)
-        )
-    });
-    assert_eq!(written, golden);
+    atomos_testkit::golden::held(golden(), written);
 }
 
 /// Verifies: REQ-SEC-8. What the files declare is what the table holds:

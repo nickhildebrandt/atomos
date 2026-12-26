@@ -7,93 +7,39 @@
 //! [`gtk::prelude::AccessibleExt`], its properties and relations asked with
 //! GTK's test functions, which answer whether one is set and not what it
 //! says -- GTK has no getter for them. The [`tree`] is written as text, one
-//! accessible a line, and [`compare`]d with a golden of the target's (§5d
-//! rule 32), blessed only by `ATOMOS_BLESS=1`; a control a person cannot
-//! name to a screen reader is [`unnamed`].
+//! accessible a line, and [`compare`]d with a golden of the target's byte
+//! for byte by the workspace's one compare-or-bless,
+//! [`atomos_testkit::golden`] (§5d rule 32), blessed only by
+//! `ATOMOS_BLESS=1`; a control a person cannot name to a screen reader is
+//! [`unnamed`].
 
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use gtk::prelude::*;
 
 /// What went wrong holding a tree to its golden.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The golden could not be read.
-    #[error("the golden tree {path} could not be read: write it with ATOMOS_BLESS=1 and read it")]
-    Unreadable {
-        /// The golden.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The tree could not be written as the golden.
-    #[error("the tree could not be written to {path}")]
-    Unwritten {
-        /// Where.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The tree differs from its golden.
-    #[error(
-        "the tree differs from {path} first at line {line}: {written:?} where the golden has {golden:?}; \
-         if the change is meant, write it with ATOMOS_BLESS=1 and read the difference"
-    )]
-    Differs {
-        /// The golden.
-        path: PathBuf,
-        /// The first line that differs, counted from one.
-        line: usize,
-        /// The tree's line there; empty where the tree has ended.
-        written: String,
-        /// The golden's line there; empty where the golden has ended.
-        golden: String,
-    },
+    /// The tree is not its golden, as `diff -u` shows it, or there is no
+    /// golden, or it could not be read or written.
+    #[error(transparent)]
+    Golden(#[from] atomos_testkit::golden::Error),
 }
 
-/// Holds a [`tree`] to its golden, or, with `ATOMOS_BLESS=1`, writes it as
-/// the golden.
+/// Holds a [`tree`] to its golden byte for byte, or, with `ATOMOS_BLESS=1`,
+/// writes it as the golden where it is not that golden's bytes, as
+/// [`atomos_testkit::golden::compared`] does.
 ///
 /// # Errors
 ///
-/// When the golden cannot be read or written, or the tree differs from it.
+/// When the tree differs from its golden -- said as a unified diff, the
+/// golden the old text -- or there is no golden, and the run does not
+/// bless; when the golden cannot be read, or, blessing, written.
 pub fn compare(tree: &str, golden: &Path) -> Result<(), Error> {
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        let unwritten = |source| Error::Unwritten {
-            path: golden.to_owned(),
-            source,
-        };
-        // A file's name alone has the current directory, "", as its parent.
-        let directory = golden.parent().unwrap_or_else(|| Path::new(""));
-        std::fs::create_dir_all(directory).map_err(unwritten)?;
-        return std::fs::write(golden, tree).map_err(unwritten);
-    }
-    let written = std::fs::read_to_string(golden).map_err(|source| Error::Unreadable {
-        path: golden.to_owned(),
-        source,
-    })?;
-    if tree == written {
-        return Ok(());
-    }
-    let (ours, theirs): (Vec<&str>, Vec<&str>) =
-        (tree.lines().collect(), written.lines().collect());
-    // Where one is the other cut short, the first line only one has; where
-    // only the last line's end differs, the line after both.
-    let index = ours
-        .iter()
-        .zip(&theirs)
-        .position(|(ours, theirs)| ours != theirs)
-        .unwrap_or_else(|| ours.len().min(theirs.len()));
-    let line = |lines: &[&str]| lines.get(index).copied().unwrap_or_default().to_owned();
-    Err(Error::Differs {
-        path: golden.to_owned(),
-        line: index + 1,
-        written: line(&ours),
-        golden: line(&theirs),
-    })
+    let mode = atomos_testkit::golden::Mode::asked();
+    atomos_testkit::golden::compared(mode, golden, tree.as_bytes(), |_| None)?;
+    Ok(())
 }
 
 /// The roles of the controls a person acts on, each of which needs a name.

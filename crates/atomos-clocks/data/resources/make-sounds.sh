@@ -7,8 +7,9 @@
 # (data/sounds/alarms/meson.build: oggenc with the stream's serial number 0,
 # as the default serial is random), and the timer's data/sounds/complete.oga
 # copied as it is, all into sounds/ beside this script. A developer's step,
-# run when upstream's sounds change and never by a build; make-resource.sh
-# then compiles the resource again.
+# run when upstream's sounds change and never by a build; then
+# `cargo xtask bless --ignored atomos-clocks window
+# the_compiled_resource_is_glib_s` compiles the resource again.
 #
 #     data/resources/make-sounds.sh /path/to/gnome-clocks-51.0
 set -eu

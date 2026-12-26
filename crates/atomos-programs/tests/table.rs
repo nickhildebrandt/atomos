@@ -392,19 +392,8 @@ fn lines(programs: &BTreeMap<String, Declared>) -> String {
 fn the_table_is_what_the_workspace_s_manifests_declare() {
     let root = root();
     let programs = derived(&root).unwrap_or_else(|why| panic!("{why}"));
-    for (file, text) in [(TABLE, written(&programs)), (LINES, lines(&programs))] {
-        let at = root.join(file);
-        if atomos_testkit::golden::Mode::asked().blesses() {
-            std::fs::write(&at, &text)
-                .unwrap_or_else(|error| panic!("{}: {}", at.display(), atomos_error::said(&error)));
-        }
-        let held = std::fs::read_to_string(&at).unwrap_or_default();
-        assert!(
-            held == text,
-            "{file} is not what the manifests declare: `ATOMOS_BLESS=1 cargo test -p \
-             atomos-programs --test table` writes it again"
-        );
-    }
+    atomos_testkit::golden::held(root.join(TABLE), written(&programs));
+    atomos_testkit::golden::held(root.join(LINES), lines(&programs));
 }
 
 /// Requirement: the release's shell steps read the same sets the programs

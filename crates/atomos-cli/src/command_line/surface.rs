@@ -178,27 +178,7 @@ mod tests {
         // Technique: golden file. Oracle: the grammar itself, written by
         // the one writer; a difference is a change to the command line no
         // review has read as one.
-        let now = written(&crate::command_line::command());
-        if atomos_testkit::golden::Mode::asked().blesses() {
-            std::fs::write(SURFACE, &now).expect("docs/cli/surface.txt written");
-        }
-        let kept = std::fs::read_to_string(SURFACE).expect("docs/cli/surface.txt is readable");
-        let gone: Vec<&str> = kept
-            .lines()
-            .filter(|line| !now.lines().any(|new| new == *line))
-            .collect();
-        let come: Vec<&str> = now
-            .lines()
-            .filter(|line| !kept.lines().any(|old| old == *line))
-            .collect();
-        assert!(
-            kept == now,
-            "docs/cli/surface.txt is not the command line's surface: the grammar changed -- \
-             write the file anew with ATOMOS_BLESS=1 and read its diff as the change it is.\n\
-             Lines the grammar no longer writes:\n{}\nLines it writes now:\n{}",
-            gone.join("\n"),
-            come.join("\n")
-        );
+        atomos_testkit::golden::held(SURFACE, written(&crate::command_line::command()));
     }
 
     /// A grammar of every form of argument clap knows, each once.

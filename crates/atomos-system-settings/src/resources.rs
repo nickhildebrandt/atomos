@@ -2,9 +2,9 @@
 
 //! The Settings' own icons, compiled into the program as one GResource
 //! (decision 0109): GNOME Settings' panel icons (`panels/*/icons/`), in
-//! `data/resources/settings.gresource`, which
-//! `data/resources/make-resource.sh` compiles once and a test holds to
-//! GLib's compiler.
+//! `data/resources/settings.gresource`, which GLib's
+//! compiler makes in the oracle test that holds it, and `ATOMOS_BLESS=1`
+//! writes there.
 
 use std::sync::Once;
 

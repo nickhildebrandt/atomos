@@ -50,6 +50,9 @@ atomos-dbus = { workspace = true }
 # and its port module, the one way a server's port is kept while the
 # server is away (http).
 atomos-device-simulator = { workspace = true }
+# What a golden file and the output held to it differ by, shown as `diff
+# -u` shows it, by the workspace's one difference (decision 0387).
+atomos-diff = { workspace = true }
 # DNS's wire format (decision 0271): the queries the stand-in resolvers of
 # a network of a test's own read, and their answers (network_namespace).
 atomos-dns = { workspace = true }

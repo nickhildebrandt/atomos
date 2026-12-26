@@ -3,8 +3,8 @@
 //! The Calculator's own icons, compiled into the program as one GResource
 //! (decision 0109): the views' symbolic icons, which the view picker and
 //! the tabs show (roadmap M12.53), in `data/resources/calculator.gresource`,
-//! which `data/resources/make-resource.sh` compiles once and a test holds
-//! to GLib's compiler.
+//! which GLib's compiler makes in the oracle test that holds it, and
+//! `ATOMOS_BLESS=1` writes there.
 
 use std::sync::Once;
 

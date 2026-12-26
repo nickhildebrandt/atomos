@@ -15,6 +15,7 @@ mod common;
 use std::path::Path;
 
 use atomos_cbor::{Admission, Form, Value, read, write};
+use atomos_testkit::golden;
 
 use common::{array, bytes, float, integer, map, tag, text};
 
@@ -27,28 +28,6 @@ const DETERMINISTIC: u8 = 0b0111;
 
 /// Nothing admitted but CTAP2's canonical form.
 const CTAP2: u8 = 0b1000;
-
-/// `seeds` are the files of `target`'s corpus, or with `ATOMOS_BLESS=1`
-/// become them.
-fn kept(target: &str, seeds: &[(&str, Vec<u8>)]) {
-    let directory = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../fuzz/corpus")
-        .join(target);
-    let blessing = std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1");
-    for (file, seed) in seeds {
-        let path = directory.join(file);
-        if blessing {
-            std::fs::create_dir_all(&directory).expect("the corpus made");
-            std::fs::write(&path, seed).expect("the seed written");
-        }
-        let kept = std::fs::read(&path).expect("the seed, which ATOMOS_BLESS=1 writes");
-        assert!(
-            &kept == seed,
-            "{} is other than the writer writes; ATOMOS_BLESS=1 writes it again",
-            path.display()
-        );
-    }
-}
 
 /// `choice` and then `input`: a seed.
 fn seed(choice: u8, input: &[u8]) -> Vec<u8> {
@@ -177,5 +156,8 @@ fn the_reader_s_seeds_are_written_as_they_are_read() {
             assert!(read.is_ok(), "{file}: {read:?}");
         }
     }
-    kept("read_cbor", &seeds);
+    let corpus = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/read_cbor");
+    for (file, seed) in &seeds {
+        golden::held(corpus.join(file), seed);
+    }
 }

@@ -23,7 +23,6 @@
 //! place, names why, and leaves it unstaged.
 
 pub mod check;
-mod diff;
 pub mod locks;
 pub mod merge;
 pub mod numbers;

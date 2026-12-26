@@ -46,6 +46,7 @@ pub mod accepted;
 mod accuracy;
 mod attributes;
 mod binaries;
+mod blessing;
 mod cargo_lock;
 mod catalogue;
 mod change;
@@ -621,6 +622,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::AUDIT,
     formats::versions::RULE,
     rule_ids::RULE,
+    blessing::RULE,
 ];
 
 impl Rule {
@@ -928,6 +930,7 @@ mod tests {
         "C-GENERATED-1",
         "C-FORMATS-3",
         "C-RULES-1",
+        "C-GOLDEN-1",
     ];
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.

@@ -479,20 +479,11 @@ fn the_rulebook_s_glossary_is_the_one_its_data_generates() {
     let (before, rest) = text
         .split_once(BEGIN)
         .expect("rules.md holds the line its generated glossary begins after");
-    let (generated, after) = rest
+    let (_, after) = rest
         .split_once(END)
         .expect("rules.md holds the line its generated glossary ends before");
-    let expected = format!("\n\n{}\n", glossary_tables(&glossary));
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(&page, format!("{before}{BEGIN}{expected}{END}{after}"))
-            .expect("rules.md written");
-        return;
-    }
-    assert_eq!(
-        generated, expected,
-        "docs/schema/rules.md: `ATOMOS_BLESS=1 cargo test -p atomos-config --test glossary` \
-         writes its glossary again"
-    );
+    let generated = format!("\n\n{}\n", glossary_tables(&glossary));
+    atomos_testkit::golden::held(&page, format!("{before}{BEGIN}{generated}{END}{after}"));
 }
 
 /// Verifies: S-WORD-3. Technique: exhaustive. Oracle: specification.

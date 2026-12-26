@@ -13,9 +13,9 @@ use std::net::{Ipv4Addr, Ipv6Addr};
 use std::path::Path;
 
 use atomos_dns::message::{Data, Flag, Message, TYPE_PTR, TYPE_SRV, TYPE_TXT};
-use atomos_error::said;
 use atomos_mdns::browse::{instances, missing};
 use atomos_mdns::message;
+use atomos_testkit::golden;
 
 use common::{instance, name, question, record, responding, uscan};
 
@@ -85,24 +85,8 @@ fn the_fuzzer_s_seeds_are_written_by_the_writer() {
         ("uscan-answer.bin", answer.bytes().expect("written")),
         ("uscan-compressed.bin", compressed),
     ];
-    let blessing = atomos_testkit::golden::Mode::asked().blesses();
     for (file, bytes) in &seeds {
-        let path = directory.join(file);
-        if blessing {
-            std::fs::write(&path, bytes).expect("the seed written");
-        }
-        let kept = std::fs::read(&path).unwrap_or_else(|error| {
-            panic!(
-                "{} could not be read; ATOMOS_BLESS=1 writes it: {}",
-                path.display(),
-                said(&error)
-            )
-        });
-        assert!(
-            &kept == bytes,
-            "{} is other than the writer writes; ATOMOS_BLESS=1 writes it again",
-            path.display()
-        );
+        golden::held(directory.join(file), bytes);
     }
     let read = |index: usize| message::read(&seeds[index].1).expect("a seed is a message");
     assert!(!read(0).flags.has(Flag::Response), "the query");

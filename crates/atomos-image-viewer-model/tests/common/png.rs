@@ -45,24 +45,31 @@ pub(crate) fn written(picture: &Picture) -> Vec<u8> {
 
 /// The picture of a PNG file [`written`] wrote.
 pub(crate) fn read(png: &[u8]) -> Picture {
-    let width = u32::from_be_bytes(png[16..20].try_into().expect("a header"));
-    let height = u32::from_be_bytes(png[20..24].try_into().expect("a header"));
-    let idat = png
-        .windows(4)
-        .position(|window| window == b"IDAT")
-        .expect("an IDAT chunk");
+    readable(png).expect("the picture written")
+}
+
+/// The picture of a PNG file [`written`] wrote; none where the bytes are
+/// not such a file -- a golden broken, or written by another writer -- so
+/// that such a golden is said to differ rather than read with a panic, and
+/// blessing writes it again.
+pub(crate) fn readable(png: &[u8]) -> Option<Picture> {
+    if !png.starts_with(&SIGNATURE) {
+        return None;
+    }
+    let width = u32::from_be_bytes(png.get(16..20)?.try_into().ok()?);
+    let height = u32::from_be_bytes(png.get(20..24)?.try_into().ok()?);
+    let idat = png.windows(4).position(|window| window == b"IDAT")?;
     let length = usize::try_from(u32::from_be_bytes(
-        png[idat - 4..idat].try_into().expect("a length"),
+        png.get(idat.checked_sub(4)?..idat)?.try_into().ok()?,
     ))
-    .expect("a length");
+    .ok()?;
+    let data = png.get(idat + 4..(idat + 4).checked_add(length)?)?;
     let mut raw = Vec::new();
-    ZlibDecoder::new(&png[idat + 4..idat + 4 + length])
-        .read_to_end(&mut raw)
-        .expect("a zlib stream");
-    let row = usize::try_from(width).expect("a width") * 4;
+    ZlibDecoder::new(data).read_to_end(&mut raw).ok()?;
+    let row = usize::try_from(width).ok()?.checked_mul(4)?;
     let pixels: Vec<u8> = raw
         .chunks(row + 1)
-        .flat_map(|line| line[1..].to_vec())
+        .flat_map(|line| line.get(1..).unwrap_or_default().to_vec())
         .collect();
-    Picture::new(width, height, pixels).expect("the picture written")
+    Picture::new(width, height, pixels).ok()
 }

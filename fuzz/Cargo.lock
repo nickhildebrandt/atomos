@@ -330,6 +330,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-conformance",
  "atomos-debian",
+ "atomos-diff",
  "atomos-dns",
  "atomos-error",
  "atomos-frametrace",
@@ -579,6 +580,10 @@ dependencies = [
  "atomos-publicsuffix",
  "thiserror",
 ]
+
+[[package]]
+name = "atomos-diff"
+version = "0.1.0"
 
 [[package]]
 name = "atomos-dns"
@@ -2290,6 +2295,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-device-simulator",
+ "atomos-diff",
  "atomos-dns",
  "atomos-error",
  "atomos-http",

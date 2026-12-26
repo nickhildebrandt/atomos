@@ -12,23 +12,14 @@ use std::path::{Path, PathBuf};
 use atomos_ipp::message::{self, Attribute, Group, Message, Tag, Value};
 use atomos_printd::directory;
 use atomos_printd::http::{self, Body, Framing};
+use atomos_testkit::golden;
 
-/// The seeds' directory of `target`.
-fn corpus(target: &str) -> PathBuf {
+/// Where the seed `name` of `target` is kept.
+fn corpus(target: &str, name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fuzz/corpus")
         .join(target)
-}
-
-/// `bytes` held to the seed `name` of `target`, or written there under
-/// `ATOMOS_BLESS=1`.
-fn held(target: &str, name: &str, bytes: &[u8]) {
-    let path = corpus(target).join(name);
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(&path, bytes).expect("the seed written");
-    }
-    let kept = std::fs::read(&path).expect("the seed");
-    assert_eq!(kept, bytes, "{} is what the writer writes", path.display());
+        .join(name)
 }
 
 /// A Print-Job of a page, as libcups writes one.
@@ -99,7 +90,7 @@ fn the_fuzzer_s_seeds_are_written_by_the_writers() {
             .read_to_end(&mut body)
             .expect("the body");
         assert_eq!(message::read(&body).expect("a request").code, 0x0002);
-        held("read_print_request", name, sent);
+        golden::held(corpus("read_print_request", name), sent);
     }
     let printers = "office 4d2a6c4e-1f0b-4c7d-9a51-0e2f3b6d7c81 SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU default\n\
                     lab 00000000-0000-1000-8000-000000000002 SHA256:47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU\n";
@@ -116,14 +107,12 @@ fn the_fuzzer_s_seeds_are_written_by_the_writers() {
             .expect("read")
             .may_print("bob", "lab")
     );
-    held(
-        "read_print_directory",
-        "printers.bin",
-        &[[0].as_slice(), printers.as_bytes()].concat(),
+    golden::held(
+        corpus("read_print_directory", "printers.bin"),
+        [[0].as_slice(), printers.as_bytes()].concat(),
     );
-    held(
-        "read_print_directory",
-        "rights.bin",
-        &[[1].as_slice(), rights.as_bytes()].concat(),
+    golden::held(
+        corpus("read_print_directory", "rights.bin"),
+        [[1].as_slice(), rights.as_bytes()].concat(),
     );
 }

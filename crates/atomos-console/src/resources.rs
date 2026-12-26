@@ -3,8 +3,8 @@
 //! The Console's own icons, compiled into the program as one GResource
 //! (decision 0109): the status icons of GNOME Console 51.0
 //! (`src/icons/scalable/status/`), in `data/resources/console.gresource`,
-//! which `data/resources/make-resource.sh` compiles once and a test holds
-//! to GLib's compiler.
+//! which GLib's compiler makes in the oracle test that holds it, and
+//! `ATOMOS_BLESS=1` writes there.
 
 use std::sync::Once;
 

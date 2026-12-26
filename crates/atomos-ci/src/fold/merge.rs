@@ -7,7 +7,7 @@
 //!
 //! It is diff3's (S. Khanna, K. Kunal and B. C. Pierce, "A Formal
 //! Investigation of Diff3", FSTTCS 2007): the base matched to either side
-//! by a longest common subsequence of their keys (the module `diff`), and the
+//! by a longest common subsequence of their keys (`atomos_diff::matched`), and the
 //! three walked together. Where the base, ours and theirs are aligned at
 //! once, the place is stable; between two stable places is a chunk. A
 //! chunk -- or a stable element -- one side left as the base had it takes
@@ -22,8 +22,6 @@
 //! element of that side, and the chunk it was in tells a deletion from a
 //! change: the side that kept it either left it as the base had it, or
 //! changed it.
-
-use super::diff;
 
 /// An element of a side: the key it is aligned by, and its text.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -236,7 +234,7 @@ fn joined(pieces: Vec<Piece>) -> Vec<Piece> {
 /// aligned with, if any.
 fn aligned(base: &[u32], side: &[u32], length: usize) -> Vec<Option<usize>> {
     let mut to_side = vec![None; length];
-    for (at_base, at_side) in diff::matched(base, side) {
+    for (at_base, at_side) in atomos_diff::matched(base, side) {
         to_side[at_base] = Some(at_side);
     }
     to_side

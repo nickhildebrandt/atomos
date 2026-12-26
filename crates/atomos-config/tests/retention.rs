@@ -253,7 +253,11 @@ fn the_refusal_of_a_consumer_that_outlives_its_class_reads_as_its_golden_copy() 
     let Err(error) = outlived(&[consumer(DataKind::Flows, 30)], &periods(7, 90, 397)) else {
         panic!("thirty days of a class kept seven, taken");
     };
-    common::golden::held("retention/outlived", &atomos_error::said(&error));
+    atomos_testkit::golden::held(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/retention/outlived.txt"),
+        atomos_error::said(&error),
+    );
 }
 
 #[test]

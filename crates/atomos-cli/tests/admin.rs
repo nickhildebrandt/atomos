@@ -16,6 +16,9 @@
 )]
 mod common;
 
+#[path = "admin/reference.rs"]
+mod reference;
+
 use std::path::{Path, PathBuf};
 
 use atomos_secret::SecretBox;

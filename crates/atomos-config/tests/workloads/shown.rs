@@ -97,16 +97,9 @@ fn what_validate_prints_of_the_workloads_is_the_golden_copy() {
     ] {
         assert!(!printed.contains(later), "{later}:\n{printed}");
     }
-    let golden = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/workloads/shown.txt");
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(&golden, &printed).expect("written");
-        return;
-    }
-    let kept = std::fs::read_to_string(&golden).unwrap_or_default();
-    assert!(
-        kept == printed,
-        "the print is not the golden copy; if the change is meant, write it with \
-         ATOMOS_BLESS=1:\n--- printed\n{printed}--- kept\n{kept}"
+    atomos_testkit::golden::held(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/workloads/shown.txt"),
+        printed,
     );
 }
 

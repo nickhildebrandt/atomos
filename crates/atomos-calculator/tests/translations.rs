@@ -57,7 +57,6 @@ use atomos_calculator::application::PROGRAM;
 use atomos_calculator::messages;
 use atomos_desktop_testkit::translations::{Catalogues, Error, Template};
 use atomos_gettext::Message;
-use atomos_testkit::golden::Mode;
 
 #[test]
 fn the_template_is_the_one_the_sources_make() {
@@ -126,5 +125,5 @@ fn read_against_the_sources() -> Result<Catalogues, Error> {
         .kit_messages()?
         .messages("the program's messages", messages::all(), messages::note)?
         .descriptions(&data, PROGRAM.identifier)?;
-    Catalogues::load(&directory.join("po"), &template, Mode::asked())
+    Catalogues::load(&directory.join("po"), &template)
 }

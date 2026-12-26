@@ -24,20 +24,11 @@ fn machine(cores: usize, gibibytes: u64) -> Machine {
     }
 }
 
-/// `said` held to the golden file `name`, or written there when blessed.
-fn golden(name: &str, said: &str) {
-    let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+/// The golden file `name` of a plan said.
+fn golden(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
         .join("tests/golden/plan")
-        .join(name);
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(&path, said).expect("the golden file written");
-    }
-    let kept = std::fs::read_to_string(&path).unwrap_or_default();
-    assert!(
-        kept == said,
-        "{} is not what the plan says; if the change is meant, write it with ATOMOS_BLESS=1:\n{said}",
-        path.display()
-    );
+        .join(name)
 }
 
 #[test]
@@ -49,13 +40,13 @@ fn each_tier_is_planned_to_the_machine_it_runs_on() {
         };
         let laptop = plan::plan(&asked, &machine(8, 16), Inputs::default());
         let server = plan::plan(&asked, &machine(64, 128), Inputs::default());
-        golden(
-            &format!("{}-8-cores-16-gib.txt", tier.word()),
-            &laptop.said(),
+        atomos_testkit::golden::held(
+            golden(&format!("{}-8-cores-16-gib.txt", tier.word())),
+            laptop.said(),
         );
-        golden(
-            &format!("{}-64-cores-128-gib.txt", tier.word()),
-            &server.said(),
+        atomos_testkit::golden::held(
+            golden(&format!("{}-64-cores-128-gib.txt", tier.word())),
+            server.said(),
         );
         // The same jobs, in the same order; only their sizes follow the
         // machine.
@@ -92,15 +83,7 @@ fn the_page_shows_the_stages_and_the_caller_s_variables_as_the_driver_lists_them
     let written = with_list(&page, "The stages", &listed)
         .and_then(|page| with_list(&page, "The caller's variables", &inputs::listed()))
         .expect("docs/ci.md has a text block under \"The stages\" and \"The caller's variables\"");
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(PAGE, &written).expect("docs/ci.md written");
-    }
-    assert!(
-        std::fs::read_to_string(PAGE).expect("docs/ci.md read") == written,
-        "docs/ci.md does not show the stages as `cargo xtask ci --list` says them, or the \
-         caller's variables as the driver lists them; write it with ATOMOS_BLESS=1 cargo test -p \
-         atomos-ci --test plan"
-    );
+    atomos_testkit::golden::held(PAGE, written);
     assert!(listed.contains("  replay       feature release\n"));
     assert_eq!(
         with_list("## Another\n```text\nx```\n", "The stages", "y"),

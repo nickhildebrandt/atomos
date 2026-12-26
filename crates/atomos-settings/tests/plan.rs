@@ -167,31 +167,6 @@ fn machines() -> Vec<(&'static str, Vec<Declared>, Settings)> {
     ]
 }
 
-/// `written` held to the golden copy `tests/golden/plan/<case>.json`; with
-/// `ATOMOS_BLESS=1` written as it instead, for its diff to be read.
-fn golden(case: &str, written: &str) {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests/golden/plan")
-        .join(format!("{case}.json"));
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(path.parent().expect("a directory")).expect("the directory");
-        std::fs::write(&path, written).expect("the golden copy");
-        return;
-    }
-    let expected = std::fs::read_to_string(&path).unwrap_or_else(|_| {
-        panic!(
-            "{} is not there: write it with ATOMOS_BLESS=1 and read it",
-            path.display()
-        )
-    });
-    assert!(
-        expected == written,
-        "the plan is other than {} holds; if that is meant, ATOMOS_BLESS=1 writes it again, for \
-         its diff to be read\n{written}",
-        path.display()
-    );
-}
-
 /// The plan of a machine that binds.
 fn planned(declared: &[Declared], settings: &Settings) -> Plan {
     plan(declared, settings).unwrap_or_else(|error| panic!("bound: {}", atomos_error::said(&error)))
@@ -200,7 +175,12 @@ fn planned(declared: &[Declared], settings: &Settings) -> Plan {
 #[test]
 fn every_machine_s_plan_is_its_golden_copy() {
     for (case, declared, settings) in machines() {
-        golden(case, &planned(&declared, &settings).json());
+        atomos_testkit::golden::held(
+            Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/golden/plan")
+                .join(format!("{case}.json")),
+            planned(&declared, &settings).json(),
+        );
     }
 }
 

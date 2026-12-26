@@ -15,23 +15,14 @@ use atomos_ipp::message::{Attribute, Group, Message, Tag, Value};
 use atomos_ipp::{job, printer};
 use atomos_mdns::admission;
 use atomos_mdns::{browse, message as mdns};
+use atomos_testkit::golden;
 
-/// The seeds' directory of `target`.
-fn corpus(target: &str) -> PathBuf {
+/// Where the seed `name` of `target` is kept.
+fn corpus(target: &str, name: &str) -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../fuzz/corpus")
         .join(target)
-}
-
-/// `bytes` held to the seed `name` of `target`, or written there under
-/// `ATOMOS_BLESS=1`.
-fn held(target: &str, name: &str, bytes: &[u8]) {
-    let path = corpus(target).join(name);
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::write(&path, bytes).expect("the seed written");
-    }
-    let kept = std::fs::read(&path).expect("the seed");
-    assert_eq!(kept, bytes, "{} is what the writer writes", path.display());
+        .join(name)
 }
 
 /// The attributes every message opens with.
@@ -174,15 +165,13 @@ fn job_taken() -> Message {
 
 #[test]
 fn the_message_fuzzer_s_seeds_are_written_by_the_writer() {
-    held(
-        "read_ipp_message",
-        "print-job.bin",
-        &print_job().bytes().expect("written"),
+    golden::held(
+        corpus("read_ipp_message", "print-job.bin"),
+        print_job().bytes().expect("written"),
     );
-    held(
-        "read_ipp_message",
-        "printer-attributes.bin",
-        &described().bytes().expect("written"),
+    golden::held(
+        corpus("read_ipp_message", "printer-attributes.bin"),
+        described().bytes().expect("written"),
     );
 }
 
@@ -191,12 +180,14 @@ fn the_answer_fuzzer_s_seeds_are_written_by_the_writer_and_read_as_answers() {
     let described = described().bytes().expect("written");
     let taken = job_taken().bytes().expect("written");
     // The first byte chooses the reader: even a printer's, odd a job's.
-    held(
-        "read_ipp_answer",
-        "printer.bin",
-        &[&[0][..], &described].concat(),
+    golden::held(
+        corpus("read_ipp_answer", "printer.bin"),
+        [&[0][..], &described].concat(),
     );
-    held("read_ipp_answer", "job.bin", &[&[1][..], &taken].concat());
+    golden::held(
+        corpus("read_ipp_answer", "job.bin"),
+        [&[1][..], &taken].concat(),
+    );
     assert_eq!(
         printer::read(&described).map(|printer| printer.name).ok(),
         Some("Office".to_owned())
@@ -255,7 +246,10 @@ fn the_advertisement_fuzzer_s_seed_is_written_by_the_mdns_writer_and_read_as_a_p
     }
     .bytes()
     .expect("written");
-    held("read_ipp_advertisement", "ipps-printer.bin", &answer);
+    golden::held(
+        corpus("read_ipp_advertisement", "ipps-printer.bin"),
+        &answer,
+    );
     let read = mdns::read(&answer).expect("read");
     let printers = dnssd::printers(
         &browse::instances(&[read], &[service]),

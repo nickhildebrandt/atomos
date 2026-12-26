@@ -919,30 +919,19 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
             .read(&text)
             .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
         // Kept by its own name: zstd's data base as `make-database`.
-        let seed = corpus
-            .join(target)
-            .join(std::path::Path::new(file).file_name().expect("a file"));
-        if atomos_testkit::golden::Mode::asked().blesses() {
-            std::fs::create_dir_all(corpus.join(target)).expect("the corpus");
-            std::fs::write(&seed, &text).expect("written");
-        }
-        let kept = std::fs::read_to_string(&seed)
-            .unwrap_or_else(|_| panic!("{}: ATOMOS_BLESS=1 writes it", seed.display()));
-        assert!(kept == text, "{} is not its fixture", seed.display());
+        atomos_testkit::golden::held(
+            corpus
+                .join(target)
+                .join(std::path::Path::new(file).file_name().expect("a file")),
+            &text,
+        );
     }
     // The run-checks' log of meson, which no record target reads.
     let text = record("runcheck/meson-log.txt");
     Log::Meson
         .read(&text)
         .unwrap_or_else(|error| panic!("meson-log.txt: {}", atomos_error::said(&error)));
-    let seed = corpus.join("read_meson_log/meson-log.txt");
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(corpus.join("read_meson_log")).expect("the corpus");
-        std::fs::write(&seed, &text).expect("written");
-    }
-    let kept = std::fs::read_to_string(&seed)
-        .unwrap_or_else(|_| panic!("{}: ATOMOS_BLESS=1 writes it", seed.display()));
-    assert!(kept == text, "{} is not its fixture", seed.display());
+    atomos_testkit::golden::held(corpus.join("read_meson_log/meson-log.txt"), &text);
     // The options a script takes: the options ncurses's recipe asks, on
     // the first line, then its script's parser and option comments.
     let options: Vec<String> = line_recipe("ncurses")
@@ -956,12 +945,5 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
         options.join(" "),
         record("ncurses/configure-options")
     );
-    let seed = corpus.join("judge_configure_options/configure");
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        std::fs::create_dir_all(corpus.join("judge_configure_options")).expect("the corpus");
-        std::fs::write(&seed, &text).expect("written");
-    }
-    let kept = std::fs::read_to_string(&seed)
-        .unwrap_or_else(|_| panic!("{}: ATOMOS_BLESS=1 writes it", seed.display()));
-    assert!(kept == text, "{} is not its fixture", seed.display());
+    atomos_testkit::golden::held(corpus.join("judge_configure_options/configure"), &text);
 }

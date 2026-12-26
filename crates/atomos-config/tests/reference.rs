@@ -470,11 +470,11 @@ fn a_machine_s_field_the_project_s_file_writes_is_missing_still() {
 
 #[test]
 fn the_reference_s_administrators_keys_are_not_near_their_day() {
-    // The keys `make-administrators.sh` wrote are good for a year (Q-389):
+    // The keys `atomos admin` wrote are good for a year (Q-389):
     // read as every command reads the project, today, they are reminded of
     // a month before their day and refused past it. Fails as the reminders
-    // start, so the script is run again before `atomos validate` refuses the
-    // reference.
+    // start, so the reference is blessed again before `atomos validate`
+    // refuses it.
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(REFERENCE)
         .join(project::FILE);
@@ -498,7 +498,8 @@ fn the_reference_s_administrators_keys_are_not_near_their_day() {
     assert!(
         reminded.as_ref().is_ok_and(Vec::is_empty),
         "the reference's administrators' keys near or past their day: run \
-         docs/schema/reference/make-administrators.sh again -- {reminded:?}"
+         cargo xtask bless atomos-cli admin \
+         the_reference_s_administrators_are_those_atomos_admin_writes -- {reminded:?}"
     );
 }
 

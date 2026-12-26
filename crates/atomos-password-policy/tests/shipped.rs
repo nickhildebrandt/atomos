@@ -12,10 +12,11 @@
 //! into the directory `ATOMOS_PASSWORD_LISTS` names, each held to its
 //! SHA-256 first: every password of a source a list can hold is found on
 //! it, the real passwords of the record's held-out list that no source
-//! holds are found at no more than that rate, and with `ATOMOS_BLESS=1` it
-//! writes the files and the record. Stage 3's `mechanism` stage runs it,
-//! never blessing, over a cache of the sources the CI's driver keeps and
-//! holds to the record (`atomos_ci::password_lists`, REQ-CI-607).
+//! holds are found at no more than that rate, and the files and the record
+//! are held to what it makes; with `ATOMOS_BLESS=1` it writes them. Stage
+//! 3's `mechanism` stage runs it, never blessing, over a cache of the
+//! sources the CI's driver keeps and holds to the record
+//! (`atomos_ci::password_lists`, REQ-CI-607).
 
 use std::collections::HashSet;
 
@@ -275,7 +276,6 @@ fn the_shipped_lists_are_built_from_their_sources() {
             Line::Built(_) => {}
         }
     }
-    let bless = atomos_testkit::golden::Mode::asked().blesses();
     for list in built() {
         let holdable = |normal: &str| {
             (usize::from(list.shortest)..=LONGEST).contains(&length(normal))
@@ -317,10 +317,7 @@ fn the_shipped_lists_are_built_from_their_sources() {
             unlisted.len()
         );
         assert!(matches <= most, "{}: {matches} false matches", list.file);
-        let path = format!("{DATA}/{}", list.file);
-        if bless {
-            std::fs::write(&path, &made).expect("the list written");
-        }
+        atomos_testkit::golden::held(format!("{DATA}/{}", list.file), &made);
         lines.push(format!(
             "built\t{}\t{}\t{}\t{}\t{}",
             list.file,
@@ -329,21 +326,14 @@ fn the_shipped_lists_are_built_from_their_sources() {
             digest(&made),
             read.len()
         ));
-        let shipped = std::fs::read(&path).expect("the list reads");
-        assert!(
-            shipped == made,
-            "data/{} is not what its sources make; ATOMOS_BLESS=1 writes it",
-            list.file
-        );
     }
-    if bless {
-        let text = std::fs::read_to_string(SOURCES_PATH).expect("the record reads");
-        let mut written: Vec<String> = text
-            .lines()
-            .filter(|line| line.starts_with('#'))
-            .map(str::to_owned)
-            .collect();
-        written.extend(lines);
-        std::fs::write(SOURCES_PATH, written.join("\n") + "\n").expect("the record written");
-    }
+    // The record made keeps the comments of the one kept.
+    let text = std::fs::read_to_string(SOURCES_PATH).expect("the record reads");
+    let mut recorded: Vec<String> = text
+        .lines()
+        .filter(|line| line.starts_with('#'))
+        .map(str::to_owned)
+        .collect();
+    recorded.extend(lines);
+    atomos_testkit::golden::held(SOURCES_PATH, recorded.join("\n") + "\n");
 }

@@ -26,10 +26,12 @@
 //! a message for its translator -- is a line of the template's for each of
 //! its lines, trimmed, as `xgettext` writes it, wherever it comes from.
 //!
+//! The template is a golden file, held to the one the sources make by the
+//! workspace's one compare-or-bless ([`atomos_testkit::golden`]).
 //! `ATOMOS_BLESS=1` ([`atomos_testkit::golden::Mode::Bless`]) writes the
-//! template, merges every catalogue with it and writes `LINGUAS`;
-//! `untranslated.tsv` is written by hand, and grows only by messages new in
-//! the port (R9.5).
+//! template, merges every catalogue with it and writes `LINGUAS`, each file
+//! only where it is not already what is written; `untranslated.tsv` is
+//! written by hand, and grows only by messages new in the port (R9.5).
 
 mod catalogues;
 mod template;
@@ -75,6 +77,11 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    /// A file blessing writes -- the template, a merged catalogue or
+    /// `LINGUAS` -- could not be read or written by the workspace's one
+    /// compare-or-bless.
+    #[error(transparent)]
+    Golden(#[from] atomos_testkit::golden::Error),
     /// A catalogue's name is no language's: its stem is not UTF-8.
     #[error("{path}: the name is not UTF-8")]
     Name {

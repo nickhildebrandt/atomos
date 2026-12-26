@@ -188,7 +188,7 @@ fn every_variant_builds() {
         rows.len(),
         wrong.join("\n\n")
     );
-    common::golden_text("the pairwise variants", "pairwise/outcomes", &golden);
+    common::golden_text("pairwise/outcomes", &golden);
 }
 
 #[test]
@@ -214,5 +214,5 @@ fn every_two_levels_apart_are_refused_with_what_they_say() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n\n"));
-    common::golden_text("the levels apart", "pairwise/apart", &golden);
+    common::golden_text("pairwise/apart", &golden);
 }

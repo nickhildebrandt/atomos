@@ -270,7 +270,6 @@ fn the_fuzzer_s_seeds_are_the_calls_the_console_sends() {
     ];
     let directory =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fuzz/corpus/read_console_request");
-    let blessing = atomos_testkit::golden::Mode::asked().blesses();
     for (name, options, read) in seeds {
         let call = Message::method_call(interface::PATH, interface::OPEN)
             .and_then(|call| call.with_interface(interface::INTERFACE))
@@ -278,23 +277,8 @@ fn the_fuzzer_s_seeds_are_the_calls_the_console_sends() {
             .and_then(|call| call.with_body(vec![options]))
             .and_then(|call| call.encode(NonZeroU32::MIN))
             .expect("a call");
-        let path = directory.join(name);
-        if blessing {
-            std::fs::create_dir_all(&directory).expect("the corpus");
-            std::fs::write(&path, &call).expect("a seed written");
-        }
-        let seed = std::fs::read(&path).unwrap_or_else(|error| {
-            panic!(
-                "{}: {}; write it with ATOMOS_BLESS=1",
-                path.display(),
-                atomos_error::said(&error)
-            )
-        });
-        assert_eq!(
-            seed, call,
-            "{name} is not the call written; write it with ATOMOS_BLESS=1"
-        );
-        let message = Message::read(&seed).expect("a message");
+        atomos_testkit::golden::held(directory.join(name), &call);
+        let message = Message::read(&call).expect("a message");
         let body = message.body().expect("a body");
         assert_eq!(Request::read(body.first()), read, "{name}");
     }

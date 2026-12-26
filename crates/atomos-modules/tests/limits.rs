@@ -106,18 +106,8 @@ fn the_manual_s_table_of_limits_is_the_table_the_firewall_writes_from() {
     let end = said[start..]
         .find("\n\n")
         .map_or(said.len(), |blank| start + blank + 1);
-    let generated = table_markdown();
-    if atomos_testkit::golden::Mode::asked().blesses() {
-        let blessed = format!("{}{generated}{}", &said[..start], &said[end..]);
-        std::fs::write(&page, blessed).expect("the manual's page written");
-        return;
-    }
-    assert_eq!(
-        &said[start..end],
-        generated,
-        "the table in {} is not the firewall's: ATOMOS_BLESS=1 writes it again",
-        page.display()
-    );
+    let made = format!("{}{}{}", &said[..start], table_markdown(), &said[end..]);
+    atomos_testkit::golden::held(&page, made);
 }
 
 #[test]

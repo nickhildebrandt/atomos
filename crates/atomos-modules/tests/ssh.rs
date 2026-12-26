@@ -2204,7 +2204,6 @@ fn the_login_configuration_where_an_administrator_holds_diagnostics_is_its_golde
     let written = built.text(CONFIGURATION);
     assert_eq!(allowed_in(&written), ["nick"]);
     common::golden_text(
-        "ssh",
         "ssh/administered-diagnostics",
         &format!("== {CONFIGURATION}\n{written}"),
     );
