@@ -8,7 +8,12 @@
 //! - `atomos-hotplug serve`: a machine with no local session, where nobody
 //!   is ever present -- a server, a router;
 //! - `atomos-hotplug serve --seat seat0`: a machine a person sits at, whose
-//!   presence logind says;
+//!   presence logind says, told by the relay;
+//! - `atomos-hotplug relay --seat seat0`: the relay, logind heard by an
+//!   account that is not root and told to the service
+//!   ([`atomos_hotplug::relay`]);
+//! - `atomos-hotplug sleep`: the service asked for the round of the sleep,
+//!   before the machine sleeps ([`atomos_hotplug::sleep`]);
 //! - `atomos-hotplug open`: every gate opened, where the service could not
 //!   run ([`atomos_hotplug::opening`]).
 //!
@@ -37,7 +42,8 @@ fn main() -> ExitCode {
     ExitCode::from(program::started(
         &words,
         Path::new("/"),
-        program::waited_on,
+        program::stopped,
+        program::announced,
         notify.as_deref(),
         &mut std::io::stderr().lock(),
     ))
