@@ -98,6 +98,32 @@ impl Service {
     }
 }
 
+/// What the daemon prints for `asked` where its answer is one call that
+/// needs nothing of the round -- what the machine holds, read out from
+/// `from` (its connection table and its parts, as `crate::read_out` reads
+/// them) -- each line ended. Nothing for every command the daemon answers
+/// itself -- a round, a claim broken, mended or asked, the machine
+/// rebooted, filled or taken off the air, a way out asked -- or the
+/// prober's alone.
+pub(crate) fn answered(asked: &Command, from: (&str, &crate::memory::Machine<'_>)) -> String {
+    match asked {
+        Command::ReadOut(readout) => format!("{}\n", crate::read_out(*readout, from)),
+        Command::Round
+        | Command::Breaking
+        | Command::Break(_)
+        | Command::Mend(_)
+        | Command::Ask(_)
+        | Command::Beyond(_)
+        | Command::Reboot
+        | Command::At(..)
+        | Command::Gone(_)
+        | Command::Back(_)
+        | Command::Full
+        | Command::Aired(_)
+        | Command::Way(_) => String::new(),
+    }
+}
+
 /// What `line` asks for, if anything: a word, and an id after it where the
 /// word takes one.
 pub(crate) fn command(line: &str) -> Option<Command> {
@@ -245,6 +271,42 @@ mod tests {
                 Some(Command::ReadOut(ReadOut::Memory)),
             ]
         );
+    }
+
+    #[test]
+    fn of_the_lines_the_specification_shows_the_read_outs_alone_are_answered_by_one_call() {
+        // Technique: partition of the commands, every line the
+        // specification shows. Oracle: docs/boot/testd.md -- `tracked` is
+        // answered with one line, the table's two counts or why the kernel
+        // does not say them, and `memory` with its lines ended by `TESTD
+        // memory done`; every other line is the daemon's own to answer, and
+        // nothing is printed for it here. The machine read is one of no
+        // files, so that nothing of the host is read.
+        let absent = "/nonexistent/atomos-testd";
+        let machine = crate::memory::Machine {
+            showing: &["printf", ""],
+            arcstats: absent,
+            meminfo: absent,
+            slabinfo: absent,
+            root: absent,
+            groups: absent,
+        };
+        for line in documented() {
+            let asked = command(line).expect("a command");
+            let said = super::answered(&asked, (absent, &machine));
+            if line == "tracked" {
+                assert!(
+                    said.starts_with("TESTD tracked ") && said.lines().count() == 1,
+                    "{said:?}"
+                );
+                assert!(said.ends_with('\n'), "{said:?}");
+            } else if line == "memory" {
+                assert!(said.starts_with("TESTD memory "), "{said:?}");
+                assert!(said.ends_with("TESTD memory done\n"), "{said:?}");
+            } else {
+                assert_eq!(said, "", "{line}");
+            }
+        }
     }
 
     #[test]

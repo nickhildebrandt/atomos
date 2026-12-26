@@ -124,12 +124,9 @@ const ATTACKING: &str = "/run/credentials/@system/atomos.attacks";
 /// is all it does before it returns.
 const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 
-/// Where the kernel says how full its connection table is, and how large.
-const TRACKED: &str = "/proc/sys/net/netfilter";
-
 /// Where this machine is read out: its connection table, and what each of
 /// its parts held at most.
-const READ_FROM: (&str, &memory::Machine<'static>) = (TRACKED, &memory::MACHINE);
+const READ_FROM: (&str, &memory::Machine<'static>) = (tracked::NETFILTER, &memory::MACHINE);
 
 #[expect(
     clippy::print_stdout,
@@ -239,18 +236,15 @@ fn main() -> ExitCode {
         asked::Command::Full => full::fill_each(),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address),
-        // What the machine holds: how full its connection table is, around
-        // a flood (measurement 0097), and what each part held at most, once
-        // a test asked everything of it (decision 0099).
-        asked::Command::ReadOut(readout) => println!("{}", read_out(readout, READ_FROM)),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),
-        asked::Command::Breaking
-        | asked::Command::Beyond(_)
-        | asked::Command::At(..)
-        | asked::Command::Gone(_)
-        | asked::Command::Back(_) => {}
+        // What one call answers -- what the machine holds, read out: how
+        // full its connection table is, around a flood (measurement 0097),
+        // and what each part held at most, once a test asked everything of it
+        // (decision 0099) -- said; the prober's commands, and the breaking
+        // run on a boot that asks for none, nothing.
+        asked => print!("{}", asked::answered(&asked, READ_FROM)),
     });
     if failed == 0 && probed && broke {
         ExitCode::SUCCESS
