@@ -9,7 +9,9 @@
 //! length in as few bytes as it takes, and its contents: the crate's one
 //! writer of it. It writes only: what reads DER is OpenSSL (decision
 //! 0040), and the tests hold what is written here to what OpenSSL reads
-//! and writes.
+//! and writes. [`element`] is the workspace's one writer of an element:
+//! `atomos-pki` writes the name constraints an organisation's authority is
+//! held to by it.
 
 /// `INTEGER`'s tag.
 const INTEGER: u8 = 0x02;
@@ -19,7 +21,8 @@ const SEQUENCE: u8 = 0x30;
 /// One element: `tag`, the length of `content` in its definite form --
 /// short below 128, else long, in as few bytes as it takes (X.690 §10.1)
 /// -- and `content`.
-pub(crate) fn element(tag: u8, content: &[u8]) -> Vec<u8> {
+#[must_use]
+pub fn element(tag: u8, content: &[u8]) -> Vec<u8> {
     let length = content.len();
     let mut out = Vec::with_capacity(content.len() + 10);
     out.push(tag);
