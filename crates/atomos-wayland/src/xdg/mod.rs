@@ -60,14 +60,13 @@ pub use wm_base::WmBaseData;
 /// manager's capabilities, the suspended state and the constrained edges.
 pub const XDG_WM_BASE_VERSION: u32 = 7;
 
-/// The `xdg_wm_base` global, the `xdg_wm_base`s bound, and the windows and
-/// popups alive.
+/// The `xdg_wm_base` global, the `xdg_wm_base`s bound, and the popups
+/// alive: a popup may not go before those above it.
 #[derive(Debug)]
 pub struct XdgShellState {
     global: GlobalId,
     serials: Arc<SerialCounter>,
     wm_bases: Vec<XdgWmBase>,
-    toplevels: Vec<ToplevelSurface>,
     popups: Vec<PopupSurface>,
 }
 
@@ -82,7 +81,6 @@ impl XdgShellState {
             global: display.create_global::<D, XdgWmBase, ()>(XDG_WM_BASE_VERSION, ()),
             serials,
             wm_bases: Vec::new(),
-            toplevels: Vec::new(),
             popups: Vec::new(),
         }
     }
@@ -124,18 +122,6 @@ impl XdgShellState {
     #[must_use]
     pub fn global(&self) -> GlobalId {
         self.global.clone()
-    }
-
-    /// The windows alive, oldest first.
-    #[must_use]
-    pub fn toplevels(&self) -> &[ToplevelSurface] {
-        &self.toplevels
-    }
-
-    /// The popups alive, oldest first.
-    #[must_use]
-    pub fn popups(&self) -> &[PopupSurface] {
-        &self.popups
     }
 }
 
@@ -302,6 +288,9 @@ pub(crate) struct ToplevelState {
     /// What `wm_capabilities` tells the window it may ask ([`offered`]),
     /// as the compositor answered when the window was made.
     pub(crate) capabilities: Vec<u8>,
+    /// What its title and application id are counted as against its
+    /// client's [`quota::RETAINED_BYTES`], from the first set.
+    pub(crate) retained: Option<crate::retained::Charge>,
 }
 
 /// A popup's role state.

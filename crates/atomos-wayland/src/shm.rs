@@ -320,13 +320,9 @@ pub fn read_rows(
     let length = usize::try_from(length).map_err(|_| Unreadable::Truncated(start + length))?;
     into.resize(length, 0);
     let mut done = 0;
-    while done < length {
-        match data
-            .pool
-            .file
-            .get()
-            .read_at(&mut into[done..], start + done as u64)
-        {
+    // What is still to be read: never empty while the loop runs.
+    while let Some(rest) = into.get_mut(done..).filter(|rest| !rest.is_empty()) {
+        match data.pool.file.get().read_at(rest, start + done as u64) {
             Ok(0) => {
                 buffer.post_error(
                     wl_shm::Error::InvalidFd,

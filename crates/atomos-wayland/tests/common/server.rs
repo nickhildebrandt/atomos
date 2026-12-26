@@ -21,6 +21,7 @@ use atomos_wayland::linux_dmabuf::{Dmabuf, DmabufHandler, DmabufState, Format, F
 use atomos_wayland::output::{Identity, Mode, Output, State};
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
+use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::seat::{
     CursorImage, KeymapFile, Modifiers, Repeat, SeatData, SeatHandler, SeatState,
 };
@@ -169,6 +170,7 @@ pub(crate) struct Server {
     pub(crate) compositor: CompositorState,
     pub(crate) shm: ShmState,
     pub(crate) descriptors: Descriptors,
+    pub(crate) retained: Retained,
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
     pub(crate) output: Output,
@@ -299,6 +301,7 @@ impl Served for Server {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
             descriptors: Descriptors::new(),
+            retained: Retained::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
             primary_selection: PrimarySelectionState::new::<Self>(handle),
@@ -471,20 +474,26 @@ impl DescriptorHandler for Server {
     }
 }
 
+impl RetainedHandler for Server {
+    fn retained(&self) -> &Retained {
+        &self.retained
+    }
+}
+
 /// Why the tests' compositor refused a buffer: what the test said.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
-pub(crate) struct Refusal(&'static str);
+pub(crate) struct Refused(&'static str);
 
 impl DmabufHandler for Server {
-    type Unimported = Refusal;
+    type Unimported = Refused;
 
-    fn import_dmabuf(&mut self, _client: &Client, dmabuf: &Dmabuf) -> Option<Result<(), Refusal>> {
+    fn import_dmabuf(&mut self, _client: &Client, dmabuf: &Dmabuf) -> Option<Result<(), Refused>> {
         if !self.importing {
             return None;
         }
         if let Some(why) = self.refusing {
-            return Some(Err(Refusal(why)));
+            return Some(Err(Refused(why)));
         }
         self.imported.push(Imported {
             id: dmabuf.id(),
@@ -512,6 +521,7 @@ pub(crate) struct Quiet {
     pub(crate) compositor: CompositorState,
     pub(crate) shm: ShmState,
     pub(crate) descriptors: Descriptors,
+    pub(crate) retained: Retained,
     pub(crate) xdg: XdgShellState,
     pub(crate) data_device: DataDeviceState,
     pub(crate) primary_selection: PrimarySelectionState,
@@ -528,6 +538,7 @@ impl Served for Quiet {
             compositor: CompositorState::new::<Self>(handle),
             shm: ShmState::new::<Self>(handle),
             descriptors: Descriptors::new(),
+            retained: Retained::new(),
             xdg: XdgShellState::new::<Self>(handle, serials.clone()),
             data_device: DataDeviceState::new::<Self>(handle),
             primary_selection: PrimarySelectionState::new::<Self>(handle),
@@ -573,6 +584,12 @@ impl DataDeviceHandler for Quiet {
 impl DescriptorHandler for Quiet {
     fn descriptors(&self) -> &Descriptors {
         &self.descriptors
+    }
+}
+
+impl RetainedHandler for Quiet {
+    fn retained(&self) -> &Retained {
+        &self.retained
     }
 }
 
@@ -635,7 +652,7 @@ impl VirtualKeyboardHandler for Server {
 
     fn keymap_refused(&mut self) {}
 
-    fn virtual_keyboard_destroyed(&mut self, _held: Vec<u32>) {}
+    fn virtual_keys_let_go(&mut self, _held: Vec<u32>) {}
 }
 atomos_wayland::delegate_shell!(Server);
 
