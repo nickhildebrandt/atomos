@@ -247,7 +247,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // the one every member shares.
     let network = cluster.network_at.map_or_else(
         || origin("sites.cluster"),
-        |at| Origin::in_the_project("sites.cluster.network", Some(at)),
+        |at| Origin::in_the_project("sites.cluster.advertised_on", Some(at)),
     );
     let name = config.name.value.host_name();
     vec![

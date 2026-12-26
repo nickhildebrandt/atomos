@@ -27,15 +27,44 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Absence, Block, Described, Field, Kind};
 use crate::warnings::{self, Warning};
 
-/// The block.
+/// The project's one password policy, for every password a person of the
+/// project chooses (decision 0270).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Passwords {
     /// The fewest characters a person's password may have: 15 where it is
     /// not written.
     pub minimum_length: Spanned<u16>,
+}
+
+impl Described for Passwords {
+    const BLOCK: &'static Block = {
+        let (minimum_length,) = match None::<&Self> {
+            Some(Self { minimum_length }) => (Some(minimum_length),),
+            None => (None,),
+        };
+        &Block {
+            name: "Passwords",
+            help: "The project's one password policy, for every password a person of the project \
+                   chooses (decision 0270).",
+            closed: true,
+            fields: &[Field::of(
+                minimum_length,
+                "minimum_length",
+                Kind::Standard,
+                Absence::Refused(
+                    "the block's one field: `passwords` is written only to depart from the \
+                        standard's fifteen, from 8 to 64, and below fifteen it is \
+                        `passwords-below-standard`, right only where every login asks a second \
+                        factor; fifteen written is turned away",
+                ),
+                "The fewest characters a person's password may have: 15 where it is not written.",
+            )],
+        }
+    };
 }
 
 impl Passwords {
