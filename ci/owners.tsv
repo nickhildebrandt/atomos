@@ -234,7 +234,7 @@ method	atomos_modulekit::rootfs::Rootfs::payload	crates/atomos-engine/src/base.r
 # breakers that sign what no profile would -- an admission past its hour,
 # a stolen intermediate's leaf, a chain outside the domain -- say why in
 # an expect.
-method	atomos_cryptography::certificate::issue	crates/atomos-cryptography/src/certificate.rs,crates/atomos-cryptography/src/cms/mod.rs,crates/atomos-cryptography/src/content_signature.rs,crates/atomos-cryptography/src/tls/admission.rs,crates/atomos-cryptography/src/tls/server.rs,crates/atomos-cryptography/tests/certificate.rs,crates/atomos-cryptography/tests/cms.rs,crates/atomos-dyndns/tests/rfc2136.rs,crates/atomos-pki/src/profile.rs,crates/atomos-pki/tests/verification.rs,crates/atomos-testkit/src/dyndns2.rs,crates/atomos-vault/tests/authority.rs	where-depended	a certificate is issued by its profile, atomos_pki::profile::issue, the one caller of the one encoder (decision 0346)
+method	atomos_cryptography::certificate::issue	crates/atomos-cryptography/src/certificate.rs,crates/atomos-cryptography/src/cms/mod.rs,crates/atomos-cryptography/src/content_signature.rs,crates/atomos-cryptography/src/tls/admission.rs,crates/atomos-cryptography/src/tls/server.rs,crates/atomos-cryptography/tests/certificate.rs,crates/atomos-cryptography/tests/cms.rs,crates/atomos-dyndns/tests/rfc2136.rs,crates/atomos-pki/src/profile.rs,crates/atomos-pki/tests/authority.rs,crates/atomos-pki/tests/verification.rs,crates/atomos-testkit/src/dyndns2.rs	where-depended	a certificate is issued by its profile, atomos_pki::profile::issue, the one caller of the one encoder (decision 0346)
 
 # The desktop's rulebook, R22.16 (decisions 0235 and 0247): a picture a
 # program must not trust -- a photo from a web page, a message, a USB

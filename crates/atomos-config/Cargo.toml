@@ -162,6 +162,10 @@ atomos-output = { workspace = true }
 # The project's password policy (decision 0270): the minimum its
 # `passwords` block writes, held to the policy's range.
 atomos-password-policy = { workspace = true }
+# The names of the CA's vault entries -- a router pair's authority, a
+# machine's issuing intermediate -- and a telemetry receiver's root held to
+# be one (Q-485, decision 0128).
+atomos-pki = { workspace = true }
 # One manifest per program (decision 0323): the facts a unit and its
 # claims share.
 atomos-program-manifest = { workspace = true }

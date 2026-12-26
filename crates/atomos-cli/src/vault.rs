@@ -34,7 +34,7 @@ use atomos_cryptography::password::Cost;
 use atomos_output::{Output, Summary};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_vault::administrator::PrivateKey;
-use atomos_vault::compartment::{Body, Compartment};
+use atomos_vault::compartment::{Body, Compartment, Kept as Keeps, Signing};
 use atomos_vault::{Vault, project};
 use atomos_yaml_edit::Replacement;
 
@@ -646,10 +646,10 @@ fn witnessed_as(compartment: &Compartment, identity: atomos_vault::Identity) -> 
 }
 
 /// Where the keys directory of the project whose file is `project` keeps
-/// [`MACHINE_VAULT_KEPT`] for `compartment`'s machine.
-fn witness(project: &Path, compartment: &Compartment) -> PathBuf {
+/// [`MACHINE_VAULT_KEPT`] for the machine `machine`.
+fn witness(project: &Path, machine: &str) -> PathBuf {
     crate::material::beside(project)
-        .join(compartment.machine_name())
+        .join(machine)
         .join(MACHINE_VAULT_KEPT)
 }
 
@@ -707,7 +707,7 @@ pub(crate) fn of_the_machine(
     let mut body = theirs.compartment(&compartment)?;
     // Made where the compartment holds nothing, kept where it holds it.
     let (own, mut vault, kept) = if body.is_empty() {
-        let (own, vault) = made_anew(&compartment, project.file())?;
+        let (own, vault) = made_anew((&compartment, name), project.file())?;
         (own, vault, None)
     } else {
         let (own, vault, kept) = kept_in(&body, &compartment, &vault_path)?;
@@ -717,7 +717,7 @@ pub(crate) fn of_the_machine(
     // again under the lock, before anything is written.
     let identity = vault.identity().context("the machine's vault's identity")?;
     if kept.is_some() {
-        kept_as_witnessed(project.file(), &compartment, identity)?;
+        kept_as_witnessed(project.file(), (&compartment, name), identity)?;
     }
     // Sealed again only where what it holds changed: sealing draws new
     // randomness, and an image that carries it would differ from the last
@@ -742,7 +742,7 @@ pub(crate) fn of_the_machine(
     };
     // Its witness, once the compartment is written: a project's vault
     // cloned anew, which keeps it, is given one by its first build.
-    let witnessed = witness(project.file(), &compartment);
+    let witnessed = witness(project.file(), name);
     if let Some(directory) = witnessed.parent()
         && !is_witnessed(&witnessed)?
     {
@@ -835,8 +835,11 @@ fn kept_in(
 ///
 /// A compartment gone that a build here kept, or randomness the machine
 /// cannot produce.
-fn made_anew(compartment: &Compartment, project: &Path) -> Result<(SecretBox<str>, Vault), Error> {
-    kept_where_witnessed(project, compartment, false)?;
+fn made_anew(
+    (compartment, machine): (&Compartment, &str),
+    project: &Path,
+) -> Result<(SecretBox<str>, Vault), Error> {
+    kept_where_witnessed(project, (compartment, machine), false)?;
     let own = atomos_vault::random_passphrase().context("the machine's passphrase")?;
     let vault = Vault::create(&own, Cost::DEFAULT).context("making the machine's vault")?;
     Ok((own, vault))
@@ -866,19 +869,19 @@ pub(crate) fn witnessed_as_kept(project: &Path, name: &str, asking: &Asking) -> 
     let sealed =
         project::read(&written).with_context(|| format!("reading {}", vault_path.display()))?;
     let held = sealed.compartments().any(|kept| *kept == compartment);
-    kept_where_witnessed(project, &compartment, held).map_err(stops)?;
+    kept_where_witnessed(project, (&compartment, name), held).map_err(stops)?;
     // Held and witnessed: the vault it keeps is the one a build here kept,
     // which only the vault opened says -- the administrator's key asked
     // now, as the build asks it anyway, and the machine's vault opened
     // once more (measurement 0071: 0.17 to 0.20 s).
-    if !held || !is_witnessed(&witness(project, &compartment))? {
+    if !held || !is_witnessed(&witness(project, name))? {
         return Ok(());
     }
     asked_for_opening(project, asking)?;
     let body = opened(project, asking)?.compartment(&compartment)?;
     let (_, vault, _) = kept_in(&body, &compartment, &vault_path).map_err(stops)?;
     let identity = vault.identity().context("the machine's vault's identity")?;
-    kept_as_witnessed(project, &compartment, identity).map_err(stops)
+    kept_as_witnessed(project, (&compartment, name), identity).map_err(stops)
 }
 
 /// Refused where the witness a build here kept of `compartment`
@@ -894,10 +897,10 @@ pub(crate) fn witnessed_as_kept(project: &Path, name: &str, asking: &Asking) -> 
 /// The witness unread, or naming another vault, said with the two ways out.
 fn kept_as_witnessed(
     project: &Path,
-    compartment: &Compartment,
+    (compartment, machine): (&Compartment, &str),
     identity: atomos_vault::Identity,
 ) -> Result<(), Error> {
-    let witnessed = witness(project, compartment);
+    let witnessed = witness(project, machine);
     let said = match std::fs::read_to_string(&witnessed) {
         Ok(said) => said,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(()),
@@ -905,7 +908,6 @@ fn kept_as_witnessed(
             return Err(error).with_context(|| format!("reading {}", witnessed.display()));
         }
     };
-    let machine = compartment.machine_name();
     anyhow::ensure!(
         said == witnessed_as(compartment, identity),
         "{} keeps in {compartment} the vault whose identity is {identity}, and {} says a build \
@@ -937,10 +939,10 @@ fn kept_as_witnessed(
 /// That compartment gone, said with the two ways out.
 fn kept_where_witnessed(
     project: &Path,
-    compartment: &Compartment,
+    (compartment, machine): (&Compartment, &str),
     held: bool,
 ) -> Result<(), Error> {
-    let witnessed = witness(project, compartment);
+    let witnessed = witness(project, machine);
     if !held && is_witnessed(&witnessed)? {
         anyhow::bail!(
             "{} keeps no compartment {compartment}, and {} says a build here kept the machine's \
@@ -1241,8 +1243,8 @@ fn ours(entry: &str) -> Result<(), Error> {
     }
     anyhow::bail!(
         "{entry:?} is not a name an entry can have: {}. An underscore is in the names atomos \
-         keeps itself -- the internal CA's root and the WireGuard keys, which the build makes \
-         and `atomos key rotate` makes anew",
+         keeps itself -- the CA's issuing intermediates and the WireGuard keys, which the \
+         build makes and `atomos key rotate` makes anew",
         units::name_expected(atomos_brake::kept::NAME)
     )
 }
@@ -1360,7 +1362,7 @@ pub(crate) fn verify(config: &Path, asking: &Asking, output: &Output) -> Result<
     let opening = route.add(OPENING);
     let opening_each = route.add(format!("Open each of its {} entries", held.len()));
     let opening_compartments = route.add(format!(
-        "Open each of its {} compartments, and the machine's vault each keeps",
+        "Open each of its {} compartments, and what each keeps",
         compartments.len()
     ));
     route.plan();
@@ -1375,7 +1377,17 @@ pub(crate) fn verify(config: &Path, asking: &Asking, output: &Output) -> Result<
     })?;
     route.run(opening_compartments, || {
         for compartment in &compartments {
-            kept_in(&vault.compartment(compartment)?, compartment, path)?;
+            match compartment.kept() {
+                // A machine's vault, opened by its passphrase.
+                Keeps::Machine(_) => {
+                    kept_in(&vault.compartment(compartment)?, compartment, path)?;
+                }
+                // The root, read as one (Q-485).
+                Keeps::Signing(Signing::CaRoot) => {
+                    crate::derived::root_of(&vault)
+                        .with_context(|| format!("{compartment} keeps no CA root that reads"))?;
+                }
+            }
         }
         Ok::<_, anyhow::Error>(())
     })?;
@@ -1590,7 +1602,16 @@ fn compartment_removed(
     output: &Output,
 ) -> Result<(), Error> {
     let path = &beside(config);
-    let witnessed = witness(config, compartment);
+    let machine = match compartment.kept() {
+        Keeps::Machine(machine) => machine,
+        Keeps::Signing(key) => anyhow::bail!(
+            "{compartment} keeps the project's {}; no build makes it where it is missing: it is \
+             made anew by `atomos key rotate {}`, never taken out -- nothing was changed",
+            signing_said(key),
+            crate::key::word(signing_rotated(key))
+        ),
+    };
+    let witnessed = witness(config, machine);
     // By the vault's names, in the clear: nobody is asked to confirm the
     // removal of what is not there.
     let sealed =
@@ -1601,7 +1622,7 @@ fn compartment_removed(
         compartment.name(),
         config.display()
     );
-    confirmed_by_name(compartment, named, asking, output)?;
+    confirmed_by_name((compartment, machine), named, asking, output)?;
     asked_for_opening(config, asking)?;
 
     let route = output.route(format!("Remove {compartment} from {}", path.display()));
@@ -1631,7 +1652,6 @@ fn compartment_removed(
         }
     })?;
 
-    let machine = compartment.machine_name();
     let mut summary = Summary::new("Compartment deleted");
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Compartment", &compartment.name()]);
@@ -1647,6 +1667,21 @@ fn compartment_removed(
     Ok(())
 }
 
+/// What a key the project signs with is, as a person reads it.
+pub(crate) fn signing_said(key: Signing) -> &'static str {
+    match key {
+        Signing::CaRoot => "CA root, which signs every machine's issuing intermediate",
+    }
+}
+
+/// The kind `atomos key rotate` makes a key the project signs with anew
+/// by.
+pub(crate) const fn signing_rotated(key: Signing) -> crate::command_line::arguments::Rotated {
+    match key {
+        Signing::CaRoot => crate::command_line::arguments::Rotated::CaRoot,
+    }
+}
+
 /// The removal of `compartment`, a machine's own vault, confirmed by the
 /// machine's name, as writing over a disk is by the disk's (`atomos
 /// installer write`): typed in full by the person at the terminal, or,
@@ -1659,12 +1694,11 @@ fn compartment_removed(
 /// Another machine's name given, none given under `--yes`, nobody on a
 /// terminal to ask, or another word typed: nothing is changed.
 fn confirmed_by_name(
-    compartment: &Compartment,
+    (compartment, machine): (&Compartment, &str),
     named: Option<&str>,
     asking: &Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    let machine = compartment.machine_name();
     if asking.yes() {
         return match named {
             Some(given) if given == machine => Ok(()),
@@ -1750,6 +1784,23 @@ pub(crate) fn names(path: &Path) -> Result<Vec<String>, Error> {
     Ok(sealed.names().map(str::to_owned).collect())
 }
 
+/// Every name in the vault at `path` and every compartment it keeps,
+/// without opening it: both are in the clear.
+///
+/// # Errors
+///
+/// As [`names`].
+pub(crate) fn names_and_compartments(
+    path: &Path,
+) -> Result<(Vec<String>, Vec<Compartment>), Error> {
+    let written = read_vault(path)?;
+    let sealed = project::read(&written).context(format!("reading {}", path.display()))?;
+    Ok((
+        sealed.names().map(str::to_owned).collect(),
+        sealed.compartments().cloned().collect(),
+    ))
+}
+
 /// The text of the vault at `path`.
 fn read_vault(path: &Path) -> Result<String, Error> {
     std::fs::read_to_string(path).context(format!("cannot read the vault at {}", path.display()))
@@ -1832,7 +1883,7 @@ mod tests {
     use atomos_monotonic::Moved;
     use atomos_secret::{Buffer, SecretBox};
     use atomos_vault::administrator::PrivateKey;
-    use atomos_vault::compartment::{Body, Compartment};
+    use atomos_vault::compartment::{Body, Compartment, Signing};
     use atomos_vault::{DeviceVault, Vault, project};
 
     use super::{
@@ -1945,7 +1996,11 @@ mod tests {
         let mut made = project::Vault::create(&[key.public().expect("public")]).expect("a vault");
         made.anchored(&anchor_now(&project).expect("an anchor"))
             .expect("anchored");
-        for (name, value) in [("pppoe-isp", "line"), ("tsig", "zone"), ("ca_root", "root")] {
+        for (name, value) in [
+            ("pppoe-isp", "line"),
+            ("tsig", "zone"),
+            ("dyndns", "secret"),
+        ] {
             made.put(name, &secret(value)).expect("put");
         }
         write_project(&beside(&project), &made).expect("written");
@@ -1990,7 +2045,7 @@ mod tests {
             "{said}"
         );
         assert_eq!(std::fs::read(beside(&project)).expect("the vault"), before);
-        assert!(!witness(&project, &Compartment::machine("gw").expect("a machine's")).exists());
+        assert!(!witness(&project, "gw").exists());
         of_the_machine(&as_read(&project), &asking, "gw", &wanted(&["tsig"]))
             .expect("made, read anew");
     }
@@ -2099,7 +2154,7 @@ mod tests {
             &as_read(&project),
             &theirs,
             "gw",
-            &wanted(&["pppoe-isp", "ca_root"]),
+            &wanted(&["pppoe-isp", "dyndns"]),
         )
         .expect("made");
         assert_eq!(first.kept, Kept::Made);
@@ -2110,7 +2165,7 @@ mod tests {
                 .iter()
                 .map(|(entry, _)| entry.as_str())
                 .collect::<Vec<_>>(),
-            ["ca_root", "pppoe-isp"]
+            ["dyndns", "pppoe-isp"]
         );
         let kept = compartment_of(&project, &key, "gw");
         assert_eq!(
@@ -2136,7 +2191,7 @@ mod tests {
         );
         let said = first.said();
         assert!(
-            said.contains("ca_root (for ca_root's field, line 1), pppoe-isp (for")
+            said.contains("dyndns (for dyndns's field, line 1), pppoe-isp (for")
                 && said.contains("compartment machines/gw, made by this build"),
             "{said}"
         );
@@ -2148,7 +2203,7 @@ mod tests {
             &as_read(&project),
             &theirs,
             "gw",
-            &wanted(&["pppoe-isp", "ca_root"]),
+            &wanted(&["pppoe-isp", "dyndns"]),
         )
         .expect("again");
         assert_eq!(again.kept, Kept::Unchanged);
@@ -2164,9 +2219,9 @@ mod tests {
         // is changed in it; and its master key -- its runtime vault's key,
         // its pools' -- stays.
         let mut project_s = the_project_s(&project, &key);
-        project_s.put("ca_root", &secret("renewed")).expect("put");
+        project_s.put("dyndns", &secret("renewed")).expect("put");
         write_project(&beside(&project), &project_s).expect("written");
-        let changed = of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["ca_root"]))
+        let changed = of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["dyndns"]))
             .expect("changed");
         assert_eq!(changed.kept, Kept::SealedAgain);
         assert!(changed.said().contains("sealed again by this build"));
@@ -2178,7 +2233,7 @@ mod tests {
         let own_now = Vault::open(&changed.written, &changed.passphrase).expect("opens");
         assert!(!own_now.holds("pppoe-isp"));
         assert_eq!(
-            own_now.get("ca_root").expect("held").expose_secret(),
+            own_now.get("dyndns").expect("held").expose_secret(),
             b"renewed"
         );
         assert_eq!(
@@ -2354,7 +2409,7 @@ mod tests {
     /// the one the project's vault keeps: both said, the project's vault and
     /// the witness as they were.
     fn refused_as_another(project: &Path, theirs: &Asking) -> String {
-        let witnessed = witness(project, &Compartment::machine("gw").expect("a machine's"));
+        let witnessed = witness(project, "gw");
         let (vault, witness_before) = (
             std::fs::read(beside(project)).expect("the vault"),
             std::fs::read(&witnessed).expect("its witness"),
@@ -2401,7 +2456,7 @@ mod tests {
                 )
                 && refused.contains(&format!(
                     "take this computer's witness away, {}",
-                    witness(&project, &Compartment::machine("gw").expect("a machine's")).display()
+                    witness(&project, "gw").display()
                 )),
             "{refused}"
         );
@@ -2429,7 +2484,7 @@ mod tests {
             of_the_machine(&as_read(&there), &theirs, "gw", &wanted(&["tsig"])).expect("B's");
         std::fs::copy(beside(&there), beside(&project)).expect("pulled");
         refused_as_another(&project, &theirs);
-        let witnessed = witness(&project, &Compartment::machine("gw").expect("a machine's"));
+        let witnessed = witness(&project, "gw");
         std::fs::remove_file(&witnessed).expect("this computer's witness taken away");
         witnessed_as_kept(&project, "gw", &theirs).expect("nothing witnessed here");
         let kept = of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"]))
@@ -2452,7 +2507,7 @@ mod tests {
     fn a_witness_that_cannot_be_read_is_said_and_nothing_is_kept() {
         let (_at, project, theirs, _) = a_project_s_vault();
         of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"])).expect("made");
-        let witnessed = witness(&project, &Compartment::machine("gw").expect("a machine's"));
+        let witnessed = witness(&project, "gw");
         std::fs::remove_file(&witnessed).expect("its witness");
         std::fs::create_dir(&witnessed).expect("a directory in its place");
         let vault = std::fs::read(beside(&project)).expect("the vault");
@@ -2476,7 +2531,7 @@ mod tests {
         let (_at, project, theirs, _) = a_project_s_vault();
         let made =
             of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"])).expect("made");
-        let witnessed = witness(&project, &Compartment::machine("gw").expect("a machine's"));
+        let witnessed = witness(&project, "gw");
         std::fs::write(&witnessed, "machines/gw\n").expect("a witness of before");
         let refused = refused_as_another(&project, &theirs);
         assert!(
@@ -2592,6 +2647,19 @@ mod tests {
              is an entry of the vault, which no name confirms: --yes alone says nobody is there"
         );
         assert!(the_project_s(&project, &key).holds("tsig"));
+        // The CA root's compartment, which no name confirms and no build
+        // makes anew where it is missing: made anew by a rotation only.
+        for named in [None, Some("gw")] {
+            let refused =
+                delete(&project, "signing/ca_root", named, &theirs, &output).expect_err("refused");
+            assert_eq!(
+                atomos_error::said(refused.as_ref()),
+                "signing/ca_root keeps the project's CA root, which signs every machine's issuing \
+                 intermediate; no build makes it where it is missing: it is made anew by `atomos \
+                 key rotate ca-root`, never taken out -- nothing was changed"
+            );
+            assert_eq!(std::fs::read(beside(&project)).expect("the vault"), before);
+        }
         // Its own name: removed.
         delete(&project, "machines/gw", Some("gw"), &theirs, &output).expect("confirmed");
         assert!(compartment_of(&project, &key, "gw").is_empty());
@@ -2664,6 +2732,48 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["machines/fw", "machines/gw"]
         );
+    }
+
+    #[test]
+    fn verifying_reads_the_ca_root_its_compartment_keeps() {
+        let (_at, project, theirs, key) = a_project_s_vault();
+        let output = atomos_output::Output::new(false);
+        // The CA root's compartment, which keeps a root and no machine's
+        // vault (Q-485): checked by reading the root, and refused where it
+        // reads as none.
+        let root = Compartment::signing(Signing::CaRoot);
+        for (kept, refused) in [
+            (
+                atomos_pki::authority::Root::made(
+                    "office",
+                    "office.example.com",
+                    std::time::SystemTime::now(),
+                )
+                .expect("a root")
+                .entry()
+                .expect("written")
+                .expose_secret()
+                .to_vec(),
+                false,
+            ),
+            (b"no root".to_vec(), true),
+        ] {
+            let mut body = Body::default();
+            body.put(Signing::ENTRY, &kept).expect("put");
+            let mut project_s = the_project_s(&project, &key);
+            project_s.keep(&root, &body).expect("kept");
+            write_project(&beside(&project), &project_s).expect("written");
+            let checked = verify(&project, &theirs, &output);
+            if refused {
+                let said = format!("{:#}", checked.expect_err("refused"));
+                assert!(
+                    said.contains("signing/ca_root keeps no CA root that reads"),
+                    "{said}"
+                );
+            } else {
+                checked.expect("the root reads");
+            }
+        }
     }
 
     #[test]

@@ -879,6 +879,75 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     assert!(!holds("agreeing NTS keys"), "{said:?}");
 }
 
+/// Verifies: REQ-TIME-247, REQ-VAULT-339. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_server_given_a_certificate_it_cannot_serve_ends_and_serves_nothing() {
+    // A certificate given that no TLS server can be made of is never served
+    // plain: the server says why and ends with a failure, before it answers
+    // anything -- a plain request and a key exchange that came before its
+    // start are left unread and unaccepted.
+    let (certificate, _) = NtsServer::self_certified("localhost").expect("credentials");
+    let (_, another_s) = NtsServer::self_certified("localhost").expect("credentials");
+    let broken = [
+        ("none".to_owned(), "none".to_owned()),
+        (certificate, another_s.expose_secret().to_owned()),
+    ];
+    for (certificate, key) in broken {
+        let directory =
+            tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+        std::fs::write(directory.path().join(CERTIFICATE), &certificate).expect("written");
+        std::fs::write(directory.path().join(KEY), &key).expect("written");
+        let socket = UdpSocket::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+        let ntp = socket.local_addr().expect("its address");
+        let copy = socket.try_clone().expect("a copy");
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+        let key_exchange = listener.local_addr().expect("its address");
+        let listening = listener.try_clone().expect("a copy");
+        let client = UdpSocket::bind(("127.0.0.1", 0)).expect("a port");
+        client.connect(ntp).expect("connected");
+        let mut plain = vec![0_u8; 48];
+        plain[0] = (4 << 3) | 3;
+        client.send(&plain).expect("sent");
+        let _asking = TcpStream::connect(key_exchange).expect("connected");
+        let (shared, journal) = Heard::journal();
+        let credentials = directory.path().to_owned();
+        let (ended, ends) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let _ = ended.send(serve::run(
+                Ok(vec![OwnedFd::from(socket), OwnedFd::from(listener)]),
+                Some(&credentials),
+                Path::new("/nonexistent"),
+                &shared,
+            ));
+        });
+        let code = ends
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("it ended, serving nothing");
+        assert_eq!(code, ExitCode::FAILURE);
+        let said = journal.said();
+        assert_eq!(said.said(), [TIME_SERVICE_NOT_STARTED.name], "{said:?}");
+        assert_eq!(said.entries[0].priority, Priority::Error);
+        assert!(
+            said.entries[0]
+                .text
+                .contains("no NTS key exchange's server could be made of its certificate and key"),
+            "{said:?}"
+        );
+        // The plain request lies unread, and no answer came.
+        let mut read = [0_u8; 64];
+        let length = Uninterrupted::new(&copy, Timeout::Answer.duration())
+            .received(|socket| socket.recv(&mut read))
+            .expect("the request, unread");
+        assert_eq!(&read[..length], &plain[..]);
+        client.set_nonblocking(true).expect("non-blocking");
+        let unanswered = client.recv(&mut read).expect_err("no answer");
+        assert_eq!(unanswered.kind(), std::io::ErrorKind::WouldBlock);
+        // The key exchange lies unaccepted.
+        listening.set_nonblocking(true).expect("non-blocking");
+        listening.accept().expect("the key exchange, unaccepted");
+    }
+}
+
 #[test]
 fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
     let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");

@@ -2226,7 +2226,7 @@ can test.
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
-| `atomos-pki` | The project CA's certificate profiles (decision 0346): one profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, and chain verification for a profile's handshake and names |
+| `atomos-pki` | The project CA (decision 0346, Q-485): one certificate profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, chain verification for a profile's handshake and names, and the authorities that issue -- the project's root, each machine's issuing intermediate, a router pair's and a cluster's |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -13725,11 +13725,20 @@ everything. Caddy went with the apps (F12, 2026-12-08); in a cluster, Traefik
 and cert-manager are the ACME client once they are built
 ([decision 0047](docs/decisions/0047-k3s-and-the-cluster-stack.md)).
 
-- Until then, every certificate a machine serves is the internal CA's:
-  `atomos-keyring` issues it from the vault's root at every start and again
-  before it ends -- the time server's for NTS -- and
-  every machine of the project trusts the root
-  ([trust](docs/modules/trust.md)).
+- Until then, every certificate a machine serves is the internal CA's.
+  The CA's root is in no machine's vault: it is kept in the project's
+  vault alone, in the compartment `signing/ca_root`, and every machine of
+  the project trusts its certificate ([trust](docs/modules/trust.md)).
+  The build is the root's ceremony: it issues each machine that serves
+  such a certificate an issuing intermediate of its own,
+  `ca_issuing_<machine>`, held to the instance's domain, lasting ninety
+  days and issued again with sixty left, carried in that machine's vault
+  alone; `atomos-keyring` issues the server's certificate from it at
+  every start and again before it ends -- the time server's for NTS
+  ([decision 0392](docs/decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)).
+  The intermediate's key held in the machine's vault, not born in its
+  TPM, is a named debt against Q-343 and Q-489 (roadmap M4.207), and NTS
+  its one user: nothing new issues from a vault-held intermediate.
 - One server is taken by its key, for now, not by a name a CA vouches
   for: a machine's receiver of pushed versions, which `atomos publish`
   takes by the public half of the key the project made for that machine in
@@ -13742,8 +13751,11 @@ and cert-manager are the ACME client once they are built
   machine name, and the client checks the CA and the name (M18.32). The
   certificate the receiver shows today is made over the key as it starts
   and says nothing a client reads.
-- Tests never reach a real ACME server; the keyring's expiry watch speaks
-  before the root runs out.
+- Tests never reach a real ACME server. The keyring's expiry watch speaks
+  from thirty days before the machine's intermediate runs out, and
+  `atomos validate` and `atomos build` say `ca-root-ending`
+  ([the finding](docs/warnings/ca-root-ending.md)) from sixty days before
+  the root does.
 
 **Status:** built for NTS; ACME waits for the cluster. The protocol for
 both ends is `atomos-acme` (decision 0385): atomos CA's ACME server and the

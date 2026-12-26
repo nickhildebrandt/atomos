@@ -51,8 +51,9 @@ impl Periods {
     /// Every one of them.
     pub const ALL: [Self; 2] = [Self::Shipped, Self::Short];
 
-    /// How long the servers' intermediate lasts, in seconds from the hour
-    /// before it is issued.
+    /// How long a certificate the keyring issues lasts, in seconds from the
+    /// hour before it is issued, never past the authority it is issued
+    /// from.
     #[must_use]
     pub const fn lasts(self) -> i64 {
         match self {

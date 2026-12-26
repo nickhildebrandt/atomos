@@ -70,8 +70,9 @@ pub(crate) struct Read {
     pub(crate) secrets: Secrets,
     /// The entries of a project's vault no machine of it refers to.
     pub(crate) unused: Vec<String>,
-    /// What is said of the machine's SSH host certificate where it ends
-    /// soon, once it is bound (`crate::ssh_hosts::bound`).
+    /// What is said of the machine's SSH host certificate, and of the
+    /// project's CA root it trusts, where either ends soon, once it is bound
+    /// (`crate::ssh_hosts::bound`, [`trusting`]).
     pub(crate) lagging: Vec<atomos_config::warnings::Warning>,
     /// Every variable the reading filled, of every file it read -- the
     /// machine's, the project's and its other machines' -- each with the
@@ -173,7 +174,7 @@ impl Place {
     }
 
     /// Where what is the whole instance's rather than one machine's is kept
-    /// -- the internal CA's root, which every machine's devices trust: beside
+    /// -- the project's CA root, which every machine's devices trust: beside
     /// the configuration, or beside the project, above its machines' own.
     pub(crate) fn shared_keys(&self) -> PathBuf {
         match self {
@@ -1360,7 +1361,7 @@ fn secrets(
     }
 
     let held = crate::vault::names(&vault)?;
-    // A WireGuard key is made, not typed; and so is the internal CA's root,
+    // A WireGuard key is made, not typed; and so is the project's CA root,
     // which the clock's NTS keys are issued from: the build makes what the
     // vault lacks of them (M3.5).
     let derived = crate::derived::needed(config);
@@ -1505,11 +1506,12 @@ impl Read {
     }
 }
 
-/// The internal CA's root a machine of a project is to trust, bound from the
+/// The project's CA root a machine of a project is to trust, bound from the
 /// first of `keys` that holds it -- the directory `--keys` names, then the
 /// project's keys beside it, where the build that makes it writes it. In none, the
 /// image trusts nothing of the instance's, and the configuration's warnings
-/// say so (`instance-root-not-made`).
+/// say so (`instance-root-not-made`). What is said of the root where it ends
+/// soon (`atomos_config::risk::ending_root`, Q-485).
 ///
 /// # Errors
 ///
@@ -1517,9 +1519,9 @@ impl Read {
 pub(crate) fn trusting(
     config: &mut atomos_config::schema::Config,
     keys: &[&Path],
-) -> Result<(), Error> {
+) -> Result<Vec<atomos_config::warnings::Warning>, Error> {
     let Some(trust) = config.trust.as_mut() else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let mut found = None;
     for keys in keys {
@@ -1536,17 +1538,32 @@ pub(crate) fn trusting(
         }
     }
     let Some((file, root)) = found else {
-        return Ok(());
+        return Ok(Vec::new());
+    };
+    let not_one = || {
+        format!(
+            "{} is not the one certificate the build writes of the project's CA root: `atomos \
+             key rotate ca-root` makes the root anew and writes it there",
+            file.display()
+        )
     };
     let blocks = root.matches("-----BEGIN CERTIFICATE-----").count();
     anyhow::ensure!(
         blocks == 1 && root.trim_end().ends_with("-----END CERTIFICATE-----"),
-        "{} is not the one certificate the build writes of the internal CA's root: `atomos \
-         key rotate ca-root` makes the root anew and writes it there",
-        file.display()
+        not_one()
     );
+    let ends = atomos_cryptography::certificate::Certificate::read_pem(root.as_bytes())
+        .and_then(|certificate| certificate.not_after())
+        .with_context(not_one)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
     trust.root = Some(root);
-    Ok(())
+    Ok(atomos_config::risk::ending_root(ends, now)
+        .into_iter()
+        .collect())
 }
 
 /// What binding a public half that is in none of the places it is looked

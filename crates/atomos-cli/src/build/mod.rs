@@ -353,6 +353,18 @@ fn binding_of<'a>(
     }
 }
 
+/// The project's CA root the binding found where it ends soon, of what
+/// it found lagging, said as it is found: only an administrator makes it
+/// anew (Q-485).
+fn ending_root_said(output: &Output, lagging: &[Warning]) {
+    for warning in lagging
+        .iter()
+        .filter(|warning| warning.entry.id == warnings::CA_ROOT_ENDING.id)
+    {
+        reading::warn(output, warning);
+    }
+}
+
 /// The steps before the route is known.
 fn ready(
     machine: Assigned<'_>,
@@ -404,6 +416,7 @@ fn ready(
     // authority's binding and the sockets', what the build makes of its own.
     let (claimed, (wants, made, handed)) =
         crate::claiming::bound(&display, &mut read, &binding, |read| {
+            ending_root_said(output, &read.lagging);
             // The machine's certificate of the authority just bound, issued
             // where none that holds is kept (decision 0268). What is said of
             // it -- a certificate that ends soon, shipped by a build no

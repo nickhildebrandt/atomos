@@ -1448,7 +1448,8 @@ pub enum Rotated {
     Recovery,
     /// Your own administrator key.
     Administrator,
-    /// The internal CA's root, and the certificates issued under it.
+    /// The project's CA root, and the certificates issued under it: each
+    /// machine's issuing intermediate among them.
     CaRoot,
     /// A `WireGuard` key: an access's server key, or a link's ends.
     Wireguard,

@@ -1327,9 +1327,20 @@ fn rows_to_rotate(vault: &atomos_vault::project::Vault, rotations: &Rotations) -
 /// How what the compartment `compartment` keeps is made anew where somebody
 /// who could read it may hold a copy (Q-489): a machine's own vault and its
 /// passphrase, by taking the compartment out, the next build, and the
-/// machine installed anew from it.
+/// machine installed anew from it; a key the project signs with, by its
+/// rotation.
 fn kept_anew(compartment: &atomos_vault::compartment::Compartment) -> String {
-    let machine = compartment.machine_name();
+    let machine = match compartment.kept() {
+        atomos_vault::compartment::Kept::Machine(machine) => machine,
+        atomos_vault::compartment::Kept::Signing(key) => {
+            return format!(
+                "the project's {}: made anew by `atomos key rotate {}`, then `atomos build` of \
+                 every machine, whose images carry what it issued",
+                crate::vault::signing_said(key),
+                crate::key::word(crate::vault::signing_rotated(key))
+            );
+        }
+    };
     format!(
         "{machine}'s own vault and the passphrase it opens with, from which its runtime \
          vault's and its pools' keys are derived: made anew by `atomos vault delete <project> \
@@ -1682,7 +1693,7 @@ mod tests {
         let derived = |command: Option<&str>| ("a key".to_owned(), command.map(str::to_owned));
         let rotations = crate::derived::Rotations::Read(
             [
-                ("ca_root", derived(Some("atomos key rotate ca-root"))),
+                ("ca_issuing_gw", derived(Some("atomos key rotate ca-root"))),
                 (
                     "wireguard_vpn",
                     derived(Some("atomos key rotate wireguard --of vpn")),
@@ -1705,7 +1716,9 @@ mod tests {
             .collect(),
         );
         let rotation = |entry| rotation(entry, &rotations);
-        assert!(rotation("ca_root").contains("`atomos key rotate ca-root`"));
+        // A machine's issuing intermediate, made anew with the root it is
+        // issued by.
+        assert!(rotation("ca_issuing_gw").contains("`atomos key rotate ca-root`"));
         assert!(rotation("wireguard_vpn").contains("`atomos key rotate wireguard --of vpn`"));
         // A form whose entry no prefix names is told by what derives it.
         assert!(rotation("tunnel_ber").contains("`atomos key rotate wireguard --of ber`"));
@@ -1726,6 +1739,14 @@ mod tests {
         assert!(
             super::kept_anew(&Compartment::machine("gw").expect("a machine's"))
                 .contains("`atomos vault delete <project> machines/gw`")
+        );
+        assert_eq!(
+            super::kept_anew(&Compartment::signing(
+                atomos_vault::compartment::Signing::CaRoot
+            )),
+            "the project's CA root, which signs every machine's issuing intermediate: made anew \
+             by `atomos key rotate ca-root`, then `atomos build` of every machine, whose \
+             images carry what it issued"
         );
         // Each entry, then each compartment.
         let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
@@ -1767,6 +1788,10 @@ mod tests {
             "{said}"
         );
         assert!(super::rotation("isp", &unread).contains("atomos vault set isp"));
+    }
+
+    #[test]
+    fn a_key_s_public_half_is_the_file_beside_it_with_pub_added() {
         assert_eq!(
             public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),
             std::path::Path::new("/home/a/.ssh/id_atomos.pub")

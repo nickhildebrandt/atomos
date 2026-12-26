@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a machine of a project trusts of its own (round 15): the internal
-//! CA's root, among the authorities every client on the machine reads.
+//! What a machine of a project trusts of its own (round 15): the project's
+//! CA root, among the authorities every client on the machine reads.
 //!
 //! Made only where the root was there to give it: a root not made yet is a
 //! warning, `instance-root-not-made`, and an image that trusts nothing of the
@@ -11,7 +11,7 @@ use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::project::Trust;
 use crate::schema::Config;
 
-/// That the internal CA's root is among the authorities the machine trusts,
+/// That the project's CA root is among the authorities the machine trusts,
 /// where the project made one to give it; nothing where it did not.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let Some((trust, root)) = config
@@ -54,8 +54,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
             breaker: set_aside(),
         },
-        // That the root lasts longer than the issuing machine's keyring
-        // begins to say it ends (Q-162): what fails from that day on every
+        // That the root lasts longer than Q-162's sixty days
+        // (`Trust::WARNED_DAYS`), from which `atomos validate` and `atomos
+        // build` say `ca-root-ending`: what fails from that day on every
         // machine that trusts it, while there is time to renew it and give
         // the new one to every device. Broken by laying a root that ends in
         // thirty days over it.
