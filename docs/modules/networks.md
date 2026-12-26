@@ -555,6 +555,47 @@ went keeps its translation by it and starts again; the internet reaches the
 machine by the way out taken, and the domain [`dyndns`](dyndns.md) keeps is
 the first's address that the internet reaches into.
 
+**The machine's own TCP goes out under BBR.** Each way out's default
+route names BBR as its TCP congestion control (`congctl bbr`, roadmap
+M5.26) where the kernel has it (below), and no other route does. A connection the machine itself opens or
+accepts by a way out -- a backup sent to an off-site hub, a page it serves
+to the internet -- runs under BBR: the kernel gives a connection its
+route's congestion control as it connects, in place of what its program
+asked for before. CUBIC, the kernel's default, reads a loss as congestion
+and cuts its window by 30 % for each; BBR paces by the rate and the
+round trip it measures. On a path of 100 Mbit/s and 50 ms that loses one
+packet in a thousand, one connection carried 10 Mbit/s under CUBIC and 91
+under BBR ([measurement
+0397](../measurements/0397-bbr-against-cubic-on-a-way-out.md)). A route to
+a network of the machine's own keeps the kernel's default, and what the
+machine forwards keeps what its senders chose: a congestion control
+belongs to the two ends of a connection, never to a router between them.
+
+**BBR shares fairly where the bottleneck queues by flow.** On a router,
+the machine's own connections share the way out with the connections it
+forwards. Where the bottleneck is a single queue, BBR (the kernel's first
+version) does not share it evenly with CUBIC: beside one CUBIC connection
+it took 80 of 93 Mbit/s in a queue of one bandwidth-delay product, and
+CUBIC took 85 of 95 in a queue of four (the medians of five runs). Under
+fq_codel the two took 49 and 45, and CUBIC's round trip stayed within
+3 ms of the path's own (0397). The shaper on
+a way out (roadmap M5.28) puts that queue on the machine itself, where
+the bottleneck then is; until it does, a deep queue upstream -- a modem's
+-- lets forwarded CUBIC starve the router's own connections, and a
+shallow one lets them crowd it.
+
+**BBR is named where the kernel has it.** The manager reads the kernel's
+TCP congestion controls once at its start and names BBR only where they
+list it. Where a way out is planned and they do not, or cannot be read, it
+says so once in the journal and the routes keep the kernel's default -- a
+route naming an algorithm the kernel lacks is refused whole, and a way out
+without its default route would be no way out. So the image that runs
+this manager is to load `tcp_bbr` before it starts (roadmap M5.26,
+M21.27). A PPPoE session's default route names BBR once the session is
+the manager's own (roadmap M21.9). The atomos Network Manager writes it,
+and NetworkManager's profiles name nothing, so it holds where an image
+runs that manager.
+
 **The name is short.** At most fifteen characters, because it becomes an
 interface name, and a name as every name is: `private-upstairs` is fine,
 `private_upstairs` and `private-lan-upstairs` are refused.

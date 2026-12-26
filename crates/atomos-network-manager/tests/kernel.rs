@@ -17,7 +17,7 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use atomos_netlink::route::{KernelKind, KernelRoute};
+use atomos_netlink::route::{Congestion, KernelKind, KernelRoute};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject, UNICAST};
@@ -671,6 +671,7 @@ fn the_kernel_refuses_links_as_the_tests_own_kernel_does() {
                 metric: 0,
                 protocol: PROTOCOL,
                 kind: UNICAST,
+                congestion: None,
             };
             refused(&mut kernel, &Action::AddRoute(route, subject.clone()), 100);
             // A card up, into a bond: EPERM.
@@ -727,6 +728,7 @@ fn the_kernel_refuses_addresses_routes_and_rules_as_the_tests_own_kernel_does() 
                 metric: 0,
                 protocol: PROTOCOL,
                 kind: UNICAST,
+                congestion: None,
             };
             kernel
                 .apply(&Action::SetUp {
@@ -818,6 +820,159 @@ fn the_kernel_refuses_addresses_routes_and_rules_as_the_tests_own_kernel_does() 
     );
 }
 
+/// The congestion control `ip` shows on each route of `table`, by its
+/// destination: `ip -json` nests it in the route's `metrics` as
+/// `congestion` (iproute2 6.15; its text form says `congctl`).
+fn congestion_shown(family: &str, table: &str) -> BTreeMap<String, Option<String>> {
+    shown(&[family, "route", "show", "table", table])
+        .into_iter()
+        .map(|route| {
+            let congctl = route["metrics"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .find_map(|metric| metric["congestion"].as_str())
+                .map(str::to_owned);
+            (
+                route["dst"].as_str().expect("a destination").to_owned(),
+                congctl,
+            )
+        })
+        .collect()
+}
+
+/// IPv4 holds a delete's metrics against the route's: a delete of `route`
+/// naming another algorithm finds none (`ESRCH`), one naming the route's
+/// own takes it away; `route` is put back after.
+fn deleted_by_its_own_congestion_control(
+    kernel: &mut Rtnetlink,
+    route: KernelRoute,
+    subject: &Subject,
+) {
+    let reno = KernelRoute {
+        congestion: Congestion::named("reno"),
+        ..route
+    };
+    refused(kernel, &Action::DeleteRoute(reno), 3);
+    kernel
+        .apply(&Action::DeleteRoute(route))
+        .expect("taken away by its own congestion control");
+    assert_eq!(congestion_shown("-4", "1001"), BTreeMap::new());
+    kernel
+        .apply(&Action::AddRoute(route, subject.clone()))
+        .expect("the route again");
+}
+
+/// Verifies: REQ-NET-811, REQ-NETLINK-6. Technique: scenario, partition.
+/// Oracle: observation (`ip -json`'s `congctl`, and the kernel read back):
+/// the congestion control a route names reaches the kernel by its name and
+/// is read back as written, of both families; an IPv4 delete naming another
+/// algorithm than the route's finds none (`ESRCH`), as IPv6's compares
+/// none; an IPv4 route replaced takes the replacement's whole -- none where
+/// it names none --; and a name the
+/// kernel has no algorithm of is refused (`EINVAL`), as BBR is where its
+/// module is not loaded and the writer may not load it -- a user
+/// namespace's root may not, so CUBIC, which every kernel atomos runs has
+/// built in, stands for it here, and BBR is measured in a kernel guest
+/// (measurement 0397).
+#[test]
+fn a_route_s_congestion_control_is_written_read_back_replaced_whole_and_an_unknown_one_refused() {
+    namespaced(
+        "a_route_s_congestion_control_is_written_read_back_replaced_whole_and_an_unknown_one_refused",
+        || {
+            let (mut kernel, subject) = carded();
+            kernel
+                .apply(&Action::SetUp {
+                    link: subject.clone(),
+                    up: true,
+                })
+                .expect("up");
+            kernel
+                .apply(&Action::AddAddress {
+                    link: subject.clone(),
+                    local: prefix("192.0.2.1/24"),
+                })
+                .expect("an address");
+            let cubic = Congestion::named("cubic");
+            let default = KernelRoute {
+                table: 1001,
+                destination: prefix("0.0.0.0/0"),
+                gateway: Some(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 254))),
+                link: Some(subject.index),
+                metric: 100,
+                protocol: PROTOCOL,
+                kind: UNICAST,
+                congestion: cubic,
+            };
+            let subnet = KernelRoute {
+                table: 1001,
+                destination: prefix("2001:db8:7::/48"),
+                gateway: None,
+                link: Some(subject.index),
+                metric: 1024,
+                congestion: cubic,
+                ..default
+            };
+            for route in [default, subnet] {
+                kernel
+                    .apply(&Action::AddRoute(route, subject.clone()))
+                    .expect("a route naming its congestion control");
+            }
+            let held = kernel.observe().expect("the kernel read").routes;
+            assert!(held.contains(&default), "{held:?}");
+            assert!(held.contains(&subnet), "{held:?}");
+            assert_eq!(
+                congestion_shown("-4", "1001"),
+                BTreeMap::from([("default".to_owned(), Some("cubic".to_owned()))])
+            );
+            assert_eq!(
+                congestion_shown("-6", "1001"),
+                BTreeMap::from([("2001:db8:7::/48".to_owned(), Some("cubic".to_owned()))])
+            );
+            deleted_by_its_own_congestion_control(&mut kernel, default, &subject);
+            // Replaced by one that names none: the kernel's default again.
+            let plain = KernelRoute {
+                congestion: None,
+                ..default
+            };
+            kernel
+                .apply(&Action::ReplaceRoute(plain, subject.clone()))
+                .expect("replaced");
+            let held = kernel.observe().expect("the kernel read").routes;
+            assert!(
+                held.contains(&plain) && !held.contains(&default),
+                "{held:?}"
+            );
+            assert_eq!(
+                congestion_shown("-4", "1001"),
+                BTreeMap::from([("default".to_owned(), None)])
+            );
+            // An algorithm of no such name: refused whole, nothing held.
+            let unknown = KernelRoute {
+                destination: prefix("198.51.100.0/24"),
+                congestion: Congestion::named("atomos-none"),
+                ..plain
+            };
+            refused(&mut kernel, &Action::AddRoute(unknown, subject.clone()), 22);
+            assert!(
+                !kernel
+                    .observe()
+                    .expect("the kernel read")
+                    .routes
+                    .iter()
+                    .any(|route| route.destination == unknown.destination)
+            );
+            // Taken away as it is held, its congestion control and all.
+            for route in [plain, subnet] {
+                kernel
+                    .apply(&Action::DeleteRoute(route))
+                    .expect("taken away");
+            }
+            assert_eq!(congestion_shown("-4", "1001"), BTreeMap::new());
+        },
+    );
+}
+
 #[test]
 fn announcements_are_heard_and_an_overrun_is_one() {
     namespaced("announcements_are_heard_and_an_overrun_is_one", || {
@@ -880,6 +1035,7 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     plan: nowhere,
                     container: nowhere,
                     udev_queue: nowhere,
+                    congestion_controls: nowhere,
                     socket: nowhere,
                     passwd: nowhere,
                 },
@@ -913,10 +1069,15 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         // The machine runs in a container, as systemd says it.
         let container = directory.path().join("container");
         std::fs::write(&container, "containerd\n").expect("systemd's word");
+        // A kernel without BBR, as the build machines' user namespaces
+        // have it: no route names one.
+        let congestion = directory.path().join("congestion");
+        std::fs::write(&congestion, "reno cubic\n").expect("the kernel's word");
         let places = Places {
             plan: &path,
             container: &container,
             udev_queue: &directory.path().join("queue"),
+            congestion_controls: &congestion,
             socket: &directory.path().join("socket"),
             passwd: &directory.path().join("passwd"),
         };
@@ -937,6 +1098,18 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             told.states[0],
             "READY=1\nSTATUS=the kernel holds the network plan"
         );
+        // Said once, at the start.
+        assert_eq!(
+            journal
+                .matches(
+                    "<4>atomos-network-manager: the kernel has no bbr among its TCP congestion \
+                     controls (reno cubic): the ways out's default routes keep the kernel's \
+                     default\n"
+                )
+                .count(),
+            1,
+            "{journal}"
+        );
         let line = |words: &str| {
             journal
                 .find(&format!("<6>atomos-network-manager: {words}\n"))
@@ -944,7 +1117,11 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         };
         // The card the firmware left up goes down first: its bond is not
         // there yet, and it waits for it down.
-        assert_eq!(line("setting lan_a down"), 0, "{journal}");
+        assert_eq!(
+            journal.lines().find(|said| said.starts_with("<6>")),
+            Some("<6>atomos-network-manager: setting lan_a down"),
+            "{journal}"
+        );
         assert!(line("making the bond lan") < line("making lan_a a member of lan"));
         // A learnt network with no engine yet holds no lease: the uplink is
         // up, and has no address.
@@ -1028,10 +1205,13 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             std::fs::write(&path, gateway().json()).expect("the plan");
             let container = directory.path().join("container");
             std::fs::write(&container, "containerd\n").expect("systemd's word");
+            let congestion = directory.path().join("congestion");
+            std::fs::write(&congestion, "reno cubic\n").expect("the kernel's word");
             let places = Places {
                 plan: &path,
                 container: &container,
                 udev_queue: &directory.path().join("queue"),
+                congestion_controls: &congestion,
                 socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
             };

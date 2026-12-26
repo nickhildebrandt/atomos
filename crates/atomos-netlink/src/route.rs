@@ -28,7 +28,7 @@ use netlink_packet_route::link::{
 use netlink_packet_route::neighbour::{
     NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
 };
-use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteMessage};
+use netlink_packet_route::route::{RouteAddress, RouteAttribute, RouteMessage, RouteMetric};
 use netlink_packet_route::rule::{RuleAction, RuleAttribute, RuleFlags, RuleMessage};
 use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
@@ -154,6 +154,68 @@ pub struct KernelRoute {
     /// another for a blackhole, an unreachable or a local route. The kernel
     /// takes a route away only when asked with its type.
     pub kind: u8,
+    /// The TCP congestion control it names (`RTAX_CC_ALGO` in
+    /// `RTA_METRICS`); none where it names none, and the kernel's default
+    /// is a connection's.
+    pub congestion: Option<Congestion>,
+}
+
+/// The longest name of a TCP congestion control: `TCP_CA_NAME_MAX`, 16,
+/// with the zero that ends it.
+pub const LONGEST_CONGESTION_NAME: usize = 15;
+
+/// A TCP congestion control a route names, by the name the kernel
+/// registered it under: 1 to [`LONGEST_CONGESTION_NAME`] bytes, as a route
+/// the kernel holds may name any the kernel has.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Congestion {
+    name: [u8; LONGEST_CONGESTION_NAME],
+    length: u8,
+}
+
+impl Congestion {
+    /// BBR (Cardwell et al., "BBR: Congestion-Based Congestion Control",
+    /// ACM Queue 14(5), 2016; `tcp_bbr`, Linux 4.9, paced by the stack
+    /// itself since 4.13): it models the path's bottleneck rate and round
+    /// trip rather than reading a lost packet as congestion.
+    pub const BBR: Self = Self {
+        name: *b"bbr\0\0\0\0\0\0\0\0\0\0\0\0",
+        length: 3,
+    };
+
+    /// The congestion control named `name`; none where the kernel could
+    /// register no such name -- an empty one, or one longer than
+    /// [`LONGEST_CONGESTION_NAME`] bytes.
+    #[must_use]
+    pub fn named(name: &str) -> Option<Self> {
+        let bytes = name.as_bytes();
+        let length = u8::try_from(bytes.len())
+            .ok()
+            .filter(|length| (1..=LONGEST_CONGESTION_NAME).contains(&usize::from(*length)))?;
+        let mut held = [0; LONGEST_CONGESTION_NAME];
+        held.get_mut(..bytes.len())?.copy_from_slice(bytes);
+        Some(Self { name: held, length })
+    }
+
+    /// Its name's bytes, as the kernel is told them.
+    #[must_use]
+    pub fn bytes(&self) -> &[u8] {
+        self.name
+            .get(..usize::from(self.length))
+            .unwrap_or(&self.name)
+    }
+}
+
+impl std::fmt::Display for Congestion {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}", self.bytes().escape_ascii())
+    }
+}
+
+impl std::fmt::Debug for Congestion {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "Congestion({self})")
+    }
 }
 
 /// A routing rule the kernel holds (`fib_rule_hdr` and its `FRA_*`
@@ -426,6 +488,7 @@ pub fn route(message: &RouteMessage) -> Option<KernelRoute> {
     let mut link = None;
     let mut metric = 0;
     let mut table = u32::from(message.header.table);
+    let mut congestion = None;
     for attribute in &message.attributes {
         match attribute {
             RouteAttribute::Destination(found) => destination = route_address(found),
@@ -433,6 +496,12 @@ pub fn route(message: &RouteMessage) -> Option<KernelRoute> {
             RouteAttribute::Oif(index) => link = Some(*index),
             RouteAttribute::Priority(found) => metric = *found,
             RouteAttribute::Table(found) => table = *found,
+            RouteAttribute::Metrics(metrics) => {
+                congestion = metrics.iter().find_map(|metric| match metric {
+                    RouteMetric::CcAlgo(name) => Congestion::named(name),
+                    _ => None,
+                });
+            }
             _ => {}
         }
     }
@@ -449,6 +518,7 @@ pub fn route(message: &RouteMessage) -> Option<KernelRoute> {
         metric,
         protocol: u8::from(message.header.protocol),
         kind: u8::from(message.header.kind),
+        congestion,
     })
 }
 
@@ -583,8 +653,8 @@ mod tests {
         NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
     };
     use netlink_packet_route::route::{
-        RouteAddress, RouteAttribute, RouteMessage, RoutePreference, RouteProtocol, RouteRealm,
-        RouteType,
+        RouteAddress, RouteAttribute, RouteMessage, RouteMetric, RoutePreference, RouteProtocol,
+        RouteRealm, RouteType,
     };
     use netlink_packet_route::rule::{
         RuleAction, RuleAttribute, RuleFlags, RuleMessage, RulePortRange, RuleUidRange,
@@ -595,8 +665,8 @@ mod tests {
     };
 
     use super::{
-        KernelKind, KernelNeighbour, KernelRule, ObservedRule, WiderRule, address, link, neighbour,
-        observed, route, rule,
+        Congestion, KernelKind, KernelNeighbour, KernelRule, LONGEST_CONGESTION_NAME, ObservedRule,
+        WiderRule, address, link, neighbour, observed, route, rule,
     };
     use crate::{Heard, Requests};
 
@@ -889,6 +959,76 @@ mod tests {
         );
         message.header.address_family = AddressFamily::Mpls;
         assert_eq!(route(&message), None, "a family that is no IP family");
+    }
+
+    /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification
+    /// (rtnetlink(7): `RTA_METRICS` nests the route's metrics, `RTAX_CC_ALGO`
+    /// the congestion control's name).
+    #[test]
+    fn a_route_s_congestion_control_is_read_from_its_metrics_alone() {
+        let mut message = RouteMessage::default();
+        message.header.address_family = AddressFamily::Inet;
+        assert_eq!(
+            route(&message).expect("a route").congestion,
+            None,
+            "none said"
+        );
+        // Other metrics, and no congestion control among them.
+        message
+            .attributes
+            .push(RouteAttribute::Metrics(vec![RouteMetric::Mtu(1400)]));
+        assert_eq!(route(&message).expect("a route").congestion, None, "an MTU");
+        message.attributes = vec![RouteAttribute::Metrics(vec![
+            RouteMetric::Mtu(1400),
+            RouteMetric::CcAlgo("bbr".to_owned()),
+        ])];
+        let read = route(&message).expect("a route").congestion;
+        assert_eq!(read, Some(Congestion::BBR));
+        assert_eq!(
+            read.map(|congestion| congestion.to_string()).as_deref(),
+            Some("bbr")
+        );
+        // A name no kernel registers is not one a route holds.
+        message.attributes = vec![RouteAttribute::Metrics(vec![RouteMetric::CcAlgo(
+            "a-name-of-sixteen".to_owned(),
+        )])];
+        assert_eq!(route(&message).expect("a route").congestion, None);
+    }
+
+    /// Verifies: REQ-NETLINK-6. Technique: boundary. Oracle: specification
+    /// (`TCP_CA_NAME_MAX`, 16 bytes with the zero that ends a name).
+    #[test]
+    fn a_congestion_control_s_name_is_one_to_fifteen_bytes() {
+        assert_eq!(Congestion::named(""), None);
+        let longest = "abcdefghijklmno";
+        assert_eq!(longest.len(), LONGEST_CONGESTION_NAME);
+        assert_eq!(
+            Congestion::named(longest).map(|named| named.bytes().to_vec()),
+            Some(longest.as_bytes().to_vec())
+        );
+        assert_eq!(Congestion::named("abcdefghijklmnop"), None);
+        assert_eq!(
+            Congestion::named("b").map(|named| named.bytes().len()),
+            Some(1)
+        );
+        // Shown as the kernel holds it, any byte that is no printable ASCII
+        // escaped, and as itself in a test's report.
+        let named = Congestion::named("bbr\u{e9}").expect("a name of five bytes");
+        assert_eq!(named.to_string(), "bbr\\xc3\\xa9");
+        assert_eq!(format!("{named:?}"), "Congestion(bbr\\xc3\\xa9)");
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-NETLINK-6. Technique: property. Oracle: invariant
+        /// (a name held is the name given, byte for byte).
+        #[test]
+        fn every_name_of_one_to_fifteen_bytes_is_held_as_it_is(name in "[ -~]{1,15}") {
+            let held = Congestion::named(&name).expect("a name within the bound");
+            prop_assert_eq!(held.bytes(), name.as_bytes());
+            prop_assert_eq!(Congestion::named(&name), Some(held));
+        }
     }
 
     /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
@@ -1282,7 +1422,8 @@ mod tests {
 
     /// Verifies: REQ-NETLINK-3, REQ-NETLINK-6. Technique: partition. Oracle: specification.
     /// The fuzz target's seeds read as the kernel's answers they stand
-    /// for, so that its runs start from what the kernel says.
+    /// for, so that its runs start from what the kernel says -- a route's
+    /// congestion control among them.
     #[test]
     fn the_fuzzers_seeds_are_read() {
         let seed = |name: &str| {
@@ -1306,6 +1447,25 @@ mod tests {
         assert!(addresses.addresses[0].failed);
         let (_, routes) = seed("routes-and-rules.bin");
         assert_eq!((routes.routes.len(), routes.rules.len()), (1, 1));
+        // A name of fifteen bytes is held; one of sixteen, more than the
+        // kernel's `TCP_CA_NAME_MAX` holds, is none, the route read still.
+        let (outcome, named) = seed("routes-naming-congestion.bin");
+        assert_eq!(outcome.expect("read"), Heard::Dumped);
+        assert_eq!(
+            named
+                .routes
+                .iter()
+                .map(|route| (route.destination.to_string(), route.table, route.congestion))
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "0.0.0.0/0".to_owned(),
+                    1001,
+                    Congestion::named("abcdefghijklmno")
+                ),
+                ("198.51.100.0/24".to_owned(), 1001, None),
+            ]
+        );
         let (outcome, _) = seed("refused.bin");
         assert_eq!(outcome.expect_err("refused").errno(), Some(17));
     }

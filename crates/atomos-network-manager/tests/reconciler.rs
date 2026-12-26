@@ -85,6 +85,7 @@ fn a_gateway_converges_in_one_pass_and_the_next_writes_nothing() {
         metric: 100,
         protocol: PROTOCOL,
         kind: UNICAST,
+        congestion: None,
     }));
     assert!(
         held.routes
@@ -170,6 +171,7 @@ fn what_atomos_did_not_make_is_never_touched() {
         metric: 0,
         protocol: STATIC,
         kind: UNICAST,
+        congestion: None,
     };
     let foreign_rule = ObservedRule::Marked(KernelRule {
         family: Family::Ipv6,
@@ -248,6 +250,7 @@ fn nothing_is_pruned_before_the_first_full_pass() {
         metric: 1024,
         protocol: PROTOCOL,
         kind: UNICAST,
+        congestion: None,
     };
     let stale_rule = ObservedRule::Marked(KernelRule {
         family: Family::Ipv4,
@@ -465,6 +468,7 @@ fn a_route_or_rule_another_made_is_a_conflict_never_taken_over() {
         metric: 10,
         protocol: STATIC,
         kind: UNICAST,
+        congestion: None,
     };
     let rule = KernelRule {
         family: Family::Ipv4,
@@ -619,6 +623,7 @@ fn a_route_the_kernel_lists_after_its_delete_found_none_is_refused() {
         metric: 0,
         protocol: PROTOCOL,
         kind: BLACKHOLE,
+        congestion: None,
     };
     fake.stubborn.push(blackhole);
     let pass = reconciler.pass(&mut fake, &wanted()).expect("a pass");
@@ -945,6 +950,7 @@ fn the_journal_says_each_write_and_conflict_in_words() {
         metric: 10,
         protocol: STATIC,
         kind: UNICAST,
+        congestion: None,
     };
     let rule = KernelRule {
         family: Family::Ipv6,
@@ -990,6 +996,7 @@ fn what_is_gone_already_is_as_good_as_taken_away() {
         metric: 0,
         protocol: PROTOCOL,
         kind: UNICAST,
+        congestion: None,
     });
     let pass = reconciler.pass(&mut fake, &wanted()).expect("a pass");
     assert!(pass.converged, "{pass:?}");
@@ -1063,6 +1070,7 @@ fn a_route_by_a_session_s_link_is_not_there_and_its_own_is_kept() {
         link: common::name("dsl"),
         table: 1004,
         metric: 0,
+        congestion: None,
     };
     wanted.routes.push(route.clone());
     // One of atomos's under its key, by the session's link while it was up.
@@ -1074,6 +1082,7 @@ fn a_route_by_a_session_s_link_is_not_there_and_its_own_is_kept() {
         metric: 0,
         protocol: PROTOCOL,
         kind: UNICAST,
+        congestion: None,
     };
     fake.held.routes.push(held);
     let pass = reconciler.pass(&mut fake, &wanted).expect("a pass");

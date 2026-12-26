@@ -223,6 +223,7 @@ impl Fake {
                 metric: 0,
                 protocol: KERNEL,
                 kind: UNICAST,
+                congestion: None,
             });
         }
         Ok(())

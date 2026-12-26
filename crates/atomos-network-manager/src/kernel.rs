@@ -18,7 +18,7 @@
 
 use std::fmt;
 
-use atomos_netlink::route::{KernelRoute, KernelRule, Observed};
+use atomos_netlink::route::{Congestion, KernelRoute, KernelRule, Observed};
 use atomos_network_plan::{BondMode, MacvlanMode, Prefix};
 
 /// The protocol number atomos's routes, rules and addresses carry: 167,
@@ -172,6 +172,20 @@ impl fmt::Display for Made {
     }
 }
 
+/// The congestion control a route names, in the words said of it: said
+/// where it names one, so that the journal says what a write changes or a
+/// departure holds; nothing where it names none.
+pub(crate) struct Controlled(pub(crate) Option<Congestion>);
+
+impl fmt::Display for Controlled {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.0 {
+            Some(congestion) => write!(formatter, " with the congestion control {congestion}"),
+            None => Ok(()),
+        }
+    }
+}
+
 impl fmt::Display for Action {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -203,13 +217,19 @@ impl fmt::Display for Action {
             ),
             Self::AddRoute(route, link) => write!(
                 formatter,
-                "adding the route to {} in table {} by {}",
-                route.destination, route.table, link.name
+                "adding the route to {} in table {} by {}{}",
+                route.destination,
+                route.table,
+                link.name,
+                Controlled(route.congestion)
             ),
             Self::ReplaceRoute(route, link) => write!(
                 formatter,
-                "replacing the route to {} in table {} by {}",
-                route.destination, route.table, link.name
+                "replacing the route to {} in table {} by {}{}",
+                route.destination,
+                route.table,
+                link.name,
+                Controlled(route.congestion)
             ),
             Self::AddRule(rule) => {
                 write!(formatter, "adding the rule of priority {}", rule.priority)

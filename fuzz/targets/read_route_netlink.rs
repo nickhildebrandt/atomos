@@ -12,10 +12,11 @@
 //!
 //! What reads is objects whose every byte came from the input; a message of
 //! the answer that cannot be read refuses the datagram whole, and the
-//! objects read say no more than the input held.
+//! objects read say no more than the input held -- a route's congestion
+//! control (`RTAX_CC_ALGO`) a name of one to fifteen bytes or none.
 
 use atomos_netlink::Requests;
-use atomos_netlink::route::{neighbour, observed};
+use atomos_netlink::route::{LONGEST_CONGESTION_NAME, neighbour, observed};
 use netlink_packet_route::RouteNetlinkMessage;
 use netlink_packet_route::link::LinkMessage;
 
@@ -47,6 +48,13 @@ fn exercise(data: &[u8]) {
     assert!(objects <= messages.len());
     for address in &kernel.addresses {
         assert!(address.local.length() <= 128);
+    }
+    // A route's congestion control is a name the kernel could hold, one to
+    // fifteen bytes, each of them the input's; a longer one is none.
+    for congestion in kernel.routes.iter().filter_map(|route| route.congestion) {
+        let name = congestion.bytes();
+        assert!((1..=LONGEST_CONGESTION_NAME).contains(&name.len()));
+        assert!(data.windows(name.len()).any(|window| window == name));
     }
 }
 

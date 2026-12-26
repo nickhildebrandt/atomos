@@ -11,8 +11,10 @@ mod common;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+use atomos_netlink::route::Congestion;
 use atomos_network_manager::intended::{
-    Facts, IntendedRoute, IntendedRule, LEARNT_TABLES, Lease, LeaseRoute, RULE_LEARNT, intended,
+    Facts, IntendedRoute, IntendedRule, LEARNT_TABLES, Lease, LeaseRoute, RULE_LEARNT,
+    WAY_OUT_CONGESTION, intended,
 };
 use atomos_network_manager::kernel::MAIN;
 use atomos_network_plan::{
@@ -116,6 +118,7 @@ fn a_learnt_network_s_lease_gives_its_address_and_its_way_out() {
         link: name("uplink"),
         table: 1001,
         metric: 100,
+        congestion: None,
     }));
     // No lease: neither.
     let without = intended(&gateway(), &Facts::default());
@@ -150,6 +153,7 @@ fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
         link: name("uplink"),
         table: LEARNT_TABLES,
         metric: 1024,
+        congestion: None,
     }));
     assert!(wanted.rules.contains(&IntendedRule {
         family: Family::Ipv6,
@@ -203,6 +207,147 @@ fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
             .iter()
             .any(|address| address.local == prefix("203.0.113.10/24"))
     );
+}
+
+/// Verifies: REQ-NET-811. Technique: partition (a learnt and a fixed way
+/// out's default, the route to a router off the lease's network, a route a
+/// lease names, a way out's subnet, a default by a link of no way out; the
+/// kernel with BBR and without). Oracle: specification (roadmap M5.26: BBR
+/// on the ways out to the internet only, a way out's default routes; none
+/// the kernel would refuse).
+#[test]
+fn a_way_out_s_default_routes_name_bbr_where_the_kernel_has_it_and_no_other_route_does() {
+    let mut plan = gateway().into_plan();
+    for network in &mut plan.networks {
+        // A fixed way out of its own place, whose default the plan declares.
+        if network.name == name("iot") {
+            network.way_out = Some(WayOut {
+                place: Some(Place {
+                    metric: 200,
+                    table: 1002,
+                }),
+            });
+        }
+    }
+    let router = |last| Some(IpAddr::V4(Ipv4Addr::new(192, 168, 20, last)));
+    plan.routes.extend([
+        Route {
+            destination: prefix("0.0.0.0/0"),
+            gateway: router(254),
+            link: name("iot"),
+            table: 1002,
+            metric: 200,
+        },
+        Route {
+            destination: prefix("172.16.0.0/12"),
+            gateway: router(253),
+            link: name("iot"),
+            table: 1002,
+            metric: 200,
+        },
+        // A default by a link that carries no way out.
+        Route {
+            destination: prefix("0.0.0.0/0"),
+            gateway: Some(IpAddr::V4(Ipv4Addr::new(192, 168, 10, 254))),
+            link: name("lan"),
+            table: 1500,
+            metric: 0,
+        },
+    ]);
+    let plan = plan.ordered().expect("an order");
+    let mut facts = leased();
+    // A router off the lease's network, reached by a route to it first,
+    // and a route the lease names.
+    facts.leases.insert(
+        name("uplink"),
+        Lease {
+            local: prefix("203.0.113.10/24"),
+            router: Some(IpAddr::V4(Ipv4Addr::new(198, 51, 100, 1))),
+            routes: vec![LeaseRoute {
+                destination: prefix("10.20.0.0/16"),
+                gateway: Some(IpAddr::V4(Ipv4Addr::new(198, 51, 100, 1))),
+            }],
+        },
+    );
+    facts.congestion_controls = ["reno", "cubic", "bbr"]
+        .into_iter()
+        .filter_map(Congestion::named)
+        .collect();
+    let wanted = intended(&plan, &facts);
+    let named: Vec<(&str, String)> = wanted
+        .routes
+        .iter()
+        .filter(|route| route.congestion == Some(Congestion::BBR))
+        .map(|route| (route.link.word(), route.destination.to_string()))
+        .collect();
+    assert_eq!(
+        named,
+        [
+            ("iot", "0.0.0.0/0".to_owned()),
+            ("uplink", "0.0.0.0/0".to_owned())
+        ],
+        "{:?}",
+        wanted.routes
+    );
+    assert_eq!(WAY_OUT_CONGESTION, Congestion::BBR);
+    // Every other route is there, naming none: the route to the router,
+    // the lease's, the fixed way out's subnets, the default of no way out.
+    for (link, destination) in [
+        ("uplink", "198.51.100.1/32"),
+        ("uplink", "10.20.0.0/16"),
+        ("iot", "172.16.0.0/12"),
+        ("lan", "0.0.0.0/0"),
+    ] {
+        assert!(
+            wanted.routes.iter().any(|route| route.link == name(link)
+                && route.destination == prefix(destination)
+                && route.congestion.is_none()),
+            "{link} {destination}"
+        );
+    }
+    // A kernel without BBR: the same routes, none naming it.
+    facts.congestion_controls.remove(&Congestion::BBR);
+    let without = intended(&plan, &facts);
+    assert!(
+        without
+            .routes
+            .iter()
+            .all(|route| route.congestion.is_none())
+    );
+    let unnamed = |routes: &[IntendedRoute]| {
+        routes
+            .iter()
+            .map(|route| IntendedRoute {
+                congestion: None,
+                ..route.clone()
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(unnamed(&without.routes), unnamed(&wanted.routes));
+}
+
+/// Verifies: REQ-NET-811. Technique: partition (a learnt way out of no
+/// place of its own, the one way out of a machine). Oracle: specification
+/// (its default is in the learnt network's own table, against
+/// `TunnelVision`, and names BBR as a way out's default does).
+#[test]
+fn a_way_out_of_no_place_of_its_own_names_bbr_in_its_learnt_table() {
+    let mut plan = gateway().into_plan();
+    for network in &mut plan.networks {
+        if network.way_out.is_some() {
+            network.way_out = Some(WayOut { place: None });
+        }
+    }
+    let plan = plan.ordered().expect("an order");
+    let mut facts = leased();
+    facts.congestion_controls = [Congestion::BBR].into();
+    let defaults: Vec<(u32, Option<Congestion>)> = intended(&plan, &facts)
+        .routes
+        .iter()
+        .filter(|route| route.destination == prefix("0.0.0.0/0"))
+        .map(|route| (route.table, route.congestion))
+        .collect();
+    assert_eq!(defaults, [(LEARNT_TABLES, Some(Congestion::BBR))]);
 }
 
 #[test]
@@ -294,6 +439,7 @@ fn a_learnt_network_that_is_no_way_out_gets_no_default_but_its_routes() {
             link: name("uplink"),
             table: LEARNT_TABLES,
             metric: 0,
+            congestion: None,
         }]
     );
     assert!(wanted.rules.contains(&IntendedRule {

@@ -21,7 +21,8 @@ use std::time::Duration;
 use atomos_network_manager::control::REFUSED;
 use atomos_network_manager::model::Model;
 use atomos_network_manager::program::{
-    CARD_GRACE, Coldplug, Keeper, Places, Surroundings, UDEV_BOUND, Udev, run, serve,
+    CARD_GRACE, Coldplug, Keeper, Places, Surroundings, UDEV_BOUND, Udev, congestion_controls, run,
+    serve,
 };
 use atomos_network_manager::scope::Scope;
 use atomos_network_manager::server::Server;
@@ -766,6 +767,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         plan: &path,
         container: &directory.path().join("container"),
         udev_queue: &directory.path().join("queue"),
+        congestion_controls: &directory.path().join("congestion"),
         socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
     };
@@ -868,6 +870,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
         plan: &path,
         container: &directory.path().join("container"),
         udev_queue: &directory.path().join("queue"),
+        congestion_controls: &directory.path().join("congestion"),
         socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
     };
@@ -912,6 +915,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
         plan: &path,
         container: &directory.path().join("container"),
         udev_queue: &directory.path().join("queue"),
+        congestion_controls: &directory.path().join("congestion"),
         socket: &socket,
         passwd: &passwd,
     };
@@ -947,6 +951,7 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
         plan: &path,
         container: &directory.path().join("container"),
         udev_queue: &directory.path().join("queue"),
+        congestion_controls: &directory.path().join("congestion"),
         socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
     };
@@ -1136,4 +1141,70 @@ fn a_link_heard_down_and_found_up_again_gets_what_its_down_took_written_again() 
              another's hand"
         )
     );
+}
+
+/// The kernel's congestion controls read from `listed`, for `plan`, and
+/// what the service said of them.
+fn read_congestion_controls(
+    listed: Option<&str>,
+    plan: &atomos_network_plan::Plan,
+) -> (Vec<String>, String) {
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let path = directory.path().join("tcp_available_congestion_control");
+    if let Some(listed) = listed {
+        std::fs::write(&path, listed).expect("the kernel's word");
+    }
+    let mut journal = Vec::new();
+    let found = congestion_controls(&path, plan, &mut journal)
+        .into_iter()
+        .map(|congestion| congestion.to_string())
+        .collect();
+    let said = String::from_utf8(journal)
+        .expect("words")
+        .replace(&path.display().to_string(), "<path>");
+    (found, said)
+}
+
+/// Verifies: REQ-NET-811. Technique: partition (the kernel has BBR, has it
+/// not, its list cannot be read; the last two with a way out and without). Oracle:
+/// specification (the kernel's `tcp_available_congestion_control`, names
+/// separated by spaces; a route naming one the kernel has not is refused
+/// whole, so the start says where BBR is missing and names none).
+#[test]
+fn the_kernel_s_congestion_controls_are_read_at_the_start_and_a_missing_bbr_said() {
+    let gateway = gateway().into_plan();
+    // BBR there, as an image that loaded tcp_bbr has it: nothing said.
+    let (found, said) = read_congestion_controls(Some("reno cubic bbr\n"), &gateway);
+    assert_eq!(found, ["bbr", "cubic", "reno"]);
+    assert_eq!(said, "");
+    // Not there, and a way out: said once, naming what the kernel has.
+    let (found, said) = read_congestion_controls(Some("reno cubic\n"), &gateway);
+    assert_eq!(found, ["cubic", "reno"]);
+    assert_eq!(
+        said,
+        "<4>atomos-network-manager: the kernel has no bbr among its TCP congestion controls \
+         (reno cubic): the ways out's default routes keep the kernel's default\n"
+    );
+    // Not there, and no way out: nothing to name it on, nothing said.
+    let mut inward = gateway.clone();
+    for network in &mut inward.networks {
+        network.way_out = None;
+    }
+    let (_, said) = read_congestion_controls(Some("reno cubic\n"), &inward);
+    assert_eq!(said, "");
+    // A word no kernel registers as a name is none of them.
+    let (found, _) = read_congestion_controls(Some("reno a-name-sixteen-b bbr\n"), &gateway);
+    assert_eq!(found, ["bbr", "reno"]);
+    // Unreadable: none, said.
+    let (found, said) = read_congestion_controls(None, &gateway);
+    assert_eq!(found, Vec::<String>::new());
+    assert_eq!(
+        said,
+        "<4>atomos-network-manager: the kernel's TCP congestion controls <path> cannot be read: \
+         No such file or directory (os error 2); no route names one\n"
+    );
+    // Unreadable with no way out: nothing would name one, nothing said.
+    let (found, said) = read_congestion_controls(None, &inward);
+    assert_eq!(found, Vec::<String>::new());
+    assert_eq!(said, "");
 }
