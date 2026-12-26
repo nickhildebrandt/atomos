@@ -1104,8 +1104,8 @@ module](../modules/desktop.md)):
 - **The atomos Desktop**: the person's session at boot, on the first
   console -- the compositor under the baseline every unit carries, its
   devices handed over by logind alone, and the Settings -- and its
-  applications, with their libraries, entries, icons, catalogues and
-  settings schemas.
+  applications there to be opened, none started before it is used, with
+  their libraries, entries, icons, catalogues and settings schemas.
   The build takes the desktop's own programs from beside the `atomos` that
   runs it, where a release puts them, or from `--desktop`.
 - **The atomos Manual**, built as HTML with its own offline search, at
@@ -1150,7 +1150,7 @@ refused together, at `desktop`.
 
 The login screen, the shell and the apps' own confinement are rows of their
 own (M22.17, the shell's rows, M22.3); until they are built, the session
-opens without a login, and starts every app it carries itself.
+opens without a login.
 
 ## SSH, because it is the case everything else follows
 
