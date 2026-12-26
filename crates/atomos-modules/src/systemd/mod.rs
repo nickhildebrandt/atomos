@@ -108,6 +108,13 @@ pub const ID: ModuleId = ModuleId::new("systemd-unit");
 /// units and not the distribution's.
 pub(crate) const DIRECTORY: &str = "/etc/systemd/system";
 
+/// The unit that loads the firewall's rule set at boot, Debian's nftables'
+/// own: what a unit that listens on the network starts after
+/// (`Accepting`'s port sockets), and what the firewall module loads its
+/// rules through. Here, beside the units, so that a writer of units
+/// reaches no module that writes rules.
+pub(crate) const FIREWALL: &str = "nftables.service";
+
 // --- what a caller describes -------------------------------------------
 
 /// A service: the program it runs, as its manifest describes it, and what
