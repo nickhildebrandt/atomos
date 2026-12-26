@@ -1,0 +1,7 @@
+==7== FILE DESCRIPTORS: 5 open (3 std) at exit.
+==7== Open pf-16 socket 4
+==7==    at 0x49B1B2B: socket (syscall-template.S:120)
+==7== 
+==7== Open file descriptor 3:
+==7==    at 0x49A147C: open (open64.c:41)
+==7== 

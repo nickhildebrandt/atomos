@@ -5026,21 +5026,32 @@ where their writer marks them.
   warm-up's worth -- eight times at the least -- and then in three rounds
   each twice as long as the one before, the whole heap searched after
   each. A place of its heap that grows in every round fails the test,
-  named by the stack that allocated it, and so does a descriptor or a
-  thread counted more at every checkpoint; the heap's slope in bytes a
-  repetition is said beside the verdict, and a heap that grew with the
-  work in every round with no place kept is named with the places that
-  grew most, a
-  finding the tests hold empty (roadmap M0.308). A slope, never one
-  figure, is judged, and memcheck sees every
-  allocation of the process -- Rust's, GLib's and GTK's, Mesa's -- so the
-  one instrument serves every program. A leak found is mended at its
-  cause, with the test that fails before the mend; one in a library of
-  Debian's is named with its upstream report and the way atomos keeps
-  from it. The suite runs with the crate's tests in the feature tier;
-  the long soaks of M22.32 add what memcheck cannot see -- growth driven
-  by time, the allocator's retention and the process's size, kernel and
-  GPU memory, real hardware -- over hours of the whole session.
+  named by the stack that allocated it; so do descriptors of one kind one
+  stack opened, more of them open at any later checkpoint than after the
+  warm-up -- memcheck's own list of them, each named by the stack that
+  opened it, fewer no leak (the coordinator's ruling of 2026-12-26), so a
+  test's unit of work ends only once the program says by an event that it
+  let go of what the work opened (a client waits for the program's end of
+  its connection) --, and threads counted more at every checkpoint.
+  Descriptors the warm-up's list holds past the list after one unit of
+  work are said with their stacks, a finding the tests hold empty, so that
+  a cache bounded at a few units is read by a person and not passed
+  unseen. Memcheck and the program run in a user namespace of the test's
+  own, so that a program that made itself undumpable, as the compositor
+  does, is asked all the same, and its protection stays as it ships
+  (roadmap M0.438). The heap's slope in bytes a repetition is said beside
+  the verdict, and a heap that grew with the work in every round with no
+  place kept is named with the places that grew most, a finding the tests
+  hold empty (roadmap M0.308). Of the heap a slope, never one figure, is
+  judged, and memcheck sees every allocation of the process -- Rust's,
+  GLib's and GTK's, Mesa's -- so the one instrument serves every program.
+  A leak found is mended at its cause, with the test that fails before the
+  mend; one in a library of Debian's is named with its upstream report and
+  the way atomos keeps from it. The suite runs with the crate's tests in
+  the feature tier; the long soaks of M22.32 add what memcheck cannot see
+  -- growth driven by time, the allocator's retention and the process's
+  size, kernel and GPU memory, real hardware -- over hours of the whole
+  session.
 
 ### The accuracy statement
 
