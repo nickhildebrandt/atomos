@@ -139,6 +139,20 @@ pub struct Scenario {
     pub operated: Option<&'static Operation>,
 }
 
+/// The least relative change of the machine under test's start, judged
+/// beside the programs' time in every test scenario (roadmap M0.44): the
+/// processor time its image spent coming up until its test daemon started,
+/// before any claim was asked, as the daemon says it on the console
+/// (docs/boot/testd.md "What coming up took"). A guest's processor time is
+/// not proof against the host's load as a program's is: its kernel counts
+/// as busy the time its virtual processors were kept waiting, and an A/A
+/// run on a loaded build machine found it from 5.7 to 11.8 seconds
+/// (measurement 0403). At this least change no split of those runs was
+/// found slower; the gate is coarse, and catches a start that grows by half
+/// or more, not by a tenth (0403: 216 of 1,848 splits at x1.5, every one
+/// at x3).
+pub const MACHINE_LEAST: f64 = 0.10;
+
 /// What a scenario waits for: a row of the roadmap that makes it possible,
 /// and why. A test of the row's own turns red once the row lands, so that
 /// the entry cannot outlive its reason.
@@ -402,6 +416,65 @@ pub const ALL: [Scenario; 12] = [
     },
 ];
 
+/// A quantity of the images decision 0059 names that no scenario can
+/// measure before a row of the roadmap lands: said in every result as not
+/// measured, with its row, as a scenario that waits is (Q-322), and its
+/// carrier's own test turning red once the row is done.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Awaited {
+    /// The scenario's name it will be measured under.
+    pub name: &'static str,
+    /// What it will measure, and what of it will be gated.
+    pub quantity: &'static str,
+    /// The row it waits for, and why.
+    pub outstanding: Outstanding,
+}
+
+/// The images' quantities decision 0059 names beyond the start, the
+/// memory and the size, each waiting for its row (roadmap M0.44).
+pub const AWAITED: [Awaited; 4] = [
+    Awaited {
+        name: "databases",
+        quantity: "a fixed workload of atomos's own against a project's PostgreSQL: \
+                   transactions, the processor time a transaction gated, its latency said",
+        outstanding: Outstanding {
+            carrier: "M5.9",
+            why: "PostgreSQL runs only by CloudNativePG, and no image runs it yet",
+        },
+    },
+    Awaited {
+        name: "web-services",
+        quantity: "a fixed corpus of requests to a project's served workload: the processor \
+                   time a request gated, requests a second and their latency's percentiles said",
+        outstanding: Outstanding {
+            carrier: "M5.87",
+            why: "no image runs a workload yet, and with the reverse proxy's plans superseded \
+                  (M1.4) a web service is a workload's",
+        },
+    },
+    Awaited {
+        name: "pool-io",
+        quantity: "sequential and random reads and writes on a machine's pool: the processor \
+                   time a mebibyte gated, the throughput said",
+        outstanding: Outstanding {
+            carrier: "M3.198",
+            why: "no machine the bench can test has a pool: the lobby's kiosk keeps nothing, and \
+                  the project's machines with pools wait for their own settings in a test",
+        },
+    },
+    Awaited {
+        name: "network",
+        quantity: "throughput and round trips over virtio between two guests: the processor \
+                   time a mebibyte gated, the throughput and the round trips said",
+        outstanding: Outstanding {
+            carrier: "M0.437",
+            why: "a test's machines are wired by atomos test's switch in user space, whose own \
+                  speed a throughput would measure; two guests wired by the kernel in a network \
+                  namespace of the run's own are that row's",
+        },
+    },
+];
+
 /// The scenario named `name`.
 #[must_use]
 pub fn named(name: &str) -> Option<&'static Scenario> {
@@ -423,6 +496,16 @@ impl Scenario {
     #[must_use]
     pub fn tests(&self) -> bool {
         matches!(self.measured, Measured::Test { .. })
+    }
+
+    /// Whether its runs say the bytes of the images they build: a cold
+    /// build's, which builds every image it names from nothing -- said and
+    /// never judged (decision 0279's 12.4, F4: bytes are measured and shown,
+    /// the gated quantity being what an image holds, counted) -- and only
+    /// there, as every build of a project writes the same images.
+    #[must_use]
+    pub fn sizes(&self) -> bool {
+        matches!(self.measured, Measured::Build { .. }) && self.start == Start::Pool
     }
 
     /// The seed it starts from: its project's, or its project's after a
@@ -479,8 +562,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        ALL, Change, Lock, Measured, OFFICE_OPERATED, PLACES, Probe, STUDIO_OPERATED, Start, named,
-        seeding,
+        ALL, AWAITED, Change, Lock, MACHINE_LEAST, Measured, OFFICE_OPERATED, PLACES, Probe,
+        STUDIO_OPERATED, Start, named, seeding,
     };
 
     #[test]
@@ -582,6 +665,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-CI-804. Technique: exhaustive. Oracle: specification.
     #[test]
     fn every_outstanding_scenario_waits_for_a_row_not_yet_done() {
         // Technique: example against the repository. Oracle: the roadmap's
@@ -597,6 +681,11 @@ mod tests {
         for (name, outstanding) in ALL
             .iter()
             .filter_map(|scenario| Some((scenario.name, scenario.outstanding?)))
+            .chain(
+                AWAITED
+                    .iter()
+                    .map(|awaited| (awaited.name, awaited.outstanding)),
+            )
         {
             let row = roadmap
                 .lines()
@@ -611,7 +700,49 @@ mod tests {
             );
             waiting += 1;
         }
-        assert_eq!(waiting, 1);
+        assert_eq!(waiting, 1 + AWAITED.len());
+    }
+
+    /// Verifies: REQ-CI-804. Technique: exhaustive. Oracle: specification.
+    #[test]
+    fn every_quantity_of_the_images_is_measured_or_awaited_by_its_row() {
+        // Technique: exhaustive over the quantities the requirement names. Oracle: decision
+        // 0059's stage 3, "of the images -- start time, memory, size,
+        // databases, web services, input and output, network": the start
+        // and the memory by every test that runs, as only a test boots its
+        // image, at the least change measurement 0403 found its noise
+        // allows; the size by a cold build; each of the rest awaited once,
+        // by a name no scenario has.
+        let machine: Vec<&str> = ALL
+            .iter()
+            .filter(|scenario| scenario.tests() && scenario.outstanding.is_none())
+            .map(|scenario| scenario.name)
+            .collect();
+        assert_eq!(machine, ["lobby-test"]);
+        assert!(
+            (MACHINE_LEAST - 0.10).abs() < f64::EPSILON,
+            "0403: no split of an A/A run slower at a tenth"
+        );
+        let sized: Vec<&str> = ALL
+            .iter()
+            .filter(|scenario| scenario.sizes())
+            .map(|scenario| scenario.name)
+            .collect();
+        assert_eq!(
+            sized,
+            ["office-cold", "laptop-cold", "lobby-cold", "studio-cold"],
+            "every project's images, once each"
+        );
+        let awaited: Vec<&str> = AWAITED.iter().map(|awaited| awaited.name).collect();
+        assert_eq!(awaited, ["databases", "web-services", "pool-io", "network"]);
+        assert!(awaited.iter().all(|name| named(name).is_none()));
+        assert!(
+            AWAITED
+                .iter()
+                .all(|awaited| awaited.quantity.contains("processor time")
+                    && awaited.quantity.contains("gated")),
+            "each will gate a processor time, as rule 45 and decision 0279's A/B class admit"
+        );
     }
 
     #[test]
