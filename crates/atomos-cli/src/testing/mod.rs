@@ -22,6 +22,7 @@ mod flooding;
 mod handing;
 mod impairment;
 mod leaving;
+mod lending;
 mod plan;
 mod pulling;
 mod qemu;
@@ -968,18 +969,25 @@ struct Boot<'a> {
 type Ends = (Network, Network);
 
 impl Boot<'_> {
-    /// `during` run while the hub that pulls the machine, of its neighbours
-    /// `running` (Q-454), pulls it as the test goes on ([`pulling`]) -- its
-    /// stop or halt said with what `during` came to; the neighbours stopped
-    /// once it ran.
-    fn pulled_meanwhile<T>(
-        &self,
-        mut running: Vec<qemu::Running>,
-        during: impl FnOnce() -> Result<T, Error>,
-    ) -> Result<T, Error> {
-        let names = self.neighbours.iter().map(|beside| beside.name.as_str());
-        let hub = pulling::hub(self.carried.hub.as_ref(), names, &mut running);
-        pulling::pulled(hub, (qemu::Running::tell, qemu::Running::watch), during)
+    /// Who pulls whom of the machines it boots (Q-454): each hub among the
+    /// image and its neighbours, by the hub each machine's world names --
+    /// the image's own, and each neighbour's by its place -- and the
+    /// machines booted that it pulls.
+    fn pulls(&self) -> Vec<pulling::Pulls> {
+        let names: Vec<&str> = self
+            .neighbours
+            .iter()
+            .map(|beside| beside.name.as_str())
+            .collect();
+        let pullings = std::iter::once((None, &self.carried.hub))
+            .chain(
+                self.neighbours
+                    .iter()
+                    .enumerate()
+                    .map(|(at, beside)| (Some(at), &beside.carried.hub)),
+            )
+            .filter_map(|(said_by, hub)| hub.as_ref().map(|hub| (said_by, hub)));
+        pulling::pulls((self.found.named, &names), pullings)
     }
 }
 

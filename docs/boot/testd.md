@@ -309,7 +309,7 @@ and the provider's router that address leaves through (Q-275), which the
 prober stands at as the world;
 for a machine a backup hub pulls, `hub`, the hub's name and the machine's own,
 the hub being a machine of the project the test boots beside it (Q-454,
-[the backup hub beside the machine](#the-backup-hub-beside-the-machine));
+[the backup hub of the machine](#the-backup-hub-of-the-machine));
 for a machine that ships its journal, `telemetry`, the receiver's address as
 the project names it, which a test of its own stands at
 ([the world's receiver of the journal](#the-worlds-receiver-of-the-journal));
@@ -1378,11 +1378,12 @@ its project's CA issued it. The shipper is told the world's authority as the
 daemon is for the pages, in a drop-in of the test's own over its unit; a
 machine that ships nothing is told nothing.
 
-### The backup hub beside the machine
+### The backup hub of the machine
 
 A machine a backup hub pulls (Q-454, [`backup`](../modules/backup.md)) is
 tested with its hub booted beside it, as every other machine of its project
-is: nothing stands for the hub. Its pull, its receiving account, its holds,
+is, and a hub is tested with the machines it pulls booted beside it: nothing
+stands for the hub. Its pull, its receiving account, its holds,
 its thinning and its endpoint are the ones it ships with, on its own ZFS, and
 its keys are its own vault's, which its project's test opens with the
 passphrase the hub's build had.
@@ -1398,19 +1399,44 @@ again, and one refused fails the claim at once.
 
 A test does not wait a day for the timer: the hub has a line to its daemon,
 and `atomos test` says `ask backup:pulled/<machine>` on it again and again
-while the machine is tested -- an ask at a time, five seconds after the
-last was answered, or after half a minute unanswered and those five
-seconds, while the hub's daemon still answers its own claims -- which starts
-the hub's own unit to pull the machine. Each answer, `TESTD ok
-backup:pulled/<machine> [...]` or why not, is in what the hub said. The hub
-is watched all along as the machine under test is: a passphrase its vault
-asks for at its console (`unlock: passphrase` or `tpm`) is typed, before
-its line takes an ask as after; a line not up yet -- its hypervisor has not
-made the socket while the hub still boots -- is said to again after the
-same five seconds; and a hub that stops, or halts as a failed unit's
-`FailureAction=halt` halts it, ends the asking, and the run fails saying
-so, beside what the machine itself failed. Once the machine's boot is
-over, nothing more is asked, and no answer is waited for.
+while the machine is tested, which starts the hub's own unit to pull the
+machine. Where the machine under test is itself the hub of machines booted
+beside it, each of those is asked of it in turn, on the machine's own line.
+One ask is under way at a time, and only while the hub's daemon reads its
+line: the next is said five seconds after the last was answered, never
+before. Asks said while the daemon still answers its own claims would queue
+up on the line and start the pull back to back once it reads them, into
+systemd's start limit (five starts in ten seconds, systemd's own for a unit
+that sets none, as the pull does); an ask at a time starts it at most once
+in five seconds. A hub beside the machine is asked once it has said its
+round's summary, within the ten minutes a run gives a machine's round. The
+machine under test shares its line with the run, which lends it to the
+pulls once it has read the machine's round, and takes it back, for good,
+once the prober and the operators' tests are done with it and each machine
+beside it that it pulls has said its own round's summary -- whose
+`backup:` claims wait for what the pulls bring -- with a prober or without
+one, within the ten minutes a run gives a round, or before its own next
+word on the line, its cables or its reset button -- waiting for the one ask
+under way to be answered first, within an answer's ten minutes: nothing
+the run asks waits behind more than the one pull under way, no pull's
+answer stands in a round the run judges, and nothing is asked of a machine
+the run disturbs or restarts. A machine beside it that halts, or has not
+said its summary when those ten minutes are over, fails the run, named.
+The machine under test has no time of its own to read its line: the asking
+ends with the run's own waits; and its halt ends the asking at once, as a
+hub's beside it does. An ask is answered by the hub's `TESTD ok
+backup:pulled/<machine> [...]`, or `TESTD failed` and why, within the ten
+minutes the run gives an answer on a line; a hub that does not answer by
+then, or does not read its line in its time, ends the asking, and the run
+fails saying so, beside what the machine itself failed. A hub beside the
+machine is watched all along as the machine under test is: a passphrase its
+vault asks for at its console (`unlock: passphrase` or `tpm`) is typed,
+before its line takes an ask as after; a line not up yet -- its hypervisor
+has not made the socket while the hub still boots -- is said to again after
+the same five seconds; and a hub that stops, or halts as a failed unit's
+`FailureAction=halt` halts it, ends the asking, and the run fails saying so.
+Once the machine's boot is over, nothing more is asked, and no answer is
+waited for.
 
 A hub that hands an older snapshot back under a newer name -- `backup:moment`'s
 breaker -- is made where the machine's snapshots are, since the breaking run

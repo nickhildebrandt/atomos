@@ -71,6 +71,10 @@ pub(super) fn broken_by(
             |said| report::summed_up(said, "TESTD "),
         )
     })?;
+    // Its round read, its line is the hub's pulls' while the prober asks,
+    // and until each machine beside it that it pulls has said its round,
+    // where it is a hub (Q-454, [`super::pulling`]).
+    running.lend();
     let prober_said = match (probing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => route.run(step, || {
             last_said(
@@ -95,6 +99,9 @@ pub(super) fn broken_by(
         }
         _ => prober_said,
     };
+    // The prober's asking over and the rounds its pulls serve said, its
+    // line the run's again, for good, before anything is broken.
+    running.pulls_served()?;
     let (asked, counting) = to_break(
         output,
         from_the_networks.is_some(),
@@ -671,5 +678,51 @@ mod tests {
         ] {
             assert!(none_refused(held, "gw").is_ok(), "{held}");
         }
+    }
+
+    #[test]
+    fn a_claim_left_unbroken_is_told_as_answered_and_neither_machine_asked() {
+        // Partition of `each_from_a_network`: no claim, and one the run
+        // leaves unbroken (`--unbroken`). Oracle: the line the daemon would
+        // say of it, and nothing asked of either machine -- neither has a
+        // line to its daemon, so an ask would fail.
+        let (image_at, prober_at) = (
+            tempfile::tempdir().expect("the image's directory"),
+            tempfile::tempdir().expect("the prober's directory"),
+        );
+        let stand_in = |at: &std::path::Path| {
+            crate::testing::qemu::running_on_a_stand_in(at, at.join("serial.log"))
+        };
+        let (mut image, mut prober) = (stand_in(image_at.path()), stand_in(prober_at.path()));
+        let output = Output::new(false);
+        let counting = crate::testing::telling::Counting::said(&output, 1);
+        let unbroken = BTreeMap::from([("a:b".to_owned(), "a:*".to_owned())]);
+        let none = BTreeMap::new();
+        let horizons = std::collections::BTreeSet::new();
+        assert_eq!(
+            super::each_from_a_network(
+                (&output, &counting),
+                (&none, &unbroken, &horizons),
+                &mut image,
+                &mut prober
+            )
+            .expect("nothing asked"),
+            ""
+        );
+        let asked = BTreeMap::from([("a:b".to_owned(), "a:b:1".to_owned())]);
+        assert_eq!(
+            super::each_from_a_network(
+                (&output, &counting),
+                (&asked, &unbroken, &horizons),
+                &mut image,
+                &mut prober
+            )
+            .expect("told"),
+            crate::testing::report::broken_line(
+                "a:b",
+                "a:b:1",
+                &Broken::None("answered, and not broken in this run: --unbroken a:*".to_owned())
+            ) + "\n"
+        );
     }
 }

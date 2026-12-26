@@ -418,6 +418,9 @@ impl Boot<'_> {
         keys.provided = (!besides.provided.is_empty()).then_some(besides.provided.as_str());
         keys.besides = Some(&besides);
         keys.unasked = breaking;
+        // Who pulls whom of the machines booted (Q-454): each hub, the image
+        // or a neighbour, asked to pull the machines beside it as the test
+        // goes on.
         let neighbours = self.neighbours_started(at, &beside(at)?, &besides)?;
         // On a run that breaks what the image claims, each machine has a line
         // to its daemon, which takes turns on it: the image breaking a claim,
@@ -471,8 +474,11 @@ impl Boot<'_> {
             .collect();
         // The neighbours down once it is waited for, and the switches
         // between them with them, and those on the image's other wires.
+        // Each hub among them -- the image, on its line to its daemon, or a
+        // neighbour -- pulls the machines beside it as the test goes on: its
+        // stop, halt or silence said with what the wait came to.
         let wait = || waited(&image, prober.as_ref(), &dialled, &conditions);
-        let waited = self.pulled_meanwhile(neighbours, wait);
+        let waited = pulling::beside(self.pulls(), image.lines.asked.as_ref(), neighbours, wait);
         drop(besides);
         drop(own);
         // What each provider saw, beside what both machines said: why a
@@ -518,7 +524,7 @@ impl Boot<'_> {
         besides: &Besides,
     ) -> Result<Vec<Running>, Error> {
         let mut running = Vec::with_capacity(self.neighbours.len());
-        for (neighbour, cards) in self.neighbours.iter().zip(&besides.cards) {
+        for (index, (neighbour, cards)) in self.neighbours.iter().zip(&besides.cards).enumerate() {
             let carried = &neighbour.carried;
             // As its own test boots it: made for a test, which trusts the
             // world the prober signs and certifies -- a router as it ships
@@ -559,8 +565,9 @@ impl Boot<'_> {
                 cards.clone(),
                 (vault, beside),
             );
-            // Its lines to the hub that pulls it, where the image is one.
-            machine.lines = pulling::lines(self.carried.hub.as_ref(), &neighbour.name);
+            // Its line to its daemon, where it is a hub that pulls a machine
+            // booted beside it.
+            machine.lines = pulling::lines(&self.pulls(), index);
             running.push(
                 machine
                     .start(run, at)
@@ -778,7 +785,7 @@ fn machines<'a>(
         // while it ran ([`refusals`]), and the breaking run and a
         // disturbance ask it on its line as well.
         lines: qemu::Lines {
-            asked: true,
+            asked: Some(Arc::default()),
             timekeeping: None,
         },
         display: carried.display,
@@ -801,7 +808,7 @@ fn machines<'a>(
             // breaks it.
             beside: qemu::Beside::default(),
             lines: qemu::Lines {
-                asked: true,
+                asked: Some(Arc::default()),
                 // The world's clock the image's, where no clock outside the
                 // image keeps pace with its own (decision 0132).
                 timekeeping: (image.clock == qemu::Clock::Virtual).then(|| image.monitor_in(run)),
@@ -913,6 +920,10 @@ pub(super) fn asked_by_both(
             },
         )
     })?;
+    // Its round read, its line is the hub's pulls' while the prober asks,
+    // and until each machine beside it that it pulls has said its round,
+    // where it is a hub (Q-454, [`super::pulling`]).
+    running.lend();
     let prober_said = match (probing, prober_running.as_mut()) {
         (Some(step), Some(prober)) => route.run(step, || {
             let mut telling = answers_of(output, Speaker::Prober, (&counting, listening));
@@ -940,6 +951,11 @@ pub(super) fn asked_by_both(
         }
         _ => prober_said,
     };
+    // The prober's asking over and the rounds its pulls serve said, its
+    // line the run's again, for good: what the run reads of the machine
+    // from here on, a flood's count, a disturbance's round, holds no pull's
+    // answer.
+    running.pulls_served()?;
     let prober_said = match (flooding, prober_running.as_mut()) {
         (Some(step), Some(prober)) => {
             let counted = route.run(step, || {
@@ -1068,7 +1084,7 @@ mod tests {
         assert_eq!(machine.beside.nvme, nvme);
         assert!(machine.vault.is_none());
         assert!(machine.handed.is_empty() && machine.credentials.is_empty());
-        assert!(!machine.lines.asked && machine.lines.timekeeping.is_none());
+        assert!(machine.lines.asked.is_none() && machine.lines.timekeeping.is_none());
     }
 
     #[test]
@@ -1712,6 +1728,11 @@ mod tests {
         let mut carried = super::super::carried(&path).expect("carried");
         carried.fitted = true;
         carried.vault = Some(atomos_config::schema::vault::Unlock::Tpm);
+        // Its world names the machine under test its backup hub (Q-454).
+        carried.hub = Some(atomos_config::expectations::wire::Pulling {
+            name: "gw".to_owned(),
+            pulled: "keeper".to_owned(),
+        });
         let keys = tempfile::tempdir().expect("a keys directory");
         crate::testing::enrolling::tests::a_db_key(keys.path());
         let enrolled =
@@ -1746,7 +1767,10 @@ mod tests {
             memory: None,
             capture: false,
             neighbours: &neighbours,
-            found: super::super::Found::default(),
+            found: super::super::Found {
+                named: Some("gw"),
+                class: false,
+            },
             unbroken: &unbroken,
             recorder: &recorder,
         };
@@ -1766,5 +1790,32 @@ mod tests {
             !at.join("keeper.vault.credential").exists(),
             "no credential written"
         );
+        // The machine under test the hub of the neighbour whose world says
+        // so, its round the one its pulls serve.
+        assert_eq!(
+            format!("{:?}", boot.pulls()),
+            r#"[Pulls { hub: Image, name: "gw", pulled: ["keeper"], beside: [0] }]"#
+        );
+    }
+
+    #[test]
+    fn floods_the_prober_did_not_hold_ask_neither_machine_and_count_nothing() {
+        // Boundary of `floods_counted`: no flood, and one the prober never
+        // answered as holding. Oracle: nothing counted, and nothing asked of
+        // either machine -- neither has a line to its daemon, so an ask
+        // would fail.
+        let (image_at, prober_at) = (
+            tempfile::tempdir().expect("the image's directory"),
+            tempfile::tempdir().expect("the prober's directory"),
+        );
+        let stand_in =
+            |at: &Path| super::super::qemu::running_on_a_stand_in(at, at.join("serial.log"));
+        let (mut image, mut prober) = (stand_in(image_at.path()), stand_in(prober_at.path()));
+        for floods in [Vec::new(), vec!["flood:syn".to_owned()]] {
+            assert_eq!(
+                super::floods_counted((&mut image, &mut prober), &floods, "").expect("counted"),
+                ""
+            );
+        }
     }
 }
