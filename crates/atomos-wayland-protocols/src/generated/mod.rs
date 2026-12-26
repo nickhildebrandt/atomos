@@ -57,6 +57,9 @@ pub mod ext_data_control;
 /// The protocol `atomos_clipboard_history_v1`.
 pub mod atomos_clipboard_history;
 
+/// The protocol `pointer_gestures_unstable_v1`.
+pub mod pointer_gestures;
+
 /// Every error an interface defines, in the order the XML defines them: the interface, the error's value -- the code `wl_display.error` carries -- and its name, as the XML gives them.
 pub static ERRORS: [(&str, u32, &str); 89] = [
     ("wl_display", 0, "invalid_object"),
