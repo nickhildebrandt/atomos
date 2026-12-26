@@ -17,7 +17,7 @@
 #
 # What ends a row: an item of the standard's phase-2 plan
 # (atomos-coordination/research/crypto-policy.md §6), a standing exception
-# of policy.rs (EX-n), `test` (test code alone), `audit` (the TLS checker) or
+# of the policy's (EX-n), `test` (test code alone), `audit` (the TLS checker) or
 # `non-security` (a third party's). A row of atomos's own code -- a member's
 # edge, or a file -- that a phase-2 item ends is a debt, and one a standing
 # exception ends the owner's grant, each saying so in its columns, which

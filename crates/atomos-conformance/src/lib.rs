@@ -642,6 +642,7 @@ pub const RULES: &[Rule] = &[
     cryptography::fences::OPENSSL,
     cryptography::fences::AUDIT,
     cryptography::fuzzing::FUZZING,
+    cryptography::fences::PROBE,
     formats::versions::RULE,
     rule_ids::RULE,
     api::RULE,

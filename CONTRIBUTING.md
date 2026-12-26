@@ -1101,7 +1101,21 @@ a key, a client; a crate that still names an algorithm itself is a row of
 `ci/cryptography-dependents.tsv` with the item of the standard's phase-2
 plan or the standing exception that ends it. None of OpenSSL's types
 leaves the crate -- a refusal is its `Refused`, words and nothing to
-call. Secrets it makes or decodes live in its `secret` types, wiped and
+call. **A key is made by its kind:** `policy::keys::KeyKind` is the
+register of every kind of key atomos makes or keeps (Q-489, roadmap
+M4.62) -- each row its class, holder, home, purpose, lifetime, rotation,
+revocation and loss -- and the generators take a kind, never an
+algorithm: `key::PrivateKey::made`, `key::x25519_made`, `random::key`,
+each refusing a kind of another algorithm and one the register derives
+from another or has a program make; `random::private` is for a
+secret no row names (a check value, a salt's secret). A new kind of key is
+a row of the register first. A test that runs a function over an
+algorithm makes `KeyKind::probe(kind)`, which only the feature `probe`
+compiles, turned on by a dev-dependency alone (C-CRYPTO-3). The
+register's module documentation names what still makes key material
+without a kind -- keys derived from a seed everybody has, a key the TPM
+makes under a template -- so that none is taken for covered.
+Secrets it makes or decodes live in its `secret` types, wiped and
 never printed, and are compared there in constant time; randomness for what
 stays secret is drawn from OpenSSL's private generator. It is the one
 crate that depends on `atomos-openssl`, OpenSSL's binding ([decision
@@ -1140,7 +1154,7 @@ however it is renamed, and through whatever crate pulls it in:
    crate: a secret is `atomos-secret`'s, which is built on `zeroize`
    (decision 0156), and `atomos-cryptography` names it without
    re-exporting it (rule 11).
-5. A row's end is a phase-2 item, a standing exception `policy.rs`
+5. A row's end is a phase-2 item, a standing exception `policy/mod.rs`
    defines, `test`, `audit` or `non-security`; `test` admits test code
    alone. A row of atomos's own code -- a member's edge, or a file -- that
    a phase-2 item ends is a debt, its `until:` and `row:` before its why,
@@ -1201,6 +1215,14 @@ holds, each with its breakers:
   is a finding, and a crate that names one where the resolution cannot be
   read fails closed. `fuzz/`, no root of the file, alone turns it on.
   Such a feature hands out what the crate exists to keep.
+- **C-CRYPTO-3** (class S): `atomos-cryptography`'s feature `probe`, which
+  compiles `KeyKind::probe` -- a test's key of an algorithm it names, of no
+  row of the register of keys (roadmap M4.62) -- is turned on by a
+  dev-dependency alone: no entry of `[dependencies]` or
+  `[build-dependencies]`, a target's or the workspace's entry included,
+  names it, no feature of a package's turns it on under its dependency's
+  key, and no feature of the policy's but `probe` itself. A program that
+  could name a probe could make a key the register does not hold.
 
 **Status:** `rcgen`, `x25519-dalek`, `ssh-key`, the vault's `argon2`, `hkdf`,
 `sha2` and `base64ct`, and `rustls` with `ring` are gone: HTTPS is OpenSSL's,
@@ -6432,6 +6454,7 @@ rule C-DATA-1 admits such files under `src/` and `tests/`.
 | Concept | The word | Not |
 | --- | --- | --- |
 | A variant's spelling in a file | `word()` | `as_str()`, `name()` |
+| A kind of key in the register: its role, holder and home (Q-489) | `KeyKind` (`policy::keys`) | `key::Kind`, which is a key's algorithm and signature scheme |
 | A value's one text for a person | its `Display` | `name()`, `described()` |
 | A value's sentence for the log | `said()` | `shown()`, `described()`, `describe()` |
 | Another's text made safe for a terminal | `escaped()` | `shown()` |

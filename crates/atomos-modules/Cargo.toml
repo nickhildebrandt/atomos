@@ -260,6 +260,9 @@ atomos-config = { features = ["recommended"], workspace = true }
 # module carries, whose own reader and places are what the module writes:
 # the two held together, as the dyndns module's are.
 atomos-connection-table = { workspace = true }
+# A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
+# dev-dependency's alone).
+atomos-cryptography = { features = ["probe"], workspace = true }
 # The client the bus policies the modules write are held to on a running
 # bus with: each call a policy grants made, and refused to an account
 # outside it.
