@@ -7,7 +7,7 @@ use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 
-use super::{Activation, AtBoot, DIRECTORY, ID, Service, Stage};
+use super::{Activation, AtBoot, DIRECTORY, ID, Kind, Service, Stage};
 use crate::systemfile::SystemFile;
 
 /// A timer that starts a service of atomos's own now and then: a `.timer`
@@ -70,56 +70,15 @@ const TIMERS: &str = Stage::Timers.target();
 ///
 /// # Errors
 ///
-/// [`Error::Unsupported`] for a part that is not one line, or nothing, and
-/// for a service a target wants or that is ordered before a target
+/// [`Error::Unsupported`] for a part that is not one line, or nothing, for
+/// a service whose kind stays active until it is stopped -- any but
+/// [`Kind::Oneshot`] and [`Kind::Batch`] --,
+/// and for a service a target wants or that is ordered before a target
 /// ([`Timer::service`]); what [`super::install`] refuses of the service;
 /// [`Error::Tree`], naming the unit.
 pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result<(), Error> {
+    timed_alone(timer)?;
     let service = timer.service;
-    if let Some(part) = [
-        service.program.name.as_str(),
-        timer.description,
-        timer.calendar,
-        timer.spread,
-    ]
-    .into_iter()
-    .find(|part| part.trim().is_empty() || part.contains(char::is_control) || part.contains('%'))
-    {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "the timer of {}: {part:?} is not one line a unit says as it is",
-                service.program.name
-            ),
-        });
-    }
-    // A unit that wants it, or a target it is ordered before, would wait
-    // for it -- and so for its timer and the clock.
-    let held: Vec<&str> = service
-        .activation
-        .wanted_by()
-        .into_iter()
-        .chain(
-            service
-                .before
-                .iter()
-                .filter(|unit| unit.ends_with(".target"))
-                .map(String::as_str),
-        )
-        .collect();
-    if !held.is_empty() {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "the {} service, which its timer starts, is wanted by or ordered before {}: \
-                 systemd orders the service after its calendar timer, and that after \
-                 time-sync.target, so the target would wait for the clock to be set (decision \
-                 0207); a timed service starts with the timers instead (First::WithTheTimers)",
-                service.program.name,
-                held.join(", ")
-            ),
-        });
-    }
     match timer.first {
         First::AtItsDate => super::install(rootfs, module, service)?,
         First::WithTheTimers(because) => super::install(
@@ -168,6 +127,75 @@ pub fn timer(rootfs: &mut Rootfs, module: ModuleId, timer: &Timer<'_>) -> Result
         ),
         format!("enabling {name}"),
     )
+}
+
+/// Whether `timer`'s service is one its timer alone starts: each part one
+/// line, a run that ends by itself, and nothing that waits for it.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`], as [`timer`] says.
+fn timed_alone(timer: &Timer<'_>) -> Result<(), Error> {
+    let service = timer.service;
+    if let Some(part) = [
+        service.program.name.as_str(),
+        timer.description,
+        timer.calendar,
+        timer.spread,
+    ]
+    .into_iter()
+    .find(|part| part.trim().is_empty() || part.contains(char::is_control) || part.contains('%'))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the timer of {}: {part:?} is not one line a unit says as it is",
+                service.program.name
+            ),
+        });
+    }
+    // A timer starts a run that ends by itself and is over, which its kind
+    // says: one that served until it was stopped, or stayed active after its
+    // run, would be started once, and its timer find it active ever after.
+    if !matches!(service.program.kind, Kind::Oneshot | Kind::Batch) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the {} service, which its timer starts, is of a kind that stays active until it \
+                 is stopped: a timer starts a run that ends by itself and is over -- a oneshot, \
+                 or a batch run whose start does not wait for its end (Kind::Batch)",
+                service.program.name
+            ),
+        });
+    }
+    // A unit that wants it, or a target it is ordered before, would wait
+    // for it -- and so for its timer and the clock.
+    let held: Vec<&str> = service
+        .activation
+        .wanted_by()
+        .into_iter()
+        .chain(
+            service
+                .before
+                .iter()
+                .filter(|unit| unit.ends_with(".target"))
+                .map(String::as_str),
+        )
+        .collect();
+    if !held.is_empty() {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the {} service, which its timer starts, is wanted by or ordered before {}: \
+                 systemd orders the service after its calendar timer, and that after \
+                 time-sync.target, so the target would wait for the clock to be set (decision \
+                 0207); a timed service starts with the timers instead (First::WithTheTimers)",
+                service.program.name,
+                held.join(", ")
+            ),
+        });
+    }
+    Ok(())
 }
 
 /// A path unit: a service started for as long as a request of another's

@@ -159,9 +159,6 @@ enum Failure {
 }
 
 fn main() -> ExitCode {
-    // Its unit hands its standard error to the console as well, which only
-    // the stream reaches (decision 0256).
-    let _ = atomos_journal::keep_the_stream();
     let journal: &mut dyn Journal = &mut atomos_journal::Process;
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
