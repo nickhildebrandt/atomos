@@ -31,7 +31,11 @@
 //!   every `TEXT` -- or is `TEXT` -- read again until it does, `SECONDS` at
 //!   most, and saying what it read where it never did.
 //! - `read-journal ARGUMENTS`: what `journalctl ARGUMENTS` prints, read
-//!   whole -- or nothing, and a failure, where every read left a file out.
+//!   whole -- once synchronised where root reads, and of what journald has
+//!   stored where a person does ([`may_synchronise`]) -- or nothing, and a
+//!   failure, where it could not be synchronised or every read left a file
+//!   out. A script that reads as a person and needs the newest entry
+//!   synchronises as root first (`journalctl --sync`).
 //! - `journal-after --unit UNIT --contains TEXT --within SECONDS -- COMMAND`:
 //!   an operator's test that says `journal:` beside its `command` ([`after`]):
 //!   the cursor taken before the command, the unit's lines after it read
@@ -131,7 +135,8 @@ fn left_a_file_out(argv: &[&str], ran: &Ran) -> bool {
 /// nothing that can be relied on: a synchronisation that failed, a
 /// `journalctl` that could not be run, or a read that left a file out in
 /// each of its reads. The one way every read of what was written goes:
-/// [`read_synchronised`] and `read-journal`.
+/// [`read_synchronised`] and `read-journal`, which synchronises where
+/// journald does that for its reader ([`may_synchronise`]).
 fn ran_read(
     journalctl: &str,
     arguments: &[&str],
@@ -155,6 +160,18 @@ fn ran_read(
             crate::answer::shorten(ran.complained().trim())
         ))
     }
+}
+
+/// Whether journald synchronises for this process: for root alone. It
+/// serves `journalctl --sync` on its Varlink socket, `io.systemd.Journal`,
+/// which is root's (systemd-journald.service(8)); a person's says "Failed
+/// to connect to Varlink socket: Permission denied" -- and so every
+/// person's `read-journal` failed, `journal:read_by_whom` among them, in
+/// train K's QEMU tests (2026-12-26). A person reads what journald has
+/// stored, which a script that writes as others and reads as a person has
+/// synchronised as root before, as that claim does.
+fn may_synchronise() -> bool {
+    atomos_syscall::process::geteuid().is_root()
 }
 
 /// What `journalctl` with `arguments` prints of what was written before it
@@ -546,7 +563,8 @@ fn says_asked(rest: &[String]) -> Result<SaysAsked, String> {
 }
 
 /// `atomos-testd read-journal ARGUMENTS`: what `journalctl ARGUMENTS`
-/// printed and complained of, journald synchronised first ([`ran_read`]),
+/// printed and complained of, journald synchronised first ([`ran_read`])
+/// where it does that for the reader ([`may_synchronise`]),
 /// and how it ended -- or, where the synchronisation failed or each read left
 /// a file out, nothing printed and a failure, so that a script that takes
 /// it into a variable fails there and one that looks for a line in it finds
@@ -559,7 +577,12 @@ pub(crate) fn read_verb(rest: &[String]) -> ExitCode {
     use std::io::Write as _;
 
     let arguments: Vec<&str> = rest.iter().map(String::as_str).collect();
-    let ran = match ran_read(JOURNALCTL, &arguments, crate::answer::PATIENCE, true) {
+    let ran = match ran_read(
+        JOURNALCTL,
+        &arguments,
+        crate::answer::PATIENCE,
+        may_synchronise(),
+    ) {
         Ok(ran) => ran,
         Err(why) => return refused("read-journal", &why),
     };
@@ -1374,6 +1397,131 @@ pub(crate) mod tests {
             assert_eq!(runs(&directory), "1", "{name}: {script}");
             assert!(ran.worked && ran.whole, "{name}: {script}");
         }
+    }
+
+    /// A stand-in of journald and its `journalctl` in a directory of its
+    /// own: `pending` holds what programs wrote and journald has not
+    /// stored yet, `stored` what it has; `--sync` stores what is pending,
+    /// as journald does before it answers, and a read prints what is
+    /// stored. `sync` is what `--sync` does instead where it is given.
+    fn journald(stored: &str, pending: &str, sync: Option<&str>) -> (tempfile::TempDir, String) {
+        let (directory, journalctl) = counting(
+            "journalctl",
+            &format!(
+                "cd \"$(dirname \"$0\")\"\ncase \"$1\" in --sync) {}; exit 0;; esac\ncat stored",
+                sync.unwrap_or("cat pending >> stored; : > pending")
+            ),
+        );
+        std::fs::write(directory.path().join("stored"), stored).expect("written");
+        std::fs::write(directory.path().join("pending"), pending).expect("written");
+        (directory, journalctl)
+    }
+
+    /// Requirement: the journal is read by what was written before it is
+    /// asked (the hardwaresaid brief; the effect stage's failure of
+    /// a9472066df). Technique: state transition -- a line written and not
+    /// yet stored. Oracle: journalctl(1), `--sync`: it returns once every
+    /// message written before it is stored. A read alone misses the late
+    /// line, which a synchronised read holds.
+    #[test]
+    fn a_line_journald_has_not_stored_yet_is_read_once_it_is_synchronised() {
+        let (_directory, journalctl) = journald("early\n", "late\n", None);
+        let alone =
+            read_whole(&[&journalctl, "--boot"], patience(), Duration::ZERO).expect("it ran");
+        assert_eq!(
+            alone.printed, "early\n",
+            "a read alone: the late line not in"
+        );
+        assert_eq!(
+            super::read_synchronised(&journalctl, &["--boot"], patience()),
+            Ok("early\nlate\n".to_owned())
+        );
+    }
+
+    /// Requirement: a person's read is of what journald has stored, asking
+    /// no synchronisation journald refuses them (`journal:read_by_whom`,
+    /// train K's QEMU tests, 2026-12-26). Technique: equivalence partitions
+    /// -- a reader journald synchronises for, and one it does not. Oracle:
+    /// systemd-journald.service(8), its Varlink socket root's: a stand-in
+    /// whose `--sync` fails as journald's does for a person.
+    #[test]
+    fn a_person_s_read_is_of_what_journald_stored_and_asks_no_synchronisation() {
+        let (directory, journalctl) = journald(
+            "early\n",
+            "late\n",
+            Some("echo 'Failed to connect to Varlink socket: Permission denied' >&2; exit 1"),
+        );
+        let ran = super::ran_read(&journalctl, &["--boot"], patience(), false).expect("read");
+        assert_eq!(runs(&directory), "1", "one read, no --sync");
+        assert!(ran.worked && ran.whole);
+        assert_eq!(ran.printed, "early\n");
+        let why = super::ran_read(&journalctl, &["--boot"], patience(), true)
+            .expect_err("not synchronised");
+        assert!(why.ends_with("Permission denied"), "{why}");
+        assert_eq!(
+            super::may_synchronise(),
+            atomos_syscall::process::geteuid().is_root()
+        );
+    }
+
+    /// Requirement: a synchronisation that does not end is bounded, and
+    /// said. Technique: boundary -- a `--sync` that never returns, given no
+    /// time at all. Oracle: the patience given.
+    #[test]
+    fn a_synchronisation_that_never_ends_is_given_up_after_its_patience_and_said() {
+        let (_directory, journalctl) = journald("early\n", "late\n", Some("exec sleep 60"));
+        let started = std::time::Instant::now();
+        let why = super::read_synchronised(&journalctl, &["--boot"], Duration::ZERO)
+            .expect_err("never synchronised");
+        assert!(
+            started.elapsed() < atomos_testkit::timeout::Timeout::Answer.duration(),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(
+            why.ends_with("journalctl --sync did not answer within 0 seconds"),
+            "{why}"
+        );
+    }
+
+    /// Requirement: a synchronised read that cannot be relied on says
+    /// why. Technique: equivalence partitions -- the synchronisation
+    /// failed, the read failed, the read left a file out each time.
+    /// Oracle: journalctl's exit status and its complaints.
+    #[test]
+    fn a_synchronised_read_that_shows_nothing_to_rely_on_says_which_step_failed() {
+        let (_directory, unsynchronised) =
+            journald("", "", Some("echo 'Failed to connect' >&2; exit 1"));
+        let why = super::read_synchronised(&unsynchronised, &["--boot"], patience())
+            .expect_err("not synchronised");
+        assert!(
+            why.contains("journalctl --sync exited with exit status: 1, so")
+                && why.ends_with(": Failed to connect"),
+            "{why}"
+        );
+        let (_directory, failing) = counting(
+            "journalctl",
+            "[ \"$1\" = --sync ] && exit 0; echo 'no such boot' >&2; exit 1",
+        );
+        let why = super::read_synchronised(&failing, &["--boot"], patience())
+            .expect_err("a read that failed");
+        assert!(
+            why.ends_with("journalctl --boot exited with exit status: 1: no such boot"),
+            "{why}"
+        );
+        let (_directory, skipping) = counting(
+            "journalctl",
+            "[ \"$1\" = --sync ] && exit 0; echo 'Journal file x corrupted, ignoring file.' >&2",
+        );
+        let why = super::read_synchronised(&skipping, &["--boot"], patience())
+            .expect_err("an incomplete read");
+        assert!(
+            why.contains(
+                "journalctl --boot left a journal file out in each of its 3 reads, so what it did \
+                 not print says nothing: Journal file x corrupted"
+            ),
+            "{why}"
+        );
     }
 
     #[test]
