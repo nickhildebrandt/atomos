@@ -1,0 +1,492 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The machine's journal in this boot, read with the journal's one reader
+//! of its format -- the shipper's, `atomos_node::journal` -- from both
+//! places journald keeps it: what the compositors said
+//! ([`crate::claims::renderer`]), and the devices a compositor took
+//! ([`crate::injection`]).
+//!
+//! [`Journals`] holds where it read to in each directory, so that each
+//! read hands over only what journald wrote since the one before -- from
+//! the boot's start, or from the moment it was listened from
+//! ([`Journals::from_now`]), with no entry before it read at all -- and
+//! [`Journals::first`] waits for an entry the way a reader of the journal
+//! does (`sd_journal_wait(3)`): woken by inotify each time journald writes
+//! or makes a file of the directories, never by a clock's polling, for at
+//! most the bound it is given.
+
+use std::collections::BTreeSet;
+use std::os::fd::OwnedFd;
+use std::path::PathBuf;
+use std::time::{Duration, Instant};
+
+use atomos_node::journal::Journal;
+use atomos_node::journal::cursor::Cursor;
+use atomos_node::journal::file::Entry;
+use atomos_syscall::event::{self, PollFd, PollFlags};
+use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+use atomos_syscall::time::{ClockId, Timespec, clock_gettime};
+use atomos_syscall_process::Errno;
+
+use crate::machine::{self, Machine};
+
+/// The file whose line is the machine's identity, which names its
+/// journal's directory.
+pub const MACHINE_ID: &str = "/etc/machine-id";
+
+/// The file whose line is this boot's identity.
+pub const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
+
+/// Where journald keeps a machine's journal: on its storage, and in memory
+/// until the storage is there, or where the journal is kept in memory
+/// alone.
+pub const JOURNALS: [&str; 2] = ["/var/log/journal", "/run/log/journal"];
+
+/// The most entries one batch of the reader hands over: the compositor's
+/// lines, a few dozen a start, fit in the first.
+pub const BATCH: usize = 1024;
+
+/// The most batches read of one directory at a time: a bound on a journal
+/// journald writes faster than it is read, far above any machine's whole
+/// journal (each batch reads up to [`atomos_node::journal::PASSED_OVER`]
+/// times [`BATCH`] entries).
+pub const BATCHES: usize = 4096;
+
+/// Why the journal was not read.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The machine's or the boot's identity could not be read.
+    #[error(transparent)]
+    Machine(#[from] machine::Error),
+    /// The boot's identity is no boot id.
+    #[error("{BOOT_ID} holds no boot id: {0:?}")]
+    NoBoot(String),
+    /// The machine keeps no journal directory.
+    #[error("the machine keeps no journal in {} or {}", JOURNALS[0], JOURNALS[1])]
+    NoJournal,
+    /// The clock, the directories' watch or the wait for it failed.
+    #[error("the journal could not be waited for")]
+    Waited(#[source] Errno),
+}
+
+/// What a read handed over.
+#[derive(Debug, Default)]
+pub struct Held {
+    /// The entries selected, oldest first.
+    pub entries: Vec<Entry>,
+    /// What of the journal could not be read, a line each.
+    pub unread: Vec<String>,
+}
+
+/// What a wait for an entry came to.
+#[derive(Debug, Default)]
+pub struct Waited {
+    /// The first entry selected, where one came within the bound.
+    pub entry: Option<Entry>,
+    /// What of the journal could not be read while it was waited for, a
+    /// line each, once each.
+    pub unread: Vec<String>,
+}
+
+/// The machine's journal in this boot from a moment on -- its start, or
+/// when it was listened to -- and where each of its directories was read
+/// to.
+#[derive(Debug)]
+pub struct Journals {
+    boot: [u8; 16],
+    since_us: u64,
+    directories: Vec<(String, PathBuf, Journal, Cursor)>,
+    unread: BTreeSet<String>,
+}
+
+impl Journals {
+    /// The journal of `machine` in this boot, nothing of it read yet.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the machine's or the boot's identity does not read,
+    /// or it keeps no journal directory at all.
+    pub fn of(machine: &Machine) -> Result<Self, Error> {
+        let machine_id = machine.text(MACHINE_ID)?;
+        let boot = machine.text(BOOT_ID)?;
+        let boot = identity(&boot).ok_or_else(|| Error::NoBoot(boot.trim().to_owned()))?;
+        let directories: Vec<(String, PathBuf, Journal, Cursor)> = JOURNALS
+            .iter()
+            .map(|journals| format!("{journals}/{}", machine_id.trim()))
+            .filter_map(|directory| {
+                let path = machine.path(&directory);
+                let journal = Journal::of(&path);
+                path.is_dir()
+                    .then(|| (directory, path, journal, Cursor::default()))
+            })
+            .collect();
+        if directories.is_empty() {
+            return Err(Error::NoJournal);
+        }
+        Ok(Self {
+            boot,
+            since_us: 0,
+            directories,
+            unread: BTreeSet::new(),
+        })
+    }
+
+    /// The journal of `machine` from now on: each directory's files looked
+    /// at and every entry they hold passed, unread, and of what journald
+    /// writes after, only what it received from now on by the boot's clock
+    /// (`CLOCK_MONOTONIC`, its `__MONOTONIC_TIMESTAMP`) -- so that an entry
+    /// journald copies from memory to the storage later is no new one.
+    ///
+    /// # Errors
+    ///
+    /// As [`Journals::of`], and [`Error::Waited`] where the clock does not
+    /// read.
+    pub fn from_now(machine: &Machine) -> Result<Self, Error> {
+        let now = clock_gettime(ClockId::Monotonic).map_err(Error::Waited)?;
+        Self::since(machine, microseconds(now))
+    }
+
+    /// The journal of `machine` from the boot's moment `since_us`, in
+    /// microseconds of its `CLOCK_MONOTONIC`, as [`Journals::from_now`]
+    /// takes it from now.
+    ///
+    /// # Errors
+    ///
+    /// As [`Journals::of`].
+    pub fn since(machine: &Machine, since_us: u64) -> Result<Self, Error> {
+        let mut journals = Self::of(machine)?;
+        journals.since_us = since_us;
+        for (_, _, journal, cursor) in &mut journals.directories {
+            journals.unread.extend(journal.looked_at());
+            *cursor = journal.end();
+        }
+        Ok(journals)
+    }
+
+    /// The entries of this boot `wanted` selects that journald wrote since
+    /// the last read -- since the start, or the moment listened from, for
+    /// the first -- oldest first, read `batch` entries a time and in
+    /// `batches` at most a directory: [`BATCH`] and [`BATCHES`] on a
+    /// machine.
+    pub fn read(
+        &mut self,
+        wanted: &dyn Fn(&Entry) -> bool,
+        (batch, batches): (usize, usize),
+    ) -> Held {
+        let (boot, since_us) = (self.boot, self.since_us);
+        let selected =
+            |entry: &Entry| entry.boot_id == boot && entry.monotonic >= since_us && wanted(entry);
+        let mut held = Held::default();
+        for (directory, _, journal, cursor) in &mut self.directories {
+            held.unread.extend(journal.looked_at());
+            let mut read_batches = 0;
+            loop {
+                let read = journal.after(cursor, batch, &selected);
+                held.unread.extend(read.said);
+                held.entries.extend(read.entries);
+                *cursor = read.cursor;
+                read_batches += 1;
+                if !read.more {
+                    break;
+                }
+                if read_batches == batches {
+                    held.unread.push(format!(
+                        "{directory}: not read to its end within {batches} batches"
+                    ));
+                    break;
+                }
+            }
+        }
+        // The two directories hold an entry once: journald moves what it
+        // kept in memory to the storage.
+        held.entries.sort_by_key(|entry| entry.realtime);
+        held
+    }
+
+    /// The first entry of this boot `wanted` selects, waited for at most
+    /// `bound`: among what journald wrote since the last read -- since the
+    /// start, or the moment listened from, for the first -- and then among
+    /// what it writes, read each time inotify tells that journald wrote or
+    /// made a file of the directories; and what of the journal could not
+    /// be read meanwhile.
+    ///
+    /// The directories are watched before they are read, so that nothing
+    /// journald writes between the read and the wait goes unheard; journald
+    /// tells a write it made through its map of the file by truncating the
+    /// file to its length (`journal_file_post_change`), within a quarter of
+    /// a second of it. A directory gone before it was watched -- the
+    /// memory's, which journald removes once it moved it to the storage --
+    /// is watched no more.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Waited`] where inotify refused the watch or the wait.
+    pub fn first(
+        &mut self,
+        wanted: &dyn Fn(&Entry) -> bool,
+        bound: Duration,
+    ) -> Result<Waited, Error> {
+        let started = Instant::now();
+        let watch = self.watched().map_err(Error::Waited)?;
+        let mut unread = std::mem::take(&mut self.unread);
+        let entry = loop {
+            let held = self.read(wanted, (BATCH, BATCHES));
+            unread.extend(held.unread);
+            if let Some(entry) = held.entries.into_iter().next() {
+                break Some(entry);
+            }
+            let left = bound.saturating_sub(started.elapsed());
+            if left.is_zero() || !told(&watch, left).map_err(Error::Waited)? {
+                break None;
+            }
+        };
+        Ok(Waited {
+            entry,
+            unread: unread.into_iter().collect(),
+        })
+    }
+
+    /// An inotify descriptor that tells each file of the directories
+    /// written, made or moved in.
+    fn watched(&self) -> Result<OwnedFd, Errno> {
+        let watch = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
+        for (_, path, _, _) in &self.directories {
+            inotify::add_watch(
+                &watch,
+                path.as_path(),
+                WatchFlags::MODIFY | WatchFlags::CREATE | WatchFlags::MOVED_TO,
+            )
+            .map(drop)
+            .or_else(gone)?;
+        }
+        Ok(watch)
+    }
+}
+
+/// Nothing, where the watch was refused for its directory being gone.
+fn gone(error: Errno) -> Result<(), Errno> {
+    (error == Errno::NOENT).then_some(()).ok_or(error)
+}
+
+/// `time` in whole microseconds.
+fn microseconds(time: Timespec) -> u64 {
+    let nanoseconds = i128::from(time.tv_sec) * 1_000_000_000 + i128::from(time.tv_nsec);
+    u64::try_from(nanoseconds / 1_000).unwrap_or(0)
+}
+
+/// Whether `watch` told anything within `left`: what it told read away,
+/// so that the next wait waits for what comes after.
+fn told(watch: &OwnedFd, left: Duration) -> Result<bool, Errno> {
+    let mut ready = [PollFd::new(watch, PollFlags::IN)];
+    // Readable, or `left` passed: what was told is read either way, and a
+    // descriptor that does not wait has nothing where nothing was.
+    let _ready = event::poll(&mut ready, Some(&Timespec::from(left)))?;
+    let mut buffer = [0_u8; 4096];
+    let mut told = false;
+    loop {
+        if let Err(error) = atomos_syscall::io::read(watch, &mut buffer) {
+            // Read to its end: nothing more to tell.
+            return (error == Errno::AGAIN).then_some(told).ok_or(error);
+        }
+        told = true;
+    }
+}
+
+/// A boot's or a machine's id, as the kernel writes it -- 32 hexadecimal
+/// digits, in groups joined by `-` -- as its 16 bytes.
+#[must_use]
+pub fn identity(text: &str) -> Option<[u8; 16]> {
+    let digits: Vec<u8> = text.trim().bytes().filter(|byte| *byte != b'-').collect();
+    let mut bytes = [0u8; 16];
+    hex::decode_to_slice(digits, &mut bytes).ok()?;
+    Some(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::{Path, PathBuf};
+    use std::time::Duration;
+
+    use atomos_node::journal::file::{Entry, File};
+    use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
+    use atomos_syscall_process::Errno;
+
+    use super::{BATCH, BATCHES, BOOT_ID, Error, JOURNALS, Journals, MACHINE_ID};
+    use crate::machine::Machine;
+
+    /// The machine's identity, which names its journal's directories.
+    const MACHINE: &str = "0fec05e2f2524efb82411d5b5587b4a5";
+
+    /// The boot of the fixture's first entry, as the kernel writes it, and
+    /// that entry's sequence number.
+    fn first_of(bytes: &[u8]) -> (String, u64) {
+        let mut file = File::open(bytes).expect("a journal file");
+        let entry = file.entry(0).expect("an entry");
+        let hex = hex::encode(entry.boot_id);
+        (
+            format!(
+                "{}-{}-{}-{}-{}",
+                &hex[..8],
+                &hex[8..12],
+                &hex[12..16],
+                &hex[16..20],
+                &hex[20..]
+            ),
+            entry.seqnum,
+        )
+    }
+
+    /// The machine under `root` in the boot `boot`, its storage's journal
+    /// directory made, empty: where it is.
+    fn laid_out(root: &Path, boot: &str) -> (Machine, PathBuf) {
+        let machine = Machine::under(root);
+        let random = machine.path(BOOT_ID);
+        std::fs::create_dir_all(random.parent().expect("a directory")).expect("made");
+        std::fs::write(random, format!("{boot}\n")).expect("written");
+        std::fs::create_dir_all(machine.path("/etc")).expect("made");
+        std::fs::write(machine.path(MACHINE_ID), format!("{MACHINE}\n")).expect("written");
+        let journal = machine.path(&format!("{}/{MACHINE}", JOURNALS[0]));
+        std::fs::create_dir_all(&journal).expect("made");
+        (machine, journal)
+    }
+
+    /// An entry is read once: each read hands over what journald wrote
+    /// since the read before; and the first entry waited for is found at
+    /// once where it is written already, none where none is selected
+    /// within the bound.
+    ///
+    /// Verifies: decision 0263's amendment of 2026-12-26. Technique:
+    /// state-transition. Oracle: journald's own file.
+    #[test]
+    fn each_read_hands_over_what_was_written_since_and_a_written_entry_is_found_at_once() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let written = atomos_testkit::journal_files::ARCHIVED;
+        let (boot, first) = first_of(written);
+        let (machine, journal) = laid_out(directory.path(), &boot);
+        let mut journals = Journals::of(&machine).expect("a journal");
+        let nothing = journals.read(&|_| true, (BATCH, BATCHES));
+        assert!(nothing.entries.is_empty(), "nothing is written yet");
+        std::fs::write(journal.join("system.journal"), written).expect("written");
+        let held = journals.read(&|_| true, (BATCH, BATCHES));
+        assert!(held.unread.is_empty(), "{:?}", held.unread);
+        assert_eq!(held.entries.first().map(|entry| entry.seqnum), Some(first));
+        let again = journals.read(&|_| true, (BATCH, BATCHES));
+        assert!(again.entries.is_empty(), "an entry is handed over once");
+        // Found at once where it is written, from a reader of its own.
+        let wanted = |entry: &Entry| entry.seqnum == first;
+        let found = Journals::of(&machine)
+            .expect("a journal")
+            .first(&wanted, atomos_testkit::timeout::Timeout::Answer.duration())
+            .expect("waited");
+        assert_eq!(found.entry.map(|entry| entry.seqnum), Some(first));
+        assert!(found.unread.is_empty(), "{:?}", found.unread);
+        // None selected: none, once the bound passed.
+        let none = Journals::of(&machine)
+            .expect("a journal")
+            .first(&|_| false, Duration::ZERO)
+            .expect("waited");
+        assert!(none.entry.is_none(), "{none:?}");
+    }
+
+    /// Listened to from a moment, the journal hands over nothing its files
+    /// held then, and of what journald writes after, only what it received
+    /// from that moment on by the boot's clock.
+    ///
+    /// Verifies: decision 0263's amendment of 2026-12-26 (a device's word
+    /// read from just before it was made). Technique: state-transition, a
+    /// boundary at the moment. Oracle: journald's own files, the second
+    /// received after the first.
+    #[test]
+    fn listened_to_from_a_moment_the_journal_hands_over_only_what_came_after() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let archived = atomos_testkit::journal_files::ARCHIVED;
+        let active = atomos_testkit::journal_files::ACTIVE;
+        let (boot, _) = first_of(archived);
+        let (machine, journal) = laid_out(directory.path(), &boot);
+        std::fs::write(journal.join("system.journal"), archived).expect("written");
+        let mut from_the_start = Journals::since(&machine, 0).expect("a journal");
+        let mut from_the_end = Journals::since(&machine, u64::MAX).expect("a journal");
+        std::fs::write(journal.join("user-1000.journal"), active).expect("written");
+        let mut file = File::open(archived).expect("a journal file");
+        let newest = file.entry(7).expect("its last entry").realtime;
+        let found = from_the_start
+            .first(
+                &|_| true,
+                atomos_testkit::timeout::Timeout::Answer.duration(),
+            )
+            .expect("waited");
+        assert!(
+            found
+                .entry
+                .as_ref()
+                .is_some_and(|entry| entry.realtime > newest),
+            "{found:?}"
+        );
+        let none = from_the_end
+            .first(&|_| true, Duration::ZERO)
+            .expect("waited");
+        assert!(none.entry.is_none(), "{none:?}");
+        // The machine's own clock, read.
+        assert!(Journals::from_now(&machine).is_ok());
+    }
+
+    /// An entry journald writes while the reader waits wakes it: the file
+    /// is written only once the reader read the directory and found
+    /// nothing, and it is found.
+    ///
+    /// Verifies: decision 0263's amendment of 2026-12-26. Technique:
+    /// state-transition, the write forced after the first read. Oracle:
+    /// journald's own file.
+    #[test]
+    fn an_entry_written_while_the_reader_waits_wakes_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let written = atomos_testkit::journal_files::ARCHIVED;
+        let (boot, first) = first_of(written);
+        let (machine, journal) = laid_out(directory.path(), &boot);
+        // The directory's listing closed tells that the reader read it.
+        let listed = inotify::init(CreateFlags::CLOEXEC).expect("inotify");
+        inotify::add_watch(&listed, journal.as_path(), WatchFlags::CLOSE_NOWRITE).expect("watched");
+        let writer = std::thread::spawn(move || {
+            let mut buffer = [0_u8; 4096];
+            atomos_syscall::io::read(&listed, &mut buffer).expect("told");
+            std::fs::write(journal.join("system.journal"), written).expect("written");
+        });
+        let wanted = |entry: &Entry| entry.seqnum == first;
+        let found = Journals::of(&machine)
+            .expect("a journal")
+            .first(&wanted, atomos_testkit::timeout::Timeout::Answer.duration())
+            .expect("waited");
+        writer.join().expect("written");
+        assert_eq!(found.entry.map(|entry| entry.seqnum), Some(first));
+    }
+
+    /// A directory gone before it was watched -- the memory's, which
+    /// journald removes once it moved it to the storage -- is waited for no
+    /// more, and what could not be read of it is said; a machine that
+    /// keeps no journal is said so.
+    #[test]
+    fn a_directory_gone_is_said_unread_and_a_machine_without_a_journal_so() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (machine, journal) = laid_out(directory.path(), "fab35aa1-059f-4d78-8b8d-5abf2eddb9bc");
+        let mut journals = Journals::of(&machine).expect("a journal");
+        std::fs::remove_dir(&journal).expect("removed");
+        let gone = journals.first(&|_| true, Duration::ZERO).expect("waited");
+        assert!(gone.entry.is_none());
+        assert_eq!(gone.unread.len(), 1, "{:?}", gone.unread);
+        assert!(
+            gone.unread[0].starts_with("the journal's directory "),
+            "{:?}",
+            gone.unread
+        );
+        assert_eq!(
+            Journals::of(&machine)
+                .map(drop)
+                .map_err(|error| error.to_string()),
+            Err("the machine keeps no journal in /var/log/journal or /run/log/journal".to_owned())
+        );
+        assert_eq!(
+            atomos_error::said(&Error::Waited(Errno::INTR)),
+            "the journal could not be waited for: Interrupted system call (os error 4)"
+        );
+    }
+}
