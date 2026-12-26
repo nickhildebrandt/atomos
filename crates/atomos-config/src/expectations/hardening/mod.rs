@@ -273,6 +273,16 @@ pub const TELEMETRY_EXPOSURE: u32 = 20;
 /// room a systemd update moving a weight needs, as the other ceilings do.
 pub const K3S_AUTHORITIES_EXPOSURE: u32 = 14;
 
+/// The ceiling for `atomos-holder`, the holder of guard Leases on a member
+/// of a site's cluster (decisions 0127 and 0389), in tenths: a unit of
+/// atomos's own, written through the unit module and so under its
+/// baseline, scoring 1.5 -- its own account, no capability, the loopback
+/// alone (the three servers' acceptance test on QEMU, systemd 257,
+/// 2026-12-25). 1.8 leaves the room a systemd update moving a weight
+/// needs, as the other ceilings do. Its fence runs only for a connection,
+/// an instance of a template, and is no running service to score.
+pub const HOLDER_EXPOSURE: u32 = 18;
+
 /// The ceiling for `atomos-feeds`, the fetcher of the DNS threat feeds
 /// (decision 0089), in tenths: a unit of atomos's own, written through the
 /// unit module and so under its baseline, scoring 1.6 -- its own account,
@@ -1298,6 +1308,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-time-serve.service"),
     unprofiled(crate::project::K3S_UNIT),
     unprofiled(crate::project::AUTHORITIES_UNIT),
+    unprofiled(crate::project::HOLDER_UNIT),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
     unprofiled("NetworkManager-dispatcher.service"),
@@ -1835,13 +1846,15 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
         daemons.push((DRAWING_UNIT.to_owned(), DRAWING_EXPOSURE));
         daemons.push((SESSION_MANAGER_UNIT.to_owned(), SESSION_MANAGER_EXPOSURE));
     }
-    // And the unit that lays the cluster's authorities down, on a member
-    // of a site's cluster; k3s's own is held by its grant ([`Excepted`]).
+    // And the unit that lays the cluster's authorities down and the
+    // holder of guard Leases, on a member of a site's cluster; k3s's own is
+    // held by its grant ([`Excepted`]).
     if config.cluster.is_some() {
         daemons.push((
             crate::project::AUTHORITIES_UNIT.to_owned(),
             K3S_AUTHORITIES_EXPOSURE,
         ));
+        daemons.push((crate::project::HOLDER_UNIT.to_owned(), HOLDER_EXPOSURE));
     }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));

@@ -112,15 +112,21 @@ impl Accepting {
         }
     }
 
-    /// The `.socket` unit, described as `description`.
-    pub(super) fn unit(&self, description: &str) -> String {
+    /// The `.socket` unit, described as `description`: where it
+    /// it serves a shutdown's stops ([`super::Shutdown::Serves`]),
+    /// without systemd's default dependencies -- which would stop it as a
+    /// shutdown starts -- and listening before `sockets.target`, as they
+    /// would order it.
+    pub(super) fn unit(&self, description: &str, shutdown: super::Shutdown) -> String {
         let mut out = format!(
             "[Unit]\n\
-             Description=The socket of: {}\n\
-             \n\
-             [Socket]\n",
+             Description=The socket of: {}\n",
             description.replace('%', "%%")
         );
+        if shutdown == super::Shutdown::Serves {
+            out.push_str("DefaultDependencies=no\nBefore=sockets.target\n");
+        }
+        out.push_str("\n[Socket]\n");
         match &self.at {
             Address::Port { port, per_source } => {
                 let _ = write!(
@@ -288,17 +294,26 @@ mod tests {
     #[test]
     fn the_socket_unit_says_where_it_listens_whose_it_is_and_how_many_it_serves() {
         assert_eq!(
-            at_a_port().unit("A thing at 100%"),
+            at_a_port().unit("A thing at 100%", super::super::Shutdown::Stops),
             "[Unit]\nDescription=The socket of: A thing at 100%%\n\n[Socket]\n\
              ListenStream=9999\nAccept=yes\nMaxConnections=4\nMaxConnectionsPerSource=2\n\
              NoDelay=yes\nKeepAlive=yes\n\n[Install]\nWantedBy=sockets.target\n"
         );
         assert_eq!(
-            at_a_path().unit("A thing"),
+            at_a_path().unit("A thing", super::super::Shutdown::Stops),
             "[Unit]\nDescription=The socket of: A thing\n\n[Socket]\n\
              ListenStream=/run/thing/socket\nAccept=yes\nSocketUser=thing\nSocketGroup=thing\n\
              SocketMode=0600\nDirectoryMode=0755\nMaxConnections=3\n\n\
              [Install]\nWantedBy=sockets.target\n"
+        );
+        // One that serves a shutdown's stops: not stopped as it starts.
+        assert!(
+            at_a_path()
+                .unit("A thing", super::super::Shutdown::Serves)
+                .starts_with(
+                    "[Unit]\nDescription=The socket of: A thing\nDefaultDependencies=no\n\
+                     Before=sockets.target\n\n[Socket]\n"
+                )
         );
     }
 

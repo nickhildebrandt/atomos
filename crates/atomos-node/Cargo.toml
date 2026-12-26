@@ -19,6 +19,9 @@ role = "service"
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
+# The user the holder of guard Leases is known to the API server by, which
+# the authorities' unit issues its certificate for (decision 0127).
+atomos-holder = { workspace = true }
 # The records sent over HTTPS as every atomos program sends: OpenSSL, the
 # machine's own trust store, the hybrid key exchange (Q-237, decision 0066).
 atomos-https = { workspace = true }

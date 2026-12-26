@@ -39,7 +39,15 @@
 //!   timer every few minutes would say twice each time that it ran.
 //! - **A hung machine is reset** by its hardware watchdog, where it has one:
 //!   systemd asks it for a minute and pings it while systemd itself runs. A
-//!   machine with none -- most virtual ones -- goes on as it would.
+//!   virtual machine whose hypervisor gives it none -- most -- loads the
+//!   kernel's software watchdog, `softdog`, at boot, which systemd keeps
+//!   alike (`modprobe@softdog.service`, asked where the machine is virtual
+//!   and no watchdog is there): node hygiene, not fencing, which a kernel
+//!   hung hard enough may not fire (stateless-ha §2.4; Proxmox's own
+//!   caveat). A physical machine is never given it: its chipset's watchdog
+//!   may come up after the boot looked, and the first watchdog is the one
+//!   systemd keeps. One place decides the watchdog: this module, the one
+//!   writer of its file.
 //! - **A kernel that panics leaves its record** (decision 0250): the
 //!   kernel writes the end of its log to the firmware's variable store as
 //!   it panics -- `efi_pstore`, the one backend the kernel command line
@@ -65,7 +73,9 @@ use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
-use crate::systemd::{self, Capability, Daemon, First, Kind, Restart, Service, Timer};
+use crate::systemd::{
+    self, Capability, Changed, Conditions, Daemon, First, Kind, Restart, Service, Timer,
+};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -145,6 +155,18 @@ const WATCHDOG: &str = "/etc/systemd/system.conf.d/90-atomos-watchdog.conf";
 /// enough that a hung one is back within two. Within what every watchdog's
 /// hardware takes -- Intel's chipsets' and AMD's count to several minutes.
 const WATCHDOG_SECONDS: &str = "[Manager]\nRuntimeWatchdogSec=1min\n";
+
+/// The kernel's software watchdog, loaded by systemd's own template.
+pub const SOFTDOG: &str = "modprobe@softdog.service";
+
+/// Where it is asked for: where the module may be loaded at all, the
+/// machine is virtual, and no watchdog is there by the time it starts --
+/// before `sysinit.target`, as the template is ordered.
+const SOFTDOG_ASKED: &[(&str, &str)] = &[
+    ("ConditionCapability", "CAP_SYS_MODULE"),
+    ("ConditionVirtualization", "vm"),
+    ("ConditionPathExistsGlob", "!/dev/watchdog*"),
+];
 
 /// Where `systemd-pstore` is told what to do with a crash's record.
 const CRASH_RECORDS: &str = "/etc/systemd/pstore.conf.d/atomos.conf";
@@ -247,6 +269,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             because: "the hardware watchdog systemd keeps, which resets a hung machine".to_owned(),
         },
     )?;
+    softdog_where_none(build.image)?;
     systemfile::install(
         build.image,
         &SystemFile {
@@ -258,6 +281,49 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
     )?;
     memory_errors_counted(build)?;
     sensors_watched(build)
+}
+
+/// The kernel's software watchdog, loaded at boot on a virtual machine that
+/// has no watchdog: asked for by `sysinit.target`, and skipped wherever its
+/// conditions do not hold.
+fn softdog_where_none(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
+    systemd::condition(
+        image,
+        &Conditions {
+            unit: SOFTDOG,
+            because: &[
+                "The kernel's software watchdog, which systemd keeps as it keeps a hardware",
+                "one (health): loaded on a virtual machine that has no watchdog, never on a",
+                "physical one, whose chipset's watchdog may come up after this looked.",
+            ],
+            asked: SOFTDOG_ASKED,
+        },
+    )?;
+    systemd::change(
+        image,
+        &Changed {
+            unit: "sysinit.target",
+            slice: None,
+            name: "20-atomos-softdog",
+            because: &[
+                "The kernel's software watchdog asked for as the system starts (health),",
+                "loaded where its conditions hold.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            start: &[],
+            then: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            bound_to: &[],
+            wants: &[SOFTDOG],
+            part_of: &[],
+            start_before: &[],
+            reloaded: &[],
+        },
+    )
 }
 
 /// The temperatures and fans watched against their limits, by a service under

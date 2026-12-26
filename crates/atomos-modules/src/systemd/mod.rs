@@ -177,6 +177,8 @@ pub struct Service {
     /// For a [`Kind::Notify`] service alone, which says it is alive over the
     /// same socket it says it is ready on.
     pub watchdog: Option<String>,
+    /// How its watchdog kills it, where it has one ([`Hung`]).
+    pub hung: Hung,
     /// How many descriptors systemd keeps for it across a restart, in its
     /// file descriptor store (`FileDescriptorStoreMax=`): what the program
     /// hands systemd over `sd_notify` (`FDSTORE=1`) is handed back to the
@@ -389,6 +391,8 @@ pub struct Service {
     /// order after it: the waiter that provides `time-sync.target`, as
     /// systemd's own `systemd-time-wait-sync`.
     pub early: bool,
+    /// What a shutdown does to it ([`Shutdown`]).
+    pub shutdown: Shutdown,
     /// What its failing does to the machine.
     pub failing: Failing,
     /// What its succeeding does to the machine.
@@ -607,6 +611,26 @@ fn literal(value: &str) -> String {
     value.replace('%', "%%")
 }
 
+/// What a shutdown does to a service.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Shutdown {
+    /// It is stopped as the shutdown starts, as systemd's default
+    /// dependencies -- or, for a service [`Service::early`], the two it
+    /// keeps of them -- have it. The usual answer.
+    Stops,
+    /// It serves the stops of a shutdown: started by its socket
+    /// ([`Service::accepting`]) while the machine shuts down, for what a
+    /// unit stopping then asks of it -- the fence that stops the guarded
+    /// workloads a stopping holder leaves (decision 0127). Neither it nor
+    /// its socket has systemd's default dependencies, nor a `Conflicts=`
+    /// on `shutdown.target`: a shutdown would refuse to start a unit that
+    /// conflicts with it. And it runs in the manager's own `system.slice`,
+    /// which a shutdown never stops, where its layer's slice is stopped
+    /// as the shutdown starts, and a unit started in it then is refused
+    /// with it (decision 0152's one exception).
+    Serves,
+}
+
 /// What a service failing does to the machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failing {
@@ -623,6 +647,12 @@ pub enum Failing {
     /// failure leaves the base serving and only what needs it down: the
     /// vault that does not open (decision 0152 §7).
     FallsBack,
+    /// The machine is reset at once (`FailureAction=reboot-immediate`), the
+    /// reason on its console: no shutdown, which could wait on what the
+    /// service failed to stop -- for the fence of guard Leases, a failed
+    /// run of which may leave a workload running that another machine
+    /// takes over (decision 0127 rule 5).
+    Resets,
 }
 
 /// How systemd decides a service has started.
@@ -1240,12 +1270,30 @@ pub enum Capability {
     /// it is: what the grant of realtime scheduling holds, and nothing else
     /// (decision 0253).
     RaisePriority,
+    /// Reset the machine at once, with no shutdown (`reboot(2)`,
+    /// `CAP_SYS_BOOT`): what the fence of a workload whose kill was not
+    /// confirmed does, and nothing else (decision 0127). Its unit is given
+    /// the calls of `@reboot`, which `@system-service` leaves out.
+    Reset,
     /// Set a timer that wakes the machine from suspend
     /// (`CLOCK_BOOTTIME_ALARM`): what the broker of a person's alarm holds,
     /// and nothing else (decision 0138). Its unit is written without
     /// `ProtectClock=`, which would take it away again; the clock stays
     /// closed to it by the system calls and devices it is given.
     WakeAlarm,
+}
+
+/// How a service's watchdog kills it once it went without telling systemd
+/// it is alive ([`Service::watchdog`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Hung {
+    /// `SIGABRT`, systemd's own: a core of the hung process to read.
+    Aborted,
+    /// `SIGKILL` (`WatchdogSignal=SIGKILL`): nothing of the process runs
+    /// once it is found hung -- a holder of a guard Lease, whose belief may
+    /// have run out by then, and whose kill is followed by its unit's stop
+    /// (decision 0127, Consequences).
+    Killed,
 }
 
 /// A device a service may reach.
@@ -1483,6 +1531,7 @@ impl Service {
             layer: Layer::Workload,
             restart: Restart::OnFailure,
             watchdog: None,
+            hung: Hung::Aborted,
             kept_descriptors: None,
             stopped: Stopped::AsAnything,
             working_directory: None,
@@ -1534,6 +1583,7 @@ impl Service {
             starts: Starts::Limited,
             then_starts: None,
             early: false,
+            shutdown: Shutdown::Stops,
             failing: Failing::Said,
             succeeding: Succeeding::Said,
             mounting: Mounting::Never,
@@ -1669,6 +1719,7 @@ impl Capability {
             Self::ReadEverything => "CAP_DAC_READ_SEARCH",
             Self::LoadPrograms => "CAP_BPF",
             Self::WakeAlarm => "CAP_WAKE_ALARM",
+            Self::Reset => "CAP_SYS_BOOT",
             Self::RaisePriority => "CAP_SYS_NICE",
         }
     }
@@ -1731,7 +1782,7 @@ fn what_it_is(out: &mut String, service: &Service) {
         "Description={}",
         service.description.replace('%', "%%")
     );
-    if service.early {
+    if service.early || service.shutdown == Shutdown::Serves {
         let _ = writeln!(out, "DefaultDependencies=no");
     }
     match service.failing {
@@ -1741,6 +1792,9 @@ fn what_it_is(out: &mut String, service: &Service) {
         }
         Failing::FallsBack => {
             let _ = writeln!(out, "OnFailure={}", atomos_config::schema::update::FALLBACK);
+        }
+        Failing::Resets => {
+            let _ = writeln!(out, "FailureAction=reboot-immediate");
         }
     }
     if service.succeeding == Succeeding::Restarts {
@@ -1848,8 +1902,8 @@ fn directories(out: &mut String, service: &Service) {
 /// output would go where its input comes from, the socket; and its errors
 /// to the console as well where somebody at the machine has to read them.
 fn streams(out: &mut String, service: &Service) {
-    let to_console =
-        service.failing == Failing::Halts || service.standard_error == Output::JournalAndConsole;
+    let to_console = matches!(service.failing, Failing::Halts | Failing::Resets)
+        || service.standard_error == Output::JournalAndConsole;
     if to_console {
         // The reason the machine stops, or a word that has to leave it,
         // where somebody at it reads it.
@@ -1921,13 +1975,21 @@ fn restarts(out: &mut String, service: &Service) {
     }
 }
 
+/// The slice `service` runs in: the manager's own for one that serves a
+/// shutdown ([`Shutdown::Serves`]), else the one said, else its layer's.
+fn slice_of(service: &Service) -> &str {
+    match service.shutdown {
+        Shutdown::Serves => "system.slice",
+        Shutdown::Stops => service.slice.as_deref().unwrap_or(service.layer.slice()),
+    }
+}
+
 /// The part of `[Service]` the caller described, and its layer's slice,
 /// which protects the base or bounds it (decision 0152).
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
-    let slice = service.slice.as_deref().unwrap_or(service.layer.slice());
-    let _ = writeln!(out, "Slice={slice}");
+    let _ = writeln!(out, "Slice={}", slice_of(service));
     streams(out, service);
     if matches!(service.kind, Kind::Standing | Kind::Held) {
         let _ = writeln!(out, "RemainAfterExit=yes");
@@ -1936,6 +1998,9 @@ fn what_it_does(out: &mut String, service: &Service) {
     restarts(out, service);
     if let Some(watchdog) = &service.watchdog {
         let _ = writeln!(out, "WatchdogSec={watchdog}");
+        if service.hung == Hung::Killed {
+            let _ = writeln!(out, "WatchdogSignal=SIGKILL");
+        }
     }
     if let Some(kept) = service.kept_descriptors {
         let _ = writeln!(out, "FileDescriptorStoreMax={kept}");
@@ -2276,6 +2341,10 @@ fn what_was_decided(out: &mut String, service: &Service) {
         {
             // The clock's calls, which @system-service leaves out.
             let _ = writeln!(out, "SystemCallFilter=@clock");
+        }
+        if *directive == "SystemCallFilter" && service.capabilities.contains(&Capability::Reset) {
+            // The reset's call, which @system-service leaves out.
+            let _ = writeln!(out, "SystemCallFilter=@reboot");
         }
         if *directive == "SystemCallFilter" && service.mounting == Mounting::OwnNamespace {
             let _ = writeln!(

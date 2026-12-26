@@ -18,7 +18,7 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::sandbox::Refusing;
 use atomos_modulekit::sources::Sources;
 use atomos_modules::systemd::{
-    self, Backoff, Capability, Changed, Device, Directories, Exception, Kind, Limits, Mount,
+    self, Backoff, Capability, Changed, Device, Directories, Exception, Hung, Kind, Limits, Mount,
     Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, User,
 };
 use atomos_scand::found::{Group, Prefix};
@@ -554,6 +554,7 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         (Capability::LoadPrograms, "CAP_BPF"),
         (Capability::WakeAlarm, "CAP_WAKE_ALARM"),
         (Capability::RaisePriority, "CAP_SYS_NICE"),
+        (Capability::Reset, "CAP_SYS_BOOT"),
     ] {
         let rendered = directives(&unit_of(&Service {
             capabilities: vec![capability],
@@ -561,6 +562,36 @@ fn every_kind_restart_and_capability_has_a_name_systemd_knows() {
         }));
         assert_eq!(rendered["CapabilityBoundingSet"], expected);
     }
+    // The reset's call, which @system-service leaves out, beside its
+    // capability alone.
+    let reset = unit_of(&Service {
+        capabilities: vec![Capability::Reset],
+        ..plain()
+    });
+    assert!(reset.contains("SystemCallFilter=@reboot\n"), "{reset}");
+    assert!(!unit_of(&plain()).contains("@reboot"));
+}
+
+/// Requirement: a watchdog kills a hung service as its unit says --
+/// `SIGABRT`, systemd's own, unless it is to be killed outright (decision
+/// 0127, Consequences: the holder's `WatchdogSignal=SIGKILL`). Technique:
+/// equivalence partitioning over [`Hung`]. Oracle: systemd.service(5)
+/// (`WatchdogSignal=`, default `SIGABRT`).
+#[test]
+fn a_watchdog_kills_outright_only_where_its_unit_says_so() {
+    let watched = Service {
+        kind: Kind::Notify,
+        watchdog: Some("2s".to_owned()),
+        ..plain()
+    };
+    let aborted = directives(&unit_of(&watched));
+    assert_eq!(aborted["WatchdogSec"], "2s");
+    assert!(!aborted.contains_key("WatchdogSignal"));
+    let killed = directives(&unit_of(&Service {
+        hung: Hung::Killed,
+        ..watched
+    }));
+    assert_eq!(killed["WatchdogSignal"], "SIGKILL");
 }
 
 #[test]

@@ -1,0 +1,1 @@
+{"kind":"Status","apiVersion":"v1","metadata":{},"status":"Failure","message":"leases.coordination.k8s.io \"db\" is forbidden: ValidatingAdmissionPolicy 'atomos-guard-generation' with binding 'atomos-guard-generation' denied request: the generation rises by exactly one with a new holder","reason":"Invalid","code":422}

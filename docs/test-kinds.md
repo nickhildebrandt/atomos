@@ -143,6 +143,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-realtime | yes | yes | yes | yes |
 | atomos-removal | yes | no -- four functions over the file system, held by their unit tests and by their callers' tests of what they take away | yes | no -- reads nothing a person or a file hands it |
 | atomos-replication | yes | yes | yes | yes |
+| atomos-kubernetes | yes | yes | yes | yes |
+| atomos-holder | yes | yes | yes | yes |
 | atomos-revision | yes | yes | yes | yes |
 | atomos-scan | yes | yes | yes | yes |
 | atomos-settings | yes | yes | yes | yes |

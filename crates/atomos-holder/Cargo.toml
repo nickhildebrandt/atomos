@@ -1,0 +1,74 @@
+[package]
+name = "atomos-holder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The node agent of the volumes atomos replicates (decision 0127, roadmap M5.114): on every server of a site's cluster, one Lease held per guarded workload by atomos-replication's rules on the boot clock, fed by the one Kubernetes client, by a process with the network and no privilege under a watchdog that kills it with its workloads; and a fence with no network that freezes and kills a pod's control group and confirms it, or resets the machine"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+role = "service"
+
+# The fence's reset asked of the kernel in a user namespace of the test's
+# own, which a process enters on its one thread, before libtest's start.
+[[test]]
+harness = false
+name = "reset"
+
+[dependencies]
+# The client's certificate and key, read from the credential systemd hands
+# the holding process.
+atomos-cryptography = { workspace = true }
+# An error said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# A line for the journal (§5d rule 27), and systemd told the program is
+# ready and alive (its watchdog).
+atomos-journal = { workspace = true }
+# The one client of Kubernetes' API: the guard Leases, the nodes' verdicts,
+# the pods it releases.
+atomos-kubernetes = { workspace = true }
+# The fence's caller named by the kernel, the one way (decision 0216).
+atomos-peer = { workspace = true }
+# The decisions it carries out: the Lease held, fenced, confirmed, taken
+# over (decision 0127).
+atomos-replication = { workspace = true }
+# The client's key, read by the one reader of a credential into a box that
+# wipes it (decision 0156).
+atomos-secret = { workspace = true }
+# The boot clock and its timer, the wait for them, the fence's socket, the
+# word to stop and the machine's reset (decision 0125).
+atomos-syscall = { workspace = true }
+# The error number those calls fail with.
+atomos-syscall-process = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+# The wall clock a Lease's `renewTime` is written by.
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test's API that is away says so as the one HTTPS client does.
+atomos-https = { workspace = true }
+# The configuration every property test runs by.
+atomos-testkit = { workspace = true }
+# The time service's bound on how fast it steers the clock, which the
+# drift a Lease's proof assumes covers (archreview-r42 R42-16).
+atomos-time = { workspace = true }
+# The cluster's authorities a test's credentials are issued by, as
+# atomos-node issues the holding process's.
+atomos-vault = { workspace = true }
+# Its readers held to any input (§7); the afl target is
+# fuzz/targets/read_holder_fence_request.rs.
+proptest = { workspace = true }
+# The API's objects a test answers with.
+serde_json = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

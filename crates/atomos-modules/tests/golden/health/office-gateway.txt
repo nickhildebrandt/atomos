@@ -120,6 +120,20 @@ DevicePolicy=closed
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/modprobe@softdog.service.d/10-atomos.conf  file, 0644, 0:0
+# Written by atomos: the conditions of modprobe@softdog.service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+# The kernel's software watchdog, which systemd keeps as it keeps a hardware
+# one (health): loaded on a virtual machine that has no watchdog, never on a
+# physical one, whose chipset's watchdog may come up after this looked.
+#
+# An empty condition resets every condition the unit had, of every kind;
+# each one it is to ask is written again after it.
+ConditionPathExists=
+ConditionCapability=CAP_SYS_MODULE
+ConditionVirtualization=vm
+ConditionPathExistsGlob=!/dev/watchdog*
 == /etc/systemd/system/multi-user.target.wants/atomos-sensors.service  link to ../atomos-sensors.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/smartmontools.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
 == /etc/systemd/system/smartd.service  link to /usr/lib/systemd/system/smartmontools.service, 0777, 0:0
@@ -170,6 +184,13 @@ ReadWritePaths=
 DeviceAllow=
 DeviceAllow=block-sd r
 DeviceAllow=char-nvme r
+== /etc/systemd/system/sysinit.target.d/20-atomos-softdog.conf  file, 0644, 0:0
+# Written by atomos: what this image changes of sysinit.target.
+# Changes here are replaced on the next build; change the configuration instead.
+# The kernel's software watchdog asked for as the system starts (health),
+# loaded where its conditions hold.
+[Unit]
+Wants=modprobe@softdog.service
 == /etc/systemd/system/timers.target.wants/atomos-memory-errors.timer  link to ../atomos-memory-errors.timer, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).

@@ -63,7 +63,7 @@ impl Service {
         if let Some(listening) = &self.listening {
             Some(socket_unit(self, listening))
         } else if let Some(accepting) = &self.accepting {
-            Some(accepting.unit(&self.description))
+            Some(accepting.unit(&self.description, self.shutdown))
         } else {
             self.serving
                 .as_ref()

@@ -61,10 +61,23 @@ fn usage() -> ExitCode {
 /// The cluster's authorities, from the credential the keyring gave the unit,
 /// laid down where k3s finds them.
 fn cluster_authorities() -> ExitCode {
-    use atomos_node::cluster::{DATA, TOKEN, authorities};
+    use atomos_node::cluster::{DATA, HOLDER_CLIENT, MEMBER, TOKEN, authorities};
+    let Ok(machine) = std::env::var(MEMBER) else {
+        atomos_node::program::say(
+            &mut atomos_journal::Process,
+            atomos_journal::Priority::Error,
+            format!("no member's name in {MEMBER}: the unit says it"),
+        );
+        return ExitCode::FAILURE;
+    };
     exit(authorities(
         std::env::var_os("CREDENTIALS_DIRECTORY").as_deref(),
-        (std::path::Path::new(DATA), std::path::Path::new(TOKEN)),
+        (
+            std::path::Path::new(DATA),
+            std::path::Path::new(TOKEN),
+            std::path::Path::new(HOLDER_CLIENT),
+        ),
+        &machine,
         &mut atomos_journal::Process,
     ))
 }

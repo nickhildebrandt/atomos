@@ -76,6 +76,10 @@ atomos-password-policy = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The Lease's standard timing (decision 0127), which the holder's claims
+# bound the stop of a member cut off by: one definition with the holder
+# that holds by it, a leaf that decides and does nothing.
+atomos-replication = { workspace = true }
 # The key `atomos edit` keeps its journal of writes under is held as a
 # secret: wiped when it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }
@@ -116,6 +120,10 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The tests' projects, every choice they leave out written as recommended.
 atomos-config = { features = ["recommended"], workspace = true }
+# The names the holder's claims share with the holder -- its Leases' label
+# and annotations, its gate, its users and the CSI controller's -- held to
+# its own constants, where they are written once (coordinator, 2026-12-26).
+atomos-holder = { workspace = true }
 # The layout of a boot disk the installer writes -- its partitions' names
 # and sizes (decisions 0061, 0067) -- that a claim about the disk is held
 # to: one truth, not a fixture's copy of it.

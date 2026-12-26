@@ -880,6 +880,46 @@ fn a_cluster_s_authorities_are_every_file_k3s_takes_kept_whole_and_read_back() {
     assert_eq!(format!("{made:?}"), "Cluster { .. }");
 }
 
+/// Requirement: a user of the cluster's API server is issued a client
+/// certificate of the clients' authority alone, named as the user, with a
+/// key of its own (decision 0127, REQ-REPLICATION-19). Technique:
+/// partition -- the clients' authority against the servers'. Oracle:
+/// OpenSSL's verification of the chain, and RFC 5280's validity.
+#[test]
+fn a_user_s_certificate_is_the_clients_authority_s_for_a_year_named_as_the_user() {
+    let now = SystemTime::now();
+    let made = Cluster::made("office", now).expect("made");
+    let since = i64::try_from(
+        now.duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs(),
+    )
+    .expect("seconds");
+    let user = made.user("atomos:holder:alpha", now).expect("issued");
+    let pem = user.expose_secret();
+    let leaf = Certificate::read_pem(pem.as_bytes()).expect("the certificate first");
+    let key = PrivateKey::read_pem(pem.as_bytes()).expect("its key after it");
+    assert!(leaf.certifies(&key), "the key is the certificate's");
+    assert_eq!(
+        leaf.subject_common_name().as_deref(),
+        Some("atomos:holder:alpha")
+    );
+    let clients = Certificate::read_pem(held(&made, ClusterFile::ClientCertificate).as_bytes())
+        .expect("the clients' authority");
+    let servers = Certificate::read_pem(held(&made, ClusterFile::ServerCertificate).as_bytes())
+        .expect("the servers' authority");
+    certificate::verify(&leaf, &[], &[clients], None).expect("the clients' authority's");
+    assert!(certificate::verify(&leaf, &[], &[servers], None).is_err());
+    assert_eq!(
+        atomos_vault::authority::ends_of(pem.as_bytes()).expect("read"),
+        since - 60 * 60 + INTERMEDIATE_DAYS * 24 * 60 * 60
+    );
+    // Each issue a key of its own.
+    let again = made.user("atomos:holder:alpha", now).expect("issued");
+    let other = PrivateKey::read_pem(again.expose_secret().as_bytes()).expect("a key");
+    assert!(!leaf.certifies(&other));
+}
+
 #[test]
 fn each_authority_is_a_root_of_its_own_over_p_384_for_ten_years_named_for_its_cluster() {
     let now = SystemTime::now();

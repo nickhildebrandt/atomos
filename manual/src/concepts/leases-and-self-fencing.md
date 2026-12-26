@@ -17,7 +17,11 @@ numbers it uses, and what is proved and what is not.
 
 The rules are built, as a library that decides and does nothing, and
 proved by a model check. The node agent on each server that carries them
-out, `atomos-holder`, and the agreement between sites are planned.
+out, `atomos-holder`, holds the Leases, stops a workload under its
+watchdog and fences; what it does with a volume -- the seal, the
+promotion, a takeover with copies -- and the agreement between sites are
+planned. Until the seal is built, the agent holds no workload whose pod
+claims a volume.
 
 ## One Lease per workload, held by the server
 
@@ -32,14 +36,22 @@ version of the record it read, and fails where another write came first.
 Two servers that try to take a volume at the same moment cannot both
 succeed.
 
+Each server's agent is a user of its own in Kubernetes,
+`atomos:holder:<server>`, by a client certificate the cluster's
+authority issues it at every boot. A server's own credentials cannot
+serve, as Kubernetes holds them to the server's own node, never a workload's
+Lease or a pod not yet bound to it.
+
 ## The generation
 
 The Lease counts its holders in `leaseTransitions`. An admission policy in
 Kubernetes' API makes that count a **fencing token**: on every write, it
 may rise by exactly one when the holder changes, and not otherwise, and
-the new holder must be one of the volume's machines. The API server itself
-then refuses a count that goes backwards, and a server that holds no copy
-cannot take the Lease.
+the new holder must be one of the volume's machines, which only the
+storage driver's controller names. An agent may write a Lease only as its
+holder or as the server taking it. The API server itself then refuses a
+count that goes backwards, and a server that holds no copy cannot take the
+Lease.
 
 The generation is a pair: the site's token, which rises with every switch
 between sites, and that count, compared in that order. Every
@@ -68,9 +80,15 @@ fails is retried at the next; an outage of the API of up to 6.985 seconds
 passes unnoticed, and a longer one stops the workload until the agent can
 confirm the Lease again, when it starts the workload where it was.
 
-1. It stops the workload's processes at once, by their control group's
-   `cgroup.kill`, and confirms within half a watchdog interval that the
-   group is empty.
+1. It stops the workload's processes at once: it freezes their control
+   group, so that a container Kubernetes starts again starts frozen,
+   kills it with `cgroup.kill`, and confirms within half a watchdog
+   interval that the group is empty -- and in any case before the belief
+   ends, the deadline the agent hands the stop, whatever held the stop's
+   start back. A workload whose control group Kubernetes has not made yet
+   is not there yet, never stopped: the agent keeps it recorded and stops
+   it again at every check, until the API says it is gone or bound to
+   another server.
 2. It **seals** the volume: sets its datasets read-only and snapshots what
    was written since the newest snapshot, tagged with its generation.
 3. Where the stop is not confirmed in time -- a process stuck in the
@@ -86,10 +104,20 @@ at least a whole interval more. A hung agent is therefore killed, with
 after it stops every workload the agent started. The agent, started anew,
 seals the volume as its first step, before it reads the Lease. A healthy
 agent has fenced itself before the watchdog's time comes, so the watchdog
-never kills it. A hung kernel is reset by the machine's hardware
-watchdog. Where a machine has none, the kernel's software watchdog stands
-in, which a kernel hung hard enough may not fire: such a machine is named
-at build.
+never kills it. The agent's records of what it started outlast it: where
+the stop could not be carried out, the agent started anew stops each
+workload again; a stop that fails -- it could not start, ran out of
+time, or its reset was refused -- resets the machine itself; and the stop
+is there while the machine shuts down, as the agent is stopped before
+it. A hung kernel is reset by the machine's hardware watchdog. On a
+virtual machine whose hypervisor gives it none, the kernel's software
+watchdog, `softdog`, stands in, loaded at boot; a kernel hung hard
+enough may not fire it, as Proxmox's documentation says of its own use
+of it, so a virtual server that holds guarded workloads is better given
+an emulated one -- QEMU's `i6300esb`. A physical server without one
+keeps none. The stop runs as a process of its own, without the network,
+which alone may write the pods' control groups and reset the machine;
+the agent that talks to Kubernetes holds no privilege at all.
 
 ## Taking over
 

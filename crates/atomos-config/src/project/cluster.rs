@@ -129,6 +129,14 @@ pub const K3S_UNIT: &str = "k3s.service";
 /// The unit that lays the cluster's authorities down before k3s starts.
 pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities.service";
 
+/// The holder of guard Leases on a member (decision 0127): its unit, as the
+/// k3s module writes it.
+pub const HOLDER_UNIT: &str = "atomos-holder.service";
+
+/// The holder's account, the k3s module's to make, and its claims' to cut
+/// from the API server.
+pub const HOLDER_ACCOUNT: &str = "atomos-holder";
+
 /// Where k3s keeps the cluster's state on a member: etcd's data under
 /// `server/db`, what k3s unpacks of itself under `data`, and containerd's
 /// images under `agent` -- k3s's own place, which a member keeps on its
@@ -139,6 +147,11 @@ pub const CLUSTER_DATA: &str = "/var/lib/rancher/k3s";
 /// of the Pod Security labels for k3s to apply at its start (decision
 /// 0148): among the manifests its deploy controller applies.
 pub const POLICY_MANIFEST: &str = "server/manifests/atomos-pod-security-labels.yaml";
+
+/// Below [`CLUSTER_DATA`], where `atomos-node cluster-join` lays the guard
+/// Leases' admission policies for k3s to apply at its start (decisions 0127
+/// and 0389): among the manifests its deploy controller applies.
+pub const GUARD_MANIFEST: &str = "server/manifests/atomos-guard-leases.yaml";
 
 /// The set of atomos's table that a frame from a pod's interface is held
 /// to: the member's own subnet of [`POD_RANGE`], as flannel gives it at

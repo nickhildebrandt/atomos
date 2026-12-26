@@ -410,6 +410,8 @@ enable run-atomos\x2dingress-bpf.mount
 enable atomos-time-retain-journal.timer
 
 # The units the k3s module runs:
+enable atomos-holder-fence.socket
+enable atomos-holder.service
 enable k3s.service
 
 # The units the keyboard module runs:

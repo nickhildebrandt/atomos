@@ -2084,6 +2084,28 @@ fn a_link_follows_the_dialling_end_to_its_next_way_out_and_back() {
     }
 }
 
+/// The holder's claims on a member of a cluster (M5.114, decision 0127):
+/// the guard Leases' policies as a decision table, one claim a row, and
+/// the holder's own -- each holding, and each broken and mended.
+const HOLDER_CLAIMS: [&str; 16] = [
+    "holder:policy/a_guard_stays_one",
+    "holder:policy/transitions_stay_with_the_holder",
+    "holder:policy/transitions_rise_by_one_with_a_new_holder",
+    "holder:policy/held_by_one_of_its_machines",
+    "holder:policy/a_holder_writes_as_itself",
+    "holder:policy/machines_by_the_controller_alone",
+    "holder:policy/a_holder_writes_guard_leases_alone",
+    "holder:policy/a_holder_lifts_its_own_gate_alone",
+    "holder:policy/a_pod_released_to_its_holder_alone",
+    "holder:policy/a_holder_changes_nothing_else_of_a_pod",
+    "holder:policy/made_unheld_at_no_transitions",
+    "holder:policy/deleted_by_the_controller_alone",
+    "holder:gate_released_to_the_holder_only",
+    "holder:partitioned_holder_kills_its_workload",
+    "holder:hung_agent_is_killed_with_its_workload",
+    "holder:records_outlast_the_holder",
+];
+
 #[test]
 fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone() {
     // M5.1 (decision 0148): three servers of one site, each a member of the
@@ -2095,7 +2117,9 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // the workload's slice below the base, which serves while k3s is frozen
     // and killed, no namespace labelled below the restricted standard,
     // its pods held to its own subnet, and how it started, read back from
-    // its journal. Then the
+    // its journal; the guard Leases' policies as a decision table, and the
+    // holder releasing a pod to it alone and stopping it when it is cut off
+    // from the API server and when it hangs ([`HOLDER_CLAIMS`]). Then the
     // founder is stopped where it is a minute, and every claim is asked
     // again while it is gone: two of three keep the quorum. Each claim is
     // broken and mended, k3s stopped and started again from its data each
@@ -2162,7 +2186,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         "k3s:pod_sources",
         "storage:owned/var/lib/rancher/k3s",
     ];
-    for claim in claims {
+    for claim in claims.into_iter().chain(HOLDER_CLAIMS) {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
             "{claim}:\n{said}"
@@ -2184,7 +2208,10 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:tls/etcd",
             "k3s:pod_security_labels",
             "k3s:pod_sources",
-        ],
+        ]
+        .into_iter()
+        .chain(HOLDER_CLAIMS)
+        .collect::<Vec<_>>(),
     );
     // And rebooted: the member that joined starts again from etcd's data,
     // and every claim holds after.

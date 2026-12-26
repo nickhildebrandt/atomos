@@ -62,8 +62,24 @@ fn a_shipper_its_unit_gave_nothing_does_not_start_and_says_why() {
 
 #[test]
 fn the_cluster_s_commands_outside_a_member_do_nothing_and_say_why() {
-    // No credential given by a unit: nothing is laid down.
+    // No member named by a unit: nothing is laid down, nor a holder's
+    // certificate issued in nobody's name.
     let out = run(&["cluster-authorities"]);
+    assert_eq!(out.status.code(), Some(1), "{out:?}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        said.starts_with("<3>atomos-node: no member's name in ATOMOS_MEMBER"),
+        "{said}"
+    );
+    // A member named, and no credential given by a unit: nothing is laid
+    // down.
+    let out = Run::new(env!("CARGO_BIN_EXE_atomos-node"))
+        .args(["cluster-authorities"])
+        .env("ATOMOS_MEMBER", "node1")
+        .env_remove("CREDENTIALS_DIRECTORY")
+        .env_remove("STATE_DIRECTORY")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(

@@ -564,6 +564,13 @@ atomos-keyring = { path = "../crates/atomos-keyring" }
 # `read_pdf_revisions`, `decode_pdf_filter`, `read_postscript_tokens`).
 atomos-budget = { path = "../crates/atomos-budget" }
 atomos-pdf-syntax = { path = "../crates/atomos-pdf-syntax" }
+# What Kubernetes' API server answers, read by the one client of it: its
+# objects and lists, and its refusals (`read_kubernetes_object`,
+# `read_kubernetes_status`, decision 0127, roadmap M5.114).
+atomos-kubernetes = { path = "../crates/atomos-kubernetes" }
+# The node agent's fence's records and a guard Lease's machines
+# (`read_holder_fence_request`, `read_holder_machines`).
+atomos-holder = { path = "../crates/atomos-holder" }
 
 [[bin]]
 name = "check_machine"
@@ -2057,3 +2064,19 @@ path = "targets/read_nl80211_message.rs"
 [[bin]]
 name = "read_nftables_table"
 path = "targets/read_nftables_table.rs"
+
+[[bin]]
+name = "read_kubernetes_object"
+path = "targets/read_kubernetes_object.rs"
+
+[[bin]]
+name = "read_kubernetes_status"
+path = "targets/read_kubernetes_status.rs"
+
+[[bin]]
+name = "read_holder_fence_request"
+path = "targets/read_holder_fence_request.rs"
+
+[[bin]]
+name = "read_holder_machines"
+path = "targets/read_holder_machines.rs"

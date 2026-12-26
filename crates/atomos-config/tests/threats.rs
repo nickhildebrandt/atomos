@@ -1075,9 +1075,22 @@ fn every_host_atomos_reaches_is_never_refused() {
             .any(|url| url.split('/').nth(2) == Some(host))
     };
     assert!(looked_up("api.beacondb.net") && looked_up("www.googleapis.com"));
+    // A loopback address is this machine's own and never leaves it: no
+    // feed's refusal reaches it (the holder asks its member's API server at
+    // `https://127.0.0.1:6443`).
+    let this_machine = |host: &str| {
+        host.parse::<std::net::IpAddr>()
+            .is_ok_and(|address| address.is_loopback())
+    };
+    assert!(this_machine("127.0.0.1") && !this_machine("192.0.2.1"));
     let unpassed: Vec<&(String, String)> = found
         .iter()
-        .filter(|(host, _)| !reached_by_nobody(host) && !never_refused(host) && !looked_up(host))
+        .filter(|(host, _)| {
+            !reached_by_nobody(host)
+                && !never_refused(host)
+                && !looked_up(host)
+                && !this_machine(host)
+        })
         .collect();
     assert!(unpassed.is_empty(), "reached and refusable: {unpassed:?}");
     assert!(reached_by_nobody("www.example.com"));

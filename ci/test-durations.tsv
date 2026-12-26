@@ -718,3 +718,32 @@ crates/atomos-testkit/src/qemu/tests.rs	Duration::from_millis(500)	the patience 
 crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer's idle time, after which it ends: its end is the test's subject, each test waiting it out once, never a bound that fails it
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_millis(50)	how long the answerer lets a quiet caller be in the test, the bound whose end the test expects
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_secs(10)	the answerer's patience, PATIENCE, held to the 10 s decision 0369 gives it: a value compared, never waited on
+crates/atomos-holder/src/fence.rs	Duration::from_secs(1)	the deadline handed to the fence, by which a group must say it is empty: the test's subject; a group emptied answers at once, one never emptied is unconfirmed at it whatever the machine's pace
+crates/atomos-holder/src/fence.rs	Duration::from_millis(50)	the deadline handed to the fence for a group that never empties: its end is the unconfirmed answer the test expects, never a bound that fails it
+crates/atomos-holder/src/fence.rs	Duration::from_secs(60)	the deadline handed to the fence for a group whose events cannot be read again: the second read fails at once, long before it, and that failure is the unconfirmed answer the test expects
+crates/atomos-holder/src/held.rs	Duration::from_millis(1)	a moment just past the belief's end, on the boot clock the test hands the holder: a time computed with
+crates/atomos-holder/src/held.rs	Duration::from_secs(1)	the bound a fence's reply was late by, in the reply the test hands the holder: a value carried, never waited on
+crates/atomos-holder/src/held.rs	Duration::from_millis(500)	the standard timing's tick period, a quarter of the 2 s watchdog interval (decision 0127 rule 4): the next tick the test expects
+crates/atomos-holder/src/schedule.rs	Duration::from_millis(500)	the standard timing's tick period, a quarter of the 2 s watchdog interval (decision 0127 rule 4): the value the schedule is held to
+crates/atomos-holder/src/schedule.rs	Duration::from_secs(100)	a moment on the boot clock the schedule is asked at: a time computed with
+crates/atomos-holder/src/schedule.rs	Duration::from_millis(4_800)	a moment 200 ms before the 5 s renewal is due: a time computed with
+crates/atomos-holder/src/schedule.rs	Duration::from_millis(200)	200 ms before the moment the holder may hold no more: a time computed with
+crates/atomos-holder/src/schedule.rs	Duration::from_nanos(1)	the boot clock's resolution, one step past a moment the property compares: a time computed with
+crates/atomos-holder/src/schedule.rs	Duration::from_secs(7)	a moment on the boot clock the schedule is asked at: a time computed with
+crates/atomos-holder/src/schedule.rs	Duration::from_secs(1_000)	a moment on the boot clock the property starts at: a time computed with
+crates/atomos-holder/tests/program.rs	Duration::from_millis(1_500)	the Lease's duration of the tests' quick timing, a sound timing handed to the holder (decision 0127): the test's subject
+crates/atomos-holder/tests/program.rs	Duration::from_millis(300)	the renewal of the tests' quick timing, handed to the holder: the test's subject
+crates/atomos-holder/tests/program.rs	Duration::from_millis(50)	the margins of the tests' quick timing, handed to the holder, and the time a fence that never answers is given: its end is the late answer the test expects
+crates/atomos-holder/tests/program.rs	Duration::from_millis(200)	the watchdog interval of the tests' quick timing, handed to the holder: the test's subject
+crates/atomos-holder/tests/program.rs	Duration::from_millis(20)	the margin handed to the fence for a group that never empties: its end is the reset the test expects
+crates/atomos-holder/tests/program.rs	Duration::from_secs(1)	the bound a fence's reply was late by, in the reply the test fence hands back: a value carried, never waited on
+crates/atomos-holder/tests/program.rs	Duration::from_secs(4_000)	the deadline handed to the unit's stop, which the test's fence hears back in its request: a value carried, never waited on
+crates/atomos-holder/tests/program.rs	Duration::from_millis(10_050)	the asker's deadline handed to the fence, 50 ms past the moment its clock starts at: its end is the unconfirmed answer the test expects
+crates/atomos-holder/tests/program.rs	Duration::from_secs(10)	the moment the fence's clock starts at in the test, on the boot clock it is handed: a time computed with
+crates/atomos-holder/tests/program.rs	Duration::from_secs(60)	the fence's own margin, handed to it: the test's subject is that the asker's earlier deadline is held to and this is not waited for
+crates/atomos-holder/tests/program.rs	Duration::from_secs(30)	a bound asserted on what the fence took: half its own minute's margin, which it must not wait for
+crates/atomos-holder/tests/reset.rs	Duration::from_millis(20)	the asker's deadline handed to the fence, 20 ms on: its end is the reset the test expects, never a bound that fails it
+crates/atomos-kubernetes/src/lease.rs	Duration::from_secs(15)	the Lease's duration written into it (decision 0127's L): a value written and read back, never waited on
+crates/atomos-kubernetes/src/node.rs	Duration::from_secs(30)	the 30 s toleration of a lost node (the owner, 2026-12-20) the verdict is computed with against fixed moments: never waited on
+crates/atomos-kubernetes/tests/client.rs	Duration::from_millis(500)	the bound handed to the client for a server that answers later than it: its end is the unanswered request the test expects
+crates/atomos-kubernetes/tests/client.rs	Duration::from_secs(1)	the bound handed to a client that is refused before it asks anything: a value carried, never waited on

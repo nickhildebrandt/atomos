@@ -650,6 +650,7 @@ dependencies = [
  "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
+ "atomos-holder",
  "atomos-image",
  "atomos-ingress-definition",
  "atomos-journal",
@@ -660,6 +661,7 @@ dependencies = [
  "atomos-oci",
  "atomos-password-policy",
  "atomos-programs",
+ "atomos-replication",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1405,6 +1407,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-holder"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-https",
+ "atomos-journal",
+ "atomos-kubernetes",
+ "atomos-peer",
+ "atomos-replication",
+ "atomos-secret",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-time",
+ "atomos-vault",
+ "atomos-version",
+ "jiff",
+ "proptest",
+ "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-hotplug"
 version = "0.1.0"
 dependencies = [
@@ -1618,6 +1645,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-kubernetes"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-https",
+ "atomos-secret",
+ "atomos-testkit",
+ "atomos-vault",
+ "jiff",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "ureq",
+]
+
+[[package]]
 name = "atomos-label-colour"
 version = "0.1.0"
 dependencies = [
@@ -1823,6 +1867,7 @@ dependencies = [
  "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
+ "atomos-holder",
  "atomos-image",
  "atomos-ingress-definition",
  "atomos-init",
@@ -1977,6 +2022,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-holder",
  "atomos-https",
  "atomos-init",
  "atomos-journal",

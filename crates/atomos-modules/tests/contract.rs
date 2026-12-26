@@ -606,7 +606,8 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "k3s",
-        claims: Claimed::Ids(&["k3s:"]),
+        // Its holder of guard Leases is its own, and so are their claims.
+        claims: Claimed::Ids(&["k3s:", "holder:"]),
         // The cluster's authorities read by OpenSSL as the roots k3s takes
         // them for: CA, path length zero, certificates alone.
         oracle: Tests(&["openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone"]),
@@ -898,10 +899,16 @@ fn named_beginnings() -> Vec<&'static str> {
 }
 
 /// Strings in the derivation shaped as a claim's id that are not one.
-const NOT_CLAIMS: &[(&str, &str)] = &[(
-    "group:adm:r-x",
-    "an entry of an access control list, as `getfacl` writes it",
-)];
+const NOT_CLAIMS: &[(&str, &str)] = &[
+    (
+        "group:adm:r-x",
+        "an entry of an access control list, as `getfacl` writes it",
+    ),
+    (
+        "system:serviceaccount:atomos-csi:atomos-csi-controller",
+        "the CSI controller's user in Kubernetes, which the holder's claims write as",
+    ),
+];
 
 #[test]
 fn every_claim_the_derivation_makes_is_a_module_s_or_said_whose() {

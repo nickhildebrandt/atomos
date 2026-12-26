@@ -125,7 +125,17 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-backup-", false, Layer::Agent),
     ("atomos-dyndns.service", true, Layer::Agent),
     ("atomos-feeds.service", true, Layer::Agent),
+    // And the holder of guard Leases with its fence, which stop the
+    // workload's pods (decision 0127): never in the workload they stop.
+    ("atomos-holder", false, Layer::Agent),
 ];
+
+/// The units that serve a shutdown's stops, in the manager's own
+/// `system.slice`, which a shutdown never stops: the fence of guard Leases,
+/// which the holder's stop asks while the machine shuts down -- when every
+/// layer's slice has its stop queued, and a unit started in one is refused
+/// with it (decision 0127; `systemd::Shutdown::Serves`).
+const SERVING_THE_SHUTDOWN: [&str; 1] = ["atomos-holder-fence@.service"];
 
 /// The units of a person's session that run in their account's slice,
 /// `user-<uid>.slice`, below no layer: the owner's decision that a person's
@@ -179,6 +189,10 @@ fn every_service_says_the_slice_of_the_layer_decision_0152_assigns_it() {
                             .is_some_and(|extension| extension == "slice")),
                     "{case}: {unit}:\n{body}"
                 );
+                continue;
+            }
+            if SERVING_THE_SHUTDOWN.contains(&unit.as_str()) {
+                assert_eq!(said, ["system.slice"], "{case}: {unit}:\n{body}");
                 continue;
             }
             let layer = assigned(&unit);

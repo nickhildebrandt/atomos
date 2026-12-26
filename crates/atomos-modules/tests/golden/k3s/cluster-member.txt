@@ -3,6 +3,38 @@
 # entry of the project's vault, given to the unit that lays them down
 # where k3s finds them (decision 0148).
 give	atomos-k3s-authorities.service	cluster	k3s_lab
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-ingress:x:487:
+atomos-holder:x:560:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-ingress:!::
+atomos-holder:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+atomos-holder:x:560:560:atomos-holder:/nonexistent:/usr/sbin/nologin
 == /etc/rancher/k3s/admission.yaml  file, 0644, 0:0
 # Written by atomos: what every pod is held to as it is admitted (decision 0148).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -94,6 +126,291 @@ kubelet-arg:
   - cgroup-root=/workload
   - kube-reserved=memory=1073741824
 == /etc/rancher/k3s/config.yaml.d  link to /run/atomos-k3s/config.yaml.d, 0777, 0:0
+== /etc/rancher/k3s/guard-leases.yaml  file, 0644, 0:0
+# Written by atomos: who holds a guard Lease and how it is written (decision 0127).
+# Changes here are replaced on the next build; change the configuration instead.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: atomos-holder
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, update]
+  - apiGroups: [""]
+    resources: [nodes]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [pods]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: atomos-holder
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: atomos-holder
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: atomos:holder:node1
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: atomos:holder:node2
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: atomos:holder:node3
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-guard-leases
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [coordination.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [leases]
+  matchConditions:
+    - name: guard
+      expression: >-
+        (has(object.metadata.labels) && 'atomos.dev/guard' in object.metadata.labels) ||
+        (oldObject != null && has(oldObject.metadata.labels) &&
+        'atomos.dev/guard' in oldObject.metadata.labels)
+  variables:
+    - name: holder
+      expression: >-
+        has(object.spec.holderIdentity) ? object.spec.holderIdentity : ''
+    - name: transitions
+      expression: >-
+        has(object.spec.leaseTransitions) ? object.spec.leaseTransitions : 0
+    - name: oldHolder
+      expression: >-
+        oldObject != null && has(oldObject.spec.holderIdentity) ?
+        oldObject.spec.holderIdentity : ''
+    - name: oldTransitions
+      expression: >-
+        oldObject != null && has(oldObject.spec.leaseTransitions) ?
+        oldObject.spec.leaseTransitions : 0
+    - name: machines
+      expression: >-
+        has(object.metadata.annotations) && 'atomos.dev/machines' in object.metadata.annotations ?
+        object.metadata.annotations['atomos.dev/machines'].split(',') : []
+  validations:
+    - expression: >-
+        has(object.metadata.labels) && 'atomos.dev/guard' in object.metadata.labels
+      message: a guard Lease stays one (decision 0127)
+      reason: Forbidden
+    - expression: >-
+        oldObject == null ||
+        (variables.holder == variables.oldHolder ?
+        variables.transitions == variables.oldTransitions :
+        variables.transitions == variables.oldTransitions + 1)
+      message: >-
+        a guard Lease's transitions rise by one where its holder changes, and
+        stay where it does not (decision 0127 rule 2)
+      reason: Forbidden
+    - expression: >-
+        variables.holder == '' || variables.holder in variables.machines
+      message: a guard Lease is held by one of its volume's machines (decision 0127)
+      reason: Forbidden
+    - expression: >-
+        !request.userInfo.username.startsWith('atomos:holder:') ||
+        request.userInfo.username == 'atomos:holder:' + variables.holder ||
+        request.userInfo.username == 'atomos:holder:' + variables.oldHolder
+      message: a holder writes a guard Lease it holds or takes (decision 0127)
+      reason: Forbidden
+    - expression: >-
+        oldObject != null || (variables.holder == '' && variables.transitions == 0)
+      message: a guard Lease is made unheld, at no transitions (decision 0127)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-guard-leases
+spec:
+  policyName: atomos-guard-leases
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-guard-machines
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [coordination.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [leases]
+  matchConditions:
+    - name: guard
+      expression: >-
+        (has(object.metadata.labels) && 'atomos.dev/guard' in object.metadata.labels) ||
+        (oldObject != null && has(oldObject.metadata.labels) &&
+        'atomos.dev/guard' in oldObject.metadata.labels)
+    - name: notTheController
+      expression: >-
+        request.userInfo.username != 'system:serviceaccount:atomos-csi:atomos-csi-controller'
+  variables:
+    - name: machines
+      expression: >-
+        has(object.metadata.annotations) && 'atomos.dev/machines' in object.metadata.annotations ?
+        object.metadata.annotations['atomos.dev/machines'] : ''
+    - name: oldMachines
+      expression: >-
+        oldObject != null && has(oldObject.metadata.annotations) &&
+        'atomos.dev/machines' in oldObject.metadata.annotations ?
+        oldObject.metadata.annotations['atomos.dev/machines'] : ''
+  validations:
+    - expression: >-
+        variables.machines == variables.oldMachines
+      message: a volume's machines are the CSI controller's to name (decision 0127)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-guard-machines
+spec:
+  policyName: atomos-guard-machines
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-guard-holders
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [coordination.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [leases]
+  matchConditions:
+    - name: holder
+      expression: >-
+        request.userInfo.username.startsWith('atomos:holder:')
+  validations:
+    - expression: >-
+        (has(object.metadata.labels) && 'atomos.dev/guard' in object.metadata.labels) ||
+        (oldObject != null && has(oldObject.metadata.labels) &&
+        'atomos.dev/guard' in oldObject.metadata.labels)
+      message: a holder writes guard Leases alone (decision 0389)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-guard-holders
+spec:
+  policyName: atomos-guard-holders
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-guard-gate
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [pods]
+  matchConditions:
+    - name: holder
+      expression: >-
+        request.userInfo.username.startsWith('atomos:holder:')
+  variables:
+    - name: machine
+      expression: >-
+        request.userInfo.username.substring(14)
+    - name: gates
+      expression: >-
+        has(object.spec.schedulingGates) ?
+        object.spec.schedulingGates.map(gate, gate.name) : []
+    - name: oldGates
+      expression: >-
+        has(oldObject.spec.schedulingGates) ?
+        oldObject.spec.schedulingGates.map(gate, gate.name) : []
+  validations:
+    - expression: >-
+        'atomos.dev/holder' in variables.oldGates &&
+        variables.gates == variables.oldGates.filter(gate, gate != 'atomos.dev/holder')
+      message: a holder takes its own gate away, and nothing else (decision 0127)
+      reason: Forbidden
+    - expression: >-
+        has(object.spec.affinity) && has(object.spec.affinity.nodeAffinity) &&
+        has(object.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution) &&
+        object.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms.all(term,
+        has(term.matchFields) && term.matchFields.exists(field,
+        field.key == 'metadata.name' && field.operator == 'In' &&
+        field.values == [variables.machine]))
+      message: a holder releases a pod to its own machine alone (decision 0127)
+      reason: Forbidden
+    - expression: >-
+        (has(object.spec.containers)) == (has(oldObject.spec.containers)) && (!(has(object.spec.containers)) || object.spec.containers == oldObject.spec.containers) &&
+        (has(object.spec.initContainers)) == (has(oldObject.spec.initContainers)) && (!(has(object.spec.initContainers)) || object.spec.initContainers == oldObject.spec.initContainers) &&
+        (has(object.spec.tolerations)) == (has(oldObject.spec.tolerations)) && (!(has(object.spec.tolerations)) || object.spec.tolerations == oldObject.spec.tolerations) &&
+        (has(object.spec.activeDeadlineSeconds)) == (has(oldObject.spec.activeDeadlineSeconds)) && (!(has(object.spec.activeDeadlineSeconds)) || object.spec.activeDeadlineSeconds == oldObject.spec.activeDeadlineSeconds) &&
+        (has(object.spec.terminationGracePeriodSeconds)) == (has(oldObject.spec.terminationGracePeriodSeconds)) && (!(has(object.spec.terminationGracePeriodSeconds)) || object.spec.terminationGracePeriodSeconds == oldObject.spec.terminationGracePeriodSeconds) &&
+        (has(object.spec.nodeSelector)) == (has(oldObject.spec.nodeSelector)) && (!(has(object.spec.nodeSelector)) || object.spec.nodeSelector == oldObject.spec.nodeSelector) &&
+        (has(object.spec.affinity) && has(object.spec.affinity.nodeAffinity) && has(object.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution)) == (has(oldObject.spec.affinity) && has(oldObject.spec.affinity.nodeAffinity) && has(oldObject.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution)) && (!(has(object.spec.affinity) && has(object.spec.affinity.nodeAffinity) && has(object.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution)) || object.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution == oldObject.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution) &&
+        (has(object.metadata.labels)) == (has(oldObject.metadata.labels)) && (!(has(object.metadata.labels)) || object.metadata.labels == oldObject.metadata.labels) &&
+        (has(object.metadata.annotations)) == (has(oldObject.metadata.annotations)) && (!(has(object.metadata.annotations)) || object.metadata.annotations == oldObject.metadata.annotations) &&
+        (has(object.metadata.finalizers)) == (has(oldObject.metadata.finalizers)) && (!(has(object.metadata.finalizers)) || object.metadata.finalizers == oldObject.metadata.finalizers) &&
+        (has(object.metadata.ownerReferences)) == (has(oldObject.metadata.ownerReferences)) && (!(has(object.metadata.ownerReferences)) || object.metadata.ownerReferences == oldObject.metadata.ownerReferences)
+      message: >-
+        a holder changes nothing of a pod but its gate and its machine
+        (decision 0127)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-guard-gate
+spec:
+  policyName: atomos-guard-gate
+  validationActions: [Deny]
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-guard-deletes
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [coordination.k8s.io]
+        apiVersions: [v1]
+        operations: [DELETE]
+        resources: [leases]
+  matchConditions:
+    - name: guard
+      expression: >-
+        has(oldObject.metadata.labels) && 'atomos.dev/guard' in oldObject.metadata.labels
+  validations:
+    - expression: >-
+        request.userInfo.username == 'system:serviceaccount:atomos-csi:atomos-csi-controller'
+      message: a guard Lease is the CSI controller's to delete (decision 0127)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-guard-deletes
+spec:
+  policyName: atomos-guard-deletes
+  validationActions: [Deny]
 == /etc/rancher/k3s/pod-security-labels.yaml  file, 0644, 0:0
 # Written by atomos: no namespace labelled with less than the restricted standard (decision 0148).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -138,6 +455,149 @@ spec:
 mirrors: {}
 configs: {}
 == /etc/rancher/node  link to /var/lib/rancher/k3s/node, 0777, 0:0
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-ingress:!:::::::
+atomos-holder:!:::::::
+== /etc/systemd/system/atomos-holder-fence.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-holder-fence service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Stop the pods the holder of guard Leases names
+DefaultDependencies=no
+Before=sockets.target
+
+[Socket]
+ListenStream=/run/atomos-holder-fence
+Accept=yes
+SocketUser=atomos-holder
+SocketGroup=atomos-holder
+SocketMode=0600
+DirectoryMode=0755
+MaxConnections=4
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/atomos-holder-fence@.service  file, 0644, 0:0
+# Written by atomos: the atomos-holder-fence service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Stop the pods the holder of guard Leases names
+DefaultDependencies=no
+FailureAction=reboot-immediate
+
+[Service]
+Type=exec
+Slice=system.slice
+StandardError=journal+console
+StandardInput=socket
+StandardOutput=journal
+ExecStart=/usr/lib/atomos/atomos-holder fence /sys/fs/cgroup/workload.slice/workload-kubepods.slice
+Restart=no
+DynamicUser=yes
+X-AtomosLeavesNothing=it writes the kill and freeze files of the pods' control groups, which are the kernel's, and makes nothing
+ReadWritePaths=-/sys/fs/cgroup/workload.slice/workload-kubepods.slice
+MemoryMax=16M
+TasksMax=1
+RuntimeMaxSec=10s
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=CAP_DAC_OVERRIDE CAP_SYS_BOOT
+AmbientCapabilities=CAP_DAC_OVERRIDE CAP_SYS_BOOT
+PrivateDevices=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=@reboot
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+== /etc/systemd/system/atomos-holder.service  file, 0644, 0:0
+# Written by atomos: the atomos-holder service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Hold the guard Leases of the volumes on this member
+StartLimitIntervalSec=0
+Wants=k3s.service atomos-k3s-authorities.service
+After=k3s.service atomos-k3s-authorities.service atomos-holder-fence.socket
+
+[Service]
+Type=notify
+Slice=base-agent.slice
+ExecStart=/usr/lib/atomos/atomos-holder hold https://127.0.0.1:6443
+ExecStopPost=/usr/lib/atomos/atomos-holder stop
+Restart=on-failure
+RestartSec=5s
+RestartSteps=4
+RestartMaxDelaySec=1min
+WatchdogSec=2000ms
+WatchdogSignal=SIGKILL
+User=atomos-holder
+Group=atomos-holder
+LoadCredential=authority:/var/lib/rancher/k3s/server/tls/server-ca.crt
+LoadCredential=client:/run/atomos-k3s/holder.pem
+RuntimeDirectory=atomos-holder
+RuntimeDirectoryPreserve=yes
+MemoryMax=64M
+TasksMax=4
+
+# Decided by atomos, not by the service (§12).
+IPAddressDeny=any
+IPAddressAllow=localhost
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+CapabilityBoundingSet=
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+
+[Install]
+WantedBy=multi-user.target
 == /etc/systemd/system/atomos-k3s-authorities.service  file, 0644, 0:0
 # Written by atomos: the atomos-k3s-authorities service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -160,6 +620,7 @@ RestartMaxDelaySec=1min
 User=root
 Group=root
 PrivatePIDs=yes
+Environment=ATOMOS_MEMBER=node1
 LoadCredential=cluster:/run/atomos-keyring/give
 RuntimeDirectory=atomos-k3s
 ReadWritePaths=/var/lib/rancher/k3s
@@ -236,7 +697,9 @@ X-AtomosWholeProc=a granted exception of CONTRIBUTING §15
 
 [Install]
 WantedBy=multi-user.target
+== /etc/systemd/system/multi-user.target.wants/atomos-holder.service  link to ../atomos-holder.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/k3s.service  link to ../k3s.service, 0777, 0:0
+== /etc/systemd/system/sockets.target.wants/atomos-holder-fence.socket  link to ../atomos-holder-fence.socket, 0777, 0:0
 == /usr/bin/k3s  file, 0755, 0:0
 k3s, as a test's build stands it in
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
@@ -267,6 +730,8 @@ enable run-atomos\x2dingress-bpf.mount
 enable atomos-time-retain-journal.timer
 
 # The units the k3s module runs:
+enable atomos-holder-fence.socket
+enable atomos-holder.service
 enable k3s.service
 
 # The units the keyboard module runs:

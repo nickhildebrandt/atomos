@@ -113,6 +113,35 @@ fn systemd_keeps_the_hardware_watchdog_a_minute() {
     assert!(kept.contains("RuntimeWatchdogSec=1min\n"), "{kept}");
 }
 
+/// Requirement: a virtual machine with no watchdog loads the kernel's
+/// software watchdog at boot, which systemd then keeps; a physical one, or
+/// one whose hypervisor gives it a watchdog, does not (decision 0127,
+/// stateless-ha §2.4). Technique: the drop-ins read. Oracle:
+/// systemd.unit(5)'s conditions, and systemd's `modprobe@.service`.
+#[test]
+fn a_virtual_machine_with_no_watchdog_loads_the_software_one_at_boot() {
+    let image = build("", &Nothing);
+    let asked = text(
+        &image,
+        "/etc/systemd/system/modprobe@softdog.service.d/10-atomos.conf",
+    );
+    for condition in [
+        "ConditionCapability=CAP_SYS_MODULE\n",
+        "ConditionVirtualization=vm\n",
+        "ConditionPathExistsGlob=!/dev/watchdog*\n",
+    ] {
+        assert!(asked.contains(condition), "{condition}: {asked}");
+    }
+    let wanted = text(
+        &image,
+        "/etc/systemd/system/sysinit.target.d/20-atomos-softdog.conf",
+    );
+    assert!(
+        wanted.contains("Wants=modprobe@softdog.service\n"),
+        "{wanted}"
+    );
+}
+
 /// What the sensors' script says over `tree`, laid out as the kernel's
 /// `hwmon`: its first minute, the script stopped before the next.
 fn said_over(tree: &[(&str, &str)]) -> String {

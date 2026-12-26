@@ -291,6 +291,21 @@ pub const GREETER: Program = Program {
     profile: "release",
 };
 
+/// `atomos-holder`, built by `crates/atomos-holder`.
+pub const HOLDER: Program = Program {
+    name: "atomos-holder",
+    package: "atomos-holder",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-holder",
+    identifier: None,
+    data: &[],
+    desktop: false,
+    needs: &[],
+    carried: true,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-hotplug`, built by `crates/atomos-hotplug`.
 pub const HOTPLUG: Program = Program {
     name: "atomos-hotplug",
@@ -807,6 +822,7 @@ pub const PROGRAMS: &[Program] = &[
     FILES_THUMBNAILER,
     FORECASTS,
     GREETER,
+    HOLDER,
     HOTPLUG,
     INGRESS,
     INIT,

@@ -34,8 +34,15 @@ What the build writes for a member:
   policy, the admission configuration and an empty `registries.yaml` beside
   it; `/etc/rancher/k3s/config.yaml.d` a link into memory, where the start
   writes how it joins.
-- **Two units** through [`systemd-unit`](systemd-unit.md):
-  `atomos-k3s-authorities.service` and `k3s.service`.
+- **Four units** through [`systemd-unit`](systemd-unit.md):
+  `atomos-k3s-authorities.service` and `k3s.service`; the holder of guard
+  Leases, `atomos-holder.service`, and its fence,
+  `atomos-holder-fence@.service` behind `atomos-holder-fence.socket`
+  (decision 0127, below), with the account `atomos-holder`.
+- **The guard Leases' policies**, `/etc/rancher/k3s/guard-leases.yaml`,
+  which `atomos-node cluster-join` lays among k3s's manifests beside the
+  Pod Security labels' policy: the holders' role and three admission
+  policies (below).
 - **The keyring's table** for it: the authorities' unit given the site's
   entry `k3s_<site>`, and nothing else.
 - **A dataset** of the member's pool, `atomos-k3s` at
@@ -92,7 +99,18 @@ roadmap M5.157.
 ## Hardening
 
 - **The authorities' unit** under the baseline but for root (it writes
-  into k3s's data, root's), with no network and the credential alone.
+  into k3s's data, root's), with no network and the credential alone; it
+  issues the holder's certificate, told the member's name in
+  `ATOMOS_MEMBER` (an argument `node1` reads as an interpreter's name to
+  the image's check of commands).
+- **The holder** under the baseline as its own account, with this
+  machine's loopback alone over IP (`IPAddressAllow=localhost`), no
+  capability, its two credentials, 64 MiB and four tasks, in the agents'
+  layer; **the fence** a user of the moment with no network,
+  `CAP_DAC_OVERRIDE` to write the pods' control groups' files and
+  `CAP_SYS_BOOT` with the calls of `@reboot`, the pods' slice writable
+  through `ProtectControlGroups=`, one task, 16 MiB and ten seconds a
+  connection.
 - **k3s's unit** is the container host, `Exception::ContainerHost`, paired
   with `Root::ContainerHost`: the capability bounding set, the system call
   filter, `ProtectKernel*`, `ProtectControlGroups`, `RestrictNamespaces`
@@ -131,6 +149,89 @@ roadmap M5.157.
   start (decision 0148); the kubelet at TLS 1.3; secrets encrypted in etcd
   with `secretbox`; the admin kubeconfig 0600; no registry asked; etcd at
   TLS 1.3 for its clients and its peers.
+
+## The holder of guard Leases
+
+The node agent of the volumes atomos replicates ([decision
+0127](../decisions/0127-volumes-replicated-by-atomos.md), roadmap
+M5.114): `atomos-holder` on every member holds one Kubernetes Lease per
+guarded workload, by `atomos-replication`'s rules, and stops the
+workload's pod before its belief in the Lease may end.
+
+```text
+  atomos-holder.service (hold)          atomos-holder-fence.socket          atomos-holder-fence@.service (fence)
+  account atomos-holder, loopback  -->  /run/atomos-holder-fence, the  -->  a user of the moment, no network,
+  only, no capability, Type=notify      holder's account's alone, one       CAP_DAC_OVERRIDE + CAP_SYS_BOOT:
+  WatchdogSec=2000ms, SIGKILL;          instance per connection, there      freeze + kill the pod's control
+  ExecStopPost: atomos-holder stop      while the machine shuts down        group, confirm populated 0 by the
+  (has the fence stop what it guarded)                                      holder's deadline, else reboot(2);
+                                                                            a failed run resets the machine
+```
+
+- **Its name.** The holder is the API server's user
+  `atomos:holder:<member>`, the common name of a client certificate the
+  authorities' unit issues it from the cluster's clients' authority at
+  every boot (`/run/atomos-k3s/holder.pem`, root's), handed to it as the
+  credential `client` beside the servers' authority, `authority`
+  ([decision 0389](../decisions/0389-one-kubernetes-client-and-the-holder-s-own-name.md)).
+  It reads the member it holds for from that name. The node's own
+  credentials cannot serve: Kubernetes' Node authorizer and k3s's
+  NodeRestriction let a node write its own Node, its own Lease in
+  `kube-node-lease` and the status of pods bound to it -- never a Lease in
+  a workload's namespace, nor a pod's spec, nor a pod not bound to it.
+- **A guard Lease** is a Lease labelled `atomos.dev/guard`, in its
+  workload's namespace, annotated with the machines that hold a copy of
+  its volume (`atomos.dev/machines`, at most 16, which the CSI controller
+  alone writes) and its pod (`atomos.dev/pod`). The holder lists them
+  every renewal period and keeps an agent for each one that names it among
+  the machines.
+- **The ticks** run on a `CLOCK_BOOTTIME` timer: every quarter of the
+  watchdog's interval, at each renewal, and at the moment the holder may
+  hold no more. Each request of the API is made by a thread of its own,
+  bounded at two seconds, so that a slow answer never holds a tick back.
+- **The fence** freezes the pod's control group (`cgroup.freeze`), so
+  that a container the kubelet starts again starts frozen, kills it
+  (`cgroup.kill`) and waits for `populated 0` in `cgroup.events` by
+  `POLLPRI` until the deadline the holder hands it -- the end of the
+  belief the pod ran under, on the boot clock -- or the holder's margin
+  from its start, whichever comes first; a kill it cannot confirm resets
+  the machine by `reboot(2)` with no shutdown, and a run of it that fails
+  (it could not start, ran past its ten seconds, or its reset was
+  refused) resets it through systemd (`FailureAction=reboot-immediate`).
+  A pod with no control group yet is answered as not there, never as
+  stopped: the holder keeps it recorded and fences it again at every
+  tick, until the API says it is gone or bound to another member. The
+  records -- each pod's uid, holding its path -- outlast a run of the
+  holder (`RuntimeDirectoryPreserve=yes`), and its next run fences each
+  again. The fence's socket and template have none of systemd's default
+  dependencies, and the template runs in `system.slice`: a shutdown,
+  which stops the holder first, still starts it. A pod is found below the
+  pods' slice by its uid, in the kubelet's layout for each class
+  (`workload-kubepods-pod<uid>.slice`, and the burstable and best-effort
+  ones below their slices). The fence answers the holder's account alone,
+  judged by its peer's credentials (decision 0216).
+- **The gate.** A guarded workload's pod is made with the scheduling gate
+  `atomos.dev/holder`. Once its holder confirmed the Lease, it narrows the
+  pod's node affinity to its own member -- every term required to name it
+  -- and takes the gate away in one write (KEP-3838).
+- **What waits for holder2.** The seal -- the volume read-only and
+  snapshotted after every stop and before every start -- is the next part's
+  (M5.114): until it lands, a workload whose pod claims a volume is never
+  sealed, and so never held; a workload without one is sealed by its pod's
+  read.
+
+The admission policies, each bound with `validationActions: [Deny]`:
+
+| Policy | Matches | Refuses |
+| --- | --- | --- |
+| `atomos-guard-leases` | A write of a guard Lease (it or the Lease it changes labelled) | The label taken away; `leaseTransitions` lower; raised by other than one with a new `holderIdentity`, or changed without one; a holder not among the machines; a holder's write as neither the holder nor the one taking it; a Lease made held, or at transitions above none |
+| `atomos-guard-machines` | A write of a guard Lease by anybody but the CSI controller | A change of `atomos.dev/machines` |
+| `atomos-guard-holders` | A holder's write of a Lease | A Lease that is no guard Lease: the role grants every Lease, as a role names no label |
+| `atomos-guard-gate` | A holder's write of a pod | Anything but its own gate taken away; a node affinity with a term that does not require the holder's own member; any other change a write of a gated pod could make: its containers, init containers, tolerations, deadline, grace period, node selector, preferred node affinity, labels, annotations, finalizers or owners |
+| `atomos-guard-deletes` | A delete of a guard Lease | Anybody's but the CSI controller's: a Lease deleted and made again would start its transitions anew, and an older generation would read as newer. A namespace with guard Leases is deleted once the controller deleted them |
+
+The role `atomos-holder`, bound to every member's holder: Leases read,
+listed and updated (never created), nodes read, pods read and updated.
 
 ## Cut to atomos
 
@@ -182,6 +283,11 @@ Claims of every member (`atomos_config::expectations::k3s`):
 | `k3s:started` | 3 | How k3s started at this boot, read back from the journal: the authorities laid down, and how it joined |
 | `k3s:memory` | 3 | k3s's unit -- every process of it, containerd and etcd among them -- took no more memory at its peak than the image's requirements say it needs at the least, the peak said ([measurement 0136](../measurements/0136-a-k3s-server-s-memory.md)) |
 | `hardening:<key>` | 3 | Each kernel setting the kubelet requires |
+| `holder:policy/<row>` | 3 | The guard policies as a decision table (`atomos_config::expectations::holder`), one row per validation, the transitions' by two: each row's writes asked of the API server with `--dry-run=server` in the name of the user it is about, one admitted and one refused with the validation's own message. Broken by making the row's validation `true`, mended by replacing the policies from k3s's manifest |
+| `holder:gate_released_to_the_holder_only` | 4 | A gated pod and a guard Lease naming this member: the holder takes the gate away and narrows the pod's affinity to this member, and the kubelet makes its control group. Broken by stopping the holder |
+| `holder:partitioned_holder_kills_its_workload` | 4 | That pod with a process of the claim's in its control group: the holder cut from the API server by a table of the claim's own (the holder's account's packets to the API server's port dropped; the cluster keeps its quorum), the holder stops the pod within the Lease's 15 s. Broken by stopping the fence's socket |
+| `holder:hung_agent_is_killed_with_its_workload` | 4 | The holder stopped by `SIGSTOP`: its watchdog kills it, its unit's stop has the fence stop the pod within 15 s, and it is started again. Broken by stopping the fence's socket |
+| `holder:records_outlast_the_holder` | 4 | That pod recorded by its uid with its path; the holder stopped: the record outlasts it, and its stop stops the pod within 15 s; it is started again. Broken by a runtime drop-in that keeps the holder's runtime directory no longer than a run |
 
 The breaker stops k3s and starts it again. The acceptance test boots three
 members and tests the second, which joins the founder: it holds every

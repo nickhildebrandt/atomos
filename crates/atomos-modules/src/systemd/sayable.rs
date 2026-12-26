@@ -375,7 +375,7 @@ fn unsayable_listening(service: &Service) -> Option<String> {
 /// refused; starting the machine again, by a unit with a command of its
 /// own, or with no condition of systemd's; backing off, by a unit whose
 /// start is its run; and a watchdog, by a unit that says nothing to
-/// systemd.
+/// systemd -- or its signal, by one with no watchdog.
 fn unsayable_effects(service: &Service) -> Option<String> {
     if let Restart::Recovering(recovery) | Restart::Persisting(recovery) = service.restart
         && let Some(span) = [recovery.first, recovery.last]
@@ -399,6 +399,12 @@ fn unsayable_effects(service: &Service) -> Option<String> {
                 "{watchdog:?} is not a span of time a unit waits: a number and ms, s, min, h or d"
             ));
         }
+    } else if service.hung == super::Hung::Killed {
+        return Some(
+            "it is killed by a watchdog it does not have: a watchdog's signal is said beside \
+             its interval"
+                .to_owned(),
+        );
     }
     if let Restart::Backing(backoff) = service.restart {
         if matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) {

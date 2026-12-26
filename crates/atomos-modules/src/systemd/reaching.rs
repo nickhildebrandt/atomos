@@ -54,6 +54,12 @@ pub enum Network {
         /// `224.0.0.251`.
         groups: &'static [Group],
     },
+    /// This machine's own services alone, over IP: the machine's network
+    /// namespace, local sockets and IP's, every address but the loopback's
+    /// held by the kernel (`IPAddressDeny=any`, `IPAddressAllow=localhost`)
+    /// -- what a client of the cluster's API server on its own member is:
+    /// the holder of guard Leases (decision 0127).
+    Loopback,
 }
 
 impl Network {
@@ -61,7 +67,7 @@ impl Network {
     pub(super) fn reaches_ip(self) -> bool {
         matches!(
             self,
-            Self::Internet | Self::Link | Self::Ipv4 | Self::Local { .. }
+            Self::Internet | Self::Link | Self::Ipv4 | Self::Local { .. } | Self::Loopback
         )
     }
 
@@ -72,7 +78,7 @@ impl Network {
             // directive allows every family, and so would an empty one.
             Self::None | Self::Interfaces => "none",
             Self::Unix => "AF_UNIX",
-            Self::Internet | Self::Local { .. } => "AF_UNIX AF_INET AF_INET6",
+            Self::Internet | Self::Local { .. } | Self::Loopback => "AF_UNIX AF_INET AF_INET6",
             Self::Kernel => "AF_NETLINK",
             Self::Link => "AF_UNIX AF_INET AF_PACKET",
             Self::Ipv4 => "AF_UNIX AF_INET",
@@ -142,6 +148,9 @@ pub(super) fn reach(out: &mut String, service: &Service) {
             .chain(groups.iter().map(ToString::to_string))
             .collect();
         let _ = writeln!(out, "IPAddressAllow={}", allowed.join(" "));
+    } else if service.network == Network::Loopback {
+        let _ = writeln!(out, "IPAddressDeny=any");
+        let _ = writeln!(out, "IPAddressAllow=localhost");
     } else if !service.network.reaches_ip() {
         let _ = writeln!(out, "IPAddressDeny=any");
     }

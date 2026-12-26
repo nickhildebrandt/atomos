@@ -77,6 +77,12 @@ impl Drift {
     /// bound the cluster-secrets research set for the site's standing.
     pub const STANDARD: Drift = Drift(1_000);
 
+    /// The most a quartz drifts, 10^-4: the upper end of the hardware's
+    /// own error the module's reasoning names, which the time service's
+    /// steering adds to and [`Drift::STANDARD`] covers with it (the node
+    /// agent's test of the two).
+    pub const QUARTZ: Drift = Drift(100);
+
     /// A drift of `parts_per_million`; `None` from a million on, where a
     /// clock might stand still.
     #[must_use]

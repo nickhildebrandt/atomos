@@ -146,6 +146,11 @@ fn the_authorities_are_given_to_a_unit_with_no_network_and_k3s_is_given_nothing(
         authorities.get("ExecStart").map(String::as_str),
         Some(&*format!("{PROGRAM} cluster-authorities"))
     );
+    // Told the member's name, which its holder's certificate is issued for.
+    assert_eq!(
+        authorities.get("Environment").map(String::as_str),
+        Some("ATOMOS_MEMBER=node1")
+    );
     // Tried again until the keyring gives the entry, and never given up.
     for (directive, value) in [
         ("Restart", "on-failure"),
@@ -430,6 +435,7 @@ fn founding() -> atomos_modulekit::step::Step {
     .with("address", "10.9.1.11")
     .with("founder", "true")
     .with("others", "10.9.1.12 10.9.1.13")
+    .with("members", "node1 node2 node3")
 }
 
 /// A sandbox that runs nothing and gives a step no download.
@@ -525,4 +531,176 @@ fn a_step_short_of_an_input_or_of_its_download_or_its_places_is_refused() {
             atomos_error::said(&refused)
         );
     }
+}
+
+/// Verifies: REQ-REPLICATION-17, REQ-REPLICATION-18, REQ-REPLICATION-19,
+/// REQ-REPLICATION-20, REQ-REPLICATION-22.
+/// Requirement: the holder of guard Leases runs under its own account with
+/// this machine's API server alone, is killed outright by a watchdog of
+/// w = 2 s, and its stop has the fence stop what it guarded; the fence is
+/// a user of the moment started for each connection to a socket of the
+/// holder's account's alone, with no network, writing the pods' control
+/// groups and resetting the machine (decision 0127, Consequences;
+/// REQ-REPLICATION-17, REQ-REPLICATION-18, REQ-REPLICATION-22). Technique:
+/// one representative member, read for every directive the requirement
+/// names. Oracle: systemd.service(5), systemd.exec(5), systemd.socket(5)
+/// and systemd.resource-control(5).
+#[test]
+fn the_holder_is_watched_killed_outright_and_fenced_through_a_socket_of_its_own() {
+    let built = common::built_assembled(common::cluster().swap_remove(1));
+    let image = &built.image;
+    let holder = directives(&text(
+        image,
+        &service_unit(atomos_modules::k3s::HOLDER_UNIT),
+    ));
+    let program = atomos_programs::HOLDER.path;
+    for (directive, value) in [
+        ("Type", "notify"),
+        ("User", "atomos-holder"),
+        ("WatchdogSec", "2000ms"),
+        ("WatchdogSignal", "SIGKILL"),
+        (
+            "ExecStart",
+            &*format!("{program} hold https://127.0.0.1:6443"),
+        ),
+        ("ExecStopPost", &*format!("{program} stop")),
+        ("RuntimeDirectory", "atomos-holder"),
+        // Its records outlast a stop the fence could not carry out.
+        ("RuntimeDirectoryPreserve", "yes"),
+        // Stopped before the fence's socket would be.
+        (
+            "After",
+            "k3s.service atomos-k3s-authorities.service atomos-holder-fence.socket",
+        ),
+        ("IPAddressDeny", "any"),
+        ("IPAddressAllow", "localhost"),
+        ("CapabilityBoundingSet", ""),
+        ("LoadCredential", "client:/run/atomos-k3s/holder.pem"),
+        ("Wants", "k3s.service atomos-k3s-authorities.service"),
+    ] {
+        has_directive(&holder, directive, value);
+    }
+    let written = text(image, &service_unit(atomos_modules::k3s::HOLDER_UNIT));
+    assert!(
+        written
+            .contains("LoadCredential=authority:/var/lib/rancher/k3s/server/tls/server-ca.crt\n"),
+        "{written}"
+    );
+    assert!(!written.contains("BindsTo="), "{written}");
+    let fence = directives(&text(
+        image,
+        &format!(
+            "/etc/systemd/system/{}@.service",
+            atomos_modules::k3s::FENCE_UNIT
+        ),
+    ));
+    for (directive, value) in [
+        ("DynamicUser", "yes"),
+        ("StandardInput", "socket"),
+        (
+            "ExecStart",
+            &*format!("{program} fence /sys/fs/cgroup/workload.slice/workload-kubepods.slice"),
+        ),
+        ("CapabilityBoundingSet", "CAP_DAC_OVERRIDE CAP_SYS_BOOT"),
+        ("AmbientCapabilities", "CAP_DAC_OVERRIDE CAP_SYS_BOOT"),
+        (
+            "ReadWritePaths",
+            "-/sys/fs/cgroup/workload.slice/workload-kubepods.slice",
+        ),
+        ("PrivateNetwork", "yes"),
+        ("RestrictAddressFamilies", "AF_UNIX"),
+        // Started while the machine shuts down, and a failed run a reset.
+        ("DefaultDependencies", "no"),
+        ("Slice", "system.slice"),
+        ("FailureAction", "reboot-immediate"),
+    ] {
+        has_directive(&fence, directive, value);
+    }
+    let fence_unit = text(
+        image,
+        &format!(
+            "/etc/systemd/system/{}@.service",
+            atomos_modules::k3s::FENCE_UNIT
+        ),
+    );
+    assert!(
+        fence_unit.contains("SystemCallFilter=@reboot\n"),
+        "{fence_unit}"
+    );
+    assert!(!fence_unit.contains("shutdown.target"), "{fence_unit}");
+    let socket = directives(&text(
+        image,
+        &format!(
+            "/etc/systemd/system/{}.socket",
+            atomos_modules::k3s::FENCE_UNIT
+        ),
+    ));
+    for (directive, value) in [
+        ("ListenStream", atomos_holder::program::FENCE_SOCKET),
+        ("Accept", "yes"),
+        ("SocketUser", "atomos-holder"),
+        ("SocketMode", "0600"),
+        ("DefaultDependencies", "no"),
+        ("Before", "sockets.target"),
+    ] {
+        has_directive(&socket, directive, value);
+    }
+}
+
+/// Asserts that the unit read into `directives` says `value` for
+/// `directive`.
+fn has_directive(
+    directives: &std::collections::BTreeMap<String, String>,
+    directive: &str,
+    value: &str,
+) {
+    assert_eq!(
+        directives.get(directive).map(String::as_str),
+        Some(value),
+        "{directive}: {directives:?}"
+    );
+}
+
+/// Verifies: REQ-REPLICATION-19, REQ-REPLICATION-20.
+/// Requirement: the guard Leases' policies, where `cluster-join` lays them
+/// among k3s's manifests from: the role bound to every member's holder by
+/// its user, which may create no Lease, and each admission policy bound to
+/// refuse (decision 0127 rule 2, decision 0389). Technique: one
+/// representative member. Oracle: Kubernetes' RBAC and
+/// `ValidatingAdmissionPolicy` objects as the API server reads them; what
+/// they admit is the claims' to say against k3s.
+#[test]
+fn every_member_s_holder_is_bound_to_its_role_and_held_to_the_guard_policies() {
+    let built = common::built_assembled(common::cluster().swap_remove(1));
+    let policies = text(&built.image, atomos_node::cluster::GUARD_POLICY);
+    for line in [
+        "kind: ClusterRole\n",
+        "    verbs: [get, list, update]\n",
+        "    name: atomos:holder:node1\n",
+        "    name: atomos:holder:node2\n",
+        "    name: atomos:holder:node3\n",
+        "  policyName: atomos-guard-leases\n",
+        "  policyName: atomos-guard-machines\n",
+        "  policyName: atomos-guard-holders\n",
+        "  policyName: atomos-guard-gate\n",
+        "  policyName: atomos-guard-deletes\n",
+        "        request.userInfo.username.substring(14)\n",
+        // A guard Lease made unheld at none, deleted by the controller alone.
+        "        oldObject != null || (variables.holder == '' && variables.transitions == 0)\n",
+        "        operations: [DELETE]\n",
+        "        request.userInfo.username == \
+         'system:serviceaccount:atomos-csi:atomos-csi-controller'\n",
+        // A released pod's every other field kept, a nested one step by step.
+        "        (has(object.spec.containers)) == (has(oldObject.spec.containers)) && \
+         (!(has(object.spec.containers)) || object.spec.containers == oldObject.spec.containers) &&\n",
+        "        (has(object.spec.affinity) && has(object.spec.affinity.nodeAffinity) && \
+         has(object.spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution)) == ",
+        "        (has(object.metadata.ownerReferences)) == (has(oldObject.metadata.ownerReferences)) && \
+         (!(has(object.metadata.ownerReferences)) || \
+         object.metadata.ownerReferences == oldObject.metadata.ownerReferences)\n      message",
+    ] {
+        assert!(policies.contains(line), "{line:?}:\n{policies}");
+    }
+    assert_eq!(policies.matches("validationActions: [Deny]\n").count(), 5);
+    assert!(!policies.contains("create"), "{policies}");
 }

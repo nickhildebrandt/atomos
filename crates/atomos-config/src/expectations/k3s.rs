@@ -296,6 +296,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         pod_security(origin("sites.cluster")),
         pod_sources(name, origin("sites.cluster")),
     ])
+    .chain(super::holder::derive(cluster, name, origin))
     .collect()
 }
 
@@ -570,6 +571,22 @@ mod tests {
                 "k3s:tls/etcd_peers",
                 "k3s:pod_security_labels",
                 "k3s:pod_sources",
+                "holder:policy/a_guard_stays_one",
+                "holder:policy/transitions_stay_with_the_holder",
+                "holder:policy/transitions_rise_by_one_with_a_new_holder",
+                "holder:policy/held_by_one_of_its_machines",
+                "holder:policy/a_holder_writes_as_itself",
+                "holder:policy/made_unheld_at_no_transitions",
+                "holder:policy/machines_by_the_controller_alone",
+                "holder:policy/a_holder_writes_guard_leases_alone",
+                "holder:policy/a_holder_lifts_its_own_gate_alone",
+                "holder:policy/a_pod_released_to_its_holder_alone",
+                "holder:policy/a_holder_changes_nothing_else_of_a_pod",
+                "holder:policy/deleted_by_the_controller_alone",
+                "holder:gate_released_to_the_holder_only",
+                "holder:partitioned_holder_kills_its_workload",
+                "holder:hung_agent_is_killed_with_its_workload",
+                "holder:records_outlast_the_holder",
             ]
         );
         let argv = |id: &str| argv(&claims, id);
@@ -731,8 +748,10 @@ mod tests {
             }
         }
         // The client of the readiness, the node, the voters, the layer,
-        // the policy's two and the pods' sources.
-        assert_eq!(asked, 7);
+        // the policy's two and the pods' sources; and the holder's, one in
+        // each of the decision table's twelve rows and of its own four
+        // claims.
+        assert_eq!(asked, 23);
     }
 
     #[test]

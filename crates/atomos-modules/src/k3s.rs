@@ -49,9 +49,10 @@
 
 use std::fmt::Write as _;
 
+use atomos_config::layers::Layer;
 use atomos_config::project::{
-    CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SHA256, K3S_SIZE, K3S_VERSION, POD_RANGE,
-    PODS_ROOT, SERVICE_RANGE,
+    CLUSTER_DATA, CLUSTER_RESOLVER, HOLDER_ACCOUNT, K3S_PROGRAM, K3S_SHA256, K3S_SIZE, K3S_VERSION,
+    POD_RANGE, PODS_ROOT, PODS_SLICE, SERVICE_RANGE,
 };
 use atomos_config::requirements::CLUSTER_MEMORY;
 use atomos_config::schema::telemetry::PROGRAM;
@@ -61,12 +62,16 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::download::Wanted;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::step::Step;
-use atomos_node::cluster::{CREDENTIAL, DROP_INS, RUNTIME, TOKEN};
+use atomos_node::cluster::{
+    API_PORT, CREDENTIAL, DROP_INS, GUARD_POLICY, HOLDER_CLIENT, MEMBER, RUNTIME, TOKEN,
+};
 
+use crate::account::{self, Account};
 use crate::systemd::{
-    self, Directories, Exception, Kind, Limits, Network, Patience, Recovery, Restart, Root, User,
+    self, Accepting, Address, Answers, Capability, Directories, Exception, Hung, Kind, Limits,
+    Network, Patience, Recovery, Restart, Root, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -138,6 +143,22 @@ pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities";
 /// k3s's unit.
 pub const UNIT: &str = "k3s";
 
+/// The holder of the guard Leases on the member (decision 0127): its unit,
+/// and the fence's unit, a template started for each connection. Its
+/// account, whose alone the fence's socket is, is the configuration's
+/// ([`HOLDER_ACCOUNT`]), whose claims cut it from the API server.
+pub const HOLDER_UNIT: &str = "atomos-holder";
+
+/// The fence's unit, as its template is named.
+pub const FENCE_UNIT: &str = "atomos-holder-fence";
+
+/// How long the holder may go without telling systemd it is alive, as
+/// `WatchdogSec=` reads a span: the watchdog interval `w` of the timing
+/// the holder holds by (decision 0127 rule 4), in milliseconds.
+fn holder_watchdog() -> String {
+    format!("{}ms", atomos_holder::program::TIMING.watchdog.as_millis())
+}
+
 /// How k3s and the authorities' unit are started again after they failed:
 /// soon, as a member that could not join yet waits for one that answers and
 /// the authorities wait for the keyring, and never given up.
@@ -159,6 +180,7 @@ const NETWORK: &str = "network";
 const ADDRESS: &str = "address";
 const FOUNDER: &str = "founder";
 const OTHERS: &str = "others";
+const MEMBERS: &str = "members";
 
 /// The module.
 #[derive(Debug)]
@@ -170,7 +192,20 @@ impl Module for K3s {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[systemfile::ID, systemd::ID]
+        &[systemfile::ID, systemd::ID, account::ID]
+    }
+
+    fn programs(&self) -> &'static [Runs] {
+        &[Runs {
+            program: &atomos_programs::HOLDER,
+            mode: 0o755,
+        }]
+    }
+
+    /// On a member of a site's cluster, whose guard Leases it holds
+    /// (decision 0127).
+    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
+        config.cluster.is_some()
     }
 
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
@@ -198,6 +233,15 @@ impl Module for K3s {
         .with(ADDRESS, cluster.address.as_str())
         .with(FOUNDER, (cluster.founder() == name).to_string())
         .with(OTHERS, others.join(" "))
+        .with(
+            MEMBERS,
+            cluster
+                .members
+                .iter()
+                .map(|member| member.name.as_str())
+                .collect::<Vec<_>>()
+                .join(" "),
+        )
         .downloading(BINARY);
         for path in [
             PATH,
@@ -208,11 +252,16 @@ impl Module for K3s {
             AUDIT,
             ADMISSION,
             POLICY,
+            GUARD_POLICY,
         ] {
             step = step.writes(Place::path(path));
         }
         step = step.writes(Place::path(table()));
-        for service in [authorities(), server(true, &[])] {
+        // The holder's account, made in the four files every account is.
+        step = account::DATABASES.iter().fold(step, |step, file| {
+            step.reads(Place::path(*file)).writes(Place::path(*file))
+        });
+        for service in [authorities(name), server(true, &[]), holder(), fence()] {
             for place in systemd::written_by(&service) {
                 step = step.writes(place);
             }
@@ -233,6 +282,7 @@ impl Module for K3s {
             (input(NAME)?, input(SITE)?, input(NETWORK)?, input(ADDRESS)?);
         let founder = input(FOUNDER)? == "true";
         let others: Vec<&str> = input(OTHERS)?.split_whitespace().collect();
+        let members: Vec<&str> = input(MEMBERS)?.split_whitespace().collect();
 
         let binary = build
             .downloaded(BINARY.name)
@@ -267,6 +317,11 @@ impl Module for K3s {
                 POLICY,
                 POLICY_FILE.to_owned(),
                 "no namespace labelled with less than the restricted standard (decision 0148)",
+            ),
+            (
+                GUARD_POLICY,
+                guard_policies(&members),
+                "who holds a guard Lease and how it is written (decision 0127)",
             ),
         ] {
             systemfile::install(
@@ -305,22 +360,27 @@ impl Module for K3s {
                 0o600,
             )
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
-        systemd::install(build.image, ID, &authorities())?;
-        systemd::install(build.image, ID, &server(founder, &others))
+        systemd::install(build.image, ID, &authorities(name))?;
+        systemd::install(build.image, ID, &server(founder, &others))?;
+        account::install(build.image, &Account::service(HOLDER_ACCOUNT))?;
+        systemd::install(build.image, ID, &fence())?;
+        systemd::install(build.image, ID, &holder())
     }
 }
 
 /// The unit that lays the cluster's authorities down: as root, which k3s
 /// reads them as, with no network, given the cluster's entry by the keyring
 /// -- and holding the directory the token and how k3s joins are in, for as
-/// long as it is active.
-fn authorities() -> systemd::Service {
+/// long as it is active; and the certificate of the holder of guard Leases
+/// on the member `name` issued in it ([`HOLDER_CLIENT`]).
+fn authorities(name: &str) -> systemd::Service {
     systemd::Service {
         kind: Kind::Standing,
         // Tried again until the keyring gives the entry, never given up: k3s
         // waits on it, started again by its own recovery.
         restart: Restart::Recovering(RECOVERY),
         user: User::Root(Root::ClusterAuthorities),
+        environment: [(MEMBER.to_owned(), name.to_owned())].into(),
         credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
         directories: Directories {
             runtime: vec![RUNTIME.trim_start_matches("/run/").to_owned()],
@@ -395,6 +455,128 @@ fn server(founder: bool, others: &[&str]) -> systemd::Service {
             .reaching(Network::Internet)
             .excepted(Exception::ContainerHost)
             .wanted_by("multi-user.target")
+    }
+}
+
+/// `atomos-holder.service`: the guard Leases of the member held (decision
+/// 0127), the member its certificate names -- its own account, this machine's API server alone
+/// over IP, no capability. It tells systemd it is alive every quarter of
+/// [`holder_watchdog`], and one that does not is killed outright
+/// (`WatchdogSignal=SIGKILL`); however it stopped, its stop has the fence
+/// stop every pod it recorded as guarded. Its records outlast each run
+/// (`RuntimeDirectoryPreserve=yes`), until the machine stops: a stop the
+/// fence could not carry out leaves them for the next run, which fences
+/// each pod again until the API says it is gone -- the account is its own,
+/// never a user of the moment's. It is ordered after the fence's socket,
+/// so that a shutdown stops it, and its stop asks the fence, before the
+/// socket would go. Its client certificate, which the authorities' unit
+/// issued at the boot's start, and the servers' authority, as credentials.
+fn holder() -> systemd::Service {
+    let authorities = format!("{AUTHORITIES_UNIT}.service");
+    systemd::Service {
+        kind: Kind::Notify,
+        user: User::Fixed(HOLDER_ACCOUNT.to_owned()),
+        restart: Restart::Recovering(RECOVERY),
+        watchdog: Some(holder_watchdog()),
+        hung: Hung::Killed,
+        stop_after: vec![vec![
+            atomos_programs::HOLDER.path.to_owned(),
+            "stop".to_owned(),
+        ]],
+        directories: Directories {
+            runtime: vec![
+                atomos_holder::program::RUNTIME
+                    .trim_start_matches("/run/")
+                    .to_owned(),
+            ],
+            runtime_preserved: true,
+            ..Directories::default()
+        },
+        credentials: vec![
+            (
+                "authority".to_owned(),
+                atomos_node::cluster::servers_authority(std::path::Path::new(CLUSTER_DATA))
+                    .display()
+                    .to_string(),
+            ),
+            ("client".to_owned(), HOLDER_CLIENT.to_owned()),
+        ],
+        // One process and the thread that asks the API.
+        limits: Limits {
+            memory: Some("64M".to_owned()),
+            tasks: Some(4),
+            ..Limits::default()
+        },
+        // Wanted, never required: k3s and its authorities' unit run in the
+        // workload's slice, and a stop of that layer -- or of k3s -- must
+        // not stop the holder with it, which would then stay stopped. A
+        // holder whose API server is gone fences, as its belief runs out.
+        after: vec![
+            format!("{UNIT}.service"),
+            authorities.clone(),
+            format!("{FENCE_UNIT}.socket"),
+        ],
+        wants: vec![format!("{UNIT}.service"), authorities],
+        ..systemd::Service::new(
+            HOLDER_UNIT,
+            "Hold the guard Leases of the volumes on this member",
+        )
+        .in_layer(Layer::Agent)
+        .running(&[
+            atomos_programs::HOLDER.path,
+            "hold",
+            &format!("https://127.0.0.1:{API_PORT}"),
+        ])
+        .reaching(Network::Loopback)
+        .wanted_by("multi-user.target")
+    }
+}
+
+/// `atomos-holder-fence@.service`: the fence (decision 0127), started by
+/// systemd for each connection to its socket, which is the holder's
+/// account's alone -- a user of the moment with no network, which may
+/// write the pods' control groups' files whatever their permissions say,
+/// and reset the machine: what stopping a pod is, and what an unconfirmed
+/// stop ends in. Its namespace is made as each connection starts it, with
+/// the pods' control groups there then. It serves a shutdown's stops
+/// ([`systemd::Shutdown::Serves`]): the holder's stop asks it
+/// then. A run of it that fails -- it could not start, ran past its time,
+/// or its reset was refused -- resets the machine (`Failing::Resets`): a
+/// stop that may not have happened is a reset (decision 0127 rule 5).
+fn fence() -> systemd::Service {
+    let pods = format!("/sys/fs/cgroup/{PODS_SLICE}");
+    systemd::Service {
+        kind: Kind::Exec,
+        restart: Restart::Never,
+        shutdown: systemd::Shutdown::Serves,
+        failing: systemd::Failing::Resets,
+        capabilities: vec![Capability::OverridePermissions, Capability::Reset],
+        accepting: Some(Accepting {
+            at: Address::Path {
+                path: atomos_holder::program::FENCE_SOCKET.to_owned(),
+                account: HOLDER_ACCOUNT.to_owned(),
+            },
+            connections: 4,
+            answers: Answers::InTheJournal,
+        }),
+        // Missing until the kubelet made it: no pod to stop then.
+        writable: vec![format!("-{pods}")],
+        leaves_nothing: Some(
+            "it writes the kill and freeze files of the pods' control groups, which are the \
+             kernel's, and makes nothing"
+                .to_owned(),
+        ),
+        private_devices: true,
+        limits: Limits {
+            memory: Some("16M".to_owned()),
+            tasks: Some(1),
+            time: Some("10s".to_owned()),
+            ..Limits::default()
+        },
+        ..systemd::Service::new(FENCE_UNIT, "Stop the pods the holder of guard Leases names")
+            .in_layer(Layer::Agent)
+            .running(&[atomos_programs::HOLDER.path, "fence", &pods])
+            .reaching(Network::Unix)
     }
 }
 
@@ -564,6 +746,431 @@ spec:
   policyName: atomos-pod-security-labels
   validationActions: [Deny]
 ";
+
+/// The guard Leases' policies (decision 0127), which `atomos-node
+/// cluster-join` lays among k3s's manifests: the role of the holders of
+/// guard Leases on `members`, each known by its certificate's user
+/// ([`atomos_holder::guard::USER`]) -- the Leases read and written, a
+/// node read, a pod read and written -- and five admission policies,
+/// each bound to refuse:
+///
+/// - **The generation token** (`atomos-guard-leases`): a guard Lease
+///   stays one; its `leaseTransitions` never fall, rise by exactly one
+///   where its `holderIdentity` changes and stay where it does not; its
+///   holder is one of its volume's machines ([`atomos_holder::guard::MACHINES`]);
+///   a holder writes a Lease only as its holder or as the one taking it;
+///   and a Lease is made unheld, at no transitions.
+/// - **The machines** (`atomos-guard-machines`): the annotation that names
+///   them written by the CSI controller alone
+///   ([`atomos_holder::guard::MACHINES_WRITER`]).
+/// - **The holders' Leases** (`atomos-guard-holders`): a holder writes
+///   guard Leases alone.
+/// - **The gate** (`atomos-guard-gate`): a holder writes a pod only to
+///   take its own gate ([`atomos_holder::guard::GATE`]) away and nothing
+///   else, and to bind it to its own machine, every term of its node
+///   affinity requiring the machine's name (KEP-3838); every other field
+///   such a write could change -- its containers, tolerations, node
+///   selector, labels and the like -- stays as it was.
+/// - **The deletes** (`atomos-guard-deletes`): a guard Lease deleted by
+///   the CSI controller alone.
+///
+/// Every write the policies match is held to them whoever makes it: they
+/// are the API server's, and the last word on what a guard Lease says.
+#[must_use]
+pub fn guard_policies(members: &[&str]) -> String {
+    use atomos_holder::guard::USER;
+    let mut out = String::from(HOLDER_ROLE);
+    for member in members {
+        let _ = write!(
+            out,
+            "  - apiGroup: rbac.authorization.k8s.io\n    kind: User\n    name: {USER}{member}\n"
+        );
+    }
+    let guarded = guarded();
+    out.push_str(&generation_policy(&guarded));
+    out.push_str(&machines_policy(&guarded));
+    out.push_str(&holders_policy(&guarded));
+    out.push_str(&gate_policy());
+    out.push_str(&deletes_policy());
+    out
+}
+
+/// The deletes' policy (`atomos-guard-deletes`) and its binding: a guard
+/// Lease deleted by the CSI controller alone
+/// ([`atomos_holder::guard::MACHINES_WRITER`]), as its volume is. A Lease
+/// deleted and made again would start its transitions anew, and a holder
+/// that held it before would read its older generation as the newer;
+/// made again, a Lease starts unheld at none (`atomos-guard-leases`). A
+/// namespace with guard Leases in it is deleted once the controller
+/// deleted them: its controller's deletes are refused until then.
+fn deletes_policy() -> String {
+    use atomos_holder::guard::{LABEL, MACHINES_WRITER};
+    format!(
+        "\
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-guard-deletes
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [coordination.k8s.io]
+        apiVersions: [v1]
+        operations: [DELETE]
+        resources: [leases]
+  matchConditions:
+    - name: guard
+      expression: >-
+        has(oldObject.metadata.labels) && '{LABEL}' in oldObject.metadata.labels
+  validations:
+    - expression: >-
+        request.userInfo.username == '{MACHINES_WRITER}'
+      message: a guard Lease is the CSI controller's to delete (decision 0127)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-guard-deletes
+spec:
+  policyName: atomos-guard-deletes
+  validationActions: [Deny]
+"
+    )
+}
+
+/// The holders' Leases' policy (`atomos-guard-holders`) and its binding: a
+/// holder writes guard Leases alone -- the role grants every Lease, as a
+/// role cannot name a label, and no holder may write a node's heartbeat or
+/// a controller's election.
+fn holders_policy(guarded: &str) -> String {
+    use atomos_holder::guard::USER;
+    format!(
+        "\
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-guard-holders
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [coordination.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [leases]
+  matchConditions:
+    - name: holder
+      expression: >-
+        request.userInfo.username.startsWith('{USER}')
+  validations:
+    - expression: >-
+        {guarded}
+      message: a holder writes guard Leases alone (decision 0389)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-guard-holders
+spec:
+  policyName: atomos-guard-holders
+  validationActions: [Deny]
+"
+    )
+}
+
+/// The role of the holders of guard Leases, and the head of its binding,
+/// whose subjects follow: each member's holder.
+const HOLDER_ROLE: &str = "\
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: atomos-holder
+rules:
+  - apiGroups: [coordination.k8s.io]
+    resources: [leases]
+    verbs: [get, list, update]
+  - apiGroups: [\"\"]
+    resources: [nodes]
+    verbs: [get]
+  - apiGroups: [\"\"]
+    resources: [pods]
+    verbs: [get, update]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: atomos-holder
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: atomos-holder
+subjects:
+";
+
+/// Whether a write's object, or the object it changes, is a guard Lease:
+/// what each guard Lease's policy matches.
+fn guarded() -> String {
+    use atomos_holder::guard::LABEL;
+    format!(
+        "(has(object.metadata.labels) && '{LABEL}' in object.metadata.labels) ||
+        (oldObject != null && has(oldObject.metadata.labels) &&
+        '{LABEL}' in oldObject.metadata.labels)"
+    )
+}
+
+/// The generation token's policy (`atomos-guard-leases`) and its binding,
+/// over the guard Leases `guarded` matches.
+fn generation_policy(guarded: &str) -> String {
+    use atomos_holder::guard::{LABEL, MACHINES, USER};
+    format!(
+        "\
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-guard-leases
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [coordination.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [leases]
+  matchConditions:
+    - name: guard
+      expression: >-
+        {guarded}
+  variables:
+    - name: holder
+      expression: >-
+        has(object.spec.holderIdentity) ? object.spec.holderIdentity : ''
+    - name: transitions
+      expression: >-
+        has(object.spec.leaseTransitions) ? object.spec.leaseTransitions : 0
+    - name: oldHolder
+      expression: >-
+        oldObject != null && has(oldObject.spec.holderIdentity) ?
+        oldObject.spec.holderIdentity : ''
+    - name: oldTransitions
+      expression: >-
+        oldObject != null && has(oldObject.spec.leaseTransitions) ?
+        oldObject.spec.leaseTransitions : 0
+    - name: machines
+      expression: >-
+        has(object.metadata.annotations) && '{MACHINES}' in object.metadata.annotations ?
+        object.metadata.annotations['{MACHINES}'].split(',') : []
+  validations:
+    - expression: >-
+        has(object.metadata.labels) && '{LABEL}' in object.metadata.labels
+      message: a guard Lease stays one (decision 0127)
+      reason: Forbidden
+    - expression: >-
+        oldObject == null ||
+        (variables.holder == variables.oldHolder ?
+        variables.transitions == variables.oldTransitions :
+        variables.transitions == variables.oldTransitions + 1)
+      message: >-
+        a guard Lease's transitions rise by one where its holder changes, and
+        stay where it does not (decision 0127 rule 2)
+      reason: Forbidden
+    - expression: >-
+        variables.holder == '' || variables.holder in variables.machines
+      message: a guard Lease is held by one of its volume's machines (decision 0127)
+      reason: Forbidden
+    - expression: >-
+        !request.userInfo.username.startsWith('{USER}') ||
+        request.userInfo.username == '{USER}' + variables.holder ||
+        request.userInfo.username == '{USER}' + variables.oldHolder
+      message: a holder writes a guard Lease it holds or takes (decision 0127)
+      reason: Forbidden
+    - expression: >-
+        oldObject != null || (variables.holder == '' && variables.transitions == 0)
+      message: a guard Lease is made unheld, at no transitions (decision 0127)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-guard-leases
+spec:
+  policyName: atomos-guard-leases
+  validationActions: [Deny]
+"
+    )
+}
+
+/// The machines' policy (`atomos-guard-machines`) and its binding, over the
+/// guard Leases `guarded` matches.
+fn machines_policy(guarded: &str) -> String {
+    use atomos_holder::guard::{MACHINES, MACHINES_WRITER};
+    format!(
+        "\
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-guard-machines
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [coordination.k8s.io]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [leases]
+  matchConditions:
+    - name: guard
+      expression: >-
+        {guarded}
+    - name: notTheController
+      expression: >-
+        request.userInfo.username != '{MACHINES_WRITER}'
+  variables:
+    - name: machines
+      expression: >-
+        has(object.metadata.annotations) && '{MACHINES}' in object.metadata.annotations ?
+        object.metadata.annotations['{MACHINES}'] : ''
+    - name: oldMachines
+      expression: >-
+        oldObject != null && has(oldObject.metadata.annotations) &&
+        '{MACHINES}' in oldObject.metadata.annotations ?
+        oldObject.metadata.annotations['{MACHINES}'] : ''
+  validations:
+    - expression: >-
+        variables.machines == variables.oldMachines
+      message: a volume's machines are the CSI controller's to name (decision 0127)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-guard-machines
+spec:
+  policyName: atomos-guard-machines
+  validationActions: [Deny]
+"
+    )
+}
+
+/// The gate's policy (`atomos-guard-gate`) and its binding.
+fn gate_policy() -> String {
+    use atomos_holder::guard::{GATE, USER};
+    let prefix = USER.len();
+    format!(
+        "\
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-guard-gate
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [\"\"]
+        apiVersions: [v1]
+        operations: [UPDATE]
+        resources: [pods]
+  matchConditions:
+    - name: holder
+      expression: >-
+        request.userInfo.username.startsWith('{USER}')
+  variables:
+    - name: machine
+      expression: >-
+        request.userInfo.username.substring({prefix})
+    - name: gates
+      expression: >-
+        has(object.spec.schedulingGates) ?
+        object.spec.schedulingGates.map(gate, gate.name) : []
+    - name: oldGates
+      expression: >-
+        has(oldObject.spec.schedulingGates) ?
+        oldObject.spec.schedulingGates.map(gate, gate.name) : []
+  validations:
+    - expression: >-
+        '{GATE}' in variables.oldGates &&
+        variables.gates == variables.oldGates.filter(gate, gate != '{GATE}')
+      message: a holder takes its own gate away, and nothing else (decision 0127)
+      reason: Forbidden
+    - expression: >-
+        has(object.spec.affinity) && has(object.spec.affinity.nodeAffinity) &&
+        has(object.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution) &&
+        object.spec.affinity.nodeAffinity.requiredDuringSchedulingIgnoredDuringExecution.nodeSelectorTerms.all(term,
+        has(term.matchFields) && term.matchFields.exists(field,
+        field.key == 'metadata.name' && field.operator == 'In' &&
+        field.values == [variables.machine]))
+      message: a holder releases a pod to its own machine alone (decision 0127)
+      reason: Forbidden
+    - expression: >-
+        {kept}
+      message: >-
+        a holder changes nothing of a pod but its gate and its machine
+        (decision 0127)
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-guard-gate
+spec:
+  policyName: atomos-guard-gate
+  validationActions: [Deny]
+",
+        kept = kept()
+    )
+}
+
+/// The fields of a pod that a write of it may change besides its gates and
+/// its required node affinity -- what the API server lets an update of a
+/// pod change, its scheduling gates held (`ValidatePodUpdate`, KEP-3838),
+/// and the metadata a write may change of any object. A holder's write
+/// keeps each as it was: its certificate releases a pod and does no more,
+/// and the rest of a pod the API server keeps as it was itself.
+const KEPT: [&str; 11] = [
+    "spec.containers",
+    "spec.initContainers",
+    "spec.tolerations",
+    "spec.activeDeadlineSeconds",
+    "spec.terminationGracePeriodSeconds",
+    "spec.nodeSelector",
+    "spec.affinity.nodeAffinity.preferredDuringSchedulingIgnoredDuringExecution",
+    "metadata.labels",
+    "metadata.annotations",
+    "metadata.finalizers",
+    "metadata.ownerReferences",
+];
+
+/// The expression that holds each field of [`KEPT`] as `oldObject` has it:
+/// present in both or in neither, and equal where present -- every step of
+/// a path below `spec` or `metadata` tested, as `has` of a path whose
+/// parent is missing is an error, not false.
+fn kept() -> String {
+    KEPT.iter()
+        .map(|path| {
+            let present = |object: &str| {
+                let mut steps = path.split('.');
+                let mut prefix = format!("{object}.{}", steps.next().unwrap_or_default());
+                steps
+                    .map(|step| {
+                        prefix = format!("{prefix}.{step}");
+                        format!("has({prefix})")
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" && ")
+            };
+            let (new, old) = (present("object"), present("oldObject"));
+            format!("({new}) == ({old}) && (!({new}) || object.{path} == oldObject.{path})")
+        })
+        .collect::<Vec<_>>()
+        .join(" &&\n        ")
+}
 
 #[cfg(test)]
 mod tests {

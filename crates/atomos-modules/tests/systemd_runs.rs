@@ -679,6 +679,26 @@ fn a_service_held_to_the_local_networks_reaches_their_addresses_and_its_groups_a
     assert_eq!(values_of(&internet, "IPAddressAllow"), Vec::<&str>::new());
 }
 
+/// Requirement: a service held to the loopback reaches this machine's own
+/// services over IP, and no other address (decision 0127: the holder of
+/// guard Leases asks its own member's API server alone). Technique: one
+/// representative of the partition, read for every directive that decides
+/// what it reaches. Oracle: systemd.resource-control(5) -- `localhost` is
+/// `127.0.0.0/8` and `::1`, and `IPAddressAllow=` takes precedence over
+/// `IPAddressDeny=any` -- and systemd.exec(5).
+#[test]
+fn a_service_held_to_the_loopback_reaches_this_machine_s_own_services_alone() {
+    let unit = unit_of(&plain().reaching(Network::Loopback));
+    assert_eq!(values_of(&unit, "IPAddressDeny"), ["any"], "{unit}");
+    assert_eq!(values_of(&unit, "IPAddressAllow"), ["localhost"], "{unit}");
+    assert_eq!(
+        values_of(&unit, "RestrictAddressFamilies"),
+        ["AF_UNIX AF_INET AF_INET6"],
+        "{unit}"
+    );
+    assert_eq!(values_of(&unit, "PrivateNetwork"), Vec::<&str>::new());
+}
+
 /// Requirement: a reach of the local networks is written as systemd reads
 /// it, or refused with nothing written. Technique: boundary -- a prefix of
 /// each family's full length and of one bit, and a list of no network.

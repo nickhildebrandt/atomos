@@ -1,0 +1,40 @@
+[package]
+name = "atomos-kubernetes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one client of Kubernetes' API (decision 0127, roadmap M5.114 and M5.37): synchronous, over the one HTTPS client with the cluster's servers' authority as its only anchor and a client certificate its client authority issued, every request bounded; the API's Status read as the refusal it is, and the objects atomos reads and writes -- a Lease, a node's verdict, a pod and its scheduling gate -- each read by one reader of its own and written back whole"
+
+[dependencies]
+# The client's certificate and key, presented to the API server (§12f).
+atomos-cryptography = { workspace = true }
+# Every request over the one HTTPS client, its answer's body read by its
+# one bounded read (Q-237, §5d rule 38).
+atomos-https = { workspace = true }
+# The API's moments: a Lease's `renewTime` written, a taint's `timeAdded`
+# read, by the calendar every HTTP date is counted in (decision 0107).
+jiff = { workspace = true }
+# Kubernetes' objects read as the API writes them, and written back whole.
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+ureq = { workspace = true }
+
+[dev-dependencies]
+# The test client's certificate and key, held as the holder's credential
+# holds them.
+atomos-secret = { workspace = true }
+# The tests' timeouts, and the configuration every property test runs by.
+atomos-testkit = { workspace = true }
+# The certificates of a test's API server and its client, issued as the
+# project's authorities issue them.
+atomos-vault = { workspace = true }
+# Its readers held to any input (§7); the afl targets are
+# fuzz/targets/read_kubernetes_*.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

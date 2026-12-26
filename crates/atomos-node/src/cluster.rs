@@ -64,6 +64,17 @@ pub const TOKEN: &str = "/run/atomos-k3s/token";
 /// from beside its configuration: in memory, written at every start.
 pub const DROP_INS: &str = "/run/atomos-k3s/config.yaml.d";
 
+/// The holder of guard Leases' certificate and key (decision 0127), as the
+/// authorities' unit issues them at its start and the holder's unit is
+/// given them: root's alone, in memory.
+pub const HOLDER_CLIENT: &str = "/run/atomos-k3s/holder.pem";
+
+/// The environment variable the authorities' unit is told the member's
+/// name in: the node's name, which the holder's certificate is issued for.
+/// Never an argument: a node may be called `node1`, which a check of the
+/// image's commands reads as an interpreter's name.
+pub const MEMBER: &str = "ATOMOS_MEMBER";
+
 /// The drop-in that tells k3s how it joins.
 pub const JOINED: &str = "/run/atomos-k3s/config.yaml.d/50-joined.yaml";
 
@@ -81,6 +92,16 @@ pub const POLICY: &str = "/etc/rancher/k3s/pod-security-labels.yaml";
 /// Below [`DATA`], where the policy is laid for k3s to apply at its start:
 /// among the manifests its deploy controller applies.
 pub const POLICY_MANIFEST: &str = "server/manifests/atomos-pod-security-labels.yaml";
+
+/// The policies the image ships for the guard Leases of the volumes atomos
+/// replicates (decision 0127): what may write one, its generation token,
+/// and who holds one -- the roles of the holders of guard Leases, and the
+/// admission policies a write of one is held to.
+pub const GUARD_POLICY: &str = "/etc/rancher/k3s/guard-leases.yaml";
+
+/// Below [`DATA`], where the guard Leases' policies are laid for k3s to
+/// apply at its start, beside [`POLICY_MANIFEST`].
+pub const GUARD_MANIFEST: &str = "server/manifests/atomos-guard-leases.yaml";
 
 /// The credential the keyring gives the authorities' unit: the cluster's
 /// entry of the project's vault.
@@ -404,7 +425,8 @@ pub fn servers_authority(data: &Path) -> PathBuf {
 /// under `data`: how it joins, said to `out` and written as the drop-in
 /// `joined`, with `answers` asking the other members; what the kubelet
 /// keeps, written as the drop-in `reserved`; and the policy at `policy`
-/// laid at [`POLICY_MANIFEST`] under `data`.
+/// laid at [`POLICY_MANIFEST`] under `data`, the guard Leases' at `guards`
+/// at [`GUARD_MANIFEST`].
 ///
 /// # Errors
 ///
@@ -428,6 +450,7 @@ pub fn join(
         kernel,
         cgroups,
         policy,
+        guards,
     } = *places;
     if !token.is_file() {
         return Err(Error::NoToken {
@@ -444,11 +467,14 @@ pub fn join(
     })?;
     let kept = crate::kubelet::reserved(crate::kubelet::Machine::read(kernel)?);
     let shipped = std::fs::read(policy).map_err(failed("reading", policy))?;
+    let guarding = std::fs::read(guards).map_err(failed("reading", guards))?;
     let manifest = data.join(POLICY_MANIFEST);
+    let guard_manifest = data.join(GUARD_MANIFEST);
     for (path, contents) in [
         (joined, joining.drop_in().into_bytes()),
         (reserved, kept.drop_in().into_bytes()),
         (manifest.as_path(), shipped),
+        (guard_manifest.as_path(), guarding),
     ] {
         if let Some(parent) = path.parent() {
             made(parent)?;
@@ -477,6 +503,8 @@ pub struct Places<'a> {
     pub cgroups: &'a Path,
     /// The policy the image ships ([`POLICY`]).
     pub policy: &'a Path,
+    /// The guard Leases' policies the image ships ([`GUARD_POLICY`]).
+    pub guards: &'a Path,
 }
 
 impl Places<'static> {
@@ -491,17 +519,22 @@ impl Places<'static> {
             kernel: Path::new(KERNEL),
             cgroups: Path::new(crate::kubelet::CGROUPS),
             policy: Path::new(POLICY),
+            guards: Path::new(GUARD_POLICY),
         }
     }
 }
 
-/// `atomos-node cluster-authorities`: the cluster's entry, the credential
-/// [`CREDENTIAL`] in the unit's `credentials` directory, laid down under
-/// `data` and its token at `token` ([`lay_down`]), and what was done said
-/// to `journal`. Whether it was.
+/// `atomos-node cluster-authorities`, told the member's name ([`MEMBER`]):
+/// the cluster's entry, the
+/// credential [`CREDENTIAL`] in the unit's `credentials` directory, laid
+/// down under `data` and its token at `token` ([`lay_down`]); the
+/// certificate of the holder of guard Leases on `machine` issued of it
+/// and written to `holder`, root's alone ([`atomos_holder::guard::USER`]);
+/// and what was done said to `journal`. Whether it was.
 pub fn authorities(
     credentials: Option<&std::ffi::OsStr>,
-    (data, token): (&Path, &Path),
+    (data, token, holder): (&Path, &Path, &Path),
+    machine: &str,
     journal: &mut dyn atomos_journal::Journal,
 ) -> bool {
     use atomos_journal::Priority;
@@ -522,7 +555,17 @@ pub fn authorities(
             )
         })
         .and_then(|entry| {
-            lay_down(entry.expose_secret(), data, token).map_err(|error| atomos_error::said(&error))
+            let laid = lay_down(entry.expose_secret(), data, token).map_err(said())?;
+            let issued = Cluster::read(entry.expose_secret())
+                .and_then(|cluster| {
+                    cluster.user(
+                        &format!("{}{machine}", atomos_holder::guard::USER),
+                        std::time::SystemTime::now(),
+                    )
+                })
+                .map_err(said())?;
+            written(holder, issued.expose_secret().as_bytes(), 0o600).map_err(said())?;
+            Ok(laid)
         });
     match laid {
         Ok(laid) => {
@@ -530,7 +573,8 @@ pub fn authorities(
                 journal,
                 Priority::Info,
                 format!(
-                    "the cluster's authorities: {} written, {} there as the vault holds them",
+                    "the cluster's authorities: {} written, {} there as the vault holds them; \
+                     the holder's certificate issued",
                     laid.written, laid.kept
                 ),
             );
@@ -541,6 +585,12 @@ pub fn authorities(
             false
         }
     }
+}
+
+/// What makes of an error the line said of it: made before the call
+/// whose error it maps, on that call's line.
+fn said<E: std::error::Error>() -> impl FnOnce(E) -> String {
+    |error| atomos_error::said(&error)
 }
 
 /// `atomos-node cluster-join`, as `told` says: how k3s starts and what the
@@ -625,7 +675,13 @@ mod tests {
         std::fs::create_dir(&credentials).expect("made");
         let mut said = Vec::new();
         // No credentials directory: nothing to read.
-        assert!(!authorities(None, (&data, &token), &mut said));
+        let holder = directory.path().join("holder.pem");
+        assert!(!authorities(
+            None,
+            (&data, &token, &holder),
+            "alpha",
+            &mut said
+        ));
         assert_eq!(
             text(&said),
             "<3>atomos-node: no credentials directory: the unit gives the cluster's entry as a \
@@ -635,7 +691,8 @@ mod tests {
         said.clear();
         assert!(!authorities(
             Some(credentials.as_os_str()),
-            (&data, &token),
+            (&data, &token, &holder),
+            "alpha",
             &mut said
         ));
         assert!(
@@ -647,7 +704,8 @@ mod tests {
         said.clear();
         assert!(!authorities(
             Some(credentials.as_os_str()),
-            (&data, &token),
+            (&data, &token, &holder),
+            "alpha",
             &mut said
         ));
         assert!(
@@ -661,13 +719,37 @@ mod tests {
         said.clear();
         assert!(authorities(
             Some(credentials.as_os_str()),
-            (&data, &token),
+            (&data, &token, &holder),
+            "alpha",
             &mut said
         ));
         assert_eq!(
             text(&said),
             "<6>atomos-node: the cluster's authorities: 11 written, 0 there as the vault holds \
-             them\n"
+             them; the holder's certificate issued\n"
+        );
+        // The holder's certificate, named for the member, and its key:
+        // root's alone.
+        assert_eq!(mode_of(&holder), 0o600);
+        let pem = std::fs::read(&holder).expect("written");
+        let certificate =
+            atomos_cryptography::certificate::Certificate::read_pem(&pem).expect("a certificate");
+        assert_eq!(
+            certificate.subject_common_name().as_deref(),
+            Some("atomos:holder:alpha")
+        );
+        // Where it cannot be written: said, and a failure.
+        said.clear();
+        assert!(!authorities(
+            Some(credentials.as_os_str()),
+            (&data, &token, &directory.path().join("none/holder.pem")),
+            "alpha",
+            &mut said
+        ));
+        assert!(
+            text(&said).starts_with("<3>atomos-node: writing "),
+            "{}",
+            text(&said)
         );
     }
 
@@ -680,6 +762,8 @@ mod tests {
         let cgroups = cgroups(&directory);
         let policy = directory.path().join("pod-security-labels.yaml");
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
+        let guards = directory.path().join("guard-leases.yaml");
+        std::fs::write(&guards, "kind: ClusterRole\n").expect("written");
         let places = Places {
             data: &data,
             token: &token,
@@ -688,6 +772,7 @@ mod tests {
             kernel: Path::new(KERNEL),
             cgroups: cgroups.path(),
             policy: &policy,
+            guards: &guards,
         };
         let founder = Told {
             founder: true,
@@ -975,6 +1060,8 @@ mod tests {
         let cgroups = cgroups(&directory);
         let policy = directory.path().join("pod-security-labels.yaml");
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
+        let guards = directory.path().join("guard-leases.yaml");
+        std::fs::write(&guards, "kind: ClusterRole\n").expect("written");
         let places = Places {
             data: &data,
             token: &token,
@@ -983,6 +1070,7 @@ mod tests {
             kernel: Path::new(KERNEL),
             cgroups: cgroups.path(),
             policy: &policy,
+            guards: &guards,
         };
         // Where the kernel says nothing of the machine: refused, said.
         let refused = join(
@@ -1035,21 +1123,6 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
-        // No policy shipped: refused, said, before k3s starts.
-        let missing = directory.path().join("absent.yaml");
-        let refused = join(
-            &told,
-            &Places {
-                policy: &missing,
-                ..places
-            },
-            |_, _| true,
-        )
-        .expect_err("refused");
-        assert_eq!(
-            refused.to_string(),
-            format!("reading {}", missing.display())
-        );
         // No workload's slice to enable the kubelet's controllers in:
         // refused, said, before k3s starts.
         let refused = join(
@@ -1070,6 +1143,56 @@ mod tests {
     }
 
     #[test]
+    fn a_policy_the_image_does_not_ship_is_said_before_k3s_starts() {
+        let directory = scratch();
+        let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
+        let (_, entry) = entry();
+        lay_down(&entry, &data, &token).expect("laid");
+        let told = Told {
+            founder: true,
+            others: Vec::new(),
+        };
+        let (joined, reserved) = (
+            directory.path().join("run/config.yaml.d/50-joined.yaml"),
+            directory.path().join("run/config.yaml.d/40-reserved.yaml"),
+        );
+        let cgroups = cgroups(&directory);
+        let policy = directory.path().join("pod-security-labels.yaml");
+        std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
+        let guards = directory.path().join("guard-leases.yaml");
+        std::fs::write(&guards, "kind: ClusterRole\n").expect("written");
+        let places = Places {
+            data: &data,
+            token: &token,
+            joined: &joined,
+            reserved: &reserved,
+            kernel: Path::new(KERNEL),
+            cgroups: cgroups.path(),
+            policy: &policy,
+            guards: &guards,
+        };
+        // No policy shipped, or no guard Leases' policies: refused, said,
+        // before k3s starts.
+        let missing = directory.path().join("absent.yaml");
+        for shipped in [
+            Places {
+                policy: &missing,
+                ..places
+            },
+            Places {
+                guards: &missing,
+                ..places
+            },
+        ] {
+            let refused = join(&told, &shipped, |_, _| true).expect_err("refused");
+            assert_eq!(
+                refused.to_string(),
+                format!("reading {}", missing.display())
+            );
+        }
+    }
+
+    #[test]
     fn joining_asks_with_the_servers_authority_and_writes_the_drop_in() {
         let directory = scratch();
         let (data, token) = (directory.path().join("k3s"), directory.path().join("token"));
@@ -1083,6 +1206,8 @@ mod tests {
         let cgroups = cgroups(&directory);
         let policy = directory.path().join("pod-security-labels.yaml");
         std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
+        let guards = directory.path().join("guard-leases.yaml");
+        std::fs::write(&guards, "kind: ClusterRole\n").expect("written");
         let places = Places {
             data: &data,
             token: &token,
@@ -1091,6 +1216,7 @@ mod tests {
             kernel: Path::new(KERNEL),
             cgroups: cgroups.path(),
             policy: &policy,
+            guards: &guards,
         };
         // Before the authorities' unit laid the token down: k3s does not
         // start, and is started again until it has.
@@ -1146,6 +1272,12 @@ mod tests {
             "kind: ValidatingAdmissionPolicy\n"
         );
         assert_eq!(mode_of(&manifest), 0o600);
+        let guarding = data.join(super::GUARD_MANIFEST);
+        assert_eq!(
+            std::fs::read_to_string(&guarding).expect("laid"),
+            "kind: ClusterRole\n"
+        );
+        assert_eq!(mode_of(&guarding), 0o600);
         // And the kubelet's controllers enabled down to the pods' slice.
         assert_eq!(
             std::fs::read_to_string(

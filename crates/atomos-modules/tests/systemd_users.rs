@@ -13,8 +13,8 @@ mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{
-    self, Backoff, Capability, Device, Kind, Mounting, Network, Recovery, Restart, Root, Service,
-    Succeeding, SystemCalls, User,
+    self, Backoff, Capability, Device, Hung, Kind, Mounting, Network, Recovery, Restart, Root,
+    Service, Succeeding, SystemCalls, User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -499,6 +499,14 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
                 ..plain()
             },
             "\"a while\" is not a span of time a unit waits",
+        ),
+        (
+            Service {
+                kind: Kind::Notify,
+                hung: Hung::Killed,
+                ..plain()
+            },
+            "killed by a watchdog it does not have",
         ),
     ] {
         let mut rootfs = Rootfs::new();
