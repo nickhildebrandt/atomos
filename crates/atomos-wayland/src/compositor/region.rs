@@ -8,7 +8,8 @@
 //! then hands to a surface as its opaque or its input region. A region is
 //! bounded by [`quota::REGION_RECTANGLES`]; a client that adds more is ended
 //! with `wl_display.no_memory`, where Smithay grew the list for as long as
-//! the client sent.
+//! the client sent. Its rectangles count against its client's
+//! [`quota::RETAINED_BYTES`] ([`crate::retained`]).
 
 use std::sync::Mutex;
 
@@ -19,6 +20,7 @@ use crate::compositor::{CompositorHandler, CompositorState, exhausted};
 use crate::geometry::{Logical, Point, Rectangle, Size};
 use crate::locking::locked;
 use crate::quota;
+use crate::retained::{Charge, RetainedHandler, hold};
 
 /// Whether a rectangle adds to a region or takes from it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,6 +30,9 @@ pub enum Operation {
     /// The rectangle is not, whatever came before it.
     Subtract,
 }
+
+/// The bytes a rectangle of a region holds, which its client is charged.
+pub(crate) const RECTANGLE_BYTES: usize = size_of::<(Operation, Rectangle<Logical>)>();
 
 /// A region: its rectangles, applied in the order they came.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -53,6 +58,8 @@ impl Region {
 #[derive(Debug, Default)]
 pub struct RegionData {
     region: Mutex<Region>,
+    /// What its rectangles are counted as, from the first.
+    charge: Mutex<Option<Charge>>,
 }
 
 impl RegionData {
@@ -66,10 +73,10 @@ impl RegionData {
 
 impl<D> Dispatch<WlRegion, RegionData, D> for CompositorState
 where
-    D: Dispatch<WlRegion, RegionData> + CompositorHandler + 'static,
+    D: Dispatch<WlRegion, RegionData> + CompositorHandler + RetainedHandler + 'static,
 {
     fn request(
-        _state: &mut D,
+        state: &mut D,
         client: &Client,
         _region: &WlRegion,
         request: wl_region::Request,
@@ -97,9 +104,8 @@ where
         if width <= 0 || height <= 0 {
             return;
         }
-        let mut held = locked(&data.region);
-        if held.rectangles.len() >= quota::REGION_RECTANGLES {
-            drop(held);
+        let held = locked(&data.region).rectangles.len();
+        if held >= quota::REGION_RECTANGLES {
             exhausted(
                 client,
                 handle,
@@ -107,7 +113,17 @@ where
             );
             return;
         }
-        held.rectangles.push((
+        let bytes = (held + 1) * RECTANGLE_BYTES;
+        if !hold(
+            state.retained(),
+            &mut locked(&data.charge),
+            client,
+            handle,
+            bytes,
+        ) {
+            return;
+        }
+        locked(&data.region).rectangles.push((
             operation,
             Rectangle::new(Point::new(x, y), Size::new(width, height)),
         ));
