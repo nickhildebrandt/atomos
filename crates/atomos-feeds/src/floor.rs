@@ -38,9 +38,12 @@ pub const NAME: &str = "dbip-country-lite";
 /// bytes by their SHA-256 rather than its address.
 pub const TEMPLATE: &str = "https://download.db-ip.com/free/dbip-country-lite-{month}.csv.gz";
 
-/// The most bytes the month may be: 4.5 MiB packed in December 2026,
-/// room for it to grow fourteenfold.
-pub const MOST: u64 = 64 << 20;
+/// The most bytes the month may be: 4.3 MiB packed in December 2026
+/// (4,507,360 bytes), room for it to grow more than threefold. It is the
+/// bound a build's fetch of it is given its time by -- the phase that pins
+/// it allows a file this large at the slowest rate the fetcher waits out
+/// -- so it is no larger than the file argues for.
+pub const MOST: u64 = 16 << 20;
 
 /// Where the image carries the floor: the month as published
 /// ([`crate::kept::packed_file`]), what is known of it

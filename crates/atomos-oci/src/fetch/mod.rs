@@ -264,7 +264,23 @@ pub struct Settings {
     pub http_proxy: Option<atomos_https::Proxy>,
     /// The proxy an HTTPS address is asked through: `https_proxy`'s.
     pub https_proxy: Option<atomos_https::Proxy>,
+    /// How long a host may send nothing -- before its answer begins or
+    /// within its body -- before the transfer is given up as standing
+    /// still and asked again ([`STILL`]).
+    pub still: Duration,
 }
+
+/// How long a host may send nothing before a transfer is given up as
+/// standing still: as long as a host is given to begin its answer
+/// ([`crate::client::ANSWER`]), one figure for one silence. Measured on a
+/// build machine, idle and beside twice its cores in load (2026-12-26, 60
+/// bodies of db-ip, GitHub and deb.debian.org): the longest gap between
+/// two reads was 60.7 ms, none reached 100 ms; thirty seconds outlast seven
+/// losses of one segment in a row at TCP's least retransmission timeout.
+/// A body that comes steadily, however slowly, never stands still this
+/// long: at [`crate::client::SLOWEST`] a TLS record of 16 KiB arrives every
+/// eighth of a second.
+pub const STILL: Duration = crate::client::ANSWER;
 
 impl Default for Settings {
     fn default() -> Self {
@@ -278,6 +294,7 @@ impl Default for Settings {
             ranged: range::RANGED,
             http_proxy: None,
             https_proxy: None,
+            still: STILL,
         }
     }
 }
@@ -291,6 +308,29 @@ impl Settings {
     #[must_use]
     pub fn unanswered(&self) -> Duration {
         one_hop() + self.pause
+    }
+
+    /// The longest one request takes to be answered -- its name looked
+    /// up, a connection made, the request sent, the answer begun -- where
+    /// it is not lost: an answer without a body, a 404, is had within it.
+    #[must_use]
+    pub fn answered(&self) -> Duration {
+        one_hop()
+    }
+
+    /// The longest [`Fetcher::bytes`] takes for a file of at most `limit`
+    /// bytes, all its attempts together: one request lost on the way and
+    /// asked again ([`Settings::unanswered`]), and one that is answered and
+    /// read whole at the slowest rate waited out ([`Settings::slowest`]).
+    /// `bytes` asks no more once this has passed, and gives up the attempt
+    /// it is in when it does: a stage that fetches such a file allows this
+    /// for it, and its limit never ends a build before the fetch has said
+    /// why it failed.
+    #[must_use]
+    pub fn longest(&self, limit: u64) -> Duration {
+        self.unanswered()
+            .saturating_add(one_hop())
+            .saturating_add(body_budget_at(limit, self.slowest, self.body_at_least))
     }
 }
 
@@ -543,13 +583,25 @@ impl Fetcher {
     /// [`Error::Stopped`] where this fetcher stopped.
     pub fn bytes(&self, url: &str, limit: u64) -> Result<Vec<u8>, Error> {
         let host = host_of(url);
+        let longest = self.inner.settings.longest(limit);
+        let ends = Instant::now() + longest;
         let mut attempt = 0;
         loop {
             attempt += 1;
             let agent = self.inner.slot(self.asker, &host, url, limit)?;
             // Dated once it has its slot: asked at the number then.
             let started = Instant::now();
-            let answer = self.inner.answer(&agent, &host, url, limit);
+            let left = ends.saturating_duration_since(started);
+            if left.is_zero() {
+                self.inner.unslot(&host, (started, None), false);
+                return Err(Error::Unfetched {
+                    url: url.to_owned(),
+                    why: format!(
+                        "not had in the {longest:?} a file of at most {limit} bytes is given"
+                    ),
+                });
+            }
+            let answer = self.inner.answer(&agent, &host, url, (limit, left));
             let ending = answer
                 .as_ref()
                 .map_or_else(transfer::Again::ending, |_| Some(Ending::Answered));
@@ -820,7 +872,11 @@ impl Inner {
                 https: settings.https_proxy.clone(),
             };
             Lane {
-                agent: transfer::agent(controller::MOST.max(settings.most), proxies, https),
+                agent: transfer::agent(
+                    controller::MOST.max(settings.most),
+                    proxies,
+                    (https, settings.still),
+                ),
                 queue: Vec::new(),
                 workers: 0,
                 active: 0,

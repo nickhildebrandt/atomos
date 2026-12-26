@@ -69,6 +69,21 @@ use crate::proxy::{Unforwarded, Untunnelled};
 pub(crate) struct TcpConnector {
     pub(crate) through: Option<Through>,
     pub(crate) liveness: Option<Liveness>,
+    /// How long a wait for input may pass with nothing arriving, where an
+    /// agent bounds it ([`crate::agent_standing_still`]): a peer alive but
+    /// silent, which no probe of the kernel's notices.
+    pub(crate) still: Option<Duration>,
+}
+
+/// A wait for input that passed with nothing arriving for as long as the
+/// agent allows a peer to stand still ([`crate::agent_standing_still`]):
+/// said apart from `ureq`'s own timeouts, which bound a part of the
+/// conversation as a whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("nothing came for {after:?}")]
+pub struct StoodStill {
+    /// How long nothing came.
+    pub after: Duration,
 }
 
 /// How a connection is watched for its peer's network gone, by the kernel:
@@ -240,14 +255,16 @@ impl Connector for TcpConnector {
         if let Some(liveness) = self.liveness {
             watched(&stream, liveness)?;
         }
-        Ok(Some(TcpTransport::new(
+        let mut transport = TcpTransport::new(
             stream,
             LazyBuffers::new(
                 details.config.input_buffer_size(),
                 details.config.output_buffer_size(),
             ),
             forwarding,
-        )))
+        );
+        transport.still = self.still;
+        Ok(Some(transport))
     }
 }
 
@@ -421,12 +438,18 @@ pub(crate) fn left(
 /// connection that died, its probes or what it sent unanswered
 /// ([`Liveness`]), never a bound of `ureq`'s that passed.
 fn timed(error: std::io::Error, timeout: NextTimeout) -> ureq::Error {
-    let died = error.raw_os_error().is_some() && error.kind() == ErrorKind::TimedOut;
-    if !died && matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock) {
+    if passed(&error) {
         ureq::Error::Timeout(timeout.reason)
     } else {
         ureq::Error::Io(error)
     }
+}
+
+/// Whether `error` is the deadline a read or write was given passing --
+/// never the kernel's own `ETIMEDOUT`, which carries the kernel's number.
+fn passed(error: &std::io::Error) -> bool {
+    let died = error.raw_os_error().is_some() && error.kind() == ErrorKind::TimedOut;
+    !died && matches!(error.kind(), ErrorKind::TimedOut | ErrorKind::WouldBlock)
 }
 
 /// The least share of the time to connect an address is given, as `ureq`
@@ -489,6 +512,9 @@ pub(crate) struct TcpTransport {
     socket: Uninterrupted<TcpStream>,
     buffers: LazyBuffers,
     forwarding: Option<Forwarding>,
+    /// How long a wait for input may pass with nothing arriving: none
+    /// where only `ureq`'s timeouts bound it.
+    still: Option<Duration>,
 }
 
 impl TcpTransport {
@@ -499,7 +525,24 @@ impl TcpTransport {
             socket: Uninterrupted::unbounded(stream),
             buffers,
             forwarding,
+            still: None,
         }
+    }
+}
+
+/// When a wait for input that begins `now` ends: by `ureq`'s `timeout`, or
+/// sooner where a peer may stand still for `still` -- with whether that
+/// is the bound that ends it.
+fn waited_until(
+    now: Instant,
+    timeout: NextTimeout,
+    still: Option<Duration>,
+) -> (Option<Instant>, bool) {
+    let given = deadline(now, timeout);
+    match (given, still.map(|still| now + still)) {
+        (Some(given), Some(stood)) if stood < given => (Some(stood), true),
+        (None, Some(stood)) => (Some(stood), true),
+        (given, _) => (given, false),
     }
 }
 
@@ -546,12 +589,17 @@ impl Transport for TcpTransport {
         if let Some(forwarding) = &mut self.forwarding {
             forwarding.beginning = true;
         }
-        self.socket.set_deadline(deadline(Instant::now(), timeout));
+        let (ends, standing) = waited_until(Instant::now(), timeout, self.still);
+        self.socket.set_deadline(ends);
+        let still = self.still;
         let input = self.buffers.input_append_buf();
-        let amount = self
-            .socket
-            .read(input)
-            .map_err(|error| timed(error, timeout))?;
+        let amount = self.socket.read(input).map_err(|error| match still {
+            Some(after) if standing && passed(&error) => ureq::Error::Io(std::io::Error::new(
+                ErrorKind::TimedOut,
+                StoodStill { after },
+            )),
+            _ => timed(error, timeout),
+        })?;
         self.buffers.input_appended(amount);
         // A forward proxy's answer, its status line whole: a `407` is its
         // own, never the origin's.
@@ -597,8 +645,8 @@ mod tests {
     use ureq::unversioned::transport::{LazyBuffers, NextTimeout, Transport as _};
 
     use super::{
-        Forwarding, LEAST_SHARE, TcpTransport, bound, connected, nagled_as, open, origin, share,
-        timed, unproxied,
+        Forwarding, LEAST_SHARE, StoodStill, TcpTransport, bound, connected, nagled_as, open,
+        origin, share, timed, unproxied, waited_until,
     };
 
     /// The timeout `ureq` names for an answer, `after` from now; none where
@@ -643,6 +691,72 @@ mod tests {
             answering: false,
         };
         TcpTransport::new(stream, LazyBuffers::new(64, 64), Some(forwarding))
+    }
+
+    #[test]
+    fn a_wait_ends_by_the_sooner_of_ureq_s_timeout_and_the_silence_allowed() {
+        let now = std::time::Instant::now();
+        let second = Duration::from_secs(1);
+        // Silence shorter than ureq's timeout: it ends the wait, and says so.
+        assert_eq!(
+            waited_until(now, next(Some(second * 30)), Some(second)),
+            (Some(now + second), true)
+        );
+        // ureq's timeout sooner, or no silence allowed: ureq's.
+        assert_eq!(
+            waited_until(now, next(Some(second)), Some(second * 30)),
+            (Some(now + second), false)
+        );
+        assert_eq!(
+            waited_until(now, next(Some(second)), None),
+            (Some(now + second), false)
+        );
+        // No timeout of ureq's: the silence alone; neither, no end.
+        assert_eq!(
+            waited_until(now, next(None), Some(second)),
+            (Some(now + second), true)
+        );
+        assert_eq!(waited_until(now, next(None), None), (None, false));
+        // A tie is ureq's own timeout.
+        assert_eq!(
+            waited_until(now, next(Some(second)), Some(second)),
+            (Some(now + second), false)
+        );
+    }
+
+    #[test]
+    fn a_peer_silent_past_the_silence_allowed_is_said_as_standing_still() {
+        let (client, mut server) = pair();
+        let mut transport = transport(client);
+        transport.still = Some(Duration::from_millis(100));
+        server.write_all(b"HTTP/1.1 200 OK\r\n").expect("written");
+        assert!(transport.await_input(answer()).expect("its first bytes"));
+        let stood = transport
+            .await_input(answer())
+            .expect_err("nothing more came");
+        assert_eq!(
+            crate::stood_still(&stood),
+            Some(Duration::from_millis(100)),
+            "{stood:?}"
+        );
+        // The same, wrapped as a body's reader and TLS wrap it.
+        let wrapped = std::io::Error::other(stood);
+        assert_eq!(
+            crate::stood_still(&wrapped),
+            Some(Duration::from_millis(100))
+        );
+        assert_eq!(
+            crate::stood_still(&StoodStill {
+                after: Duration::from_millis(100)
+            }),
+            Some(Duration::from_millis(100))
+        );
+        // ureq's own timeout, and any other failure, is none.
+        assert_eq!(
+            crate::stood_still(&ureq::Error::Timeout(ureq::Timeout::RecvBody)),
+            None
+        );
+        drop(server);
     }
 
     /// `text` sent through `transport`, as `ureq` sends an output.

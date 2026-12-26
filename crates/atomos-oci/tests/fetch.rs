@@ -845,6 +845,93 @@ proptest! {
     }
 }
 
+/// Settings under which a host may stand still a third of a second, and a
+/// body comes at least at 10 kB a second, never given less than a tenth of
+/// a second: a test of the bounds, waiting little.
+fn bounded() -> Settings {
+    Settings {
+        still: Duration::from_millis(300),
+        slowest: 10_000,
+        body_at_least: Duration::from_millis(100),
+        ..quick()
+    }
+}
+
+/// A small file whose host stands still -- its answer begun, its body
+/// stopped halfway, the connection kept open and nothing more sent -- is
+/// given up once nothing came for the settings' `still`, and asked again;
+/// a host that stands still every time is said as standing still, with the
+/// bytes that came, long before the fetch's own time
+/// (`Settings::longest`). Without the bound the first attempt waited out
+/// the whole body's time, 512 s for a file of 64 MiB at most (2026-12-26,
+/// the probe of the db-ip stage that overran its limit).
+#[test]
+fn a_small_file_whose_host_stands_still_is_asked_again_and_said_with_what_came() {
+    let host = Hosted::start();
+    let content = bytes(41, 20_000);
+    let still = |times| Fault {
+        cut_after: Some(5_000),
+        still: true,
+        times,
+        ..Fault::default()
+    };
+    host.host("/once.csv.gz", content.clone(), still(1));
+    host.host("/always.csv.gz", content.clone(), still(0));
+    let settings = bounded();
+    let fetcher = Scheduler::new(settings.clone()).fetcher();
+    assert_eq!(
+        fetcher
+            .bytes(&host.url("/once.csv.gz"), 64 << 20)
+            .expect("asked again"),
+        content
+    );
+    let began = std::time::Instant::now();
+    let failed = fetcher.bytes(&host.url("/always.csv.gz"), 64 << 20);
+    let took = began.elapsed();
+    assert!(
+        matches!(&failed, Err(Error::Unfetched { why, .. })
+            if why == "stood still: nothing came for 300ms after 5000 bytes"),
+        "{failed:?}"
+    );
+    assert!(took < settings.longest(64 << 20), "{took:?}");
+    let asked: Vec<String> = host.heard().into_iter().map(|heard| heard.path).collect();
+    assert_eq!(
+        asked,
+        [vec!["/once.csv.gz"; 2], vec!["/always.csv.gz"; 4]].concat(),
+        "each attempt asked once"
+    );
+}
+
+/// A body that comes steadily is never taken for one that stood still:
+/// one at twice the slowest rate waited out is had, one at a fifth of it
+/// is given up once the time its length takes at that rate has passed,
+/// said with how many of its bytes came.
+#[test]
+fn a_steady_body_is_had_above_the_slowest_rate_and_said_below_it() {
+    let host = Hosted::start();
+    let content = bytes(43, 4_000);
+    let paced = |rate| Fault {
+        slow: Some(rate),
+        ..Fault::default()
+    };
+    host.host("/steady.csv.gz", content.clone(), paced(20_000));
+    host.host("/crawling.csv.gz", content.clone(), paced(2_000));
+    let fetcher = Scheduler::new(bounded()).fetcher();
+    assert_eq!(
+        fetcher
+            .bytes(&host.url("/steady.csv.gz"), 1 << 20)
+            .expect("steady"),
+        content
+    );
+    let failed = fetcher.bytes(&host.url("/crawling.csv.gz"), 1 << 20);
+    assert!(
+        matches!(&failed, Err(Error::Unfetched { why, .. })
+            if why.starts_with("slower than 10000 bytes a second: ")
+                && why.contains(" of 4000 bytes came in ")),
+        "{failed:?}"
+    );
+}
+
 #[test]
 fn what_a_build_fetched_is_what_the_totals_grew_by_since_it_began() {
     let earlier = Totals {

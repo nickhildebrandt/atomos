@@ -231,12 +231,25 @@ A build pins every download after it plans and before it keys a step, in a
 stage of its own (`Pin downloads: <names>`):
 
 - **A pin the lock list holds** at an address the template makes is taken
-  as it is, and nothing is fetched.
+  as it is, and nothing is fetched: a project whose lock list pins its
+  downloads (`atomos lock update`) builds them from its blob store and needs
+  no publisher's server, nor its month still posted.
 - **By default**, where it holds none, atomos fetches this month's address
   and, where that answers 404 Not Found, the month before's -- the publisher
   has not posted this month's yet -- and nothing further back. Any other
   answer fails the build, naming the download, the module and the address;
-  so does a file larger than the module takes. What arrives is kept in the
+  so does a file larger than the module takes. A fetch is bounded as the
+  fetcher bounds every file of no known hash
+  (`atomos_oci::fetch::Settings::longest`): a host that sends nothing for
+  30 seconds, before its answer or within its body, stood still and is asked
+  again; a body slower than 128 KiB a second over the length the host names
+  is given up; and once the fetch's time -- one request lost and asked
+  again, and the module's most bytes at 128 KiB a second -- has passed, it
+  asks no more. Each is said with the address, the bytes that came and how
+  long. The stage's limit is that time for each download -- for one that names
+  the month, one request lost and one answered more, the 404 its month
+  before is asked after -- so the build says the fetcher's reason, never
+  the stage's limit. What arrives is kept in the
   [blob store](cache.md) by its SHA-256 and pinned for the image, and the
   lock list says it was added, as it says a package.
 - **`--locked`** fetches nothing it does not pin for the image: a step whose

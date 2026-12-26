@@ -116,6 +116,10 @@ pub enum Cut {
     /// The connection reset (`RST`, the socket closed with a linger of
     /// nought): a connection a middlebox or a crashed server drops.
     Reset,
+    /// The connection kept open and nothing more sent, until the peer
+    /// closes it or the server stops: a server alive but silent, which
+    /// every probe of the peer's kernel finds there.
+    Still,
 }
 
 /// An answer, as its origin gives it and the server sends it: a head that
@@ -701,6 +705,13 @@ impl<O: Origin> Serving<O> {
             });
             match (written, answer.cut) {
                 (true, Some((_, Cut::Reset))) => return Ending::Reset,
+                (true, Some((_, Cut::Still))) => {
+                    // Silent until the peer gives up: its close, or the
+                    // server's stop, is what ends the wait.
+                    let mut rest = [0_u8; 512];
+                    while matches!(reader.read(&mut rest), Ok(read) if read > 0) {}
+                    return Ending::Closed;
+                }
                 (true, None) if !closing => {}
                 _ => return Ending::Closed,
             }

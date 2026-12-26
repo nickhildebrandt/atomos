@@ -150,7 +150,11 @@ a package index, a pinned file, a recipe's source is each kept under the
 SHA-256 its signed list or the project's lock list names, and is checked
 against it every time it is read -- by `atomos build --fresh` too, which
 runs every step again but takes its downloads from the cache. A download
-found damaged is thrown away and fetched again, never served.
+found damaged is thrown away and fetched again, never served. A file the
+project's lock list pins -- DB-IP's month of countries, k3s's release,
+pinned by `atomos lock update` -- is taken from this store, so a build
+needs no publisher's server for it; only a store that no longer holds it
+asks the pinned address again.
 
 A collection takes only entries: in a store, a file named in hexadecimal in
 a folder of two hexadecimal characters that begins with the store's own

@@ -99,6 +99,7 @@ pub use failure::Failure;
 pub use link::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN, agent_over, device_gone};
 pub use proxy::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
 pub use retry::{days_since_1970, http_date, retry_after};
+pub use tcp::StoodStill;
 
 /// What an agent is configured with: `ureq`'s builder, which this crate
 /// finishes -- [`ureq::Agent::config_builder`] begins one.
@@ -218,10 +219,6 @@ pub fn agent_resolving(config: Configuration, resolver: impl Resolver) -> ureq::
 /// form with the proxy's credentials (RFC 9112 section 3.2.2) -- GET and
 /// HEAD alone, any other method refused.
 #[must_use]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
-)]
 pub fn agent_through(
     config: Configuration,
     resolver: impl Resolver,
@@ -231,15 +228,71 @@ pub fn agent_through(
         proxies,
         resolver: Arc::new(resolver),
     };
+    agent_over_tcp(config, through, None)
+}
+
+/// [`agent_through`], each wait for input given up -- before an answer
+/// begins and within its body alike -- once nothing has arrived for
+/// `still`: a peer alive but silent, whose kernel answers every probe, is
+/// said as [`StoodStill`] ([`stood_still`]) rather than waited out for the
+/// whole of a body's time.
+#[must_use]
+pub fn agent_standing_still(
+    config: Configuration,
+    resolver: impl Resolver,
+    proxies: Proxies,
+    still: Duration,
+) -> ureq::Agent {
+    let through = Through {
+        proxies,
+        resolver: Arc::new(resolver),
+    };
+    agent_over_tcp(config, through, Some(still))
+}
+
+/// The agent of `config` over the TCP step `through` makes, standing a
+/// silent peer for `still` where it gives a bound, and TLS.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+)]
+fn agent_over_tcp(config: Configuration, through: Through, still: Option<Duration>) -> ureq::Agent {
     ureq::Agent::with_parts(
         finished(config),
         TcpConnector {
             through: Some(through.clone()),
             liveness: None,
+            still,
         }
         .chain(TlsConnector::default()),
         through,
     )
+}
+
+/// How long nothing came where `error` is a wait an agent of
+/// [`agent_standing_still`] gave up for that: found however deep the
+/// error carries it -- a `ureq` error, an I/O error a body's reader or TLS
+/// wrapped it in, or a cause of either.
+#[must_use]
+pub fn stood_still(error: &(dyn std::error::Error + 'static)) -> Option<Duration> {
+    let mut cause = Some(error);
+    while let Some(now) = cause {
+        if let Some(stood) = now.downcast_ref::<StoodStill>() {
+            return Some(stood.after);
+        }
+        // What an I/O error wraps, and what `ureq`'s own wraps, is no
+        // `source()` of theirs: each is stepped into by hand.
+        let wrapped: Option<&(dyn std::error::Error + 'static)> =
+            match now.downcast_ref::<ureq::Error>() {
+                Some(ureq::Error::Io(io)) => Some(io),
+                _ => now
+                    .downcast_ref::<std::io::Error>()
+                    .and_then(std::io::Error::get_ref)
+                    .map(|inner| inner as &(dyn std::error::Error + 'static)),
+            };
+        cause = wrapped.or_else(|| now.source());
+    }
+    None
 }
 
 /// Whether `error` is a proxy's refusal that a request made again meets
@@ -364,6 +417,7 @@ fn device_connector() -> TcpConnector {
     TcpConnector {
         through: None,
         liveness: Some(tcp::NEARBY),
+        still: None,
     }
 }
 
@@ -2095,6 +2149,7 @@ mod tests {
                             resolver: std::sync::Arc::new(Loopback),
                         }),
                         liveness: None,
+                        still: None,
                     },
                     TlsConnector {
                         client,
