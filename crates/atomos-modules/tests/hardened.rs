@@ -401,6 +401,7 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
 const QUIET: Daemon = Daemon {
     unit: "quiet.service",
     layer: Layer::Workload,
+    tasks: None,
     because: &["it answers nobody."],
     families: &[AddressFamily::Unix],
     capabilities: &[],
@@ -448,6 +449,8 @@ fn a_daemon_is_hardened_as_it_is_described() {
     }
     assert!(!written.contains("RuntimeDirectory"), "{written}");
     assert!(!written.contains("ConfigurationDirectoryMode"), "{written}");
+    // A daemon that declares no ceiling of tasks is given none of its own.
+    assert!(!written.contains("TasksMax"), "{written}");
 
     let mut image = common::image();
     harden(
@@ -460,6 +463,7 @@ fn a_daemon_is_hardened_as_it_is_described() {
             runtime: Some("quiet"),
             state: Some("quiet"),
             configuration_mode: Some(0o2750),
+            tasks: Some(1),
             ..QUIET
         },
     )
@@ -478,6 +482,9 @@ fn a_daemon_is_hardened_as_it_is_described() {
         // Its configuration directory's mode as its package has it, in the
         // four digits systemd reads.
         "ConfigurationDirectoryMode=2750\n",
+        // The ceiling of tasks it declares -- bluetoothd's one -- which the
+        // build sums over the workload's units against its bound.
+        "TasksMax=1\n",
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }

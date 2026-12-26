@@ -438,6 +438,12 @@ entries! {
     /// there, or keep it past what the project agreed.
     RETENTION_OUTLIVED = "retention-outlived", Sense, Refused, Configuration, None,
         "A consumer reads data further back than its class keeps it";
+    /// The workload's units declare more tasks than the workload's bound
+    /// holds at the image's least memory (decision 0152 §4): each unit's
+    /// `TasksMax=`, times the instances a socket of its starts, summed --
+    /// a unit that declares none shares what is left, and is not counted.
+    WORKLOAD_TASKS_BEYOND_ITS_BOUND = "workload-tasks-beyond-its-bound", Sense, Refused, Tree, None,
+        "The workload's units declare more tasks than its bound holds";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never

@@ -24,7 +24,9 @@ the workload stands at its bound, a kill outside the workload its first
 failure · **Amended 2026-12-26** (block breakwaits, measurement 0432, the
 coordinator's ruling of that day): §4 -- the workload's tasks a number of
 the machine's, as many processes as half of its throttle holds, and the
-kernel's `pid_max` set on its command line; the attack round -- an attack
+kernel's `pid_max` set on its command line, and the build refusing a
+workload whose units' declared ceilings of tasks do not fit it at the
+image's least memory; the attack round -- an attack
 whose units outlive their kill fails by their names, and the attacks after
 it are not judged, never a pass ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
@@ -140,7 +142,15 @@ third of its pace beside a busy workload at equal shares and all of it at
    unit again takes away (A's effect of 2026-12-26: the journal started
    again failed it in every later round). It does not prove that an
    early unit really had the bound: no round reads a group early enough
-   (roadmap M4.231). The bound half the room above
+   (roadmap M4.231). The build holds the workload's own units to the
+   bound at the image's least memory: the ceilings they declare --
+   `TasksMax=`, times what a socket of a template accepts at once or the
+   instances the image starts -- summed must fit, or the build is
+   refused, naming each unit and the memory at which they fit
+   (`workload-tasks-beyond-its-bound`; the coordinator's ruling of
+   2026-12-26: the rule is that the sum fits). A unit that declares no
+   ceiling -- an operator's service, k3s -- is never counted or refused,
+   and shares what is left. The bound half the room above
    the throttle, as first set, let a workload holding the kernel's memory in
    sockets run the whole machine out of memory in two runs of three.
 5. **Derived per machine, at every start, with no field** -- and **one rule

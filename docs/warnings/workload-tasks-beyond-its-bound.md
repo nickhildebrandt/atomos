@@ -1,0 +1,39 @@
+# workload-tasks-beyond-its-bound
+
+**The workload's units declare more tasks than its bound holds.** ·
+Category: configuration sense · Kind: [refused](README.md#four-kinds) -- an
+error, never acknowledged.
+
+## What it says
+
+Every machine bounds its workload's tasks by its memory: as many processes
+as half of the workload's throttle holds, each at 280 KiB, laid by
+`atomos-init` at every start ([decision 0152](../decisions/0152-layer-isolation.md)
+§4, [measurement 0432](../measurements/0432-the-cost-of-a-process-and-the-workload-s-task-bound.md)).
+The build reckons the same bound at the image's least memory -- what the
+image needs at the minimum, as its record says it -- and sums the ceilings
+the workload's units declare: each unit's `TasksMax=`, times the instances
+a socket of its accepts at once (`MaxConnections=`) or the image starts of
+a template. Where the sum is more than the bound, the build is refused. It
+names each unit with its ceiling, the bound, the least memory, and the
+least memory at which the sum fits.
+
+A unit that declares no ceiling -- an operator's service, k3s, a unit
+whose `TasksMax=` is `infinity` or a share of the machine's -- is not
+counted and never refused: it shares what the units with a ceiling leave
+of the bound, and the finding names it as doing so. Only the build sees
+the units the image carries, so only the build raises it.
+
+## Why it is refused
+
+A unit whose ceiling the workload's bound cannot hold fails at the start
+of a process it was promised, on every machine the image may run on, and
+nothing in the configuration says so before it happens. The bound itself
+is not lowered or raised for it: it is what keeps a fork bomb in the
+workload from taking the machine's memory.
+
+## What to do
+
+Give the machine the memory the finding names -- the image's least memory
+rises with what its parts need -- or let fewer instances run at once: a
+socket's `MaxConnections=`, or fewer instances of a template.

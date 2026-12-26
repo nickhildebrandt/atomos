@@ -76,6 +76,19 @@ base and the workload keeping memory, and with a seat session's 38 %
 | 16 GiB | 12.03 GB | 20,971 | 5.50 GB | 9,586 |
 | 64 GiB | 52.18 GB | 91,001 | 26.07 GB | 45,463 |
 
+The build holds the units of the workload to it at the image's least
+memory: their declared ceilings -- `TasksMax=`, times what a socket of a
+template accepts at once or the instances the image starts -- summed must
+fit, or the build is refused, naming each unit, the bound and the memory at
+which the sum fits
+([`workload-tasks-beyond-its-bound`](../warnings/workload-tasks-beyond-its-bound.md)).
+A shipped desktop's 264 -- the search feed's 64 connections of one task,
+the scanner daemon's 194, the clock's 4 and the wake broker's 2 -- and
+bluetoothd's 1 fit in the 1,123 of its least memory, 5 GiB; a unit with no
+ceiling, an operator's service, k3s, or `atomos-drawing` -- whose tasks are
+Mesa's, and iris's shader compilers grow with the processors without a cap
+(roadmap M4.229) -- is named as sharing what is left.
+
 Tighter than the 80 % of the kernel's tasks it replaces, on every machine:
 on 16 GiB 20,971 against 101,752, on 1.25 GiB with a
 seat 163 against 7,146. A workload that reaches it is refused a fork

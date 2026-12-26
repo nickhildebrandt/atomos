@@ -774,6 +774,10 @@ fn held(
     atomos_config::warnings::held(delivery.file, config, &said)
         .map_err(|error| Error::Held(Box::new(error)))?;
     let entries = assembled.rootfs.len();
+    // What the workload's units declare of tasks, read before the tree is
+    // packed: held to the workload's bound once the image, whose size the
+    // least memory counts, is made.
+    let tasking = crate::units::workload_tasking(&assembled.rootfs);
 
     let (moment, booting) = booting(delivery, &ingredients, version)?;
     let (root, system) = progress::stage(watching, at.pack, || {
@@ -799,6 +803,7 @@ fn held(
         bootable.len(),
         packing.elapsed()
     );
+    within_the_workload_s_tasks(config, delivery.file, &tasking, &bootable)?;
 
     // The UKI, of every target: a virtual machine's disk is the
     // installer's (decision 0141).
@@ -1253,6 +1258,27 @@ fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
         told.push(warning);
     }
     told
+}
+
+/// Stop where the workload's units, `tasking`, declare more tasks than the
+/// workload's bound holds at the least memory of the image `bootable`
+/// (decision 0152 §4): a refused finding of the configuration read from
+/// `file`, which nothing acknowledges -- the build of a machine whose own
+/// units it cannot bound fails, and says at what memory they fit.
+fn within_the_workload_s_tasks(
+    config: &Config,
+    file: &str,
+    tasking: &[atomos_config::requirements::Tasking],
+    bootable: &[u8],
+) -> Result<(), Error> {
+    let least = crate::manifest::needed(config, bootable).minimum.memory;
+    let kept = atomos_config::memory::Shares::of(config).kept();
+    let Some(finding) = atomos_config::requirements::tasks_beyond_the_bound(tasking, least, kept)
+    else {
+        return Ok(());
+    };
+    let said = atomos_config::warnings::said(config, vec![finding], None);
+    atomos_config::warnings::held(file, config, &said).map_err(|error| Error::Held(Box::new(error)))
 }
 
 /// The finished tree audited (`audit::fit_to_ship`), and what it holds held
@@ -1819,6 +1845,44 @@ mod tests {
             .expect("written");
         super::without_auxiliary(&mut kept, &[Cache::Fonts]).expect("left as it is");
         assert!(kept.exists(LIBRARIES_AUXILIARY));
+    }
+
+    /// Verifies: REQ-BOOT-212. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_workload_whose_units_declare_more_tasks_than_its_bound_is_refused() {
+        // A machine of the recommended configuration, its image's least
+        // memory what an empty boot image needs: its workload's own units
+        // within the bound build, one task past it is refused, naming the
+        // unit and the finding; a unit with no ceiling is never counted.
+        use atomos_config::requirements::Tasking;
+        let config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+        let least = crate::manifest::needed(&config, b"").minimum.memory;
+        let kept = atomos_config::memory::Shares::of(&config).kept();
+        let bound = atomos_config::layers::workload_tasks(least, kept);
+        let units = |most: u64| {
+            [
+                Tasking {
+                    unit: "a.service".to_owned(),
+                    most: Some(most),
+                },
+                Tasking {
+                    unit: "web.service".to_owned(),
+                    most: None,
+                },
+            ]
+        };
+        super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(bound), b"")
+            .expect("within its bound");
+        let refused =
+            super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(bound + 1), b"")
+                .expect_err("beyond its bound");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains("The workload's units declare more tasks than its bound holds")
+                && said.contains("a.service"),
+            "{said}"
+        );
     }
 
     /// What the build's refusals of packages are tested on, one shape for
