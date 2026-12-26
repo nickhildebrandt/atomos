@@ -275,11 +275,12 @@ pub(crate) fn number(record: &Record, key: &str) -> Option<i64> {
         })
 }
 
-/// Each of `units` runs under its ceiling, as the machine said in `said`:
-/// its claims `hardening:confined/<unit>` and `hardening:running/<unit>`
+/// Each of `units` runs under its ceiling, as the machine's daemon said on
+/// its own line, `answered` (`Machine::answered`), never the console: its
+/// claims `hardening:confined/<unit>` and `hardening:running/<unit>`
 /// answered.
-pub(crate) fn each_runs_confined(said: &atomos_testkit::qemu::Answered, units: &[&str]) {
-    let reported = super::booted::reported(said);
+pub(crate) fn each_runs_confined(answered: &atomos_testkit::qemu::Answered, units: &[&str]) {
+    let reported = super::booted::reported(answered);
     for unit in units {
         for claim in [
             format!("hardening:confined/{unit}"),
@@ -290,7 +291,7 @@ pub(crate) fn each_runs_confined(said: &atomos_testkit::qemu::Answered, units: &
                     .iter()
                     .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
                 "{claim} was not answered:\n{}",
-                tail(said)
+                tail(answered)
             );
         }
     }

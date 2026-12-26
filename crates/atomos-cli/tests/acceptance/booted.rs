@@ -689,50 +689,6 @@ pub(crate) fn claim_held(answered: &Answered, claim: &str) -> bool {
         )
 }
 
-/// Every answer the daemon's first summary counts was read, in `answered`,
-/// what it said on its line: as many answers of its own (`ok`, `failed`,
-/// `elsewhere`, `unbuilt`) before the summary as the summary's four numbers
-/// add up to -- a line of the claims file it could not read among them,
-/// `TESTD failed <line N>` and why after a tab, which the summary counts
-/// as failed and which names no claim to read as an answer
-/// ([`an_unreadable_claim_line`]). The breaker of the lines the shared
-/// serial console lost (a getty starting on it resets the terminal and
-/// hangs up every description of it, flushing what journald was writing
-/// there): the summary said "214 answered, 0 failed" while six answers
-/// were not there to read. How many: what the summary counts.
-pub(crate) fn every_answer_the_summary_counts(answered: &Answered) -> usize {
-    let lines: Vec<&str> = answered.lines().collect();
-    let summary = lines
-        .iter()
-        .position(|line| line.starts_with("TESTD summary "))
-        .unwrap_or_else(|| panic!("no summary was said:\n{}", tail(answered)));
-    let counted: usize = lines[summary]
-        .trim_start_matches("TESTD summary ")
-        .split(", ")
-        .map(|part| {
-            part.split_once(' ')
-                .and_then(|(number, _)| number.parse::<usize>().ok())
-                .unwrap_or_else(|| panic!("{:?} counts no answers", lines[summary]))
-        })
-        .sum();
-    let read = lines[..summary]
-        .iter()
-        .filter(|line| {
-            an_unreadable_claim_line(line)
-                || atomos_test_world::answer::Answer::read(line).is_some_and(|answer| {
-                    answer.speaker == atomos_test_world::answer::Speaker::Machine
-                })
-        })
-        .count();
-    assert_eq!(
-        read,
-        counted,
-        "the summary counts {counted} answers, and {read} were read:\n{}",
-        tail(answered)
-    );
-    counted
-}
-
 /// How many starts of `machine` its daemon has said it began at so far
 /// (`atomos_test_world::answer::BOOTED`, a line each start): taken before
 /// whatever starts the machine again -- or where its serial line shows a
@@ -767,9 +723,9 @@ pub(crate) fn began_at(machine: &atomos_testkit::qemu::Machine, start: usize, pa
 /// from `0` as its daemon said it began each
 /// (`atomos_test_world::answer::boots`) -- a start whose daemon never
 /// began, as one cut short in its first stage, not among them. That it
-/// reported, and that every answer its summary counts was read whole
-/// ([`every_answer_the_summary_counts`]), is asserted. Never what another
-/// start of the same machine said, however the two fall in time.
+/// reported is asserted, and every round it summed up is held to its
+/// summary as it is read (`Machine::answered`). Never what another start
+/// of the same machine said, however the two fall in time.
 pub(crate) fn reported_at(
     machine: &atomos_testkit::qemu::Machine,
     start: usize,
@@ -788,58 +744,7 @@ pub(crate) fn reported_at(
          report within {patience:?}:\n{}",
         tail(&answered)
     );
-    every_answer_the_summary_counts(&said);
     said
-}
-
-/// Whether `line` is what the daemon says of a line of its claims file it
-/// could not read (`atomos-testd`'s round): `TESTD failed <line N>`, the
-/// line's number, and why after a tab.
-fn an_unreadable_claim_line(line: &str) -> bool {
-    line.strip_prefix("TESTD failed <line ")
-        .and_then(|rest| rest.split_once(">\t"))
-        .is_some_and(|(number, _)| {
-            !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
-        })
-}
-
-/// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (testd's round and summary).
-#[test]
-fn every_answer_the_summary_counts_takes_in_an_unreadable_claim_line_and_misses_none() {
-    let round = [
-        "TESTD booted 0f1e2d3c4b5a69788796a5b4c3d2e1f0",
-        "TESTD failed <line 7>\tan id holds no space",
-        "TESTD ok system:hostname/live [hostname:4]",
-        "TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched",
-        "TESTD elsewhere ssh:reachable/private [ssh:20]\tasked by the prober",
-        "TESTD probed ok ssh:reachable/private [ssh:20]",
-        "TESTD failed <line x>\tno number",
-        "TESTD summary 1 answered, 2 failed, 1 elsewhere, 0 unbuilt",
-        "TESTD ok after:the_summary [x:1]",
-    ];
-    // Each line a record of its own, as the daemon writes them.
-    let said_of = |lines: &[&str]| {
-        Answered::from_records(
-            &lines
-                .iter()
-                .flat_map(|line| atomos_test_world::record::encoded(line).expect("a record"))
-                .collect::<Vec<u8>>(),
-        )
-    };
-    assert_eq!(every_answer_the_summary_counts(&said_of(&round)), 4);
-    // Its breaker: each answer the summary counts lost in turn -- the
-    // unreadable line's among them -- is a count the guard refuses.
-    for lost in 1..=4 {
-        let kept: Vec<&str> = round
-            .iter()
-            .enumerate()
-            .filter(|(at, _)| *at != lost)
-            .map(|(_, line)| *line)
-            .collect();
-        let short = said_of(&kept);
-        let refused = std::panic::catch_unwind(|| every_answer_the_summary_counts(&short));
-        assert!(refused.is_err(), "{short}");
-    }
 }
 
 /// The end of what a machine said, which is where a failure is.

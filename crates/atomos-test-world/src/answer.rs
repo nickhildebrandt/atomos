@@ -349,6 +349,20 @@ pub fn case(claim: &str, name: &str, occurrence: usize) -> String {
     id
 }
 
+/// How the id of each of the operator's own tests begins (Q-186):
+/// `tests:<name>`, a name that holds no `/`.
+pub const OPERATORS_TEST: &str = "tests:";
+
+/// The claim whose suite the case `id` is of, where it is a case of one
+/// ([`case`]): `tests:<name>/<case>` (decision 0277 §5), a test's name
+/// holding no `/`.
+#[must_use]
+pub fn suite_of(id: &str) -> Option<&str> {
+    let rest = id.strip_prefix(OPERATORS_TEST)?;
+    let (name, _) = rest.split_once('/')?;
+    Some(&id[..OPERATORS_TEST.len() + name.len()])
+}
+
 /// A whole number written in decimal digits alone, as `took` is.
 fn decimal(text: &str) -> Option<u64> {
     if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -614,6 +628,15 @@ mod tests {
             "tests:suite/again#2"
         );
         assert_eq!(super::case("tests:suite", "", 1), "tests:suite/");
+        // And back to its claim: a case's, by the test's name, which holds
+        // no `/`; no other claim's, a `/` in its id or not.
+        assert_eq!(
+            super::suite_of(&super::case("tests:suite", "a/b", 1)),
+            Some("tests:suite")
+        );
+        assert_eq!(super::suite_of("tests:suite/a/b"), Some("tests:suite"));
+        assert_eq!(super::suite_of("dns:reaches/9.9.9.9"), None);
+        assert_eq!(super::suite_of("tests:suite"), None);
     }
 
     proptest! {

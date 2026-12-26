@@ -205,9 +205,9 @@ use acceptance::atomos_test::{
     left_unbroken, not_asked, release_tier, reported_alike, the_prober_held_its_own_claims,
 };
 use acceptance::booted::{
-    beside_its_own, claim_held, every_answer_the_summary_counts, every_claim_it_makes_about_itself,
-    hashed_by, it_handed_over, left_out_of, nothing_failed_to_start, nothing_failed_to_start_but,
-    pool_disks, pool_listed, reported, reported_at, tail, the_system_came_up,
+    beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
+    left_out_of, nothing_failed_to_start, nothing_failed_to_start_but, pool_disks, pool_listed,
+    reported, reported_at, tail, the_system_came_up,
 };
 use acceptance::building::{
     SIGNED_CONFIGURATION, Starting, after_staging, around, build_for_with_its_compositor,
@@ -993,7 +993,6 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         "what the login that was killed wrote is still there: {after}"
     );
     let again = machine.ask_again(Timeout::Scenario);
-    every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }

@@ -612,12 +612,16 @@ itself.
 
 ## What it says
 
-One line per claim on its line ([below](#said-on-its-line)) — the answer, the claim, where in the
+A line that begins the round, `TESTD round <n>`, numbered from one each
+time the daemon starts; one line per claim on its line
+([below](#said-on-its-line)) — the answer, the claim, where in the
 configuration it came from in brackets, and after a tab what there is to say
 about it, then the values the answer has, how long asking took among them on
-every line the daemon writes — and a summary:
+every line the daemon writes — and a summary, which every reader holds the
+round to ([below](#said-on-its-line)):
 
 ```
+TESTD round 1
 TESTD ok system:hostname/live [hostname:4]		took=1
 TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"	took=2004
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here	took=0
@@ -760,18 +764,40 @@ command's complaint -- is folded into `; `, as a failed command's lines
 are, in the journal and in the record alike, so that no output of a
 command's reads as a line of its own. An answer is lines the daemon wrote,
 each escaped: a suite's claim and each of its cases travel as one record,
-a line each, and are each a line of the journal's. The daemon holds the
-port's writer while it writes a record: no two of its threads write into
-each other's records. The port is opened as the daemon says its first line; one that has not opened within a minute of
-that is said in its journal, and the daemon answers without it. The
-journal's line is written and let go before the record waits for the
-port: a record held by a harness not yet on the line keeps no other line
-of the daemon's from the journal.
+a line each, and are each a line of the journal's. The port is opened as
+the daemon says its first line; one that has not opened within a minute
+of that is said in its journal, and the daemon answers without it.
+
+**The daemon never waits for the line's other end.** Linux's
+`virtio_console` holds a write back while nobody is on the harness's end
+of the port, and while the harness reads it slowly or not at all; a daemon
+that wrote each record as it said the line stopped with it, every claim of
+the round behind it (2026-12-26: a line said while the other end read
+nothing had not returned after 30 seconds). So the journal's line is
+written as the line is said, and its record handed to a thread of the
+daemon's own, the line's one writer, which writes each whole and in order.
+What that thread has still to write is bounded: a mebibyte of records
+besides the one it writes -- four times a round of the largest image's --
+or a single record however long, where it holds nothing else. A record
+that finds it full is left out, and the thread says how many in a row it
+left out before the next it writes, where they went missing, on the line
+and in the journal:
+
+```text
+TESTD unsent 3
+```
+
+That line fails every round said meanwhile, for every reader (below), and
+one outside every round fails the reading as well. Before a reboot it is
+asked for, and as it ends, the daemon waits for what its writer still
+holds, at most ten seconds: a reader drains a mebibyte in milliseconds,
+and one that reads nothing for so long does not read it later. A write the
+line refuses -- a port taken away -- ends the writer, said in the journal
+as `TESTD unsaid on its line` and why; the daemon answers on, to its
+journal -- as it does where the writer's thread did not start.
 
 The harness connects to the port as the machine starts and reads it for the
-machine's life: Linux's `virtio_console` holds the daemon's write while
-nobody is on the other end, so a record waits rather than being lost, and a
-daemon whose line nobody reads stops at its first word. QEMU logs every
+machine's life, so that the writer's backlog stays empty. QEMU logs every
 octet the daemon writes there (`logfile=`), beside the serial line's own
 log: `testd.log` in a test's workspace, `<machine>.testd.log` in a run's
 directory, which a failed run keeps. A reader takes the log's whole records
@@ -793,6 +819,35 @@ record has and a payload of no text are never excused. One reckoning,
 the end is waited for while the machine runs; once its QEMU has ended, it
 is damage like any other.
 
+**Every round is held to its summary** as it is read
+(`atomos_test_world::summary`, by which the daemon writes its summaries
+too): each round the daemon summed up -- from its `TESTD round <n>` to its
+`TESTD summary`, the prober's from `TESTD probed round <n>` to its
+`TESTD probed summary` -- carries as many answers as its summary counts,
+count by count: `answered` (the answers `ok`), `failed` (and each line of
+the claims file it could not read), `elsewhere` and `unbuilt` of the
+daemon's; `answered` (every answer that did not fail) and `failed` of the
+prober's. A case of a person's suite is counted in none, nor is a
+`skipped`. A count its answers do not add up to fails the reading, saying
+both numbers and how many are missing:
+
+```text
+`TESTD summary 238 answered, 0 failed, 7 elsewhere, 0 unbuilt` counts 238 answered, and its line carried 237: 1 missing
+```
+
+So does a `TESTD unsent` line within the round -- within one no summary
+ended too, whether a new boot cut it short or it is still open where what
+was said ends -- and a round begun again within its boot -- the daemon
+started again in its middle -- before its summary: what that round
+counted is unknown. A round a new boot cut short with no line left out
+fails nothing: nothing summed it up, and whoever waits for its summary
+waits in vain and says so. `atomos test` fails its run so, naming the
+machine and the log; the test kit fails the test. The consoles kept of
+earlier runs show why it matters: a console that lost an answer
+(`TESTD summary 237 answered` over 236 `ok` lines), or ran two answers
+together in a getty's reset, leaves the daemon's line, and the judgement
+read from it, as they were (the test kit's fixtures, `console-loss`).
+
 ### Breaking what it asked
 
 On a boot with `atomos.break` on the command line, which a test image is made
@@ -801,7 +856,7 @@ holding, asks it again, mends it and asks a third time, a line each, and a
 summary:
 
 ```
-TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test
+TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test	asked=TESTD failed system:hostname/live [hostname:4]\tnothing in the output of hostname matched "gw01": broken-by-a-test\ttook=3	mended=TESTD ok system:hostname/live [hostname:4]\t\ttook=2
 TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken
 TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "
 TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
@@ -810,7 +865,20 @@ TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
 
 `failed` is as it should be: the claim failed while it was broken and held
 again once mended, and it says why the claim failed while broken -- what it
-found instead, as its answer said it. `held` is a claim that proves nothing, and `unmended` a
+found instead, as its answer said it. Each claim it asked says too what it
+was answered, after a tab each, escaped as a field of the claims file is:
+while it was broken, `asked=`, and once mended, `mended=` -- each the
+answer's own line; why and each answer cut to a kibibyte where longer,
+saying how many octets it left out, before they are escaped
+(`atomos_test_world::broken`, the one definition the daemon, the prober's
+breaking run in `atomos test` and every reader hold it by). A run keeps
+these lines whether it passed or failed -- `atomos test` in
+`broken/breakers.log`, copied with its machines' consoles where
+`ATOMOS_TEST_CONSOLES` names a directory, the test kit in `breakers.log`
+beside a machine's daemon's log, each test's record under `breakers/` --
+so that a run that passed shows afterwards that each breaker turned its
+claim red for the claim's own reason, not for another. `held` is a claim
+that proves nothing, and `unmended` a
 breaker that is wrong — one that did not mend what it broke, or could not
 break it, as its kind says or by its module's commands; both make the exit
 status non-zero. A script that breaks and fails partway may have changed
@@ -876,8 +944,8 @@ tracked
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
-lines and the same settling as the first, after a line that numbers it from
-two:
+lines and the same settling as the first, after a line that numbers it,
+the first round of the daemon's start being 1:
 
 ```
 TESTD round 2
@@ -925,8 +993,9 @@ refusal of AppArmor that came after the claim was first asked -- of the
 prober's traffic, a disturbance, a breaker -- is its answer then
 (STD-SEC-38).
 **`ask`**, to the prober, is its round again: every claim it was handed
-asked, with the same settling as the first, after a line that numbers it
-from two, `TESTD probed round 2`, and with its summary. Each claim is
+asked, with the same settling as the first, after a line that numbers it,
+`TESTD probed round 2` -- its first round being `TESTD probed round 1` --
+and with its summary. Each claim is
 asked afresh, as one asked by its id is: whether the machine's DHCP server
 answers, which the first round reads from the lease the prober took as the
 machine came up, is asked of a machine that may have been broken since --
@@ -1036,9 +1105,9 @@ the machine keeps its domain with, its secret among them, where it keeps one
 (Q-135), `left-out`, the claims the run
 leaves out (Q-187), and `unasked`
 on the boot that breaks what the machine claims, where it asks no round of
-its own -- the first boot's answered it -- says `TESTD probed summary 0
-answered, 0 failed` once it stands on its wires, and asks only what it is
-asked on its line — the
+its own -- the first boot's answered it -- says `TESTD probed round 1`
+and `TESTD probed summary 0 answered, 0 failed` once it stands on its
+wires, and asks only what it is asked on its line — the
 daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos
 test`](../cli.md#atomos-test-file) or by an acceptance test: after its own
 machine's report it stands on every wire, says so, and answers the kinds the
@@ -1057,6 +1126,7 @@ fifteen seconds after the router took its lease):
 
 ```
 TESTD probing: on every wire, waiting for the machine
+TESTD probed round 1
 TESTD probed ok ssh:reachable/private [ssh.reachable_from:47]
 TESTD probed ok firewall:closed/uplink->private [firewall.routes:-]
 TESTD probed failed services:ntp/dmz [networks.role:31]	udp/123 at 172.16.20.1 does not answer from dmz

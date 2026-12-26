@@ -98,6 +98,9 @@ mod way;
 
 use std::process::ExitCode;
 
+use atomos_test_world::answer::{Speaker, Verdict};
+use atomos_test_world::summary::{self, Counted, Summary};
+
 use self::settling::Monotonic;
 
 /// Where the build puts the claims.
@@ -176,6 +179,9 @@ fn main() -> ExitCode {
     if let Some(ended) = subcommand(&arguments) {
         return ended;
     }
+    // What its writer still holds written before the daemon ends, within its
+    // bound, whichever way it ends.
+    let _finishing = said::Finishing;
     let Some(contents) = begun(&arguments, std::path::Path::new(BOOT_ID)) else {
         return ExitCode::FAILURE;
     };
@@ -194,7 +200,13 @@ fn main() -> ExitCode {
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
     // Each operator's test asked with the files it places in place, placed
     // just before and removed after (roadmap M3.151).
-    let (held, failed) = round(&claims, (&unreadable, &failing), &Monotonic, fixtures::ask);
+    let (held, failed) = round(
+        1,
+        &claims,
+        (&unreadable, &failing),
+        &Monotonic,
+        fixtures::ask,
+    );
 
     // Asked for on this boot: every claim that held, broken, asked again, and
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
@@ -219,8 +231,7 @@ fn main() -> ExitCode {
     asked::serve(said::port(), |command| match command {
         asked::Command::Round => {
             rounds += 1;
-            said::line(&format!("TESTD round {rounds}"));
-            let _ = round(&claims, (&[], &failing), &Monotonic, fixtures::ask);
+            let _ = round(rounds, &claims, (&[], &failing), &Monotonic, fixtures::ask);
         }
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
@@ -238,7 +249,9 @@ fn main() -> ExitCode {
         // on the way up as at the first boot. Said first, as nothing is
         // after.
         asked::Command::Reboot => {
-            said::line("TESTD rebooting");
+            // What its writer still holds written before the machine goes
+            // down, within its bound.
+            said::last("TESTD rebooting");
             match answer::output_within(&["systemctl", "reboot"], REBOOTING) {
                 Ok(ran) if ran.worked => {}
                 Ok(ran) => said::line(&format!("TESTD rebooting failed\t{}", ran.said.trim())),
@@ -507,20 +520,23 @@ fn came_of(word: &str, id: &str, came: Result<(), String>) -> String {
     }
 }
 
-/// Answer every claim, a line each and a summary -- asking again what the
-/// machine does, while it fails, until it has settled ([`settling`]) -- with
-/// a line for each line of the claims file that could not be read. Each
+/// Answer every claim in round `number`, begun by its line, a line each and
+/// a summary -- asking again what the machine does, while it fails, until
+/// it has settled ([`settling`]) -- with a line for each line of the claims
+/// file that could not be read. Each
 /// claim's line is said as soon as its answer is final, so that whoever
 /// watches sees every claim as it is answered rather than all of them at the
 /// end. The machine is asked by `ask` and settles by `clock`: its own
 /// [`answer::about`] and [`Monotonic`], a test's in tests. Which
 /// claims held, and how many failed.
 fn round(
+    number: u32,
     claims: &[claim::Claim],
     (unreadable, failing): (&[claim::Unreadable], &str),
     clock: &impl settling::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
 ) -> (Vec<bool>, usize) {
+    said::line(&summary::begun(Speaker::Machine, number));
     for bad in unreadable {
         said::line(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
     }
@@ -601,19 +617,15 @@ fn round(
         .collect();
 
     let held: Vec<bool> = answers.iter().map(answer::Answer::holds).collect();
-    let count = |word: &str| {
+    let summary = Summary::of(
+        Speaker::Machine,
         answers
             .iter()
-            .filter(|answer| answer.word() == word)
-            .count()
-    };
-    let failed = count("failed") + unreadable.len();
-    said::line(&format!(
-        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt",
-        count("ok"),
-        count("elsewhere"),
-        count("unbuilt")
-    ));
+            .filter_map(|answer| Verdict::named(answer.word())),
+        unreadable.len(),
+    );
+    let failed = summary.count(Counted::Failed).unwrap_or_default();
+    said::line(&summary.written());
     evidence::said("the round");
     (held, failed)
 }
@@ -795,7 +807,7 @@ mod tests {
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
         };
-        let (held, failed) = super::round(&claims, (&unreadable, failing), &clock, ask);
+        let (held, failed) = super::round(1, &claims, (&unreadable, failing), &clock, ask);
         (held, failed, asked.into_inner(), clock.now() - started)
     }
 

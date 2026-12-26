@@ -52,7 +52,12 @@
 //! other writers share ([`record`]): the daemon writes it, `atomos test`
 //! and the test kit read it, by one definition. What of a daemon's log is
 //! lost -- what is no record, but the one stretch a reset the test declared
-//! may cut -- is reckoned once for both readers too ([`lost`]).
+//! may cut -- is reckoned once for both readers too ([`lost`]); and so is
+//! whether a round's answers add up to the summary the daemon ended it with
+//! ([`summary`]), which the daemon writes by the same definition. How the
+//! breaking run says each claim came out of being broken, with what it was
+//! answered while broken and once mended, is held here as well
+//! ([`broken`]).
 //!
 //! ## The claims a test selects
 //!
@@ -75,10 +80,12 @@
 #![forbid(unsafe_code)]
 
 pub mod answer;
+pub mod broken;
 pub mod clock;
 pub mod lost;
 pub mod record;
 pub mod selection;
+pub mod summary;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
