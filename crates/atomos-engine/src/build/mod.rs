@@ -192,9 +192,25 @@ pub enum Error {
     #[error("{0}")]
     Overran(Box<crate::watchdog::Overran>),
 
-    /// A step installs packages and the sandbox it needs cannot be made.
-    #[error("the build sandbox, which a step that installs packages needs")]
-    Sandbox(#[source] atomos_modulekit::sandbox::Refusal),
+    /// A step the cache does not hold installs packages, and the build
+    /// sandbox its programs run in cannot be made on this machine: said
+    /// before a package of it is fetched. What the cache holds is laid from
+    /// it, without the sandbox, all the same (decision 0055).
+    #[error(
+        "step {position} of {total} ({module}) installs packages and the cache does not hold \
+         it, so its programs run in the build sandbox, which cannot be made on this machine"
+    )]
+    Sandbox {
+        /// The step, counted from 1.
+        position: usize,
+        /// How many steps the plan has.
+        total: usize,
+        /// The module that installs.
+        module: atomos_modulekit::module::ModuleId,
+        /// Why the sandbox cannot be made, and what to do.
+        #[source]
+        refusal: atomos_modulekit::sandbox::Refusal,
+    },
 
     /// The image's cache builders could not run over the finished tree, or
     /// changed what none of them declares (CONTRIBUTING §15.18).
@@ -1552,14 +1568,16 @@ fn held_by(
     let largest = plan
         .steps
         .iter()
+        .enumerate()
         .skip(first)
-        .filter_map(|planned| planned.step.room)
-        .max();
-    largest.map_or(Ok(()), |room| {
-        machine.holds(room).map_err(|short| {
-            Error::Sandbox(atomos_modulekit::sandbox::Refusal(atomos_error::said(
-                &short,
-            )))
+        .filter_map(|(at, planned)| planned.step.room.map(|room| (room, at, planned.module)))
+        .max_by_key(|&(room, _, _)| room);
+    largest.map_or(Ok(()), |(room, at, module)| {
+        machine.holds(room).map_err(|short| Error::Sandbox {
+            position: at + 1,
+            total: plan.len(),
+            module,
+            refusal: atomos_modulekit::sandbox::Refusal(atomos_error::said(&short)),
         })
     })
 }
@@ -1618,9 +1636,6 @@ fn assembled(
     let fetcher = prepared.fetcher.take().unwrap_or_default();
     let (material, plan, aux) = (prepared.material, prepared.plan, prepared.aux);
     let from_source = builds_from_source(&plan, registry);
-    // Before the archive is asked: a build whose first package step cannot
-    // run should say so before anything is downloaded (§13: both paths).
-    let left = sandbox_ready(sandbox, at.sandbox, progress)?;
 
     // Every root is laid from nothing (Q-375): what the steps make is all
     // there is, and from the first step that installs packages on, it is
@@ -1654,10 +1669,9 @@ fn assembled(
     // What the steps would install, held before the first of them runs --
     // what they did install is held again once they have.
     held_ahead(config, &plan, (&supply.catalogue, &universe))?;
-    let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
-        Ok::<_, Error>(rescue_shell(&supply.catalogue, cache, &fetch))
-    })?;
-    supply.unkept.extend(rescue_unkept);
+    // The rescue shell's package is fetched as it was, into the cache as it
+    // is: not under the archive's state, which keys the steps.
+    let unkeyed = cache;
     let cache = supply.upstream.keying(cache);
     let downloaded = crate::supply::downloads_from(&fetcher);
     let fetching = crate::download::Fetching::new(&cache, (&downloaded, &fetcher));
@@ -1680,7 +1694,15 @@ fn assembled(
         usage: cache.usage(),
     };
     let first = run::first_to_run(&plan, registry, &cache, Some(&supplies));
-    held_by(crate::sandbox::room::Machine::this(), &plan, first)?;
+    held_before_the_steps(&plan, first, (sandbox, at.sandbox, progress))?;
+    // What the sandbox left beside it that it could not take away, said
+    // with the build's warnings (decision 0042; roadmap M24.6: a leftover
+    // never refuses a build, and never goes unsaid).
+    let left = sandbox.left_behind();
+    let (rescue, no_rescue, rescue_unkept) = progress::stage(progress, at.rescue, || {
+        Ok::<_, Error>(rescue_shell(&supply.catalogue, unkeyed, &fetch))
+    })?;
+    supply.unkept.extend(rescue_unkept);
     ahead((&plan, sandbox), &supplies, first);
     let started = std::time::Instant::now();
     let mut report = run::watched(
@@ -1735,19 +1757,74 @@ fn assembled(
     })
 }
 
-/// The sandbox asked, at `stage` where the build has one, whether it can
-/// run a package step; and what it left beside it that it could not take
-/// away, said with the build's warnings (decision 0042; roadmap M24.6: a
-/// leftover never refuses a build, and never goes unsaid).
-fn sandbox_ready(
-    sandbox: &dyn Sandbox,
-    stage: Option<usize>,
-    progress: &dyn Progress,
-) -> Result<Vec<Warning>, Error> {
-    if let Some(stage) = stage {
-        progress::stage(progress, stage, || sandbox.ready().map_err(Error::Sandbox))?;
+/// What is held before the steps from `first` on run: their largest room
+/// against this machine ([`held_by`]), and, where the plan has the stage
+/// `asked`, that the `sandbox` can be made ([`sandbox_asked`]).
+///
+/// # Errors
+///
+/// [`Error::Sandbox`] where either is refused.
+fn held_before_the_steps(
+    plan: &plan::Plan,
+    first: usize,
+    (sandbox, asked, progress): (&dyn Sandbox, Option<usize>, &dyn Progress),
+) -> Result<(), Error> {
+    held_by(crate::sandbox::room::Machine::this(), plan, first)?;
+    if let Some(stage) = asked {
+        progress::stage(progress, stage, || sandbox_asked(plan, first, sandbox))?;
     }
-    Ok(sandbox.left_behind())
+    Ok(())
+}
+
+/// Whether `sandbox` can be made here, asked once the archive and the pins
+/// say which steps of `plan` the cache holds -- all before `first` -- and
+/// before a package is fetched: a machine where it cannot builds what the
+/// cache holds all the same (decision 0055), and is refused at the first
+/// step it does not hold that installs packages.
+///
+/// # Errors
+///
+/// [`Error::Sandbox`] for that step.
+fn sandbox_asked(plan: &plan::Plan, first: usize, sandbox: &dyn Sandbox) -> Result<(), Error> {
+    let Err(refusal) = sandbox.ready() else {
+        return Ok(());
+    };
+    let said = atomos_error::said(&refusal);
+    uncached_installer(plan, first, refusal)?;
+    tracing::info!(
+        "every step that installs packages is taken from the cache, as the build sandbox \
+         cannot be made here: {said}"
+    );
+    Ok(())
+}
+
+/// Whether every step of `plan` from `first` on -- the first the cache does
+/// not hold, and every one after it, which run anew -- does without the
+/// sandbox, which cannot be made here (`refusal`).
+///
+/// # Errors
+///
+/// [`Error::Sandbox`] for the first of them that installs packages.
+fn uncached_installer(
+    plan: &plan::Plan,
+    first: usize,
+    refusal: atomos_modulekit::sandbox::Refusal,
+) -> Result<(), Error> {
+    let Some((at, planned)) = plan
+        .steps
+        .iter()
+        .enumerate()
+        .skip(first)
+        .find(|(_, planned)| planned.installs)
+    else {
+        return Ok(());
+    };
+    Err(Error::Sandbox {
+        position: at + 1,
+        total: plan.len(),
+        module: planned.module,
+        refusal,
+    })
 }
 
 /// Ask for every package the steps of `plan` that will run install, ahead

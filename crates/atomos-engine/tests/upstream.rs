@@ -747,9 +747,12 @@ fn a_plan_knows_whether_any_of_its_steps_installs() {
 
 #[test]
 fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
-    // §13, both paths: the first package step is where a missing sandbox used
-    // to be found -- after the steps before it ran. Asked first now, so this test needs no network: it never gets as far
-    // as asking a registry.
+    // §13, both paths: a build whose sandbox cannot be made is not refused
+    // before the archive is read, since the cache may hold every step that
+    // installs (decision 0055; tests/offline.rs holds it to its first step
+    // the cache does not hold). Where no module names an archive, it stops
+    // at the indexes -- so this test needs no network: it never gets as far
+    // as asking a registry, or the sandbox.
     let config = common::config("");
     // Counted in the thread's own time, which a registry's answer waited
     // for would fill and a loaded machine's run queue does not (§5d rule
@@ -765,11 +768,12 @@ fn a_build_that_cannot_install_says_so_before_it_downloads_anything() {
         .err()
     });
     let Some(error) = refused else {
-        panic!("a build that installs packages with no sandbox cannot succeed");
+        panic!("a build that installs packages with no archive cannot succeed");
     };
     let said = atomos_error::said(&error);
-    assert!(said.contains("sandbox"), "{said}");
-    assert!(said.contains("installs packages"), "{said}");
+    assert!(said.contains("no module names an archive"), "{said}");
+    assert!(said.contains("a step installs packages"), "{said}");
+    assert!(!said.contains("sandbox"), "{said}");
     assert!(
         took < std::time::Duration::from_secs(5),
         "and it took no registry's time to say so: {took:?}"

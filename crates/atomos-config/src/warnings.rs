@@ -554,6 +554,14 @@ entries! {
     /// 0101).
     WRITE_FINISHED = "write-finished", Build, Information, Configuration, None,
         "A write of several files that a crash cut short was finished";
+    /// The machine a build or `atomos doctor` runs on short of a
+    /// requirement of a build that warns -- room in the cache below a first
+    /// build's, memory below a cold build's peak, the clock not
+    /// synchronised, the archive not answering -- each by its id in the one
+    /// requirements table (Q-318, M15.54): what one operation met on the
+    /// machine, not the configuration (decision 0154).
+    BUILD_MACHINE_SHORT = "build-machine-short", Build, Operational, Operation, None,
+        "The machine falls short of what a build needs";
     /// A machine below its image's minimum in one dimension -- memory,
     /// processors, a capability, disks, ports (decision 0099): the
     /// installer and every update refuse it, and `atomos doctor` says each

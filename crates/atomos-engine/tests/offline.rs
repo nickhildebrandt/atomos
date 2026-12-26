@@ -80,6 +80,15 @@ const TESTS: &[(&str, Test)] = &[
         fresh_from_the_cache,
     ),
     (
+        "a machine whose build sandbox cannot be made builds what the cache holds",
+        from_the_cache_without_a_sandbox,
+    ),
+    (
+        "a machine whose build sandbox cannot be made is refused at the first step the cache \
+         does not hold that installs, before a package is fetched",
+        refused_without_a_sandbox,
+    ),
+    (
         "a package, an index and the rescue shell's package damaged in the cache are each \
          thrown away and fetched again, and the image is the same",
         damaged_in_the_cache,
@@ -579,8 +588,17 @@ fn installs_and_says(work: &Path) {
         built.report.unstored
     );
     // And whoever watched heard every stage begin and end, in order, the
-    // sandbox asked for first.
-    assert_eq!(outcome.stages[0], "Check build sandbox");
+    // sandbox asked for once the archive was read, before a package is
+    // fetched.
+    assert_eq!(
+        outcome.stages[..4],
+        [
+            "Verify signed Debian archive release",
+            "Read package indexes",
+            "Check build sandbox",
+            "Fetch rescue shell (busybox-static)",
+        ]
+    );
     every_stage_began_and_ended(&outcome);
 
     // The archive as it is now, verified, and what it said kept in the record.
@@ -744,6 +762,121 @@ fn from_the_cache(work: &Path) {
     assert_eq!(served.fetched("dists/trixie/InRelease"), 2);
     assert_eq!(served.fetched(GREETING.file), 1);
     assert_eq!(served.fetched(RESCUE.file), 1);
+}
+
+/// What `then` gives, done on a thread of its own under `no_new_privs`,
+/// where the set-user-ID `newuidmap` cannot map the sandbox's ids: as on a
+/// machine whose build sandbox cannot be made.
+fn without_a_sandbox<T: Send>(then: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        scope
+            .spawn(atomos_testkit::heard::inherited(|| {
+                atomos_syscall::thread::set_no_new_privs(true)
+                    .expect("no_new_privs on this thread");
+                then()
+            }))
+            .join()
+            .expect("a thread")
+    })
+}
+
+fn from_the_cache_without_a_sandbox(work: &Path) {
+    // Requirement: decision 0055, M15.54 -- a machine whose build sandbox
+    // cannot be made builds what the cache holds, and says why it can do no
+    // more. Technique: state transition, an empty cache, then warm, then a
+    // build on it under no_new_privs, whose sandbox cannot map its ids.
+    // Oracle: every step from the cache, the same image, nothing fetched
+    // again but the release file, and the log says the requirement short.
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let first = a_whole_build(work, &cache, Building::of(served.root(), lock.clone()));
+    let first = finished(&first);
+
+    let log = atomos_testkit::heard::listen();
+    let again =
+        without_a_sandbox(|| a_whole_build(work, &cache, Building::of(served.root(), lock)));
+    let built = finished(&again);
+    assert!(built.report.ran.is_empty(), "{:?}", built.report);
+    assert_eq!(built.report.reused, [LAYING, INSTALLING, "write marks"]);
+    assert_eq!(holds(built), holds(first));
+    assert_eq!(built.lock, first.lock);
+    assert_eq!(served.fetched(RELEASE_FILE), 2);
+    assert_eq!(served.fetched(GREETING.file), 1);
+    assert_eq!(served.fetched(RESCUE.file), 1);
+    let logged = log.heard();
+    assert!(
+        logged.iter().any(|(_, line)| line.starts_with(
+            "every step that installs packages is taken from the cache, as the build sandbox \
+             cannot be made here: build.subordinate-ids: step `ids` failed"
+        )),
+        "{logged:?}"
+    );
+}
+
+fn refused_without_a_sandbox(work: &Path) {
+    // Requirement: decision 0055, M15.54 -- a machine whose build sandbox
+    // cannot be made is refused at the first step the cache does not hold
+    // that installs packages, before a package of it is fetched. Technique:
+    // error guessing, an empty cache under no_new_privs. Oracle: the step
+    // named and the requirement it is short of, with what to do; of the
+    // archive only what says which steps the cache holds was asked -- its
+    // release file and its indexes -- and no package, the rescue shell's
+    // neither.
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let outcome =
+        without_a_sandbox(|| a_whole_build(work, &cache, Building::of(served.root(), lock)));
+    let Err(error) = &outcome.built else {
+        panic!("a build without a sandbox, on an empty cache, refused");
+    };
+    let said = atomos_error::said(error);
+    let build::Error::Sandbox {
+        position,
+        total,
+        refusal,
+        ..
+    } = error
+    else {
+        panic!("{said}");
+    };
+    assert_eq!((*position, *total), (1, 3), "{said}");
+    assert!(
+        said.starts_with("step 1 of 3 (") && said.contains("cannot be made on this machine"),
+        "{said}"
+    );
+    assert!(
+        refusal
+            .0
+            .starts_with("build.subordinate-ids: step `ids` failed: the sandbox cannot run here"),
+        "{said}"
+    );
+    assert!(refusal.0.contains("install `uidmap`"), "{said}");
+    let fetched = served.every_fetched();
+    assert_eq!(fetched.get(RELEASE_FILE), Some(&1), "{fetched:?}");
+    assert!(
+        fetched.keys().all(|path| path.starts_with("dists/")),
+        "only the release file and the indexes: {fetched:?}"
+    );
+    assert_eq!(served.fetched(GREETING.file), 0);
+    assert_eq!(served.fetched(RESCUE.file), 0);
+    // Refused in the stage that asks the sandbox, which began and did not
+    // end, after the archive's two: no stage after it began.
+    let check = outcome
+        .stages
+        .iter()
+        .position(|name| name == "Check build sandbox")
+        .expect("the stage");
+    assert_eq!(
+        outcome.watched.last(),
+        Some(&(check, None)),
+        "{:?}",
+        outcome.watched
+    );
+    assert!(
+        outcome.watched.iter().all(|(stage, _)| *stage <= check),
+        "{:?}",
+        outcome.watched
+    );
 }
 
 /// The release file every build asks, whatever its cache holds: what the

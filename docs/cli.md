@@ -1173,9 +1173,9 @@ Build examples/office/gw01.atomos.yaml · 54 steps
  ✓ [ 6/54] Check output paths and boot programs                                                0.0 s
  ✓ [ 7/54] Open build cache in [..]/.cache/atomos                                              0.0 s
  ✓ [ 8/54] Derive build plan                                                                   0.0 s
- ✓ [ 9/54] Check build sandbox                                                                 0.0 s
- ✓ [10/54] Verify signed Debian archive release                                                1.5 s
- ✓ [11/54] Read package indexes                                                                0.7 s
+ ✓ [ 9/54] Verify signed Debian archive release                                                1.5 s
+ ✓ [10/54] Read package indexes                                                                0.7 s
+ ✓ [11/54] Check build sandbox                                                                 0.0 s
  ✓ [12/54] Fetch rescue shell (busybox-static)                                                 0.0 s
  ✓ [13/54] Lay the root filesystem: Debian's essential and required packages                  cached
  ✓ [14/54] Install the system bus (dbus)                                                      cached
@@ -1784,8 +1784,12 @@ there is refused by name, as on RHEL 8 (4.18). atomos
 builds on x86-64 machines; ARM is out of scope, as a build machine and as a
 target.
 SELinux's default policy lets an unconfined user make one, which is also why
-rootless Podman works there. What can stand in the way, and is said by name
-before a build starts, with the setting that does it:
+rootless Podman works there. Before a build's first package step, atomos
+sets the sandbox up once, every step a run takes, and where one fails it
+names the step, what the kernel answered and what on this machine is known
+to answer so; `atomos doctor --role build` does the same at any time
+([what the machine needs](building.md#7-what-the-machine-needs)). What can
+stand in the way, with the setting that does it:
 
 | What | Where | Said as |
 | --- | --- | --- |
@@ -1795,13 +1799,17 @@ before a build starts, with the setting that does it:
 | `no_new_privs` | agents' sessions, containers run with `no-new-privileges` | the setting, and that cached steps still build |
 | Linux older than 6.6 | Debian 12, Ubuntu 22.04, RHEL 9 | the release, and the version the sandbox needs |
 | memory and swap together less than the largest room a step may write | small machines, machines without swap | the room, why it is that large, and the memory and swap there are |
+| a cache on tmpfs before Linux 6.6, OpenZFS before 2.2, XFS made with `ftype=0`, or an overlay | small or old machines, containers' roots | the file system, and where to keep the cache instead |
 
-What can only be seen when it happens is named where a namespace is refused:
-a container whose seccomp profile refuses user namespaces (Docker's default
-one does, Podman's does not), an SELinux policy that refuses one to the
-program's domain (the audit log says so), an AppArmor profile atomos runs
-under that does not allow `userns`, and a `newuidmap` that refuses the
-range (`/etc/subuid` naming another user's).
+Where a namespace or a mount in it is refused, the causes known to refuse
+it are named, the likeliest first: a container whose seccomp profile
+refuses user namespaces (Docker's default one does, Podman's does not), an
+SELinux policy that refuses one to the program's domain (the audit log says
+so), an AppArmor profile atomos runs under that does not allow `userns`, and
+where no security module explains it, a seccomp filter -- a systemd unit's
+`SystemCallFilter=`. `newuidmap`'s verdict on the range is the one that
+counts: where it refuses one (`/etc/subuid` naming another user's, or none),
+what the files list is said beside it.
 Tested on Debian 13 (Linux 6.12) by every release run. Until the
 `distros` stage was paused for 1.0 (2026-12-13), also on Ubuntu 24.04 with
 the restriction on (6.8, with the profile; refused with the way out without
@@ -3780,7 +3788,25 @@ one's replaced datasets are kept unconfirmed.
 
 ## `atomos doctor`
 
-Holds the machine it runs on to what an image needs of its hardware (Q-318,
+Holds the machine it runs on to what it needs in each of three roles,
+`--role` naming one alone, `--image` the target alone, and every one held
+where neither is named (Q-318, roadmap M15.54):
+
+- **as a build machine and as a test machine**, to every requirement of
+  the one table the build's start and `atomos test` judge too -- each by
+  its id, with when it is judged and what failing it does: [building atomos,
+  section 7](building.md#7-what-the-machine-needs). The build sandbox is
+  proven by setting it up once in the cache's directory (`--cache`), every
+  step of a run's, as a build does before its first package step; a step
+  that fails is named, with what the kernel answered and what on this
+  machine is known to answer so. Where it fails, a build still finishes
+  from the cache, and its first package step not in the cache is refused
+  before a package is fetched. The archive is asked as a build asks it,
+  through the proxy the environment names: `--role build`, and a bare
+  `atomos doctor`, reach the network ([downloads](downloads.md));
+- **as a target**, to what an image needs of its hardware, as below.
+
+As a target it holds the machine to what an image needs of its hardware (Q-318,
 [the requirements](requirements.md), [decision
 0099](decisions/0099-hardware-requirements-per-image.md)): the memory, the
 processors, the capabilities of the processor and the platform, Secure
@@ -3797,7 +3823,7 @@ what the machine has and holds it to nothing but Secure Boot.
 
 ```
 $ atomos doctor --image build/gw.efi
-┌─ This machine ───────────────────────────────────────────────────────────────────────────────────┐
+┌─ As a target ────────────────────────────────────────────────────────────────────────────────────┐
 │ Memory         2048 MiB                                                                          │
 │ Processors     2                                                                                 │
 │ Capabilities   x86-64-v3, AES-NI, TPM 2.0, UEFI, Secure Boot                                     │
@@ -3818,9 +3844,11 @@ error[below-image-minimum]: disks: 2 disks of 20.0 GB, 20.0 GB at the minimum, a
 note: the machine falls short of the image's minimum, which the installer and every update refuse: it exits with 4
 ```
 
-**It exits with 0 where the machine meets the image's minimum and its
-firmware enforces Secure Boot, with 4 where it falls short of the minimum
-or its firmware has Secure Boot off or in setup mode** -- the code a
+**It exits with 0 where the machine meets the image's minimum, its
+firmware enforces Secure Boot and it meets every requirement of a build and
+a test machine that refuses, with 4 where it falls short of the minimum, its
+firmware has Secure Boot off or in setup mode, or a requirement that refuses
+is short** -- a requirement that only warns is said and changes nothing; the code a
 subject that is wrong exits with (roadmap M3.42); 1 is hardware or a record
 that could not be read, and 2 a usage error. Each dimension below the
 recommended level alone is a finding of the catalogue's
@@ -3831,8 +3859,10 @@ it ([findings](warnings/README.md)).
 
 | Option | Meaning |
 | --- | --- |
-| `--image <uki>` | The finished build's UKI, `<machine>.efi`, its record `<machine>.manifest.json` beside it, as `atomos install --image` takes it |
-| `--json` | What the machine has, what the image needs and every shortfall as JSON on standard output, in the one envelope of every answer (roadmap M3.19): `{"result": {"machine": {..., "secure_boot": "on"}, "requirements": {"minimum": {...}, "recommended": {...}}, "shortfalls": [{"dimension": ..., "bound": ..., "needed": ..., "found": ...}]}, "findings": [{"id": ..., "kind": ..., "severity": ..., "text": ..., "because": ...}]}`; `requirements` is `null` without `--image`, `severity` is there only where the risk analysis weighed the finding, and `because` only where the configuration acknowledged it, its reason |
+| `--role <build\|test\|target>` | One role alone: a build machine, a test machine, or a target; every one where none is named |
+| `--cache <dir>` | The cache whose file system and sandbox the build role judges; the user cache by default |
+| `--image <uki>` | The finished build's UKI, `<machine>.efi`, its record `<machine>.manifest.json` beside it, as `atomos install --image` takes it: the machine held to it as a target alone, with no `--role` |
+| `--json` | Each role asked as JSON on standard output, in the one envelope of every answer (roadmap M3.19): `{"result": {"build": [{"id": ..., "runs": ..., "failing": ..., "state": ..., "found": ...}], "test": [...], "target": {"machine": {..., "secure_boot": "on"}, "requirements": {"minimum": {...}, "recommended": {...}}, "shortfalls": [{"dimension": ..., "bound": ..., "needed": ..., "found": ...}]}}, "findings": [{"id": ..., "kind": ..., "severity": ..., "text": ..., "because": ...}]}`; a role not asked is absent, a row's `state` is `held`, `tight`, `short`, `not-asked`, `unreached` (with the probe's `step` it stopped at) or `reserved` (with the roadmap `row` that builds it), the rows `build.sandbox` and `build.subordinate-ids` carry `"refused": {"step": ..., "errno": ..., "causes": [...]}` where the probe failed at a step of theirs -- the step's name, the kernel's answer by its name, each cause by its id -- a row that warns is a finding of the catalogue's `build-machine-short` too, `requirements` is `null` without `--image`, `severity` is there only where the risk analysis weighed the finding, and `because` only where the configuration acknowledged it, its reason |
 
 ## `atomos cache <verb>`
 

@@ -110,12 +110,13 @@ pub const ID: ModuleId = ModuleId::new("apt");
 /// -- one index for both answers, and a refusal that names the package.
 const COMPONENTS: &str = "main contrib non-free non-free-firmware";
 
-/// Where the packages come from.
-const MIRROR: &str = "http://deb.debian.org/debian";
+/// Where the packages come from: what a build asks first, and `atomos
+/// doctor`'s build role asks whether it answers.
+pub const MIRROR: &str = "http://deb.debian.org/debian";
 
 /// And where the security updates do, which is a different archive rather than
 /// a suite of the first one.
-const SECURITY: &str = "http://deb.debian.org/debian-security";
+pub const SECURITY: &str = "http://deb.debian.org/debian-security";
 
 /// The keys the archive is checked against: Debian's archive keyring, as the
 /// `debian-archive-keyring` package of the release ships it, carried by this
