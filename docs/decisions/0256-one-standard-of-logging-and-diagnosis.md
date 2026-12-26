@@ -303,6 +303,24 @@ notification, and a finding already shown is not shown again.
   standard is a switch at run time, as systemd's own services take one
   (`systemctl service-log-level`), not a rebuild.
 
+> **Amended 2026-12-26** (journalreaders): the trusted fields of §1 are
+> journald's, never the program's, but "no program can forge" them holds
+> only against a program without privilege. journald takes the unit a
+> stream's header names from a writer of root's whose process has ended
+> (systemd 257.13, journald-stream.c:391-394, journald-context.c:276-293),
+> and a datagram's unit, user and process from the credentials a process
+> with `CAP_SYS_ADMIN` or `CAP_SETUID` may set. `_UID` comes from the
+> socket's own credentials, which the kernel fills with the writer's user
+> unless it may change its user. A reader that takes a line as proof of
+> its origin asks the number of an account of the writer's own beside the
+> unit, as the journal's retention does ([decision 0295](0295-the-journal-kept-by-the-clock-as-set.md),
+> amended the same day). And "Stated openly" has its readers: a claim of a
+> unit's journal (`journal`, `journal-not`, `logged_by`) reads the lines
+> of no unit too and fails where one would be the line, saying so, after
+> `journalctl --sync`; a reader of a program that ends reads it by the
+> name it says its lines under; and the conformance rule of journal
+> readers refuses a read by the unit of a program named short-lived.
+
 ## What checks it
 
 `atomos-journal`'s tests: the native datagram read back field by field,

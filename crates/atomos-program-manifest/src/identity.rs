@@ -27,7 +27,9 @@ pub enum User {
     /// afterwards. Nothing in `/etc/passwd`, nothing to clean up, and nothing
     /// for a later service to inherit.
     Dynamic,
-    /// A named account, for a service that has to own files between boots.
+    /// A named account, for a service that has to own files between boots,
+    /// or whose lines a reader takes as its own by its number, which
+    /// outlasts it in the journal (decision 0295, amended 2026-12-26).
     /// The account is another module's business; this only runs as it.
     /// Never `root`, which is [`User::Root`]'s.
     Fixed(String),

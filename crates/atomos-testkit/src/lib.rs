@@ -69,6 +69,9 @@
 //! And the deterministic [`simulation`] of atomos's own distributed parts:
 //! a tick clock, faults on a schedule a seed draws, and every failure
 //! replayed from its seed.
+//! And Debian's journald [`held_journald`] while a sender says its line
+//! and ends, so that it reads the line after its sender is gone, as a
+//! loaded machine's journald does by chance (decision 0256 §1).
 //! And the lines a program a test started says, searched for the first
 //! that matches within one deadline for the whole search: [`said_lines`];
 //! and a change a stand-in tells each time it has done something, a test's
@@ -102,6 +105,7 @@ pub mod executable;
 pub mod floats;
 pub mod golden;
 pub mod heard;
+pub mod held_journald;
 pub mod hosted;
 pub mod http;
 pub mod ipp;
