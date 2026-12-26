@@ -112,9 +112,12 @@ job of its own, which systemd queues once Unbound's is done:
 service's, so for one round of the service -- no clock: the time it takes
 to tell every name -- a question finds the names gone; once systemd's job
 queue is empty they are all answered again (the claim
-`networks:lease_names_reloaded`). A reload past systemd --
-`unbound-control reload` -- is propagated to nobody: the names stay gone
-until the service's next start or reload. Nothing
+`networks:lease_names_reloaded`). No program of the image reloads
+Unbound past systemd: no image carries `unbound-control`, and Unbound's
+own reload is atomos's `atomos-unbound-reload`, which its unit runs (root
+could still run it by hand, or signal Unbound, and the names would stay
+gone until the reader's next reload) ([unbound](unbound.md#hardening),
+decision 0313). Nothing
 waits on a clock. A resolver that does not take what it is told ends it, and
 systemd starts it again after a wait that grows. A project machine that takes its address by DHCP has its whole name
 and its sites answered as its lease's address, from the `alias` lines: an
