@@ -195,15 +195,63 @@ fn a_signal_goes_out_in_order_and_a_name_let_go_is_free() {
     client.add_match(&owners, patience).expect("matched");
     service.send(Message::signal("/", SERVICE.word(), "Said").expect("a signal"));
     service.release(SERVICE.word());
+    // Let go once the release returns: the bus answers nobody before the
+    // client reads a word of it.
+    assert_eq!(
+        client.name_owner(SERVICE.word(), patience).expect("asked"),
+        None
+    );
     let said = next(&mut client);
     assert_eq!(said.member().map(AsRef::as_ref), Some("Said"));
     let gone = next(&mut client);
     assert_eq!(gone.member().map(AsRef::as_ref), Some("NameOwnerChanged"));
     assert_eq!(gone.body().expect("its body")[2], Value::from(""));
-    assert_eq!(
-        client.name_owner(SERVICE.word(), patience).expect("asked"),
-        None
-    );
+}
+
+/// Verifies: what a test hands a stand-in is sent once the handing
+/// returns -- a signal, and the messages a word makes when the stand-in's
+/// thread comes to it -- so that a call made after is answered after it,
+/// and its caller reads the word with the answer, as from a service of
+/// one thread; a word sent where the bus has gone says it did not go.
+/// Technique: state transition (handed, asked). Oracle: the bus's order
+/// of one sender's messages, read while the call waits.
+#[test]
+fn a_word_handed_is_said_before_the_answer_to_a_call_made_after_it() {
+    let bus = service_bus();
+    let service = Service::start(&bus, &[SERVICE], echoing);
+    let mut client = bus.connect();
+    let patience = Timeout::Answer.duration();
+    let rule = MatchRule::new()
+        .kind(Kind::Signal)
+        .interface(SERVICE.word())
+        .expect("a rule");
+    client.add_match(&rule, patience).expect("matched");
+    let signal = |member: &str| Message::signal("/", SERVICE.word(), member).expect("a signal");
+    // What the client reads in the order it came, up to the answer to an
+    // `Echo` it asks: what the stand-in said before the answer.
+    let before_the_answer = |client: &mut Connection| -> Vec<String> {
+        let serial = client
+            .send(&call("Echo", Vec::new()), patience)
+            .expect("sent");
+        let mut said = Vec::new();
+        loop {
+            let message = next(client);
+            if message.reply_serial() == Some(serial) {
+                return said;
+            }
+            said.push(message.member().map_or_default(ToString::to_string));
+        }
+    };
+    service.send(signal("Said"));
+    assert_eq!(before_the_answer(&mut client), ["Said"]);
+    let outbox = service.outbox();
+    assert!(outbox.send_made(move || vec![signal("First"), signal("Second")]));
+    assert_eq!(before_the_answer(&mut client), ["First", "Second"]);
+    // The bus gone, the word is said not to have gone, and the stand-in
+    // ends with it.
+    drop(client);
+    drop(bus);
+    assert!(!outbox.send(Message::signal("/", SERVICE.word(), "Late").expect("a signal")));
 }
 
 /// Verifies: a stand-in started while the last one still holds its
@@ -343,6 +391,35 @@ fn a_stand_in_hears_what_it_matched_and_sends_what_another_thread_hands_it() {
     // Only calls are kept.
     assert_eq!(service.calls().len(), 1);
     drop(service);
+}
+
+/// Verifies: a word handed to a stand-in on its own thread -- by its
+/// answerer, whose words go in its answer -- fails with that cause rather
+/// than waiting for itself. Technique: fault injection. Oracle: the
+/// stand-in's own words, raised where it is stopped.
+#[test]
+fn a_word_handed_on_the_stand_in_s_own_thread_fails_with_its_cause() {
+    let bus = service_bus();
+    let handed = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let mut service = Service::start(&bus, &[SERVICE], {
+        let handed = std::sync::Arc::clone(&handed);
+        move |_: &Message| {
+            let outbox: Option<atomos_testkit::bus::Outbox> =
+                handed.lock().expect("the outbox").clone();
+            let signal = Message::signal("/", SERVICE.word(), "Own").expect("a signal");
+            outbox.expect("the outbox handed").send(signal);
+            Vec::new()
+        }
+    });
+    *handed.lock().expect("the outbox") = Some(service.outbox());
+    let mut client = bus.connect();
+    let _ = client.call(&call("Own", Vec::new()), Duration::from_millis(200));
+    let stopped = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| service.stop()))
+        .expect_err("the word's refusal");
+    assert_eq!(
+        stopped.downcast_ref::<&str>(),
+        Some(&"a word handed to a stand-in on its own thread would wait for itself")
+    );
 }
 
 /// Verifies: an answerer's failure fails the test that stops its

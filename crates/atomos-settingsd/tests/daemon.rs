@@ -949,10 +949,10 @@ fn a_daemon_started_again_after_its_end_locks_a_lid_closed_meanwhile() {
     machine.compositor.order(Compositor::End);
     assert!(matches!(machine.ended(), Error::Compositor(_)));
     // The lid closes while no daemon watches: nobody hears it announced.
-    machine.logind.change(|state| state.lid_closed = true);
-    machine
-        .logind
-        .send(manager_changed("LidClosed", true.into()));
+    machine.logind.announce(|state| {
+        state.lid_closed = true;
+        vec![manager_changed("LidClosed", true.into())]
+    });
     // systemd starts the daemon again, on the same logind's word.
     let again = Machine::serving(Setup {
         said: Said {

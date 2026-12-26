@@ -708,19 +708,17 @@ fn a_session_switched_away_while_it_started_is_away_from_its_first_turn() {
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = Logind::connect_to_session(Some(bus.address()), Some("31")).expect("logind");
-    // The switch is said while the screen's device is taken.
+    assert!(logind.is_active());
+    // The switch is made just before the screen's device is taken: logind
+    // has said it before it answers the call. The device is taken once, as
+    // logind gives a session's device once until it is given back.
     stand_in.say(Say::Active(false, true));
-    let started = std::time::Instant::now();
-    while logind.is_active() {
-        let (device, _) = logind
-            .take_device(std::path::Path::new("/dev/null"))
-            .expect("the device");
-        drop(device);
-        assert!(
-            started.elapsed() < Timeout::Answer.duration(),
-            "never switched"
-        );
-    }
+    let (device, _) = logind
+        .take_device(std::path::Path::new("/dev/null"))
+        .expect("the device");
+    drop(device);
+    // What logind said before its answer was read with the answer.
+    assert!(!logind.is_active());
     let devices = FakeDevices::holding(vec![Queued::Found("keyboard")]);
     let played = Rc::clone(&devices.played);
     starts_away(Seat::with_devices(logind, devices), &stand_in, &played);

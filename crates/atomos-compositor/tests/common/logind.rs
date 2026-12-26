@@ -239,7 +239,9 @@ impl LogindStandIn {
         self.logind.inhibitors()
     }
 
-    /// logind says `said`.
+    /// logind says `said`, once this returns: a change of the session made
+    /// and said in one step, before the answer to any call the compositor
+    /// makes after, as logind's one thread says it.
     pub(crate) fn say(&self, said: Say) {
         // The compositor: whoever called last.
         let to = self
@@ -262,8 +264,15 @@ impl LogindStandIn {
         self.logind.send(match said {
             Say::Active(value, true) => return self.logind.set_active(SESSION_ID, value),
             Say::Active(value, false) => {
-                self.logind.change(|state| state.sessions[0].active = value);
-                stand_in::properties_changed(SESSION, SESSION_INTERFACE, Vec::new(), &["Active"])
+                return self.logind.announce(move |state| {
+                    state.sessions[0].active = value;
+                    vec![stand_in::properties_changed(
+                        SESSION,
+                        SESSION_INTERFACE,
+                        Vec::new(),
+                        &["Active"],
+                    )]
+                });
             }
             Say::Sleep(sleeping) => return self.logind.sleep(sleeping),
             Say::Leave => return self.logind.release(),

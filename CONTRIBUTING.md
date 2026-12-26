@@ -5464,7 +5464,13 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   never root, owning every session the test does not mark another's;
   polkit denies only what the test names; a member its table does not
   list is refused as an unknown one; a test's own flood or misanswer is
-  its `Fault`. A client's
+  its `Fault`. A stand-in keeps the order of a service of one thread:
+  what the test hands it is sent once the handing returns, before the
+  answer to any call made after (`Outbox`), and a change of what it
+  keeps is made and said as one step of its thread (`Logind::announce`),
+  never changed at once and said later with calls answered between --
+  the order that once gave the compositor a device logind had already
+  given, by chance (`DeviceIsTaken`, 168 runs in 20,000). A client's
   refusals of what no bus would send are reached on an
   `atomos_testkit::bus::Scripted` bus, atomos-dbus's own server side,
   whose every byte the test writes. A new stand-in is written on them,
