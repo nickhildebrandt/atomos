@@ -118,7 +118,10 @@ const fn time_us(event: &Event) -> i64 {
         | Event::Motion { time_us, .. }
         | Event::Position { time_us, .. }
         | Event::Button { time_us, .. }
-        | Event::Scroll { time_us, .. } => time_us,
+        | Event::Scroll { time_us, .. }
+        | Event::GestureBegin { time_us, .. }
+        | Event::GestureUpdate { time_us, .. }
+        | Event::GestureEnd { time_us, .. } => time_us,
     }
 }
 
@@ -191,6 +194,51 @@ mod tests {
             Some("7 input event(s) made before the session locked were not handed on")
         );
         assert_eq!(gate.take_said(), None);
+    }
+
+    #[test]
+    fn a_gesture_begun_before_the_change_is_held_back_to_its_end() {
+        use atomos_wayland::seat::{Gesture, GestureUpdate};
+
+        let mut gate = Gate::default();
+        gate.mark(100, Change::Locked);
+        assert!(!gate.admits(&Event::GestureBegin {
+            time_us: 90,
+            gesture: Gesture::Pinch,
+            fingers: 2,
+        }));
+        assert!(!gate.admits(&Event::GestureUpdate {
+            time_us: 95,
+            update: GestureUpdate::Pinch {
+                dx: 0.0,
+                dy: 0.0,
+                scale: 1.5,
+                rotation: 0.0,
+            },
+        }));
+        // Its end comes after the change: held back with its begin.
+        assert!(!gate.admits(&Event::GestureEnd {
+            time_us: 105,
+            cancelled: false,
+        }));
+        // One begun after the change is handed on, to its end.
+        for event in [
+            Event::GestureBegin {
+                time_us: 110,
+                gesture: Gesture::Swipe,
+                fingers: 3,
+            },
+            Event::GestureEnd {
+                time_us: 111,
+                cancelled: true,
+            },
+        ] {
+            assert!(gate.admits(&event), "{event:?}");
+        }
+        assert_eq!(
+            gate.take_said().as_deref(),
+            Some("3 input event(s) made before the session locked were not handed on")
+        );
     }
 
     #[test]
