@@ -24,7 +24,18 @@
 //! dot. `auth_zone_reload ` and such a name are 1,020 bytes, within
 //! [`LONGEST_LINE`]; the longest record, a pointer from such a name to
 //! another, `<name>. 4294967295 IN PTR <name>.`, is 2,027, within
-//! [`LONGEST_RECORD_LINE`].
+//! [`LONGEST_RECORD_LINE`]. A view's zone and the view's name together
+//! could be longer, so a zone in a view is made ([`InView::new`]) only
+//! where its longest line is within [`LONGEST_LINE`]; and a view's name,
+//! which Unbound reads with no escapes, holds nothing that could end it
+//! ([`View`]).
+//!
+//! A reload is two exchanges for whoever must know it is done: Unbound
+//! answers [`Command::Reload`] with `ok` before it reads anything, then
+//! leaves its loop; its control socket stays open, and the next command
+//! ([`Command::Status`]) is accepted and answered only by the loop that
+//! runs with the configuration read again (`daemon/remote.c`, `do_reload`;
+//! `daemon/unbound.c`, `run_daemon`).
 
 use std::fmt::Write as _;
 use std::net::Ipv4Addr;
@@ -66,6 +77,159 @@ pub enum Command {
     /// Unbound answers `removed <n> datas`, after two lines for each name
     /// it refused: why, and the line it could not read.
     LocalDatasRemove(Vec<Name>),
+    /// `reload`: the configuration read again and everything built anew
+    /// from it, as its unit's reload asks (decision 0313). Unbound answers
+    /// `ok` once it has been told, before it reads anything: it leaves its
+    /// loop after the answer (`do_reload`), and a configuration it cannot
+    /// read then ends it.
+    Reload,
+    /// `status`: what Unbound runs as, said in lines (its version, its
+    /// threads and modules, how long it has run). Answered only by a loop
+    /// that serves: after a [`Command::Reload`], by the one that runs with
+    /// the configuration read again.
+    Status,
+    /// `view_local_zone <view> <zone> <type>`: the zone a local zone of the
+    /// type given in its view, which answers the view's clients before the
+    /// server does, as a breaker of a name the view answers asks (the
+    /// neighbours' claims). Unbound answers `ok`, and `no view with name:
+    /// <view>` -- which its own client takes for done -- where it has no
+    /// such view.
+    ViewLocalZone(InView, LocalZoneType),
+    /// `view_local_zone_remove <view> <zone>`: the local zone taken out of
+    /// its view again. Unbound answers `ok`, also where the view held no
+    /// such zone.
+    ViewLocalZoneRemove(InView),
+}
+
+/// A zone in one of Unbound's views: the two arguments of
+/// [`Command::ViewLocalZone`] and [`Command::ViewLocalZoneRemove`], made
+/// only where each command's line is within what Unbound reads
+/// ([`InView::new`]) -- a name of escaped bytes alone is 1,003 characters,
+/// which with the command and a view's name would not be.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct InView {
+    view: View,
+    zone: Name,
+}
+
+/// Why a zone in a view is no argument of a line Unbound reads whole.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error(
+    "the zone {zone} in the view {view} makes a command line of {length} bytes, longer than the \
+     {LONGEST_LINE} Unbound reads"
+)]
+pub struct TooLong {
+    /// The view's name.
+    pub view: String,
+    /// The zone, as it is written.
+    pub zone: String,
+    /// The longest line it makes.
+    pub length: usize,
+}
+
+impl InView {
+    /// `zone` in `view`, where the longest line it makes -- `view_local_zone`
+    /// with the longest type's word -- is within [`LONGEST_LINE`].
+    ///
+    /// # Errors
+    ///
+    /// [`TooLong`] where it is not.
+    pub fn new(view: View, zone: Name) -> Result<Self, TooLong> {
+        let longest_type = LocalZoneType::ALL
+            .iter()
+            .map(|kind| kind.word().len())
+            .max()
+            .unwrap_or(0);
+        let written = written(&zone);
+        let length =
+            "view_local_zone ".len() + view.as_str().len() + 1 + written.len() + 1 + longest_type;
+        if length > LONGEST_LINE {
+            return Err(TooLong {
+                view: view.as_str().to_owned(),
+                zone: written,
+                length,
+            });
+        }
+        Ok(Self { view, zone })
+    }
+
+    /// The view.
+    #[must_use]
+    pub const fn view(&self) -> &View {
+        &self.view
+    }
+
+    /// The zone.
+    #[must_use]
+    pub const fn zone(&self) -> &Name {
+        &self.zone
+    }
+}
+
+/// The name of one of Unbound's views, as atomos names its views: a
+/// network's name, which is one argument of a command line by
+/// construction -- ASCII letters, digits, `-`, `_` and `.` alone, at most
+/// [`View::LONGEST`] bytes. Unbound reads a view's name up to the first
+/// space or tab and with no escapes (`find_arg2`), so a name with any
+/// other byte could end it early or name another view.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct View(String);
+
+/// Why a text is no [`View`]'s name.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("{0:?} is no view's name: 1 to 63 ASCII letters, digits, '-', '_' or '.'")]
+pub struct NotAView(pub String);
+
+impl View {
+    /// The longest view's name: a DNS label's 63 bytes, longer than any
+    /// network's name (an interface's, at most 15).
+    pub const LONGEST: usize = 63;
+
+    /// `name`, where it is a view's name.
+    ///
+    /// # Errors
+    ///
+    /// [`NotAView`]: an empty name, a longer one than [`View::LONGEST`], or
+    /// one with a byte other than an ASCII letter, a digit, `-`, `_` or `.`.
+    pub fn new(name: &str) -> Result<Self, NotAView> {
+        let fits = (1..=Self::LONGEST).contains(&name.len())
+            && name
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'));
+        if fits {
+            Ok(Self(name.to_owned()))
+        } else {
+            Err(NotAView(name.to_owned()))
+        }
+    }
+
+    /// The name, as Unbound reads it.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+/// How a local zone answers, of the types Unbound knows (`local-zone:`):
+/// the ones atomos sets over the control socket.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LocalZoneType {
+    /// `always_nxdomain`: every name in it answered as one that does not
+    /// exist, whatever data the view or the server holds.
+    AlwaysNxdomain,
+}
+
+impl LocalZoneType {
+    /// Every type atomos sets.
+    pub const ALL: [Self; 1] = [Self::AlwaysNxdomain];
+
+    /// The type as Unbound reads it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::AlwaysNxdomain => "always_nxdomain",
+        }
+    }
 }
 
 /// A record Unbound answers itself: its name, how long a resolver may keep
@@ -97,6 +261,19 @@ pub fn line(command: &Command) -> String {
         Command::AuthZoneReload(zone) => format!("auth_zone_reload {}", written(zone)),
         Command::LocalDatas(_) => "local_datas".to_owned(),
         Command::LocalDatasRemove(_) => "local_datas_remove".to_owned(),
+        Command::Reload => "reload".to_owned(),
+        Command::Status => "status".to_owned(),
+        Command::ViewLocalZone(zone, kind) => format!(
+            "view_local_zone {} {} {}",
+            zone.view.as_str(),
+            written(&zone.zone),
+            kind.word()
+        ),
+        Command::ViewLocalZoneRemove(zone) => format!(
+            "view_local_zone_remove {} {}",
+            zone.view.as_str(),
+            written(&zone.zone)
+        ),
     }
 }
 
@@ -105,7 +282,11 @@ pub fn line(command: &Command) -> String {
 #[must_use]
 pub fn carried(command: &Command) -> Vec<String> {
     match command {
-        Command::AuthZoneReload(_) => Vec::new(),
+        Command::AuthZoneReload(_)
+        | Command::Reload
+        | Command::Status
+        | Command::ViewLocalZone(..)
+        | Command::ViewLocalZoneRemove(_) => Vec::new(),
         Command::LocalDatas(records) => records.iter().map(record_line).collect(),
         Command::LocalDatasRemove(names) => names.iter().map(absolute).collect(),
     }
@@ -135,12 +316,21 @@ pub fn request(command: &Command) -> Vec<u8> {
 /// What `reply` says of `command`, judged by what the command asked: for a
 /// command that carries records, done only where Unbound took every one --
 /// its answer `added <n> datas` or `removed <n> datas`, `<n>` all it was
-/// given, and nothing else -- and refused with its whole answer otherwise,
-/// whichever line said why. Any other command's reply as Unbound gave it.
+/// given, and nothing else; for a reload and a view's zone, done only where
+/// it answered `ok` -- `no view with name: <view>`, which Unbound's own
+/// client calls done, is a refusal here; each refused with its whole
+/// answer otherwise, whichever line said why. A zone read again and the
+/// status, as Unbound gave them.
 #[must_use]
 pub fn judged(command: &Command, reply: Reply) -> Reply {
     let taken = match command {
-        Command::AuthZoneReload(_) => return reply,
+        Command::AuthZoneReload(_) | Command::Status => return reply,
+        Command::Reload | Command::ViewLocalZone(..) | Command::ViewLocalZoneRemove(_) => {
+            return match reply {
+                Reply::Done => Reply::Done,
+                Reply::Said(text) | Reply::Refused(text) => Reply::Refused(text),
+            };
+        }
         Command::LocalDatas(records) => format!("added {} datas\n", records.len()),
         Command::LocalDatasRemove(names) => format!("removed {} datas\n", names.len()),
     };
@@ -200,8 +390,8 @@ mod tests {
     use atomos_dns::name::Name;
 
     use super::{
-        Command, Data, LONGEST_LINE, LONGEST_RECORD_LINE, MAGIC, Record, carried, judged, line,
-        record_line, request, written,
+        Command, Data, InView, LONGEST_LINE, LONGEST_RECORD_LINE, LocalZoneType, MAGIC, NotAView,
+        Record, View, carried, judged, line, record_line, request, written,
     };
     use crate::reply::Reply;
 
@@ -317,6 +507,165 @@ mod tests {
         assert!(Name::from_labels(&labels).is_err());
     }
 
+    /// Verifies: REQ-UNBOUND-1. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_reload_and_a_status_are_their_word_alone_on_one_line() {
+        assert_eq!(request(&Command::Reload), b"UBCT1 reload\n");
+        assert_eq!(request(&Command::Status), b"UBCT1 status\n");
+        assert_eq!(carried(&Command::Reload), Vec::<String>::new());
+        assert_eq!(carried(&Command::Status), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-UNBOUND-1. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_view_s_zone_is_the_view_the_zone_and_its_type_on_one_line() {
+        let zone = InView::new(
+            View::new("lan").expect("a view"),
+            Name::from_labels([&b"printer one"[..], b"club", b"example"]).expect("a name"),
+        )
+        .expect("within a line");
+        assert_eq!(zone.view().as_str(), "lan");
+        assert_eq!(written(zone.zone()), "printer\\032one.club.example");
+        assert_eq!(
+            request(&Command::ViewLocalZone(
+                zone.clone(),
+                LocalZoneType::AlwaysNxdomain
+            )),
+            b"UBCT1 view_local_zone lan printer\\032one.club.example always_nxdomain\n"
+        );
+        assert_eq!(
+            request(&Command::ViewLocalZoneRemove(zone.clone())),
+            b"UBCT1 view_local_zone_remove lan printer\\032one.club.example\n"
+        );
+        assert_eq!(
+            carried(&Command::ViewLocalZoneRemove(zone)),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            LocalZoneType::ALL.map(LocalZoneType::word),
+            ["always_nxdomain"]
+        );
+    }
+
+    /// Verifies: REQ-UNBOUND-1. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn a_view_s_name_is_one_argument_unbound_reads_with_no_escapes() {
+        for name in ["lan", "a", "wg-0", "br_lan.10", &"v".repeat(View::LONGEST)] {
+            assert_eq!(
+                View::new(name).map(|view| view.as_str().to_owned()),
+                Ok(name.to_owned())
+            );
+        }
+        // Empty, one byte too long, and every byte that could end the
+        // argument, quote it or be read otherwise.
+        let longer = "v".repeat(View::LONGEST + 1);
+        for name in [
+            "",
+            &longer,
+            "a b",
+            "a\tb",
+            "a\nb",
+            "\"lan\"",
+            "a\\b",
+            "caf\u{e9}",
+            "a/b",
+        ] {
+            assert_eq!(View::new(name), Err(NotAView(name.to_owned())), "{name:?}");
+        }
+        assert_eq!(
+            NotAView("a b".to_owned()).to_string(),
+            "\"a b\" is no view's name: 1 to 63 ASCII letters, digits, '-', '_' or '.'"
+        );
+    }
+
+    /// Verifies: REQ-UNBOUND-1. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_view_s_zone_is_made_only_where_its_longest_line_is_one_unbound_reads_whole() {
+        // The longest view and a name of escaped bytes: 1,003 characters,
+        // and with the command, the view and the type 1,099.
+        let view = View::new(&"v".repeat(View::LONGEST)).expect("a view");
+        let refused = InView::new(view.clone(), longest()).expect_err("too long");
+        assert_eq!(refused.length, 1099);
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "the zone {} in the view {} makes a command line of 1099 bytes, longer than the \
+                 1023 Unbound reads",
+                written(&longest()),
+                view.as_str()
+            )
+        );
+        // A zone that makes a line of 1,023 bytes exactly, and one of 1,024:
+        // four labels of 250 bytes in all, as many escaped as the length
+        // asks, the rest letters.
+        let labelled = |length: usize| {
+            let bytes = (190..=250)
+                .rev()
+                .find(|bytes| (length - 3 - bytes) % 3 == 0 && (length - 3 - bytes) / 3 <= *bytes)
+                .expect("a mix of escaped bytes and letters of that length");
+            let escaped = (length - 3 - bytes) / 3;
+            let all: Vec<u8> = (0..bytes)
+                .map(|at| if at < escaped { b' ' } else { b'z' })
+                .collect();
+            let labels: Vec<&[u8]> = all.chunks(63).collect();
+            Name::from_labels(&labels).expect("a name")
+        };
+        let room = LONGEST_LINE
+            - ("view_local_zone ".len() + View::LONGEST + 1 + 1 + "always_nxdomain".len());
+        let fitting = labelled(room);
+        assert_eq!(written(&fitting).len(), room);
+        let zone = InView::new(view.clone(), fitting).expect("within a line");
+        assert_eq!(
+            line(&Command::ViewLocalZone(
+                zone.clone(),
+                LocalZoneType::AlwaysNxdomain
+            ))
+            .len(),
+            LONGEST_LINE
+        );
+        assert!(line(&Command::ViewLocalZoneRemove(zone)).len() < LONGEST_LINE);
+        let over = labelled(room + 1);
+        assert_eq!(written(&over).len(), room + 1);
+        assert_eq!(
+            InView::new(view, over)
+                .expect_err("one byte too long")
+                .length,
+            LONGEST_LINE + 1
+        );
+    }
+
+    /// Verifies: REQ-UNBOUND-2. Technique: decision-table. Oracle: specification.
+    #[test]
+    fn a_reload_and_a_view_s_zone_are_done_only_where_unbound_said_ok() {
+        let zone = InView::new(View::new("lan").expect("a view"), named("a.lan")).expect("a zone");
+        let said = |text: &str| Reply::Said(text.to_owned());
+        let refused = |text: &str| Reply::Refused(text.to_owned());
+        for command in [
+            Command::Reload,
+            Command::ViewLocalZone(zone.clone(), LocalZoneType::AlwaysNxdomain),
+            Command::ViewLocalZoneRemove(zone),
+        ] {
+            assert_eq!(judged(&command, Reply::Done), Reply::Done);
+            // Said by Unbound where it has no such view, and taken for done
+            // by its own client: a refusal here.
+            assert_eq!(
+                judged(&command, said("no view with name: lan\n")),
+                refused("no view with name: lan\n")
+            );
+            assert_eq!(
+                judged(
+                    &command,
+                    refused("error could not find next argument after lan\n")
+                ),
+                refused("error could not find next argument after lan\n")
+            );
+        }
+        // The status as Unbound said it.
+        for reply in [said("version: 1.26.3\n"), refused("error x\n"), Reply::Done] {
+            assert_eq!(judged(&Command::Status, reply.clone()), reply);
+        }
+    }
+
     /// Verifies: REQ-UNBOUND-2. Technique: decision-table. Oracle: specification.
     #[test]
     fn records_are_done_only_where_unbound_took_every_one() {
@@ -376,8 +725,8 @@ mod tests {
         use proptest::prelude::*;
 
         use super::super::{
-            Command, Data, LONGEST_LINE, LONGEST_RECORD_LINE, MAGIC, Record, carried, line,
-            request, written,
+            Command, Data, InView, LONGEST_LINE, LONGEST_RECORD_LINE, LocalZoneType, MAGIC, Record,
+            View, carried, line, request, written,
         };
 
         fn labels() -> impl Strategy<Value = Vec<Vec<u8>>> {
@@ -467,6 +816,34 @@ mod tests {
                 let request = request(&command);
                 prop_assert_eq!(request.split(|&byte| byte == b'\n').count(), records.len() + 3);
                 prop_assert!(request.ends_with(b"\n\x04\n"));
+            }
+
+            /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: invariant.
+            #[test]
+            fn any_view_s_zone_made_is_lines_unbound_reads_whole_its_arguments_apart(
+                view in "[A-Za-z0-9._-]{1,63}",
+                zone in names(),
+            ) {
+                let view = View::new(&view).expect("a view's name");
+                let Ok(zone) = InView::new(view.clone(), zone.clone()) else {
+                    // Refused only where the line would be too long.
+                    prop_assert!(
+                        "view_local_zone ".len() + view.as_str().len() + written(&zone).len() + 17
+                            > LONGEST_LINE
+                    );
+                    return Ok(());
+                };
+                for (command, arguments) in [
+                    (Command::ViewLocalZone(zone.clone(), LocalZoneType::AlwaysNxdomain), 4),
+                    (Command::ViewLocalZoneRemove(zone), 3),
+                ] {
+                    let line = line(&command);
+                    prop_assert!(line.len() <= LONGEST_LINE);
+                    prop_assert!(line.bytes().all(|byte| byte == b' ' || byte.is_ascii_graphic()));
+                    let words: Vec<&str> = line.split(' ').collect();
+                    prop_assert_eq!(words.len(), arguments, "{:?}", line);
+                    prop_assert_eq!(words[1], view.as_str());
+                }
             }
 
             /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: invariant.
