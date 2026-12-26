@@ -222,6 +222,14 @@ fn walked_history() {
     browser.back();
     loaded(&window);
     window.destroy();
+    // A browser that has read nothing yet goes where it is sent with no
+    // place before it: what it was made at is no place it showed.
+    let unread = atomos_files::browser::Browser::new(&root);
+    unread.go(Location::Folder(root.join("docs")));
+    until("the place read", || unread.state() != State::Loading);
+    assert_eq!(unread.place(), Location::Folder(root.join("docs")));
+    assert_eq!(unread.state(), State::Items);
+    assert!(unread.untouched(), "no place before it");
 }
 
 /// The path bar's crumbs go below the root the place shows; a typed
@@ -335,19 +343,25 @@ fn view_given_the_keyboard() {
     window.destroy();
 }
 
-/// `/` and `~` typed in a view open the location entry at the root and at
-/// home; another key, or one with a modifier, is left to the rest.
-fn typed_keys() {
-    let project = AtHome::project();
-    let window = window_in(project.path());
-    let pages: adw::ViewStack = part(&window, "pages");
-    let keys = pages
+/// The key controller of the tab shown's views, which takes what is
+/// typed there beyond the actions' keys.
+pub(super) fn views_keys(window: &Window) -> gtk::EventControllerKey {
+    let pages: adw::ViewStack = part(window, "pages");
+    pages
         .observe_controllers()
         .iter::<glib::Object>()
         .flatten()
         .filter_map(|controller| controller.downcast::<gtk::EventControllerKey>().ok())
         .find(|controller| controller.name().as_deref() == Some(atomos_files::slot::TYPED_KEYS))
-        .unwrap_or_else(|| panic!("no key controller on the views"));
+        .unwrap_or_else(|| panic!("no key controller on the views"))
+}
+
+/// `/` and `~` typed in a view open the location entry at the root and at
+/// home; another key, or one with a modifier, is left to the rest.
+fn typed_keys() {
+    let project = AtHome::project();
+    let window = window_in(project.path());
+    let keys = views_keys(&window);
     let pressed = |key: gtk::gdk::Key, modifiers: gtk::gdk::ModifierType| {
         let taken =
             keys.emit_by_name::<bool>("key-pressed", &[&key.into_glib(), &0_u32, &modifiers]);
