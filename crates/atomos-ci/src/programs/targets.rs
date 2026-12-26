@@ -75,8 +75,10 @@ struct Named {
 }
 
 /// The target of the kinds `kinds` and the name `name`, where a test
-/// identity names one of them.
-fn target_of(kinds: &[String], name: &str) -> Option<Target> {
+/// identity names one of them: the one reading of cargo's kinds, the
+/// runner's as the judging's of a program on the base
+/// ([`crate::verdict::base::counterpart`]).
+pub(crate) fn target_of(kinds: &[String], name: &str) -> Option<Target> {
     let kind = if kinds.iter().any(|kind| kind == "test") {
         TargetKind::Test
     } else if kinds.iter().any(|kind| kind == "bin") {
