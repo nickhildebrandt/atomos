@@ -189,6 +189,44 @@ fn the_network_does_not_come_up_without_the_firewall() {
     ] {
         assert!(drop_in.contains(line), "{line:?} in:\n{drop_in}");
     }
+    // Read as systemd reads it over the package's own unit, which the
+    // stand-in sandbox does not lay: what the build's audit asks of every
+    // image -- and without it, the refusal measurement 0043's boot calls
+    // for.
+    let mut packaged = image;
+    packaged
+        .write(
+            "/usr/lib/systemd/system/NetworkManager.service",
+            b"[Unit]\nAfter=network-pre.target dbus.service\nBefore=network.target\n\
+              [Service]\nExecStart=/usr/sbin/NetworkManager --no-daemon\n",
+            0o644,
+        )
+        .expect("the package's unit");
+    // Started as the image's presets start it.
+    packaged
+        .link(
+            "/etc/systemd/system/multi-user.target.wants/NetworkManager.service",
+            "/usr/lib/systemd/system/NetworkManager.service",
+        )
+        .expect("the preset's link");
+    // And the firewall's, a oneshot that fails where its ruleset does, as
+    // Debian's `nftables` ships it.
+    packaged
+        .write(
+            "/usr/lib/systemd/system/nftables.service",
+            b"[Unit]\nDescription=nftables\nDefaultDependencies=no\n[Service]\nType=oneshot\n\
+              RemainAfterExit=yes\nExecStart=/usr/sbin/nft -f /etc/nftables.conf\n\
+              [Install]\nWantedBy=sysinit.target\n",
+            0o644,
+        )
+        .expect("the package's unit");
+    let audited = atomos_engine::audit::every_card_waits_for_the_firewall(&packaged);
+    assert!(audited.is_ok(), "{audited:?}");
+    packaged.remove(DROP_IN).expect("the drop-in taken away");
+    assert!(matches!(
+        atomos_engine::audit::every_card_waits_for_the_firewall(&packaged),
+        Err(atomos_engine::audit::Carries::Unguarded { .. })
+    ));
     // A machine with no network has no NetworkManager to tell.
     let alone = build("", &Recording::default());
     assert!(
