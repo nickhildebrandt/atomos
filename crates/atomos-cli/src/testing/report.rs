@@ -14,6 +14,7 @@
 //! forwards it. A claim answered twice is answered by its last line.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use atomos_config::expectations::OPERATORS_TEST;
 use atomos_test_world::answer::{ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict};
@@ -172,18 +173,23 @@ fn one(line: &str, speaker: Speaker) -> Option<Line> {
 
 /// A line of the breaking run's about one claim, anywhere on a line of a
 /// console: the word after `TESTD broken `, the claim's id, its origin and
-/// why.
+/// why -- without the `took=` that ends it, how long the claim took.
 fn parts(line: &str) -> Option<(&str, &str, &str, String)> {
     const BROKEN: &str = "TESTD broken ";
     let rest = &line[line.find(BROKEN)? + BROKEN.len()..];
     let (word, rest) = rest.split_once(' ')?;
     let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
     let (id, origin) = claim.split_once(" [")?;
+    let why = why.trim_end();
+    let why = why
+        .rsplit_once("\ttook=")
+        .filter(|(_, took)| took.parse::<u64>().is_ok())
+        .map_or(why, |(why, _)| why);
     Some((
         word,
         id,
         origin.trim_end().trim_end_matches(']'),
-        why.trim_end().to_owned(),
+        why.to_owned(),
     ))
 }
 
@@ -287,17 +293,19 @@ pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// A claim, and how it came out of being broken, as the breaking run says
-/// it: the line [`broken`] reads.
-pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken) -> String {
+/// A claim, how it came out of being broken and how long that `took`, as
+/// the breaking run says it: the line [`broken`] reads.
+pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken, took: Duration) -> String {
     let (word, why) = match came {
         Broken::Failed(why) => ("failed", why.as_str()),
         Broken::Held(why) => ("held", why.as_str()),
         Broken::Unmended(why) => ("unmended", why.as_str()),
         Broken::None(why) => ("none", why.as_str()),
     };
-    let separator = if why.is_empty() { "" } else { "\t" };
-    format!("TESTD broken {word} {id} [{origin}]{separator}{why}")
+    format!(
+        "TESTD broken {word} {id} [{origin}]\t{why}\ttook={}",
+        took.as_millis()
+    )
 }
 
 /// What the daemon's line says it did to the claim `id`, where it is its
@@ -343,6 +351,7 @@ pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Claim> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::time::Duration;
 
     use atomos_test_world::answer::Speaker;
 
@@ -721,7 +730,12 @@ mod tests {
             Broken::Unmended("it does not hold again: why".to_owned()),
             Broken::None("why not".to_owned()),
         ] {
-            let line = broken_line("ssh:reachable/private", "ssh.reachable_from:20", &came);
+            let line = broken_line(
+                "ssh:reachable/private",
+                "ssh.reachable_from:20",
+                &came,
+                Duration::from_millis(4021),
+            );
             assert_eq!(
                 broken(&line),
                 Some(BrokenClaim {
@@ -731,15 +745,38 @@ mod tests {
                 })
             );
         }
-        // Why it failed while broken, after a tab as the daemon says it; and
-        // none, the line ending at the origin.
+        // Why it failed while broken, after a tab as the daemon says it --
+        // or nothing there -- and how long it took after another.
+        let took = Duration::from_millis(12);
         assert_eq!(
-            broken_line("a:b", "a:1", &Broken::Failed("a:b found x".to_owned())),
-            "TESTD broken failed a:b [a:1]\ta:b found x"
+            broken_line(
+                "a:b",
+                "a:1",
+                &Broken::Failed("a:b found x".to_owned()),
+                took
+            ),
+            "TESTD broken failed a:b [a:1]\ta:b found x\ttook=12"
         );
         assert_eq!(
-            broken_line("a:b", "a:1", &Broken::Failed(String::new())),
-            "TESTD broken failed a:b [a:1]"
+            broken_line("a:b", "a:1", &Broken::Failed(String::new()), took),
+            "TESTD broken failed a:b [a:1]\t\ttook=12"
         );
+        // Read without the time it took, a line of a daemon that says none
+        // as it is, and a why that ends in what is no time kept whole.
+        for (line, why) in [
+            ("TESTD broken failed a:b [a:1]\t\ttook=12", ""),
+            ("TESTD broken failed a:b [a:1]\tfound x", "found x"),
+            ("TESTD broken failed a:b [a:1]", ""),
+            (
+                "TESTD broken failed a:b [a:1]\tfound x\ttook=soon",
+                "found x\ttook=soon",
+            ),
+        ] {
+            assert_eq!(
+                broken(line).map(|claim| claim.broken),
+                Some(Broken::Failed(why.to_owned())),
+                "{line}"
+            );
+        }
     }
 }
