@@ -2,7 +2,7 @@
 
 //! The pools a file declares: disks, mount points and names.
 
-use crate::common::projects::{alone, on};
+use crate::common::projects::{alone, held_by, on};
 use crate::common::refusals::expect_invalid;
 
 #[test]
@@ -301,4 +301,147 @@ fn a_virtual_machine_s_pools_are_partitions_of_its_disk_and_no_other_machine_s_a
     .expect("an installed machine");
     assert!(!installed.pools.is_empty());
     assert_eq!(installed.virtual_partitions(), []);
+}
+
+#[test]
+fn a_person_s_home_a_dataset_or_a_mount_holds_is_held_and_the_dataset_at_it_is_hers() {
+    // At the home, or at a directory above it: either hides the home the
+    // image made. A service account has none, and a filesystem beside the
+    // homes holds none.
+    let config = alone(
+        "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n  - name: bea\n    \
+         shell: /bin/bash\n    service: false\n  - name: cid\n    shell: /bin/bash\n    \
+         service: false\n  - name: svc\n    service: true\n\
+         mounts:\n  - path: /home/bea\n    label: work\n\
+         pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+         - name: ada\n        path: /home/ada\n      - name: svc\n        path: /home/svc\n      \
+         - name: srv\n        path: /srv\n      - name: ad\n        path: /home/ad\n",
+    )
+    .expect("should parse");
+    let held: Vec<&str> = config
+        .held_homes()
+        .iter()
+        .map(|person| person.name.value.as_str())
+        .collect();
+    // In the order `users` declares them; `/home/ad` is no directory above
+    // `/home/ada`.
+    assert_eq!(held, ["ada", "bea"]);
+    let owners: Vec<(&str, &str, &str, u32)> = config
+        .datasets()
+        .iter()
+        .filter(|one| one.pool.name.value == "data" && !one.name.starts_with("atomos-"))
+        .map(|one| (one.path, one.owner.user, one.owner.group, one.owner.mode))
+        .collect();
+    assert_eq!(
+        owners,
+        [
+            ("/home/ada", "ada", "ada", 0o700),
+            ("/home/svc", "root", "root", 0o755),
+            ("/srv", "root", "root", 0o755),
+            ("/home/ad", "root", "root", 0o755),
+        ]
+    );
+    assert_eq!(
+        config
+            .person_at("/home/ada")
+            .map(|one| one.name.value.as_str()),
+        Some("ada")
+    );
+    assert!(config.person_at("/home/svc").is_none());
+
+    // A dataset at `/home` holds every person's home, and is itself root's.
+    let all = alone(
+        "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n  - name: bea\n    \
+         shell: /bin/bash\n    service: false\n\
+         pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+         - name: homes\n        path: /home\n",
+    )
+    .expect("should parse");
+    let held: Vec<&str> = all
+        .held_homes()
+        .iter()
+        .map(|person| person.name.value.as_str())
+        .collect();
+    assert_eq!(held, ["ada", "bea"]);
+    let homes = all
+        .datasets()
+        .into_iter()
+        .find(|one| one.path == "/home")
+        .expect("the homes' dataset");
+    assert_eq!(homes.owner, atomos_config::schema::storage::MADE);
+    // And a machine whose homes no filesystem holds holds none.
+    let none = alone(
+        "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\
+         pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      \
+         - name: srv\n        path: /srv\n",
+    )
+    .expect("should parse");
+    assert!(none.held_homes().is_empty());
+}
+
+#[test]
+fn a_person_s_home_on_an_encrypted_pool_is_held_as_not_built_at_its_dataset_s_line() {
+    // Mounted once the pool has its key, after the start's rules gave each
+    // home to its person, it stays root's (roadmap M6.39): said at the
+    // first dataset that holds a home, at it or above it, and acknowledged
+    // there.
+    // An encrypted pool's key is kept in the vault, which a plain pool's
+    // machine has nothing in.
+    let machine = |encrypted: bool, home: &str| {
+        let vault = if encrypted {
+            "vault:\n  unlock: passphrase\n"
+        } else {
+            ""
+        };
+        format!(
+            "users:\n  - name: ada\n    shell: /bin/bash\n    service: false\n{vault}\
+             pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    encrypted: \
+             {encrypted}\n    datasets:\n      - name: srv\n        path: /srv\n      \
+             - name: ada\n        path: {home}\n"
+        )
+    };
+    for home in ["/home/ada", "/home"] {
+        let source = machine(true, home);
+        let config =
+            alone(&source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let unbuilt = held_by(&config, "unbuilt-encrypted-home").expect("held");
+        assert!(!unbuilt.in_the_project, "{unbuilt:?}");
+        assert_eq!(
+            unbuilt
+                .warning
+                .at
+                .as_ref()
+                .map(|(field, location)| (field.as_str(), location.line)),
+            Some(("pools.datasets.path", 16)),
+            "{home}"
+        );
+        for says in ["is not built yet", "Secret Service", "M6.39", "root's"] {
+            assert!(unbuilt.warning.text.contains(says), "{says}: {unbuilt:?}");
+        }
+        let acknowledged = format!(
+            "{source}acknowledge:\n  - warning: unbuilt-encrypted-home\n    digest: {}\n    \
+             because: nobody logs in here until M6.39\n",
+            unbuilt.warning.digest().expect("a held finding's")
+        );
+        let config =
+            alone(&acknowledged).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(
+            held_by(&config, "unbuilt-encrypted-home").is_none(),
+            "{home}"
+        );
+    }
+    // A plain pool's dataset is mounted before the rules, which give the
+    // home to its person; and an encrypted pool's beside the homes holds
+    // none.
+    for (encrypted, home) in [(false, "/home/ada"), (false, "/home"), (true, "/home/ad")] {
+        let config = alone(&machine(encrypted, home))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(config.encrypted_home().is_none(), "{encrypted} {home}");
+        assert!(
+            atomos_config::unbuilt::derive(&config)
+                .iter()
+                .all(|part| part.entry.id != "unbuilt-encrypted-home"),
+            "{encrypted} {home}"
+        );
+    }
 }

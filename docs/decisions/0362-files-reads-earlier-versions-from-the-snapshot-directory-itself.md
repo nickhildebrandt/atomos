@@ -138,3 +138,19 @@ file by the rights it was kept with.
   under its former name, through its folder. Following an object across
   renames would need ZFS's object numbers, which `zfs diff` alone reads,
   as root.
+
+## Amendment (2026-12-26, block homedataset): a home dataset is its person's
+
+The second consequence above no longer holds for a pool that is not
+encrypted. A dataset a pool declares at a person's home -- or at a
+directory above it, as one at `/home` holds every home -- is given to
+its person, `0700`, at every start once the local filesystems are
+mounted, by the rule that gave a home a mount holds to its person
+(`HOMES_OWNED`, now written for both from `Config::held_homes`); its
+claim `storage:home/home/<person>` asks it hers. So its versions are
+offered to her, and the booted case gives her nothing by hand. A
+dataset of an encrypted pool is mounted once the vault gives the pool
+its key, after the start's rules are applied: its home is still root's,
+which the claim says on the booted machine and `atomos validate` holds
+as the finding `unbuilt-encrypted-home`, until the home is given to its
+person after the key (roadmap M6.39's open item, a block of its own).
