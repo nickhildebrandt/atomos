@@ -821,3 +821,12 @@ crates/atomos-status/tests/pages.rs	Duration::from_hours(21 * 24)	what is left o
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_millis(50)	how long the answerer lets a quiet caller be in the test, the bound whose end the test expects
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_secs(10)	the answerer's patience, PATIENCE, held to the 10 s decision 0369 gives it: a value compared, never waited on
 crates/atomos-acme/src/server/nonces.rs	Duration::from_secs(60)	the lifetime of nonces handed to the code under test, whose end, a minute after the second a nonce was handed out, is the boundary the test expects
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(250)	how long a client owed its answer, as the entry the test expects says it: the quarter second from which it is said (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_micros(1_500_900)	how long a client owed its answer, a fraction of a millisecond over, which the entry says in whole milliseconds (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(300)	how long a client owed its answer, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/responsiveness.rs	Duration::from_millis(5000)	how long a client said open owed its answer before it gave it, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_millis(250)	how long a client owed its answer as its record reached the quarter second, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(8)	how long a client owed its answer from its first ping, the person's Wait between, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_millis(400)	how long a client owed its answer before it went, as the entry the test expects says it (R16.4)
+crates/atomos-compositor/src/desktop/liveness.rs	Duration::from_secs(12)	how long a client owed its answer from its first ping, the person's Wait between, before it went, as the entry the test expects says it (R16.4)
+crates/atomos-desktop-kit/tests/kit.rs	Duration::from_secs(10)	the span the watchdog's thread is measured at rest over, by the main loop's own timer: what the measurement counts in, never a bound that fails it
