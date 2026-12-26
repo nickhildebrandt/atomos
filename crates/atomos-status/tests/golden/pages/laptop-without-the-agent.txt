@@ -1,0 +1,20 @@
+laptop, answering here                                     atomos 20261223T0130Z
+No verdict without atomos-node.              read 2026-12-26 14:02 UTC as anyone
+atomos-node is not answering since 2026-12-26 13:52 UTC: 1 item waits for it
+
+? Health       unknown, atomos-node is not answering
+
+  Machine      role laptop, installed yes
+  Image        version 20261223T0130Z, secure boot on, up 3 d 2 h
+  Update       newest running
+  Project      claims holding 214, running changes 0
+  Network      networks up 1, internet reachable
+  Time         clock synchronised, offset 0.4 ms
+  Security     vault opened by the TPM
+  Storage      pools 1, used 12 %
+  Backup       last copy 5 h ago
+  People       sessions 1
+  Hardware     devices well 9
+  Messages     errors in a day 0
+
+More: atomos status <category>, atomos status <item>, --find <words>

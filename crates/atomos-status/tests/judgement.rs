@@ -1,0 +1,298 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A reading becomes a verdict only by `judge`: a value read within its
+//! rule's bounds is the rule's to judge, and every other reading is judged
+//! the same way for every item -- unknown with its cause, or absent with
+//! where to look.
+
+mod common;
+
+use std::time::Duration;
+
+use atomos_catalogue::status::Verdict;
+use atomos_catalogue::{Category, Entry, Kind, Known, Remedy};
+use atomos_status::{
+    Absence, Assessment, Cause, Fact, Freshness, Reading, Rule, Stated, Unreadable, Value, judge,
+};
+
+use common::{Dated, ENTRY, FRESHNESS, REMEDY, Told, ago, now};
+
+fn used() -> Vec<Fact> {
+    vec![Fact {
+        term: "used",
+        value: Value::Ratio {
+            part: 83,
+            whole: 100,
+        },
+    }]
+}
+
+/// Verifies: REQ-STATUS-3. Technique: partition. Oracle: specification.
+///
+/// A value read within its bounds is judged by its rule, every verdict the
+/// rule gives kept, with its facts, its moments, its entry and what to do.
+#[test]
+fn a_value_read_within_its_bounds_is_judged_by_its_rule() {
+    let told = ago(3_600);
+    for verdict in Verdict::ALL {
+        let reading = Reading::Read {
+            value: used(),
+            at: ago(60),
+            as_of: Some(told),
+        };
+        let judged = judge(&reading, &Told(verdict), now());
+        assert_eq!(judged.verdict(), Some(verdict));
+        assert_eq!(
+            judged.assessment(),
+            &Assessment::Judged {
+                verdict,
+                facts: used(),
+                at: ago(60),
+                as_of: Some(told),
+            }
+        );
+        assert_eq!(judged.entry(), Some(&ENTRY));
+        assert_eq!(judged.remedy(), verdict.is_problem().then_some(REMEDY));
+    }
+}
+
+/// Verifies: REQ-STATUS-3. Technique: partition, boundary. Oracle: specification.
+///
+/// Whatever the rule would say -- here, fine -- a source unreadable for
+/// its own cause or for the agent's silence, a value read a second past
+/// its bound, a value said to be read after the moment it is judged at,
+/// and a told fact a second past its bound, told as of a moment still to
+/// come, or told as of no moment where its rule bounds it, are unknown, each said with its cause and its entry's remedy
+/// for an unknown.
+#[test]
+fn whatever_was_not_read_within_its_bounds_is_unknown_with_its_cause() {
+    let unreadable = Unreadable::Source {
+        why: "permission denied".to_owned(),
+    };
+    let cases = [
+        (
+            Reading::Unreadable(unreadable.clone()),
+            Cause::Unreadable(unreadable),
+        ),
+        (
+            Reading::Unreadable(Unreadable::Agent),
+            Cause::Unreadable(Unreadable::Agent),
+        ),
+        (
+            Reading::Read {
+                value: used(),
+                at: ago(61),
+                as_of: None,
+            },
+            Cause::Stale { at: ago(61) },
+        ),
+        (
+            Reading::Read {
+                value: used(),
+                at: ago(-1),
+                as_of: None,
+            },
+            Cause::Ahead { at: ago(-1) },
+        ),
+        (
+            Reading::Read {
+                value: used(),
+                at: ago(0),
+                as_of: Some(ago(86_401)),
+            },
+            Cause::Expired { as_of: ago(86_401) },
+        ),
+        (
+            Reading::Read {
+                value: used(),
+                at: ago(0),
+                as_of: Some(ago(-1)),
+            },
+            Cause::Expired { as_of: ago(-1) },
+        ),
+        (
+            Reading::Read {
+                value: used(),
+                at: ago(0),
+                as_of: None,
+            },
+            Cause::Undated,
+        ),
+    ];
+    for (reading, cause) in cases {
+        let judged = judge(&reading, &Dated(Verdict::Fine), now());
+        assert_eq!(judged.verdict(), Some(Verdict::Unknown), "{reading:?}");
+        assert_eq!(judged.assessment(), &Assessment::Unknown(cause));
+        assert_eq!(judged.remedy(), Some(REMEDY));
+    }
+}
+
+/// Verifies: REQ-STATUS-3. Technique: boundary. Oracle: specification.
+///
+/// At its bounds exactly a value and a told fact are still judged.
+#[test]
+fn a_value_at_its_bounds_exactly_is_still_judged() {
+    let reading = Reading::Read {
+        value: used(),
+        at: ago(60),
+        as_of: Some(ago(86_400)),
+    };
+    assert_eq!(
+        judge(&reading, &Dated(Verdict::Warning), now()).verdict(),
+        Some(Verdict::Warning)
+    );
+}
+
+/// Verifies: REQ-STATUS-4. Technique: partition. Oracle: specification.
+///
+/// What the machine cannot know has no verdict and nothing to do: it is
+/// said with why and where to look.
+#[test]
+fn what_the_machine_cannot_know_has_no_verdict_and_says_where_to_look() {
+    let absence = Absence {
+        because: "the restore is tested where the copies are",
+        look: "atomos status on the hub".to_owned(),
+    };
+    let judged = judge(
+        &Reading::<Vec<Fact>>::Absent(absence.clone()),
+        &Told(Verdict::Fault),
+        now(),
+    );
+    assert_eq!(judged.verdict(), None);
+    assert_eq!(judged.assessment(), &Assessment::Absent(absence));
+    assert_eq!(judged.remedy(), None);
+}
+
+/// Verifies: REQ-STATUS-3. Technique: partition. Oracle: specification.
+///
+/// A fact that is only said is fine where it was read within its bound,
+/// belongs to no entry and asks nothing; past its bound it is unknown, as
+/// any other; with no bound on what it was told, any moment it was told as
+/// of stands.
+#[test]
+fn a_fact_only_said_is_fine_where_it_was_read_and_unknown_where_it_was_not() {
+    let stated = Stated {
+        freshness: Freshness {
+            read_within: Duration::from_mins(1),
+            told_within: None,
+        },
+    };
+    let fresh = Reading::Read {
+        value: used(),
+        at: ago(1),
+        as_of: Some(ago(10_000_000)),
+    };
+    let judged = judge(&fresh, &stated, now());
+    assert_eq!(judged.verdict(), Some(Verdict::Fine));
+    assert_eq!(judged.entry(), None);
+    assert_eq!(judged.remedy(), None);
+    let stale = Reading::Read {
+        value: used(),
+        at: ago(61),
+        as_of: None,
+    };
+    assert_eq!(
+        judge(&stale, &stated, now()).verdict(),
+        Some(Verdict::Unknown)
+    );
+}
+
+/// A pool's health as its source says it, in words: each state its own
+/// text of what to do, two faults mended apart.
+static POOL_HEALTH: Entry = Entry {
+    id: "pool-health",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("pool"),
+    title: "A pool's health",
+    impact: None,
+    remedies: &[
+        Remedy {
+            verdict: Verdict::Unknown,
+            state: None,
+            text: "Find why the pool's state could not be read.",
+        },
+        Remedy {
+            verdict: Verdict::Fault,
+            state: Some("FAULTED"),
+            text: "Replace the failed disk.",
+        },
+        Remedy {
+            verdict: Verdict::Fault,
+            state: Some("SUSPENDED"),
+            text: "Clear the pool's errors once its disks answer again.",
+        },
+    ],
+};
+
+/// The check of a pool's health: judged by its state's word.
+struct PoolHealth;
+
+impl Rule<Vec<Fact>> for PoolHealth {
+    fn verdict(&self, value: &Vec<Fact>) -> Verdict {
+        match self.state(value) {
+            Some("ONLINE") => Verdict::Fine,
+            Some("FAULTED" | "SUSPENDED") => Verdict::Fault,
+            _ => Verdict::Unknown,
+        }
+    }
+
+    fn freshness(&self) -> Freshness {
+        FRESHNESS
+    }
+
+    fn entry(&self) -> Option<&'static Entry> {
+        Some(&POOL_HEALTH)
+    }
+
+    fn state(&self, value: &Vec<Fact>) -> Option<&'static str> {
+        value.iter().find_map(|fact| match fact.value {
+            Value::Word(word) => Some(word),
+            _ => None,
+        })
+    }
+}
+
+/// Verifies: REQ-STATUS-11. Technique: partition. Oracle: specification.
+///
+/// A judgement holds its entry, its verdict and the state its source was
+/// read in, never a text: what to do is asked of the catalogue's entry,
+/// for that verdict and that state -- two faults of one pool mended apart
+/// -- and for an unreadable source, its entry's text for an unknown.
+#[test]
+fn what_to_do_is_asked_of_the_entry_for_the_state_the_source_was_read_in() {
+    let in_state = |word: &'static str| Reading::Read {
+        value: vec![Fact {
+            term: "state",
+            value: Value::Word(word),
+        }],
+        at: ago(1),
+        as_of: None,
+    };
+    let faulted = judge(&in_state("FAULTED"), &PoolHealth, now());
+    assert_eq!(faulted.verdict(), Some(Verdict::Fault));
+    assert_eq!(faulted.state(), Some("FAULTED"));
+    assert_eq!(faulted.remedy(), Some("Replace the failed disk."));
+    let suspended = judge(&in_state("SUSPENDED"), &PoolHealth, now());
+    assert_eq!(
+        suspended.remedy(),
+        Some("Clear the pool's errors once its disks answer again.")
+    );
+    assert_eq!(
+        judge(&in_state("ONLINE"), &PoolHealth, now()).remedy(),
+        None
+    );
+    let unreadable = judge(
+        &Reading::Unreadable(Unreadable::Source {
+            why: "permission denied".to_owned(),
+        }),
+        &PoolHealth,
+        now(),
+    );
+    assert_eq!(unreadable.state(), None);
+    assert_eq!(
+        unreadable.remedy(),
+        Some("Find why the pool's state could not be read.")
+    );
+}
