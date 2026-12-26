@@ -201,12 +201,15 @@ fn named(config: &Config) -> Vec<Expectation> {
 /// and the zone taken away again, which leaves the view as it was written.
 /// Nothing is read again: the resolver answers throughout, and the service
 /// that tells it the leases' names, which tells the server alone, leaves
-/// the view as the breaker made it.
+/// the view as the breaker made it. Told by the test daemon, over the
+/// resolver's control socket by atomos's own client: no image carries
+/// Debian's `unbound-control` (decision 0313).
 fn answered_nowhere_in_the_view(on: &str, name: &str) -> Breaker {
     let (view, zone) = (super::quoted(on), super::quoted(&format!("{name}.")));
+    let testd = super::reading::TESTD;
     Breaker::Commands {
-        breaks: format!("unbound-control view_local_zone {view} {zone} always_nxdomain"),
-        mends: format!("unbound-control view_local_zone_remove {view} {zone}"),
+        breaks: format!("{testd} view-local-zone {view} {zone} always_nxdomain"),
+        mends: format!("{testd} view-local-zone-remove {view} {zone}"),
     }
 }
 
