@@ -347,7 +347,7 @@ fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_not
     assert_eq!(machine.beside.nvme, nvme);
     assert!(machine.vault.is_none());
     assert!(machine.handed.is_empty() && machine.credentials.is_empty());
-    assert!(!machine.lines.asked && machine.lines.timekeeping.is_none());
+    assert!(machine.lines.asked.is_none() && machine.lines.timekeeping.is_none());
 }
 
 #[test]
@@ -467,15 +467,20 @@ fn the_member_beside_the_image_is_the_first_neighbour_of_its_cluster_but_its_hub
     // hub that pulls the image is asked meanwhile.
     let cluster = ["node2".to_owned(), "node3".to_owned()];
     assert_eq!(
-        super::member_of(["gw", "node3", "node2"], &cluster, None),
+        super::member_of(["gw", "node3", "node2"], &cluster, &[]),
         Some(1)
     );
     assert_eq!(
-        super::member_of(["gw", "node3", "node2"], &cluster, Some("node3")),
+        super::member_of(["gw", "node3", "node2"], &cluster, &["node3"]),
         Some(2)
     );
-    assert_eq!(super::member_of(["gw", "desk"], &cluster, None), None);
-    assert_eq!(super::member_of(["node2"], &[], None), None);
+    // Every hub among them passed over.
+    assert_eq!(
+        super::member_of(["gw", "node3", "node2"], &cluster, &["node3", "node2"]),
+        None
+    );
+    assert_eq!(super::member_of(["gw", "desk"], &cluster, &[]), None);
+    assert_eq!(super::member_of(["node2"], &[], &[]), None);
 }
 
 #[test]
@@ -1448,6 +1453,11 @@ fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_s
     let mut carried = super::super::carried(&path).expect("carried");
     carried.fitted = true;
     carried.vault = Some(atomos_config::schema::vault::Unlock::Tpm);
+    // Its world names the machine under test its backup hub (Q-454).
+    carried.hub = Some(atomos_config::expectations::wire::Pulling {
+        name: "gw".to_owned(),
+        pulled: "keeper".to_owned(),
+    });
     let keys = tempfile::tempdir().expect("a keys directory");
     crate::testing::enrolling::tests::a_db_key(keys.path());
     let enrolled =
@@ -1483,7 +1493,10 @@ fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_s
         memory: None,
         capture: false,
         neighbours: &neighbours,
-        found: super::super::Found::default(),
+        found: super::super::Found {
+            named: Some("gw"),
+            class: false,
+        },
         unbroken: &unbroken,
         recorder: &recorder,
     };
@@ -1503,6 +1516,43 @@ fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_s
         !at.join("keeper.vault.credential").exists(),
         "no credential written"
     );
+    // The machine under test the hub of the neighbour whose world says
+    // so, its round the one its pulls serve.
+    assert_eq!(
+        format!("{:?}", boot.pulls()),
+        r#"[Pulls { hub: Image, name: "gw", pulled: ["keeper"], beside: [0] }]"#
+    );
+}
+
+/// Verifies: REQ-TEST-851. Technique: boundary. Oracle: specification (no flood the prober held, nothing counted, neither machine asked once the run took its line back).
+#[test]
+fn floods_the_prober_did_not_hold_ask_neither_machine_and_count_nothing() {
+    // Boundary of `floods_counted`: no flood, and one the prober never
+    // answered as holding. Oracle: nothing counted, and nothing asked of
+    // either machine -- neither has a line to its daemon, so an ask
+    // would fail.
+    let (image_at, prober_at) = (
+        tempfile::tempdir().expect("the image's directory"),
+        tempfile::tempdir().expect("the prober's directory"),
+    );
+    let stand_in = super::super::qemu::tests::unaskable;
+    let (mut image, mut prober) = (stand_in(image_at.path()), stand_in(prober_at.path()));
+    for floods in [Vec::new(), vec!["flood:syn".to_owned()]] {
+        assert_eq!(
+            super::floods_counted((&mut image, &mut prober), &floods, "").expect("counted"),
+            ""
+        );
+    }
+    // One the prober held: the image's table counted first, on its
+    // line -- which it has none of, so the count is refused, said whole.
+    let refused = super::floods_counted(
+        (&mut image, &mut prober),
+        &["flood:syn".to_owned()],
+        "TESTD probed ok flood:syn [flood.syn:20]\n",
+    )
+    .expect_err("no line to count on");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(said.contains("gw has no line to its daemon"), "{said}");
 }
 
 #[test]
