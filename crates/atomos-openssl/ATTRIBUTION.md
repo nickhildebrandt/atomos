@@ -116,8 +116,10 @@ Changed throughout:
   and the two declaring macros of rust-openssl's `macros.rs`, together);
   `openssl-macros`' `#[corresponds]` attributes are dropped; `cfg-if` is
   resolved; `openssl-sys`' `init` is `raw::init`, which also refuses a
-  library older than 3.5, beside `raw::VERSION_GATE`, which makes the
-  dynamic loader refuse one.
+  library older than 3.5.10, the first release of the 3.5 series with
+  every fix atomos's calls need (`raw::MINIMUM_VERSION`'s table; 3.5
+  until 2026-12-26), beside `raw::VERSION_GATE`, which makes the dynamic
+  loader refuse one older than 3.5.
 - **The C interface's own types.** Where bindgen declares a type other than
   `openssl-sys` did, the safe layer follows the header: the option, mode
   and flag constants are converted to their sets' types (`as _`, `c_ulong`,
@@ -164,6 +166,16 @@ Changed throughout:
   a null output for any cipher; a cipher that is no AEAD one writes
   through it. Without an output, the cipher must now be an AEAD cipher
   (`EVP_CIPH_FLAG_AEAD_CIPHER`), and is refused otherwise.
+- **Associated data before the data (2026-12-26, block opensslfloor).**
+  rust-openssl's `CipherCtx` took associated data at any point of a
+  message; OpenSSL before 3.5.10 left AES-SIV's late associated data out
+  of the tag while it answered success (CVE-2026-120666). `CipherCtx` is
+  now a type of its own around OpenSSL's object that keeps the message's
+  phase: associated data after the data or after the message was
+  finished is refused (`Refusal::OutOfOrder`) until a key or an IV starts
+  the next message. `CipherCtxRef`, the borrowed form every update went
+  through, is gone, so that no update passes the phase; every method of
+  the context is `CipherCtx`'s.
 - **Secrets and refusals.** A PEM reader handed no passphrase refuses an
   encrypted PEM through a callback of its own (`util::refuse_passphrase`)
   where rust-openssl handed OpenSSL none, whose default asks the terminal;
@@ -194,6 +206,39 @@ Changed throughout:
   of the data, so a stream cut inside its last record read as complete
   without the bytes of that record. Only the peer's `close_notify` reads
   as the end now.
+- **Held to atomos's standard** (archreview-r35, 2026-12-24). The
+  bindings are generated with `OPENSSL_API_COMPAT` 30500 and
+  `OPENSSL_NO_DEPRECATED` (`bindings.h`), so that no function OpenSSL 3
+  deprecated is declared at all: a key is generated, made from its parts
+  and read through the provider interface -- `PKey::{generate_ec,
+  generate_rsa}` over `EVP_PKEY_keygen` with its parameters,
+  `PKey::{private_key_from_ec_components, public_key_from_ec_point,
+  public_key_from_rsa_components}` over `EVP_PKEY_fromdata`, and
+  `PKeyRef::{ec_curve, rsa_modulus, rsa_public_exponent}` over
+  `EVP_PKEY_get_group_name` and `EVP_PKEY_get_bn_param` -- in place of
+  `EcKey` and `Rsa`, which are gone with `PKey::{from_ec_key, from_rsa,
+  ec_key, rsa}` (`rsa` keeps `Padding` alone); `PKeyRef::public_eq` is
+  `EVP_PKEY_eq`, `Deriver::set_dh_pad` the parameter `pad`, and
+  `sha::Sha256` an `EVP_MD_CTX` of SHA-256, not `SHA256_CTX`. The DER
+  readers refuse bytes after the one encoding they read
+  (`Refusal::TrailingBytes`), and `CipherCtx`'s initialisers a key or
+  an IV of another length than the cipher's, which OpenSSL would read
+  past or leave partly unread. `SslVersion`, `Unagreed`, `pkey::Id`,
+  `rsa::Padding`, `bn::MsbOption`, `ec::PointConversionForm` and
+  `pkey_ctx::NonceType` are written by name in their `Debug`. Gone, as
+  nothing calls them: the `version` module, `SslRef::version2`,
+  `symm::Cipher::iv_len`, `BigNumRef::{checked_add, checked_mul,
+  is_prime_fasttest}`, the AES CCM and OCB identifiers and the Poly1305
+  key identifier; every item no crate outside this one names is
+  `pub(crate)`.
+  Kept though only tests call it: `BigNumRef::is_const_time`, a method
+  over `BN_get_flags`, the one symbol of `bindings.list` no shipped code
+  calls -- this crate's tests and atomos-cryptography's, which hold a
+  derived key's scalar to the flag. OpenSSL shows the constant-time
+  flag in nothing a caller sees, so without it no test could tell
+  `set_const_time` from a method that does nothing; the flag a secret
+  number carries is what keeps its modular arithmetic out of the
+  branches and table lookups that leak it by time.
 - **Macros by path.** The declaring macros of `raw::foreign` and the
   DER and PEM macros of `raw::macros` are imported by path, not by
   `#[macro_use]`, and a declared type may be `pub(crate)`.

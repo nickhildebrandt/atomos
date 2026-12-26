@@ -84,6 +84,54 @@ impl fmt::Display for Joined<'_> {
     }
 }
 
+/// What the crate refuses itself, before OpenSSL is reached: each kind of
+/// refusal a variant, which a caller matches, and the words that say the
+/// one case.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Refusal {
+    /// A text handed to OpenSSL as a C string holds a NUL byte, which
+    /// would end it early (OS-7).
+    #[error("{0}")]
+    InteriorNul(&'static str),
+    /// A length beyond what OpenSSL counts in its type (a C `int`), or
+    /// beyond the buffer it reads into (OS-6).
+    #[error("{0}")]
+    TooLong(&'static str),
+    /// A buffer shorter than OpenSSL may write into (OS-6).
+    #[error("{0}")]
+    ShortBuffer(&'static str),
+    /// A key, an IV or a tag of another length than its cipher's.
+    #[error("{0}")]
+    WrongLength(&'static str),
+    /// A cipher context asked for what only a cipher can say before it
+    /// was given one.
+    #[error("a cipher context of no cipher yet: give it one first")]
+    NoCipher,
+    /// An operation the object's algorithm does not take.
+    #[error("{0}")]
+    Unsupported(&'static str),
+    /// An operation asked of an object before what it rests on is done:
+    /// keying material before its handshake is complete.
+    #[error("{0}")]
+    Premature(&'static str),
+    /// A call the object takes, but not at this point of its operation:
+    /// a cipher context's associated data after the message's data.
+    #[error("{0}")]
+    OutOfOrder(&'static str),
+    /// Bytes after the one DER encoding a reader was given (X.690, 10).
+    #[error("bytes after the one DER encoding")]
+    TrailingBytes,
+    /// A name that is no UTF-8.
+    #[error("{0}")]
+    NotUtf8(&'static str),
+    /// Input that is not of its form.
+    #[error("{0}")]
+    Malformed(&'static str),
+    /// A value outside the range its type holds.
+    #[error("{0}")]
+    OutOfRange(&'static str),
+}
+
 /// One error OpenSSL queued: its packed code, and where in OpenSSL's sources
 /// it was raised, with the text it was given.
 #[derive(Clone, thiserror::Error)]
