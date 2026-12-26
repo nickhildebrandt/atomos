@@ -41,9 +41,10 @@ use atomos_testkit::timeout::Timeout;
 use atomos_time_interface::{Standing as Clock, State};
 
 use super::{
-    AGREEING, ASKED, EXCHANGES_LOOKED_AT_EVERY, FIRST_RETRY, LAST_RETRY, MEASURED, REFUSED_FOR,
-    Standing, Synchroniser, TIME_SERVER, UNMEASURED, UNMEASURED_WHY, UNSET_AGAIN, Unexchanged,
-    nanoseconds, retry_after, seconds, synchronise, timestamp,
+    AGREEING, ASKED, EXCHANGES_LOOKED_AT_EVERY, FIRST_RETRY, FREQUENCY, FREQUENCY_FOUND,
+    LAST_RETRY, MEASURED, REFUSED_FOR, Standing, Synchroniser, TIME_SERVER, UNMEASURED,
+    UNMEASURED_WHY, UNSET_AGAIN, Unexchanged, nanoseconds, retry_after, seconds, synchronise,
+    timestamp,
 };
 use crate::configuration::{Configuration, Hypervisor, Server};
 use crate::hypervisor::{Reads, Unread};
@@ -168,7 +169,7 @@ fn debug_lines(journal: &Detailed<Recording>, line: &str) -> Vec<Vec<(String, St
 
 /// A journal that records what is said at debug, as a machine whose
 /// detail is raised says it (decision 0352).
-fn at_debug() -> Detailed<Recording> {
+pub(super) fn at_debug() -> Detailed<Recording> {
     Detailed {
         journal: Recording::default(),
         detail: Detail::Debug,
@@ -1736,19 +1737,34 @@ fn the_program_reads_its_configuration_and_then_keeps_the_clock() {
         configuration(&["ptbtime1.ptb.de"], false).written(),
     )
     .expect("written");
-    let mut journal = Recording::default();
+    let mut journal = at_debug();
     assert_eq!(
         synchronise(&context, handed(&context), &mut hypervisor, &mut journal),
         ExitCode::SUCCESS
+    );
+    // The frequency it starts from, the kernel's, said first at debug, for
+    // a replay of the filter (M5.239).
+    let [found, ..] = &journal.journal.entries[..] else {
+        panic!("nothing said: {journal:?}");
+    };
+    assert_eq!(found.text, FREQUENCY_FOUND, "{journal:?}");
+    let frequencies = of_debug_lines(&journal, FREQUENCY_FOUND, &FREQUENCY);
+    let [frequency] = frequencies.as_slice() else {
+        panic!("one frequency found: {journal:?}");
+    };
+    assert!(
+        frequency.starts_with("a frequency correction of ") && frequency.ends_with(" ppm"),
+        "{journal:?}"
     );
     // Neither the release nor the status could be asked -- nor the
     // floor, where the clock is not set -- and then the keeping begins.
     // The test machine's kernel may mark its clock set: found so, or
     // not, as it says.
-    let found_set = said(&journal).contains(&"clock-found-set");
-    let told: Vec<&str> = said(&journal)
+    let found_set = said(&journal.journal).contains(&"clock-found-set");
+    // A debug line is no message of the catalogue: said as `-`.
+    let told: Vec<&str> = said(&journal.journal)
         .into_iter()
-        .filter(|name| *name != "clock-found-set")
+        .filter(|name| !["clock-found-set", "-"].contains(name))
         .collect();
     let floor_asked = usize::from(!found_set);
     assert_eq!(
