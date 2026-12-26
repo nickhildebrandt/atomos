@@ -282,6 +282,10 @@ connections of one sender limited as SSH's are -- an IPv6 sender counted by
 its /64 on every network, as one host may take any number of addresses of
 it, each another share of the receiver's connections. On a network the
 internet is behind, the opening is narrowed to its own subnet (Q-330).
+Each socket starts after the firewall's rule set is loaded
+(`After=nftables.service`, of its own), and is ordered before no target of
+the boot: its interface's device starts it once the card is there, and a
+card that is not there holds no boot (decision 0086).
 
 ## Hardening
 

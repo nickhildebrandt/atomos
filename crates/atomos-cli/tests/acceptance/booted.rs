@@ -571,6 +571,63 @@ fn a_unit_bound_to_a_card_is_excused_for_a_network_the_machine_lacks_alone() {
     }
 }
 
+/// The boot of `said` waited for none of the cards `lacking` (decision
+/// 0086): systemd reached `basic.target` -- which every later unit waits
+/// for -- before the job of each such card's device ran out, as PID 1's
+/// journal says the two events on the console, compared by their order
+/// alone. Both are said: the network's ingress unit asks the device at
+/// boot, and the job runs out where the card is not there. The receiver's
+/// socket bound to the card and ordered before `sockets.target` held the
+/// boot until it did (the booted tests of 2026-12-26), which the build's
+/// audit now refuses of any unit (`no_boot_target_waits_for_a_card`).
+pub(crate) fn the_boot_waits_for_no_card(said: &str, lacking: &[&str]) {
+    if let Some(held) = held_by_a_card(said, lacking) {
+        panic!("{held}: the boot waited for a card that is not there");
+    }
+}
+
+/// The first card of `lacking` the boot of `said` waited for, as
+/// [`the_boot_waits_for_no_card`] tells it: when it reached `basic.target`
+/// and when the device's job ran out, as far as `said` says either.
+fn held_by_a_card(said: &str, lacking: &[&str]) -> Option<String> {
+    let at = |event: &str| said.find(&format!("systemd[1]: {event}"));
+    let basic = at("Reached target basic.target - ");
+    lacking.iter().find_map(|network| {
+        let device = format!(
+            "sys-subsystem-net-devices-{}.device",
+            network.replace('-', "\\x2d")
+        );
+        let ran_out = at(&format!("Timed out waiting for device {device} - "));
+        match (basic, ran_out) {
+            (Some(basic), Some(ran_out)) if basic < ran_out => None,
+            _ => Some(format!(
+                "basic.target reached at {basic:?}, {device}'s job ran out at {ran_out:?}"
+            )),
+        }
+    })
+}
+
+#[test]
+fn a_boot_that_waited_for_a_missing_card_is_told() {
+    // Requirement: decision 0086 -- a missing card holds no boot. Technique:
+    // the two events in both orders, either missing, a second card. Oracle:
+    // the lines systemd 257 said in the booted test of 2026-12-26 that
+    // waited.
+    let basic = "[  108.903410] systemd[1]: Reached target basic.target - Basic System.\n";
+    let ran_out = "[  108.523207] systemd[1]: Timed out waiting for device \
+                   sys-subsystem-net-devices-admin.device - /sys/subsystem/net/devices/admin.\n";
+    let mended = format!("{basic}{ran_out}");
+    assert_eq!(held_by_a_card(&mended, &["admin"]), None);
+    for said in [
+        format!("{ran_out}{basic}"),
+        basic.to_owned(),
+        ran_out.to_owned(),
+    ] {
+        assert!(held_by_a_card(&said, &["admin"]).is_some(), "{said}");
+    }
+    assert!(held_by_a_card(&mended, &["admin", "private"]).is_some());
+}
+
 /// The units whose transient instances the claims `declared` were asked
 /// in, as their verdicts in `said` name them: the drop-in's path
 /// `'/run/systemd/system/<unit>.d/`[`ASKED_DROP_IN`]`'`, as

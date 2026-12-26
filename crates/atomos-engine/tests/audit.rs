@@ -1330,6 +1330,125 @@ fn a_build_refuses_a_unit_given_a_credential_before_its_keyring_and_says_what_or
     ));
 }
 
+/// Verifies: decision 0086, a missing card fails no boot -- and holds none.
+/// Technique: the update receiver's socket as the builds of 2026-12-26
+/// wrote it first (ordered before `sockets.target` by its defaults, bound
+/// to its card) as the breaker, beside its mended form; a chain through a
+/// service, a binding and a drop-in. Oracle: the booted test of
+/// 2026-12-26 whose `basic.target` waited for `admin`'s device to time
+/// out.
+#[test]
+fn no_unit_the_boot_waits_for_waits_for_a_card() {
+    let socket = format!("{WRITTEN}/atomos-update-receive@lan.socket");
+    let service = format!("{WRITTEN}/site.service");
+    let drop_in = format!("{WRITTEN}/atomos-update-receive@lan.socket.d/50-early.conf");
+    let listening = "[Socket]\nListenStream=7443\nBindToDevice=lan\nAccept=yes\n";
+    let mended = format!(
+        "[Unit]\nDefaultDependencies=no\nRequires=sysinit.target\n\
+         After=sysinit.target nftables.service\nConflicts=shutdown.target\n\
+         Before=shutdown.target\n\n{listening}"
+    );
+    let held =
+        |files: &[(&str, &str)]| match audit::no_boot_target_waits_for_a_card(&unit_files(files)) {
+            Ok(()) => None,
+            Err(audit::Carries::HoldsTheBoot {
+                unit,
+                target,
+                device,
+            }) => Some((unit, target, device)),
+            Err(error) => panic!("refused for something else: {}", atomos_error::said(&error)),
+        };
+    let card = "sys-subsystem-net-devices-lan.device".to_owned();
+    // The breaker: the socket as it was.
+    assert_eq!(
+        held(&[(&socket, &format!("[Unit]\nDescription=x\n\n{listening}"))]),
+        Some((socket.clone(), "sockets.target", card.clone()))
+    );
+    // The mend, and a card that is not a network's.
+    assert_eq!(held(&[(&socket, &mended)]), None);
+    assert_eq!(
+        held(&[(
+            &service,
+            "[Unit]\nDefaultDependencies=no\nAfter=dev-sda.device\nBefore=basic.target\n\
+             [Service]\nExecStart=/usr/bin/true\n"
+        )]),
+        None
+    );
+    // Said again by a drop-in, the mend is undone.
+    assert_eq!(
+        held(&[
+            (&socket, &mended),
+            (&drop_in, "[Unit]\nBefore=sockets.target\n")
+        ]),
+        Some((socket.clone(), "sockets.target", card.clone()))
+    );
+    // A service ordered after the mended socket and before the boot, and
+    // one bound to a card's device, wait as well; a dash in a name is
+    // escaped as systemd names the device. The socket the service is
+    // ordered after is held through it as well; the first by name is told.
+    let late = format!("{WRITTEN}/after-the-receiver.service");
+    assert_eq!(
+        held(&[
+            (&socket, &mended),
+            (
+                &late,
+                "[Unit]\nDefaultDependencies=no\nAfter=atomos-update-receive@lan.socket\n\
+                 Before=basic.target\n[Service]\nExecStart=/usr/bin/true\n"
+            ),
+        ]),
+        Some((late.clone(), "basic.target", card.clone()))
+    );
+    assert_eq!(
+        held(&[(
+            &late,
+            "[Unit]\nDefaultDependencies=no\nBindsTo=sys-subsystem-net-devices-wan\\x2dtwo.device\n\
+             Before=network-pre.target\n[Service]\nExecStart=/usr/bin/true\n"
+        )]),
+        Some((
+            late.clone(),
+            "network-pre.target",
+            "sys-subsystem-net-devices-wan\\x2dtwo.device".to_owned()
+        ))
+    );
+    // Before what only comes after the boot, it holds nothing else.
+    assert_eq!(
+        held(&[(
+            &late,
+            "[Unit]\nAfter=sys-subsystem-net-devices-lan.device\nBefore=multi-user.target\n\
+             [Service]\nExecStart=/usr/bin/true\n"
+        )]),
+        None
+    );
+    let dashed = format!("{WRITTEN}/atomos-update-receive@wan-two.socket");
+    assert_eq!(
+        held(&[(
+            &dashed,
+            "[Socket]\nListenStream=7443\nBindToDevice=wan-two\n"
+        )]),
+        Some((
+            dashed.clone(),
+            "sockets.target",
+            "sys-subsystem-net-devices-wan\\x2dtwo.device".to_owned()
+        ))
+    );
+    // Upholding a unit that waits is not waiting for it.
+    assert_eq!(
+        held(&[
+            (&socket, &mended),
+            (
+                &late,
+                "[Unit]\nDefaultDependencies=no\nUpholds=atomos-update-receive@lan.socket\n\
+                 Before=basic.target\n[Service]\nExecStart=/usr/bin/true\n"
+            ),
+        ]),
+        None
+    );
+    // Through the whole audit, the refusal says what to write instead.
+    let first = unit_files(&[(&socket, listening)]);
+    let said = atomos_error::said(&audit::fit_to_ship(&first).expect_err("refused"));
+    assert!(said.contains("DefaultDependencies=no"), "{said}");
+}
+
 #[test]
 fn a_unit_that_keeps_the_baseline_sees_its_own_processes_alone_or_says_why() {
     // The updater's hardware unit lifted ProcSubset ungranted, and the one

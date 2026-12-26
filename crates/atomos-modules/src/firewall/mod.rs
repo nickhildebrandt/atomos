@@ -133,8 +133,9 @@ pub const ID: ModuleId = ModuleId::new("firewall");
 /// The one file the ruleset lives in.
 const RULES: &str = "/etc/nftables.conf";
 
-/// What reads it at boot, which comes with the package.
-const UNIT: &str = "nftables.service";
+/// What reads it at boot, which comes with the package: what a unit that
+/// listens on the network starts after ([`crate::systemd`]'s port sockets).
+pub(crate) const UNIT: &str = "nftables.service";
 
 /// What a step says brings the networks up on a machine that has none.
 const NO_NETWORK: &str = "none";
