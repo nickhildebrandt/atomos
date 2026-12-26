@@ -13,7 +13,11 @@
 //! - `sockets:listeners_declared`, of a machine that serves a network: every
 //!   TCP listener outside the test harness that listens on an address of a
 //!   network the machine serves -- one it provides, addresses and answers
-//!   on -- is at a port `openings` opens on such a network.
+//!   on -- is at a port `openings` opens on a network it listens on: on
+//!   such a network, or, for a listener at a wildcard, on a network the
+//!   machine is on that somebody else runs, the one a service is reached
+//!   from there (SSH from the uplink, a page from the internet), where the
+//!   firewall alone keeps it out of the networks served.
 
 use std::collections::BTreeMap;
 
@@ -33,8 +37,13 @@ use crate::schema::networks::Role;
 ///
 /// `sockets:listeners_declared` verifies STD-SEC-64 in part -- the TCP
 /// listeners on a served network's address held to `openings`; the whole
-/// equality is roadmap M4.119's, on this inventory --, class P. Its origin
-/// is the first network the machine serves, the declaration it exists by.
+/// equality is roadmap M4.119's, on this inventory --, class P. It carries
+/// every network the machine is on with its role and its opened ports: a
+/// listener at a wildcard is on all of them, and is declared where one of
+/// them opens its port, the served ones it reaches said as kept out by the
+/// firewall alone (roadmap M3.170's ruling; binding it to the networks it
+/// serves is M3.284's). Its origin is the first network the machine
+/// serves, the declaration it exists by.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut tunnels: Vec<(String, u16)> = config
         .wireguard
@@ -55,24 +64,27 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     tunnels.sort();
     tunnels.dedup();
     // The networks the machine serves -- runs, addresses and answers on
-    // (`Role::Provider`) --, each with the TCP ports opened on it.
+    // (`Role::Provider`) --, the ones the claim asks of.
     let served: Vec<_> = config
         .networks
         .iter()
         .filter(|network| network.role.value == Role::Provider)
         .collect();
-    let mut networks: BTreeMap<String, Vec<u16>> = served
+    // Every network it is on, each with its role and the TCP ports opened
+    // on it.
+    let mut networks: BTreeMap<String, (Role, Vec<u16>)> = config
+        .networks
         .iter()
-        .map(|network| (network.name.value.clone(), Vec::new()))
+        .map(|network| (network.name.value.clone(), (network.role.value, Vec::new())))
         .collect();
     for opening in crate::openings::openings(config) {
         if opening.protocol() == Protocol::Tcp
-            && let Some(ports) = networks.get_mut(opening.network())
+            && let Some((_, ports)) = networks.get_mut(opening.network())
         {
             ports.push(opening.port());
         }
     }
-    for ports in networks.values_mut() {
+    for (_, ports) in networks.values_mut() {
         ports.sort_unstable();
         ports.dedup();
     }
@@ -98,7 +110,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
             check: Check::ListenersDeclared {
-                networks: networks.into_iter().collect(),
+                networks: networks
+                    .into_iter()
+                    .map(|(network, (role, ports))| (network, role, ports))
+                    .collect(),
             },
         });
     }

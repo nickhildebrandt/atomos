@@ -7,6 +7,7 @@
 use atomos_config::expectations::{Breaker, Check, Level, Origin, derive, wire};
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Protocol;
+use atomos_config::schema::networks::Role;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -14,13 +15,15 @@ use super::common::projects::on;
 use super::{COHERENT, HOME};
 
 // Requirement: every TCP listener on an address of a network the machine
-// serves is held to the TCP ports `openings` opens on that network
-// (roadmap M3.170: the inventory verifies the derivation, of which
-// `openings` is the projection). Technique: metamorphic -- the claim's
-// ports equal, network by network, the TCP openings of the same
-// configuration -- and partition of the networks' roles. Oracle:
-// `atomos_config::openings`, the one list of what the machine answers on,
-// and `Role::Provider`, a network the machine serves.
+// serves is held to the TCP ports `openings` opens on the networks it
+// listens on (roadmap M3.170: the inventory verifies the derivation, of
+// which `openings` is the projection): every network the machine is on is
+// carried with its role, so that a listener at a wildcard is declared
+// where the network it is reached from opens its port. Technique:
+// metamorphic -- the claim's ports equal, network by network, the TCP
+// openings of the same configuration -- and partition of the networks'
+// roles. Oracle: `atomos_config::openings`, the one list of what the
+// machine answers on, and each network's own `role`.
 #[test]
 fn the_listeners_claim_carries_each_network_and_the_tcp_ports_opened_there() {
     let claims = claims_on(HOME, COHERENT);
@@ -36,13 +39,29 @@ fn the_listeners_claim_carries_each_network_and_the_tcp_ports_opened_there() {
     };
     let config = on(HOME, COHERENT).expect("accepted");
     let openings = atomos_config::openings::openings(&config);
-    let names: Vec<&str> = networks.iter().map(|(name, _)| name.as_str()).collect();
+    let mut roles: Vec<(&str, Role)> = config
+        .networks
+        .iter()
+        .map(|network| (network.name.value.as_str(), network.role.value))
+        .collect();
+    roles.sort_unstable_by_key(|(name, _)| *name);
+    let carried: Vec<(&str, Role)> = networks
+        .iter()
+        .map(|(name, role, _)| (name.as_str(), *role))
+        .collect();
     assert_eq!(
-        names,
-        ["private"],
-        "the network it serves, not the one it dials"
+        carried, roles,
+        "every network it is on, the one it serves and the one it dials"
     );
-    for (network, ports) in networks {
+    assert!(
+        carried.contains(&("private", Role::Provider)),
+        "{carried:?}"
+    );
+    assert!(
+        carried.iter().any(|(_, role)| *role == Role::Consumer),
+        "{carried:?}"
+    );
+    for (network, _, ports) in networks {
         let mut opened: Vec<u16> = openings
             .iter()
             .filter(|opening| opening.network() == network && opening.protocol() == Protocol::Tcp)
@@ -56,9 +75,9 @@ fn the_listeners_claim_carries_each_network_and_the_tcp_ports_opened_there() {
     let ports = |name: &str| {
         &networks
             .iter()
-            .find(|(network, _)| network == name)
+            .find(|(network, _, _)| network == name)
             .expect("a network")
-            .1
+            .2
     };
     assert!(ports("private").contains(&22));
 }
@@ -92,7 +111,7 @@ fn the_attribution_claim_names_each_declared_tunnel_with_its_port() {
         }
     );
     // Written as the daemon reads it: the kind, then each tunnel and its
-    // port; each network and its ports, `-` for none.
+    // port; each network, its role and its ports, `-` for none.
     let written = wire::write(&claims);
     let line = |id: &str| {
         written
@@ -110,12 +129,27 @@ fn the_attribution_claim_names_each_declared_tunnel_with_its_port() {
     );
     let listeners = line("sockets:listeners_declared");
     let words: Vec<&str> = listeners.split(' ').collect();
-    assert_eq!(words.len(), 3, "the network it serves alone: {listeners}");
-    assert_eq!((words[0], words[1]), ("listeners-declared", "vpn"));
-    assert!(
-        words[2] == "-" || words[2].split(',').all(|port| port.parse::<u16>().is_ok()),
-        "{listeners}"
+    assert_eq!(
+        words.len(),
+        7,
+        "the network it dials and the one it serves: {listeners}"
     );
+    assert_eq!(
+        (words[0], words[1], words[2], words[4], words[5]),
+        (
+            "listeners-declared",
+            "uplink",
+            "consumer",
+            "vpn",
+            "provider"
+        )
+    );
+    for ports in [words[3], words[6]] {
+        assert!(
+            ports == "-" || ports.split(',').all(|port| port.parse::<u16>().is_ok()),
+            "{listeners}"
+        );
+    }
 }
 
 // Requirement: a machine that serves no network makes no claim of the

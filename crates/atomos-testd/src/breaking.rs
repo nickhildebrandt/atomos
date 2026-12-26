@@ -455,13 +455,19 @@ fn commanded(argv: &[String]) -> Result<(), String> {
 const BROKEN_UNIT: &str = "atomos-broken-sockets";
 
 /// A TCP listener at the wildcard on a port no network of the claim's
-/// declares -- the first from 9 up --, the daemon's own `listen` run as a
-/// service of the system's slice, which no rule counts as the harness's:
-/// what `listeners-declared` refuses. Stopped to mend it.
+/// declares, served or not -- the first from 9 up --, the daemon's own
+/// `listen` run as a service of the system's slice, which no rule counts as
+/// the harness's: what `listeners-declared` refuses. Stopped to mend it.
 fn undeclared_listener(fields: &[&str]) -> Result<ByItsKind, String> {
     let declared = crate::sockets::networks(fields)?;
     let port = (9..=u16::MAX)
-        .find(|port| !declared.values().any(|ports| ports.contains(port)))
+        .find(|port| {
+            !declared
+                .served
+                .values()
+                .chain(declared.joined.values())
+                .any(|ports| ports.contains(port))
+        })
         .ok_or("every port is declared")?;
     let unit = format!("--unit={BROKEN_UNIT}");
     let listened = format!("tcp/{port}");
@@ -2283,9 +2289,10 @@ mod tests {
     // commands' effects on a file of the test's own, and the plans' words.
     #[test]
     fn the_sockets_claims_are_broken_by_commands_and_mended_as_far_as_they_went() {
-        let Ok(ByItsKind::Commanded { breaks, mends }) =
-            by_its_kind("listeners-declared", &["lan", "9,10,22", "dmz", "11"])
-        else {
+        let Ok(ByItsKind::Commanded { breaks, mends }) = by_its_kind(
+            "listeners-declared",
+            &["lan", "provider", "9,10,22", "uplink", "consumer", "11"],
+        ) else {
             panic!("a listener's plan");
         };
         assert_eq!(
@@ -2300,7 +2307,7 @@ mod tests {
                 "0.0.0.0",
                 "tcp/12",
             ])],
-            "the first port no network declares"
+            "the first port no network declares, served or not"
         );
         assert_eq!(
             mends,

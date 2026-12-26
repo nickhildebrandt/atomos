@@ -1103,12 +1103,13 @@ pub enum Check {
     },
 
     /// Every TCP listener of the running machine outside the test harness
-    /// that listens on an address of one of these networks -- those it
-    /// serves -- is at a port declared on one of them (roadmap M3.170).
+    /// that listens on an address of a network it serves is at a port
+    /// declared on a network it listens on (roadmap M3.170).
     ListenersDeclared {
-        /// Each network the machine serves (provides), by its name, and the
-        /// TCP ports `openings` opens on it.
-        networks: Vec<(String, Vec<u16>)>,
+        /// Each network the machine is on, by its name, what the machine is
+        /// on it -- those it provides are the ones it serves -- and the TCP
+        /// ports `openings` opens on it.
+        networks: Vec<(String, crate::schema::networks::Role, Vec<u16>)>,
     },
 
     /// The kernel mounts UDF, read-only (Q-636): a disc image laid out as
