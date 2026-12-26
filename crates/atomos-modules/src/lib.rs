@@ -49,6 +49,7 @@ pub mod networkmanager;
 pub mod networks;
 pub mod nss;
 pub mod packages;
+pub mod power;
 pub mod reflect;
 pub mod services;
 pub mod setup;
@@ -131,6 +132,7 @@ pub fn registry() -> Result<Registry, atomos_modulekit::registry::Error> {
             Box::new(storage::Storage),
             Box::new(backup::Backup),
             Box::new(health::Health),
+            Box::new(power::Power),
             Box::new(journal::Journal),
             Box::new(dyndns::Dyndns),
             Box::new(telemetry::Telemetry),

@@ -1,5 +1,5 @@
 1: account apt files signer system-file
 2: bus hardening hostname identity journal kernel layers locale manuals nss packages sleep systemd-unit timezone trust users wireguard
-3: backup drivers dyndns firewall health ingress k3s keyboard keyring memory networkmanager reflect services setup ssh telemetry time unbound updates zfs
+3: backup drivers dyndns firewall health ingress k3s keyboard keyring memory networkmanager power reflect services setup ssh telemetry time unbound updates zfs
 4: desktop kea kiosk media storage threats
 5: networks
