@@ -325,6 +325,10 @@ impl Fixture {
             ("ci/revision.py", &format!("{TOLD}{REVISION}")),
             ("ci/tools.tsv", tools),
             ("ci/budgets.tsv", budgets("900").as_str()),
+            (
+                "crates/atomos-config/src/schema/mod.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! The schema.\n",
+            ),
             ("crates/atomos-xtask/src/main.rs", "fn main() {}\n"),
             // The decision the release set's header names (C-RECORDS-1),
             // its row added once the deps fixture's has been.
@@ -339,27 +343,7 @@ impl Fixture {
         for (path, text) in LEAST {
             fixture.write(path, text);
         }
-        // A character database of no line, and the width table it makes.
-        let database = atomos_conformance::character_database::FILES.map(|file| {
-            let header = if file == "emoji-data.txt" {
-                "# emoji-data.txt\n# Version: 18.0\n".to_owned()
-            } else {
-                format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
-            };
-            fixture.write(
-                &format!(
-                    "{}{file}",
-                    atomos_conformance::character_database::DIRECTORY
-                ),
-                &header,
-            );
-            header
-        });
-        let table = atomos_conformance::character_database::generated(
-            database.each_ref().map(String::as_str),
-        )
-        .expect("a table");
-        fixture.write(atomos_conformance::character_database::TABLE, &table);
+        fixture.character_database();
         let said = Run::new("date")
             .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
             .output()
@@ -382,6 +366,30 @@ impl Fixture {
         std::fs::write(index, text).expect("written");
         fixture.git(&["add", "."]);
         fixture
+    }
+
+    /// A character database of no line, and the width table it makes.
+    fn character_database(&self) {
+        let database = atomos_conformance::character_database::FILES.map(|file| {
+            let header = if file == "emoji-data.txt" {
+                "# emoji-data.txt\n# Version: 18.0\n".to_owned()
+            } else {
+                format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+            };
+            self.write(
+                &format!(
+                    "{}{file}",
+                    atomos_conformance::character_database::DIRECTORY
+                ),
+                &header,
+            );
+            header
+        });
+        let table = atomos_conformance::character_database::generated(
+            database.each_ref().map(String::as_str),
+        )
+        .expect("a table");
+        self.write(atomos_conformance::character_database::TABLE, &table);
     }
 
     /// The fixture's own `RUSTUP_HOME`, which holds the machine's
