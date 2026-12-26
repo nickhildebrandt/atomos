@@ -2121,6 +2121,117 @@ fn a_seat_read_through_libinput_goes_on_without_the_devices_logind_refuses() {
     assert!(world.session.is_in_front());
 }
 
+/// `code` pressed and let go, both stamped `time_us`.
+fn tap_at(world: &mut World, time_us: i64, code: u32) {
+    for pressed in [true, false] {
+        world.input(Event::Key {
+            time_us,
+            code,
+            pressed,
+        });
+    }
+}
+
+#[test]
+fn a_key_typed_before_a_switch_of_the_terminal_or_a_sleep_is_not_handed_on_after_it() {
+    // The seat's thread read A before the session left the front, or
+    // before the machine went to sleep; the loop takes it after
+    // (atomos_compositor::input::gate). Breaker: A typed after the change
+    // reaches the window.
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
+    let seat = seat(&bus);
+    // A device the compositor holds, whose pause it acknowledges.
+    let _held = seat
+        .take_device(std::path::Path::new("/dev/null"))
+        .expect("the device");
+    let (mut world, _seated) = seated_on(seat);
+    let [_, _, small] = three(&mut world);
+    for (sleep, said) in [
+        (false, "the session came back to the front"),
+        (true, "the machine went to sleep"),
+    ] {
+        let typed_us = world.now_us() - 1;
+        if sleep {
+            stand_in.say(Say::Sleep(true));
+            let started = std::time::Instant::now();
+            // The sleep says nothing of its own: read until the mark
+            // holds a key typed before it back.
+            loop {
+                world
+                    .session
+                    .read_logind(world.now_us())
+                    .expect("logind read");
+                tap_at(&mut world, typed_us, KEY_A);
+                if world
+                    .session
+                    .take_said()
+                    .iter()
+                    .any(|(_, line)| line.ends_with(&format!("{said} were not handed on")))
+                {
+                    break;
+                }
+                assert!(
+                    started.elapsed() < Timeout::Answer.duration(),
+                    "the sleep never marked"
+                );
+            }
+            keyboard(&mut world);
+        } else {
+            following(&mut world, &stand_in, false);
+            following(&mut world, &stand_in, true);
+        }
+        drawn(&mut world, &small.surface);
+        keyboard(&mut world);
+        tap_at(&mut world, typed_us, KEY_A);
+        assert_eq!(keyboard(&mut world), Vec::<String>::new(), "{said}");
+        assert_eq!(
+            world.session.take_said(),
+            [(
+                Priority::Info,
+                format!("2 input event(s) made before {said} were not handed on")
+            )]
+        );
+        world.tap(KEY_A);
+        assert_eq!(
+            keyboard(&mut world),
+            ["key 30 pressed", "key 30 released"],
+            "{said}"
+        );
+    }
+    // The wake is no mark: A typed after the machine went to sleep and
+    // taken once logind said it woke -- read for certain, as a pause asked
+    // after it is acknowledged -- reaches the window. Breaker: the wake
+    // marked holds it back.
+    let typed_us = world.now_us();
+    world.stepped().expect("a stepped clock").advance(1_000);
+    stand_in.say(Say::Sleep(false));
+    stand_in.say(Say::Pause("pause"));
+    let started = std::time::Instant::now();
+    while !stand_in
+        .calls()
+        .iter()
+        .any(|call| call.starts_with("PauseDeviceComplete"))
+    {
+        world
+            .session
+            .read_logind(world.now_us())
+            .expect("logind read");
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "never acknowledged"
+        );
+    }
+    assert!(world.now_us() > typed_us);
+    tap_at(&mut world, typed_us, KEY_A);
+    assert_eq!(
+        keyboard(&mut world),
+        ["key 30 pressed", "key 30 released"],
+        "after the wake"
+    );
+    assert_eq!(world.session.take_said(), []);
+}
+
 #[test]
 fn the_session_leaving_the_front_cancels_the_switch_and_switches_terminals_on_its_keys() {
     let bus = system_bus();
