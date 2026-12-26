@@ -9,7 +9,9 @@ networks the receiver answers on, the class, the receiver's confinement and
 its key's interim standing · built (M9.5) · amended 2026-12-17 by
 [0100](0100-no-implicit-choices.md): `updates.reachable_from` is a choice,
 written where it applies, and the derivation below its recommendation ·
-amended 2026-12-23 (roadmap M4.145, below) ·
+amended 2026-12-23 (roadmap M4.145, below) · amended 2026-12-26 (the
+coordinator's ruling on the review of block pushpeak: one publication at a
+time, below) ·
 **Paragraphs:** §3, §12b, §12f · **Supersedes in part:**
 [0067](0067-atomos-writes-its-own-updates.md) (`update.from` and `atomos
 release`) · **Amended by:** [0100](0100-no-implicit-choices.md)
@@ -30,6 +32,31 @@ release`) · **Amended by:** [0100](0100-no-implicit-choices.md)
 > template told how the writer ended: the writer leaves a reason where it
 > wrote, and `atomos-update-reboot.service` starts the machine again on it
 > alone (0067's amendment).
+
+> **Amended 2026-12-26** (the coordinator's ruling on the review of block
+> pushpeak, measurement 0240 amended the same day): **a machine takes one
+> publication at a time.** The receiver's socket admits 16 connections, 4
+> from one address, and stays so for what comes before a handshake: a
+> bound on connections would let one stranger's open connection keep an
+> administrator out. The bound is on what costs instead. A connection the
+> receiver admitted -- a push, or a report asked -- is carried only under
+> the machine's one lock of a publication, `publication` in the receiver's
+> runtime directory, `/run/atomos-update-receiving`, which every instance
+> shares and none removes; it is taken at once or not at all, and the
+> holder writes in it the name of the administrator who began the
+> publication. A second administrator, admitted while one is under way, is
+> refused at once with the one line a refusal is said in -- `refused a
+> publication <name> began is under way on <machine>, which takes one at a
+> time: ask again once it has ended` -- and `atomos publish` says it as it
+> is, for a report as for a push. The brake's lock on the ESP
+> (`Esp::locked`) is no such bound: the writer takes it for a pass's
+> judgement alone and waits for it, and no report reaches it. A push's
+> share of the memory counts one publication and fifteen connections that
+> never authenticate (measurement 0240, amended 2026-12-26). An
+> administrator's own publication takes the lock for each of its
+> connections in turn -- its report, its push, each report it asks while
+> it waits -- so another's may come between them, and the one refused asks
+> again.
 
 ## Context
 

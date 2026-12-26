@@ -42,6 +42,10 @@ atomos-ledger = { workspace = true }
 # The velocity brake's metric families, answered over io.systemd.Metrics
 # when atomos-node reads them (roadmap M7.2).
 atomos-metrics = { workspace = true }
+# What the unit each of its parts runs in held at most, read from the
+# group the one reader of a process's group names, and said as the part
+# ends (measurement 0240, amended 2026-12-26).
+atomos-peer = { workspace = true }
 # The receiver's key, read as systemd hands it (the one credential reader)
 # and held wiped and never printed (decision 0156).
 atomos-secret = { workspace = true }

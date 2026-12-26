@@ -2339,6 +2339,7 @@ dependencies = [
  "atomos-journal",
  "atomos-ledger",
  "atomos-metrics",
+ "atomos-peer",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
