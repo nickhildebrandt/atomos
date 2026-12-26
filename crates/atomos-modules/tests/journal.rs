@@ -400,16 +400,36 @@ fn the_retention_is_told_what_keeps_the_clock() {
 }
 
 #[test]
-fn the_steerer_s_records_are_read_by_the_unit_the_time_module_names() {
+fn the_steerer_s_records_are_read_by_the_unit_the_account_and_the_number_the_time_module_gives() {
     // Review 1's eighth finding: the retention finds the steerer's lines by
-    // journald's field of the unit they came from; a unit renamed in the
+    // journald's field of the unit they came from, and takes them by its
+    // account's number (decision 0295); a unit or an account renamed in the
     // time module and not there would date every boot as never set.
     assert_eq!(
-        atomos_time::retention::STEERER_RECORDS,
+        atomos_time::retention::STEERER_UNIT,
         format!(
             "_SYSTEMD_UNIT={}",
             atomos_config::schema::time::STEERER_UNIT
         )
         .as_bytes()
+    );
+    assert_eq!(
+        atomos_time::retention::STEERER_ACCOUNT,
+        atomos_config::schema::time::STEERER_ACCOUNT
+    );
+    // The number the reader takes records by is the one the account module
+    // gives the account: its name's, kept whatever is declared beside it.
+    assert_eq!(
+        atomos_time::retention::STEERER_NUMBER,
+        atomos_config::accounts::derived(
+            atomos_config::schema::time::STEERER_ACCOUNT,
+            atomos_config::accounts::SERVICES
+        )
+    );
+    assert_eq!(
+        atomos_config::accounts::kept_numbers()
+            .get(&atomos_time::retention::STEERER_NUMBER)
+            .copied(),
+        Some(atomos_config::schema::time::STEERER_ACCOUNT)
     );
 }

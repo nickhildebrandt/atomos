@@ -26,9 +26,18 @@ use atomos_testkit::stepped::{
     EARLY, MIXED, MIXED_NEWEST, RAISED, SET, SET_AT, STEP, STEPPED, STEPPED_AT,
 };
 use atomos_time::program::{self, Directory, HELD, Keeper, Reading, Retained};
-use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, Unreadable};
+use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, Steerer, Unnumbered, Unreadable};
 
 use common::directory::workspace;
+
+/// The steerer the fixtures' records were written by: its account's
+/// number, the one its name leads to (decision 0295).
+const STEERER: Steerer = Steerer::numbered(retention::STEERER_NUMBER);
+
+/// The machine's accounts, the steerer's among them, as `/etc/passwd`
+/// holds them.
+const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
+                      atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin\n";
 
 /// The machine ID the fixtures were written under.
 const MACHINE: &str = "0a70f1c5f1c5f1c5f1c5f1c5f1c5f1c5";
@@ -80,7 +89,7 @@ fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
     put(directory, UNSEALED_NAME, b"no journal either");
     put(directory, "notes", b"no journal's name");
     let mut clocks = Clocks::default();
-    let (kept, unread) = retention::read(directory, &mut clocks);
+    let (kept, unread) = retention::read(directory, Some(STEERER), &mut clocks);
     let names: Vec<(String, bool)> = kept
         .iter()
         .map(|file| {
@@ -142,8 +151,10 @@ fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
     );
     let dated = |index: usize| kept[index].dated(&kept, retention::Dating::Recorded(&clocks));
     // The boot a year behind's beginning, before its step, by the clock
-    // the step set -- where another unit's line saying a step back at 9 s
-    // had counted, it would have been dated by its stamp.
+    // the step set -- where another unit's line saying a step back at 9 s,
+    // root's naming the steerer's unit in a stream's header at 9.1 s, or a
+    // datagram under that unit at 9.2 s had counted, it would have been
+    // dated by its stamp or by their steps.
     assert_eq!(
         dated(2),
         Some(Dated::Moved {
@@ -170,7 +181,7 @@ fn a_journal_s_files_and_the_steerer_s_records_are_read_from_its_directory() {
 fn a_directory_that_cannot_be_listed_is_said() {
     let workspace = workspace();
     let missing = workspace.path().join("missing");
-    let (kept, unread) = retention::read(&missing, &mut Clocks::default());
+    let (kept, unread) = retention::read(&missing, Some(STEERER), &mut Clocks::default());
     assert_eq!(kept, Vec::<retention::Kept>::new());
     assert_eq!(unread.len(), 1);
     assert!(
@@ -207,6 +218,7 @@ fn machine(root: &Path) -> (Retained, PathBuf) {
             },
         ],
         machine: root.join("machine-id"),
+        accounts: put(root, "passwd", PASSWD.as_bytes()),
     };
     (retained, journal)
 }
@@ -563,6 +575,112 @@ fn a_machine_without_its_id_judges_nothing() {
         "{said}"
     );
     assert_eq!(left(&journal).len(), 4);
+}
+
+#[test]
+fn a_machine_whose_accounts_do_not_name_the_steerer_judges_nothing() {
+    // Decision 0295: a record is the steerer's by its account's number
+    // alone. Accounts that cannot be read, that name no steerer, or that
+    // give it another number than older boots' records were taken by,
+    // judge nothing and remove nothing.
+    let workspace = workspace();
+    let (mut retained, journal) = machine(workspace.path());
+    retained.accounts = workspace.path().join("no-passwd");
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
+    assert_eq!(exit, ExitCode::FAILURE);
+    assert!(
+        said.starts_with(&format!(
+            "<3>atomos-time: the steerer, whose records date the journal: {} could not be read: ",
+            retained.accounts.display()
+        )) && said.ends_with("; nothing is judged\n"),
+        "{said}"
+    );
+    retained.accounts = put(
+        workspace.path(),
+        "others",
+        b"root:x:0:0:root:/root:/bin/bash\n",
+    );
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
+    assert_eq!(exit, ExitCode::FAILURE);
+    assert_eq!(
+        said,
+        format!(
+            "<3>atomos-time: the steerer, whose records date the journal: {} has no account \
+             atomos-time-steer, whose number the time service's records are taken by; nothing \
+             is judged\n",
+            retained.accounts.display()
+        )
+    );
+    retained.accounts = put(
+        workspace.path(),
+        "renumbered",
+        b"atomos-time-steer:x:470:470::/:/usr/sbin/nologin\n",
+    );
+    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
+    assert_eq!(exit, ExitCode::FAILURE);
+    assert_eq!(
+        said,
+        format!(
+            "<3>atomos-time: the steerer, whose records date the journal: {} gives the account \
+             atomos-time-steer the number 470, not 469, the number its name leads to and older \
+             boots' records were taken by; nothing is judged\n",
+            retained.accounts.display()
+        )
+    );
+    assert_eq!(left(&journal).len(), 4);
+}
+
+#[test]
+fn a_record_is_the_steerer_s_by_its_unit_its_stream_and_its_account_s_number() {
+    // Decision 0295 as amended 2026-12-26: the steerer's unit alone is no
+    // proof -- a stream's header names any unit, from a writer of root's
+    // that ended. Read by another number, the stepped boot's records are
+    // nobody's; by none, nothing is read; by the steerer's, the step it
+    // made is its first setting, and the lines of root's and of a datagram
+    // under its unit before it are not; by root's, root's line is.
+    let workspace = workspace();
+    let directory = workspace.path();
+    put(directory, "system@stepped.journal", STEPPED);
+    let first = |steerer: Option<Steerer>| {
+        let mut clocks = Clocks::default();
+        let (_, unread) = retention::read(directory, steerer, &mut clocks);
+        assert_eq!(unread, Vec::<String>::new());
+        clocks.first(&[0xb0; 16])
+    };
+    // Root's line, its header naming the steerer's unit, at 9.1 s: taken
+    // by root's number alone, which no steerer has.
+    assert_eq!(
+        first(Some(Steerer::numbered(0))),
+        Some(retention::Setting {
+            realtime: RAISED + 8_700_000,
+            stepped: Some(-172_800_000_000_000),
+        }),
+        "root's number"
+    );
+    assert_eq!(first(Some(Steerer::numbered(470))), None, "another's");
+    assert_eq!(first(None), None, "no steerer");
+    assert_eq!(
+        first(Some(STEERER)),
+        Some(retention::Setting {
+            realtime: STEPPED_AT,
+            stepped: Some(STEP),
+        })
+    );
+    assert_eq!(Steerer::in_passwd(PASSWD), Ok(STEERER));
+    assert_eq!(
+        Steerer::in_passwd("a line that is no entry\natomos-time-steer:x:469:469::/:/bin/sh\n"),
+        Ok(STEERER),
+        "a line that is no entry is passed"
+    );
+    assert_eq!(
+        Steerer::in_passwd("atomos-time:x:823:823::/:/bin/sh\n"),
+        Err(Unnumbered::Absent)
+    );
+    // Boundary of the kept number: one beside it is another's.
+    assert_eq!(
+        Steerer::in_passwd("atomos-time-steer:x:470:470::/:/bin/sh\n"),
+        Err(Unnumbered::Renumbered(470))
+    );
 }
 
 #[test]
@@ -925,3 +1043,112 @@ fn a_file_a_boot_never_set_began_goes_by_its_newest_entry_of_a_set_boot() {
         "{said}"
     );
 }
+
+/// The variable that makes this test's own run, in [`a_root_s_stream_that_names_the_steerer_s_unit_records_nothing`],
+/// the writer that says a record on the stream it was handed and ends.
+const FORGER: &str = "ATOMOS_TIME_FORGER";
+
+/// The variable that makes it the reader, in the held journald's
+/// namespace, that reads the journal there by the retention and writes
+/// what it recorded into the file it names.
+const RECORDS_READ: &str = "ATOMOS_TIME_RECORDS_READ";
+
+/// The oracle's own name, as `--exact` takes it.
+const FORGED: &str = "a_root_s_stream_that_names_the_steerer_s_unit_records_nothing";
+
+/// Decision 0295 as amended 2026-12-26, on journald itself: a stream of
+/// root's whose header names the steerer's unit, its line said by a
+/// process that ended while journald was held
+/// ([`atomos_testkit::held_journald`]), is filed under the steerer's unit
+/// -- and carries its writer's own number, which the socket gave journald:
+/// read by the steerer's account's number it records nothing, read by the
+/// writer's it would. Technique: fault injection of the race. Oracle:
+/// journald's own files, read by the retention.
+#[test]
+#[ignore = "an oracle: needs systemd-journald, journalctl, systemd-notify, unshare and timeout, and the mechanism stage runs it"]
+fn a_root_s_stream_that_names_the_steerer_s_unit_records_nothing() {
+    if std::env::var_os(FORGER).is_some() {
+        eprintln!("<5>atomos-time: the clock stepped by 1000 nanoseconds");
+        return;
+    }
+    if let Some(answers) = std::env::var_os(RECORDS_READ) {
+        let machine = std::fs::read_to_string("/etc/machine-id").expect("the machine's ID");
+        let directory = Path::new("/var/log/journal").join(machine.trim());
+        let recorded = |steerer: Steerer| {
+            let mut clocks = Clocks::default();
+            let (kept, unread) = retention::read(&directory, Some(steerer), &mut clocks);
+            assert!(!kept.is_empty() && unread.is_empty(), "{unread:?}");
+            clocks != Clocks::default()
+        };
+        // The line as journald filed it, for the failure to show.
+        let filed = atomos_testkit::run::command("journalctl")
+            .args([
+                "--quiet",
+                "--all",
+                "--output=export",
+                "--output-fields=_SYSTEMD_UNIT,_TRANSPORT,_UID,_PID,MESSAGE",
+                "SYSLOG_IDENTIFIER=atomos-time",
+            ])
+            .output()
+            .expect("journalctl runs");
+        std::fs::write(
+            answers,
+            format!(
+                "by the steerer's number: {}\nby the writer's: {}\n{FILED}{}{}",
+                recorded(STEERER),
+                recorded(Steerer::numbered(0)),
+                String::from_utf8_lossy(&filed.stdout),
+                String::from_utf8_lossy(&filed.stderr)
+            ),
+        )
+        .expect("the answers written");
+        return;
+    }
+    let program = std::env::current_exe().expect("this test's program");
+    let scratch = tempfile::tempdir().expect("a directory of the test's own");
+    let answers = scratch.path().join("answers");
+    let reader = format!("{RECORDS_READ}={}", answers.display());
+    let mut journald = atomos_testkit::held_journald::Held::started(&[
+        std::ffi::OsStr::new("env"),
+        reader.as_ref(),
+        program.as_os_str(),
+        "--exact".as_ref(),
+        FORGED.as_ref(),
+        "--ignored".as_ref(),
+    ]);
+    journald.stop();
+    // The header as systemd writes it for a unit's standard error, written
+    // by root -- this test, root in journald's namespace -- naming the
+    // steerer's unit; connected once journald is stopped, as
+    // [`atomos_testkit::held_journald::Held::stop`] says why.
+    let mut stream =
+        std::os::unix::net::UnixStream::connect(journald.streams()).expect("journald's stream");
+    std::io::Write::write_all(
+        &mut stream,
+        b"atomos-time\natomos-time-steer.service\n6\n1\n0\n0\n0\n",
+    )
+    .expect("the stream's header");
+    // Uncaptured, so that the line reaches the stream.
+    let wrote = atomos_testkit::run::command(&program)
+        .args(["--exact", FORGED, "--ignored", "--nocapture"])
+        .env(FORGER, "1")
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::from(std::os::fd::OwnedFd::from(
+            stream,
+        )))
+        .status()
+        .expect("the writer runs");
+    assert!(wrote.success(), "the writer ended {wrote:?}");
+    let _ = journald.released();
+    let answered = std::fs::read_to_string(&answers).expect("the reader's answers");
+    let (recorded, filed) = answered
+        .split_once(FILED)
+        .expect("the reader's answers and the line as filed");
+    assert_eq!(
+        recorded, "by the steerer's number: false\nby the writer's: true\n",
+        "the line as journald filed it:\n{filed}"
+    );
+}
+
+/// Parts the reader's answers from the line as journald filed it.
+const FILED: &str = "-- filed --\n";

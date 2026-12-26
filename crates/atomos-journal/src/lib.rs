@@ -24,6 +24,9 @@
 //!
 //! A serving loop's failures to accept are said the same way in every
 //! program that serves a socket, and waited out the same way: [`accepting`].
+//! The programs known to end before journald reads their last datagram,
+//! which a reader asks by their identifier as well as their unit, are listed
+//! once: [`ending`].
 //!
 //! The journal's files are read by one reader of their format,
 //! [`file`](mod@file), held to the checks systemd makes before it trusts a
@@ -36,6 +39,7 @@
 #![forbid(unsafe_code)]
 
 pub mod accepting;
+pub mod ending;
 pub mod entry;
 pub mod file;
 pub mod limit;

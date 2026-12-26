@@ -47,7 +47,9 @@
 use std::collections::BTreeSet;
 
 use atomos_accounts::{Database, group, passwd};
-use atomos_config::accounts::{Own, PEOPLE, SERVICES, derived, first_free};
+use atomos_config::accounts::{
+    Own, PEOPLE, SERVICES, derived, first_free, kept_numbers, numbered_by_name,
+};
 use atomos_config::expectations::authorised_keys;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -468,9 +470,28 @@ fn free_ids(account: &Account, users: &str, groups: &str) -> Result<Ids, Error> 
         Realm::Person => PEOPLE,
         Realm::Service => SERVICES,
     };
-    let taken = ids(users, Database::Passwd);
-    let uid = first_free(&taken, range.clone(), account.wanted)
-        .ok_or_else(|| full(range.clone(), "user"))?;
+    let mut taken = ids(users, Database::Passwd);
+    let uid = if account.realm == Realm::Service && numbered_by_name(&account.name) {
+        // Its number is what its lines in older boots' journals are read
+        // by: that one, or no image.
+        if let Some(holder) = passwd::entries(users).find(|entry| entry.uid == account.wanted) {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: format!(
+                    "{} is to have the number its name leads to, {}, which {} has: a reader \
+                     judges its lines in older boots' journals by that number (decision 0295)",
+                    account.name, account.wanted, holder.name
+                ),
+            });
+        }
+        account.wanted
+    } else {
+        // Never a number atomos keeps for an account of its own by its
+        // name, made after this one or not.
+        taken.extend(kept_numbers().into_keys());
+        first_free(&taken, range.clone(), account.wanted)
+            .ok_or_else(|| full(range.clone(), "user"))?
+    };
     let gid = first_free(&ids(groups, Database::Group), range.clone(), uid)
         .ok_or_else(|| full(range, "group"))?;
     Ok(Ids { uid, gid })
