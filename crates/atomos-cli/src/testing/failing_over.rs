@@ -168,7 +168,11 @@ fn carried_again(
 fn holds(line: &str) -> Result<(), String> {
     match report::answered(line, Speaker::Machine).map(|claim| claim.answer) {
         Some(report::Answer::Held) => Ok(()),
-        Some(report::Answer::Failed(why) | report::Answer::Unbuilt(why)) => Err(why),
+        Some(
+            report::Answer::Failed(why)
+            | report::Answer::Unbuilt(why)
+            | report::Answer::Unjudged(why),
+        ) => Err(why),
         _ => Err(format!("{line:?} is no answer")),
     }
 }
@@ -448,6 +452,10 @@ mod tests {
         assert_eq!(
             super::holds("TESTD unbuilt links:carries/a [x:1]\tno tunnel"),
             Err("no tunnel".to_owned())
+        );
+        assert_eq!(
+            super::holds("TESTD unjudged links:carries/a [x:1]\tnot made"),
+            Err("not made".to_owned())
         );
         assert_eq!(
             super::holds("TESTD way 9.9.9.9 lte"),

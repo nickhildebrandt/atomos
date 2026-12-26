@@ -516,6 +516,9 @@ impl Subject {
                     Answer::Failed(why) => (Outcome::Failed, why.clone()),
                     Answer::Unasked(why) => (Outcome::NotAsked, why.clone()),
                     Answer::Unbuilt(why) => (Outcome::NotBuilt, why.clone()),
+                    // Not judged is no pass: recorded as what did not hold,
+                    // and why.
+                    Answer::Unjudged(why) => (Outcome::Failed, format!("not judged: {why}")),
                 };
                 let entry = Entry {
                     outcome,
@@ -669,15 +672,16 @@ impl Subject {
             return Some(self.came((&claim.id, &claim.origin, kind(&claim.id)), &claim.broken));
         }
         let said = Line::read(line)?;
-        let outcome = match said.verdict {
-            Verdict::Ok => Outcome::Held,
-            Verdict::Failed => Outcome::Failed,
-            Verdict::Unbuilt => Outcome::NotBuilt,
+        let (outcome, reason) = match said.verdict {
+            Verdict::Ok => (Outcome::Held, said.reason.clone()),
+            Verdict::Failed => (Outcome::Failed, said.reason.clone()),
+            Verdict::Unbuilt => (Outcome::NotBuilt, said.reason.clone()),
+            Verdict::Unjudged => (Outcome::Failed, format!("not judged: {}", said.reason)),
             Verdict::Elsewhere => return None,
         };
         let entry = Entry {
             outcome,
-            reason: said.reason.clone(),
+            reason,
             ..self.entry((&said.id, &said.origin, kind(&said.id)), phase)
         };
         Some(self.evidenced(Self::said(entry, &said)))
@@ -1830,6 +1834,37 @@ mod tests {
             ] {
                 assert_eq!(subject.heard(Phase::First, line, &kinds), None, "{line}");
             }
+            // Not judged is recorded as what did not hold, and why, heard as
+            // it arrives and from the round alike (decision 0152).
+            let unjudged = subject
+                .heard(
+                    Phase::First,
+                    "TESTD unjudged tests:left [tests.left:30:7]\tnot made",
+                    &kinds,
+                )
+                .expect("an entry");
+            assert_eq!(
+                (unjudged.outcome, unjudged.reason.as_str()),
+                (
+                    crate::testing::record::Outcome::Failed,
+                    "not judged: not made"
+                )
+            );
+            let recorded = subject.first(&[crate::testing::report::Claim::new(
+                "tests:left",
+                "tests.left:30:7",
+                crate::testing::report::Answer::Unjudged("not made".to_owned()),
+            )]);
+            assert_eq!(
+                recorded
+                    .iter()
+                    .map(|entry| (entry.outcome, entry.reason.as_str()))
+                    .collect::<Vec<_>>(),
+                [(
+                    crate::testing::record::Outcome::Failed,
+                    "not judged: not made"
+                )]
+            );
             // The breaking run's lines, heard as it says them.
             let line = report::broken_line(
                 "system:hostname/live",

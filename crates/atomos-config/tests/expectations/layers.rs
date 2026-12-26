@@ -2043,3 +2043,56 @@ fn an_attack_is_over_only_once_its_units_are_gone_and_the_next_may_take_their_na
         }
     }
 }
+
+/// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification.
+#[test]
+fn a_group_left_without_its_unit_fails_the_claim_by_its_name_at_either_depth() {
+    // An attack's group the kernel still has once the manager let its unit
+    // go -- at a slice's child and at its child's, the depths the prelude
+    // kills at -- is no attack gone: the claim fails, naming each group and
+    // the processes still in it, as cgroup v2's `cgroup.procs` lists them.
+    let claims = layered(POOLED);
+    let floor = script_in(&claims, "layers:floor");
+    let prelude = floor
+        .split_once(PRELUDE_ENDS)
+        .map(|(prelude, _)| format!("{prelude}{PRELUDE_ENDS}"))
+        .expect("the prelude's words");
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    let state = at.join("state");
+    let groups = at.join("cgroup");
+    std::fs::create_dir_all(&state).expect("the stand-in's state");
+    for (group, processes) in [
+        ("workload.slice/atomos-attack-1.service", "731\n"),
+        (
+            "workload.slice/workload-x.slice/atomos-attack-4.service",
+            "812\n813\n",
+        ),
+    ] {
+        let path = groups.join(group);
+        std::fs::create_dir_all(&path).expect("a stand-in group");
+        std::fs::write(path.join("cgroup.procs"), processes).expect("its processes");
+    }
+    let prelude = prelude.replace("/sys/fs/cgroup/", &format!("{}/", groups.display()));
+    let ran = atomos_testkit::run::command("bash")
+        .args(["-c", &format!("{prelude}cleanup; echo over")])
+        .env("PATH", managed(at))
+        .env("STATE", &state)
+        .output()
+        .expect("bash runs");
+    let printed = format!(
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(
+        !ran.status.success()
+            && printed.contains(
+                "the attack's units were not gone 60 seconds after their stop: \
+                 atomos-attack-1.service's group (1 processes), atomos-attack-4.service's group \
+                 (2 processes)"
+            )
+            && !printed.contains("over"),
+        "{printed}"
+    );
+}

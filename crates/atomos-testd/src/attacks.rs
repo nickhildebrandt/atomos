@@ -6,7 +6,9 @@
 //! it was before the round's first, so that no attack meets what the one
 //! before it left: a unit of the workload still waiting for its restart,
 //! k3s still starting. A machine that does not come back within
-//! [`BACK_WITHIN`] is that attack's failure, said by its name.
+//! [`BACK_WITHIN`] is that attack's failure, said by its name; so is an
+//! attack whose units outlived their kill, each unit named. Every attack
+//! after either is not made, and not judged: never a pass.
 
 use std::time::Duration;
 
@@ -29,6 +31,13 @@ const WORKLOAD: &str = "workload";
 /// k3s's unit, which a machine of a cluster runs in its workload.
 const K3S: &str = "k3s.service";
 
+/// Where the machine's control groups are, cgroup v2's one tree.
+const GROUPS: &str = "/sys/fs/cgroup";
+
+/// How each of an attack's units' names begins -- the prelude's `attack`
+/// names them `atomos-attack-<n>` -- and ends, a service's group.
+const ATTACK_UNIT: (&str, &str) = ("atomos-attack-", ".service");
+
 /// What ran in the workload before the round's first attack.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Before {
@@ -40,6 +49,82 @@ pub(crate) struct Before {
 /// How a program is run for the round, within a time: whether it ended
 /// well, and what it printed where it did -- what it said, where not.
 pub(crate) type Runner = fn(&[&str], Duration) -> Result<(bool, String), String>;
+
+/// How the attack's units still holding processes are read: their groups'
+/// names, or why they could not be read.
+pub(crate) type Outlived = fn() -> Result<Vec<String>, String>;
+
+/// The machine's own: the attack's groups under [`GROUPS`] that hold a
+/// process ([`outlived_in`]).
+fn on_the_machine_outlived() -> Result<Vec<String>, String> {
+    outlived_in(std::path::Path::new(GROUPS))
+}
+
+/// The groups of an attack's units under `root` that still hold a process,
+/// by name, in order: each a slice's child or its child's -- the depths the
+/// prelude's `killed` kills at -- whose `cgroup.events` says it is
+/// `populated 1` (the kernel's cgroup-v2.rst). A group gone -- before its
+/// events were opened or while they were read -- or one its processes have
+/// all left, is none of them; one whose events could not be
+/// read is said as it is, never taken to be empty.
+pub(crate) fn outlived_in(root: &std::path::Path) -> Result<Vec<String>, String> {
+    // A group gone while it is read -- a slice systemd removed meanwhile --
+    // has no child.
+    let children = |at: &std::path::Path| -> Result<Vec<std::path::PathBuf>, String> {
+        let mut found = Vec::new();
+        let entries = match std::fs::read_dir(at) {
+            Ok(entries) => entries,
+            Err(why) if why.kind() == std::io::ErrorKind::NotFound && at != root => {
+                return Ok(found);
+            }
+            Err(why) => return Err(format!("{}: {why}", at.display())),
+        };
+        for entry in entries {
+            let entry = entry.map_err(|why| format!("{}: {why}", at.display()))?;
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                found.push(entry.path());
+            }
+        }
+        found.sort();
+        Ok(found)
+    };
+    let mut outlived = Vec::new();
+    for slice in children(root)? {
+        let mut groups = children(&slice)?;
+        for group in groups.clone() {
+            groups.extend(children(&group)?);
+        }
+        for group in groups {
+            let name = group
+                .file_name()
+                .and_then(|name| name.to_str())
+                .unwrap_or_default();
+            let (begins, ends) = ATTACK_UNIT;
+            if !(name.starts_with(begins) && name.ends_with(ends)) {
+                continue;
+            }
+            let events = group.join("cgroup.events");
+            match std::fs::read_to_string(&events) {
+                Ok(said) if said.lines().any(|line| line == "populated 1") => {
+                    outlived.push(name.to_owned());
+                }
+                Ok(_) => {}
+                Err(why) if gone(&why) => {}
+                Err(why) => return Err(format!("{}: {why}", events.display())),
+            }
+        }
+    }
+    Ok(outlived)
+}
+
+/// Whether `why` a group's file could not be read is that the group is
+/// gone: before the file was opened (`ENOENT`), or while it was read --
+/// kernfs answers a read of a file whose node the kernel removed meanwhile
+/// with `ENODEV` (fs/kernfs/file.c, `kernfs_get_active` failing).
+fn gone(why: &std::io::Error) -> bool {
+    why.kind() == std::io::ErrorKind::NotFound
+        || why.raw_os_error() == Some(atomos_syscall_process::Errno::NODEV.raw_os_error())
+}
 
 /// The machine's own: the program run once ([`answer::ran_once`]).
 fn on_the_machine(argv: &[&str], patience: Duration) -> Result<(bool, String), String> {
@@ -57,29 +142,33 @@ fn on_the_machine(argv: &[&str], patience: Duration) -> Result<(bool, String), S
 pub(crate) struct Round {
     /// What ran before the first, read as it is asked.
     before: std::cell::OnceCell<Result<Before, String>>,
-    /// Since when the machine has not been back, where it once was not:
-    /// no attack after that waits for it again, each its own failure at
-    /// once, so that a machine that does not come back costs the round one
+    /// Since when the machine has not been back, where it once was not --
+    /// or what ran before the round could not be read, or an attack's
+    /// units outlived their kill: no attack after that waits for it again,
+    /// each not made and not judged at once, so that a machine that does not come back costs the round one
     /// wait, not one an attack -- each up to minutes, which would outlast
     /// what the harness waits for the round's summary.
     gone: std::cell::RefCell<Option<String>>,
     /// What runs systemd's and k3s's programs.
     run: Runner,
+    /// What reads the attack's units that still hold a process.
+    outlived: Outlived,
 }
 
 impl Round {
     /// A round none of whose attacks was made yet, on the machine.
     pub(crate) const fn begun() -> Self {
-        Self::run_by(on_the_machine)
+        Self::run_by(on_the_machine, on_the_machine_outlived)
     }
 
     /// A round none of whose attacks was made yet, its programs run by
-    /// `run`.
-    const fn run_by(run: Runner) -> Self {
+    /// `run` and the attack's units outliving it read by `outlived`.
+    const fn run_by(run: Runner, outlived: Outlived) -> Self {
         Self {
             before: std::cell::OnceCell::new(),
             gone: std::cell::RefCell::new(None),
             run,
+            outlived,
         }
     }
 
@@ -91,29 +180,38 @@ impl Round {
     /// them, meets no unit still on its way back (the cluster's QEMU run of
     /// 2026-12-25: k3s still starting as another member was paused). A
     /// machine not back after the attack is the attack's failure, whatever
-    /// it answered -- its own failure kept beside it -- and every attack
-    /// after it fails at once, not made, naming the one it was not back
-    /// after.
+    /// it answered -- its own failure kept beside it -- and so is one whose
+    /// units still hold a process once it answered, each unit named: its
+    /// claim's cleanup kills their groups and waits for them to be empty,
+    /// within the claim's time, so that one still holding a process outlived
+    /// its kill, and the attacks after it would meet it (the lobby's kiosk
+    /// of 2026-12-26). Every attack after either is not made and not
+    /// judged, at once, naming the attack it comes after -- and no wait for
+    /// the machine is made for it.
     pub(crate) fn ask(&self, claim: &Claim, ask: impl Fn(&Claim) -> Answer) -> Answer {
         if !claim.attack() {
             return ask(claim);
         }
         if let Some(since) = self.gone.borrow().as_ref() {
-            return Answer::Failed(format!(
-                "not made: the machine has not been back as it was before the attack round \
-                 since {since}"
-            ));
+            return Answer::Unjudged(format!("not made: {since}"));
         }
         let before = match self.before.get_or_init(|| self.taken()) {
             Ok(before) => before,
             Err(why) => {
+                *self.gone.borrow_mut() = Some(format!(
+                    "what ran before the attack round could not be read, before {}",
+                    claim.id
+                ));
                 return Answer::Failed(format!(
                     "not made: what ran before the attack round could not be read: {why}"
                 ));
             }
         };
         if let Err(why) = self.back(before) {
-            *self.gone.borrow_mut() = Some(format!("before {}", claim.id));
+            *self.gone.borrow_mut() = Some(format!(
+                "the machine has not been back as it was before the attack round since before {}",
+                claim.id
+            ));
             return Answer::Failed(format!(
                 "not made: the machine was not back as it was before the attack round within \
                  {} s: {why}",
@@ -121,10 +219,30 @@ impl Round {
             ));
         }
         let answered = ask(claim);
+        let outlived = match (self.outlived)() {
+            Ok(outlived) if outlived.is_empty() => None,
+            Ok(outlived) => Some(format!(
+                "its attack's units outlived their kill, each still holding a process: {}",
+                outlived.join(", ")
+            )),
+            Err(why) => Some(format!(
+                "whether its attack's units outlived their kill could not be read: {why}"
+            )),
+        };
+        if let Some(outlived) = outlived {
+            *self.gone.borrow_mut() = Some(format!("{} came before it, and {outlived}", claim.id));
+            return Answer::Failed(match answered {
+                Answer::Failed(own) => format!("{own}; and {outlived}"),
+                _ => outlived,
+            });
+        }
         match self.back(before) {
             Ok(()) => answered,
             Err(why) => {
-                *self.gone.borrow_mut() = Some(claim.id.clone());
+                *self.gone.borrow_mut() = Some(format!(
+                    "the machine has not been back as it was before the attack round since {}",
+                    claim.id
+                ));
                 let not_back = format!(
                     "the machine was not back as it was before the attack round within {} s \
                      after the attack: {why}",
@@ -261,7 +379,9 @@ mod tests {
     use std::cell::RefCell;
     use std::time::Duration;
 
-    use super::{BACK_WITHIN, Round, SAID_WITHIN, on_the_machine, running_in_the_workload};
+    use super::{
+        BACK_WITHIN, Round, SAID_WITHIN, on_the_machine, outlived_in, running_in_the_workload,
+    };
     use crate::answer::Answer;
     use crate::claim::Claim;
 
@@ -302,6 +422,29 @@ mod tests {
     /// What the record of the programs run says where a claim was made.
     const MADE: &str = "made ";
 
+    /// What the id of a claim holds whose attack's units the stand-in says
+    /// outlived it.
+    const OUTLIVES: &str = "_outlives";
+
+    /// The attack's units the stand-in says outlived the claim made last:
+    /// two, where its id holds [`OUTLIVES`], and none where not.
+    fn stood_in_outlived() -> Result<Vec<String>, String> {
+        ASKED.with_borrow(|(asked, _)| {
+            let last = asked
+                .iter()
+                .rev()
+                .find_map(|(run, _)| run.strip_prefix(MADE));
+            Ok(if last.is_some_and(|id| id.contains(OUTLIVES)) {
+                vec![
+                    "atomos-attack-1.service".to_owned(),
+                    "atomos-attack-3.service".to_owned(),
+                ]
+            } else {
+                Vec::new()
+            })
+        })
+    }
+
     /// How the id of a claim the stand-in fails ends.
     const FAILS: &str = "_fails";
 
@@ -317,7 +460,7 @@ mod tests {
         ids: &[(&str, &str)],
     ) -> (Vec<Answer>, Vec<String>, Vec<Asked>) {
         ASKED.with_borrow_mut(|asked| *asked = (Vec::new(), answers));
-        let round = Round::run_by(stood_in);
+        let round = Round::run_by(stood_in, stood_in_outlived);
         let made = RefCell::new(Vec::new());
         let answered = ids
             .iter()
@@ -442,6 +585,26 @@ mod tests {
             "what ran before the attack round could not be read: no bus",
         );
         assert_eq!(made, Vec::<String>::new());
+        // The attacks after it are not made, and not judged: the first is
+        // the round's failure, and no attack after it is blamed for it.
+        let (answered, made, _) = asked_of(
+            vec![("systemctl list-units", false, "no bus\n")],
+            &[
+                ("exhaustion:fork_bomb", "attack"),
+                ("exhaustion:thread_bomb", "attack"),
+            ],
+        );
+        assert!(
+            matches!(
+                answered.as_slice(),
+                [Answer::Failed(first), Answer::Unjudged(second)]
+                    if first.contains("could not be read: no bus")
+                        && second == "not made: what ran before the attack round could not be \
+                                      read, before exhaustion:fork_bomb"
+            ),
+            "{answered:?}"
+        );
+        assert_eq!(made, Vec::<String>::new());
         let listed = (
             "systemctl list-units",
             true,
@@ -540,7 +703,7 @@ mod tests {
                      out"
                     .to_owned()
                 ),
-                Answer::Failed(
+                Answer::Unjudged(
                     "not made: the machine has not been back as it was before the attack round \
                      since exhaustion:fork_bomb_fails"
                         .to_owned()
@@ -572,6 +735,123 @@ mod tests {
                 .is_some_and(|(run, _)| run.starts_with("/usr/bin/k3s kubectl wait")),
             "nothing run after the machine stayed gone: {ran:?}"
         );
+    }
+
+    /// Verifies: REQ-BOOT-211. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn an_attack_whose_units_outlive_their_kill_fails_by_name_and_none_after_it_is_judged() {
+        // The coordinator's ruling of 2026-12-26: an attack unit not ended
+        // after its kill makes its own claim red by name; the attacks after
+        // it are not made, and not judged, which is no pass. The round: an
+        // attack whose units outlive it, held or failed of itself, then two
+        // more, and a claim that is no attack after them; the attack's own
+        // failure kept, each unit named, and nothing made or waited for
+        // after it.
+        let listed = ("systemctl list-units", true, "web.service loaded\n");
+        let web = "Id=web.service\nSlice=workload.slice\nActiveState=active\nSubState=running\n";
+        let outlived = "its attack's units outlived their kill, each still holding a process: \
+                        atomos-attack-1.service, atomos-attack-3.service";
+        let not_judged = Answer::Unjudged(format!(
+            "not made: exhaustion:fork_bomb_outlives came before it, and {outlived}"
+        ));
+        let (answered, made, ran) = asked_of(
+            vec![listed, ("systemctl show", true, web)],
+            &[
+                ("exhaustion:fork_bomb_outlives", "attack"),
+                ("exhaustion:thread_bomb", "attack"),
+                ("exhaustion:memory_bomb", "attack"),
+                ("system:hostname", "file-exists"),
+            ],
+        );
+        assert_eq!(
+            answered,
+            [
+                Answer::Failed(outlived.to_owned()),
+                not_judged.clone(),
+                not_judged,
+                Answer::Ok
+            ]
+        );
+        assert_eq!(made, ["exhaustion:fork_bomb_outlives", "system:hostname"]);
+        assert_eq!(
+            ran.iter()
+                .filter(|(run, _)| run.starts_with("systemctl start"))
+                .count(),
+            1,
+            "the machine waited for once, before the attack, never after it: {ran:?}"
+        );
+        // Failed of itself: its own failure kept beside.
+        let (answered, _, _) = asked_of(
+            vec![listed, ("systemctl show", true, web)],
+            &[("exhaustion:fork_bomb_outlives_fails", "attack")],
+        );
+        assert_eq!(
+            answered,
+            [Answer::Failed(format!("its own failure; and {outlived}"))]
+        );
+    }
+
+    /// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_attack_s_groups_that_hold_a_process_are_read_at_both_depths() {
+        // A group: an attack's unit populated, empty, gone; at a slice's
+        // child and its child's; a unit whose name only begins alike; one
+        // whose events cannot be read -- as cgroup-v2.rst's `cgroup.events`
+        // says `populated`.
+        let root = tempfile::tempdir().expect("a directory");
+        let group = |path: &str, events: Option<&str>| {
+            let at = root.path().join(path);
+            std::fs::create_dir_all(&at).expect("a group");
+            if let Some(events) = events {
+                std::fs::write(at.join("cgroup.events"), events).expect("its events");
+            }
+        };
+        group(
+            "workload.slice/atomos-attack-1.service",
+            Some("populated 1\nfrozen 0\n"),
+        );
+        group(
+            "workload.slice/atomos-attack-2.service",
+            Some("populated 0\nfrozen 0\n"),
+        );
+        group("workload.slice/atomos-attack-3.service", None);
+        group(
+            "workload.slice/workload-x.slice/atomos-attack-4.service",
+            Some("populated 1\n"),
+        );
+        group("base.slice/atomos-attacker.service", Some("populated 1\n"));
+        group("base.slice/atomos-attack-5.scope", Some("populated 1\n"));
+        std::fs::write(root.path().join("cgroup.procs"), "1\n").expect("a file");
+        assert_eq!(
+            outlived_in(root.path()),
+            Ok(vec![
+                "atomos-attack-1.service".to_owned(),
+                "atomos-attack-4.service".to_owned()
+            ])
+        );
+        let unread = root.path().join("base.slice/atomos-attack-6.service");
+        std::fs::create_dir_all(unread.join("cgroup.events")).expect("a directory in its place");
+        assert!(
+            outlived_in(root.path()).is_err_and(|why| why.contains("atomos-attack-6.service")),
+            "events that cannot be read are said, never taken to be empty"
+        );
+        assert!(outlived_in(&root.path().join("none")).is_err());
+    }
+
+    /// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification,
+    /// the kernel's kernfs (a file of a node removed while open answers
+    /// `ENODEV`).
+    #[test]
+    fn a_group_removed_while_it_is_read_is_gone_and_any_other_error_is_not() {
+        for (errno, is_gone) in [
+            (atomos_syscall_process::Errno::NOENT, true),
+            (atomos_syscall_process::Errno::NODEV, true),
+            (atomos_syscall_process::Errno::ACCESS, false),
+            (atomos_syscall_process::Errno::BUSY, false),
+        ] {
+            let why = std::io::Error::from_raw_os_error(errno.raw_os_error());
+            assert_eq!(super::gone(&why), is_gone, "{why}");
+        }
     }
 
     #[test]

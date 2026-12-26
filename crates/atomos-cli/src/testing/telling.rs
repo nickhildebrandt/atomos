@@ -254,6 +254,8 @@ pub(super) fn answer_told(line: &str, speaker: Speaker) -> Option<Told> {
     let (outcome, why) = match claim.answer {
         Answer::Held => (Outcome::Held, String::new()),
         Answer::Failed(why) => (Outcome::Failed, why),
+        // Not judged is no pass: told as what did not hold, and why.
+        Answer::Unjudged(why) => (Outcome::Failed, format!("not judged: {why}")),
         Answer::Unbuilt(why) => (Outcome::Unbuilt, why),
         Answer::Unasked(_) => return None,
     };
@@ -327,6 +329,13 @@ mod tests {
              a:two [a:2]\tno\nTESTD ok a:three [a:3]\n",
         );
         assert_eq!(counting.told.get(), 3);
+        // Not judged is told as what did not hold, and why (decision 0152).
+        let told = super::answer_told("TESTD unjudged a:four [a:4]\tnot made", Speaker::Machine)
+            .expect("told");
+        assert_eq!(
+            (told.id.as_str(), told.why.as_str()),
+            ("a:four", "not judged: not made")
+        );
     }
 
     #[test]

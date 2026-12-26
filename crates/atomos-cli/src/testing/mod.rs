@@ -31,6 +31,7 @@ mod report;
 mod requests;
 mod running;
 mod stand_in;
+mod summary;
 mod switch;
 mod telling;
 mod timekeeping;
@@ -47,13 +48,12 @@ use atomos_config::warnings::{self, Warning};
 use atomos_image::read::{self, Format};
 use atomos_image::uki::{self, Section};
 use atomos_output::timeline::Timed;
-use atomos_output::{Outcome, Output, Summary};
+use atomos_output::{Outcome, Output};
 use atomos_qemu::machine::{Card, Network};
 use atomos_secret::SecretBox;
 
 use self::booting::runs;
 use self::building::workspace;
-use self::report::{Answer, Claim};
 use self::running::tested;
 use crate::build::Afterwards;
 use crate::command_line::arguments::{Borrowed, LeftOut, Report, Unbroken};
@@ -1245,76 +1245,14 @@ fn prober_doubts_itself(said: &str) -> bool {
     said.lines().any(|line| line.contains("TESTD failed "))
 }
 
-/// What the test found: how many claims came out how, and each that did not
-/// hold, was not asked, or is about what is not built, with the declaration
-/// it came from.
-fn summary(display: &str, networks: usize, claims: &[Claim]) -> Summary {
-    let count = |kind: fn(&Answer) -> bool| claims.iter().filter(|c| kind(&c.answer)).count();
-    let failed = count(|answer| matches!(answer, Answer::Failed(_)));
-    let mut summary = Summary::new(if failed == 0 {
-        "Test passed"
-    } else {
-        "Test FAILED"
-    });
-    summary.row(["Image", display]);
-    summary.row([
-        "Asked",
-        &match networks {
-            0 => "from inside, by its daemon".to_owned(),
-            wires => format!("from inside, by its daemon, and from its {wires} networks"),
-        },
-    ]);
-    summary.row(["Claims", &claims.len().to_string()]);
-    summary.row([
-        "Held",
-        &count(|answer| matches!(answer, Answer::Held)).to_string(),
-    ]);
-    summary.row(["Failed", &failed.to_string()]);
-    let unasked = count(|answer| matches!(answer, Answer::Unasked(_)));
-    let unbuilt = count(|answer| matches!(answer, Answer::Unbuilt(_)));
-    summary.row(["Not asked", &unasked.to_string()]);
-    summary.row(["Not built", &unbuilt.to_string()]);
-    let listed = |summary: &mut Summary, which: fn(&Answer) -> Option<&str>| {
-        for claim in claims {
-            if let Some(why) = which(&claim.answer) {
-                summary.row([claim.id.as_str(), claim.origin.as_str(), why]);
-            }
-        }
-    };
-    if failed > 0 {
-        summary.section("Failed");
-        listed(&mut summary, |answer| match answer {
-            Answer::Failed(why) => Some(why),
-            _ => None,
-        });
-    }
-    if unasked > 0 {
-        summary.section("Not asked");
-        listed(&mut summary, |answer| match answer {
-            Answer::Unasked(why) => Some(why),
-            _ => None,
-        });
-    }
-    if unbuilt > 0 {
-        summary.section("Not built");
-        listed(&mut summary, |answer| match answer {
-            Answer::Unbuilt(why) => Some(why),
-            _ => None,
-        });
-    }
-    summary
-}
-
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
     use atomos_image::uki::Section;
-    use atomos_output::Summary;
 
-    use super::report::{Answer, Claim};
     use super::running::lines_of;
-    use super::{Declared, Report, a_configuration, prober_doubts_itself, summary, testable};
+    use super::{Declared, Report, a_configuration, prober_doubts_itself, testable};
     use crate::command_line::arguments::ReportFormat;
 
     /// An image that carries `networks` and `claims` and is wired by
@@ -1863,10 +1801,6 @@ mod tests {
             "{}",
             untested.text
         );
-    }
-
-    fn claim(id: &str, answer: Answer) -> Claim {
-        Claim::new(id, "ssh.reachable_from:20", answer)
     }
 
     /// A UKI in `directory` as `image.efi` whose claims are `claims` and
@@ -2936,58 +2870,5 @@ mod tests {
         assert_eq!(carried.loader(), None);
         carried.system = Some(slot);
         assert_eq!(carried.loader(), Some(b"MZ, systemd-boot".as_slice()));
-    }
-
-    #[test]
-    fn what_did_not_hold_comes_first() {
-        let claims = [
-            claim("a:held", Answer::Held),
-            claim(
-                "b:failed",
-                Answer::Failed("tcp/23 does not answer".to_owned()),
-            ),
-            claim("e:unasked", Answer::Unasked("about the raw".to_owned())),
-            claim("f:unbuilt", Answer::Unbuilt("Q-130".to_owned())),
-        ];
-        let mut expected = Summary::new("Test FAILED");
-        expected
-            .row(["Image", "gw.efi"])
-            .row([
-                "Asked",
-                "from inside, by its daemon, and from its 3 networks",
-            ])
-            .row(["Claims", "4"])
-            .row(["Held", "1"])
-            .row(["Failed", "1"])
-            .row(["Not asked", "1"])
-            .row(["Not built", "1"])
-            .section("Failed")
-            .row([
-                "b:failed",
-                "ssh.reachable_from:20",
-                "tcp/23 does not answer",
-            ])
-            .section("Not asked")
-            .row(["e:unasked", "ssh.reachable_from:20", "about the raw"])
-            .section("Not built")
-            .row(["f:unbuilt", "ssh.reachable_from:20", "Q-130"]);
-        assert_eq!(summary("gw.efi", 3, &claims), expected);
-    }
-
-    #[test]
-    fn a_test_where_everything_held_says_so_and_lists_nothing() {
-        let mut expected = Summary::new("Test passed");
-        expected
-            .row(["Image", "gw.qcow2"])
-            .row(["Asked", "from inside, by its daemon"])
-            .row(["Claims", "1"])
-            .row(["Held", "1"])
-            .row(["Failed", "0"])
-            .row(["Not asked", "0"])
-            .row(["Not built", "0"]);
-        assert_eq!(
-            summary("gw.qcow2", 0, &[claim("a:held", Answer::Held)]),
-            expected
-        );
     }
 }

@@ -2034,6 +2034,11 @@ note: [..] claims, each said as it is answered
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
+A claim the machine could not judge -- an attack not made because the one
+before it left units that outlived their kill (decision 0152) -- adds a
+**Not judged** row and lists each with why: never a pass, the test fails
+with it as with a claim that failed.
+
 Where the configuration has [tests of its own](schema/README.md#where-your-own-assertions-fit)
 (Q-186), a fifth step asks the prober those its daemon left to it -- a port, a
 route, an echo, a name, a page -- asked with a method and the content of a
