@@ -884,9 +884,9 @@ fn the_resolver_s_own_unit_is_claimed_and_each_departure_from_it_fails() {
     };
     assert!(breaks.contains("ExecStartPre=/usr/bin/true"), "{breaks}");
 
-    let reload = "{ path=/usr/sbin/unbound-control ; argv[]=/usr/sbin/unbound-control reload ; \
-                  ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; \
-                  status=0/0 }";
+    let reload = "{ path=/usr/lib/atomos/atomos-unbound-reload ; \
+                  argv[]=/usr/lib/atomos/atomos-unbound-reload ; ignore_errors=no ; \
+                  start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }";
     let unit_file = resolver_unit_file();
     let atomos_s = [
         ("FragmentPath", unit_file.as_str()),
@@ -903,6 +903,10 @@ fn the_resolver_s_own_unit_is_claimed_and_each_departure_from_it_fails() {
                   code=(null) ; status=0/0 }";
     let signalled = "{ path=/usr/bin/kill ; argv[]=/usr/bin/kill -HUP $MAINPID ; ignore_errors=no ; \
                      start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; status=0/0 }";
+    // Debian's client, which no image carries (decision 0313).
+    let debian_s = "{ path=/usr/sbin/unbound-control ; argv[]=/usr/sbin/unbound-control reload ; \
+                    ignore_errors=no ; start_time=[n/a] ; stop_time=[n/a] ; pid=0 ; code=(null) ; \
+                    status=0/0 }";
     for (property, value) in [
         ("FragmentPath", "/usr/lib/systemd/system/unbound.service"),
         ("User", ""),
@@ -910,6 +914,7 @@ fn the_resolver_s_own_unit_is_claimed_and_each_departure_from_it_fails() {
         ("ExecStartPre", helper),
         ("ExecStopPost", helper),
         ("ExecReload", signalled),
+        ("ExecReload", debian_s),
         ("ExecReload", ""),
     ] {
         let shown: Vec<(&str, &str)> = atomos_s
@@ -922,5 +927,60 @@ fn the_resolver_s_own_unit_is_claimed_and_each_departure_from_it_fails() {
     for path in RESOLVER_NOT_UNPACKED {
         let (passed, said) = own_unit_against(&atomos_s, &[path]);
         assert!(!passed, "{path} on the machine passed: {said}");
+    }
+}
+
+/// Verifies: REQ-UNBOUND-21. Technique: partition, decision-table. Oracle:
+/// the claim's own script on a root of the test's own. The claim that
+/// Debian's control program of Unbound is not on a machine that runs the
+/// resolver (decision 0313): made there and nowhere else, holding where
+/// none of its paths is there and failing where any one is, and broken by
+/// a program put where Debian's was.
+#[test]
+fn debian_s_control_program_is_claimed_absent_where_the_resolver_runs() {
+    use atomos_config::expectations::RESOLVER_CONTROL_NOT_UNPACKED;
+    assert!(
+        !claims("")
+            .iter()
+            .any(|expectation| expectation.id == "hardening:not_shipped/unbound_control"),
+        "a machine that runs no resolver"
+    );
+    let claim = claims_on(HOME, COHERENT)
+        .into_iter()
+        .find(|expectation| expectation.id == "hardening:not_shipped/unbound_control")
+        .expect("claimed where the resolver runs");
+    assert_eq!(
+        claim.breaker,
+        Breaker::Commands {
+            breaks: "ln -s /usr/bin/true /usr/sbin/unbound-control".to_owned(),
+            mends: "rm /usr/sbin/unbound-control".to_owned(),
+        }
+    );
+    let Check::CommandSucceeds { argv } = &claim.check else {
+        panic!("a script: {:?}", claim.check);
+    };
+    let against = |present: &[&str]| {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-control-absent-")
+            .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+            .expect("a directory of the call's own");
+        let root = temporary.path().join("root");
+        for path in present {
+            let file = root.join(path.trim_start_matches('/'));
+            std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
+            std::fs::write(&file, "").expect("written");
+        }
+        // The paths it asks after, under the test's root.
+        let script = argv[2].replace("test ! -e /", &format!("test ! -e {}/", root.display()));
+        atomos_testkit::run::command(&argv[0])
+            .args([&argv[1], &script])
+            .output()
+            .expect("sh runs")
+            .status
+            .success()
+    };
+    assert!(against(&[]), "nothing of Debian's client there");
+    for path in RESOLVER_CONTROL_NOT_UNPACKED {
+        assert!(!against(&[path]), "{path} on the machine passed");
     }
 }
