@@ -875,19 +875,18 @@ impl atomos_modulekit::module::Module for Recipe {
             .writes_anything(),
         ])
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the step that builds as a recipe does runs the dpkg step, a recipe and the facility's question (§7a rule 17)"
+    )]
     fn run(
         &self,
         _: &atomos_modulekit::step::Step,
         build: &mut atomos_modulekit::build::Build<'_>,
     ) -> Result<(), atomos_modulekit::module::Error> {
         // A program run in the image, as a step that installs runs one.
-        build
-            .sandbox
-            .dpkg(
-                build.image,
-                &[atomos_modulekit::sandbox::Dpkg::Audit],
-                &std::collections::BTreeMap::new(),
-            )
+        atomos_modulekit::packages::Installation::default()
+            .installed(build.sandbox, build.image)
             .expect("ran");
         build
             .image
@@ -900,7 +899,7 @@ impl atomos_modulekit::module::Module for Recipe {
         let packages = facility.packages(&["make".to_owned()]).expect("named");
         say(format!("{} packages", packages.len()));
         // The environment as the recipe installs it: what was named.
-        let mut tree = with_dpkg_holding(
+        let tree = with_dpkg_holding(
             &packages
                 .iter()
                 .map(|package| {
@@ -949,23 +948,26 @@ impl atomos_modulekit::module::Module for Recipe {
                 .sign_module(b"\x7fELF")
                 .map(|module| module.ends_with(b"~Module signature appended~\n"))
         ));
-        let quiet = std::collections::BTreeMap::new();
-        facility
-            .run(&mut tree, &[vec!["true".to_owned()]], &quiet)
-            .expect("ran");
-        facility
-            .ask(&mut tree, &["true".to_owned()], &quiet)
-            .expect("asked");
-        // A recipe's commands are a grant's like any other: built through
-        // the facility's door, under its holder, dated as a run is.
+        // What it builds: one of the recipes, its commands a grant's like
+        // any other, built through the facility's door over the environment,
+        // under its holder, dated as a run is.
         let recipe = atomos_modulekit::facility::Recipe {
             root: &tree,
             sources: &[],
             declared: &std::collections::BTreeMap::new(),
         };
-        facility
-            .build(&recipe, &[vec!["make".to_owned()]], &quiet)
-            .expect("built");
+        atomos_modulekit::recipes::XdpIngress {
+            compiler: "clang-19",
+            source: "s.c",
+            object: "s.o",
+        }
+        .build(facility, &recipe)
+        .expect("built");
+        // And the one question, in an environment of its own.
+        let mut environment = atomos_modulekit::facility::Environment::new();
+        atomos_modulekit::recipes::Question::UserIds
+            .asked(facility, &mut environment)
+            .expect("asked");
         let environment = facility.environment();
         environment.fetch(&[]).expect("nothing to fetch");
         environment.running(&mut |_| {});
@@ -1180,8 +1182,9 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
             "first: Built",
             "again: Kept, the same: true",
             "signed: Ok(true)",
-            "ran true under BuildFacility dated Some(\"1796256000\")",
-            "built by make under BuildFacility dated Some(\"1796256000\")",
+            "built by env -C /build clang-19 -target bpf -mcpu=v3 -O2 -nostdinc -Wall -Wextra \
+             -Werror -mllvm -no-stack-slot-sharing -c s.c -o /out/s.o under BuildFacility \
+             dated Some(\"1796256000\")",
             "environment: None None true",
         ]
     );

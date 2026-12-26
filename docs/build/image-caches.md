@@ -43,7 +43,9 @@ Each cache has one maker, in this order:
    after: a path none of those that ran declares stops the build, naming
    it. Which builder writes what, and how it runs, is on [the build
    sandbox's page](sandbox.md). The linker's auxiliary cache, which records
-   the sandbox's inode numbers, is taken out again.
+   the sandbox's inode numbers, is taken out again; a file or a link in the
+   place of its directory, `/var/cache/ldconfig`, stops the build, naming
+   it.
 2. **The journal's catalogue**, which none of the seven makes, and an
    eighth program would take a new word of the owner's: atomos makes it
    itself, from the files `*.catalog` of `/usr/local/lib/systemd/catalog`
