@@ -114,7 +114,7 @@ commands:
   help               this
 
 claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
-        touchpad-latency, overview, window-switcher, files-resize,
+        touchpad-latency, gestures, overview, window-switcher, files-resize,
         files-resize-reference (GNOME Files, opened by its operator over the folder
         the claim lays out; --samples: their runs, given 70 s each and fifteen
         minutes besides unless --within says), lid, camera, sound, wifi, idle-lit,
@@ -145,7 +145,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 21] = [
+pub const CLAIMS: [&str; 22] = [
     "suspend",
     "power",
     "thermal",
@@ -154,6 +154,7 @@ pub const CLAIMS: [&str; 21] = [
     "cursor-plane",
     "pointer-latency",
     "touchpad-latency",
+    "gestures",
     "overview",
     "window-switcher",
     "files-resize",
@@ -466,7 +467,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked, attack-surface or app-memory)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, rollback, idle-lit, idle-blanked, attack-surface or app-memory)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
