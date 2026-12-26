@@ -461,16 +461,11 @@ impl Units for Machine {
 
     fn said(&mut self) -> Result<Vec<String>, String> {
         let field = format!("_SYSTEMD_UNIT={}", atomos_ingress::assessment::UNIT);
-        Ok(printed(&[
-            "journalctl",
-            "--no-pager",
-            "--boot",
-            "-o",
-            "cat",
-            "-p",
-            "crit",
-            &field,
-        ])?
+        Ok(crate::journal::read_synchronised(
+            crate::journal::JOURNALCTL,
+            &["--no-pager", "--boot", "-o", "cat", "-p", "crit", &field],
+            MANAGED,
+        )?
         .lines()
         .map(str::to_owned)
         .collect())
