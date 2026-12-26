@@ -49,6 +49,34 @@ pub static POOL_ALLOCATED: Threshold = Threshold {
     ],
 };
 
+/// How much of the room a pool's datasets may fill they take, as the
+/// pool's room watch reads it of its root dataset.
+pub static POOL_ROOM_USED: Threshold = Threshold {
+    name: "pool-room-used",
+    quantity: "the share of the room a pool's datasets may fill that they take: its root \
+               dataset's `used` against `used` and `available`",
+    measure: Measure::Ratio,
+    worse: Worse::Higher,
+    notice: None,
+    warning: None,
+    fault: Some(Bound {
+        at: Exact::decimal(9, 1),
+        remedy: "Make room now: delete what is no longer needed, older snapshots first, or give \
+                 the pool more or larger disks in the project's configuration. The rest of this \
+                 room is all the pool's datasets can still write: what ZFS keeps for itself and \
+                 the datasets' reservations are not in it.",
+    }),
+    window: "now",
+    source: "the nine tenths a pool's room watch, `atomos-pool-room-<pool>`, says at since \
+             Q-296; of the root dataset, not of the pool's blocks (`pool-allocated`), whose \
+             share stays below nine tenths on a full pool of a few gibibytes (measurement 0203)",
+    vectors: &[
+        (Exact::decimal(899, 3), Fine),
+        (Exact::decimal(9, 1), Fault),
+        (Exact::whole(1), Fault),
+    ],
+};
+
 /// How much of a file system is still available.
 pub static FILE_SYSTEM_AVAILABLE: Threshold = Threshold {
     name: "file-system-available",
@@ -518,6 +546,7 @@ pub static NETWORK_ERRORS: Threshold = Threshold {
 /// Every row, in the order of their page.
 pub static THRESHOLDS: &[&Threshold] = &[
     &POOL_ALLOCATED,
+    &POOL_ROOM_USED,
     &FILE_SYSTEM_AVAILABLE,
     &CERTIFICATE_LEFT,
     &BACKUP_AGE,

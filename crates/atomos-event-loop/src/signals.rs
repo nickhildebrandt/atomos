@@ -84,6 +84,24 @@ impl Signals {
             descriptor: Generic::new(descriptor),
         })
     }
+
+    /// One signal that arrived and was not read yet, read without waiting
+    /// and without a loop: none where none is pending. For a program that
+    /// asks at its own points whether a stop came -- the act of creating a
+    /// pool, which holds a stop off until it may end -- rather than waiting
+    /// for it.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered a read of the signalfd, but that nothing
+    /// is pending.
+    pub fn pending(&self) -> Result<Option<Signal>, Errno> {
+        match signal::signalfd_read(self.descriptor.get_ref()) {
+            Ok(signal) => Ok(Some(signal)),
+            Err(Errno::AGAIN) => Ok(None),
+            Err(errno) => Err(errno),
+        }
+    }
 }
 
 /// `set` blocked in the calling thread, and the signalfd `make` makes for
@@ -190,6 +208,15 @@ mod tests {
             .expect("registered");
         let failed = signals.process_events(Token::first(1, 0), |_| {});
         assert_eq!(failed, Err(Errno::INVAL));
+    }
+
+    /// Verifies: decision 0149 §4 ("every failure is returned"), for the
+    /// read without a loop. Technique: fault-injection, a descriptor that
+    /// reads short of a whole record. Oracle: specification, signalfd(2).
+    #[test]
+    fn a_descriptor_that_reads_no_signal_is_a_failure_of_the_read_without_a_loop() {
+        let (signals, _writer) = over_a_pipe();
+        assert_eq!(signals.pending(), Err(Errno::INVAL));
     }
 
     #[test]

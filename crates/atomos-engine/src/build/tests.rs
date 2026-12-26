@@ -723,7 +723,7 @@ mod programs {
                           path: /srv\n";
 
     /// A module that runs `atomos-pools` for a machine with a pool, root's
-    /// alone, as the storage module does, and does nothing else.
+    /// alone, and does nothing else.
     const ROOT_S_ALONE: &[Runs] = &[Runs {
         program: &POOLS,
         mode: 0o700,

@@ -203,10 +203,10 @@ atomos-objects = { workspace = true }
 # tells an app by its unit reads it back with (decisions 0227 and 0239).
 atomos-peer = { workspace = true }
 # Where the program that writes the ARC's most reads the share the storage
-# module writes: the program's own place, one name (decision 0367); and how
-# the machine finds a pool's member by its partition's name, held to the
+# module writes: the place its model names, one name (decision 0367); and
+# how the machine finds a pool's member by its partition's name, held to the
 # image crate's and the configuration's names for it.
-atomos-pools = { workspace = true }
+atomos-pools-model = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit
 # writer puts in the unit.
@@ -278,6 +278,9 @@ atomos-wayland = { workspace = true }
 # Where a value of the configuration was written, which a step's refusal
 # names (decision 0126).
 atomos-yaml = { workspace = true }
+# The OpenZFS release the `zfs` module builds: the one pin the binding is
+# generated from and links against as well.
+atomos-zfs-model = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key (decision 0053).
 hex = { workspace = true }
 # A signed kernel module compressed as Debian's are, by Debian's liblzma
