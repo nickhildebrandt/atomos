@@ -600,6 +600,16 @@ fn rejoin() -> Service {
 /// `clustered`, the restart is admitted first, as a writer's is ([`admission`]):
 /// a start again decided on the machine alone takes no second voter either
 /// (decision 0148, amended 2026-12-26).
+///
+/// Ordered after `sysinit.target` and `basic.target`, as systemd's default
+/// dependencies order a service, but requiring neither: a check that fails
+/// before `sysinit.target` is reached -- `nftables.service`, which the
+/// target wants -- starts this unit by its `OnFailure=` while the target's
+/// start is still queued, and a requirement on the target would add the
+/// target's start, and with it every unit it wants, to that transaction
+/// again: the failed check started anew, failing and starting this unit
+/// again, until its start limit. A check's first verdict stands, and its
+/// one start is its only one.
 fn fallback(clustered: bool) -> Service {
     let mut service = deciding_a_restart(
         of_root(
@@ -608,6 +618,8 @@ fn fallback(clustered: bool) -> Service {
         )
         .running(&[PROGRAM, "trial"]),
     );
+    service.early = true;
+    service.after = vec!["sysinit.target".to_owned(), "basic.target".to_owned()];
     if clustered {
         service.then_starts = Some(name_of(ADMISSION, ".service").to_owned());
     }
@@ -1794,6 +1806,19 @@ mod tests {
             "{fallback}"
         );
         assert_eq!(listed(&fallback, "OnSuccess"), [REBOOT]);
+        // Ordered as a service's default dependencies order it, and
+        // requiring no target, so that starting it adds no target's wants
+        // to the transaction: a check that failed before `sysinit.target`
+        // is not started again by its own `OnFailure=`.
+        assert!(has(&fallback, "DefaultDependencies=no"), "{fallback}");
+        assert_eq!(
+            listed(&fallback, "After"),
+            ["sysinit.target", "basic.target"]
+        );
+        assert!(listed(&fallback, "Requires").is_empty(), "{fallback}");
+        assert!(listed(&fallback, "Wants").is_empty(), "{fallback}");
+        assert_eq!(listed(&fallback, "Conflicts"), ["shutdown.target"]);
+        assert_eq!(listed(&fallback, "Before"), ["shutdown.target"]);
         for line in [
             "Type=oneshot",
             "RuntimeDirectory=atomos-update-restart",
