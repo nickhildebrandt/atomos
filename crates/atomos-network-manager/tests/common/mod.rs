@@ -34,6 +34,8 @@ use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule,
 };
 use atomos_network_manager::control::INTERFACE;
+use atomos_network_manager::engine::slot::Slot;
+use atomos_network_manager::hosting::Host;
 use atomos_network_manager::intended::{Card, Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, UNICAST};
 use atomos_network_manager::model::Kind;
@@ -49,6 +51,7 @@ use atomos_network_plan::{
     OrderedPlan, Place, Plan, Prefix, Route, Rule, SecretReference, VlanId, WayOut, read,
 };
 use atomos_syscall::event::PollFd;
+use atomos_syscall_process::Errno;
 use atomos_varlink::message::Call;
 use serde_json::{Map, Value};
 
@@ -990,4 +993,111 @@ pub(crate) fn asked(caller: u64, asking: Asking) -> Asked {
         asking,
         oneway: false,
     }
+}
+
+/// The engines' host as a test makes it: each connection one end of a
+/// pair whose other end the test holds as the engine's, each socket a
+/// descriptor of the test's own. Its parts are shared, so that a test
+/// keeps a copy of the host it hands the engines.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Hosting {
+    /// The engines' ends of the connections made, in order, until a test
+    /// takes them.
+    pub(crate) engines: std::rc::Rc<std::cell::RefCell<Vec<std::os::unix::net::UnixStream>>>,
+    /// The sockets made, by slot and card, in order.
+    pub(crate) sockets: std::rc::Rc<std::cell::RefCell<Vec<(Slot, u32)>>>,
+    /// Whether nothing listens for engines.
+    pub(crate) unreachable: std::rc::Rc<std::cell::Cell<bool>>,
+    /// Whether no socket can be made: the reconciler without `CAP_NET_RAW`.
+    pub(crate) unpermitted: std::rc::Rc<std::cell::Cell<bool>>,
+}
+
+impl Hosting {
+    /// The engine's end of the next connection not yet taken, as an
+    /// engine reads it.
+    pub(crate) fn engine(&self) -> atomos_varlink::connection::Connection {
+        let stream = self.engines.borrow_mut().remove(0);
+        atomos_varlink::connection::Connection::new(
+            stream,
+            1 << 20,
+            atomos_varlink::connection::Descriptors::Taken,
+        )
+    }
+}
+
+impl Host for Hosting {
+    fn connect(&mut self) -> Result<std::os::unix::net::UnixStream, io::Error> {
+        if self.unreachable.get() {
+            return Err(io::Error::from(io::ErrorKind::ConnectionRefused));
+        }
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair()?;
+        self.engines.borrow_mut().push(theirs);
+        Ok(ours)
+    }
+
+    fn socket(&mut self, slot: Slot, index: u32) -> Result<std::os::fd::OwnedFd, Errno> {
+        if self.unpermitted.get() {
+            return Err(Errno::PERM);
+        }
+        self.sockets.borrow_mut().push((slot, index));
+        std::fs::File::open("/dev/null")
+            .map(std::os::fd::OwnedFd::from)
+            .map_err(|error| Errno::from_io_error(&error).unwrap_or(Errno::IO))
+    }
+}
+
+/// The call an engine is made, read from its end of the connection, with
+/// how many descriptors came beside it.
+pub(crate) fn called(engine: &mut atomos_varlink::connection::Connection) -> (Call, usize) {
+    loop {
+        if let Some(received) = engine.received().expect("a message") {
+            let atomos_varlink::message::Message::Call(call) = received.message else {
+                panic!("a reply came where the call was awaited");
+            };
+            return (call, received.descriptors.len());
+        }
+        assert_eq!(
+            engine.fill().expect("read"),
+            atomos_varlink::connection::Filled::Read,
+            "a call"
+        );
+    }
+}
+
+/// An engine's reply telling `facts`, a stream's reply that more follow.
+pub(crate) fn engine_reply(facts: &[Value]) -> Vec<u8> {
+    let mut parameters = Map::new();
+    parameters.insert("facts".to_owned(), Value::Array(facts.to_vec()));
+    atomos_varlink::message::Reply {
+        continues: true,
+        ..atomos_varlink::message::Reply::new(parameters)
+    }
+    .json()
+}
+
+/// A switch's port as an engine tells it present: its chassis by the MAC
+/// address ending in `chassis`, its port `swp7`, two minutes to live, and
+/// its system's name.
+pub(crate) fn switch_port(chassis: u8) -> Value {
+    serde_json::json!({ "neighbour": {
+        "chassisSubtype": "macAddress",
+        "chassisIdentifier": format!("0200000000{chassis:02x}"),
+        "portSubtype": "interfaceName",
+        "portIdentifier": "73777037",
+        "chassis": format!("02:00:00:00:00:{chassis:02x}"),
+        "port": "swp7",
+        "timeToLive": 120,
+        "systemName": "core-switch",
+        "managementAddresses": [],
+    }})
+}
+
+/// The switch's port of [`switch_port`] as an engine tells it gone.
+pub(crate) fn switch_port_gone(chassis: u8) -> Value {
+    serde_json::json!({ "neighbourGone": {
+        "chassisSubtype": "macAddress",
+        "chassisIdentifier": format!("0200000000{chassis:02x}"),
+        "portSubtype": "interfaceName",
+        "portIdentifier": "73777037",
+    }})
 }

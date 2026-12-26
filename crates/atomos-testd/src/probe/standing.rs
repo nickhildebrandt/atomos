@@ -335,33 +335,15 @@ impl Prober {
         Ok(())
     }
 
-    /// A listener in every namespace: on the crossing port, and on every
-    /// port a route forwards to its network.
+    /// A listener in every namespace where the prober has an address
+    /// ([`listener`]).
     fn listening(&mut self, claims: &[Claim]) -> Result<(), String> {
+        let itself = itself()?;
         for side in self.sides.clone() {
             let Some(own) = self.own.get(&side.network.name).copied() else {
                 continue;
             };
-            let mut ports = vec![CROSSING.to_owned()];
-            for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
-                if let [_, to, written, ..] = &claim.fields[..]
-                    && *to == side.network.name
-                    && port(written).is_some()
-                    && !ports.contains(written)
-                {
-                    ports.push(written.clone());
-                }
-            }
-            let mut listener = vec![
-                "ip".to_owned(),
-                "netns".to_owned(),
-                "exec".to_owned(),
-                side.namespace.clone(),
-                itself()?,
-                "listen".to_owned(),
-                own.to_string(),
-            ];
-            listener.extend(ports);
+            let listener = listener(&side, own, claims, &itself);
             let listener: Vec<&str> = listener.iter().map(String::as_str).collect();
             self.running.push(start(&listener)?);
         }
@@ -395,6 +377,43 @@ fn arriving(sides: &[Side]) -> (Vec<usize>, Vec<usize>) {
         }
     }
     (served, joined)
+}
+
+/// What runs `side`'s listener, `itself` in the side's namespace at `own`,
+/// the prober's address there: on the crossing port, on every port a route
+/// forwards to its network, and -- where a claim asks what the machine holds
+/// of a link's neighbours -- the LLDP agent on its card, which tells the
+/// network's name ([`super::announcing`]).
+fn listener(side: &Side, own: Ipv4Addr, claims: &[Claim], itself: &str) -> Vec<String> {
+    let mut ports = vec![CROSSING.to_owned()];
+    for claim in claims.iter().filter(|claim| claim.kind == "forwards-port") {
+        if let [_, to, written, ..] = &claim.fields[..]
+            && *to == side.network.name
+            && port(written).is_some()
+            && !ports.contains(written)
+        {
+            ports.push(written.clone());
+        }
+    }
+    if claims
+        .iter()
+        .any(|claim| matches!(claim.kind.as_str(), "neighbour-told" | "neighbour-untold"))
+    {
+        ports.push(format!("{}{}", super::announcing::WORD, side.network.name));
+    }
+    let mut listener: Vec<String> = [
+        "ip",
+        "netns",
+        "exec",
+        side.namespace.as_str(),
+        itself,
+        "listen",
+    ]
+    .map(str::to_owned)
+    .to_vec();
+    listener.push(own.to_string());
+    listener.extend(ports);
+    listener
 }
 
 /// The first port each crossing the claims name is let through on, by its two
@@ -558,6 +577,65 @@ mod tests {
             kind: kind.to_owned(),
             fields: fields.iter().map(|field| (*field).to_owned()).collect(),
         }
+    }
+
+    #[test]
+    fn a_side_s_listener_answers_its_ports_and_tells_its_network_where_neighbours_are_asked() {
+        // Requirement: REQ-NET-809's claims (roadmap M21.6). Technique:
+        // partition -- a route forwarded to the side's network and to
+        // another, a port named twice, no neighbour asked and one asked.
+        // Oracle: docs/boot/testd.md's `listen` and its `lldp/<network>`.
+        use super::super::layout::{networks, plan, provided};
+        use super::super::tests::ROUTER;
+        use super::super::{CROSSING, Wire};
+
+        let side = plan(
+            &networks(ROUTER).expect("read"),
+            &[Wire {
+                network: "private".to_owned(),
+                mac: "52:54:00:00:00:01".to_owned(),
+                tagged: false,
+            }],
+            &provided("").expect("read"),
+        )
+        .expect("planned")
+        .into_iter()
+        .find(|side| side.network.name == "private")
+        .expect("the side");
+        let own = "10.9.0.1".parse().expect("an address");
+        let mut claims = vec![
+            claim("forwards-port", &["uplink", "private", "tcp/443"]),
+            claim("forwards-port", &["uplink", "private", "tcp/443"]),
+            claim("forwards-port", &["uplink", "dmz", "tcp/22"]),
+            claim("forwards-port", &["uplink", "private", "echo"]),
+        ];
+        let heading = [
+            "ip",
+            "netns",
+            "exec",
+            side.namespace.as_str(),
+            "/testd",
+            "listen",
+            "10.9.0.1",
+        ];
+        assert_eq!(
+            super::listener(&side, own, &claims, "/testd"),
+            [&heading[..], &[CROSSING, "tcp/443"]].concat()
+        );
+        claims.push(claim("neighbour-untold", &["private", "uplink"]));
+        assert_eq!(
+            super::listener(&side, own, &claims, "/testd"),
+            [&heading[..], &[CROSSING, "tcp/443", "lldp/private"]].concat()
+        );
+        claims.pop();
+        claims.push(claim("neighbour-told", &["uplink", "uplink"]));
+        assert_eq!(
+            super::listener(&side, own, &claims, "/testd")
+                .last()
+                .map(String::as_str),
+            Some("lldp/private"),
+            "every side tells, the networks of no claim among them"
+        );
     }
 
     #[test]

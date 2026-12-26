@@ -41,6 +41,29 @@ pub struct Plan {
     pub vrrp: Vec<VrrpGroup>,
 }
 
+impl Plan {
+    /// The links whose neighbours the machine hears by LLDP (IEEE
+    /// 802.1AB): every wired card the plan declares, in the order it
+    /// declares them -- the one answer every step that differs by it reads
+    /// (roadmap M21.6), and no setting of its own.
+    ///
+    /// Derived, as decision 0085 has it: LLDP is received on every port and
+    /// never sent, and what leads to a provider is confirmed by what its
+    /// side tells. A neighbour's frame goes to a group address no bridge
+    /// forwards, so it is heard on the card it came in by and nowhere else:
+    /// on a card that is a bridge's port or a bond's member as on one of its
+    /// own -- the kernel passes a frame of a link-local address up on the
+    /// card it came by (`br_handle_frame`, `bond_handle_frame`) --, never on
+    /// the bridge, the bond or a link made on a card. A wireless card hears
+    /// its access point, which sends no LLDP.
+    pub fn neighbours_heard(&self) -> impl Iterator<Item = &InterfaceName> {
+        self.links
+            .iter()
+            .filter(|link| link.kind == LinkKind::Ethernet)
+            .map(|link| &link.name)
+    }
+}
+
 /// A network: its name, the link its traffic is on, how it is addressed
 /// and whether the machine leaves through it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

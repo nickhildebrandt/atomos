@@ -24,6 +24,10 @@
 //! - [`engine`]: a link's engine -- the unprivileged process that parses
 //!   the link's protocols on the sockets the reconciler hands it, each at
 //!   its slot, confined so that none of them sends by another card.
+//! - [`hosting`]: the reconciler's side of them -- an engine started for
+//!   each link that hears neighbours while it is up, its sockets made and
+//!   handed beside its one call, its replies read by the one reader of
+//!   them, and another started after a bounded wait where one ends.
 //! - [`scope`]: who may do what on it, by the peer's uid.
 //! - [`server`]: its socket -- calls answered, subscribers sent each
 //!   generation's changes.
@@ -48,13 +52,15 @@
 //! The program itself is `src/main.rs`; what is here is what its tests and
 //! the fuzz targets `read_plan`, `read_control_messages`,
 //! `read_model_snapshot`, `read_bss_ies`, `read_supplicant_properties`,
-//! `read_rfkill_event`, `read_profile` and `read_lldp_frame` reach.
+//! `read_rfkill_event`, `read_profile`, `read_lldp_frame` and
+//! `read_engine_reply` reach.
 
 #![forbid(unsafe_code)]
 
 pub mod control;
 pub mod departure;
 pub mod engine;
+pub mod hosting;
 pub mod intended;
 pub mod kernel;
 pub mod model;

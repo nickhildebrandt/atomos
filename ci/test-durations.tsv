@@ -178,6 +178,8 @@ crates/atomos-test-world/src/patience.rs	Duration::from_secs(310)	a value the co
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(612)	a value the code under test answers: a command timeout(1) kills twenty seconds after its 582, given both
 crates/atomos-testd/src/breaking.rs	Duration::from_millis(100)	a time handed to the code under test
 crates/atomos-testd/src/systemd.rs	Duration::from_millis(100)	a limit handed to the code under test
+crates/atomos-testd/src/probe/announcing.rs	Duration::from_millis(20)	the LLDP agent's interval in the test, its timer's period, by which the sends are counted
+crates/atomos-testd/src/probe/announcing.rs	Duration::from_millis(40)	two of the agent's intervals, the least time before its third send: a lower bound, which no slow host fails
 crates/atomos-testd/src/probe/audits.rs	Duration::from_millis(20)	a pause between looks
 crates/atomos-testd/src/probe/crossing.rs	Duration::from_millis(200)	a look's length within a window of its own
 crates/atomos-testd/src/probe/crossing.rs	Duration::from_secs(5)	until: 2027-01-31	row: M0.162	a window: a listener that does not answer within it is none
@@ -250,6 +252,7 @@ crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time s
 crates/atomos-network-manager/tests/checkpoint.rs	Duration::from_secs(30)	a checkpoint's time to be confirmed, on the model's clock, which the test moves on itself: nothing waits for it
 crates/atomos-network-manager/tests/common/supplicant.rs	Duration::from_millis(10)	the simulated supplicant's turn: how long it listens on the bus before it looks at its orders again; its end fails nothing
 crates/atomos-network-manager/tests/engine.rs	Duration::from_secs(1)	a neighbour's time to live, before which the engine is not to tell it gone
+crates/atomos-network-manager/tests/hosting.rs	Duration::from_millis(1)	the moment just before an ended engine's first restart is due, when none may start yet
 crates/atomos-network-manager/tests/kernel.rs	Duration::from_millis(20)	the watchdog's time handed to the service, which tells systemd it is alive at its half
 crates/atomos-network-manager/tests/neighbours.rs	Duration::from_secs(10)	a neighbour's time to live, which the table counts from its frame
 crates/atomos-network-manager/tests/neighbours.rs	Duration::from_secs(5)	the moment a neighbour's frame comes again, within its time to live
@@ -262,6 +265,7 @@ crates/atomos-network-manager/tests/program.rs	Duration::from_secs(6)	the watchd
 crates/atomos-network-manager/tests/program.rs	Duration::from_secs(1)	the first retry's wait, computed by the loop
 crates/atomos-network-manager/tests/program.rs	Duration::from_secs(2)	the second retry's wait, computed by the loop
 crates/atomos-network-manager/tests/program.rs	Duration::from_millis(50)	the window a call is not to be answered within: its end, nothing sent, is what the test expects
+crates/atomos-network-manager/tests/program.rs	Duration::from_millis(10)	the virtual time between two names a neighbour tells in a flood, a hundred within each pace of the hand-over
 crates/atomos-network-manager/tests/server.rs	Duration::from_millis(50)	the window a caller is not to be sent anything within: its end, nothing sent, is what the test expects
 crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(1)	the time the model's clock is moved on by, a way out's lease back within its hold-down
 crates/atomos-network-manager/tests/transaction.rs	Duration::from_secs(20)	the time to a served lease's end, computed by the transactions, and the model's clock moved on to it

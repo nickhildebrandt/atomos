@@ -268,7 +268,8 @@ atomos-search-feed = { path = "../crates/atomos-search-feed" }
 # elements (`read_bss_ies`), wpa_supplicant's signals and their property
 # maps (`read_supplicant_properties`), the kernel's radio switches
 # (`read_rfkill_event`); a person's profile (`read_profile`); and a
-# link's engine's: a neighbour's LLDP frame (`read_lldp_frame`).
+# link's engine's: a neighbour's LLDP frame (`read_lldp_frame`); and what an
+# engine answers the reconciler (`read_engine_reply`).
 atomos-network-manager = { path = "../crates/atomos-network-manager" }
 atomos-network-plan = { path = "../crates/atomos-network-plan" }
 # Netlink framed and read once, and the route family's objects: the
@@ -2213,6 +2214,10 @@ path = "targets/read_profile.rs"
 [[bin]]
 name = "read_lldp_frame"
 path = "targets/read_lldp_frame.rs"
+
+[[bin]]
+name = "read_engine_reply"
+path = "targets/read_engine_reply.rs"
 
 [[bin]]
 name = "merge_cargo_locks"

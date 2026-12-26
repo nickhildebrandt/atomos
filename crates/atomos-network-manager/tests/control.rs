@@ -19,6 +19,7 @@ use atomos_network_manager::control::{
     CAUSE, Called, DESCRIPTION, ElementRequest, Error, Fact, INTERFACE, KEY, LONGEST, MOST,
     REFUSED, RESYNC_REQUIRED, Request, TOO_MANY, called, is_set_name, read,
 };
+use atomos_network_manager::hosting::reply::{Neighbour, NeighbourKey};
 use atomos_network_manager::intended::{Hardware, Lease, LeaseRoute, Served};
 use atomos_network_manager::model::{Kind, Object};
 use atomos_network_manager::snapshot;
@@ -195,7 +196,7 @@ fn subscribe_reads_its_kinds_once_each() {
     assert_eq!(
         request(
             "Subscribe",
-            json!({ "kinds": ["network", "link", "lease", "servedLease", "enforcement", "learntRoute", "link"] })
+            json!({ "kinds": ["network", "link", "lease", "servedLease", "enforcement", "learntRoute", "neighbour", "link"] })
         ),
         Request::Subscribe(Kind::ALL.into_iter().collect())
     );
@@ -418,6 +419,17 @@ fn a_served_lease_out_of_bounds_is_refused() {
     ));
 }
 
+/// A neighbour's key: a switch's port by its chassis's address and the
+/// port's name.
+fn key() -> NeighbourKey {
+    NeighbourKey {
+        chassis_subtype: "macAddress".to_owned(),
+        chassis_identifier: "02000000000a".to_owned(),
+        port_subtype: "interfaceName".to_owned(),
+        port_identifier: "73777037".to_owned(),
+    }
+}
+
 #[test]
 fn a_fact_says_its_kind_and_network() {
     let facts = [
@@ -457,10 +469,34 @@ fn a_fact_says_its_kind_and_network() {
             },
             Kind::ServedLease,
         ),
+        (
+            Fact::Neighbour {
+                link: name("uplink"),
+                neighbour: Neighbour {
+                    key: key(),
+                    chassis: "02:00:00:00:00:0a".to_owned(),
+                    port: "swp7".to_owned(),
+                    time_to_live: 120,
+                    port_description: None,
+                    system_name: None,
+                    system_description: None,
+                    capabilities: None,
+                    management_addresses: Vec::new(),
+                },
+            },
+            Kind::Neighbour,
+        ),
+        (
+            Fact::NeighbourGone {
+                link: name("uplink"),
+                key: key(),
+            },
+            Kind::Neighbour,
+        ),
     ];
     for (fact, kind) in facts {
         assert_eq!(fact.kind(), kind);
-        assert_eq!(fact.network(), &name("uplink"));
+        assert_eq!(fact.subject(), &name("uplink"));
     }
 }
 

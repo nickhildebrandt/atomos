@@ -23,6 +23,7 @@
 
 mod common;
 
+use std::collections::BTreeSet;
 use std::io::{BufRead as _, BufReader};
 use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -33,21 +34,30 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_confinement::layers::{self, Confinement};
-use atomos_network_manager::engine::confinement::{LIMITS, allow_list};
+use atomos_confinement::system_calls::AllowList;
+use atomos_confinement::trace;
+use atomos_netlink::OperationalState;
+use atomos_netlink::route::{KernelKind, KernelLink, Observed};
+use atomos_network_manager::control::Fact;
+use atomos_network_manager::engine::confinement::{LIMITS, allow_list, restrictions};
+use atomos_network_manager::engine::confinement::{START_SYSTEM_CALLS, SYSTEM_CALLS};
 use atomos_network_manager::engine::interface::{REFUSED, serve_call};
 use atomos_network_manager::engine::lldp::MOST_MANAGEMENT_ADDRESSES;
 use atomos_network_manager::engine::neighbours::MOST;
 use atomos_network_manager::engine::serve::{self, FRAMES_A_TURN};
 use atomos_network_manager::engine::slot::{CONNECTION, Slot, place};
+use atomos_network_manager::hosting::{Engines, Heard, Host, Machine};
 use atomos_network_manager::netlink::{GROUPS, Socket};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::filter::{Filter, Instruction};
 use atomos_syscall::net::{
     self, AddressFamily, RecvFlags, SendFlags, SocketAddrLink, SocketType, Waiting, eth,
 };
+use atomos_syscall::seccomp::SystemCall;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::netdevice::name_to_index;
+use atomos_testkit::golden::Judged;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};
@@ -517,6 +527,30 @@ fn engine_connected_with(
     directory: &std::path::Path,
     descriptors: Option<u32>,
 ) -> (Connection, Child) {
+    let started = descriptors.map_or(Started::Plainly, Started::Below);
+    let (stream, child) = engine_accepted(directory, started);
+    (
+        Connection::new(stream, 64 * 1024, Descriptors::Refused),
+        child,
+    )
+}
+
+/// How a test starts an engine's process.
+#[derive(Debug, Clone, Copy)]
+enum Started {
+    /// As it is.
+    Plainly,
+    /// Its descriptors below the count (`prlimit(1)`).
+    Below(u32),
+    /// In a network namespace of its own (`unshare(1)`), as its unit's
+    /// `PrivateNetwork=yes` starts it.
+    OwnNetwork,
+}
+
+/// An engine started on a connection to `directory`'s socket, as systemd
+/// starts one, as `started` says: the reconciler's end of the connection,
+/// and the engine's process.
+fn engine_accepted(directory: &std::path::Path, started: Started) -> (UnixStream, Child) {
     let path = directory.join("engine");
     // The socket of an engine started before in the directory, gone.
     if path.exists() {
@@ -524,12 +558,17 @@ fn engine_connected_with(
     }
     let listener = UnixListener::bind(&path).expect("bound");
     let program = std::env::current_exe().expect("the test's own program");
-    let mut command = match descriptors {
-        None => atomos_testkit::run::command(program),
-        Some(most) => {
+    let mut command = match started {
+        Started::Plainly => atomos_testkit::run::command(program),
+        Started::Below(most) => {
             let mut limited = atomos_testkit::run::command("prlimit");
             limited.arg(format!("--nofile={most}:{most}")).arg(program);
             limited
+        }
+        Started::OwnNetwork => {
+            let mut apart = atomos_testkit::run::command("unshare");
+            apart.arg("--net").arg(program);
+            apart
         }
     };
     let child = command
@@ -540,10 +579,7 @@ fn engine_connected_with(
         .spawn()
         .expect("the engine started");
     let (stream, _) = listener.accept().expect("its connection");
-    (
-        Connection::new(stream, 64 * 1024, Descriptors::Refused),
-        child,
-    )
+    (stream, child)
 }
 
 /// An engine started for `a0`'s neighbours, its call made with its socket:
@@ -974,8 +1010,509 @@ fn an_engine_holding_its_most_stays_below_half_its_address_space() {
     drop(connection);
 }
 
+/// The engines' host of the namespace tests: systemd's part played by the
+/// test -- each connection the reconciler makes accepted, and an engine,
+/// the test's own program, started for it in a network namespace of its
+/// own, as its unit's `PrivateNetwork=yes` starts it --, and the links'
+/// sockets made as the machine makes them, in the reconciler's namespace.
+struct Spawning {
+    directory: std::path::PathBuf,
+    engines: std::rc::Rc<std::cell::RefCell<Vec<Child>>>,
+}
+
+impl Host for Spawning {
+    fn connect(&mut self) -> Result<UnixStream, std::io::Error> {
+        let (stream, child) = engine_accepted(&self.directory, Started::OwnNetwork);
+        // Connected, so past its unshare: in a namespace that holds none of
+        // the links it is to hear.
+        let namespace = |process: &str| {
+            std::fs::read_link(format!("/proc/{process}/ns/net")).expect("its network namespace")
+        };
+        assert_ne!(namespace(&child.id().to_string()), namespace("self"));
+        self.engines.borrow_mut().push(child);
+        Ok(stream)
+    }
+
+    fn socket(&mut self, slot: Slot, index: u32) -> Result<OwnedFd, Errno> {
+        Machine {
+            socket: self.directory.join("unused"),
+        }
+        .socket(slot, index)
+    }
+}
+
+/// The kernel as the reconciler's engines read it: `cards`, each by its
+/// index, up.
+fn kernel_of(cards: &[&str]) -> Observed {
+    Observed {
+        links: cards
+            .iter()
+            .map(|card| KernelLink {
+                index: index_of(card),
+                name: (*card).to_owned(),
+                kind: KernelKind::Veth,
+                master: None,
+                parent: None,
+                up: true,
+                carrier: true,
+                state: OperationalState::Up,
+                multicast: true,
+                promote_secondaries: None,
+                port: None,
+            })
+            .collect(),
+        ..Observed::default()
+    }
+}
+
+/// What `engines` heard until `enough` holds of it, each connection waited
+/// on as the reconciler's loop waits, within [`Timeout::Answer`].
+fn engines_heard_until(engines: &mut Engines, enough: impl Fn(&Heard) -> bool) -> Heard {
+    let deadline = Instant::now() + Timeout::Answer.duration();
+    let mut heard = Heard::default();
+    loop {
+        let read = engines.read(Instant::now());
+        heard.facts.extend(read.facts);
+        heard.said.extend(read.said);
+        if enough(&heard) {
+            return heard;
+        }
+        let left = deadline.saturating_duration_since(Instant::now());
+        assert!(!left.is_zero(), "not heard within its timeout: {heard:?}");
+        // A reply read whole and not yet taken is taken at once, as the
+        // reconciler's loop takes it.
+        if engines.ready() {
+            continue;
+        }
+        // The engines' connections, until their next deadline -- a
+        // restart, or a link's neighbours handed over a pace after the
+        // last -- as the reconciler's loop waits on them.
+        let wait = engines.due().map_or(left, |due| {
+            due.saturating_duration_since(Instant::now()).min(left)
+        });
+        let watched = engines.watched();
+        let mut ready: Vec<PollFd<'_>> = watched
+            .iter()
+            .map(|(descriptor, events)| PollFd::new(descriptor, *events))
+            .collect();
+        let _ = poll(&mut ready, Some(&Timespec::from(wait)));
+    }
+}
+
+/// Whether `heard` told the neighbour whose chassis's MAC address ends in
+/// `chassis` present on `card`.
+fn told_present(heard: &Heard, card: &str, chassis: u8) -> bool {
+    heard.facts.iter().any(|fact| {
+        matches!(fact, Fact::Neighbour { link, neighbour }
+            if link.word() == card
+                && neighbour.key.chassis_identifier == format!("0200000000{chassis:02x}"))
+    })
+}
+
+/// Verifies: REQ-NET-809, REQ-NET-810, REQ-NET-10, REQ-PERM-267. Technique: scenario, state-transition. Oracle: observation.
+///
+/// The reconciler's engines on the kernel: an engine started for `a0`, the
+/// one link that hears neighbours, in a network namespace of its own as its
+/// unit starts it, its LLDP socket made, filtered and bound to `a0`'s card
+/// by the reconciler in its own and handed beside its call -- a socket
+/// keeps the namespace it was made in --; neighbours' frames on `a0`'s
+/// wire to each of LLDP's three group addresses told as `a0`'s; a
+/// neighbour's frame on `b0`'s wire, and frames on `a0`'s to a unicast
+/// address and to another group of the bridges', never reaching it -- the
+/// filter keeps them from its queue, so the engine never refuses one --;
+/// the link gone ending the engine with 0 and taking
+/// its neighbours away; and an engine killed said, its neighbours gone,
+/// and another started after its wait that hears the link again.
+fn a_reconciler_hosts_an_engine_that_hears_its_link_alone() {
+    two_wires();
+    let directory = tempfile::tempdir().expect("a directory");
+    let children = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+    let mut engines = Engines::new(
+        Box::new(Spawning {
+            directory: directory.path().to_owned(),
+            engines: std::rc::Rc::clone(&children),
+        }),
+        [name("a0")],
+    );
+    let both = kernel_of(&["a0", "b0"]);
+    assert_eq!(engines.steer(&both, Instant::now()), Heard::default());
+    assert_eq!(engines.serving(), [&name("a0")]);
+    let a1 = lldp_socket("a1", Waiting::Blocks);
+    let b1 = lldp_socket("b1", Waiting::Blocks);
+    net::send(&b1, &announced_by(0x0b, 120)).expect("sent on b's wire");
+    // Sent to `group`'s address by the chassis ending in `chassis`.
+    let to = |group: [u8; 6], chassis: u8| {
+        let mut frame = announced_by(chassis, 120);
+        frame[..6].copy_from_slice(&group);
+        frame
+    };
+    net::send(&a1, &to([0x02, 0, 0, 0, 0, 0x99], 0x0d)).expect("sent to no group");
+    net::send(&a1, &to([0x01, 0x80, 0xc2, 0, 0, 0x02], 0x09)).expect("sent to another group");
+    net::send(&a1, &to([0x01, 0x80, 0xc2, 0, 0, 0x03], 0x0c)).expect("sent to non-TPMR bridges");
+    net::send(&a1, &to([0x01, 0x80, 0xc2, 0, 0, 0x00], 0x0e)).expect("sent to customer bridges");
+    net::send(&a1, &announced(120)).expect("sent on a's wire");
+    let heard = engines_heard_until(&mut engines, |heard| {
+        [0x0a, 0x0c, 0x0e]
+            .iter()
+            .all(|chassis| told_present(heard, "a0", *chassis))
+    });
+    for never in [0x0b, 0x0d, 0x09] {
+        assert!(!told_present(&heard, "a0", never), "{never}: {heard:?}");
+    }
+    assert_eq!(heard.said, Vec::new());
+    // The link gone: its engine ends, and its neighbours with it, handed
+    // over a pace after the last.
+    let steered = engines.steer(&kernel_of(&["b0"]), Instant::now());
+    assert_eq!(engines.serving().len(), 0);
+    let gone = if steered.facts.is_empty() {
+        engines_heard_until(&mut engines, |heard| !heard.facts.is_empty())
+    } else {
+        steered
+    };
+    assert_eq!(gone.facts.len(), 3, "{gone:?}");
+    assert!(
+        gone.facts
+            .iter()
+            .all(|fact| matches!(fact, Fact::NeighbourGone { link, .. } if link.word() == "a0")),
+        "{gone:?}"
+    );
+    let mut first = children.borrow_mut().remove(0);
+    let status = first.wait().expect("the engine ended");
+    let said = engine_said(&mut first);
+    assert_eq!(status.code(), Some(0), "{status:?}: {said}");
+    assert!(said.contains("serving a0 confined"), "{said}");
+    assert!(
+        !said.contains("refused"),
+        "the filter let a frame through: {said}"
+    );
+    // Back, and killed: said, its neighbour gone, another after its wait.
+    engines.steer(&both, Instant::now());
+    net::send(&a1, &announced(120)).expect("sent again");
+    engines_heard_until(&mut engines, |heard| told_present(heard, "a0", 0x0a));
+    let mut second = children.borrow_mut().remove(0);
+    second.kill().expect("killed");
+    second.wait().expect("ended");
+    let ended = engines_heard_until(&mut engines, |heard| {
+        !heard.said.is_empty() && !heard.facts.is_empty()
+    });
+    assert!(
+        ended.said[0].1.starts_with("the engine of a0 ended"),
+        "{ended:?}"
+    );
+    assert!(
+        matches!(&ended.facts[..], [Fact::NeighbourGone { .. }]),
+        "{ended:?}"
+    );
+    let due = engines.due().expect("a restart due");
+    engines.steer(&both, due);
+    net::send(&a1, &announced(120)).expect("sent once more");
+    engines_heard_until(&mut engines, |heard| told_present(heard, "a0", 0x0a));
+    drop(engines);
+    let mut third = children.borrow_mut().remove(0);
+    assert_eq!(third.wait().expect("ended").code(), Some(0));
+}
+
+/// Where the engine's list of system calls is kept, beside the crate.
+const LIST_FILE: &str = "data/engine-system-calls";
+
+/// Where the list of every call the engine makes from its start is kept,
+/// beside the crate.
+const START_FILE: &str = "data/engine-start-system-calls";
+
+/// Verifies: REQ-NET-10, REQ-PERM-186, REQ-PERM-267. Technique: scenario.
+/// Oracle: observation (the trace).
+///
+/// The engine's list is its trace (decision 0139): an engine traced by
+/// `atomos_confinement::trace` as it serves -- its call, a neighbour told,
+/// a frame refused, one too long, a neighbour's time to live passing, a
+/// neighbour leaving, its connection's end -- made no call its list does
+/// not hold once it confined itself, and the list holds no call without a
+/// reason that the work did not make; and every call it made from its
+/// program's start on -- started holding no capability, as its unit
+/// starts it --, which its unit's filter is held to allow, is the start
+/// list's. `ATOMOS_BLESS=1` writes both from the trace, keeping the
+/// margins' reasons.
+fn the_engine_s_list_is_its_trace() {
+    two_wires();
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("engine");
+    let listener = UnixListener::bind(&path).expect("bound");
+    let program = std::env::current_exe().expect("the test's own program");
+    let arguments = [program.as_os_str()];
+    let setting = std::ffi::OsString::from(format!("{ENGINE}={}", path.display()));
+    // Nothing of the test's but where a measurement of coverage counts it
+    // (LLVM's continuous mode, decision 0139, "Coverage").
+    let profile = measured_for_coverage().then(|| {
+        let mut variable = std::ffi::OsString::from("LLVM_PROFILE_FILE=");
+        variable.extend(std::env::var_os("LLVM_PROFILE_FILE"));
+        variable
+    });
+    let environment: Vec<&std::ffi::OsStr> = std::iter::once(setting.as_os_str())
+        .chain(profile.as_deref())
+        .collect();
+    // Its standard streams nowhere: what it says on the journal's number
+    // is a call of its list, wherever it goes.
+    let nothing = std::fs::File::open("/dev/null").expect("/dev/null");
+    let descriptors = [
+        (nothing.as_fd(), 0),
+        (nothing.as_fd(), 1),
+        (nothing.as_fd(), 2),
+    ];
+    // The card's socket and the neighbour's, made while the test holds the
+    // namespace's capabilities; then none held, so that the engine starts
+    // as its unit starts it, with no capability to drop.
+    let card = lldp_socket("a0", Waiting::Returns);
+    let neighbour = lldp_socket("a1", Waiting::Blocks);
+    let none = atomos_syscall::thread::CapabilitySet::empty();
+    atomos_syscall::thread::set_capabilities(atomos_syscall::thread::CapabilitySets {
+        effective: none,
+        permitted: none,
+        inheritable: none,
+    })
+    .expect("the test's capabilities dropped");
+    let traced = trace::traced(&atomos_confinement::launch::Program {
+        path: &program,
+        arguments: &arguments,
+        descriptors: &descriptors,
+        environment: &environment,
+    })
+    .expect("the engine traced");
+    let (stream, _) = listener.accept().expect("its connection");
+    let mut connection = Connection::new(stream, 64 * 1024, Descriptors::Refused);
+    connection.send(
+        &serve_call(&name("a0"), &[Slot::Neighbours]).json(),
+        vec![card],
+    );
+    assert!(connection.flush().expect("sent"));
+    assert_eq!(
+        facts(&reply(&mut connection)),
+        Vec::<serde_json::Value>::new()
+    );
+    net::send(&neighbour, &marked_frame(10, b"no LLDP data unit")).expect("sent");
+    let mut long = marked_frame(12, b"");
+    long.resize(2014, 0);
+    net::send(&neighbour, &long).expect("sent");
+    net::send(&neighbour, &announced_by(0x0b, 1)).expect("sent");
+    net::send(&neighbour, &announced(120)).expect("sent");
+    let mut told = 0;
+    while told < 2 {
+        told += facts(&reply(&mut connection)).len();
+    }
+    // The first neighbour's second passes; the other leaves.
+    assert_eq!(facts(&reply(&mut connection)).len(), 1);
+    net::send(&neighbour, &announced(0)).expect("the shutdown sent");
+    assert_eq!(facts(&reply(&mut connection)).len(), 1);
+    drop(connection);
+    let trace = traced
+        .finish(Timeout::Answer.duration())
+        .expect("the trace");
+    let made = trace.after_confinement().expect("its confined calls");
+    assert!(!made.is_empty(), "no confinement in {:?}", trace.numbers());
+    let started = from_its_start(trace.numbers());
+    // The list: every call the trace shows, the margin's kept with their
+    // reasons -- the calls a run may make or not, as the connection's end
+    // meets the engine reading or waiting. Alike where the file holds the
+    // same calls, written as the engine's list is.
+    let list = AllowList::read(SYSTEM_CALLS).expect("the list");
+    atomos_testkit::golden::held_by(
+        beside(LIST_FILE),
+        list_text(&list.regenerated(&made)),
+        |golden| {
+            let text = std::str::from_utf8(golden).ok()?;
+            let golden = AllowList::read(text).ok()?;
+            let comparison = golden.compared(&made);
+            Some(if !comparison.agrees() {
+                Judged::Differs(format!(
+                    "the engine made calls {LIST_FILE} does not hold: {:?}; and it holds calls \
+                     the engine no longer made: {:?}",
+                    call_words(&comparison.new),
+                    call_words(&comparison.unused),
+                ))
+            } else if text != list_text(&golden) {
+                Judged::Differs(format!(
+                    "{LIST_FILE} is not written as the engine's list is: under its heading, \
+                     each restricted call's restriction above it"
+                ))
+            } else {
+                Judged::Alike("the same calls, the margin's made or not".to_owned())
+            })
+        },
+    );
+    start_list_held(&started);
+}
+
+/// The start list held to the calls `started` made from the program's
+/// start: it holds every one of them, and no other. A build measured for
+/// coverage makes calls of LLVM's profile runtime before `main` (decision
+/// 0139, "Coverage") which the program as shipped never makes, `getpid`
+/// among them: there the trace is held to make every call listed, and the
+/// plain run holds that it makes no other.
+fn start_list_held(started: &[SystemCall]) {
+    let measured = measured_for_coverage();
+    let listed = start_listed(START_SYSTEM_CALLS);
+    let made: BTreeSet<&str> = started
+        .iter()
+        .map(|call| call.word())
+        .filter(|call| !measured || listed.contains(call))
+        .collect();
+    let mut lines: Vec<&str> = START_SYSTEM_CALLS
+        .lines()
+        .take_while(|line| line.starts_with('#'))
+        .collect();
+    lines.extend(&made);
+    atomos_testkit::golden::held_by(
+        beside(START_FILE),
+        format!("{}\n", lines.join("\n")),
+        |golden| {
+            let listed = start_listed(std::str::from_utf8(golden).ok()?);
+            let unlisted: Vec<&&str> = made.difference(&listed).collect();
+            let unmade: Vec<&&str> = listed.difference(&made).collect();
+            Some(if unlisted.is_empty() && unmade.is_empty() {
+                Judged::Alike("the same calls".to_owned())
+            } else {
+                Judged::Differs(format!(
+                    "the engine made calls from its start {START_FILE} does not hold: \
+                     {unlisted:?}; and it holds calls the engine no longer made: {unmade:?}",
+                ))
+            })
+        },
+    );
+}
+
+/// The calls a start list holds: each line but its comments.
+fn start_listed(text: &str) -> BTreeSet<&str> {
+    text.lines()
+        .filter(|line| !line.starts_with('#'))
+        .map(str::trim)
+        .filter(|call| !call.is_empty())
+        .collect()
+}
+
+/// The first lines of the engine's list: what it is, of which helper.
+const LIST_HEADING: &str = "# The system calls a link's engine makes once it is confined, \
+@generated from its trace (decision 0139; roadmap M21.6).
+# A call with a reason after it is the margin, allowed though the trace need not show it.
+";
+
+/// Each call the engine runs restricted, as its list says why above it:
+/// the conditions themselves are the program's
+/// (`engine::confinement::restrictions`), which the list's file never
+/// holds.
+const RESTRICTED: [(&str, &str); 3] = [
+    (
+        "fcntl",
+        "fcntl runs only as F_GETFD (restricted to its second argument's value)",
+    ),
+    (
+        "sendmsg",
+        "sendmsg: a reply sent on the connection alone (restricted to its number)",
+    ),
+    (
+        "write",
+        "write: a line said to the journal on the standard error alone (restricted to its \
+         number)",
+    ),
+];
+
+/// `list` as the engine's file holds it: its calls under the engine's
+/// heading ([`LIST_HEADING`]), each restricted call's restriction on the
+/// line above it ([`RESTRICTED`]).
+fn list_text(list: &AllowList) -> String {
+    let mut text = String::from(LIST_HEADING);
+    for line in list
+        .to_string()
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+    {
+        let call = line.split_whitespace().next();
+        for (_, why) in RESTRICTED
+            .iter()
+            .filter(|(restricted, _)| call == Some(*restricted))
+        {
+            text.push_str("# ");
+            text.push_str(why);
+            text.push('\n');
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    text
+}
+
+/// Verifies: REQ-PERM-186. Technique: specification-based. Oracle: the
+/// program's own restrictions.
+///
+/// The calls the engine's list says are restricted are those the engine
+/// restricts, each once.
+fn the_list_says_the_restriction_of_every_call_the_engine_restricts() {
+    let restricted: BTreeSet<&str> = restrictions()
+        .expect("the restrictions")
+        .iter()
+        .map(|restriction| restriction.call.word())
+        .collect();
+    let said: BTreeSet<&str> = RESTRICTED.iter().map(|(call, _)| *call).collect();
+    assert_eq!(said, restricted);
+    let list = AllowList::read(SYSTEM_CALLS).expect("the list");
+    assert_eq!(SYSTEM_CALLS, list_text(&list));
+    for (call, why) in RESTRICTED {
+        let above = format!("# {why}\n{call}");
+        assert!(
+            SYSTEM_CALLS.contains(&above),
+            "{call} without its restriction"
+        );
+    }
+}
+
+/// Whether this run is a build measured for coverage, whose processes count
+/// where `LLVM_PROFILE_FILE` says.
+fn measured_for_coverage() -> bool {
+    std::env::var_os("LLVM_PROFILE_FILE").is_some()
+}
+
+/// The words of `calls`.
+fn call_words(calls: &BTreeSet<SystemCall>) -> Vec<&'static str> {
+    calls.iter().map(|call| call.word()).collect()
+}
+
+/// Where `file`, a path of the crate's, is.
+fn beside(file: &str) -> std::path::PathBuf {
+    std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join(file)
+}
+
+/// The calls of a trace from the program's start on: from its last
+/// `execve`, which systemd makes under the unit's filter as the tracer's
+/// launcher does, each named.
+fn from_its_start(numbers: &[i32]) -> Vec<SystemCall> {
+    let named = |number: i32| {
+        u32::try_from(number)
+            .ok()
+            .and_then(SystemCall::from_number)
+            .unwrap_or_else(|| panic!("the call numbered {number} has no name"))
+    };
+    let start = numbers
+        .iter()
+        .rposition(|&number| named(number).word() == "execve")
+        .expect("the program executed");
+    numbers[start..]
+        .iter()
+        .map(|&number| named(number))
+        .collect()
+}
+
 /// The tests, by name.
-const TESTS: [(&str, fn()); 11] = [
+const TESTS: [(&str, fn()); 14] = [
+    (
+        "a_reconciler_hosts_an_engine_that_hears_its_link_alone",
+        a_reconciler_hosts_an_engine_that_hears_its_link_alone,
+    ),
+    (
+        "the_engine_s_list_is_its_trace",
+        the_engine_s_list_is_its_trace,
+    ),
+    (
+        "the_list_says_the_restriction_of_every_call_the_engine_restricts",
+        the_list_says_the_restriction_of_every_call_the_engine_restricts,
+    ),
     (
         "a_flood_of_frames_never_keeps_an_engine_from_answering",
         a_flood_of_frames_never_keeps_an_engine_from_answering,

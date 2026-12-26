@@ -2416,6 +2416,7 @@ dependencies = [
  "atomos-metrics",
  "atomos-modulekit",
  "atomos-namespace",
+ "atomos-network-manager",
  "atomos-node",
  "atomos-oci",
  "atomos-peer",

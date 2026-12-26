@@ -56,6 +56,15 @@
 //! kernel's announcements and the socket's connections together, never on
 //! one connection: a subscriber that falls behind is cut off, never waited
 //! for.
+//!
+//! **The links' engines** (roadmap M21.6, [`crate::hosting`]). Each round
+//! also reads what the engines of the links that hear neighbours told,
+//! and their facts enter the transactions as any fact does; once the
+//! transactions advanced, the engines are steered by the kernel as the
+//! round left it -- one started for each such link that is up, one ended
+//! for each link gone, down or made again. The loop waits on their
+//! connections beside the rest, and on the next restart's wait among its
+//! deadlines.
 
 use std::collections::BTreeSet;
 use std::fmt::Display;
@@ -72,6 +81,7 @@ use atomos_varlink::message::Reply;
 use serde_json::{Map, Value};
 
 use crate::control::REFUSED;
+use crate::hosting::{Engines, Heard, Machine};
 use crate::intended::awaited;
 use crate::kernel::Kernel;
 use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
@@ -403,8 +413,8 @@ impl Keeper for Store {
 }
 
 /// What the service runs on: the kernel, the waiting for its announcements
-/// and its socket, systemd, udev's coldplug, the socket, and where the
-/// model is kept.
+/// and its socket, systemd, udev's coldplug, the socket, where the model is
+/// kept, and the links' engines.
 pub struct Surroundings<'a> {
     /// The kernel.
     pub kernel: &'a mut dyn Kernel,
@@ -420,6 +430,8 @@ pub struct Surroundings<'a> {
     pub keeper: &'a mut dyn Keeper,
     /// The persons' profiles' directory, on a machine where persons sit.
     pub profiles: Option<&'a Profiles>,
+    /// The links' engines.
+    pub engines: &'a mut Engines,
 }
 
 impl std::fmt::Debug for Surroundings<'_> {
@@ -478,6 +490,19 @@ fn admitted(transactions: &mut Transactions, around: &mut Surroundings<'_>, mode
     }
 }
 
+/// What the engines told, made to wait for its transaction, and what their
+/// host had to say, said.
+fn hosted(
+    heard: Heard,
+    transactions: &mut Transactions,
+    journal: &mut dyn atomos_journal::Journal,
+) {
+    for (priority, words) in heard.said {
+        say(journal, priority, words);
+    }
+    transactions.told(heard.facts);
+}
+
 /// The parameters of a refusal.
 fn reason_of(reason: &str) -> Map<String, Value> {
     let mut parameters = Map::new();
@@ -497,6 +522,9 @@ struct Looping {
     look: Option<CauseKind>,
     retry_at: Option<Instant>,
     beat_at: Option<Instant>,
+    /// Whether the engines, steered after the advance, told facts the
+    /// next advance applies -- an engine's neighbours gone with its link.
+    steered: bool,
 }
 
 impl Looping {
@@ -654,22 +682,33 @@ impl Looping {
             self.beat_at.get_or_insert(now + beat);
         }
         // A call read whole and not yet made -- past a round's share, or
-        // behind one just answered -- is made at once.
-        let ready = around.server.ready().then_some(now);
+        // behind one just answered --, an engine's reply read whole and not
+        // yet taken, and the facts the engines' steering told, are taken
+        // at once.
+        let ready =
+            (around.server.ready() || around.engines.ready() || std::mem::take(&mut self.steered))
+                .then_some(now);
         let longest = [
             self.retry_at,
             self.beat_at,
             transactions.due(now, around.waiting.wall()),
             ready,
+            around.engines.due(),
         ]
         .into_iter()
         .flatten()
         .min()
         .map(|at| at.saturating_duration_since(now));
         let watched = around.server.watched();
+        let engines = around.engines.watched();
         let polled: Vec<PollFd<'_>> = watched
             .iter()
             .map(|(descriptor, events)| PollFd::new(descriptor, *events))
+            .chain(
+                engines
+                    .iter()
+                    .map(|(descriptor, events)| PollFd::new(descriptor, *events)),
+            )
             .collect();
         let announced = around.waiting.wait(&polled, longest)?;
         let now = around.waiting.now();
@@ -712,11 +751,13 @@ pub fn run(
         look: Some(CauseKind::Start),
         retry_at: None,
         beat_at: None,
+        steered: false,
     };
     let mut round = 0;
     loop {
         admitted(transactions, around, model);
         let now = around.waiting.now();
+        hosted(around.engines.read(now), transactions, journal);
         let due = transactions
             .due(now, around.waiting.wall())
             .is_some_and(|due| due <= now);
@@ -732,6 +773,12 @@ pub fn run(
             let retained = transactions.retained();
             looping.advanced(advanced, (model, &retained), around, journal);
         }
+        // The engines as the kernel's links stand after the pass.
+        let steered = around
+            .engines
+            .steer(transactions.observed(), around.waiting.now());
+        looping.steered = !steered.facts.is_empty();
+        hosted(steered, transactions, journal);
         around.server.flush();
         for (priority, words) in around.server.notes() {
             say(journal, priority, words);
@@ -775,12 +822,16 @@ pub struct Places<'a> {
     /// one with a desktop session (Q-465) --; none on every other, where
     /// the plan is the whole of the network and layer U is empty.
     pub profiles: Option<&'a Path>,
+    /// The engines' socket, where systemd starts an engine for each
+    /// connection.
+    pub engines: &'a Path,
 }
 
 impl Places<'static> {
     /// The machine's own: [`PLAN`], [`CONTAINER`], [`UDEV_QUEUE`],
-    /// [`SOCKET`], [`PASSWD`] and [`DEVICES`]; and no profiles' directory, as the plan
-    /// does not say yet whether persons sit at the machine (roadmap
+    /// [`SOCKET`], [`PASSWD`], [`DEVICES`] and the engines' socket,
+    /// [`crate::engine::interface::SOCKET`]; and no profiles' directory, as
+    /// the plan does not say yet whether persons sit at the machine (roadmap
     /// M21.31: the plan's word for a desktop session comes with the
     /// desktop's interface).
     #[must_use]
@@ -793,6 +844,7 @@ impl Places<'static> {
             passwd: Path::new(PASSWD),
             devices: Path::new(DEVICES),
             profiles: None,
+            engines: Path::new(crate::engine::interface::SOCKET),
         }
     }
 }
@@ -1001,6 +1053,12 @@ pub fn serve(
         }
     };
     let mut kernel = Rtnetlink::new(requests, protected, places.devices);
+    let mut engines = Engines::new(
+        Box::new(Machine {
+            socket: places.engines.to_owned(),
+        }),
+        plan.neighbours_heard().cloned(),
+    );
     let mut transactions = Transactions::new(plan, places.container.exists(), layers);
     transactions.number_checkpoints_from(retained.checkpoints);
     run(
@@ -1014,6 +1072,7 @@ pub fn serve(
             server: &mut server,
             keeper,
             profiles: store.as_ref(),
+            engines: &mut engines,
         },
         journal,
         rounds,

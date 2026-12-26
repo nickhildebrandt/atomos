@@ -862,3 +862,18 @@ fn links_that_each_wait_for_another_to_be_made_are_named_every_one() {
          kernel makes no such link"
     );
 }
+
+/// Verifies: REQ-NET-809. Technique: equivalence partitioning over every kind of link. Oracle: specification.
+///
+/// The links whose neighbours the machine hears are its wired cards, in
+/// the order the plan declares them -- a card on its own, a bond's members
+/// and a bridge's port alike --, and no link of any other kind: neither the
+/// bond, the bridge, the VLAN devices, the wireless card, the dummy, the
+/// macvlan link nor the `WireGuard` link.
+#[test]
+fn neighbours_are_heard_on_every_wired_card_and_on_nothing_else() {
+    let plan = of_links(links());
+    let heard: Vec<&str> = plan.neighbours_heard().map(InterfaceName::word).collect();
+    assert_eq!(heard, ["lan_a", "lan_b", "dsl_port", "cable", "lab_port"]);
+    assert_eq!(of_links(Vec::new()).neighbours_heard().count(), 0);
+}

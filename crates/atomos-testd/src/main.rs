@@ -71,6 +71,7 @@ mod horizon;
 mod ingress;
 mod journal;
 mod memory;
+mod neighbours;
 mod nts;
 mod page;
 mod probe;

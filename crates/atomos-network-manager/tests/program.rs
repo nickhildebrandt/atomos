@@ -21,7 +21,8 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_network_manager::control::REFUSED;
-use atomos_network_manager::model::Model;
+use atomos_network_manager::hosting::{Engines, FIRST_RESTART, PACE};
+use atomos_network_manager::model::{self, HISTORY, Model, Object};
 use atomos_network_manager::profile::layer::{Change, Layer};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Profile, Wlan};
@@ -42,7 +43,10 @@ use atomos_varlink::message::Call;
 use serde_json::{Value, json};
 
 use common::persons::wireless_home;
-use common::{CARDS, EVERYTHING, Fake, Heard, Keeping, Told, call, gateway, lineage, name, server};
+use common::{
+    CARDS, EVERYTHING, Fake, Heard, Hosting, Keeping, Told, call, called, engine_reply, gateway,
+    lineage, name, server, switch_port,
+};
 
 /// udev as a test makes it: whether coldplug is over at each question, the
 /// last answer for every later one.
@@ -68,6 +72,7 @@ struct Around {
     model: Model,
     transactions: Transactions,
     profiles: Option<Profiles>,
+    engines: Engines,
     _directory: tempfile::TempDir,
     socket: std::path::PathBuf,
 }
@@ -90,6 +95,8 @@ impl Around {
             },
             transactions: Transactions::new(gateway(), false, Layers::default()),
             profiles: None,
+            // No link hears neighbours, but where a test says one does.
+            engines: Engines::new(Box::new(Hosting::default()), []),
             _directory: directory,
             socket,
         }
@@ -106,6 +113,7 @@ impl Around {
             server: &mut self.server,
             keeper: &mut self.keeping,
             profiles: self.profiles.as_ref(),
+            engines: &mut self.engines,
         };
         assert_eq!(format!("{around:?}"), "Surroundings { .. }");
         let code = run(
@@ -781,6 +789,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         passwd: &directory.path().join("passwd"),
         devices: &directory.path().join("devices"),
         profiles: None,
+        engines: &directory.path().join("engines"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping::default();
@@ -885,6 +894,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
         passwd: &directory.path().join("passwd"),
         devices: &directory.path().join("devices"),
         profiles: None,
+        engines: &directory.path().join("engines"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {
@@ -931,6 +941,7 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
         passwd: &passwd,
         devices: &directory.path().join("devices"),
         profiles: None,
+        engines: &directory.path().join("engines"),
     };
     let mut journal = Vec::new();
     assert_eq!(
@@ -968,6 +979,7 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
         passwd: &directory.path().join("passwd"),
         devices: &directory.path().join("devices"),
         profiles: None,
+        engines: &directory.path().join("engines"),
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {
@@ -1281,4 +1293,239 @@ fn a_write_the_directory_refuses_is_said_and_the_profile_held_all_the_same() {
             .profiles()
             .contains_key(&cafe.key())
     );
+}
+
+/// Verifies: REQ-NET-809, REQ-NET-810. Technique: scenario. Oracle: observation.
+///
+/// The loop hosts an engine for a link that hears neighbours once the
+/// kernel has it up, waits on its connection with its other sources, and
+/// what the engine tells reaches the model and a subscriber of the
+/// neighbours as an object of the link -- caused by the link's engine --;
+/// when the engine ends, its end is said, the round waits a pace (the
+/// neighbour was handed over at its start) and the next takes the
+/// neighbour away, and the wait is bounded by its restart.
+#[test]
+fn an_engine_s_neighbour_reaches_the_model_and_its_subscribers_and_leaves_with_it() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    let hosting = Hosting::default();
+    around.engines = Engines::new(Box::new(hosting.clone()), [name("uplink")]);
+    // Its first round makes the plan, the uplink up among it, and starts
+    // the uplink's engine; the next sends its call.
+    around.ran(&mut fake, 2);
+    let mut engine = hosting.engine();
+    let (serve, _) = called(&mut engine);
+    assert_eq!(serve.parameters["link"], json!("uplink"));
+    let mut subscriber = around.client();
+    subscriber
+        .send(
+            &Call {
+                more: true,
+                ..call(
+                    "de.ts13.atomos.NetworkManager.Subscribe",
+                    json!({ "kinds": ["neighbour"] }),
+                )
+            },
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    around.ran(&mut fake, 1);
+    let snapshot = subscriber
+        .receive(Timeout::Answer.duration())
+        .expect("the snapshot");
+    assert_eq!(snapshot.reply.parameters["objects"], json!([]));
+    engine.send(&engine_reply(&[switch_port(10)]), Vec::new());
+    assert!(engine.flush().expect("sent"));
+    around.ran(&mut fake, 1);
+    let told = subscriber
+        .receive(Timeout::Answer.duration())
+        .expect("the neighbour");
+    let object = &told.reply.parameters["objects"][0];
+    assert_eq!(
+        object["key"],
+        json!("uplink/macAddress/02000000000a/interfaceName/73777037")
+    );
+    assert_eq!(object["neighbour"]["link"], json!("uplink"));
+    assert_eq!(object["neighbour"]["systemName"], json!("core-switch"));
+    assert_eq!(
+        around
+            .model
+            .history
+            .back()
+            .map(|transaction| transaction.cause.to_string()),
+        Some("a fact of the engine of uplink".to_owned())
+    );
+    drop(engine);
+    around.heard.longest.clear();
+    let (_, journal) = around.ran(&mut fake, 2);
+    assert_eq!(around.heard.longest[0], Some(PACE));
+    assert!(
+        journal.contains(
+            "<4>atomos-network-manager: the engine of uplink ended -- its connection ended"
+        ),
+        "{journal}"
+    );
+    let gone = subscriber
+        .receive(Timeout::Answer.duration())
+        .expect("the neighbour gone");
+    let object = &gone.reply.parameters["objects"][0];
+    assert_eq!(
+        object["key"],
+        json!("uplink/macAddress/02000000000a/interfaceName/73777037")
+    );
+    assert_eq!(object.get("neighbour"), None, "{object}");
+    // The next wait is bounded by the engine's restart, a second away.
+    around.ran(&mut fake, 2);
+    assert!(
+        around
+            .heard
+            .longest
+            .iter()
+            .flatten()
+            .all(|longest| *longest <= FIRST_RESTART),
+        "{:?}",
+        around.heard.longest
+    );
+}
+
+/// Verifies: REQ-NET-810. Technique: scenario, boundary. Oracle:
+/// invariant.
+///
+/// A flood of a neighbour's changing names -- anyone on a link can send
+/// such frames -- reaches the model once a [`PACE`] at most, each
+/// hand-over the name last told: over ten seconds of the loop's own clock,
+/// an engine telling another name every 10 ms -- as many replies as the
+/// model's history holds transactions ([`HISTORY`]) -- makes ten
+/// transactions of neighbours, the network's own history stays whole in
+/// the model's, and once a pace passes, the last name told is the model's.
+#[test]
+fn a_flood_of_changing_names_leaves_the_network_s_history_whole() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    let hosting = Hosting::default();
+    around.engines = Engines::new(Box::new(hosting.clone()), [name("uplink")]);
+    around.ran(&mut fake, 2);
+    let mut engine = hosting.engine();
+    called(&mut engine);
+    let own: Vec<(u64, String)> = around
+        .model
+        .history
+        .iter()
+        .map(|transaction| (transaction.generation, transaction.cause.to_string()))
+        .collect();
+    assert_ne!(own.len(), 0);
+    // The kernel announces nothing more: what happens is the engine's.
+    around.heard.quiet = true;
+    let named = |tick: usize| {
+        let mut port = switch_port(10);
+        port["neighbour"]["systemName"] = json!(format!("name {tick}"));
+        port
+    };
+    for tick in 0..HISTORY {
+        engine.send(&engine_reply(&[named(tick)]), Vec::new());
+        assert!(engine.flush().expect("sent"));
+        around.ran(&mut fake, 1);
+        around.heard.passed += Duration::from_millis(10);
+    }
+    let causes = |model: &Model| -> usize {
+        model
+            .history
+            .iter()
+            .filter(|transaction| transaction.cause.to_string() == "a fact of the engine of uplink")
+            .count()
+    };
+    assert_eq!(causes(&around.model), 10);
+    let kept: Vec<(u64, String)> = around
+        .model
+        .history
+        .iter()
+        .take(own.len())
+        .map(|transaction| (transaction.generation, transaction.cause.to_string()))
+        .collect();
+    assert_eq!(kept, own);
+    let name_of = |model: &Model| -> Option<String> {
+        model
+            .entries
+            .iter()
+            .find(|((kind, _), _)| *kind == model::Kind::Neighbour)
+            .and_then(|(_, entry)| match &entry.object {
+                Object::Neighbour(neighbour) => neighbour.system_name.clone(),
+                _ => None,
+            })
+    };
+    assert_eq!(name_of(&around.model).as_deref(), Some("name 900"));
+    around.heard.passed += PACE;
+    around.ran(&mut fake, 1);
+    assert_eq!(
+        name_of(&around.model),
+        Some(format!("name {}", HISTORY - 1))
+    );
+    assert_eq!(causes(&around.model), 11);
+}
+
+/// Verifies: REQ-NET-809, REQ-NET-810. Technique: state-transition.
+/// Oracle: specification.
+///
+/// A link set down by another's hand ends its engine, and the round that
+/// ends it waits no longer than the pace its neighbours are handed over
+/// at: the next takes the engine's neighbours from the model and tells a
+/// subscriber so, with no announcement of the kernel's to wake it.
+#[test]
+fn a_link_set_down_takes_its_engine_s_neighbours_from_the_model_at_once() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    let hosting = Hosting::default();
+    around.engines = Engines::new(Box::new(hosting.clone()), [name("uplink")]);
+    around.ran(&mut fake, 2);
+    let mut engine = hosting.engine();
+    called(&mut engine);
+    let mut subscriber = around.client();
+    subscriber
+        .send(
+            &Call {
+                more: true,
+                ..call(
+                    "de.ts13.atomos.NetworkManager.Subscribe",
+                    json!({ "kinds": ["neighbour"] }),
+                )
+            },
+            Vec::new(),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    around.ran(&mut fake, 1);
+    subscriber
+        .receive(Timeout::Answer.duration())
+        .expect("the snapshot");
+    engine.send(&engine_reply(&[switch_port(10)]), Vec::new());
+    assert!(engine.flush().expect("sent"));
+    around.ran(&mut fake, 1);
+    subscriber
+        .receive(Timeout::Answer.duration())
+        .expect("the neighbour");
+    let uplink = fake.held.link("uplink").expect("the uplink").index;
+    for link in &mut fake.held.links {
+        if link.index == uplink {
+            link.up = false;
+        }
+    }
+    // The kernel announces nothing more.
+    around.heard.quiet = true;
+    around.heard.longest.clear();
+    // The round that ends the engine waits the pace out -- its neighbour
+    // was handed over in this instant --; the next takes its neighbour
+    // away.
+    around.ran(&mut fake, 2);
+    assert_eq!(around.heard.longest, [Some(PACE)]);
+    let gone = subscriber
+        .receive(Timeout::Answer.duration())
+        .expect("the neighbour gone");
+    let object = &gone.reply.parameters["objects"][0];
+    assert_eq!(
+        object["key"],
+        json!("uplink/macAddress/02000000000a/interfaceName/73777037")
+    );
+    assert_eq!(object.get("neighbour"), None, "{object}");
+    assert!(hosting.engines.borrow().is_empty());
 }

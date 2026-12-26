@@ -17,13 +17,15 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{KernelAddress, KernelKind, KernelLink, KernelRoute, Observed};
+use atomos_network_manager::hosting::reply::{Neighbour, NeighbourKey};
 use atomos_network_manager::intended::{Facts, Hardware, LeaseRoute, Served, intended};
 use atomos_network_manager::kernel::{Kernel, MAIN, UNICAST};
 use atomos_network_manager::model::{
     CAUSES, Cause, CauseKind, Change, Delta, Enforced, Enforcement, EnforcementObject, Entry,
     HISTORY, Key, Kind, LearntRouteObject, LeaseObject, LeaseRouteObject, LinkObject, LinkState,
-    Model, NetworkAddressing, NetworkObject, Object, ServedLeaseObject, Transaction, Unkind,
-    configured, enforcement_key, learnt_route_key, objects, served_key,
+    Model, NeighbourObject, NetworkAddressing, NetworkObject, Object, ServedLeaseObject,
+    Transaction, Unkind, configured, enforcement_key, learnt_route_key, neighbour_key, objects,
+    served_key,
 };
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::Reconciler;
@@ -43,7 +45,8 @@ fn a_kind_is_named_by_its_word_and_read_back() {
             "lease",
             "servedLease",
             "enforcement",
-            "learntRoute"
+            "learntRoute",
+            "neighbour"
         ]
     );
     for kind in Kind::ALL {
@@ -700,6 +703,26 @@ fn the_layers_objects_are_as_they_were_given() {
         .get_mut(&name("uplink"))
         .expect("the lease")
         .router = None;
+    let switch_port = NeighbourKey {
+        chassis_subtype: "macAddress".to_owned(),
+        chassis_identifier: "02000000000a".to_owned(),
+        port_subtype: "interfaceName".to_owned(),
+        port_identifier: "73777037".to_owned(),
+    };
+    facts.neighbours.insert(
+        (name("uplink"), switch_port.clone()),
+        Neighbour {
+            key: switch_port.clone(),
+            chassis: "02:00:00:00:00:0a".to_owned(),
+            port: "swp7".to_owned(),
+            time_to_live: 120,
+            port_description: Some("to the gateway".to_owned()),
+            system_name: Some("switch".to_owned()),
+            system_description: None,
+            capabilities: Some(vec!["bridge".to_owned()]),
+            management_addresses: vec!["192.0.2.2".to_owned()],
+        },
+    );
     let mut enforcement = Enforcement::default();
     enforcement.elements.insert(
         ("respond.quarantined".to_owned(), prefix("192.168.10.66/32")),
@@ -740,6 +763,27 @@ fn the_layers_objects_are_as_they_were_given() {
             address: "203.0.113.10/24".to_owned(),
             router: None,
             routes: Vec::new(),
+        }))
+    );
+    assert_eq!(
+        objects.get(&(
+            Kind::Neighbour,
+            neighbour_key(&name("uplink"), &switch_port)
+        )),
+        Some(&Object::Neighbour(NeighbourObject {
+            link: "uplink".to_owned(),
+            chassis_subtype: "macAddress".to_owned(),
+            chassis_identifier: "02000000000a".to_owned(),
+            port_subtype: "interfaceName".to_owned(),
+            port_identifier: "73777037".to_owned(),
+            chassis: "02:00:00:00:00:0a".to_owned(),
+            port: "swp7".to_owned(),
+            time_to_live: 120,
+            port_description: Some("to the gateway".to_owned()),
+            system_name: Some("switch".to_owned()),
+            system_description: None,
+            capabilities: Some(vec!["bridge".to_owned()]),
+            management_addresses: vec!["192.0.2.2".to_owned()],
         }))
     );
     // Every object under the key of its own kind.

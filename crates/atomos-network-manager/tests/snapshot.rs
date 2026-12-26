@@ -165,6 +165,26 @@ fn whole(generation: u64) -> Model {
                     metric: 100,
                 }),
             ),
+            // A neighbour of the uplink's, which its engine tells again.
+            (
+                Kind::Neighbour,
+                "uplink/macAddress/02000000000a/interfaceName/73777037",
+                Object::Neighbour(atomos_network_manager::model::NeighbourObject {
+                    link: "uplink".to_owned(),
+                    chassis_subtype: "macAddress".to_owned(),
+                    chassis_identifier: "02000000000a".to_owned(),
+                    port_subtype: "interfaceName".to_owned(),
+                    port_identifier: "73777037".to_owned(),
+                    chassis: "02:00:00:00:00:0a".to_owned(),
+                    port: "swp7".to_owned(),
+                    time_to_live: 120,
+                    port_description: None,
+                    system_name: Some("switch".to_owned()),
+                    system_description: None,
+                    capabilities: Some(vec!["bridge".to_owned()]),
+                    management_addresses: Vec::new(),
+                }),
+            ),
             (
                 Kind::ServedLease,
                 "lan/192.168.10.50",
@@ -452,11 +472,15 @@ fn a_lease_s_route_or_a_learnt_route_that_does_not_hold_together_is_named() {
 }
 
 #[test]
-fn the_networks_links_and_learnt_routes_are_no_layer_a_restart_takes_up() {
+fn the_networks_links_learnt_routes_and_neighbours_are_no_layer_a_restart_takes_up() {
     let mut kept = whole(1);
-    kept.entries
-        .retain(|(kind, _), _| matches!(kind, Kind::Network | Kind::Link | Kind::LearntRoute));
-    assert_eq!(kept.entries.len(), 3);
+    kept.entries.retain(|(kind, _), _| {
+        matches!(
+            kind,
+            Kind::Network | Kind::Link | Kind::LearntRoute | Kind::Neighbour
+        )
+    });
+    assert_eq!(kept.entries.len(), 4);
     assert_eq!(layers(&kept).expect("layers"), Layers::default());
 }
 

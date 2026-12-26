@@ -16,8 +16,12 @@ pub struct Limits {
     /// any other from its start (`RuntimeMaxSec=`). Past it the unit
     /// fails, said as a timeout (decision 0051's rule, on the machine).
     pub time: Option<String>,
-    /// A ceiling on open files, soft and hard alike (`LimitNOFILE=`), where
-    /// systemd's 1024 is too few: one for each client a daemon holds open.
+    /// A ceiling on open files, soft and hard alike (`LimitNOFILE=`): above
+    /// systemd's 1024 where that is too few -- one for each client a daemon
+    /// holds open --, or below it for a program that holds a known few,
+    /// whose hard ceiling it lowers from systemd's 524288 as well -- a
+    /// link's engine of the atomos Network Manager, before the program
+    /// lowers its own.
     pub files: Option<u32>,
     /// Whether none of its memory may leave it -- neither for a swap device
     /// nor the kernel's compressed cache of one (`MemorySwapMax=0`,

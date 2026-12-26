@@ -31,6 +31,7 @@ use atomos_network_plan::{
     Addressing, Family, InterfaceName, LinkKind, Network, OrderedPlan, Plan, Prefix,
 };
 
+use crate::hosting::reply::{Neighbour, NeighbourKey};
 use crate::kernel::MAIN;
 use crate::profile::layer::Layer;
 
@@ -59,6 +60,10 @@ pub struct Facts {
     /// the end of a virtual wire pair -- whether it is wireless and whether
     /// it has a carrier: read at every look at the kernel.
     pub cards: BTreeMap<InterfaceName, Card>,
+    /// The neighbours each link's engine heard of by LLDP, by the link and
+    /// their key: what the model only publishes, and no restart keeps --
+    /// an engine started again tells them anew.
+    pub neighbours: BTreeMap<(InterfaceName, NeighbourKey), Neighbour>,
 }
 
 /// A card the plan does not declare, as the kernel says it.

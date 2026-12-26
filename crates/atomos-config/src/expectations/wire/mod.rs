@@ -899,6 +899,15 @@ fn check(check: &Check) -> Vec<String> {
             vec!["udf-read-only".to_owned(), directory.clone()]
         }
         Check::Apart { network } => vec!["apart".to_owned(), network.clone()],
+        Check::NeighbourTold {
+            link,
+            network,
+            told,
+        } => two(
+            &either(*told, "neighbour-told", "neighbour-untold"),
+            link,
+            network,
+        ),
         // From the prober's own hardware addresses: the last asks, the
         // first holds the name before it where it is to be held.
         Check::NameRefused {
