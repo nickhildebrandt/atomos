@@ -275,18 +275,7 @@ impl Prober {
         } else {
             Self::reachable(&from.namespace, address, asked)
         };
-        match reached {
-            Ok(reached) if reached == should => Answer::Ok,
-            Ok(reached) => Answer::Failed(format!(
-                "{asked} at {address} {} from {network}",
-                if reached {
-                    "answers"
-                } else {
-                    "does not answer"
-                }
-            )),
-            Err(why) => Answer::Failed(why),
-        }
+        approached_answer(reached, should, (asked, address, network))
     }
 
     /// Whether the ports that answer at the machine's address on `on`, asked
@@ -328,6 +317,28 @@ impl Prober {
     }
 }
 
+/// What `asked` -- a port, an echo -- at `address` from `network` answers
+/// where it `reached` the machine, or did not, or could not be asked, and
+/// `should` reach it or not.
+fn approached_answer(
+    reached: Result<bool, String>,
+    should: bool,
+    (asked, address, network): (Asked, Ipv4Addr, &str),
+) -> Answer {
+    match reached {
+        Ok(reached) if reached == should => Answer::Ok,
+        Ok(reached) => Answer::Failed(format!(
+            "{asked} at {address} {} from {network}",
+            if reached {
+                "answers"
+            } else {
+                "does not answer"
+            }
+        )),
+        Err(why) => Answer::Failed(why),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
@@ -335,7 +346,10 @@ mod tests {
     use atomos_port::Port;
     use atomos_test_world::answer::Answer;
 
-    use super::{nmap_scanning, open_in, open_ports, reaching, scan_spec, scan_verdict};
+    use super::{
+        approached_answer, nmap_scanning, open_in, open_ports, reaching, scan_spec, scan_verdict,
+    };
+    use crate::probe::Asked;
 
     #[test]
     fn one_port_is_asked_on_the_clock_the_prober_keeps() {
@@ -522,5 +536,36 @@ mod tests {
         let several = "Host: 10.0.0.1 ()\tPorts: 53/closed/udp//domain///, 123/open/udp//ntp///\n";
         assert_eq!(open_in(several, Port::udp(123)), Ok(true));
         assert_eq!(open_in(several, Port::udp(53)), Ok(false));
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// An `open`/`closed` claim (and an echo's) holds where the port at the machine's address
+    /// answers from the network exactly where the claim says it should (Q-144, Q-255).
+    ///
+    /// The cases: whether it answered, whether it should, and a probe that could not be made,
+    /// for a port and an echo.
+    ///
+    /// Decided by: the claim's meaning; a failure names what was asked, where and from where,
+    /// and whether it answered.
+    #[test]
+    fn a_port_approached_answers_the_claim_where_it_answered_as_it_should() {
+        let machine = Ipv4Addr::new(10, 1, 0, 1);
+        let ssh = (Asked::Port(Port::tcp(22)), machine, "lan");
+        let echo = (Asked::Echo, machine, "wan");
+        assert_eq!(approached_answer(Ok(true), true, ssh), Answer::Ok);
+        assert_eq!(approached_answer(Ok(false), false, echo), Answer::Ok);
+        assert_eq!(
+            approached_answer(Ok(true), false, ssh),
+            Answer::Failed("tcp/22 at 10.1.0.1 answers from lan".to_owned())
+        );
+        assert_eq!(
+            approached_answer(Ok(false), true, echo),
+            Answer::Failed("icmp at 10.1.0.1 does not answer from wan".to_owned())
+        );
+        assert_eq!(
+            approached_answer(Err("nmap ended".to_owned()), false, ssh),
+            Answer::Failed("nmap ended".to_owned())
+        );
     }
 }

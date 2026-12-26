@@ -380,14 +380,11 @@ const ANSWER_WITHIN: std::time::Duration = std::time::Duration::from_secs(2);
 /// synchronised is not asked -- one with nobody to ask yet answers all the
 /// same, and says so in its answer.
 pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), String> {
-    let asking = |what: &str, error: std::io::Error| {
-        format!("asking {server} for the time: {what}: {}", said(&error))
-    };
     let socket = std::net::UdpSocket::bind((std::net::Ipv4Addr::UNSPECIFIED, 0))
-        .map_err(|error| asking("a socket to ask from", error))?;
+        .map_err(asking(server, "a socket to ask from"))?;
     socket
         .connect(server)
-        .map_err(|error| asking("a way there", error))?;
+        .map_err(asking(server, "a way there"))?;
 
     // Version 4, mode 3 -- a client -- and as the transmit time this moment,
     // which no other request carries.
@@ -400,21 +397,12 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), S
     let mut request = [0_u8; 48];
     request[0] = 0x23;
     request[40..].copy_from_slice(&origin);
-    // A signal is no answer and no refusal: a child of this daemon ending
-    // while it waits interrupts the wait, and the wait goes on.
-    let again = |error: &std::io::Error| error.kind() == std::io::ErrorKind::Interrupted;
-    loop {
-        match socket.send(&request) {
-            Err(error) if again(&error) => {}
-            sent => break sent,
-        }
-    }
-    .map_err(|error| asking("the request", error))?;
+    sent_through(|| socket.send(&request)).map_err(asking(server, "the request"))?;
 
     let mut answer = [0_u8; 512];
     let length = atomos_cryptography::tls::Uninterrupted::new(&socket, ANSWER_WITHIN)
         .received(|socket| socket.recv(&mut answer))
-        .map_err(|error| asking("no answer", error))?;
+        .map_err(asking(server, "no answer"))?;
     let answer = &answer[..length];
     if answer.len() < request.len() {
         return Err(format!(
@@ -433,6 +421,27 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<(), S
         ));
     }
     Ok(())
+}
+
+/// What [`asked_for_the_time`] says where `server` could not be asked, at
+/// the step `what`.
+fn asking(
+    server: std::net::SocketAddrV4,
+    what: &str,
+) -> impl FnOnce(std::io::Error) -> String + '_ {
+    move |error| format!("asking {server} for the time: {what}: {}", said(&error))
+}
+
+/// What `send` sent, sent again where a signal interrupted it: a signal is
+/// no answer and no refusal -- a child of this daemon ending while it sends
+/// interrupts the call, and the request goes all the same.
+fn sent_through(mut send: impl FnMut() -> std::io::Result<usize>) -> std::io::Result<usize> {
+    loop {
+        match send() {
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+            answered => return answered,
+        }
+    }
 }
 
 /// A file that is not there, which is a failure and not an error: the claim
@@ -475,7 +484,15 @@ fn acl_holds(path: &str, entry: &str) -> Answer {
 /// A path's access control list, an entry each as `getfacl` writes it --
 /// none where it has none.
 fn acl_of(path: &str) -> Result<Vec<String>, String> {
-    match atomos_syscall::fs::getxattr(path, ACL) {
+    acl_read(path, atomos_syscall::fs::getxattr(path, ACL))
+}
+
+/// [`acl_of`], of what the kernel answered when `path`'s list was read.
+fn acl_read(
+    path: &str,
+    read: Result<Vec<u8>, atomos_syscall_process::Errno>,
+) -> Result<Vec<String>, String> {
+    match read {
         Ok(value) => entries(&value)
             .ok_or_else(|| format!("{path}'s access control list is not one the kernel writes")),
         Err(atomos_syscall_process::Errno::NODATA) => Ok(Vec::new()),
@@ -592,8 +609,16 @@ fn named(id: u32, database: &str, wanted: &str, path: &str, relation: &str) -> A
 fn in_this_zone(zone: &str) -> Answer {
     // The offset and the abbreviation, which together identify the zone's
     // answer for this instant.
-    let (here, there) = (dated(None).output(), dated(Some(zone)).output());
+    zoned(zone, dated(None).output(), dated(Some(zone)).output())
+}
 
+/// [`in_this_zone`]'s answer, of what `date` printed for the machine's own
+/// zone, `here`, and for `zone`, `there`.
+fn zoned(
+    zone: &str,
+    here: std::io::Result<std::process::Output>,
+    there: std::io::Result<std::process::Output>,
+) -> Answer {
     let (Ok(here), Ok(there)) = (here, there) else {
         return Answer::Failed("date could not be run, so the zone is a guess".to_owned());
     };
@@ -637,14 +662,23 @@ fn dated(zone: Option<&str>) -> Command {
 /// line a program wrote into the kernel's log and keeps it as the line's
 /// identifier, so the line it shows is what came after.
 fn id_kept() -> Answer {
-    let journal = match output_of(&[
-        "journalctl",
-        "--boot",
-        "--identifier",
-        "atomos-init",
-        "--output",
-        "cat",
-    ]) {
+    id_kept_by(
+        output_of(&[
+            "journalctl",
+            "--boot",
+            "--identifier",
+            "atomos-init",
+            "--output",
+            "cat",
+        ]),
+        std::fs::read_to_string("/etc/machine-id"),
+    )
+}
+
+/// [`id_kept`]'s answer, of what the journal read of `atomos-init`'s lines
+/// came to, `journal`, and of what `/etc/machine-id` read as, `id`.
+fn id_kept_by(journal: Result<Ran, String>, id: std::io::Result<String>) -> Answer {
+    let journal = match journal {
         Ok(Ran {
             worked: true,
             printed,
@@ -653,7 +687,7 @@ fn id_kept() -> Answer {
         Ok(Ran { said, .. }) => return Answer::Failed(format!("journalctl failed: {said}")),
         Err(why) => return Answer::Failed(why),
     };
-    match std::fs::read_to_string("/etc/machine-id") {
+    match id {
         Ok(id) => kept_as_said(&journal, id.trim()),
         Err(error) => Answer::Failed(format!(
             "/etc/machine-id could not be read: {}",
@@ -1025,17 +1059,17 @@ pub(crate) fn ran_once(argv: &[&str], patience: std::time::Duration) -> Result<R
 
     // Read while it runs: a program that fills a pipe nobody empties waits
     // for ever, and so would this.
-    let drain = |pipe: Option<Box<dyn std::io::Read + Send>>| {
+    // Both are there: the command was spawned with them piped.
+    let drain = |mut pipe: Box<dyn std::io::Read + Send>| {
         std::thread::spawn(move || {
             let mut said = Vec::new();
-            if let Some(mut pipe) = pipe {
-                let _ = pipe.read_to_end(&mut said);
-            }
+            let _ = pipe.read_to_end(&mut said);
             said
         })
     };
-    let out = drain(child.stdout.take().map(|pipe| Box::new(pipe) as Box<_>));
-    let stderr = drain(child.stderr.take().map(|pipe| Box::new(pipe) as Box<_>));
+    let piped = "its output was not piped";
+    let out = drain(Box::new(child.stdout.take().ok_or(piped)?));
+    let stderr = drain(Box::new(child.stderr.take().ok_or(piped)?));
 
     let started = std::time::Instant::now();
     let status = loop {
@@ -1120,13 +1154,6 @@ fn the_machines_own(root: &Path, path: &Path) -> bool {
 /// answer of its own: what could not be looked at was not seen to hold no
 /// key, and a claim about it is not a pass.
 fn private_key_under(root: &Path) -> Result<Option<String>, String> {
-    let unreadable = |path: &Path, error: std::io::Error| {
-        format!(
-            "{} could not be looked at: {}",
-            path.display(),
-            said(&error)
-        )
-    };
     let mut left = vec![root.to_path_buf()];
     while let Some(directory) = left.pop() {
         if NOT_THE_IMAGE
@@ -1136,12 +1163,10 @@ fn private_key_under(root: &Path) -> Result<Option<String>, String> {
             continue;
         }
         let mut listed = Vec::new();
-        for entry in std::fs::read_dir(&directory).map_err(|error| unreadable(&directory, error))? {
-            let entry = entry.map_err(|error| unreadable(&directory, error))?;
+        for entry in std::fs::read_dir(&directory).map_err(unreadable(&directory))? {
+            let entry = entry.map_err(unreadable(&directory))?;
             let path = entry.path();
-            let kind = entry
-                .file_type()
-                .map_err(|error| unreadable(&path, error))?;
+            let kind = entry.file_type().map_err(unreadable(&path))?;
             // Regular files alone. A link is followed neither for the walk nor
             // for the read -- one into a directory already being walked is a
             // walk that does not end -- and a pipe, a socket or a device holds
@@ -1163,7 +1188,7 @@ fn private_key_under(root: &Path) -> Result<Option<String>, String> {
             if the_machines_own(root, &path) {
                 continue;
             }
-            if holds_a_private_key(&path).map_err(|error| unreadable(&path, error))? {
+            if holds_a_private_key(&path).map_err(unreadable(&path))? {
                 return Ok(Some(path.to_string_lossy().into_owned()));
             }
         }
@@ -1176,6 +1201,18 @@ fn private_key_under(root: &Path) -> Result<Option<String>, String> {
         );
     }
     Ok(None)
+}
+
+/// What a walk says of `path`, which it could not look at: what could not
+/// be looked at was not seen to hold nothing.
+fn unreadable(path: &Path) -> impl FnOnce(std::io::Error) -> String + '_ {
+    move |error| {
+        format!(
+            "{} could not be looked at: {}",
+            path.display(),
+            said(&error)
+        )
+    }
 }
 
 /// What an entry of a directory is, as the walk for a private key takes it.
@@ -1217,13 +1254,6 @@ fn in_walking_order(
 /// and neither is a link -- `README`, which points at systemd's documentation,
 /// or a log that is a link to `/dev/null` -- and links are not followed.
 fn logs_under(root: &Path, excused: &[&str]) -> Result<Vec<String>, String> {
-    let unreadable = |path: &Path, error: std::io::Error| {
-        format!(
-            "{} could not be looked at: {}",
-            path.display(),
-            said(&error)
-        )
-    };
     let excused = |path: &Path| {
         excused
             .iter()
@@ -1232,17 +1262,14 @@ fn logs_under(root: &Path, excused: &[&str]) -> Result<Vec<String>, String> {
     let mut found = Vec::new();
     let mut left = vec![root.to_path_buf()];
     while let Some(directory) = left.pop() {
-        let entries =
-            std::fs::read_dir(&directory).map_err(|error| unreadable(&directory, error))?;
+        let entries = std::fs::read_dir(&directory).map_err(unreadable(&directory))?;
         for entry in entries {
-            let entry = entry.map_err(|error| unreadable(&directory, error))?;
+            let entry = entry.map_err(unreadable(&directory))?;
             let path = entry.path();
             if excused(&path) {
                 continue;
             }
-            let kind = entry
-                .file_type()
-                .map_err(|error| unreadable(&path, error))?;
+            let kind = entry.file_type().map_err(unreadable(&path))?;
             if kind.is_dir() {
                 left.push(path);
             } else if kind.is_file() {
@@ -2541,6 +2568,331 @@ mod tests {
                 panic!("the host ID's line alone passed: {alone}");
             };
             assert_eq!(why, "atomos-init said nothing of the machine ID", "{alone}");
+        }
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// docs/boot/testd.md, `ntp-answers`: a clock that cannot be asked is a failure that says
+    /// why.
+    ///
+    /// The cases: an address the kernel refuses a socket a way to.
+    ///
+    /// Decided by: connect(2) refuses a datagram socket a broadcast address before anything is
+    /// sent: EACCES without `SO_BROADCAST` where a route leads there, and ENETUNREACH in a
+    /// network namespace with the loopback alone.
+    #[test]
+    fn a_clock_that_cannot_be_reached_says_at_which_step() {
+        let broadcast = std::net::SocketAddrV4::new(std::net::Ipv4Addr::BROADCAST, 123);
+        let why = super::asked_for_the_time(broadcast).expect_err("no way there");
+        assert!(
+            why.starts_with("asking 255.255.255.255:123 for the time: a way there: ")
+                && (why.ends_with("(os error 13)") || why.ends_with("(os error 101)")),
+            "{why}"
+        );
+    }
+
+    /// Technique: state-transition. Oracle: specification.
+    ///
+    /// The request is sent whatever signal comes meanwhile (`sent_through`).
+    ///
+    /// The cases: interrupted, then sent; refused at once.
+    ///
+    /// Decided by: signal(7), an interrupted call is made again; any other failure is the
+    /// call's answer.
+    #[test]
+    fn a_request_interrupted_by_a_signal_is_sent_again_and_a_refusal_is_not() {
+        let mut answers = vec![
+            Ok(48),
+            Err(std::io::Error::from(std::io::ErrorKind::Interrupted)),
+            Err(std::io::Error::from(std::io::ErrorKind::Interrupted)),
+        ];
+        let mut asked = 0;
+        let sent = super::sent_through(|| {
+            asked += 1;
+            answers.pop().expect("asked no more than answered")
+        });
+        assert_eq!(sent.map_err(|error| error.kind()), Ok(48));
+        assert_eq!(asked, 3);
+        let mut asked = 0;
+        let refused = super::sent_through(|| {
+            asked += 1;
+            Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied))
+        });
+        assert_eq!(
+            refused.map_err(|error| error.kind()),
+            Err(std::io::ErrorKind::PermissionDenied)
+        );
+        assert_eq!(asked, 1);
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// docs/boot/testd.md, `file-acl`: a list that does not hold the entry is a failure that
+    /// says the list it is.
+    ///
+    /// The cases: a list of entries without the one claimed.
+    ///
+    /// Decided by: the list as `entries` writes it, `getfacl`'s form.
+    #[test]
+    fn an_access_control_list_without_the_entry_says_the_list_it_is() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-testd-acl-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let path = temporary.path().join("journal");
+        std::fs::create_dir(&path).expect("a directory");
+        let mut value = 2u32.to_le_bytes().to_vec();
+        for (tag, bits, id) in [
+            (1u16, 7u16, u32::MAX),
+            (4, 5, u32::MAX),
+            (8, 5, 4_000_000_001),
+            (0x10, 5, u32::MAX),
+            (0x20, 5, u32::MAX),
+        ] {
+            value.extend(tag.to_le_bytes());
+            value.extend(bits.to_le_bytes());
+            value.extend(id.to_le_bytes());
+        }
+        atomos_syscall::fs::setxattr(&path, super::ACL, &value)
+            .expect("an access control list: a filesystem that keeps one");
+        // A group no account database names: said by its number (acl(5)).
+        let listed = "user::rwx,group::r-x,group:4000000001:r-x,mask::r-x,other::r-x";
+        let path = path.display().to_string();
+        assert_eq!(
+            about(&claim("file-acl", &[&path, "group:4243:r-x"])),
+            Answer::Failed(format!("{path}'s access control list is {listed}"))
+        );
+        assert_eq!(about(&claim("file-acl", &[&path, "mask::r-x"])), Answer::Ok);
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A list that is not the kernel's form is said, never read as empty.
+    ///
+    /// The cases: a value of another version.
+    ///
+    /// Decided by: acl(5)'s xattr form, version 2 -- the kernel stores no other, so the value
+    /// is handed in as read.
+    #[test]
+    fn a_list_not_in_the_kernel_s_form_is_said_to_be_none_it_writes() {
+        assert_eq!(
+            super::acl_read("/a", Ok(1u32.to_le_bytes().to_vec())),
+            Err("/a's access control list is not one the kernel writes".to_owned())
+        );
+        assert_eq!(
+            super::acl_read("/a", Err(atomos_syscall_process::Errno::NODATA)),
+            Ok(Vec::new())
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// docs/boot/testd.md, `file-owner`/`file-group`: a name is looked up in the account
+    /// database, and where the database cannot be read or does not name the id, the claim fails
+    /// saying so.
+    ///
+    /// The cases: of the database: unreadable, naming another, not naming the id, naming it.
+    ///
+    /// Decided by: passwd(5)'s fields, the third the id.
+    #[test]
+    fn an_owner_is_named_by_the_database_or_said_to_be_unnamed() {
+        let database = file(
+            "passwd",
+            "root:x:0:0::/root:/bin/sh\noperator:x:1000:1000::/home:/bin/sh\n",
+        );
+        let named = |id, wanted| super::named(id, &database, wanted, "/f", "owned by");
+        assert_eq!(named(1000, "operator"), Answer::Ok);
+        assert_eq!(
+            named(0, "operator"),
+            Answer::Failed("/f is owned by \"root\"".to_owned())
+        );
+        assert_eq!(
+            named(4242, "operator"),
+            Answer::Failed(format!(
+                "/f is owned by 4242, which {} does not name",
+                &*database
+            ))
+        );
+        assert_eq!(
+            super::named(0, "/nonexistent/passwd", "root", "/f", "owned by"),
+            Answer::Failed(
+                "/nonexistent/passwd is not readable, so \"root\" is a guess".to_owned()
+            )
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// docs/boot/testd.md, `timezone`: a zone that cannot be compared is a failure, never a
+    /// pass.
+    ///
+    /// The cases: of what `date` gave: not run, nothing printed, the same, another.
+    ///
+    /// Decided by: the claim's text -- the machine's time and the zone's agree.
+    #[test]
+    fn a_zone_is_held_only_where_date_said_the_same_time_twice() {
+        use std::os::unix::process::ExitStatusExt as _;
+        let printed = |said: &str| {
+            Ok(std::process::Output {
+                status: std::process::ExitStatus::from_raw(0),
+                stdout: said.as_bytes().to_vec(),
+                stderr: Vec::new(),
+            })
+        };
+        let gone = || Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        assert_eq!(
+            super::zoned("UTC", gone(), printed("+0000 UTC\n")),
+            Answer::Failed("date could not be run, so the zone is a guess".to_owned())
+        );
+        assert_eq!(
+            super::zoned("UTC", printed("+0000 UTC\n"), gone()),
+            Answer::Failed("date could not be run, so the zone is a guess".to_owned())
+        );
+        assert_eq!(
+            super::zoned("UTC", printed("\n"), printed("")),
+            Answer::Failed("date said nothing about the time".to_owned())
+        );
+        assert_eq!(
+            super::zoned("UTC", printed("+0000 UTC\n"), printed("+0000 UTC")),
+            Answer::Ok
+        );
+        assert_eq!(
+            super::zoned("Asia/Tokyo", printed("+0000 UTC"), printed("+0900 JST")),
+            Answer::Failed(
+                "this machine says \"+0000 UTC\" and Asia/Tokyo is \"+0900 JST\"".to_owned()
+            )
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// docs/boot/testd.md, `machine-id-kept`: a journal that cannot be read, and a machine ID
+    /// that cannot, are failures that say which.
+    ///
+    /// The cases: of the two reads.
+    ///
+    /// Decided by: the claim's text -- nothing read is nothing kept.
+    #[test]
+    fn a_kept_id_that_cannot_be_read_is_said_to_be_unread() {
+        use super::{Ran, id_kept_by};
+        let id = "4f1c2b8a9e7d4c3b8a1f2e3d4c5b6a79";
+        let journal = |worked: bool, said: &str| {
+            Ok(Ran {
+                worked,
+                status: "exit status: 0".to_owned(),
+                printed: said.to_owned(),
+                said: said.to_owned(),
+                whole: true,
+            })
+        };
+        let kept = format!("the machine ID is {id}, kept on vda1\n");
+        assert_eq!(
+            id_kept_by(journal(true, &kept), Ok(format!("{id}\n"))),
+            Answer::Ok
+        );
+        assert_eq!(
+            id_kept_by(
+                journal(false, "No journal files were found."),
+                Ok(id.to_owned())
+            ),
+            Answer::Failed("journalctl failed: No journal files were found.".to_owned())
+        );
+        assert_eq!(
+            id_kept_by(
+                Err("journalctl could not be run".to_owned()),
+                Ok(id.to_owned())
+            ),
+            Answer::Failed("journalctl could not be run".to_owned())
+        );
+        let Answer::Failed(why) = id_kept_by(
+            journal(true, &kept),
+            Err(std::io::Error::from_raw_os_error(2)),
+        ) else {
+            panic!("an ID that could not be read was kept");
+        };
+        assert!(
+            why.starts_with("/etc/machine-id could not be read: ") && why.ends_with("(os error 2)"),
+            "{why}"
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// docs/boot/testd.md, the keymap's row: nothing to compare is not agreement, and keys only
+    /// one side binds are not compared.
+    ///
+    /// The cases: a console with no character, a compiled map with none, a console without a
+    /// key the map binds.
+    ///
+    /// Decided by: the specification's "false when either cannot be read".
+    #[test]
+    fn a_keymap_with_no_character_on_either_side_is_no_agreement() {
+        use super::keymap_held;
+        let directory = directory("empty-sides");
+        let at = std::path::Path::new(&*directory);
+        let console = at.join("console");
+        let console_said = console.to_string_lossy().into_owned();
+        let compiled = |text: &str| {
+            std::fs::write(at.join("cached_UTF-8_del.kmap"), text).expect("written");
+            let gzipped = std::process::Command::new("gzip")
+                .args(["-f", "-n"])
+                .arg(at.join("cached_UTF-8_del.kmap"))
+                .status()
+                .expect("gzip runs");
+            assert!(gzipped.success());
+        };
+        compiled("keycode 16 = +U+0071\nkeycode 17 = +U+0077\n");
+        std::fs::write(&console, "keycode 1 = Escape\n").expect("written");
+        assert_eq!(
+            keymap_held("de", at, &["cat", &console_said]),
+            Answer::Failed("the console has no keymap loaded at all".to_owned())
+        );
+        // A console that binds one of the two: the other is not compared.
+        std::fs::write(&console, "keycode 16 = +0x0b71\n").expect("written");
+        assert_eq!(keymap_held("de", at, &["cat", &console_said]), Answer::Ok);
+        compiled("keycode 1 = Escape\n");
+        assert_eq!(
+            keymap_held("de", at, &["cat", &console_said]),
+            Answer::Failed("de compiled to no characters at all".to_owned())
+        );
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// A keymap line is read only where it binds a keycode.
+    ///
+    /// The cases: a keycode line without its `=`.
+    ///
+    /// Decided by: the keymap's grammar, keymaps(5): `keycode N = ...`.
+    #[test]
+    fn a_keycode_without_its_binding_binds_nothing() {
+        assert!(super::characters("keycode 30\nkeycode 30 0x0061\n").is_empty());
+        assert_eq!(super::characters("keycode 30 = 0x0061\n").len(), 1);
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// The walk for a private key excuses the machine's own host keys alone, and never walks
+    /// the kernel's trees.
+    ///
+    /// The cases: a path that has no directory and name, the root of the kernel's tree.
+    ///
+    /// Decided by: `THE_MACHINES_OWN` and `NOT_THE_IMAGE`.
+    #[test]
+    fn the_kernel_s_trees_are_not_walked_and_a_bare_root_is_no_host_key() {
+        let root = std::path::Path::new("/");
+        assert!(!super::the_machines_own(root, root));
+        assert!(super::the_machines_own(
+            root,
+            std::path::Path::new("/etc/ssh/ssh_host_ed25519_key")
+        ));
+        for kernel in ["/proc", "/sys", "/dev", "/run"] {
+            assert_eq!(
+                super::private_key_under(std::path::Path::new(kernel)),
+                Ok(None),
+                "{kernel}"
+            );
         }
     }
 }

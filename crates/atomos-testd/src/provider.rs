@@ -219,6 +219,22 @@ pub(crate) fn serve_request(
     input: impl Read,
     output: impl Write,
 ) -> Result<(), String> {
+    serve_request_from(
+        arguments,
+        std::env::var("SOCAT_PEERADDR").ok().as_deref(),
+        input,
+        output,
+    )
+}
+
+/// [`serve_request`], from `peer`, the address socat names: an address
+/// where it is one, and none otherwise.
+fn serve_request_from(
+    arguments: &[String],
+    peer: Option<&str>,
+    input: impl Read,
+    output: impl Write,
+) -> Result<(), String> {
     let (directory, address) = match arguments {
         [directory] => (directory, false),
         [directory, address] if address == "address" => (directory, true),
@@ -228,9 +244,7 @@ pub(crate) fn serve_request(
             );
         }
     };
-    let peer = std::env::var("SOCAT_PEERADDR")
-        .ok()
-        .and_then(|peer| peer.parse().ok());
+    let peer = peer.and_then(|peer| peer.parse().ok());
     https(Path::new(directory), address, peer, input, output)
         .map_err(|error| atomos_error::said(&error))
 }
@@ -328,27 +342,39 @@ fn answered(
     }
 }
 
-/// Answer the zone's questions and take its updates over TCP at `at`, from
-/// the terms in `directory`, until stopped: a client a thread, its messages
-/// answered one after the other.
+/// What the zone's server at `at` serves by, before it answers anything:
+/// the provider's terms in `directory`, read, and a listener had at `at`
+/// -- or why either could not be.
 ///
 /// # Errors
 ///
 /// The terms could not be read, or the address could not be had.
-pub(crate) fn serve(at: &str, directory: &Path) -> Result<(), String> {
+pub(crate) fn bound(at: &str, directory: &Path) -> Result<(TcpListener, Terms), String> {
     let terms = std::fs::read_to_string(directory.join(TERMS))
         .map_err(|error| format!("the provider's terms: {}", atomos_error::said(&error)))
         .and_then(|text| Terms::read(&text))?;
     let listener =
         TcpListener::bind(at).map_err(|error| format!("{at}: {}", atomos_error::said(&error)))?;
-    conversing(
-        listener.incoming(),
-        at,
-        &terms,
-        directory,
-        std::thread::sleep,
-    );
-    Ok(())
+    Ok((listener, terms))
+}
+
+/// Answer the zone's questions and take its updates over TCP on the
+/// `connections` of the socket `at`, from the `terms` in `directory`: a
+/// client a thread, its messages answered one after the other, for as long
+/// as connections come -- a listener of the kernel's takes them for good,
+/// so it ends only by a failure.
+///
+/// # Errors
+///
+/// The connections ended.
+pub(crate) fn serving(
+    connections: impl IntoIterator<Item = std::io::Result<TcpStream>>,
+    at: &str,
+    terms: &Terms,
+    directory: &Path,
+) -> Result<std::convert::Infallible, String> {
+    conversing(connections, at, terms, directory, std::thread::sleep);
+    Err(format!("{at}: no more connections are taken"))
 }
 
 /// Each of `connections` a conversation on a thread of its own, from the
@@ -687,8 +713,8 @@ mod tests {
     use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature};
 
     use super::{
-        RECORD, Served, TERMS, Terms, Update, answer, conversing, https, mac, record, serve,
-        serve_request,
+        RECORD, Served, TERMS, Terms, Update, answer, bound, conversing, https, mac, record,
+        serve_request, serving,
     };
 
     /// The secret of the key `atomos test` hands the provider in these
@@ -1120,15 +1146,191 @@ mod tests {
         assert_eq!(said(&reply).0, RCODE_NOERROR, "the zone's SOA, answered");
     }
 
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// What has no header to echo is answered with nothing and ends the conversation
+    /// (`answer`'s documentation).
+    ///
+    /// The cases: a message one byte shorter than a DNS header.
+    ///
+    /// Decided by: the connection is closed with no answer.
+    #[test]
+    fn a_message_with_no_header_ends_the_conversation_unanswered() {
+        use std::io::{Read as _, Write as _};
+
+        use atomos_cryptography::tls::Uninterrupted;
+        use atomos_testkit::timeout::Timeout;
+
+        let temporary = workspace("headless");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let mut client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
+            .expect("connected");
+        client.write_all(&[0, 11]).expect("its length");
+        client.write_all(&[0; 11]).expect("eleven bytes");
+        let (accepted, _) = listener.accept().expect("the client's connection");
+        conversing(vec![Ok(accepted)], "127.0.0.1:53", &terms, at, |_| {});
+        let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
+        let mut rest = Vec::new();
+        client.read_to_end(&mut rest).expect("the end");
+        assert_eq!(rest, Vec::<u8>::new(), "nothing answered");
+    }
+
+    /// Technique: state-transition. Oracle: specification.
+    ///
+    /// The zone server answers the zone's questions over TCP at the address it is told
+    /// (`serving`'s documentation).
+    ///
+    /// The cases: from the terms read and the address had to a question answered.
+    ///
+    /// Decided by: the answer echoes the question's id and says NOERROR for the zone's SOA, as
+    /// `answer` does.
+    #[test]
+    fn a_zone_server_answers_the_zone_s_questions_at_its_address() {
+        use std::io::{Read as _, Write as _};
+
+        use atomos_cryptography::tls::Uninterrupted;
+        use atomos_testkit::timeout::Timeout;
+
+        let temporary = workspace("served");
+        let at = temporary.path().to_owned();
+        let _ = handed(&at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        // Told port 0, the listener's port is the one the kernel gave it at
+        // its own bind, and read from it: its own by construction (§5d rule
+        // 37), and listening before anything connects.
+        let (listener, terms) = bound("127.0.0.1:0", &at).expect("the terms and a port");
+        let port = listener.local_addr().expect("its address").port();
+        std::thread::spawn(move || {
+            let _ = serving(listener.incoming(), "127.0.0.1:0", &terms, &at);
+        });
+        let client = std::net::TcpStream::connect(("127.0.0.1", port)).expect("connected");
+        let asked = question("example.com", TYPE_SOA);
+        let length = u16::try_from(asked.len()).expect("short");
+        let mut client = Uninterrupted::new(client, Timeout::Answer.duration());
+        client
+            .write_all(&[&length.to_be_bytes()[..], &asked].concat())
+            .expect("asked");
+        let mut length = [0_u8; 2];
+        client.read_exact(&mut length).expect("the answer's length");
+        let mut reply = vec![0_u8; usize::from(u16::from_be_bytes(length))];
+        client.read_exact(&mut reply).expect("the answer");
+        assert_eq!(&reply[..2], &asked[..2], "the question's own id");
+        assert_eq!(said(&reply).0, RCODE_NOERROR, "the zone's SOA, answered");
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// The zone server ends only by a failure: connections that end are said, never taken for a
+    /// server done (`serving`).
+    ///
+    /// The cases: no connection at all.
+    ///
+    /// Decided by: `serving`'s documentation, the socket named in the failure.
+    #[test]
+    fn a_zone_server_whose_connections_end_says_so() {
+        let temporary = workspace("ended");
+        let at = temporary.path();
+        let terms = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
+        let ended: Vec<std::io::Result<std::net::TcpStream>> = Vec::new();
+        let Err(why) = serving(ended, "127.0.0.1:5300", &terms, at);
+        assert_eq!(why, "127.0.0.1:5300: no more connections are taken");
+    }
+
+    /// Technique: fault-injection. Oracle: specification.
+    ///
+    /// A request whose answer cannot be written is said (`https`'s errors).
+    ///
+    /// The cases: an output that takes nothing.
+    ///
+    /// Decided by: the output's own error is handed on.
+    #[test]
+    fn an_answer_that_cannot_be_written_is_said() {
+        /// An output that takes nothing.
+        struct Refusing;
+
+        impl std::io::Write for Refusing {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::from(std::io::ErrorKind::BrokenPipe))
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let temporary = workspace("unwritten");
+        let at = temporary.path();
+        let _ = handed(
+            at,
+            Protocol::Dyndns2,
+            "https://dyndns.example.net/nic/update",
+            "pass:word",
+        );
+        let unwritten = https(
+            at,
+            false,
+            None,
+            "GET /elsewhere HTTP/1.1\r\n\r\n".as_bytes(),
+            Refusing,
+        )
+        .expect_err("nothing taken");
+        assert_eq!(unwritten.kind(), std::io::ErrorKind::BrokenPipe);
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// `address` is answered with the address the request came from, as socat names it in
+    /// `SOCAT_PEERADDR` (`serve_request`).
+    ///
+    /// The cases: an address socat names and a value that is none.
+    ///
+    /// Decided by: the body is that address; nothing to say is 404.
+    #[test]
+    fn the_address_asked_from_is_the_one_socat_names() {
+        let temporary = workspace("peer");
+        let at = temporary.path();
+        let _ = handed(
+            at,
+            Protocol::Dyndns2,
+            "https://dyndns.example.net/nic/update",
+            "pass:word",
+        );
+        let arguments = [at.display().to_string(), "address".to_owned()];
+        let answered = |peer: Option<&str>| {
+            let mut out = Vec::new();
+            super::serve_request_from(
+                &arguments,
+                peer,
+                "GET / HTTP/1.1\r\n\r\n".as_bytes(),
+                &mut out,
+            )
+            .expect("answered");
+            String::from_utf8(out).expect("text")
+        };
+        let found = answered(Some("203.0.113.7"));
+        assert!(
+            found.starts_with("HTTP/1.1 200 OK\r\n") && found.ends_with("\r\n\r\n203.0.113.7"),
+            "{found}"
+        );
+        for none in [None, Some("203.0.113.7:443")] {
+            let found = answered(none);
+            assert!(
+                found.starts_with("HTTP/1.1 404 Not Found\r\n"),
+                "{none:?}: {found}"
+            );
+        }
+    }
+
     #[test]
     fn a_zone_server_reports_terms_it_cannot_read_and_an_address_it_cannot_have() {
         let temporary = workspace("serving");
         let at = temporary.path();
-        let why = serve("127.0.0.1:0", at).expect_err("no terms");
+        let why = bound("127.0.0.1:0", at).expect_err("no terms");
         assert!(why.starts_with("the provider's terms: "), "{why}");
         let _ = handed(at, Protocol::Rfc2136, "ns1.example.net", "AAECAw==");
         // 192.0.2.1 is TEST-NET-1 (RFC 5737): no machine has it.
-        let why = serve("192.0.2.1:53", at).expect_err("no address to bind");
+        let why = bound("192.0.2.1:53", at).expect_err("no address to bind");
         assert!(
             why.starts_with("192.0.2.1:53: ") && why.ends_with("(os error 99)"),
             "{why}"

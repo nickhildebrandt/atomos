@@ -12,7 +12,7 @@ use std::time::Duration;
 use atomos_test_world::answer::{Answer, Verdict as _};
 use atomos_test_world::claim::Speaks;
 
-use super::{PATIENCE, Prober, itself};
+use super::{PATIENCE, Prober, as_argument, itself};
 use crate::answer::output_within;
 
 /// A TLS server an audit names, as `tls` writes one: its name, its port --
@@ -150,9 +150,19 @@ pub(super) fn audited(namespace: &str, address: Ipv4Addr) -> Answer {
         &target,
     ];
     match after_a_pause(output_within(&argv, PATIENCE), AUDIT_REFILL) {
-        Ok(ran) if ran.worked => Answer::Ok,
-        Ok(ran) => Answer::Failed(findings(&ran.said)),
+        Ok(ran) => ssh_audited(ran.worked, &ran.said),
         Err(why) => Answer::Failed(why),
+    }
+}
+
+/// What `ssh-audit --batch` made of a server, from whether it `worked` --
+/// it exits 0 where it marked nothing failed or warned about -- and what it
+/// `said`: held, or what it found ([`findings`]).
+fn ssh_audited(worked: bool, said: &str) -> Answer {
+    if worked {
+        Answer::Ok
+    } else {
+        Answer::Failed(findings(said))
     }
 }
 
@@ -167,7 +177,15 @@ fn after_a_pause<T>(value: T, pause: Duration) -> T {
 /// `namespace`: nothing, or what it marked -- or, where it marked nothing
 /// and did not pass either, why it could not audit.
 fn ssh_found(namespace: &str, address: Ipv4Addr) -> Result<Option<String>, String> {
-    match audited(namespace, address) {
+    ssh_verdict(audited(namespace, address))
+}
+
+/// What an audit's `answer` ([`audited`]) found: nothing where it held,
+/// what `ssh-audit` marked failed or warned about, or -- where it marked
+/// nothing and failed all the same, or answered otherwise -- why it could
+/// not audit.
+fn ssh_verdict(answer: Answer) -> Result<Option<String>, String> {
+    match answer {
         Answer::Ok => Ok(None),
         Answer::Failed(found) if found.contains("[fail]") || found.contains("[warn]") => {
             Ok(Some(found))
@@ -193,7 +211,13 @@ fn tls_audited(
     root: Option<&Path>,
     how: &str,
 ) -> Answer {
-    match tls_found(namespace, at, name, root, how) {
+    tls_answer(tls_found(namespace, at, name, root, how))
+}
+
+/// What the TLS checker's `found` answers: held where it found nothing,
+/// failed with each finding, or with why it did not finish.
+fn tls_answer(found: Result<Vec<String>, String>) -> Answer {
+    match found {
         Ok(found) if found.is_empty() => Answer::Ok,
         Ok(found) => Answer::Failed(found.join("; ")),
         Err(why) => Answer::Failed(why),
@@ -210,24 +234,38 @@ fn tls_found(
     root: Option<&Path>,
     how: &str,
 ) -> Result<Vec<String>, String> {
-    let program = itself()?;
-    let (address, port) = (address.to_string(), port.to_string());
-    let root = root.map_or_else(|| "-".to_owned(), |root| root.display().to_string());
-    let argv = [
-        "ip",
-        "netns",
-        "exec",
-        namespace,
-        &program,
-        "audit-tls",
-        &address,
-        &port,
-        name,
-        &root,
-        how,
+    let mut argv = vec![
+        "ip".to_owned(),
+        "netns".to_owned(),
+        "exec".to_owned(),
+        namespace.to_owned(),
+        as_argument(&itself()?)?,
     ];
-    let ran = output_within(&argv, AUDITING)?;
+    argv.extend(audit_tls((address, port), name, root, how));
+    let ran = output_within(
+        &argv.iter().map(String::as_str).collect::<Vec<_>>(),
+        AUDITING,
+    )?;
     checked(&ran.said, ran.worked)
+}
+
+/// `audit-tls` and its arguments, as this daemon reads them
+/// (`crate::tls::audit`): the address, the port, the name, the root to
+/// trust -- `-` where none is held -- and how the server is met.
+fn audit_tls(
+    (address, port): (Ipv4Addr, u16),
+    name: &str,
+    root: Option<&Path>,
+    how: &str,
+) -> [String; 6] {
+    [
+        "audit-tls".to_owned(),
+        address.to_string(),
+        port.to_string(),
+        name.to_owned(),
+        root.map_or_else(|| "-".to_owned(), |root| root.display().to_string()),
+        how.to_owned(),
+    ]
 }
 
 /// What the TLS checker said, as findings: none where it `worked`, a line
@@ -269,9 +307,16 @@ pub(crate) fn findings(said: &str) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use atomos_test_world::answer::Answer;
 
-    use super::{audit_answer, checked, findings, tls_target};
+    use super::super::ssh::tests::{ON_LAB, beside_on_lab};
+    use super::super::tests::standing_nowhere;
+    use super::{
+        audit_answer, audit_tls, checked, findings, ssh_audited, ssh_verdict, tls_answer,
+        tls_target,
+    };
 
     #[test]
     fn an_audit_waits_until_the_connections_it_took_are_given_back() {
@@ -402,6 +447,159 @@ mod tests {
         assert_eq!(
             checked("audit-tls: 10.0.0.1:x is no address and port\n", false),
             Err("audit-tls: 10.0.0.1:x is no address and port".to_owned())
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// Q-249, an audit is asked from a network the prober stands on, of an SSH server or a TLS
+    /// server by its name.
+    ///
+    /// The cases: no wire on the network, a target that is neither.
+    ///
+    /// Decided by: the claim is not asked, and says why.
+    #[test]
+    fn an_audit_that_cannot_be_asked_says_why_whatever_it_should_find() {
+        for should in [true, false] {
+            assert_eq!(
+                standing_nowhere().audited_by(("lab", "lab"), "ssh", should),
+                Answer::Failed("not asked: no wire is on lab".to_owned())
+            );
+            assert_eq!(
+                beside_on_lab().audited_by(("lab", "lab"), "gw.example.org:0", should),
+                Answer::Failed(
+                    "not asked: \"gw.example.org:0\" is no TLS server's name".to_owned()
+                )
+            );
+        }
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// Q-249, `ssh-audit --batch` passes a server where it exits 0, having marked nothing
+    /// failed or warned about (ssh-audit's README, "exit codes").
+    ///
+    /// The cases: its status, what it said.
+    ///
+    /// Decided by: its exit status, and what `findings` reads of it.
+    #[test]
+    fn ssh_audit_holds_where_it_exits_well_and_says_its_marks_where_not() {
+        assert_eq!(
+            ssh_audited(true, "(gen) banner: SSH-2.0-OpenSSH_10.0\n"),
+            Answer::Ok
+        );
+        let warned = "(kex) curve25519-sha256 -- [warn] does not provide protection against \
+                      post-quantum attacks\n";
+        assert_eq!(
+            ssh_audited(false, warned),
+            Answer::Failed(
+                "(kex) curve25519-sha256 -- [warn] does not provide protection against \
+                 post-quantum attacks"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            ssh_audited(false, "cannot connect to 10.9.0.20 port 22\n"),
+            Answer::Failed("ssh-audit: cannot connect to 10.9.0.20 port 22".to_owned())
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// Q-249, an audit finds something weak, nothing, or could not audit -- the last never a
+    /// pass whatever the claim wants.
+    ///
+    /// The cases: of the audit's answer (held, failed with a mark of each kind, failed without
+    /// one, any other answer).
+    ///
+    /// Decided by: ssh-audit's marks `[fail]` and `[warn]`.
+    #[test]
+    fn what_ssh_audit_marked_is_found_and_anything_else_is_no_audit() {
+        assert_eq!(ssh_verdict(Answer::Ok), Ok(None));
+        for marked in [
+            "(key) ssh-rsa -- [fail] using broken SHA-1 hash algorithm",
+            "(kex) curve25519-sha256 -- [warn] does not provide protection",
+        ] {
+            assert_eq!(
+                ssh_verdict(Answer::Failed(marked.to_owned())),
+                Ok(Some(marked.to_owned()))
+            );
+        }
+        assert_eq!(
+            ssh_verdict(Answer::Failed("ssh-audit: cannot connect".to_owned())),
+            Err("ssh-audit: cannot connect".to_owned())
+        );
+        assert_eq!(
+            ssh_verdict(Answer::Elsewhere("the gateway's".to_owned())),
+            Err("ssh-audit: the gateway's".to_owned())
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// Q-249, the TLS checker passes a server where it found nothing.
+    ///
+    /// The cases: nothing found, findings, no audit.
+    ///
+    /// Decided by: the claim's verdict.
+    #[test]
+    fn the_tls_checker_holds_where_it_found_nothing_and_fails_with_each_finding() {
+        assert_eq!(tls_answer(Ok(Vec::new())), Answer::Ok);
+        assert_eq!(
+            tls_answer(Ok(vec![
+                "TLS 1.2 is agreed".to_owned(),
+                "the group ffdhe2048 is agreed".to_owned()
+            ])),
+            Answer::Failed("TLS 1.2 is agreed; the group ffdhe2048 is agreed".to_owned())
+        );
+        assert_eq!(
+            tls_answer(Err(
+                "audit-tls: 10.9.0.20:x is no address and port".to_owned()
+            )),
+            Answer::Failed("audit-tls: 10.9.0.20:x is no address and port".to_owned())
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// Q-249, the TLS checker trusts the instance's root where the prober holds it, and audits
+    /// without one otherwise.
+    ///
+    /// The cases: a root, none.
+    ///
+    /// Decided by: what `audit-tls` reads (src/tls.rs, `audit`): address, port, name, root or
+    /// `-`, and how the server is met.
+    #[test]
+    fn the_tls_checker_is_told_the_root_it_trusts_or_none() {
+        let at = (ON_LAB, 4460);
+        assert_eq!(
+            audit_tls(at, "gw.example.org", None, "nts"),
+            [
+                "audit-tls",
+                "10.9.0.20",
+                "4460",
+                "gw.example.org",
+                "-",
+                "nts"
+            ]
+            .map(str::to_owned)
+        );
+        assert_eq!(
+            audit_tls(
+                at,
+                "gw.example.org",
+                Some(Path::new("/run/atomos-probe/root.pem")),
+                "page"
+            ),
+            [
+                "audit-tls",
+                "10.9.0.20",
+                "4460",
+                "gw.example.org",
+                "/run/atomos-probe/root.pem",
+                "page"
+            ]
+            .map(str::to_owned)
         );
     }
 }

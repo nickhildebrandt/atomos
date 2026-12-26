@@ -136,20 +136,14 @@ impl Served {
 /// what the server at the address shows a client for the name, said finding
 /// by finding.
 pub(crate) fn audit(arguments: &[String]) -> ExitCode {
-    let [address, port, name, root, what] = arguments else {
-        eprintln!("{USAGE}");
-        return ExitCode::FAILURE;
+    let (address, name, root, served) = match told(arguments) {
+        Ok(told) => told,
+        Err(why) => {
+            eprintln!("{why}");
+            return ExitCode::FAILURE;
+        }
     };
-    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
-        eprintln!("audit-tls: {address}:{port} is no address and port");
-        return ExitCode::FAILURE;
-    };
-    let Some(served) = Served::written(what) else {
-        eprintln!("{USAGE}");
-        return ExitCode::FAILURE;
-    };
-    let root = (root != "-").then(|| Path::new(root.as_str()));
-    let found = findings(SocketAddrV4::new(address, port), name, root, served);
+    let found = findings(address, name, root, served);
     for finding in &found {
         println!("{finding}");
     }
@@ -158,6 +152,23 @@ pub(crate) fn audit(arguments: &[String]) -> ExitCode {
     } else {
         ExitCode::FAILURE
     }
+}
+
+/// What `audit-tls` is told, read: the server's address, the name, the
+/// root where one is held (`-` where none is) and how the server is met --
+/// or what to say instead, where it is told otherwise.
+fn told(arguments: &[String]) -> Result<(SocketAddrV4, &str, Option<&Path>, Served), String> {
+    let [address, port, name, root, what] = arguments else {
+        return Err(USAGE.to_owned());
+    };
+    let (Ok(address), Ok(port)) = (address.parse::<Ipv4Addr>(), port.parse::<u16>()) else {
+        return Err(format!(
+            "audit-tls: {address}:{port} is no address and port"
+        ));
+    };
+    let served = Served::written(what).ok_or_else(|| USAGE.to_owned())?;
+    let root = (root != "-").then(|| Path::new(root.as_str()));
+    Ok((SocketAddrV4::new(address, port), name, root, served))
 }
 
 /// Each finding of the server at `address` for `name`, trusting `root` where
@@ -183,7 +194,7 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
     if served == Served::Page {
         found.extend(match headers(&mut met.stream, name) {
             Ok(head) => strict(&head),
-            Err(error) => Some(error.to_string()),
+            Err(error) => Some(said(&error)),
         });
     }
     // Closed before the next is opened: a server that takes one connection
@@ -717,6 +728,305 @@ mod tests {
             group(&met, "X25519MLKEM768").as_deref(),
             Some("the server's hello names no group, where X25519MLKEM768 is asked of it")
         );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// `audit-tls <address> <port> <name> <root|-> <page|bare|nts>` (its usage).
+    ///
+    /// The cases: too few arguments, too many, an address, a port, a way to meet it that is
+    /// none, a root held and none.
+    ///
+    /// Decided by: the usage, and the address and port said back where they are no address and
+    /// port.
+    #[test]
+    fn what_audit_tls_is_told_is_read_as_its_usage_says() {
+        let told = |arguments: &[&str]| {
+            let arguments: Vec<String> = arguments.iter().map(|word| (*word).to_owned()).collect();
+            super::told(&arguments).map(|(at, name, root, served)| {
+                (at, name.to_owned(), root.map(Path::to_path_buf), served)
+            })
+        };
+        let usage = Err(super::USAGE.to_owned());
+        assert_eq!(told(&[]), usage);
+        assert_eq!(told(&["127.0.0.1", "443", "site.test", "-"]), usage);
+        assert_eq!(
+            told(&["127.0.0.1", "443", "site.test", "-", "page", "more"]),
+            usage
+        );
+        assert_eq!(told(&["127.0.0.1", "443", "site.test", "-", "ntp"]), usage);
+        assert_eq!(
+            told(&["site.test", "443", "site.test", "-", "page"]),
+            Err("audit-tls: site.test:443 is no address and port".to_owned())
+        );
+        assert_eq!(
+            told(&["127.0.0.1", "65536", "site.test", "-", "page"]),
+            Err("audit-tls: 127.0.0.1:65536 is no address and port".to_owned())
+        );
+        let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, 443);
+        assert_eq!(
+            told(&["127.0.0.1", "443", "site.test", "-", "nts"]),
+            Ok((at, "site.test".to_owned(), None, Served::Nts))
+        );
+        assert_eq!(
+            told(&["127.0.0.1", "443", "site.test", "/run/root.crt", "page"]),
+            Ok((
+                at,
+                "site.test".to_owned(),
+                Some("/run/root.crt".into()),
+                Served::Page
+            ))
+        );
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// The checker says each finding on a line of its own and ends in success only where it
+    /// found none (the module's documentation).
+    ///
+    /// The cases: a server that holds met bare and the same met as a page, which says no
+    /// Strict-Transport-Security.
+    ///
+    /// Decided by: the exit status, as `findings` -- held to the server by its own tests -- has
+    /// it.
+    #[test]
+    fn audit_tls_succeeds_where_nothing_is_found_and_fails_where_anything_is() {
+        let temporary = directory("audited");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(at, &["-tls1_3", "-groups", "X25519MLKEM768/X25519:P-256"]);
+        let root = at.join("server.crt").display().to_string();
+        let audited = |what: &str| {
+            super::audit(
+                &["127.0.0.1", &server.1.to_string(), "site.test", &root, what].map(str::to_owned),
+            )
+        };
+        assert_eq!(audited("bare"), std::process::ExitCode::SUCCESS);
+        assert_eq!(audited("page"), std::process::ExitCode::FAILURE);
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// A page whose headers are not answered is a finding, said whole (the module's "a page is
+    /// answered with Strict-Transport-Security").
+    ///
+    /// The cases: a server of TLS 1.3 that wants a client's certificate and refuses at the
+    /// request.
+    ///
+    /// Decided by: the finding is the header read's own error, "reading the answer to /".
+    #[test]
+    fn a_page_that_is_not_answered_after_its_handshake_is_found_out() {
+        let temporary = directory("unanswered");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(
+            at,
+            &[
+                "-tls1_3",
+                "-groups",
+                "X25519MLKEM768/X25519:P-256",
+                "-Verify",
+                "1",
+                "-CAfile",
+                "server.crt",
+            ],
+        );
+        let found = findings(
+            server.at(),
+            "site.test",
+            Some(&at.join("server.crt")),
+            Served::Page,
+        );
+        assert!(
+            found
+                .iter()
+                .any(|finding| finding.starts_with("reading the answer to /: ")),
+            "{found:?}"
+        );
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// A client that lists the hybrid and shares X25519 alone is to be served (decision 0066,
+    /// the module's documentation).
+    ///
+    /// The cases: a server of P-256 alone, which has neither.
+    ///
+    /// Decided by: the group P-256 agreed is said, and both a client of X25519 alone and one
+    /// that lists the hybrid are said refused.
+    #[test]
+    fn a_server_of_neither_the_hybrid_nor_x25519_is_found_out_for_each_client() {
+        let temporary = directory("p256");
+        let at = temporary.path();
+        certificate(at, &EC, "DNS:site.test", &["-days", "2"]);
+        let server = Server::start(at, &["-tls1_3", "-groups", "P-256"]);
+        let found = findings(
+            server.at(),
+            "site.test",
+            Some(&at.join("server.crt")),
+            Served::Bare,
+        );
+        assert_eq!(found.len(), 3, "{found:?}");
+        assert_eq!(
+            found[0],
+            "the key is agreed in secp256r1, where X25519MLKEM768 is asked of it"
+        );
+        assert_eq!(
+            found[1],
+            "a client without the hybrid, offering x25519 alone, is refused"
+        );
+        assert!(
+            found[2].starts_with(
+                "a client that lists the hybrid and shares a key of x25519 alone is refused: \
+                 no handshake: "
+            ),
+            "{found:?}"
+        );
+    }
+
+    /// Technique: boundary. Oracle: observation.
+    ///
+    /// A server that shows no certificate is a finding (the module's "the certificate is for
+    /// the name").
+    ///
+    /// The cases: a chain of none -- `OpenSSL's` own server of TLS 1.2 with anonymous
+    /// Diffie-Hellman alone.
+    ///
+    /// Decided by: the one finding, "no certificate is shown", and no other asked of a
+    /// certificate that is not there.
+    #[test]
+    fn a_server_that_shows_no_certificate_is_found_out() {
+        use openssl::ssl::SslVersion;
+
+        use super::{certificate as judged, connected};
+        use crate::handshake::{Offer, handshake};
+
+        let temporary = directory("anonymous");
+        let at = temporary.path();
+        let server = Server::start(at, &["-nocert", "-tls1_2", "-cipher", "aNULL:@SECLEVEL=0"]);
+        let met = handshake(
+            connected(server.at()).expect("a connection"),
+            "site.test",
+            &Offer {
+                versions: (SslVersion::TLS1_2, SslVersion::TLS1_2),
+                groups: None,
+                ..Offer::tls13()
+            },
+        )
+        .expect("a handshake");
+        assert_eq!(met.chain, Vec::<openssl::x509::X509>::new(), "no chain");
+        assert_eq!(judged(&met, "site.test"), ["no certificate is shown"]);
+    }
+
+    /// A certificate of `key`'s, signed by itself with `digest`, for
+    /// `common_name` where there is one, valid from `from` days from now
+    /// for a day: made in this process.
+    fn made(
+        key: &openssl::pkey::PKey<openssl::pkey::Private>,
+        common_name: Option<&str>,
+        from: u32,
+        digest: openssl::hash::MessageDigest,
+    ) -> openssl::x509::X509 {
+        let mut name = openssl::x509::X509NameBuilder::new().expect("a name");
+        name.append_entry_by_text("O", "a test's")
+            .expect("an organisation");
+        if let Some(common_name) = common_name {
+            name.append_entry_by_text("CN", common_name)
+                .expect("a common name");
+        }
+        let name = name.build();
+        let mut built = openssl::x509::X509Builder::new().expect("a builder");
+        built.set_version(2).expect("version 3");
+        built.set_subject_name(&name).expect("its subject");
+        built.set_issuer_name(&name).expect("its issuer");
+        built.set_pubkey(key).expect("its key");
+        let from_then = openssl::asn1::Asn1Time::days_from_now(from).expect("a time");
+        let until = openssl::asn1::Asn1Time::days_from_now(from + 1).expect("a time");
+        built.set_not_before(&from_then).expect("its start");
+        built.set_not_after(&until).expect("its end");
+        built.sign(key, digest).expect("signed");
+        built.build()
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// A certificate is within its lifetime now (the module's documentation).
+    ///
+    /// The cases: one that begins tomorrow and one that holds today.
+    ///
+    /// Decided by: the finding names the time it begins at, as the certificate says it.
+    #[test]
+    fn a_certificate_not_valid_yet_is_found_out_with_its_beginning() {
+        use openssl::hash::MessageDigest;
+
+        let key = openssl::pkey::PKey::generate_ed25519().expect("a key");
+        let tomorrow = made(&key, Some("site.test"), 1, MessageDigest::null());
+        assert_eq!(
+            super::lifetime(&tomorrow),
+            Some(format!(
+                "the certificate is not valid before {}",
+                tomorrow.not_before()
+            ))
+        );
+        let today = made(&key, Some("site.test"), 0, MessageDigest::null());
+        assert_eq!(super::lifetime(&today), None);
+    }
+
+    /// Technique: partition, boundary. Oracle: specification.
+    ///
+    /// A certificate's key is EC of 256 bits or more, RSA of 3072 or more, or Ed25519 or Ed448
+    /// (the module's documentation).
+    ///
+    /// The cases: by kind of key, with EC's boundary below 256.
+    ///
+    /// Decided by: the documentation's classes -- Ed25519 and Ed448 hold, EC of 224 bits and
+    /// DSA do not, said with the bits or the kind.
+    #[test]
+    fn a_certificate_s_key_is_held_to_its_kind_and_its_bits() {
+        use openssl::hash::MessageDigest;
+        use openssl::pkey::PKey;
+
+        for edwards in [PKey::generate_ed25519(), PKey::generate_ed448()] {
+            let key = edwards.expect("a key");
+            let shown = made(&key, Some("site.test"), 0, MessageDigest::null());
+            assert_eq!(super::strength(&shown), None, "{:?}", key.id());
+        }
+        let p224 = openssl::ec::EcGroup::from_curve_name(openssl::nid::Nid::SECP224R1)
+            .and_then(|group| openssl::ec::EcKey::generate(&group))
+            .and_then(PKey::from_ec_key)
+            .expect("a key of P-224");
+        let shown = made(&p224, Some("site.test"), 0, MessageDigest::sha256());
+        assert_eq!(
+            super::strength(&shown).as_deref(),
+            Some("the certificate's key is EC of 224 bits")
+        );
+        let dsa = openssl::dsa::Dsa::generate(2048)
+            .and_then(PKey::from_dsa)
+            .expect("a key of DSA");
+        let shown = made(&dsa, Some("site.test"), 0, MessageDigest::sha256());
+        assert_eq!(
+            super::strength(&shown).as_deref(),
+            Some("the certificate's key is of a kind not asked for: Id(116)"),
+            "NID_dsa"
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A finding names the certificate it is of (the module's findings).
+    ///
+    /// The cases: a subject with a common name and one without.
+    ///
+    /// Decided by: the common name where there is one, "a certificate" where there is none.
+    #[test]
+    fn a_certificate_is_named_by_its_common_name_or_as_a_certificate() {
+        use openssl::hash::MessageDigest;
+
+        let key = openssl::pkey::PKey::generate_ed25519().expect("a key");
+        let named_so = made(&key, Some("site.test"), 0, MessageDigest::null());
+        assert_eq!(super::subject(&named_so), "the certificate of site.test");
+        let nameless = made(&key, None, 0, MessageDigest::null());
+        assert_eq!(super::subject(&nameless), "a certificate");
     }
 
     #[test]

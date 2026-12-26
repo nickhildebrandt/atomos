@@ -13,7 +13,10 @@ use atomos_error::said;
 use atomos_test_world::Kind;
 
 use super::clock::SERVED_AT;
-use super::{Address, HANDED, INTERNET, Internet, Network, Prober, RUN, Side, Stand, itself, run};
+use super::{
+    Address, HANDED, INTERNET, Internet, Network, Prober, RUN, Side, Stand, as_argument, itself,
+    run,
+};
 use crate::answer::{output_within, start};
 use crate::asked::Service;
 
@@ -174,9 +177,61 @@ pub(super) fn zone() -> String {
 
 /// The world's zone, as the prober was handed it.
 pub(super) fn the_world_s_zone() -> Result<crate::dns::Zone, String> {
-    std::fs::read_to_string(zone())
+    the_zone_in(Path::new(&zone()))
+}
+
+/// The world's zone, as the file at `path` holds it.
+fn the_zone_in(path: &Path) -> Result<crate::dns::Zone, String> {
+    std::fs::read_to_string(path)
         .map_err(|error| format!("the world's zone: {}", said(&error)))
         .and_then(|text| crate::dns::Zone::read(&text))
+}
+
+/// The addresses the world has its time servers `clocks` at, in their
+/// order: each where it is written as one, or where `zone` gives its name.
+fn clocks_at(zone: &crate::dns::Zone, clocks: &[String]) -> Result<Vec<Ipv4Addr>, String> {
+    clocks
+        .iter()
+        .map(|clock| {
+            where_the_world_has(zone, clock)
+                .ok_or_else(|| format!("the world has no address for the time server {clock}"))
+        })
+        .collect()
+}
+
+/// Where the internet between the ways out joins the side at `index` of
+/// those it joins: its own address on the internet's bridge, out of the
+/// shared address space RFC 6598 keeps for a provider's own -- out of the
+/// way of any network a configuration names.
+fn along(index: usize) -> String {
+    format!("100.64.0.{}", index + 1)
+}
+
+/// The routes along the internet between `worlds`, each the namespace it
+/// is laid in, where it goes and the address it goes via: every side
+/// routing the others' networks along the internet to the side each is,
+/// and everything else to the first side the world's servers answer on --
+/// one the prober hands the machine its address on, or stands beyond its
+/// provider on -- as one internet has one of each.
+fn routes_along(worlds: &[&Side]) -> Vec<(String, String, String)> {
+    let served = worlds
+        .iter()
+        .position(|side| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }));
+    let mut routes = Vec::new();
+    for (index, side) in worlds.iter().enumerate() {
+        let others = worlds
+            .iter()
+            .enumerate()
+            .filter(|(other, _)| *other != index)
+            .filter_map(|(other, theirs)| Some((theirs.subnet()?, along(other))));
+        for (subnet, via) in others {
+            routes.push((side.namespace.clone(), subnet, via));
+        }
+        if let Some(served) = served.filter(|served| *served != index) {
+            routes.push((side.namespace.clone(), "default".to_owned(), along(served)));
+        }
+    }
+    routes
 }
 
 /// Where the world has `host`: at the address it is written as, or at the
@@ -294,7 +349,7 @@ pub(super) fn relayed(namespace: &str, addresses: &[Ipv4Addr]) -> Result<Vec<Str
     ]
     .map(str::to_owned)
     .to_vec();
-    argv.extend([itself()?, "serve-time".to_owned()]);
+    argv.extend([as_argument(&itself()?)?, "serve-time".to_owned()]);
     argv.extend(addresses.iter().map(ToString::to_string));
     Ok(argv)
 }
@@ -310,13 +365,10 @@ pub(super) fn certified_apart(
     let key_at = certified
         .find("-----BEGIN PRIVATE KEY-----")
         .ok_or_else(|| format!("{what} was handed no certificate and key"))?;
-    std::fs::create_dir_all(directory).map_err(|error| said(&error))?;
-    run(&["chmod", "0700", &directory.to_string_lossy()])?;
+    crate::restricted::directory(directory)?;
     let written = |name: &str, contents: &str| {
         let path = directory.join(name);
-        std::fs::write(&path, contents)
-            .map_err(|error| format!("{}: {}", path.display(), said(&error)))?;
-        run(&["chmod", "0600", &path.to_string_lossy()]).map(|_| path)
+        crate::restricted::file(&path, contents.as_bytes()).map(|()| path)
     };
     Ok((
         written("certificate.pem", &certified[..key_at])?,
@@ -408,7 +460,7 @@ fn listened_at(
 fn page_server(
     (address, port): (Ipv4Addr, u16),
     (certificate, key): (&Path, &Path),
-    (myself, served): (&Path, &Path),
+    (myself, served): (&str, &Path),
 ) -> (String, String) {
     (
         format!(
@@ -416,7 +468,7 @@ fn page_server(
             certificate.display(),
             key.display()
         ),
-        format!("EXEC:{} serve-page {}", myself.display(), served.display()),
+        format!("EXEC:{myself} serve-page {}", served.display()),
     )
 }
 
@@ -432,15 +484,7 @@ impl Prober {
         resolvers: &[Resolver],
         certified: &str,
     ) -> Result<(), String> {
-        let Some(namespace) = self
-            .sides
-            .iter()
-            .find(|side| {
-                side.network.way_out()
-                    && matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. })
-            })
-            .map(|side| side.namespace.clone())
-        else {
+        let Some(namespace) = self.the_world_s_side().map(|side| side.namespace.clone()) else {
             return Ok(());
         };
         let tls = resolvers_certified(resolvers, certified, &Path::new(RUN).join("resolvers"))?;
@@ -448,7 +492,7 @@ impl Prober {
             on_the_loopback(&namespace, address)?;
             let argv = resolver(
                 &namespace,
-                &itself()?,
+                &as_argument(&itself()?)?,
                 address,
                 tls.as_ref().filter(|_| over_tls),
             );
@@ -474,25 +518,16 @@ impl Prober {
         if clocks.is_empty() {
             return Ok(());
         }
-        let zone = the_world_s_zone()?;
-        let addresses = clocks
-            .iter()
-            .map(|clock| {
-                where_the_world_has(&zone, clock)
-                    .ok_or_else(|| format!("the world has no address for the time server {clock}"))
-            })
-            .collect::<Result<Vec<Ipv4Addr>, String>>()?;
+        let addresses = clocks_at(&the_world_s_zone()?, clocks)?;
         let directory = Path::new(RUN).join("clock");
         let (certificate, key) = certified_apart(&directory, certified, "the world's clock")?;
         let relaying = super::clock::on_the_machine_s(Path::new(super::clock::PORT));
-        let private = |path: &Path| run(&["chmod", "0700", &path.to_string_lossy()]);
         for namespace in self.worlds() {
             for address in &addresses {
                 on_the_loopback(&namespace, *address)?;
             }
             let own = directory.join(&namespace);
-            std::fs::create_dir_all(&own).map_err(|error| said(&error))?;
-            private(&own)?;
+            crate::restricted::directory(&own)?;
             let configuration = own.join("chrony.conf");
             std::fs::write(&configuration, served(&own, (&certificate, &key), relaying))
                 .map_err(|error| said(&error))?;
@@ -547,8 +582,7 @@ impl Prober {
                 .collect::<String>(),
         )
         .map_err(|error| format!("{}: {}", served.display(), said(&error)))?;
-        let myself = std::env::current_exe()
-            .map_err(|error| format!("the daemon's own path: {}", said(&error)))?;
+        let myself = as_argument(&itself()?)?;
         for namespace in self.worlds() {
             for &(address, port) in &places {
                 on_the_loopback(&namespace, address)?;
@@ -595,23 +629,10 @@ impl Prober {
     /// others' networks along it -- and everything else to the one the
     /// world's servers answer on, as one internet has one of each.
     pub(super) fn internet(&self) -> Result<(), String> {
-        let worlds: Vec<&Side> = self
-            .sides
-            .iter()
-            .filter(|side| {
-                side.network.way_out()
-                    && matches!(
-                        side.stand,
-                        Stand::Server { .. } | Stand::Beside { .. } | Stand::Beyond { .. }
-                    )
-            })
-            .collect();
+        let worlds = self.ways_out();
         if worlds.len() < 2 {
             return Ok(());
         }
-        // Out of the way of any network a configuration names: the shared
-        // address space RFC 6598 keeps for a provider's own.
-        let along = |index: usize| format!("100.64.0.{}", index + 1);
         run(&["ip", "netns", "add", INTERNET])?;
         run(&[
             "ip", "-n", INTERNET, "link", "add", "between", "type", "bridge",
@@ -659,49 +680,42 @@ impl Prober {
                 "net.ipv4.ip_forward=1",
             ])?;
         }
-        let served = worlds
-            .iter()
-            .position(|side| matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. }));
-        for (index, side) in worlds.iter().enumerate() {
-            for (other, theirs) in worlds.iter().enumerate() {
-                if let Some(subnet) = theirs.subnet().filter(|_| other != index) {
-                    run(&[
-                        "ip",
-                        "-n",
-                        &side.namespace,
-                        "route",
-                        "replace",
-                        &subnet,
-                        "via",
-                        &along(other),
-                    ])?;
-                }
-            }
-            if let Some(served) = served.filter(|served| *served != index) {
-                run(&[
-                    "ip",
-                    "-n",
-                    &side.namespace,
-                    "route",
-                    "replace",
-                    "default",
-                    "via",
-                    &along(served),
-                ])?;
-            }
+        for (namespace, to, via) in routes_along(&worlds) {
+            run(&["ip", "-n", &namespace, "route", "replace", &to, "via", &via])?;
         }
         Ok(())
+    }
+
+    /// The sides of the ways out the internet between them joins: those of
+    /// a network the internet is behind, where the prober hands the machine
+    /// its address, stands beside it or stands beyond its provider.
+    fn ways_out(&self) -> Vec<&Side> {
+        self.sides
+            .iter()
+            .filter(|side| {
+                side.network.way_out()
+                    && matches!(
+                        side.stand,
+                        Stand::Server { .. } | Stand::Beside { .. } | Stand::Beyond { .. }
+                    )
+            })
+            .collect()
+    }
+
+    /// The side the world's servers answer on: the first of a network the
+    /// internet is behind where the prober hands the machine its address or
+    /// stands beyond its provider.
+    fn the_world_s_side(&self) -> Option<&Side> {
+        self.sides.iter().find(|side| {
+            side.network.way_out()
+                && matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. })
+        })
     }
 
     /// An address of the world's, where the prober is the machine's way to
     /// the internet: its own there.
     pub(super) fn world(&self) -> Option<Ipv4Addr> {
-        self.sides
-            .iter()
-            .find(|side| {
-                side.network.way_out()
-                    && matches!(side.stand, Stand::Server { .. } | Stand::Beyond { .. })
-            })
+        self.the_world_s_side()
             .and_then(|side| self.own.get(&side.network.name).copied())
     }
 }
@@ -713,7 +727,7 @@ mod tests {
 
     use atomos_test_world::Kind;
 
-    use crate::probe::{Address, Internet};
+    use crate::probe::{Address, Internet, Network, Side, Stand};
 
     #[test]
     fn a_world_not_handed_to_this_machine_is_no_zone_and_says_so() {
@@ -783,10 +797,7 @@ mod tests {
                     Path::new("/run/p/certificate.pem"),
                     Path::new("/run/p/key.pem")
                 ),
-                (
-                    Path::new("/usr/bin/atomos-testd"),
-                    Path::new("/run/p/pages")
-                )
+                ("/usr/bin/atomos-testd", Path::new("/run/p/pages"))
             ),
             (
                 format!(
@@ -1142,7 +1153,7 @@ mod tests {
             ],
         )
         .expect("this program");
-        let itself = super::itself().expect("this program");
+        let itself = super::itself().expect("this program").display().to_string();
         assert_eq!(
             relayed,
             [
@@ -1185,5 +1196,339 @@ mod tests {
             super::served(own, files, false),
             format!("local stratum 1\nallow\n{common}")
         );
+    }
+
+    /// The prober's side on `name`, in a namespace of its own named for it:
+    /// what the internet is to the network, how the prober stands there and
+    /// how the machine is addressed.
+    fn side(name: &str, internet: Internet, stand: Stand, address: Address) -> Side {
+        Side {
+            network: Network {
+                name: name.to_owned(),
+                provider: false,
+                address,
+                vlan: None,
+                internet,
+                range: None,
+                subnet: None,
+            },
+            wire: None,
+            namespace: format!("ns-{name}"),
+            stand,
+            named: None,
+            another: None,
+        }
+    }
+
+    /// A network the prober hands the machine its address on, as the
+    /// internet: at `own`, the machine at `target`, of a /24.
+    fn server(own: [u8; 4], target: [u8; 4]) -> Stand {
+        Stand::Server {
+            own: Ipv4Addr::from(own),
+            target: Ipv4Addr::from(target),
+            prefix: 24,
+        }
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The prober serves the world's zone as the machine that runs the test signed it
+    /// (docs/boot/testd.md).
+    ///
+    /// The cases: a signed zone, a file that is no zone, no file.
+    ///
+    /// Decided by: the zone `atomos test` signs answers its server's name; the reader's and the
+    /// kernel's refusals are said.
+    #[test]
+    fn the_world_s_zone_is_read_from_the_file_it_was_handed_in() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("zone");
+        let world = atomos_engine::world::signed(
+            std::time::SystemTime::now(),
+            &["status.example.net".to_owned()],
+        )
+        .expect("signed");
+        std::fs::write(&path, &world.zone).expect("handed");
+        let zone = super::the_zone_in(&path).expect("read");
+        assert!(super::where_the_world_has(&zone, "status.example.net").is_some());
+        std::fs::write(&path, "no zone at all\n").expect("handed");
+        assert_eq!(
+            super::the_zone_in(&path).map(drop),
+            Err(
+                "zone, line 1: a record is its owner, its type, how long it is kept and its \
+                 data in hex"
+                    .to_owned()
+            )
+        );
+        let why = super::the_zone_in(&directory.path().join("absent")).expect_err("no file");
+        assert!(
+            why.starts_with("the world's zone: ") && why.ends_with("(os error 2)"),
+            "{why}"
+        );
+    }
+
+    /// Technique: partition. Oracle: relation.
+    ///
+    /// The world's clock answers at the addresses the machine is configured to keep time from
+    /// (decision 0132).
+    ///
+    /// The cases: an address, a name the zone has, a name it has not.
+    ///
+    /// Decided by: the zone as `atomos test` signs it, and the order the configuration gives.
+    #[test]
+    fn each_time_server_is_at_its_written_address_or_where_the_zone_names_it() {
+        let world = atomos_engine::world::signed(
+            std::time::SystemTime::now(),
+            &["ptbtime1.ptb.de".to_owned()],
+        )
+        .expect("signed");
+        let zone = crate::dns::Zone::read(&world.zone).expect("read");
+        let named = super::where_the_world_has(&zone, "ptbtime1.ptb.de").expect("placed");
+        assert_eq!(
+            super::clocks_at(
+                &zone,
+                &["10.0.0.123".to_owned(), "ptbtime1.ptb.de".to_owned()]
+            ),
+            Ok(vec![Ipv4Addr::new(10, 0, 0, 123), named])
+        );
+        assert_eq!(super::clocks_at(&zone, &[]), Ok(Vec::new()));
+        assert_eq!(
+            super::clocks_at(
+                &zone,
+                &["ptbtime1.ptb.de".to_owned(), "ntp.example.org".to_owned()]
+            ),
+            Err("the world has no address for the time server ntp.example.org".to_owned())
+        );
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// Two sites of a project, each behind its provider, reach each other over one internet,
+    /// which also has the world's servers (round 15, a link between sites).
+    ///
+    /// The cases: the stands -- the world handed out (server), a neighbour (beside), beyond a
+    /// provider, and a network no internet is behind.
+    ///
+    /// Decided by: each side's routes name every other way out's network via that side's
+    /// address on the bridge, and everything else via the first side the world answers on.
+    #[test]
+    fn the_internet_routes_each_way_out_s_network_to_its_side_and_the_rest_to_the_world() {
+        let sides = vec![
+            side(
+                "office",
+                Internet::None,
+                server([10, 1, 0, 1], [10, 1, 0, 10]),
+                Address::Dhcp,
+            ),
+            side(
+                "site-b",
+                Internet::Outbound,
+                Stand::Beside {
+                    own: Ipv4Addr::new(192, 0, 2, 2),
+                },
+                Address::Static {
+                    address: Ipv4Addr::new(192, 0, 2, 1),
+                    prefix: 28,
+                },
+            ),
+            side(
+                "uplink",
+                Internet::Exposed,
+                server([198, 18, 0, 1], [198, 18, 0, 10]),
+                Address::Dhcp,
+            ),
+            side(
+                "isp",
+                Internet::Exposed,
+                Stand::Beyond {
+                    own: Ipv4Addr::new(203, 0, 113, 254),
+                    target: Ipv4Addr::new(203, 0, 113, 2),
+                },
+                Address::Pppoe,
+            ),
+            side("lab", Internet::Exposed, Stand::Client, Address::Dhcp),
+        ];
+        let prober = crate::probe::tests::standing(sides);
+        let ways_out = prober.ways_out();
+        assert_eq!(
+            ways_out
+                .iter()
+                .map(|side| side.network.name.as_str())
+                .collect::<Vec<_>>(),
+            ["site-b", "uplink", "isp"]
+        );
+        let route = |namespace: &str, to: &str, via: &str| {
+            (namespace.to_owned(), to.to_owned(), via.to_owned())
+        };
+        assert_eq!(
+            super::routes_along(&ways_out),
+            [
+                route("ns-site-b", "198.18.0.0/24", "100.64.0.2"),
+                route("ns-site-b", "203.0.113.0/24", "100.64.0.3"),
+                route("ns-site-b", "default", "100.64.0.2"),
+                route("ns-uplink", "192.0.2.0/28", "100.64.0.1"),
+                route("ns-uplink", "203.0.113.0/24", "100.64.0.3"),
+                route("ns-isp", "192.0.2.0/28", "100.64.0.1"),
+                route("ns-isp", "198.18.0.0/24", "100.64.0.2"),
+                route("ns-isp", "default", "100.64.0.2"),
+            ]
+        );
+        // One way out has no internet between it and another: nothing is
+        // laid, and no namespace is made for it.
+        let alone = crate::probe::tests::standing(vec![side(
+            "uplink",
+            Internet::Exposed,
+            server([198, 18, 0, 1], [198, 18, 0, 10]),
+            Address::Dhcp,
+        )]);
+        assert_eq!(alone.ways_out().len(), 1);
+        assert_eq!(alone.internet(), Ok(()));
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The world's servers answer where the prober is the machine's way to the internet
+    /// (Q-330).
+    ///
+    /// The cases: the stands and what the internet is to the network.
+    ///
+    /// Decided by: the first side of a way out handed out on or stood beyond is the world's; a
+    /// neighbour's, a client's and one of a network no internet is behind are not.
+    #[test]
+    fn the_world_stands_where_the_prober_hands_out_or_stands_beyond_a_way_out() {
+        let mut prober = crate::probe::tests::standing(vec![
+            side(
+                "office",
+                Internet::None,
+                server([10, 1, 0, 1], [10, 1, 0, 10]),
+                Address::Dhcp,
+            ),
+            side(
+                "site-b",
+                Internet::Outbound,
+                Stand::Beside {
+                    own: Ipv4Addr::new(192, 0, 2, 2),
+                },
+                Address::Static {
+                    address: Ipv4Addr::new(192, 0, 2, 1),
+                    prefix: 28,
+                },
+            ),
+            side(
+                "isp",
+                Internet::Exposed,
+                Stand::Beyond {
+                    own: Ipv4Addr::new(203, 0, 113, 254),
+                    target: Ipv4Addr::new(203, 0, 113, 2),
+                },
+                Address::Pppoe,
+            ),
+            side(
+                "uplink",
+                Internet::Outbound,
+                server([198, 18, 0, 1], [198, 18, 0, 10]),
+                Address::Dhcp,
+            ),
+        ]);
+        assert_eq!(prober.worlds(), ["ns-office", "ns-isp", "ns-uplink"]);
+        assert_eq!(
+            prober.way_out(),
+            Some(("ns-isp".to_owned(), Ipv4Addr::new(203, 0, 113, 2)))
+        );
+        assert_eq!(
+            prober
+                .the_world_s_side()
+                .map(|side| side.network.name.as_str()),
+            Some("isp")
+        );
+        // Its own address there, once it has one.
+        assert_eq!(prober.world(), None);
+        prober
+            .own
+            .insert("isp".to_owned(), Ipv4Addr::new(203, 0, 113, 254));
+        assert_eq!(prober.world(), Some(Ipv4Addr::new(203, 0, 113, 254)));
+        // No way out at all: no world.
+        let inward = crate::probe::tests::standing(vec![side(
+            "office",
+            Internet::None,
+            server([10, 1, 0, 1], [10, 1, 0, 10]),
+            Address::Dhcp,
+        )]);
+        assert_eq!(inward.way_out(), None);
+        assert_eq!(inward.the_world_s_side(), None);
+        assert_eq!(inward.world(), None);
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The prober serves the world only where it is the machine's way out, and says why it
+    /// cannot serve it (§6).
+    ///
+    /// The cases: nothing asked of the world, no way out, a way out whose namespace is not
+    /// there, a world handed no zone.
+    ///
+    /// Decided by: nothing asked is nothing done; each refusal names what refused it.
+    #[test]
+    fn the_world_s_servers_wait_for_a_way_out_and_a_zone_and_say_what_is_missing() {
+        let resolvers = [super::Resolver {
+            address: Ipv4Addr::new(9, 9, 9, 9),
+            proven: None,
+        }];
+        let mut nowhere = crate::probe::tests::standing(Vec::new());
+        assert_eq!(nowhere.worldly(&resolvers, ""), Ok(()));
+        let mut world = side(
+            "uplink",
+            Internet::Exposed,
+            server([198, 18, 0, 1], [198, 18, 0, 10]),
+            Address::Dhcp,
+        );
+        world.namespace = "atomos-no-such-world".to_owned();
+        let mut prober = crate::probe::tests::standing(vec![world]);
+        assert_eq!(prober.worldly(&[], ""), Ok(()));
+        let why = prober.worldly(&resolvers, "").expect_err("no namespace");
+        assert!(why.starts_with("ip "), "{why}");
+        assert!(prober.served.is_empty(), "no resolver started");
+        // The clock and the pages: nothing to serve is nothing done; a
+        // world handed no zone (this is no machine under test) is said.
+        assert_eq!(prober.clocked(&[], ""), Ok(()));
+        assert_eq!(prober.paged(&[], ""), Ok(()));
+        let unzoned =
+            |why: Result<(), String>| why.is_err_and(|why| why.starts_with("the world's zone: "));
+        assert!(unzoned(prober.clocked(&["ptbtime1.ptb.de".to_owned()], "")));
+        let page = crate::page::Stood {
+            host: "status.example.net".to_owned(),
+            port: 443,
+            path: "/".to_owned(),
+            status: 200,
+            contains: String::new(),
+        };
+        assert!(unzoned(prober.paged(&[page], "")));
+        assert!(prober.running.is_empty(), "nothing started");
+    }
+
+    /// Technique: partition. Oracle: observation.
+    ///
+    /// A refusal says what was refused (§6).
+    ///
+    /// The cases: the certificate's name taken by a directory.
+    ///
+    /// Decided by: the kernel's refusal, after the path it refused.
+    #[test]
+    fn a_certificate_that_cannot_be_written_is_said_with_its_path() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = temporary.path().join("pages");
+        std::fs::create_dir_all(directory.join("certificate.pem")).expect("in the way");
+        let certified = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n\
+                         -----BEGIN PRIVATE KEY-----\nBB==\n-----END PRIVATE KEY-----\n";
+        let why = super::certified_apart(&directory, certified, "the world's pages")
+            .expect_err("a directory in the way");
+        assert!(
+            why.starts_with(&format!(
+                "{}: ",
+                directory.join("certificate.pem").display()
+            )) && why.ends_with("(os error 21)"),
+            "{why}"
+        );
+        assert!(!directory.join("key.pem").exists(), "nothing written after");
     }
 }

@@ -527,6 +527,9 @@ BREAKERS=(
     "check_temporary_exceptions|breaker_temporary_shifted_row|-|outlived M0.9, which removes it and has landed"
     "check_temporary_exceptions|breaker_temporary_no_share|-|says no share done: soon"
     "check_temporary_exceptions|breaker_temporary_moved|-|docs/planning/roadmap.md is not there"
+    "check_temporary_exceptions|breaker_temporary_machines_expired|-|crates/a/src/x.rs expired on 2026-01-01"
+    "check_temporary_exceptions|breaker_temporary_machines_outlived|-|crates/a/src/x.rs outlived M0.7, which removes it and has landed"
+    "check_temporary_exceptions|breaker_temporary_machines_misplaced|-|ci/coverage-machines.tsv line 1 has \`until:"
     "check_machine_figures|breaker_machine_figures_risen|-|raises the figure of crates/a/src/x.rs from 1 to 2 against HEAD, without the owner's grant"
     "check_machine_figures|breaker_machine_figures_grant_reused|-|raises the figure of crates/a/src/x.rs from 1 to 2 against HEAD, without the owner's grant"
     "check_machine_figures|breaker_machine_figures_grant_ahead|-|is a grant after today"
@@ -6557,22 +6560,42 @@ check_uninterrupted_streams() {
 # itself temporary without the columns, or says its row in the prose
 # ("removed by M<row>", the spelling before 2026-12-22), is refused: nothing
 # reads it there, and the entry would stand for ever.
+# The machines' list (ci/coverage-machines.tsv) is held by the same check:
+# a file only machines reach is excepted outside the release tier as an
+# exception is, and a row whose lines the machines run but no test there
+# yet asserts stands only for a time (the owner's Q-708, 2026-12-26) -- its
+# `until:` and `row:` the two columns right after its why, before `varies:`
+# and `granted:`, which the coverage stage reads after them.
 TEMPORARY_HORIZON_DAYS=92
 TEMPORARY_NOTICE_DAYS=14
 check_temporary_exceptions() {
     ask_breakers check_temporary_exceptions || return
-    local exceptions="$REPO_ROOT/ci/coverage-exceptions.tsv" roadmap="$REPO_ROOT/docs/planning/roadmap.md"
+    local exceptions="$REPO_ROOT/ci/coverage-exceptions.tsv" machines="$REPO_ROOT/ci/coverage-machines.tsv"
+    local roadmap="$REPO_ROOT/docs/planning/roadmap.md"
     [ -f "$exceptions" ] || { missing ci/coverage-exceptions.tsv "the temporary exceptions' check"; return; }
     [ -f "$roadmap" ] || { missing docs/planning/roadmap.md "the temporary exceptions' check"; return; }
-    local today horizon notice line number=0 held=0 path last_day row share at first column where left
-    local -a columns
+    local today horizon notice held=0
     today="$(date -u +%F)"
     horizon="$(date -u -d "$today + $TEMPORARY_HORIZON_DAYS days" +%F)"
     notice="$(date -u -d "$today + $TEMPORARY_NOTICE_DAYS days" +%F)"
+    temporary_rows "$exceptions" exceptions
+    # A tree without the machines' list holds no row of it to read; the
+    # coverage stage holds the list itself.
+    [ -f "$machines" ] && temporary_rows "$machines" machines
+    note "$held temporary coverage exception(s) read, each to say its last day, no later than $horizon, and the row that removes it"
+}
+
+# The temporary rows of the list $1 -- `exceptions` or `machines`, $2 --
+# held as check_temporary_exceptions says, its today, horizon, notice,
+# roadmap and count of rows held its caller's.
+temporary_rows() {
+    local list="$1" kind="$2" name line number=0 path last_day row share at first column where left
+    local -a columns
+    name="${list#"$REPO_ROOT"/}"
     while IFS= read -r line || [ -n "$line" ]; do
         number=$((number + 1))
         [[ -z "$line" || "$line" == '#'* ]] && continue
-        where="ci/coverage-exceptions.tsv line $number"
+        where="$name line $number"
         # A tab is whitespace to read: two of them would be read as one,
         # and a column left empty would shift the columns after it.
         if [[ "$line" == *$'\t\t'* || "$line" == *$'\t' ]]; then
@@ -6589,10 +6612,12 @@ check_temporary_exceptions() {
         # The columns before the why: the lines', where there is one, then
         # the expiry's and the row's, in that order and spelt so -- an
         # expiry put before the lines' column would hide it from the
-        # coverage stage, which would except the whole file.
+        # coverage stage, which would except the whole file. On the
+        # machines' list they come right after the why, the fifth column.
         first=1
         # Its spelling is the coverage stage's to hold (ci/coverage.py).
-        [[ "${columns[1]:-}" =~ ^[[:space:]]*[Ll][Ii][Nn][Ee][Ss]?[[:space:]]*: ]] && first=2
+        [ "$kind" = exceptions ] && [[ "${columns[1]:-}" =~ ^[[:space:]]*[Ll][Ii][Nn][Ee][Ss]?[[:space:]]*: ]] && first=2
+        [ "$kind" = machines ] && first=4
         for ((at = 1; at < ${#columns[@]}; at++)); do
             column="${columns[at]}"
             if [ "$at" -eq "$first" ] && [[ "$column" == "until: "* ]]; then
@@ -6600,9 +6625,13 @@ check_temporary_exceptions() {
             elif [ "$at" -eq $((first + 1)) ] && [ -n "$last_day" ] && [[ "$column" == "row: "* ]]; then
                 row="${column#row: }"
             elif [[ "${column,,}" =~ ^[[:space:]]*(until|row)[[:space:]]*: ]] \
-                || { [ "$at" -gt 1 ] && [[ "${column,,}" =~ ^[[:space:]]*lines?[[:space:]]*: ]]; }; then
+                || { [ "$kind" = exceptions ] && [ "$at" -gt 1 ] && [[ "${column,,}" =~ ^[[:space:]]*lines?[[:space:]]*: ]]; }; then
                 fail "$where has \`$column\` out of place or misspelt (§7)"
-                action "write until: <YYYY-MM-DD>, then row: M<row>, each a column, after the path and its lines: column"
+                if [ "$kind" = machines ]; then
+                    action "write until: <YYYY-MM-DD>, then row: M<row>, each a column, right after the why"
+                else
+                    action "write until: <YYYY-MM-DD>, then row: M<row>, each a column, after the path and its lines: column"
+                fi
             fi
         done
         if [ -z "$last_day" ]; then
@@ -6622,7 +6651,7 @@ check_temporary_exceptions() {
             fail "$where: until: $last_day is no day of the calendar, written YYYY-MM-DD (§7)"
         elif [ "${today//-/}" -gt "${last_day//-/}" ]; then
             fail "the coverage exception of $path expired on $last_day (§7)"
-            action "cover its lines and take it off ci/coverage-exceptions.tsv -- a later day is the owner's to grant"
+            action "cover its lines and take it off $name -- a later day is the owner's to grant"
         elif [ "${last_day//-/}" -gt "${horizon//-/}" ]; then
             fail "the coverage exception of $path stands until $last_day, more than $TEMPORARY_HORIZON_DAYS days ahead, past $horizon (§7)"
             action "a temporary exception ends soon: set until: no later than $horizon"
@@ -6648,10 +6677,9 @@ check_temporary_exceptions() {
             action "give the row its Done column, a whole number of per cent"
         elif [ "$share" -ge 90 ]; then
             fail "the coverage exception of $path outlived $row, which removes it and has landed (§7)"
-            action "cover the lines and take the exception off ci/coverage-exceptions.tsv -- or, where $row cannot reach them, tie it to the row that can, with the owner's approval"
+            action "cover the lines and take the exception off $name -- or, where $row cannot reach them, tie it to the row that can, with the owner's approval"
         fi
-    done <"$exceptions"
-    note "$held temporary coverage exception(s) read, each to say its last day, no later than $horizon, and the row that removes it"
+    done <"$list"
 }
 
 # §5d rule 44 (the owner's decision of 2026-12-21): a macro is for generated
@@ -6804,6 +6832,26 @@ breaker_temporary_no_share() {
 breaker_temporary_moved() {
     mkdir -p "$1/ci"
     printf 'crates/a/src/b.rs\tuntil: 2027-01-31\trow: M0.7\twhy\n' >"$1/ci/coverage-exceptions.tsv"
+    check_temporary_exceptions
+}
+# A row of the machines' list whose day has passed, one whose row has
+# landed, and one whose columns stand after `varies:`, where they are no
+# expiry the check reads.
+temporary_machines() {
+    temporary_roadmap "$1"
+    printf '# none\n' >"$1/ci/coverage-exceptions.tsv"
+    printf 'crates/a/src/x.rs\ta/qemu::t\t1\twhy%s\n' "$2" >"$1/ci/coverage-machines.tsv"
+}
+breaker_temporary_machines_expired() {
+    temporary_machines "$1" $'\tuntil: 2026-01-01\trow: M0.8'
+    check_temporary_exceptions
+}
+breaker_temporary_machines_outlived() {
+    temporary_machines "$1" $'\tuntil: '"$(date -u -d '+10 days' +%F)"$'\trow: M0.7'
+    check_temporary_exceptions
+}
+breaker_temporary_machines_misplaced() {
+    temporary_machines "$1" $'\tvaries: timing\tuntil: '"$(date -u -d '+10 days' +%F)"$'\trow: M0.8'
     check_temporary_exceptions
 }
 

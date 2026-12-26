@@ -85,49 +85,63 @@ impl Prober {
         let mut argv = vec!["ip", "netns", "exec", &from.namespace];
         argv.extend(curl_asking(&resolve, &limit, roots.as_deref(), url));
         let asked = format!("{url} at {address} from {network}");
-        let ran = match output_within(&argv, Duration::from_secs(u64::from(seconds) + 10)) {
-            Ok(ran) if ran.worked => ran,
-            Ok(ran) => {
-                return Answer::Failed(format!(
-                    "{asked} is not answered: {}",
-                    ran.said
-                        .lines()
-                        .find(|line| line.starts_with("curl:"))
-                        .unwrap_or("curl failed")
-                ));
-            }
-            Err(why) => return Answer::Failed(why),
-        };
-        let Some((body, code)) = page_said(&ran.printed) else {
-            return Answer::Failed(format!("{asked}: curl said no status"));
-        };
-        let holds = contains.is_none_or(|text| body.contains(text));
-        let held = |text: Option<&str>| {
-            text.map_or_else(String::new, |text| format!(", holding {text:?}"))
-        };
-        match (should, code == status && holds) {
-            (true, true) | (false, false) => Answer::Ok,
-            (true, false) if code == status => Answer::Failed(format!(
-                "{asked} is answered with {code}, and not{}",
-                held(contains)
-            )),
-            (true, false) => {
-                Answer::Failed(format!("{asked} is answered with {code}, not {status}"))
-            }
-            (false, true) => {
-                Answer::Failed(format!("{asked} is answered with {code}{}", held(contains)))
-            }
+        match output_within(&argv, Duration::from_secs(u64::from(seconds) + 10)) {
+            Ok(ran) if ran.worked => paged(&asked, &ran.printed, (status, contains), should),
+            Ok(ran) => unanswered(&asked, &ran.said),
+            Err(why) => Answer::Failed(why),
+        }
+    }
+}
+
+/// A page `asked` that curl could not ask for: what curl said why, in its
+/// `curl:` line, where it said one.
+fn unanswered(asked: &str, said: &str) -> Answer {
+    Answer::Failed(format!(
+        "{asked} is not answered: {}",
+        said.lines()
+            .find(|line| line.starts_with("curl:"))
+            .unwrap_or("curl failed")
+    ))
+}
+
+/// What curl `printed` of the page `asked` is to [`Prober::browsed`]:
+/// answered with `status` and holding `contains`, where it `should` be, and
+/// answered otherwise where not.
+fn paged(
+    asked: &str,
+    printed: &str,
+    (status, contains): (u16, Option<&str>),
+    should: bool,
+) -> Answer {
+    let Some((body, code)) = page_said(printed) else {
+        return Answer::Failed(format!("{asked}: curl said no status"));
+    };
+    let holds = contains.is_none_or(|text| body.contains(text));
+    let held =
+        |text: Option<&str>| text.map_or_else(String::new, |text| format!(", holding {text:?}"));
+    match (should, code == status && holds) {
+        (true, true) | (false, false) => Answer::Ok,
+        (true, false) if code == status => Answer::Failed(format!(
+            "{asked} is answered with {code}, and not{}",
+            held(contains)
+        )),
+        (true, false) => Answer::Failed(format!("{asked} is answered with {code}, not {status}")),
+        (false, true) => {
+            Answer::Failed(format!("{asked} is answered with {code}{}", held(contains)))
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_world::answer::Answer;
     use atomos_testkit::listening::{self, Transport};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{curl_asking, page_said};
+    use super::{curl_asking, page_said, paged, unanswered};
+    use crate::probe::tests::standing;
     use crate::probe::tls::s_client_asking;
+    use crate::probe::{Address, Internet, Network, Side, Stand};
 
     #[test]
     fn what_curl_printed_is_the_page_and_its_status_after_it() {
@@ -252,5 +266,137 @@ mod tests {
         );
         assert!(started.elapsed() < std::time::Duration::from_secs(10));
         drop(silent);
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A page is asked only from a network the prober stands on, of a machine whose address
+    /// there is known, and over TLS only where the prober has the instance's root to trust it
+    /// by (Q-198); otherwise the claim fails as not asked, saying why.
+    ///
+    /// The cases: of the reasons nothing is asked -- no page, no wire, no root.
+    ///
+    /// Decided by: the claim's meaning and the reasons `approach` and `instance_root` give.
+    #[test]
+    fn a_page_that_cannot_be_asked_is_not_asked_and_says_why() {
+        let lan = Side {
+            network: Network {
+                name: "lan".to_owned(),
+                provider: true,
+                address: Address::Static {
+                    address: "192.168.10.1".parse().expect("an address"),
+                    prefix: 24,
+                },
+                vlan: None,
+                internet: Internet::None,
+                range: None,
+                subnet: None,
+            },
+            wire: None,
+            namespace: "lan".to_owned(),
+            stand: Stand::Client,
+            named: None,
+            another: None,
+        };
+        let mut prober = standing(vec![lan]);
+        prober.targets.insert(
+            "lan".to_owned(),
+            "192.168.10.1".parse().expect("an address"),
+        );
+        let asked =
+            |url: &str, network: &str| prober.browsed((network, "lan"), url, (200, 5, None), true);
+        let unasked = |why: &str| Answer::Failed(format!("not asked: {why}"));
+        assert_eq!(
+            asked("ftp://wiki.lan/", "lan"),
+            unasked("\"ftp://wiki.lan/\" is no page")
+        );
+        assert_eq!(
+            asked("http://wiki.lan/", "dmz"),
+            unasked("no wire is on dmz")
+        );
+        assert_eq!(
+            asked("https://wiki.lan/", "lan"),
+            unasked(
+                "the prober has no root to trust a page over TLS by: the test was handed no \
+                 root of the instance's CA: `atomos test` hands the one in the configuration's \
+                 keys directory, and an image's with `--keys` (Q-198)"
+            )
+        );
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// A page claim holds where the page is answered with its status and holds its text, and,
+    /// where the claim says it is not to be, where it is answered otherwise; a failure says
+    /// what came instead.
+    ///
+    /// The cases: (should, status met, text held), with and without a text to hold, and curl's
+    /// output without a status.
+    ///
+    /// Decided by: the claim's meaning, and curl's `--write-out '\\n%{http_code}'` (curl(1))
+    /// putting the status on a line of its own after the page.
+    #[test]
+    fn a_page_holds_where_its_status_and_its_text_are_what_the_claim_says() {
+        let asked = "http://wiki.lan/ at 192.168.10.1 from lan";
+        let failed = |why: &str| Answer::Failed(format!("{asked} is answered with {why}"));
+        let page = "<p>the operator's wiki</p>\n200";
+        let missing = "<p>not found</p>\n404";
+        for (printed, (status, contains), should, answer) in [
+            (page, (200, Some("wiki")), true, Answer::Ok),
+            (page, (200, None), true, Answer::Ok),
+            (missing, (200, None), false, Answer::Ok),
+            (page, (200, Some("blog")), false, Answer::Ok),
+            (
+                page,
+                (200, Some("blog")),
+                true,
+                failed("200, and not, holding \"blog\""),
+            ),
+            (missing, (200, Some("wiki")), true, failed("404, not 200")),
+            (
+                page,
+                (200, Some("wiki")),
+                false,
+                failed("200, holding \"wiki\""),
+            ),
+            (page, (200, None), false, failed("200")),
+        ] {
+            assert_eq!(
+                paged(asked, printed, (status, contains), should),
+                answer,
+                "{printed}"
+            );
+        }
+        assert_eq!(
+            paged(asked, "curl printed no status", (200, None), true),
+            Answer::Failed(format!("{asked}: curl said no status"))
+        );
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A page curl could not ask for fails the claim with curl's own reason.
+    ///
+    /// The cases: curl said why, curl said nothing.
+    ///
+    /// Decided by: curl's `--show-error` line, which begins `curl:` (curl(1)).
+    #[test]
+    fn a_page_curl_could_not_ask_for_fails_with_curl_s_reason() {
+        let asked = "http://wiki.lan/ at 192.168.10.1 from lan";
+        assert_eq!(
+            unanswered(
+                asked,
+                "\ncurl: (7) Failed to connect to wiki.lan port 80 after 0 ms: Could not \
+                 connect to server\n"
+            ),
+            Answer::Failed(format!(
+                "{asked} is not answered: curl: (7) Failed to connect to wiki.lan port 80 \
+                 after 0 ms: Could not connect to server"
+            ))
+        );
+        assert_eq!(
+            unanswered(asked, ""),
+            Answer::Failed(format!("{asked} is not answered: curl failed"))
+        );
     }
 }

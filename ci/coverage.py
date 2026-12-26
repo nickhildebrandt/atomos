@@ -18,7 +18,9 @@ Held against three lists:
 - the machines' list, `<path>\t<tests>\t<lines>\t<what, why>` and, for a
   file its machines reach by their timing, `\tvaries: <why>`, and, for a
   figure the owner let rise, `\tgranted: <YYYY-MM-DD>` (the contract
-  stage's check_machine_figures holds the grant): code only a
+  stage's check_machine_figures holds the grant), and, for a row that
+  stands for a time, `\tuntil: <YYYY-MM-DD>\trow: M<row>` right after the
+  why (the contract stage's check_temporary_exceptions holds it): code only a
   running machine reaches, whose machines are measured (roadmap M0.101) --
   the tests named, `<crate>/<target>::<test>` a space between, booted with
   programs built for measuring and their counters read back. Where they ran,
@@ -251,6 +253,10 @@ JUDGED = [
     ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tgranted: 2026-12-22\tgranted: 2026-12-23\n", "host", "",
      [("FAIL", "without its tests")]),
     ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tvaries: a\tvaries: b\n", "host", "",
+     [("FAIL", "without its tests")]),
+    # A row's expiry before its other parts, and a third such part refused.
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tuntil: 2027-01-15\trow: M0.8\tvaries: timing\n", "host", "", []),
+    ([HOST], "", "", f"{X}\ta/qemu::t\t1\twhy\tuntil: 2027-01-15\trow: M0.8\trow: M0.9\n", "host", "",
      [("FAIL", "without its tests")]),
     # An entry without its parts, or with a fifth that is not `varies:`.
     ([HOST], "", "", f"{X}\ta/qemu::t\t1\n", "host", "", [("FAIL", "names crates/a/src/x.rs without its tests")]),
@@ -511,13 +517,15 @@ def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, wri
         extra = entry[3:]
         variants = [part[len("varies:"):].strip() for part in extra if part.startswith("varies:")]
         grants = [part for part in extra if part.startswith("granted:")]
+        # A row's expiry, read by the contract stage's check_temporary_exceptions.
+        expiry = [part for part in extra if part.startswith(("until: ", "row: "))]
         varies = bool(variants)
-        if len(entry) < 3 or len(variants) + len(grants) != len(extra) or len(variants) > 1 \
-                or len(grants) > 1 or not all(variants) or not entry[0].strip() \
+        if len(entry) < 3 or len(variants) + len(grants) + len(expiry) != len(extra) or len(variants) > 1 \
+                or len(grants) > 1 or len(expiry) > 2 or not all(variants) or not entry[0].strip() \
                 or not entry[1].isdigit() or not entry[2].strip():
             says(f"FAIL\tthe machines' list names {name} without its tests, the lines it is short by "
-                 "and why, a tab between, and at most `varies: <why>` and `granted: <YYYY-MM-DD>` "
-                 "after them")
+                 "and why, a tab between, and at most `until: <YYYY-MM-DD>` and `row: M<row>`, "
+                 "`varies: <why>` and `granted: <YYYY-MM-DD>` after them")
         elif not os.path.isfile(root + name):
             says(f"FAIL\tthe machines' list names {name}, which is no file")
         elif name not in uncovered:

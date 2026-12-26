@@ -97,33 +97,15 @@ crates/atomos-output/src/summary.rs	2
 crates/atomos-provider-simulator/src/lib.rs	3
 crates/atomos-qemu/src/monitor.rs	5
 crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, which needs the mark of a whole file system that only the first user namespace's root may make, claimed on the image
-crates/atomos-testd/src/answer.rs	33
-crates/atomos-testd/src/asked.rs	27
-crates/atomos-testd/src/breaking.rs	32
-crates/atomos-testd/src/dhcp.rs	5
-crates/atomos-testd/src/dns.rs	2
-crates/atomos-testd/src/full.rs	35
-crates/atomos-testd/src/handshake.rs	3
-crates/atomos-testd/src/main.rs	80
-crates/atomos-testd/src/probe/audits.rs	89
-crates/atomos-testd/src/probe/crossing.rs	59
-crates/atomos-testd/src/probe/dhcp.rs	152
-crates/atomos-testd/src/probe/layout.rs	3
-crates/atomos-testd/src/probe/lookup.rs	75
-crates/atomos-testd/src/probe/mod.rs	122
-crates/atomos-testd/src/probe/pages.rs	36
-crates/atomos-testd/src/probe/ports.rs	33
-crates/atomos-testd/src/probe/provider.rs	90
-crates/atomos-testd/src/probe/ssh.rs	57
-crates/atomos-testd/src/probe/standing.rs	213
-crates/atomos-testd/src/probe/timing.rs	60
-crates/atomos-testd/src/probe/tls.rs	56
-crates/atomos-testd/src/probe/tunnels.rs	147
-crates/atomos-testd/src/probe/world.rs	216
-crates/atomos-testd/src/provider.rs	11
-crates/atomos-testd/src/radios.rs	139
-crates/atomos-testd/src/tls.rs	24
-crates/atomos-testd/src/tunnels.rs	27
+crates/atomos-testd/src/breaking.rs	2	open: M0.494, until: 2027-01-15, the breaking run's booted machine (a change of owner, root's alone; the console's keymap, loadkeys)
+crates/atomos-testd/src/full.rs	8	open: M0.494, until: 2027-01-15, the disturbances' booted machine (the mount table's places filled, a real place kept full)
+crates/atomos-testd/src/probe/lookup.rs	42	open: M0.494, until: 2027-01-15, a booted prober's lookups (busybox nslookup, nmap and dig in a network's namespace), measured once a test that asks them is on ci/coverage-machines.tsv
+crates/atomos-testd/src/probe/pages.rs	13	open: M0.494, until: 2027-01-15, a booted prober's pages (curl in a network's namespace), measured once a test that asks them is on ci/coverage-machines.tsv
+crates/atomos-testd/src/probe/provider.rs	16	open: M0.494, until: 2027-01-15, a booted prober that stands for a domain's provider (socat and serve-update in the world's namespace), measured once a test of a kept domain is on ci/coverage-machines.tsv
+crates/atomos-testd/src/probe/ssh.rs	32	open: M0.494, until: 2027-01-15, a booted prober's logins (ssh in a network's namespace), measured once a test of an account's login is on ci/coverage-machines.tsv
+crates/atomos-testd/src/probe/timing.rs	37	open: M0.494, until: 2027-01-15, a booted prober's clocks and connection times (ask-time and time-connections in a network's namespace), measured once a test that asks them is on ci/coverage-machines.tsv
+crates/atomos-testd/src/probe/tunnels.rs	115	open: M0.494, until: 2027-01-15, a booted prober that joins as a device through WireGuard (wg and ip in a namespace of its own), measured once a test of a device's tunnel is on ci/coverage-machines.tsv
+crates/atomos-testd/src/radios.rs	94	open: M0.494, until: 2027-01-15, the WLAN machine's access points (mac80211_hwsim, hostapd and wpa_supplicant), measured once a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for holds measured
 crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/qemu.rs	135
 crates/atomos-testkit/src/screen.rs	1

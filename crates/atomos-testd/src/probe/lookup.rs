@@ -18,11 +18,7 @@ use crate::answer::output_within;
 /// under test takes its lease after the prober took its own.
 pub(super) fn looked_up(namespace: &str, name: &str) -> Option<Ipv4Addr> {
     let default = run(&["ip", "-n", namespace, "-4", "route", "show", "default"]).ok()?;
-    let router = default
-        .split_whitespace()
-        .skip_while(|word| *word != "via")
-        .nth(1)?
-        .to_owned();
+    let router = routed_via(&default)?.to_owned();
     let started = std::time::Instant::now();
     while started.elapsed() < ARRIVING {
         let asked = output_within(
@@ -52,11 +48,7 @@ pub(super) fn found_by_card(namespace: &str, card: &str) -> Option<Ipv4Addr> {
         "ip", "-n", namespace, "-4", "-o", "address", "show", "scope", "global",
     ])
     .ok()?;
-    let network = own
-        .split_whitespace()
-        .skip_while(|word| *word != "inet")
-        .nth(1)?
-        .to_owned();
+    let network = addressed_in(&own)?.to_owned();
     let started = std::time::Instant::now();
     while started.elapsed() < ARRIVING {
         let asked = output_within(
@@ -71,6 +63,25 @@ pub(super) fn found_by_card(namespace: &str, card: &str) -> Option<Ipv4Addr> {
         std::thread::sleep(Duration::from_secs(2));
     }
     None
+}
+
+/// The router a namespace's default route goes through, as `ip route show
+/// default` prints it (ip-route(8)): the address after `via`, none where
+/// there is no default route, or one through no router.
+pub(super) fn routed_via(said: &str) -> Option<&str> {
+    said.split_whitespace()
+        .skip_while(|word| *word != "via")
+        .nth(1)
+}
+
+/// The prober's own address on a network and its prefix length -- the
+/// network a ping scan from it covers -- as `ip -o address show` prints it
+/// (ip-address(8)): the first word after `inet`, none where it has no
+/// address.
+pub(super) fn addressed_in(said: &str) -> Option<&str> {
+    said.split_whitespace()
+        .skip_while(|word| *word != "inet")
+        .nth(1)
 }
 
 /// The address nmap's ping scan found the card `card` at: the host it
@@ -177,8 +188,23 @@ pub(super) fn resolved(
     let argv = [
         "ip", "netns", "exec", namespace, "dig", "+time=2", "+tries=2", "+dnssec", &at, name, "A",
     ];
-    let said = match output_within(&argv, PATIENCE) {
-        Ok(ran) => ran.printed,
+    let said = output_within(&argv, PATIENCE).map(|ran| ran.printed);
+    resolution(said, (network, resolver, name), (address, dnssec), should)
+}
+
+/// What `dig`, asking the resolver at `resolver` from `network` for `name`,
+/// `said` is to [`resolved`]: an answer with an address -- `address` among
+/// them, and authenticated where `dnssec` -- where it `should` be, and none
+/// where not; a resolver that did not answer fails either way, with the
+/// first line dig said why in, and a dig that could not be asked with why.
+fn resolution(
+    said: Result<String, String>,
+    (network, resolver, name): (&str, Ipv4Addr, &str),
+    (address, dnssec): (Option<&str>, bool),
+    should: bool,
+) -> Answer {
+    let said = match said {
+        Ok(said) => said,
         Err(why) => return Answer::Failed(why),
     };
     let Some(answer) = dug(&said) else {
@@ -219,7 +245,9 @@ pub(super) fn resolved(
 mod tests {
     use std::net::Ipv4Addr;
 
-    use super::dug;
+    use atomos_test_world::answer::Answer;
+
+    use super::{addressed_in, dug, resolution, routed_via};
 
     #[test]
     fn what_dig_says_is_read_for_its_status_its_flags_and_its_addresses_alone() {
@@ -308,5 +336,199 @@ mod tests {
         assert!(!super::a_card("desk"));
         assert!(!super::a_card("52:54:00:7a:10"));
         assert!(!super::a_card("52:54:00:7a:10:0g"));
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// The machine is looked up at the router of the network the prober took its lease on, and
+    /// a class's device is scanned for over the whole network the prober has its address on
+    /// (Q-273).
+    ///
+    /// The cases: a route through a router, a route through none, no route; an address, none.
+    ///
+    /// Decided by: iproute2's output as ip-route(8) and ip-address(8) print it (`-o` one line
+    /// an address).
+    #[test]
+    fn the_router_and_the_network_are_read_from_what_ip_prints() {
+        assert_eq!(
+            routed_via(
+                "default via 192.168.35.1 dev wire proto dhcp src 192.168.35.150 metric 1024\n"
+            ),
+            Some("192.168.35.1")
+        );
+        assert_eq!(routed_via("default dev ppp0 scope link\n"), None);
+        assert_eq!(routed_via(""), None);
+        assert_eq!(
+            addressed_in(
+                "2: wire    inet 192.168.35.150/24 brd 192.168.35.255 scope global dynamic \
+                 wire\\       valid_lft 86393sec preferred_lft 86393sec\n"
+            ),
+            Some("192.168.35.150/24")
+        );
+        assert_eq!(addressed_in(""), None);
+    }
+
+    /// What dig prints of an answer of `status`, its header's flags `flags`
+    /// and an A record for each of `addresses`, as dig 9.20 prints it.
+    fn dig_said(status: &str, flags: &str, addresses: &[&str]) -> String {
+        // dig prints an answer section only where there is an answer.
+        let section = addresses
+            .iter()
+            .map(|address| format!("wiki.example.org.\t3600\tIN\tA\t{address}\n"))
+            .collect::<Vec<_>>()
+            .concat();
+        let section = if section.is_empty() {
+            section
+        } else {
+            format!(";; ANSWER SECTION:\n{section}\n")
+        };
+        format!(
+            ";; ->>HEADER<<- opcode: QUERY, status: {status}, id: 4242\n\
+             ;; flags: {flags}; QUERY: 1, ANSWER: {}, AUTHORITY: 0, ADDITIONAL: 1\n\n\
+             {section};; Query time: 3 msec\n",
+            addresses.len()
+        )
+    }
+
+    /// Technique: decision-table. Oracle: specification.
+    ///
+    /// A name the claims say resolves is answered with an address -- the one named, where one
+    /// is, and authenticated where DNSSEC is asked -- and one they say does not is not (the
+    /// resolver claims, decision 0271).
+    ///
+    /// The cases: (should, found, authenticated where asked), with the address named and not.
+    ///
+    /// Decided by: the claim's meaning -- what holds and what fails, and that a failure names
+    /// the name, what it was answered with and where.
+    #[test]
+    fn a_resolution_holds_where_the_answer_is_what_the_claim_says_it_is() {
+        let at = ("lan", Ipv4Addr::new(192, 168, 10, 1), "wiki.example.org");
+        let answered = dig_said("NOERROR", "qr rd ra ad", &["198.19.0.2"]);
+        let unsigned = dig_said("NOERROR", "qr rd ra", &["198.19.0.2", "198.19.0.3"]);
+        let none = dig_said("NXDOMAIN", "qr rd ra", &[]);
+        let failed = |why: &str| Answer::Failed(why.to_owned());
+        for (said, wanted, should, answer) in [
+            (&answered, (Some("198.19.0.2"), true), true, Answer::Ok),
+            (&answered, (None, false), true, Answer::Ok),
+            (&none, (None, false), false, Answer::Ok),
+            (
+                &unsigned,
+                (None, true),
+                true,
+                failed(
+                    "wiki.example.org is answered with 198.19.0.2, 198.19.0.3 at 192.168.10.1 \
+                     from lan, and not as authenticated",
+                ),
+            ),
+            (&unsigned, (None, false), true, Answer::Ok),
+            (
+                &answered,
+                (Some("198.19.0.9"), false),
+                true,
+                failed(
+                    "wiki.example.org is answered with 198.19.0.2 at 192.168.10.1 from lan, \
+                     not 198.19.0.9",
+                ),
+            ),
+            (
+                &none,
+                (None, false),
+                true,
+                failed(
+                    "wiki.example.org is answered with NXDOMAIN and no address at \
+                     192.168.10.1 from lan",
+                ),
+            ),
+            (
+                &answered,
+                (None, false),
+                false,
+                failed("wiki.example.org is answered with 198.19.0.2 at 192.168.10.1 from lan"),
+            ),
+        ] {
+            assert_eq!(
+                resolution(Ok(said.clone()), at, wanted, should),
+                answer,
+                "{said}"
+            );
+        }
+    }
+
+    /// Technique: partition. Oracle: specification.
+    ///
+    /// A resolver that does not answer at all fails the claim whichever way it reads -- a name
+    /// that is not to resolve is a resolver saying so -- with why, as dig said it, and so does
+    /// a dig that could not be asked.
+    ///
+    /// The cases: dig's own reason, nothing printed, dig not run to its end.
+    ///
+    /// Decided by: the claim's meaning and dig's `;;` lines.
+    #[test]
+    fn a_resolver_that_does_not_answer_fails_either_way_and_says_why() {
+        let at = ("lan", Ipv4Addr::new(192, 168, 10, 1), "wiki.example.org");
+        let timed_out = ";; communications error to 192.168.10.1#53: timed out\n\
+                         ;; no servers could be reached\n";
+        for should in [true, false] {
+            assert_eq!(
+                resolution(Ok(timed_out.to_owned()), at, (None, false), should),
+                Answer::Failed(
+                    "the resolver at 192.168.10.1 did not answer from lan: ;; communications \
+                     error to 192.168.10.1#53: timed out"
+                        .to_owned()
+                )
+            );
+            assert_eq!(
+                resolution(Ok(String::new()), at, (None, false), should),
+                Answer::Failed(
+                    "the resolver at 192.168.10.1 did not answer from lan: nothing came back"
+                        .to_owned()
+                )
+            );
+            assert_eq!(
+                resolution(
+                    Err("dig did not end within 30 s".to_owned()),
+                    at,
+                    (None, false),
+                    should
+                ),
+                Answer::Failed("dig did not end within 30 s".to_owned())
+            );
+        }
+    }
+
+    proptest::proptest! {
+        /// Technique: property -- any words around the keyword, apart by
+        /// any whitespace `ip` prints, the keyword there or not. Oracle:
+        /// relation -- what each reader finds is the word right after the
+        /// first `via` (the route's router) or `inet` (the address),
+        /// whatever stands before and after it, and nothing without one.
+        ///
+        /// The router and the prober's own address are read from what
+        /// `ip` prints, wherever on its lines they stand.
+        #[test]
+        fn the_word_after_the_keyword_is_found_wherever_it_stands(
+            before in proptest::collection::vec("[a-z0-9./:-]{1,12}", 0..6),
+            found in "[0-9./]{1,18}",
+            after in proptest::collection::vec("[a-z0-9./:-]{1,12}", 0..6),
+            apart in proptest::sample::select(vec![" ", "  ", "\t", "\n", " \n    "]),
+            keyed in proptest::bool::ANY,
+        ) {
+            let unkeyed = |words: Vec<String>| -> Vec<String> {
+                words.into_iter().filter(|word| word != "via" && word != "inet").collect()
+            };
+            let (before, after) = (unkeyed(before), unkeyed(after));
+            for (keyword, reader) in [
+                ("via", routed_via as fn(&str) -> Option<&str>),
+                ("inet", addressed_in),
+            ] {
+                let mut words = before.clone();
+                if keyed {
+                    words.extend([keyword.to_owned(), found.clone()]);
+                }
+                words.extend(after.iter().cloned());
+                let said = words.join(apart);
+                proptest::prop_assert_eq!(reader(&said), keyed.then_some(found.as_str()));
+            }
+        }
     }
 }

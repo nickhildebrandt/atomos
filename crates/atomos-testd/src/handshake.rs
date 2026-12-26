@@ -708,6 +708,120 @@ mod tests {
         assert_eq!(recorded.heard(), Vec::<u8>::new());
     }
 
+    /// atomos's own TLS server over `server.crt` and `server.key` in `at`,
+    /// taking one connection on a port of the test's own and doing with it
+    /// what `then` says, on a thread: the port.
+    fn one_connection(
+        at: &Path,
+        then: impl FnOnce(atomos_cryptography::tls::Stream<TcpStream>) + Send + 'static,
+    ) -> u16 {
+        let read = |name: &str| std::fs::read(at.join(name)).expect("written");
+        let server =
+            atomos_cryptography::tls::Server::presenting(&read("server.crt"), &read("server.key"))
+                .expect("a server");
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        std::thread::spawn(move || {
+            let (accepted, _) = listener.accept().expect("a connection");
+            then(server.accept(accepted).expect("a handshake"));
+        });
+        port
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// What a server ends a connection with before an answer is no answer (`headers`, "no
+    /// answer is read").
+    ///
+    /// The cases: a server that reads the request and closes with nothing said.
+    ///
+    /// Decided by: `head::read`'s refusal of what is no HTTP.
+    #[test]
+    fn a_server_that_closes_without_answering_is_said_to_have_given_no_http() {
+        use std::io::Read as _;
+
+        let temporary = directory("closed");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let port = one_connection(at, |mut stream| {
+            let mut asked = Vec::new();
+            let mut byte = [0_u8; 1];
+            while !asked.ends_with(b"\r\n\r\n") && stream.read(&mut byte).expect("read") == 1 {
+                asked.push(byte[0]);
+            }
+            stream.close();
+        });
+        let mut met =
+            handshake(connected(port), "site.test", &Offer::tls13()).expect("a handshake");
+        let unanswered = headers(&mut met.stream, "site.test").expect_err("nothing answered");
+        assert!(
+            matches!(unanswered, super::Error::NotHttp(_)),
+            "{}",
+            atomos_error::said(&unanswered)
+        );
+    }
+
+    /// Technique: fault-injection. Oracle: specification.
+    ///
+    /// A request that cannot be written is said as such (`headers`'s errors).
+    ///
+    /// The cases: the connection's sending side shut before the request.
+    ///
+    /// Decided by: the error is `Unasked`, "asking for /".
+    #[test]
+    fn a_request_that_cannot_be_sent_is_said_unasked() {
+        let temporary = directory("unasked");
+        let at = temporary.path();
+        certificates(at, "site.test");
+        let port = one_connection(at, |mut stream| {
+            let _ = std::io::copy(&mut stream, &mut std::io::sink());
+        });
+        let mut met =
+            handshake(connected(port), "site.test", &Offer::tls13()).expect("a handshake");
+        met.stream
+            .get_ref()
+            .stream
+            .get_ref()
+            .shutdown(std::net::Shutdown::Write)
+            .expect("shut");
+        let unasked = headers(&mut met.stream, "site.test").expect_err("not sent");
+        assert!(
+            matches!(unasked, super::Error::Unasked { .. }),
+            "{}",
+            atomos_error::said(&unasked)
+        );
+        assert!(
+            unasked.to_string().starts_with("asking for /: "),
+            "{}",
+            atomos_error::said(&unasked)
+        );
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// A handshake that cannot be begun is said apart from one a server refused
+    /// (`Error::Unbegun`).
+    ///
+    /// The cases: a name of 256 bytes, one past what TLS's server name extension carries (RFC
+    /// 6066 section 3).
+    ///
+    /// Decided by: OpenSSL refuses to begin; the error is `Unbegun`, and nothing reached the
+    /// server.
+    #[test]
+    fn a_name_longer_than_tls_carries_begins_no_handshake() {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let name = format!("{}.test", "a".repeat(251));
+        assert_eq!(name.len(), 256);
+        let unbegun = handshake(connected(port), &name, &Offer::tls13()).expect_err("too long");
+        assert!(
+            matches!(unbegun, super::Error::Unbegun { .. }),
+            "{}",
+            atomos_error::said(&unbegun)
+        );
+        drop(listener);
+    }
+
     #[test]
     fn what_a_server_does_not_take_is_no_handshake() {
         let temporary = directory("refused");

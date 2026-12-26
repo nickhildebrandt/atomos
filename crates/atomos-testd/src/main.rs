@@ -58,6 +58,7 @@ mod page;
 mod probe;
 mod provider;
 mod radios;
+mod restricted;
 mod settling;
 mod systemd;
 mod tls;
@@ -132,7 +133,7 @@ fn main() -> ExitCode {
     let handed = probe::handed();
     // The test's own devices in the machine's tunnels, before anything is
     // asked through them (Q-251).
-    tunnels::keep();
+    tunnels::keep(std::path::Path::new(tunnels::DEVICES));
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
     // Each operator's test asked with the files it places in place, placed
     // just before and removed after (roadmap M3.151).
@@ -143,8 +144,8 @@ fn main() -> ExitCode {
     // has one, so that a prober can finish asking first.
     let breakers = std::fs::read_to_string(breaking::BREAKERS).unwrap_or_default();
     let unbroken = std::fs::read_to_string(UNBROKEN).unwrap_or_default();
-    let broke = !breaking::asked()
-        || asked::present()
+    let broke = !breaking::asked(std::path::Path::new(breaking::CMDLINE))
+        || asked::present(std::path::Path::new(asked::PORT))
         || breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::FORGET);
 
     // A machine handed another machine's claims, networks and wires is the
@@ -164,7 +165,7 @@ fn main() -> ExitCode {
             println!("TESTD round {rounds}");
             let _ = round(&claims, (&[], &failing), &Monotonic, fixtures::ask);
         }
-        asked::Command::Breaking if breaking::asked() => {
+        asked::Command::Breaking if breaking::asked(std::path::Path::new(breaking::CMDLINE)) => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::FORGET);
         }
         asked::Command::Break(id) => reply(
@@ -470,13 +471,10 @@ fn serving(arguments: &[String]) -> ExitCode {
         );
         return ExitCode::FAILURE;
     };
-    match dhcp::serve(device, offer, std::path::Path::new(taken)) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("serve-dhcp: {why}");
-            ExitCode::FAILURE
-        }
-    }
+    // It serves until it cannot: it ends only by a failure.
+    let Err(why) = dhcp::serve(device, offer, std::path::Path::new(taken));
+    eprintln!("serve-dhcp: {why}");
+    ExitCode::FAILURE
 }
 
 /// `listen <address> <tcp/port or udp/port>...`.
@@ -524,13 +522,18 @@ fn updating(arguments: &[String]) -> ExitCode {
         eprintln!("serve-update <address:port> <the provider's directory>");
         return ExitCode::FAILURE;
     };
-    match provider::serve(at, std::path::Path::new(directory)) {
-        Ok(()) => ExitCode::SUCCESS,
+    let directory = std::path::Path::new(directory);
+    let (listener, terms) = match provider::bound(at, directory) {
+        Ok(bound) => bound,
         Err(why) => {
             eprintln!("serve-update: {why}");
-            ExitCode::FAILURE
+            return ExitCode::FAILURE;
         }
-    }
+    };
+    // It serves until it cannot: it ends only by a failure.
+    let Err(why) = provider::serving(listener.incoming(), at, &terms, directory);
+    eprintln!("serve-update: {why}");
+    ExitCode::FAILURE
 }
 
 /// `serve-dns <address> <zone> [<certificate> <key>]`: over TLS too where
@@ -540,13 +543,10 @@ fn answering(arguments: &[String]) -> ExitCode {
         eprintln!("serve-dns <address> <the world's zone> [<the world's certificate> <its key>]");
         return ExitCode::FAILURE;
     };
-    match dns::serve(address, &zone, certified) {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            eprintln!("serve-dns: {why}");
-            ExitCode::FAILURE
-        }
-    }
+    // It answers until it cannot: it ends only by a failure.
+    let Err(why) = dns::serve(address, &zone, certified);
+    eprintln!("serve-dns: {why}");
+    ExitCode::FAILURE
 }
 
 /// The world's certificate's file and its key's, where a resolver is told

@@ -390,7 +390,7 @@ pub(crate) fn serve(
     address: Ipv4Addr,
     zone: &str,
     certified: Option<(&Path, &Path)>,
-) -> Result<(), String> {
+) -> Result<std::convert::Infallible, String> {
     let zone = Arc::new(Zone::read(zone)?);
     let server = certified.map(presented).transpose()?;
     answering(bound(address, PORTS, server)?, &zone)
@@ -444,7 +444,7 @@ fn bound(address: Ipv4Addr, ports: Ports, server: Option<Server>) -> Result<List
 /// # Errors
 ///
 /// The datagram socket could not be read.
-fn answering(listening: Listening, zone: &Arc<Zone>) -> Result<(), String> {
+fn answering(listening: Listening, zone: &Arc<Zone>) -> Result<std::convert::Infallible, String> {
     let Listening {
         address,
         ports,
@@ -1044,6 +1044,54 @@ mod tests {
             atomos_testd::framed::read(&mut tls).expect("read"),
             expected,
             "over TLS"
+        );
+    }
+
+    /// Technique: state-transition. Oracle: specification.
+    ///
+    /// A resolver told no certificate answers over UDP and TCP alone, and a datagram that is no
+    /// query is passed over, the next answered (`serve`'s documentation).
+    ///
+    /// The cases: a datagram of no query before one that is.
+    ///
+    /// Decided by: the first datagram back is `answer`'s reply to the query, and the stream
+    /// port answers the same.
+    #[test]
+    fn a_resolver_without_tls_passes_over_what_is_no_query_and_answers_the_next() {
+        let (zone, _) = world();
+        let until = std::time::Instant::now() + Timeout::Start.duration();
+        let ports = loop {
+            let ports = candidates();
+            match super::bound(std::net::Ipv4Addr::LOCALHOST, ports, None) {
+                Ok(listening) => {
+                    assert!(listening.tls.is_none(), "no TLS without a certificate");
+                    let answered = Arc::new(zone.clone());
+                    std::thread::spawn(move || super::answering(listening, &answered));
+                    break ports;
+                }
+                Err(why) => assert!(std::time::Instant::now() < until, "{why}"),
+            }
+        };
+        let asked = query("a.root-servers.net", 1, false);
+        let expected = answer(&asked, &zone, Carried::Datagram);
+        assert!(expected.is_some(), "a query the world answers");
+        let client = std::net::UdpSocket::bind("127.0.0.1:0").expect("a socket");
+        client
+            .connect(("127.0.0.1", ports.plain))
+            .expect("to the resolver");
+        client.send(b"no").expect("sent");
+        client.send(&asked).expect("asked");
+        let mut reply = [0_u8; 4096];
+        let length = Uninterrupted::new(&client, Timeout::Answer.duration())
+            .received(|socket| socket.recv(&mut reply))
+            .expect("an answer");
+        assert_eq!(Some(reply[..length].to_vec()), expected, "the query's");
+        let mut plain = connected(ports.plain);
+        atomos_testd::framed::write(&mut plain, &asked).expect("asked");
+        assert_eq!(
+            atomos_testd::framed::read(&mut plain).expect("read"),
+            answer(&asked, &zone, Carried::Stream),
+            "over TCP"
         );
     }
 
