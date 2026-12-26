@@ -315,9 +315,11 @@ dependencies = [
 name = "atomos-calculator-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-confinement",
  "atomos-gettext",
  "atomos-matching",
  "atomos-multiprecision",
+ "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
 ]
@@ -385,6 +387,7 @@ name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
  "atomos-gettext",
+ "atomos-matching",
  "atomos-palette",
  "atomos-places",
  "jiff",

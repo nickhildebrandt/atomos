@@ -26,6 +26,9 @@ version = "51.0"
 # the program fills translations with too: Apache-licensed and GTK-free, so
 # the engine stays free of GTK.
 atomos-gettext = { workspace = true }
+# The desktop's one folding, by which the words a search of places asks
+# in are told (decision 0205).
+atomos-matching = { workspace = true }
 # The label colour a person may give an alarm's, a timer's or a
 # stopwatch's name, kept by its word (decision 0267).
 atomos-palette = { workspace = true }

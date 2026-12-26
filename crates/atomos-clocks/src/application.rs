@@ -9,12 +9,14 @@
 //! which rings them, and sends their notifications, whether Clocks runs or
 //! not (D31, decision 0138). The kit opens the settings as it is
 //! launched, so that a missing schema is said on the command line and the
-//! program ends, rather than GLib aborting it. Upstream's search provider
-//! and its service for GNOME Shell's world clocks are not ported (the
-//! porting specification's section 8): the Clocks are the atomos shell's
-//! provider of their stopwatches and world clocks instead (decision 0262,
+//! program ends, rather than GLib aborting it. Upstream's service for
+//! GNOME Shell's world clocks is not ported (the porting specification's
+//! section 8): the Clocks are the atomos shell's provider of their
+//! stopwatches and world clocks instead (decision 0262,
 //! [`crate::provider`]), and the actions of a stopwatch's live item are the
-//! application's.
+//! application's. Its search provider is served by the shell's interface
+//! ([`crate::search_provider`]), and the actions its results run are the
+//! application's too: `add-location`, upstream's, and `show-world`.
 
 use adw::prelude::*;
 use atomos_clocks_interface::files;
@@ -28,6 +30,7 @@ use crate::locale;
 use crate::messages::{self, DOMAIN};
 use crate::provider;
 use crate::resources;
+use crate::search_provider::{self, ADD_LOCATION, SHOW_WORLD};
 use crate::settings::{SCHEMA, desktop_interface};
 use crate::stopwatch_item::StopwatchItem;
 use crate::stopwatches;
@@ -100,12 +103,26 @@ pub fn run(_gstreamer: atomos_gstreamer::Start) -> glib::ExitCode {
 #[must_use]
 pub fn application() -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::empty());
-    application.connect_startup(|_| started(resources::register()));
-    // Held by the handlers it connects to the application, which lasts as
-    // long as the process; on the settings the launch opened.
-    program::connect_startup(&application, |application, settings| {
-        let _ = provider::provided(application, settings);
+    // The shell's lists and its search, served as the application
+    // registers on the bus, before its name is asked for, so that the
+    // shell's first call, which the bus starts the Clocks for, finds them
+    // (`program::on_registration`): the lists on the settings the launch
+    // opened, and none where it opened none. The lists are held by the
+    // handlers they connect to the application, which lasts as long as the
+    // process; nothing unregisters the search.
+    program::on_registration(&application, |application, connection, path| {
+        if let Some(settings) = program::settings(application) {
+            let _ = provider::provided_on(application, connection, path, &settings);
+        }
+        let _ = search_provider::registered(
+            Some(connection),
+            path,
+            application,
+            search_provider::Times::system(),
+        );
     });
+    program::ends_idle_as_a_service(&application, search_provider::IDLE);
+    application.connect_startup(|_| started(resources::register()));
     application.connect_shutdown(|application| {
         for window in windows_of(application) {
             // The stopwatches' last change, which would wait half a second
@@ -139,6 +156,19 @@ fn activated(application: &adw::Application, settings: &gio::Settings) {
         return;
     }
     opened(application, settings, Clock::system(locale::words()));
+}
+
+/// The window, shown at the face `page`: the one open, or one opened on
+/// the settings the launch opened; none where none is open and the launch
+/// opened none, or where it could not be opened, which the journal says.
+fn shown(application: &adw::Application, page: &str) -> Option<Window> {
+    if window_of(application).is_none() {
+        activated(application, &program::settings(application)?);
+    }
+    let window = window_of(application)?;
+    window.set_page(page);
+    window.present();
+    Some(window)
 }
 
 /// Shows the window of `application` on `clock`; none, said to the
@@ -175,9 +205,29 @@ fn windows_of(application: &adw::Application) -> impl Iterator<Item = Window> {
 }
 
 /// The actions of a ringing alarm's notification and page -- stop and
-/// snooze, with the alarm's identifier -- and of a stopwatch's live item in
-/// the shell: pause, start again and reset, with the stopwatch's.
+/// snooze, with the alarm's identifier --, of a stopwatch's live item in
+/// the shell -- pause, start again and reset, with the stopwatch's -- and
+/// of the shell's search: a place's clock shown, added where it is not
+/// kept, with the place's identifier, and the world clocks shown; the
+/// window opened where it is not, with the settings the launch opened.
 fn actions(application: &adw::Application) {
+    let located = gio::ActionEntry::builder(ADD_LOCATION)
+        .parameter_type(Some(glib::VariantTy::STRING))
+        .activate(|application: &adw::Application, _, place| {
+            // The world clocks shown; the place located on them where the
+            // action names one.
+            let window = shown(application, "world");
+            window
+                .zip(place.and_then(glib::Variant::str))
+                .map_or_default(|(window, place)| window.world().locate(place));
+        })
+        .build();
+    let world = gio::ActionEntry::builder(SHOW_WORLD)
+        .activate(|application: &adw::Application, _, _| {
+            let _ = shown(application, "world");
+        })
+        .build();
+    application.add_action_entries([located, world]);
     let stop = gio::ActionEntry::builder("stop-alarm")
         .parameter_type(Some(glib::VariantTy::STRING))
         .activate(|application: &adw::Application, _, alarm| {

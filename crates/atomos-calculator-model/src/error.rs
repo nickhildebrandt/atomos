@@ -43,6 +43,18 @@ pub enum Kind {
 }
 
 impl Kind {
+    /// Every kind.
+    pub const ALL: [Self; 8] = [
+        Self::Invalid,
+        Self::UnknownVariable,
+        Self::UnknownFunction,
+        Self::UnknownConversion,
+        Self::UnknownUnit,
+        Self::Mathematical,
+        Self::TimedOut,
+        Self::ResourceLimit,
+    ];
+
     /// The kind as upstream's `ErrorCode` names it, the word the test tables
     /// write.
     #[must_use]
@@ -111,5 +123,29 @@ impl Error {
     pub fn at(mut self, span: Range<usize>) -> Self {
         self.span = Some(span);
         self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Kind;
+
+    /// Verifies: R18.2. Technique: exhaustive (every kind). Oracle:
+    /// specification (the enumeration itself: a kind added fails to compile
+    /// here until it is placed, and then this test until it is listed).
+    #[test]
+    fn every_kind_is_listed_once_in_its_order() {
+        let place = |kind: Kind| match kind {
+            Kind::Invalid => 0,
+            Kind::UnknownVariable => 1,
+            Kind::UnknownFunction => 2,
+            Kind::UnknownConversion => 3,
+            Kind::UnknownUnit => 4,
+            Kind::Mathematical => 5,
+            Kind::TimedOut => 6,
+            Kind::ResourceLimit => 7,
+        };
+        let places: Vec<usize> = Kind::ALL.into_iter().map(place).collect();
+        assert_eq!(places, (0..8).collect::<Vec<usize>>());
     }
 }

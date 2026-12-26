@@ -8,6 +8,7 @@
 
 use std::ops::ControlFlow;
 use std::path::Path;
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_journal::Priority;
@@ -676,6 +677,59 @@ pub fn connect_local_options(
         settings(application).map_or(ControlFlow::Break(glib::ExitCode::FAILURE), |settings| {
             handled(application, options, &settings)
         })
+    });
+}
+
+/// Runs `serve` with the session bus's connection and the application's
+/// object path as `application` registers there: in its `dbus_register`,
+/// before GIO asks the bus for the application's name, so that a call the
+/// bus starts the application for -- a search's first query, the shell's
+/// first reading of its entries (decision 0262) -- finds the objects
+/// `serve` serves rather than an application without them. GIO dispatches
+/// a call as it arrives, and one that came between the name and the
+/// application's `startup` would find nothing. An application registered
+/// already -- or one the kit did not make, once it is on the bus -- runs
+/// `serve` at once; one that never registers on a bus, never.
+pub fn on_registration(
+    application: &adw::Application,
+    serve: impl Fn(&adw::Application, &gio::DBusConnection, &str) + 'static,
+) {
+    if let Some(kit) = application.downcast_ref::<Application>() {
+        match kit.exported() {
+            Some((connection, path)) => serve(application, &connection, &path),
+            None => kit.on_registration(application::Registration(Box::new(serve))),
+        }
+    } else {
+        // GIO says its connection and path once it is registered alone.
+        let exported = application
+            .is_registered()
+            .then(|| {
+                application
+                    .dbus_connection()
+                    .zip(application.dbus_object_path())
+            })
+            .flatten();
+        exported.map_or_default(|(connection, path)| serve(application, &connection, &path));
+    }
+}
+
+/// Ends `application` `idle` after the last call that held it, where it
+/// runs as a `GApplication` service -- `--gapplication-service`, the option
+/// an app's unit runs it with once the session starts no app (decision
+/// 0239): an app the bus started for the shell's search answers, draws no
+/// window, and ends by itself, as upstream's search providers end
+/// (decision 0262). GIO keeps a service ten seconds after its start; once
+/// a call has held it and let it go, it keeps it `idle` after the last
+/// -- with no idle time, a service would end as the first call's answer
+/// let it go, and the bus start it again for the next. An application
+/// started otherwise ends as before, as its last window closes.
+pub fn ends_idle_as_a_service(application: &impl IsA<gio::Application>, idle: Duration) {
+    let milliseconds = u32::try_from(idle.as_millis()).unwrap_or(u32::MAX);
+    application.as_ref().connect_startup(move |application| {
+        let service = application
+            .flags()
+            .contains(gio::ApplicationFlags::IS_SERVICE);
+        application.set_inactivity_timeout(if service { milliseconds } else { 0 });
     });
 }
 

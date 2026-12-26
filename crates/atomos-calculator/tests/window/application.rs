@@ -13,6 +13,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_activation::Request;
 use atomos_calculator::application::PROGRAM;
+use atomos_calculator::search_provider::SHOW_EQUATION;
 use atomos_calculator::session::Session;
 use atomos_calculator::settings::View;
 use atomos_calculator::window::Window;
@@ -103,12 +104,14 @@ fn windows(application: &adw::Application) -> Vec<Window> {
 }
 
 /// Before the command line is read, an activation opens no window, and
-/// the actions that need a window do nothing.
+/// the actions that need a window do nothing -- the search's expression
+/// among them, for no settings are open yet.
 pub(crate) fn before_the_command_line() {
     let application = registered();
     assert_eq!(application.windows().len(), 0);
     application.activate();
     application.activate_action("new-window", None);
+    application.activate_action(SHOW_EQUATION, Some(&"1 + 1".to_variant()));
     drained();
     assert_eq!(application.windows().len(), 0);
 }

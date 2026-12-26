@@ -17,6 +17,7 @@ use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::{accessibility, conformance, picture, translations, window_state};
 use atomos_journal::Priority;
 use atomos_system_settings::application::{self, PROGRAM};
+use atomos_system_settings::search_provider::{SHOW_PANEL, SHOW_SEARCH};
 use atomos_system_settings::window::Window;
 use atomos_system_settings_model::panel::{ALL, Panel};
 
@@ -32,6 +33,10 @@ pub(crate) fn application_tests() -> Vec<Test> {
         Test::new(
             "an_activation_shows_the_window_or_says_why",
             activation_shown,
+        ),
+        Test::new(
+            "before_a_launch_the_search_s_actions_open_nothing",
+            before_a_launch,
         ),
         Test::new("the_application_opens_one_window_at_the_panel_named", runs),
         Test::new(
@@ -118,6 +123,24 @@ fn activation_shown() {
     application::shown(Ok(window.clone()));
     assert!(window.is_visible());
     window.destroy();
+}
+
+/// Before a launch has opened the settings, the search's actions --
+/// a panel shown, a search opened -- find none and open no window. An
+/// application of its own, never registered, so that the one the other
+/// tests share, which holds its settings, is not touched.
+fn before_a_launch() {
+    let directory = scratch("unlaunched-");
+    let unlaunched = application::application(nowhere(directory.path()));
+    for (action, parameter) in [(SHOW_PANEL, "datetime"), (SHOW_SEARCH, "time")] {
+        unlaunched
+            .lookup_action(action)
+            .unwrap_or_else(|| panic!("no action {action}"))
+            .activate(Some(&parameter.to_variant()));
+    }
+    drained();
+    assert!(program::settings(&unlaunched).is_none());
+    assert_eq!(unlaunched.windows().len(), 0);
 }
 
 /// What a run saw.

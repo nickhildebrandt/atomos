@@ -880,17 +880,18 @@ fn a_desktop_says_the_applications_it_takes_what_came_with_them_and_what_nothing
     // opens because the one that would was left out (the owner, 2026-12-22:
     // never silently added or silently missing; rules.md "Derived, and
     // said"). Technique:
-    // equivalence classes of the choice. Oracle: the Clocks', the
-    // Console's and Files' manifests (their needs) and the Text Editor's and Files' desktop
-    // entries (their MimeType).
+    // equivalence classes of the choice. Oracle: the Calculator's, the
+    // Clocks', the Console's and Files' manifests (their needs) and the
+    // Text Editor's and Files' desktop entries (their MimeType).
     let every = decided(&a_desktop_choosing(""));
     let taken = about(&every, "applications");
     assert_eq!(
         taken.decided,
         "archive_manager, calculator, camera, clocks, console, files, sound_recorder, \
          system_monitor, text_editor, and with them what they need: archive_manager: \
-         atomos-archive-reader; clocks: atomos-clocks-alarms and atomos-wake; console: \
-         atomos-console-host; files: atomos-files-thumbnailer"
+         atomos-archive-reader; calculator: atomos-calculator-answers; clocks: \
+         atomos-clocks-alarms and atomos-wake; console: atomos-console-host; files: \
+         atomos-files-thumbnailer"
     );
     assert_eq!(
         taken.because,
@@ -917,7 +918,14 @@ fn a_desktop_says_the_applications_it_takes_what_came_with_them_and_what_nothing
     );
 
     let calculator = decided(&a_desktop_choosing("  applications: [calculator]\n"));
-    assert_eq!(about(&calculator, "applications").decided, "calculator");
+    assert_eq!(
+        about(&calculator, "applications").decided,
+        "calculator, and with them what they need: calculator: atomos-calculator-answers"
+    );
+
+    // An application that needs no program beside it is named alone.
+    let camera = decided(&a_desktop_choosing("  applications: [camera]\n"));
+    assert_eq!(about(&camera, "applications").decided, "camera");
 
     let alone = decided(&a_desktop_choosing("  applications: []\n"));
     assert_eq!(

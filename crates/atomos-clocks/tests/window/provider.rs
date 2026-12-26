@@ -288,16 +288,16 @@ fn world() {
 }
 
 /// The Clocks' lists cannot be served a second time at their object, and
-/// say so, in the journal as an error; an application on no bus serves
-/// none; and an application's lists follow the settings they are handed
-/// -- the launch's, here of a memory backend of the test's own -- not
-/// settings opened anew.
+/// say so, in the journal as an error; and an application's lists follow
+/// the settings they are handed -- the launch's, here of a memory backend
+/// of the test's own -- not settings opened anew.
 fn refused() {
     let application = registered();
     let launched = program::settings(&application)
         .unwrap_or_else(|| panic!("the tests' application holds no settings"));
+    let (connection, path) = exported(&application);
     assert!(
-        provider::provided(&application, &launched).is_none(),
+        provider::provided_on(&application, &connection, &path, &launched).is_none(),
         "served already, at startup"
     );
     let own = gio::Settings::with_backend(
@@ -310,14 +310,6 @@ fn refused() {
         "the Clocks could not be served to the shell",
     ));
     assert_eq!(unserved.priority(), Priority::Error);
-    let unregistered = adw::Application::new(
-        Some("de.ts13.atomos.Clocks.Unregistered"),
-        gio::ApplicationFlags::NON_UNIQUE,
-    );
-    assert!(
-        provider::provided(&unregistered, &own).is_none(),
-        "on no bus"
-    );
     let other = adw::Application::new(
         Some("de.ts13.atomos.Clocks.Provided"),
         gio::ApplicationFlags::empty(),
@@ -325,7 +317,8 @@ fn refused() {
     other
         .register(gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let served = provider::provided(&other, &own)
+    let (connection, path) = exported(&other);
+    let served = provider::provided_on(&other, &connection, &path, &own)
         .unwrap_or_else(|| panic!("not served on its own connection"));
     assert_eq!(
         served
@@ -340,4 +333,15 @@ fn refused() {
     // Not finalised while it is registered, as a program's application is
     // not either.
     std::mem::forget(other);
+}
+
+/// The connection and the object path of `application`, registered.
+fn exported(application: &adw::Application) -> (gio::DBusConnection, String) {
+    let connection = application
+        .dbus_connection()
+        .unwrap_or_else(|| panic!("the application is on no bus"));
+    let path = application
+        .dbus_object_path()
+        .unwrap_or_else(|| panic!("the application has no object path"));
+    (connection, path.to_string())
 }
