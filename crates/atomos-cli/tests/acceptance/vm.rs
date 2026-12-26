@@ -347,6 +347,7 @@ pub(crate) fn every_pool_claim_holds(round: &str) {
     for claim in [
         "storage:imported/data",
         "storage:disks/data",
+        "storage:aligned/data",
         "storage:encrypted/data",
         "storage:mounted/srv",
         "storage:dataset/srv",
