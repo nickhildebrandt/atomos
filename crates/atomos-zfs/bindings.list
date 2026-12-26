@@ -27,8 +27,11 @@ zpool_wait
 zpool_trim
 zpool_create
 # libzfs: the pool features, `libzfs_init` filling the table with each one's
-# name and whether the module loaded supports it.
+# name and whether the module loaded supports it; and the features a pool's
+# `compatibility` names, as `zpool create -o compatibility=` reads them.
 spa_feature_table
+zpool_load_compat
+zpool_compat_status_t
 zpool_export
 zpool_search_import
 libpc_error_description
