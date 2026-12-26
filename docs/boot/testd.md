@@ -733,14 +733,15 @@ is the one that has to.
 
 On a boot with `atomos.break` on the command line, which a test image is made
 with when a test asks for it, the daemon then breaks every claim it answered as
-holding, asks it again, mends it and asks a third time, a line each, and a
-summary:
+holding, asks it again, mends it and asks a third time, a line each -- why,
+after a tab, and after another `took=`, how long the four took in whole
+milliseconds -- and a summary:
 
 ```
-TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test
-TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken
-TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: root's password field holds a hash, which a password opens
-TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
+TESTD broken failed system:hostname/live [hostname:4]	nothing in the output of hostname matched "gw01": broken-by-a-test	took=212
+TESTD broken held hardening:running/atomos-time-serve.service [hardening:-]	it held while it was broken	took=5310
+TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: root's password field holds a hash, which a password opens	took=30412
+TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot	took=0
 TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
 ```
 
