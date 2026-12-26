@@ -580,11 +580,11 @@ where
 #[macro_export]
 macro_rules! delegate_input_method {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2: $crate::input_method::InputMethodGlobalData] => $crate::input_method::InputMethodState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_v2::ZwpInputMethodV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2: $crate::input_method::PopupData] => $crate::input_method::InputMethodState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2: $crate::input_method::InputMethodGlobalData] => $crate::input_method::InputMethodState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_manager_v2::ZwpInputMethodManagerV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_v2::ZwpInputMethodV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2: $crate::input_method::InputMethodData] => $crate::input_method::InputMethodState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::input_method::server::zwp_input_popup_surface_v2::ZwpInputPopupSurfaceV2: $crate::input_method::PopupData] => $crate::input_method::InputMethodState);
     };
 }
 

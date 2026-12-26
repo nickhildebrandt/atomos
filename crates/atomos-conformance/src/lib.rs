@@ -55,6 +55,7 @@ pub mod commits;
 pub mod cryptography;
 mod data_places;
 mod day;
+mod delegation;
 pub mod dependencies;
 mod desktop;
 mod digests;
@@ -524,6 +525,7 @@ pub const RULES: &[Rule] = &[
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
+    delegation::RULE,
     specification::pages::RULE,
     specification::sources::RULE,
     specification::levels::RULE,
@@ -852,6 +854,7 @@ mod tests {
         "C-YAML-1",
         "C-SECRET-1",
         "C-MOTION-1",
+        "C-DISPATCH-1",
         "C-SPEC-1",
         "C-SPEC-2",
         "C-SPEC-3",
