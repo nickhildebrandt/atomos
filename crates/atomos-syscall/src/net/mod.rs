@@ -120,6 +120,9 @@ pub mod ipproto {
 
     /// `IPPROTO_RAW`: datagrams whose IP header the sender writes.
     pub const RAW: Protocol = Protocol::of(libc::IPPROTO_RAW);
+
+    /// `IPPROTO_TCP`: TCP, of a stream socket of either IP family.
+    pub const TCP: Protocol = Protocol::of(libc::IPPROTO_TCP);
 }
 
 /// The protocols of a packet socket, `ETH_P_*`, in the network's order as
