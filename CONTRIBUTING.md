@@ -8218,8 +8218,8 @@ Three rules govern this and none of them is optional:
 - **Completeness is enforced.** Every schema field either produces at least one
   derived expectation, or is listed in
   [`docs/unassertable-schema-fields.md`](docs/unassertable-schema-fields.md)
-  with a stated reason. A field in neither place fails the build
-  (`atomos-config`'s `tests/schema_fields.rs`). Without this,
+  with a stated reason. A field in neither place fails the build (the
+  schema registry's test, `atomos-config`'s `tests/registry`). Without this,
   derivation rots the first time the schema grows — invisibly, because nothing
   breaks when a new field is simply never checked.
 - **The expectation set is deterministic** (§13) and is **embedded in the
@@ -8258,11 +8258,12 @@ Full specification: section 23 of
 [the master prompt](docs/planning/master-prompt.md).
 
 **Enforcement:** every line covered in CI, but for the two lists (§7).
-`atomos-config`'s tests (`tests/schema_fields.rs`) fail when a schema field —
-by its full path — has neither a derived expectation nor an argued entry in the
-unassertable list, and the `contract` stage when a module is named by no test.
-The `effect` stage runs the L3 and L4 tests themselves, and the `replay` stage
-fails a target that has no committed corpus.
+The schema registry's test (`crates/atomos-config/tests/registry`) fails
+when a schema field — by its full path, as the registry walks it — has
+neither a derived expectation nor an argued entry in the unassertable list;
+the `contract` stage, when a module is named by no test. The `effect` stage
+runs the L3 and L4 tests themselves, and the `replay` stage fails a target
+that has no committed corpus.
 
 ## §7a The test strategy
 
@@ -8839,9 +8840,13 @@ the brain; §8a binds the manual.
   its record carries, row by row as `atomos-hardware` says it, the table
   `atomos doctor` shows too.
 - **CI enforces this.** A module without a documentation page breaks the build.
-  A schema field not mentioned in the documentation breaks the build
-  (`atomos-config`'s `tests/schema_fields.rs`). An
-  example that no longer validates breaks the build.
+  A schema field is in the documentation by construction: its type's
+  description beside it (`schema::registry::Described`, decision 0320)
+  names it with its help, a field without one does not compile or, where
+  it would compile all the same, fails the conformance rule C-SCHEMA-1,
+  and [the field table](docs/schema/fields.md) is generated from the
+  descriptions.
+  An example that no longer validates breaks the build.
 - Full API documentation as well: every public item carries a doc comment.
   `missing_docs`, set in `[workspace.lints]` (§5d rule 6), is an error in CI.
 - **An index's id names one row**: a question's `Q-<n>`, a decision's and
@@ -11342,16 +11347,25 @@ in another home is refused at its line, and `atomos_config::layout` names
 its home from those types; `tests/layout.rs` holds the layout's table to
 them.
 
-**What is written and what is assembled are types apart.** A person writes a
-project file and an image file; each is read into a type of its own
-(`project::Project`, `project::ImageFile`), and what atomos assembles from
-them -- `schema::Config`, a machine's `Network` -- derives no `Deserialize`, so
-nothing reads it from text and no second dialect of the language can grow. A
+**What is written and what is assembled are types apart** (C-SCHEMA-1). A
+person writes a project file and an image file; each is read into a type of
+its own (`project::Project`, `project::ImageFile`), and what atomos
+assembles from them -- `schema::Config`, a machine's `Network` -- derives no
+`Deserialize`, so nothing reads it from text and no second dialect of the
+language can grow. A
 test writes the two files, or a machine's file read as the one machine of a
 project that declares nothing else (`project::alone`); never a third shape.
-**Enforcement:** the types; and the schema's walk in `atomos-config`'s tests
-(`tests/common/schema.rs`, through serde) starts at the two written types, and
-`tests/schema_fields.rs` fails a struct read from text that neither reaches.
+**Enforcement:** the types; and the conformance rule C-SCHEMA-1 (§11c,
+class C, `atomos-conformance`'s `reached`) reads the reader's source from the two
+written types and the variables, which either file's reader reads alone
+before the rest of the file can be read, and fails a type read from text that
+none of them reaches, and a field read by serde's `deserialize_with`, `with`
+or `flatten` rather than by its type, whose shape the schema registry takes
+(decision 0320); and every way a field could pass undescribed and still
+compile, reading every description in `atomos-config`: a struct read field
+by field shaped as one value, and a description that destructures its type
+with `..` or not at all, binds a field serde reads to `_` or to another
+pattern than its name, or binds it and gives it to no `Field::of`.
 
 The rule removes a class of question rather than answering it. A block that
 could *either* reference an existing thing *or* create a new one has to say
