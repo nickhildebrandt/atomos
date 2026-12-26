@@ -1150,19 +1150,33 @@ impl Module for Networks {
     }
 
     /// `atomos-network-manager`, everyone's to run: its unit runs it as its
-    /// own account, with the one capability that account holds.
+    /// own account, with the one capability that account holds; and
+    /// `atomos-unbound-reload`, the resolver's reload, run as the
+    /// resolver's account.
     fn programs(&self) -> &'static [Runs] {
-        &[Runs {
-            program: &atomos_programs::NETWORK_MANAGER,
-            mode: 0o755,
-        }]
+        &[
+            Runs {
+                program: &atomos_programs::NETWORK_MANAGER,
+                mode: 0o755,
+            },
+            Runs {
+                program: &atomos_programs::UNBOUND_RELOAD,
+                mode: 0o755,
+            },
+        ]
     }
 
+    /// The resolver's reload for a machine that runs its own resolver: the
+    /// condition the resolver's step, and with it its unit, is written on.
     /// The atomos Network Manager for a machine whose links it owns -- the
     /// test world's preview (decision 0338), the one choice
     /// [`Subsystem::of`] makes: the condition its unit is written on.
-    fn runs(&self, config: &Config, _: &atomos_programs::Program) -> bool {
-        !config.networks.is_empty() && Subsystem::of(config) == Subsystem::AtomosNetworkManager
+    fn runs(&self, config: &Config, program: &atomos_programs::Program) -> bool {
+        if program.name == atomos_programs::UNBOUND_RELOAD.name {
+            matches!(config.resolution(), Resolution::Local(_))
+        } else {
+            !config.networks.is_empty() && Subsystem::of(config) == Subsystem::AtomosNetworkManager
+        }
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {

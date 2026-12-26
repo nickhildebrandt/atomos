@@ -5,8 +5,10 @@
 //! in the test's directory and the network's subdomain a static zone, as a
 //! router's is; the program's rounds run on Kea's files in that directory
 //! and told to it over the socket -- a lease's name answered as it is
-//! served, forgotten by Unbound's reload and answered again by the first
-//! query after the program's reload, and taken back as the lease is
+//! served, forgotten by Unbound's reload -- by atomos's own reload program,
+//! built from this checkout and run as Unbound's unit runs it, on the
+//! socket where an image has it -- and answered again by the first query
+//! after the program's reload, and taken back as the lease is
 //! released; and the lease zone the sink was weighed against, measured: a
 //! zone Unbound reads beneath the network's static zone, or beneath its
 //! default zones for the private networks (RFC 6303), is never answered.
@@ -79,6 +81,9 @@ struct Scripted {
     said: Vec<String>,
     steps: std::collections::VecDeque<(Woken, Option<String>)>,
     kea: std::path::PathBuf,
+    /// Whether the script's step that reloads the resolver, as its unit
+    /// reloads it, is still to come after the first.
+    reloading: bool,
 }
 
 impl Scripted {
@@ -103,6 +108,9 @@ impl Scripted {
 impl Wait for Scripted {
     fn wait(&mut self, _: &dyn Source, _: Option<Duration>) -> Result<Woken, std::io::Error> {
         self.stepped();
+        if std::mem::take(&mut self.reloading) {
+            self.stepped();
+        }
         let (woken, lease) = self.steps.pop_front().unwrap_or((Woken::Stop, None));
         if let Some(lease) = lease {
             leased(&self.kea, &lease);
@@ -111,24 +119,29 @@ impl Wait for Scripted {
     }
 }
 
-/// The script run in the namespace: Unbound started, then each step after
-/// the test said `go` -- the name asked; Unbound reloaded and the name asked
-/// before the program heard of it; asked again after the program's reload;
-/// asked after the release.
-fn script(at: &Path) -> String {
+/// The script run in the namespace: the test's directory where an image has
+/// Unbound's control socket's (`/run/unbound`), Unbound started, then each
+/// step after the test said `go` -- the name asked; Unbound reloaded by
+/// atomos's program at `reload`, as its unit reloads it, and the name asked
+/// before the lease names' program heard of it; asked again after that
+/// program's reload; asked after the release.
+fn script(at: &Path, reload: &Path) -> String {
     format!(
         "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {laid}\nat={at}\n\
+         mount -t tmpfs tmpfs /run && mkdir /run/unbound && mount --bind \"$at\" /run/unbound\n\
          ip link set lo up\n\
-         unbound -d -c \"$at/unbound.conf\" > \"$at/unbound.log\" 2>&1 &\n\
+         unbound -d -c \"$at/unbound.conf\" > \"$at/unbound.log\" 2>&1 &\nunbound=$!\n\
          until=$(( $(date +%s) + {start} ))\n\
          until [ -S \"$at/control\" ]; do [ $(date +%s) -lt $until ] || \
          {{ echo 'no control socket within {start} s'; exit 1; }}; sleep 0.05; done\n\
          echo ready\nread go\n{named}{reverse}\
-         unbound-control -c \"$at/unbound.conf\" reload > /dev/null\n{forgotten}\
+         echo ready\nread go\n\
+         r=0; {reload} 2>> \"$at/reload.log\" || r=$?; echo \"reload=$r\"\n{forgotten}\
          echo ready\nread go\n{reloaded}echo ready\nread go\n{released}echo ready\nread go\n\
-         unbound-control -c \"$at/unbound.conf\" stop > /dev/null\nwait\n",
+         kill $unbound\nwait\n",
         laid = atomos_testkit::oracle::laid_over(),
         at = at.display(),
+        reload = reload.display(),
         start = Timeout::Start.duration().as_secs(),
         named = asked("named", "laptop.lan.example", "A"),
         reverse = asked("reverse", "100.10.168.192.in-addr.arpa", "PTR"),
@@ -139,8 +152,8 @@ fn script(at: &Path) -> String {
 }
 
 /// The script started in namespaces of its own, a user's, a mount's and a
-/// network's, its errors in `script.log`.
-fn started(at: &Path) -> std::process::Child {
+/// network's, its errors in `script.log`, Unbound reloaded by `reload`.
+fn started(at: &Path, reload: &Path) -> std::process::Child {
     atomos_testkit::run::command("unshare")
         .args([
             "--user",
@@ -153,7 +166,7 @@ fn started(at: &Path) -> std::process::Child {
             &Timeout::Start.duration().as_secs().to_string(),
             "sh",
             "-c",
-            &script(at),
+            &script(at, reload),
         ])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -169,7 +182,7 @@ fn started(at: &Path) -> std::process::Child {
 /// again after the resolver's reload, and no longer once released).
 /// Technique: scenario. Oracle: Unbound's answers, asked with `dig`.
 #[test]
-#[ignore = "an oracle: needs the pinned unbound, unbound-control and dig, ip and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned unbound and dig, ip and unshare, and the mechanism stage runs it"]
 fn a_lease_s_name_is_answered_again_by_the_first_query_after_a_reload_and_gone_once_released() {
     // Shallow: Unbound's control socket is in it, and a socket's address
     // holds 108 bytes (§5d rule 31).
@@ -192,9 +205,16 @@ fn a_lease_s_name_is_answered_again_by_the_first_query_after_a_reload_and_gone_o
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     leased(&context.kea, &laptop(3600));
-    let mut child = started(at);
+    // Unbound's reload as its unit runs it: the program built from this
+    // checkout (decision 0313), never its library linked here.
+    let reload = atomos_testkit::workspace::program(
+        "atomos-unbound-reload",
+        "atomos-unbound-reload",
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    );
+    let mut child = started(at, &reload);
     let log = || {
-        ["unbound.log", "script.log"]
+        ["unbound.log", "script.log", "reload.log"]
             .map(|name| std::fs::read_to_string(at.join(name)).unwrap_or_default())
             .join("\n")
     };
@@ -217,6 +237,7 @@ fn a_lease_s_name_is_answered_again_by_the_first_query_after_a_reload_and_gone_o
         ]
         .into(),
         kea: context.kea.clone(),
+        reloading: true,
     };
     let mut source = Kea::on(&context.kea, &["lan".to_owned()])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -250,7 +271,10 @@ fn a_lease_s_name_is_answered_again_by_the_first_query_after_a_reload_and_gone_o
         [
             "named=192.168.10.100\n",
             "reverse=laptop.lan.example.\n",
-            // Unbound read its configuration again and forgot the name ...
+            // Reloaded by atomos's program, which ended once Unbound served
+            // the configuration read again ...
+            "reload=0\n",
+            // ... and Unbound forgot the name ...
             "forgotten=\n",
             // ... which the program's reload, after Unbound's, told it again.
             "reloaded=192.168.10.100\n",
