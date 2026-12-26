@@ -28,9 +28,11 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
 
 - `create <pool> <disks> <survives> <internal|external>
   [<property>=<value>...]` — the pool created on its members with its own
-  properties (the unit gives `cachefile=none`) and its block shift,
-  `ashift`, the larger of 12 and the base-2 logarithm, rounded up, of the
-  largest physical block of its members' disks (`atomos_pools_model::ashift`), set
+  properties (the unit gives `cachefile=none` and
+  `compatibility=openzfs-2.4`) and its block shift, `ashift`, the larger
+  of 12 and the base-2 logarithm, rounded up, of the largest physical
+  block of its members' disks, at most 16, OpenZFS's `ASHIFT_MAX`
+  (`atomos_pools_model::ashift`), set
   on each member as `zpool create -o ashift=` sets it, where its
   GUID is not kept yet, and its GUID then kept; nothing where it is kept
   ([What it does at the creation](#what-it-does-at-the-creation));
@@ -124,7 +126,9 @@ copied onto a stick under another partition GUID, which ZFS, looking at every
 device, would take into the pool; one that cannot be read refuses it as well,
 never taken for one that holds none. Then it hands ZFS the devices of the
 members it took, `/dev/<name>` each, one by one (`zpool_search_import()`),
-so that ZFS looks at nothing else.
+so that ZFS looks at nothing else. A search that fails saw nothing that
+time and is asked again within the same patience, as each look is, the
+last one's reason said with the refusal where the patience ends.
 The GUIDs
 on the list are ones nobody foresees — the build derives them from a key of
 the machine's own, the installer and `atomos test` draw them at random
