@@ -139,6 +139,10 @@ mod screen;
 // 0349).
 #[path = "qemu/screen_console.rs"]
 mod screen_console;
+// Kiosks touched: a touchpad's gestures heard by a GTK program and a page
+// pinched (roadmap M22.425).
+#[path = "qemu/touched.rs"]
+mod touched;
 // Every topology of the protection matrix booted, by construction (Q-494).
 #[path = "qemu/protection.rs"]
 mod protection;
