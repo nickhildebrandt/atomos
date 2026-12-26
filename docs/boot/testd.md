@@ -654,6 +654,15 @@ system:hostname/live	commands	hostname broken-by-a-test	hostname 'gw01'
 system:locale/live	unbreakable	the daemon's own environment, which systemd gave it at boot from the configured locale: no command changes it for a process that is running
 ```
 
+A script that tells the resolver something for a moment runs the daemon's
+own verbs, over Unbound's control socket by atomos's own client -- no image
+carries Debian's `unbound-control` (decision 0313):
+`atomos-testd view-local-zone VIEW ZONE TYPE` sets a zone in a network's
+view, `atomos-testd view-local-zone-remove VIEW ZONE` takes it away again,
+each ended well only where Unbound answered `ok` and a failure naming what
+it answered otherwise -- a view it has not among them, which Unbound's own
+client called done.
+
 A claim on no line is broken as its kind is, and put back as it was — a claim
 about something not built yet as the claim inside it:
 
