@@ -486,6 +486,7 @@ mod tests {
             outcome,
             ran: Some((SystemTime::UNIX_EPOCH, Duration::from_secs_f64(wall))),
             processor: Some(Duration::from_secs_f64(processor)),
+            foreign: Vec::new(),
         }
     }
 
@@ -1033,6 +1034,7 @@ mod tests {
                 outcome: Outcome::Failed("never started".to_owned()),
                 ran: None,
                 processor: None,
+                foreign: Vec::new(),
             })
             .collect();
         let other = directory.path().join("other");

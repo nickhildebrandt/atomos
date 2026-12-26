@@ -47,6 +47,7 @@ fn done(outcome: Outcome) -> Done {
         outcome,
         ran: Some((SystemTime::now(), Duration::from_mins(3))),
         processor: Some(Duration::from_secs(10)),
+        foreign: Vec::new(),
     }
 }
 
@@ -89,6 +90,7 @@ fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
         outcome: Outcome::NotRun,
         ran: None,
         processor: None,
+        foreign: Vec::new(),
     };
     ended[3] = done(Outcome::Failed("it ended with status 1".to_owned()));
     assert_eq!(status(&whole, &ended, &quiet, 0), code(1));
@@ -191,6 +193,47 @@ fn a_quarantined_job_exits_2_counted_apart_and_every_failure_is_said() {
     assert_eq!(status(&whole, &ended), code(1));
     assert_eq!(Outcome::Quarantined(Vec::new()).word(), "quarantined");
     assert_eq!(Outcome::Quarantined(Vec::new()).failure(), None);
+}
+
+/// Verifies: REQ-CI-801. Technique: scenario -- a run whose test job
+/// failed with a red its judging found the base's, beside a job that
+/// passed. Oracle: the rule that a red of the base is said and counted
+/// and never makes a job green: the job's row says it failed, a
+/// section counts each such red by its stage, and the run exits 1.
+#[test]
+fn a_red_of_the_base_is_counted_in_its_section_and_the_run_fails() {
+    let output = Output::new(false);
+    let whole = planned(&Asked::default());
+    let mut ended: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+    ended[1] = Done {
+        foreign: vec!["a b c: failed 5 of 5 runs here".to_owned()],
+        ..done(Outcome::Failed("it ended with status 1".to_owned()))
+    };
+    let (summary, _, _) = summary_of(&whole, &ended, &[]);
+    let text = format!("{summary:?}");
+    assert!(
+        text.contains(
+            "1 failed test(s) fail on the base too, of the same cause: the base's red, their \
+             jobs failed all the same"
+        ) && text.contains(&format!(
+            "{}: a b c: failed 5 of 5 runs here",
+            whole.jobs[1].stage
+        )),
+        "{text}"
+    );
+    assert_eq!(
+        format!(
+            "{:?}",
+            summarised(
+                &whole,
+                (&ended, &[]),
+                &output,
+                (&Said::default(), 0, Duration::from_mins(4)),
+                (std::path::Path::new("/run/ci"), &[]),
+            )
+        ),
+        format!("{:?}", std::process::ExitCode::from(1))
+    );
 }
 
 /// Verifies: REQ-CI-604, REQ-CI-603. Technique: decision table of a

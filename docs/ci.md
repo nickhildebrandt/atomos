@@ -368,6 +368,53 @@ the run's mask -- and reads the test's own result line; 300 passes in a
 row mend a test in quarantine, and the summary says that the stage's load
 is no part of what it reproduces.
 
+**A red of the base told from a red of the change** (`verdict::base`,
+roadmap M0.435). A test `broken` or `flaky` by its repetitions is run again
+five times, alone, on the base's own build: the commit the run compares
+with (`ATOMOS_AFFECTED_BASE`, or the driver's own base), its tree laid out
+by Git under the target directory's `ci-base/<job>/tree` -- a second
+laying writes only the files that differ, so its build stays warm -- and
+built, cargo's target directory being `ci-base/<job>/` itself, whose
+profiles the sweep of build directories reaches, by
+the flakes stage's one selection of a crate's test programs, with the
+variables cargo gave the stage's program but those cargo sets for each
+program itself, its cores drawn from the run's jobserver as every cargo
+the driver starts draws them (decision 0200): the judging is started with
+it, as the job's program was; the program's start, as the runner recorded
+it, is moved onto the base's tree and build, its program there the one of
+the same crate and target, never one found by its file's name. Beside it the driver says what the change reaches of the test's
+crate: a file of the crate, of a member it is built from (`cargo metadata`
+with every feature on; the crate's own development dependencies among
+them), a file the test program is compiled from wherever it lies (rustc's
+dependency file beside the program, its names read from the workspace's
+root, where cargo runs rustc, and their `.` and `..` resolved -- an
+`include_str!` of `../../../ci/jobs/a.in` names the file it takes in), the lock or the workspace's manifest,
+or none of these, a file moved counting at both its paths, with its files
+outside the crates counted -- a test may read such a file by name as it
+runs, which no graph says and the base's run, reading the base's own
+files, then shows (the coordinator's ruling on the block's review,
+2026-12-25: were each such file to reach every test, every block -- each
+changes the roadmap -- would reach them all and no flaky red could be
+shown the base's; the job stays failed either way). The red is `foreign`, the base's, only where the base
+fails the test -- libtest naming it failed -- of every cause it failed of
+in the change (each its line aside) and that accounts for the change's
+failure: every one of five runs on the base, or some runs there while the
+test passed in some of its own and the change reaches nothing of its
+crate; a cause that names no site matches nothing. A test the change makes fail every
+time where the base fails it now and then stays the change's, and so does
+a flaky failure in a crate the change reaches. Where the base cannot be
+laid out, built or run, where the judging's share is spent, or where the
+change moves `rust-toolchain.toml` or `.cargo/` -- the base built by the
+driver's toolchain below the change's tree would not be its own build --
+nothing is judged and the red stays the change's, the reason said. A red of
+the base is said with its evidence and its two captures, the job's log and
+the base's runs' output in the run's `base/`, in the job's log and in a
+section of the run's summary that counts them; it never makes a job green.
+Measured on atomos-build14 (2026-12-25, base 1fe225bebb): laying the tree
+out takes 2.6 s the first time and 0.9 s after; building a crate's test
+programs there 32 to 45 s cold and 0.3 s warm; its runs the test's own time
+five times.
+
 ## The stages
 
 `cargo xtask ci --list` says every stage, in the order a run starts them,
