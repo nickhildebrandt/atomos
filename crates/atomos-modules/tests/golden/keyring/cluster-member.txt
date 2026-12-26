@@ -91,6 +91,7 @@ RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/notify
 BindReadOnlyPaths=-/run/dbus
+BindReadOnlyPaths=-/run/atomos-early
 ReadWritePaths=-/var/lib/atomos-keyring/vault
 MemorySwapMax=0
 MemoryZSwapMax=0
