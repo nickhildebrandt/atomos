@@ -33,9 +33,9 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    AtHome, act, broken_trash, descendants, dialog, dismissed, drained, enabled, history, image,
-    loaded, mended_trash, names, part, registered, said, scratch, select, toasted, until, went,
-    window_at, window_in,
+    AtHome, act, broken_trash, browser_of, descendants, dialog, dismissed, drained, enabled,
+    history, image, loaded, mended_trash, names, part, registered, said, scratch, select, toasted,
+    until, went, window_at, window_in,
 };
 
 /// The tests of this module.
@@ -190,7 +190,7 @@ fn listing(window: &Window, name: &str, listed: bool) {
             "{name} listed: {listed} {}; listed: {:?} in {:?}",
             atomos_error::said(&missed),
             names(window),
-            window.browser().place()
+            browser_of(window).place()
         );
     }
     drained();
@@ -541,7 +541,7 @@ fn trash() {
     answered(&window, "agreed");
     ended();
     until("the trash is empty", || {
-        window.browser().state() == State::Empty
+        browser_of(&window).state() == State::Empty
     });
     assert!(!banner.is_revealed());
     assert!(!enabled(&window, "win.empty-trash"));
@@ -1087,7 +1087,7 @@ fn cancelled() {
     assert_eq!(std::fs::read_dir(&few).map_or(1, Iterator::count), 0);
     went(&window, Location::Trash);
     until("the trash is listed", || {
-        window.browser().state() == State::Items
+        browser_of(&window).state() == State::Items
     });
     act(&window, "win.select-all", None);
     WidgetExt::activate_action(&window, "win.restore", None)
@@ -1207,7 +1207,7 @@ fn opened() {
     act(&window, "win.open", None);
     loaded(&window);
     assert_eq!(
-        window.browser().place(),
+        browser_of(&window).place(),
         Location::Folder(folder.join("docs"))
     );
     went(&window, Location::Folder(folder.clone()));
@@ -1298,7 +1298,7 @@ fn all_thumbnailed(window: &Window, prefix: &str) -> bool {
 
 /// The items `window` shows.
 fn shown_items(window: &Window) -> Vec<Item> {
-    let items = window.browser().items();
+    let items = browser_of(window).items();
     (0..items.n_items())
         .filter_map(|position| items.item(position).and_downcast::<Item>())
         .collect()
@@ -1378,7 +1378,10 @@ fn thumbnails() {
     went(&window, Location::Folder(more));
     went(&window, Location::Folder(folder.clone()));
     until("no thumbnailer runs", || helpers_running() == 0);
-    assert_eq!(window.browser().place(), Location::Folder(folder.clone()));
+    assert_eq!(
+        browser_of(&window).place(),
+        Location::Folder(folder.clone())
+    );
     window.destroy();
 }
 
@@ -1625,7 +1628,7 @@ fn close_asked() {
     window.destroy();
     // A search only reads.
     let window = window_in(&many);
-    window.browser().set_query("0");
+    browser_of(&window).set_query("0");
     window.close();
     assert!(!window.is_visible(), "asked about a search");
     assert!(operations.asking().is_none());
@@ -1738,13 +1741,16 @@ fn disabled() {
         act(&window, action, None);
     }
     let grid: gtk::GridView = part(&window, "grid");
-    let past = window.browser().items().n_items();
+    let past = browser_of(&window).items().n_items();
     grid.emit_by_name::<()>("activate", &[&past]);
     drained();
     assert!(window.visible_dialog().is_none());
     assert!(!operations().holds());
     assert!(folder.join("notes.txt").is_file());
-    assert_eq!(window.browser().place(), Location::Folder(folder.clone()));
+    assert_eq!(
+        browser_of(&window).place(),
+        Location::Folder(folder.clone())
+    );
     window.destroy();
 }
 

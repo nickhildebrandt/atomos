@@ -72,7 +72,9 @@ pub(crate) fn a_folder_s_action_opens_it_in_the_console(machine: &Machine, port:
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     held_to_reference(machine, "files-actions-menu", &[]);
     let asked = Instant::now();
-    for step in [["down"], ["ret"]] {
+    // Open in Console, the fourth entry: past Open, Open in New Tab and
+    // Open in New Window, which a folder selected shows.
+    for step in [["down"], ["down"], ["down"], ["ret"]] {
         machine
             .press_together(&step)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
