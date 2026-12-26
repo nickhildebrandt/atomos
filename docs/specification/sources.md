@@ -229,9 +229,10 @@ entered by the block that adds it.
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
 | [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | - | in force | owed: RELEASE |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
-| [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
+| [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | amended by [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6, REQ-NAMESPACE-15 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0339](../decisions/0339-the-rar-reader-adopted-from-rar-reader.md) | - | in force | owed: FORMAT, DEP |
+| [0386](../decisions/0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) | - | in force | REQ-DEVICEPLUGIN-1, REQ-DEVICEPLUGIN-2, REQ-DEVICEPLUGIN-3, REQ-DEVICEPLUGIN-4, REQ-NAMESPACE-15 |
 
 ## Settled questions
 
@@ -653,7 +654,7 @@ entered by the block that adds it.
 | Q-414 | - | in force | REQ-SIGN-126, REQ-SIGN-133; owed: RELEASE |
 | Q-415 | - | in force | REQ-CI-522 |
 | Q-416 | - | in force | owed: RELEASE, DEP |
-| Q-417 | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-6; owed: CONFIG, BUS, FLEET |
+| Q-417 | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-6, REQ-NAMESPACE-15; owed: CONFIG, BUS, FLEET |
 | Q-418 | - | in force | owed: FLEET |
 | Q-419 | - | in force | owed: IDENTITY |
 | Q-420 | - | in force | REQ-NAMESPACE-14; owed: RELEASE, DOCS |
@@ -1648,7 +1649,7 @@ entered by the block that adds it.
 | M9.51 | - | in force | owed: TEST, CONTAINER |
 | M9.52 | - | in force | owed: FLEET, CLUSTER, STORAGE |
 | M9.53 | - | in force | owed: TEST, SEC |
-| M9.54 | - | in force | owed: CLUSTER, VM |
+| M9.54 | amended 2026-12-25 | in force | REQ-DEVICEPLUGIN-1, REQ-DEVICEPLUGIN-2, REQ-DEVICEPLUGIN-3, REQ-DEVICEPLUGIN-4; owed: CLUSTER, VM |
 | M9.55 | - | in force | owed: TEST, FLEET |
 | M9.56 | amended 2026-12-20 | in force | REQ-PLANE-10, REQ-PLANE-11, REQ-PLANE-12, REQ-PLANE-13, REQ-PLANE-14, REQ-PLANE-17, REQ-PLANE-18, REQ-PLANE-19, REQ-PLANE-20; owed: FLEET, CONFIG |
 | M9.57 | - | in force | REQ-PLANE-14; owed: FLEET |
