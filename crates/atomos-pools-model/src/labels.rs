@@ -8,6 +8,9 @@
 use std::io::{Read as _, Seek as _, SeekFrom, Write as _};
 use std::path::Path;
 
+use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall_process::Errno;
+
 use crate::configuration::{self, Identity};
 use crate::tables::partitioned;
 use crate::{Machine, Unread, at, number_in};
@@ -201,11 +204,13 @@ fn uncommitted(at: u64, label: &[u8]) -> bool {
 
 /// What the place at `at` holds, `label` read from it, `every` whether all
 /// four places of its member carry their markers. A marked place is one
-/// atomos is clearing where beneath its marker are noughts or the label it
-/// cleared -- or anything, but only where every place is marked: the
-/// clearing writes noughts only once all four markers are flushed, and
-/// whoever writes on over a clearing cut short -- a file system made on the
-/// partition -- takes one away wherever it writes over a place.
+/// atomos is writing where beneath its marker are noughts or a label as
+/// `zpool create` writes it whole -- or, only where every place is marked,
+/// a label torn ([`torn`]): the clearing writes its noughts only once all
+/// four markers are flushed, and the creation its labels, each block of
+/// which a lost power may leave in part. Nothing else beneath a marker is
+/// either's: a place whose marker another writer left -- a file system
+/// made on the partition from its byte 512 on -- is something else.
 fn place(at: u64, label: &[u8], every: bool) -> Place {
     if nothing_in(label) {
         return Place::Nothing;
@@ -218,12 +223,10 @@ fn place(at: u64, label: &[u8], every: bool) -> Place {
         return identity.map_or(Place::Else, Place::Committed);
     }
     if marked(at, label) {
-        let beneath = || {
-            let mut beneath = label.to_vec();
-            beneath[..SECTOR].fill(0);
-            nothing_in(&beneath) || uncommitted(at, &beneath)
-        };
-        return if every || beneath() {
+        let mut beneath = label.to_vec();
+        beneath[..SECTOR].fill(0);
+        let whole = nothing_in(&beneath) || uncommitted(at, &beneath);
+        return if whole || (every && torn(&beneath)) {
             Place::Writing
         } else {
             Place::Else
@@ -234,6 +237,20 @@ fn place(at: u64, label: &[u8], every: bool) -> Place {
     } else {
         Place::Else
     }
+}
+
+/// Whether `beneath`, a marked place with its marker's sector taken as
+/// noughts, is what the clearing or the creation may leave of it torn by a
+/// lost power: the rest of the label's first 8 KiB, `vl_pad1`, noughts --
+/// ZFS writes its boot environment, configuration and uberblock ring there
+/// and never the pad (`vdev_label_init()`, `module/zfs/vdev_label.c`,
+/// OpenZFS 2.4.5), the clearing writes the pad's noughts, and nobody writes
+/// it but these -- and the three blocks beyond anything a block written in
+/// part leaves. A format written over the place from its byte 512 on
+/// writes the pad; one that leaves it noughts, as Btrfs or ISO 9660 does,
+/// has its magic further in, where [`signatures`](crate::signatures) look.
+fn torn(beneath: &[u8]) -> bool {
+    beneath.get(PAD).is_some_and(nothing_in)
 }
 
 /// What a member holds, from what is at its four places: each `(at,
@@ -301,7 +318,7 @@ fn marker(at: u64) -> [u8; SECTOR] {
 /// noughts over each marker. A power lost at any sector of them leaves each
 /// place noughts or the labels it held, under its marker or not -- or, once
 /// every place is marked, its marker before whatever the noughts made of
-/// the rest -- each of which [`content`] reads as [`Content::Unfinished`]
+/// the rest, its pad noughts ([`torn`]) -- each of which [`content`] reads as [`Content::Unfinished`]
 /// or [`Content::Empty`], so that the next start clears again, never
 /// refusing the member.
 pub(crate) fn clearing(places: [u64; 4]) -> [Step; 3] {
@@ -326,21 +343,171 @@ pub(crate) fn unmarking(places: [u64; 4]) -> Step {
 }
 
 /// Each member of `seen` on `machine` written with what `writes` makes of
-/// its four places, made durable.
+/// its four places, made durable -- each only where it is found `holding`,
+/// as [`written`] looks.
 ///
 /// # Errors
 ///
-/// [`Unread`] for a device that could not be written.
+/// [`Unread`] for a device that could not be written, or does not hold what
+/// it was looked at as.
 pub(crate) fn each(
     machine: &Machine,
     seen: &[crate::Seen],
-    writes: fn([u64; 4]) -> Step,
+    (holding, writes): (Holding, fn([u64; 4]) -> Step),
 ) -> Result<(), Unread> {
     for one in seen {
         let places = label_places(one.bytes).unwrap_or_default();
-        written(&machine.dev.join(&one.device), &[writes(places)])?;
+        written(&machine.dev.join(&one.device), holding, &[writes(places)])?;
     }
     Ok(())
+}
+
+/// What a member must be found holding, looked at through the descriptor
+/// it is then written through -- or, before `zpool_create()`, handed to
+/// libzfs on -- for the write to go on (decision 0054: nothing is written
+/// over without a look). libzfs looks at nothing a device holds: the look
+/// for a file system or a pool on a device is `zpool create`'s own
+/// (`is_device_in_use()`, `check_device()`, `cmd/zpool/zpool_vdev.c` and
+/// `cmd/zpool/os/linux/zpool_vdev_os.c`, OpenZFS 2.4.5), and
+/// `zpool_create()` refuses a device only where the kernel finds it held.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Holding {
+    /// Noughts at its four places, and no format's signature: a member a
+    /// pool is to be created on, marked.
+    Nothing,
+    /// What a creation cut short left ([`Content::Unfinished`]), and no
+    /// format's signature: cleared.
+    Unfinished,
+    /// Its own marker and noughts beneath it at each of its four places, and
+    /// no format's signature: a member as the marking left it, handed to
+    /// `zpool_create()`.
+    Readied,
+    /// atomos's own marker or noughts in the first sector of each of its four
+    /// places, which alone the unmarking writes noughts over: a pool's
+    /// member, committed beneath its markers or unmarked already.
+    Markers,
+}
+
+/// Why the device at `device` is not written: `why`, said as an error of
+/// the system's kind `kind`.
+fn refused(device: &Path, kind: std::io::ErrorKind, why: &str) -> Unread {
+    Unread {
+        path: device.to_owned(),
+        source: std::io::Error::new(kind, format!("{why}: it is not written over")),
+    }
+}
+
+/// The device at `device` opened as `flags` say and for this program alone
+/// (`O_EXCL`), as `zpool create` opens a disk it looks at: the kernel
+/// refuses it where a file system on it is mounted or another program
+/// holds it so, and then nothing is written.
+///
+/// # Errors
+///
+/// [`Unread`]: it could not be opened, or is held.
+pub(crate) fn alone(device: &Path, flags: OFlags) -> Result<std::fs::File, Unread> {
+    atomos_syscall::fs::open(device, flags | OFlags::EXCL, Mode::empty())
+        .map(std::fs::File::from)
+        .map_err(|errno| unopened(device, errno))
+}
+
+/// Why the device at `device` was not opened for this program alone, the
+/// kernel's `errno` said: held, where it is busy -- mounted, or opened so by
+/// another program -- and else as the system says it.
+fn unopened(device: &Path, errno: Errno) -> Unread {
+    if errno == Errno::BUSY {
+        refused(
+            device,
+            std::io::ErrorKind::ResourceBusy,
+            "is in use -- mounted, or held by another program alone",
+        )
+    } else {
+        at(device)(std::io::Error::from(errno))
+    }
+}
+
+/// Whether `file`, the device at `device`, holds what `holding` says, its
+/// four places and the signatures looked at through it.
+///
+/// # Errors
+///
+/// [`Unread`]: it could not be read, or holds anything else.
+pub(crate) fn looked(
+    file: &mut std::fs::File,
+    device: &Path,
+    holding: Holding,
+) -> Result<(), Unread> {
+    let bytes = file.seek(SeekFrom::End(0)).map_err(at(device))?;
+    let Some(places) = label_places(bytes) else {
+        return Err(refused(
+            device,
+            std::io::ErrorKind::InvalidData,
+            &format!("is {bytes} bytes, too small to hold a pool's four labels"),
+        ));
+    };
+    let labels = read(file, device, places)?;
+    let read: Vec<(u64, &[u8])> = places
+        .into_iter()
+        .zip(labels.iter().map(Vec::as_slice))
+        .collect();
+    // A pool's own data may carry any magic; the look for one is the
+    // labels', as it was when the member was first looked at. Anything
+    // else is named by its format where the signatures know it.
+    if holding != Holding::Markers
+        && let Some(format) = crate::signatures::on(file, bytes).map_err(at(device))?
+    {
+        return Err(refused(
+            device,
+            std::io::ErrorKind::InvalidData,
+            &format!("holds {format} now, by its signature"),
+        ));
+    }
+    let found = content(&read);
+    let holds = match holding {
+        Holding::Nothing => found == Content::Empty,
+        Holding::Unfinished => found == Content::Unfinished,
+        Holding::Readied => read
+            .iter()
+            .all(|(at, label)| marked(*at, label) && nothing_in(&label[SECTOR..])),
+        Holding::Markers => read.iter().all(|(at, label)| {
+            label
+                .get(..SECTOR)
+                .is_some_and(|first| nothing_in(first) || first == marker(*at))
+        }),
+    };
+    if !holds {
+        return Err(refused(
+            device,
+            std::io::ErrorKind::InvalidData,
+            &format!("holds {found} at its labels' places now"),
+        ));
+    }
+    Ok(())
+}
+
+/// What a member holds, as a refusal names it.
+impl std::fmt::Display for Content {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Empty => formatter.write_str("nothing"),
+            Self::Unfinished => formatter.write_str("what a creation cut short leaves"),
+            Self::Pool(identity) => write!(formatter, "the pool {}", identity.name),
+            Self::Other(Some(format)) => formatter.write_str(format),
+            Self::Other(None) => formatter.write_str("something that is no pool"),
+        }
+    }
+}
+
+/// The four labels at `places` of `file`, the device at `device`.
+fn read(file: &mut std::fs::File, device: &Path, places: [u64; 4]) -> Result<Vec<Vec<u8>>, Unread> {
+    let mut labels = Vec::with_capacity(4);
+    for place in places {
+        let mut label = vec![0u8; usize::try_from(LABEL).unwrap_or(0)];
+        file.seek(SeekFrom::Start(place)).map_err(at(device))?;
+        file.read_exact(&mut label).map_err(at(device))?;
+        labels.push(label);
+    }
+    Ok(labels)
 }
 
 /// The writes that mark the four places `places` before a pool is created
@@ -353,16 +520,29 @@ pub(crate) fn marking(places: [u64; 4]) -> Step {
 }
 
 /// The device at `device` written with each of `steps` in turn, its writes
-/// made durable before the next step's.
+/// made durable before the next step's -- once it is opened for this
+/// program alone ([`alone`]) and found `holding` through that descriptor
+/// ([`looked`]), so that nothing written on it since it was first looked
+/// at is ever written over. The unmarking alone opens it beside its
+/// holder: it follows the creation, whose pool ZFS holds imported, and
+/// writes noughts only over sectors its look found its own markers or
+/// noughts already, in the pad ZFS never writes.
 ///
 /// # Errors
 ///
-/// [`Unread`] for a device that could not be written.
-pub(crate) fn written(device: &Path, steps: &[Step]) -> Result<(), Unread> {
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .open(device)
-        .map_err(at(device))?;
+/// [`Unread`] for a device that could not be written, is held, or does not
+/// hold what it was looked at as.
+pub(crate) fn written(device: &Path, holding: Holding, steps: &[Step]) -> Result<(), Unread> {
+    let mut file = if holding == Holding::Markers {
+        std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(device)
+            .map_err(at(device))?
+    } else {
+        alone(device, OFlags::RDWR)?
+    };
+    looked(&mut file, device, holding)?;
     for step in steps {
         for (place, bytes) in step {
             file.seek(SeekFrom::Start(*place)).map_err(at(device))?;
@@ -385,13 +565,7 @@ pub(crate) fn on(device: &Path, bytes: u64) -> Result<Content, Unread> {
         return Ok(Content::Empty);
     };
     let mut file = std::fs::File::open(device).map_err(at(device))?;
-    let mut labels = Vec::with_capacity(4);
-    for place in places {
-        let mut label = vec![0u8; usize::try_from(LABEL).unwrap_or(0)];
-        file.seek(SeekFrom::Start(place)).map_err(at(device))?;
-        file.read_exact(&mut label).map_err(at(device))?;
-        labels.push(label);
-    }
+    let labels = read(&mut file, device, places)?;
     let labels: Vec<(u64, &[u8])> = places
         .into_iter()
         .zip(labels.iter().map(Vec::as_slice))
@@ -665,6 +839,243 @@ pub(crate) mod tests {
             let mut labels = cut(80 * MIB, sectors);
             labels[place].1.fill(byte);
             prop_assert_ne!(holds(&labels), Content::Unfinished);
+        }
+
+        /// Verifies: REQ-ZFS-2. Technique: property, a format written over
+        /// one place of a member every place of which carries atomos's
+        /// marker -- a clearing cut anywhere after its markers, or a
+        /// creation marked before `zpool create` wrote -- from the place's
+        /// byte 512 on, its marker's sector kept, any length of any bytes.
+        /// Oracle: specification (decision 0054, the owner's of 2026-12-26:
+        /// nothing is overwritten without a check): never what the next
+        /// start clears.
+        #[test]
+        fn a_format_written_from_byte_512_on_beneath_every_marker_is_never_cleared(
+            sectors in 4..=4 * (1 + (256_usize << 10) / 512 + 1),
+            creating in any::<bool>(),
+            place in 0..4_usize,
+            long in 1..(256_usize << 10) - 512,
+            byte in 1..=255_u8,
+        ) {
+            let bytes = 80 * MIB;
+            let mut labels = if creating {
+                let places = label_places(bytes).expect("places");
+                let mut marked: Vec<(u64, Vec<u8>)> = places
+                    .iter()
+                    .map(|at| (*at, vec![0u8; usize::try_from(LABEL).expect("small")]))
+                    .collect();
+                for (at, sector) in marking(places) {
+                    written(&mut marked, at, &sector);
+                }
+                marked
+            } else {
+                cut(bytes, sectors)
+            };
+            labels[place].1[SECTOR..SECTOR + long].fill(byte);
+            prop_assert!(
+                matches!(holds(&labels), Content::Other(_)),
+                "{:?}",
+                holds(&labels)
+            );
+        }
+    }
+
+    /// What a refusal of the device `name` of `faked` says, and whether it
+    /// left the device as it was.
+    fn refused_untouched(
+        faked: &Faked,
+        name: &str,
+        refused: Result<(), crate::Unread>,
+        before: &[u8],
+    ) -> String {
+        let why = atomos_error::said(&refused.expect_err("refused"));
+        let after = std::fs::read(faked.device(name)).expect("read");
+        assert!(after == before, "{name} was written: {why}");
+        why
+    }
+
+    /// Verifies: REQ-ZFS-2. Technique: equivalence partitioning of what a
+    /// member may hold once it is marked and before `zpool_create()` is
+    /// handed it -- as the marking left it; an ext4 made on it; a pool's
+    /// labels, as an exported pool's member carries them; a format written
+    /// from its byte 512 on, every marker kept -- for a partition alone and
+    /// for each member of a mirror; and of what each write finds before it
+    /// writes: the marking a member that is no longer empty, the clearing
+    /// one that is no longer a creation cut short, the unmarking a place
+    /// whose first sector is not atomos's. Oracle: specification (decision
+    /// 0054, the owner's of 2026-12-26: nothing is written over without a
+    /// check; `zpool create`'s own look, `is_device_in_use()`, OpenZFS
+    /// 2.4.5, which libzfs's `zpool_create()` does not make): each is
+    /// refused, naming the device and what it holds, and nothing of it is
+    /// written.
+    #[test]
+    fn nothing_written_on_a_member_since_it_was_looked_at_is_ever_written_over() {
+        let bytes = 80 * MIB;
+        let places = label_places(bytes).expect("places");
+        let readied_labels: Vec<(u64, Vec<u8>)> = marking(places)
+            .into_iter()
+            .map(|(at, sector)| {
+                let mut label = vec![0u8; usize::try_from(LABEL).expect("small")];
+                label[..SECTOR].copy_from_slice(&sector);
+                (at, label)
+            })
+            .collect();
+        let member = |faked: &Faked, name: &str, number: u32, labels: &[(u64, Vec<u8>)]| {
+            faked.partition("vdb", (name, number), bytes, &[]);
+            faked.labelled(name, labels);
+        };
+        let tree = |members: &[&str]| Tree {
+            top: vec![Top::Mirror(
+                members.iter().map(|one| format!("/dev/{one}")).collect(),
+            )],
+        };
+        // As the marking left them: taken, both members of a mirror.
+        let faked = Faked::new();
+        faked.disk("vdb", &[]);
+        member(&faked, "vdb1", 1, &readied_labels);
+        member(&faked, "vdb2", 2, &readied_labels);
+        crate::readied(&faked.machine(), &tree(&["vdb1", "vdb2"])).expect("readied");
+        // Written over since: an ext4, a pool's labels, a format from byte
+        // 512 on -- on the second member of the mirror, the first as the
+        // marking left it.
+        let mut ext4 = readied_labels.clone();
+        ext4[0].1[1080..1082].copy_from_slice(&[0x53, 0xef]);
+        let mut beneath = readied_labels.clone();
+        beneath[0].1[SECTOR..SECTOR + 4096].fill(0x5a);
+        for (written_over, holds) in [
+            (
+                ext4,
+                "holds an ext2, ext3 or ext4 file system now, by its signature",
+            ),
+            (
+                committed_of(bytes, &ours()),
+                "holds the pool data at its labels' places now",
+            ),
+            (
+                beneath,
+                "holds something that is no pool at its labels' places now",
+            ),
+        ] {
+            let faked = Faked::new();
+            faked.disk("vdb", &[]);
+            member(&faked, "vdb1", 1, &readied_labels);
+            member(&faked, "vdb2", 2, &written_over);
+            let before = std::fs::read(faked.device("vdb2")).expect("read");
+            let why = refused_untouched(
+                &faked,
+                "vdb2",
+                crate::readied(&faked.machine(), &tree(&["vdb1", "vdb2"])),
+                &before,
+            );
+            assert!(why.contains("vdb2") && why.contains(holds), "{why}");
+            assert!(why.ends_with("it is not written over"), "{why}");
+        }
+        // Each write looks before it writes, through what it writes with:
+        // the marking and the clearing at an ext4 made since, the unmarking
+        // at a first sector that is not atomos's marker.
+        let mut made_ext4 = vec![(0, vec![0u8; usize::try_from(LABEL).expect("small")])];
+        made_ext4[0].1[1080..1082].copy_from_slice(&[0x53, 0xef]);
+        let mut unmarked_over = readied_labels.clone();
+        unmarked_over[3].1[..SECTOR].fill(0x5a);
+        for (holding, steps, labels) in [
+            (super::Holding::Nothing, vec![marking(places)], &made_ext4),
+            (
+                super::Holding::Unfinished,
+                clearing(places).to_vec(),
+                &made_ext4,
+            ),
+            (
+                super::Holding::Markers,
+                vec![unmarking(places)],
+                &unmarked_over,
+            ),
+        ] {
+            let faked = Faked::new();
+            faked.disk("vdb", &[]);
+            member(&faked, "vdb1", 1, labels);
+            let device = faked.device("vdb1");
+            let before = std::fs::read(&device).expect("read");
+            let why = refused_untouched(
+                &faked,
+                "vdb1",
+                super::written(&device, holding, &steps),
+                &before,
+            );
+            assert!(why.contains("it is not written over"), "{holding:?}: {why}");
+        }
+        // What each write expects, it writes.
+        let faked = Faked::new();
+        faked.disk("vdb", &[]);
+        member(&faked, "vdb1", 1, &[]);
+        let device = faked.device("vdb1");
+        super::written(&device, super::Holding::Nothing, &[marking(places)]).expect("marked");
+        assert!(readied(&device), "marked");
+        super::written(&device, super::Holding::Markers, &[unmarking(places)]).expect("unmarked");
+        assert!(
+            std::fs::read(&device)
+                .expect("read")
+                .iter()
+                .all(|byte| *byte == 0),
+            "unmarked"
+        );
+    }
+
+    /// Verifies: REQ-ZFS-2. Technique: equivalence partitioning of what
+    /// keeps a look from passing before it is written -- a device the kernel
+    /// finds busy as it is opened for this program alone, one it fails to
+    /// open otherwise, one too small for a pool's four labels -- and of each
+    /// content a refusal names. Oracle: specification (decision 0054, the
+    /// owner's of 2026-12-26: a refusal names the device and what it holds,
+    /// and nothing of it is written).
+    #[test]
+    fn a_refusal_names_the_device_and_what_keeps_it_from_being_written() {
+        let device = Path::new("/dev/vdb1");
+        let busy = atomos_error::said(&super::unopened(device, super::Errno::BUSY));
+        assert!(
+            busy.contains("/dev/vdb1")
+                && busy.contains(
+                    "is in use -- mounted, or held by another program alone: \
+                     it is not written over"
+                ),
+            "{busy}"
+        );
+        let missing = atomos_error::said(&super::unopened(device, super::Errno::NOENT));
+        assert!(
+            missing.contains("/dev/vdb1") && !missing.contains("it is not written over"),
+            "{missing}"
+        );
+        let directory = tempfile::tempdir().expect("a directory");
+        let gone = directory.path().join("vdd");
+        let unopened = atomos_error::said(
+            &super::alone(&gone, super::OFlags::RDONLY).expect_err("no device there"),
+        );
+        assert!(
+            unopened.contains("vdd") && !unopened.contains("it is not written over"),
+            "{unopened}"
+        );
+        let small = directory.path().join("vdc");
+        std::fs::write(&small, vec![0u8; 4096]).expect("written");
+        let mut file = std::fs::File::open(&small).expect("opened");
+        let why = atomos_error::said(
+            &super::looked(&mut file, &small, super::Holding::Nothing).expect_err("refused"),
+        );
+        assert!(
+            why.contains(
+                "is 4096 bytes, too small to hold a pool's four labels: it is not written over"
+            ),
+            "{why}"
+        );
+        assert_eq!(std::fs::read(&small).expect("read"), vec![0u8; 4096]);
+        for (content, said) in [
+            (Content::Empty, "nothing"),
+            (Content::Unfinished, "what a creation cut short leaves"),
+            (
+                Content::Other(Some("an ext2, ext3 or ext4 file system")),
+                "an ext2, ext3 or ext4 file system",
+            ),
+            (Content::Other(None), "something that is no pool"),
+        ] {
+            assert_eq!(content.to_string(), said);
         }
     }
 
