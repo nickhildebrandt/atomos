@@ -708,6 +708,7 @@ enable systemd-pstore.service
 enable atomos-time-serve.service
 enable atomos-time-serve.socket
 enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
 enable atomos-time.service
 
 # The units the updates module runs:

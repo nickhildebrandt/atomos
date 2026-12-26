@@ -770,6 +770,63 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     assert_eq!(assessed(), 255, "no variables");
 }
 
+/// Requirement: the brief raiseunsaid -- after every pass of the raise,
+/// whatever it ended with, `floor outstanding <clock>` judges and fails
+/// nothing: no clock, a clock set, the minimum below the version that runs
+/// or of its day, on trial, and the minimum unread, on a machine whose
+/// clock something can set and on one whose clock nothing can; and a clock
+/// word the module never writes is refused, 2, rather than warn with the
+/// wrong remedy. What it says in each state is the unit test's of
+/// `outstanding_judged`. Technique: state transition over the clock, the
+/// minimum and the boot's assessment; equivalence partitioning of the
+/// clock's word. Oracle: systemd.service(5) -- a failing `ExecStopPost=`
+/// would fail the unit.
+#[test]
+fn what_is_outstanding_of_the_raise_is_judged_after_each_pass_and_fails_nothing() {
+    use atomos_image::floor::{SETTABLE, UNSETTABLE};
+    let machine = Machine::new(None);
+    let unclocked = context(&machine);
+    let clocked = clocked(&unclocked, true);
+    let outstanding = |context: &Context| {
+        let settable = ran(context, &["floor", "outstanding", SETTABLE]);
+        let unsettable = ran(context, &["floor", "outstanding", UNSETTABLE]);
+        assert_eq!(settable, unsettable, "{SETTABLE} and {UNSETTABLE} alike");
+        settable
+    };
+    // A word the module never writes, and none.
+    for asked in [
+        &["floor", "outstanding", "sometimes"][..],
+        &["floor", "outstanding"],
+    ] {
+        assert_eq!(ran(&unclocked, asked), 2, "{asked:?}");
+    }
+    // Counted once, as a machine's first start leaves it, never on trial:
+    // with and without a clock.
+    machine.floor_count(1);
+    assert_eq!(outstanding(&unclocked), 0, "no clock");
+    assert_eq!(outstanding(&clocked), 0, "a clock");
+    // Raised to the day that runs.
+    let running_day = atomos_update::floor::day_of(RUNNING).expect("a day");
+    machine.floor_count(atomos_image::floor::count(running_day.number()));
+    assert_eq!(outstanding(&unclocked), 0, "raised");
+    // On trial.
+    machine.floor_count(1);
+    counted_in(&machine, &format!("atomos_{RUNNING}+2-1.efi"));
+    let linux = |name: &str| machine.path(&format!("efi/EFI/Linux/{name}"));
+    moved(
+        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}+2-1.efi"))),
+        Existing::Replaced,
+    )
+    .expect("counted");
+    assert_eq!(ran(&unclocked, &["marked-good"]), 1, "on trial");
+    assert_eq!(outstanding(&unclocked), 0, "on trial");
+    // The minimum not read: nothing the minimum's units left.
+    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    std::fs::remove_dir_all(machine.path(directory)).expect("taken away");
+    assert_eq!(outstanding(&unclocked), 0, "unread");
+}
+
 /// The program, started with `arguments` as `name`: its status and what it
 /// said on standard error.
 fn started(name: &std::path::Path, arguments: &[&str]) -> (Option<i32>, String) {

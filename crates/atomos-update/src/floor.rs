@@ -385,12 +385,91 @@ pub fn target(floor: Floor, running: &str, today: Day) -> Result<u64, Error> {
     Ok(atomos_image::floor::count(built.number()).max(floor.count))
 }
 
+/// The raise of the minimum that is outstanding while the clock is not
+/// set (decision 0078): the version that runs, marked good, is of a later
+/// day than the minimum the TPM holds, and nothing raises a minimum before
+/// a clock its keeper set says what today is. Said as a warning after each
+/// pass of the raise that leaves it so -- the one sentence a person reading
+/// the machine is told -- with what makes it happen, which is not the same
+/// on every machine: where something can set the clock, the clock as it
+/// comes; where nothing the machine reaches can, as its configuration has
+/// it, a time source in the configuration.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Outstanding {
+    /// Something can set the clock, and has not yet: the raise's unit is
+    /// started again as the time service marks the clock synchronised.
+    #[error(
+        "{version} is marked good, and this machine's TPM still holds a minimum version of \
+         {floor}, not yet raised to {built}: the clock is not synchronised by a source that \
+         proved who it is (`atomos-time status` says why), and the minimum is raised as soon as \
+         it is"
+    )]
+    Unsynchronised {
+        /// The version that runs, marked good.
+        version: String,
+        /// The day the minimum is of.
+        floor: Day,
+        /// The day the version is of, which the minimum is to be raised to.
+        built: Day,
+    },
+    /// Nothing the machine reaches can set its clock, as its configuration
+    /// says (`atomos_config::schema::time::settable`): no raise is promised,
+    /// and a time source in the configuration is what makes it happen.
+    #[error(
+        "{version} is marked good, and this machine's TPM still holds a minimum version of \
+         {floor}, not raised to {built}: nothing this machine reaches can set its clock, as its \
+         configuration has it -- no time server it has a way to, and no hypervisor's clock -- and \
+         only a set clock raises the minimum; a time server the configuration gives it a way to \
+         (`time.servers`) raises it at the first start of the image built with it"
+    )]
+    Unsettable {
+        /// The version that runs, marked good.
+        version: String,
+        /// The day the minimum is of.
+        floor: Day,
+        /// The day the version is of, which the minimum is to be raised to.
+        built: Day,
+    },
+}
+
+/// What of the minimum `floor` is outstanding where `running`, the
+/// version that runs, is marked good and the clock is not set -- on a
+/// machine whose clock something can set where `settable`: its raise to
+/// `running`'s day, where that is later than the minimum's; nothing where
+/// the minimum is of that day or later -- raised on an earlier start of the
+/// version -- or `running` is of no day, which no minimum is raised to.
+#[must_use]
+pub fn outstanding(floor: Floor, running: &str, settable: bool) -> Option<Outstanding> {
+    let built = day_of(running)?;
+    let minimum = day(floor);
+    if built <= minimum {
+        return None;
+    }
+    let version = running.to_owned();
+    Some(if settable {
+        Outstanding::Unsynchronised {
+            version,
+            floor: minimum,
+            built,
+        }
+    } else {
+        Outstanding::Unsettable {
+            version,
+            floor: minimum,
+            built,
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_image::floor::{EPOCH_DAY, Floor};
     use atomos_vault::administrator::Day;
 
-    use super::{Ahead, Clock, Error, Lost, Minimum, Proven, day, day_of, held, target};
+    use super::{
+        Ahead, Clock, Error, Lost, Minimum, Outstanding, Proven, day, day_of, held, outstanding,
+        target,
+    };
 
     fn on(day: &str) -> Day {
         day.parse().expect("a day")
@@ -735,5 +814,90 @@ mod tests {
                 assert!(said.contains(told), "{told}: {said}");
             }
         }
+    }
+
+    #[test]
+    fn a_raise_is_outstanding_only_up_to_a_later_day_of_a_version() {
+        // Technique: boundary values of the version's day against the
+        // minimum's -- the day before it, its own, the day after -- and a
+        // version of no day, on a machine whose clock something can set
+        // and on one whose clock nothing can. Oracle: decision 0078, the
+        // minimum raised to the day of the version marked good and never
+        // past it.
+        let floor = of("2026-12-13");
+        assert_eq!(
+            outstanding(floor, "20261214T0000Z", true),
+            Some(Outstanding::Unsynchronised {
+                version: "20261214T0000Z".to_owned(),
+                floor: on("2026-12-13"),
+                built: on("2026-12-14"),
+            })
+        );
+        assert_eq!(
+            outstanding(floor, "20261214T0000Z", false),
+            Some(Outstanding::Unsettable {
+                version: "20261214T0000Z".to_owned(),
+                floor: on("2026-12-13"),
+                built: on("2026-12-14"),
+            })
+        );
+        for settable in [true, false] {
+            assert_eq!(
+                outstanding(floor, "20261213T2359Z", settable),
+                None,
+                "raised already"
+            );
+            assert_eq!(
+                outstanding(floor, "20261212T1200Z", settable),
+                None,
+                "below it"
+            );
+            assert_eq!(outstanding(floor, "TODAY", settable), None, "of no day");
+            // The first count, a machine's first start: everything after it.
+            assert!(outstanding(Floor { count: 1 }, "20261214T0000Z", settable).is_some());
+        }
+    }
+
+    #[test]
+    fn an_outstanding_raise_says_what_waits_why_and_what_makes_it_happen() {
+        // Oracle: the brief raiseunsaid -- one sentence: what is
+        // outstanding, why (the clock), and what makes it happen -- and
+        // the coordinator's ruling on the review of 2026-12-26 (3 b): where
+        // nothing the machine reaches can set its clock, the cause and the
+        // remedy, a time source in the configuration, and no raise promised
+        // that cannot come. Technique: each of the two sentences whole.
+        let (version, floor, built) = (
+            "20261226T0800Z".to_owned(),
+            on("2026-01-01"),
+            on("2026-12-26"),
+        );
+        assert_eq!(
+            Outstanding::Unsynchronised {
+                version: version.clone(),
+                floor,
+                built,
+            }
+            .to_string(),
+            "20261226T0800Z is marked good, and this machine's TPM still holds a minimum version \
+             of 2026-01-01, not yet raised to 2026-12-26: the clock is not synchronised by a \
+             source that proved who it is (`atomos-time status` says why), and the minimum is \
+             raised as soon as it is"
+        );
+        let unsettable = Outstanding::Unsettable {
+            version,
+            floor,
+            built,
+        }
+        .to_string();
+        assert_eq!(
+            unsettable,
+            "20261226T0800Z is marked good, and this machine's TPM still holds a minimum version \
+             of 2026-01-01, not raised to 2026-12-26: nothing this machine reaches can set its \
+             clock, as its configuration has it -- no time server it has a way to, and no \
+             hypervisor's clock -- and only a set clock raises the minimum; a time server the \
+             configuration gives it a way to (`time.servers`) raises it at the first start of the \
+             image built with it"
+        );
+        assert!(!unsettable.contains("as soon as"), "{unsettable}");
     }
 }

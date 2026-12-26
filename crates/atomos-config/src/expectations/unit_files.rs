@@ -61,6 +61,8 @@ pub(super) enum Section {
     Socket,
     /// `[Timer]`.
     Timer,
+    /// `[Path]`.
+    Path,
     /// `[Install]`, read where the unit is enabled.
     Install,
     /// `[Slice]`, of a slice: a layer's (decision 0152).
@@ -75,6 +77,7 @@ impl Section {
             Self::Service => "[Service]",
             Self::Socket => "[Socket]",
             Self::Timer => "[Timer]",
+            Self::Path => "[Path]",
             Self::Install => "[Install]",
             Self::Slice => "[Slice]",
         }
@@ -184,11 +187,12 @@ mod tests {
     use super::{AddedUnit, DropIn, RUNTIME_UNITS, Section};
 
     /// Every section, as `systemd` reads a unit file's.
-    const SECTIONS: [Section; 5] = [
+    const SECTIONS: [Section; 6] = [
         Section::Unit,
         Section::Service,
         Section::Socket,
         Section::Timer,
+        Section::Path,
         Section::Install,
     ];
 
@@ -226,11 +230,14 @@ mod tests {
         // holds while "broken". Technique: every partition of the type.
         // Oracle: the section names of systemd.unit(5) and the unit types'
         // pages, and what `sh` writes.
-        for (section, header) in
-            SECTIONS
-                .into_iter()
-                .zip(["[Unit]", "[Service]", "[Socket]", "[Timer]", "[Install]"])
-        {
+        for (section, header) in SECTIONS.into_iter().zip([
+            "[Unit]",
+            "[Service]",
+            "[Socket]",
+            "[Timer]",
+            "[Path]",
+            "[Install]",
+        ]) {
             let laid = DropIn::new("a.service", "atomos-broken").laid(&[(section, "A=b\n")]);
             assert_eq!(read_by_sh(parts(&laid).1), format!("{header}\nA=b\n"));
         }
