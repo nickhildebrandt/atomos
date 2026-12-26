@@ -1832,9 +1832,15 @@ fn a_signal_to_the_stage_s_group_reaches_its_program_and_the_stage_ends_as_it_di
     let pipe = root.path().join("started");
     atomos_testkit::told::pipe(&pipe);
     // Asked to end while it waits: it says so, waits for its `sleep`, which
-    // the group's signal ended, and passes.
+    // the group's signal ended, and passes. What it started says the
+    // program is ready itself, once `SIGTERM` has its default disposition
+    // there again: a signal that met the child between its fork and its
+    // exec, while the shell's handler it inherited still caught it, was
+    // lost at the exec, the `sleep` lived on and the second `wait` never
+    // ended (18 of 50 runs under load, 2026-12-26).
     let script = format!(
-        "trap 'echo asked' TERM; sleep 600 & echo $$ > {}; wait; wait; echo ended",
+        "trap 'echo asked' TERM; (trap - TERM; echo $$ > {}; exec sleep 600) & wait; wait; \
+         echo ended",
         pipe.display()
     );
     let stage = atomos_testkit::run::command(PROGRAM)
