@@ -125,3 +125,18 @@ pub(super) fn copied(place: &Path, directory: &Path) {
         let _ = std::io::copy(&mut file.take(LARGEST), &mut out);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    /// Requirement: a record that is not copied is a line counted as not
+    /// run, never an error (decision 0139). Technique: error guessing -- a
+    /// place for the records that is not there. Oracle: nothing copied, and
+    /// nothing made where they would have gone.
+    #[test]
+    fn a_place_that_is_not_there_copies_nothing() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let into = directory.path().join("records");
+        super::copied(&directory.path().join("not-there"), &into);
+        assert!(!into.exists());
+    }
+}

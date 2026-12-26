@@ -165,6 +165,8 @@ atomos doc show
 atomos doctor
     --image <IMAGE>
     --json
+    --role <ROLE>  one of build|test|target
+    --cache <CACHE>
 
 atomos init
     [DIRECTORY]

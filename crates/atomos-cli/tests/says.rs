@@ -828,6 +828,173 @@ fn every_command_runs_to_its_end_without_a_person() {
     );
 }
 
+/// Where the doctor's answers of each role are kept, as a real run gave
+/// them with this machine's own found normalised ([`normalised`]).
+const DOCTOR_GOLDEN: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/doctor");
+
+/// The rows whose state and what was found are this machine's own -- the
+/// room in the cache, the memory, the clock, the processor, KVM and the
+/// firmware -- each said as [`THIS_MACHINE_S`] in a golden answer.
+const OF_THE_MACHINE: [&str; 6] = [
+    "build.space",
+    "build.memory",
+    "build.clock",
+    "host.cpu",
+    "test.kvm",
+    "test.firmware",
+];
+
+/// What stands in a golden answer for what one machine found.
+const THIS_MACHINE_S: &str = "<this machine's>";
+
+/// `answer` with what this machine found of each row of
+/// [`OF_THE_MACHINE`] -- its state and what was found -- said as
+/// [`THIS_MACHINE_S`], and the findings that say those rows short left
+/// out: what every machine answers alike.
+fn normalised(mut answer: serde_json::Value) -> serde_json::Value {
+    let of_the_machine = |id: &str| OF_THE_MACHINE.contains(&id);
+    // Read by `get_mut`: a role not asked stays absent, as answered.
+    for role in ["build", "test"] {
+        let rows = answer
+            .get_mut("result")
+            .and_then(|result| result.get_mut(role))
+            .and_then(serde_json::Value::as_array_mut);
+        for row in rows.into_iter().flatten() {
+            if row["id"].as_str().is_some_and(of_the_machine) {
+                row["state"] = THIS_MACHINE_S.into();
+                row["found"] = THIS_MACHINE_S.into();
+            }
+        }
+    }
+    let findings = answer
+        .get_mut("findings")
+        .and_then(serde_json::Value::as_array_mut);
+    if let Some(findings) = findings {
+        findings.retain(|finding| {
+            !finding["text"]
+                .as_str()
+                .and_then(|text| text.split_once(':'))
+                .is_some_and(|(id, _)| of_the_machine(id))
+        });
+    }
+    answer
+}
+
+/// `answer`, normalised, held to the golden answer `name` -- or written
+/// as it, with `ATOMOS_BLESS=1`.
+fn as_kept(name: &str, answer: &serde_json::Value) {
+    let text = serde_json::to_string_pretty(&normalised(answer.clone())).expect("serialised");
+    let text = format!("{text}\n");
+    let path = std::path::Path::new(DOCTOR_GOLDEN).join(format!("{name}.json"));
+    atomos_testkit::golden::held(path, text);
+}
+
+/// What `atomos doctor --role <role> --json` answers here, with the cache
+/// in `at` and a proxy that refuses on the loopback named for both
+/// schemes, and how it ended.
+fn the_doctor(at: &Workspace, role: &str) -> (serde_json::Value, Output) {
+    let said = common::atomos()
+        .args(["doctor", "--role", role, "--json", "--cache"])
+        .args([at.join("cache")])
+        .env("https_proxy", "http://127.0.0.1:9")
+        .env("http_proxy", "http://127.0.0.1:9")
+        .env_remove("no_proxy")
+        .env_remove("NO_PROXY")
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let answer: serde_json::Value = serde_json::from_slice(&said.stdout)
+        .unwrap_or_else(|error| panic!("{}: {}", atomos_error::said(&error), stderr(&said)));
+    (answer, said)
+}
+
+/// Requirement: `atomos doctor --role build --json` answers every row of
+/// the build's by its id, the archive asked through the proxy the
+/// environment names (Q-568), the probe's step beside the sandbox's row it
+/// is short of, and exits 4 exactly where a row that refuses is short
+/// (M15.54 B3, M3.42). Technique: state transition through a real run --
+/// the sandbox probed in this target's own user namespace, where
+/// `newuidmap` maps nothing, and a proxy that refuses on the loopback --
+/// and a golden answer, this machine's own found normalised. Oracle: the
+/// requirements table's ids, `user_namespaces(7)` (a set-user-ID helper
+/// whose owner the namespace does not map has no privilege), M3.42's
+/// codes; a change of the golden answer is read as one in review.
+fn the_doctor_answers_a_build_machine_by_the_table_s_ids_through_the_proxy_named() {
+    let at = Workspace::new("doctor");
+    let (answer, said) = the_doctor(&at, "build");
+    as_kept("build", &answer);
+    let rows = answer["result"]["build"]
+        .as_array()
+        .expect("the build's rows");
+    let ids: Vec<&str> = rows
+        .iter()
+        .map(|row| row["id"].as_str().expect("an id"))
+        .collect();
+    let table: Vec<&str> = atomos_engine::host::REQUIREMENTS
+        .iter()
+        .filter(|row| row.role == atomos_engine::host::Role::Build)
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(ids, table);
+    assert!(answer["result"].get("test").is_none() && answer["result"].get("target").is_none());
+    let row = |id: &str| {
+        rows.iter()
+            .find(|row| row["id"] == id)
+            .unwrap_or_else(|| panic!("{id}"))
+    };
+    let network = row("build.network");
+    assert_eq!(network["state"], "short", "{network}");
+    assert!(
+        network["found"]
+            .as_str()
+            .is_some_and(|found| found.contains("through http://127.0.0.1:9 did not answer")),
+        "{network}"
+    );
+    // The ids are newuidmap's to map, and it maps none here: the step is
+    // said beside their row, and the sandbox's own row is not reached.
+    let ids = row("build.subordinate-ids");
+    assert_eq!(ids["state"], "short", "{ids}");
+    assert_eq!(ids["refused"]["step"], "mapping", "{ids}");
+    assert_eq!(row("build.sandbox")["state"], "unreached");
+    let refusing = rows
+        .iter()
+        .any(|row| row["failing"] == "refuses" && row["state"] == "short");
+    assert_eq!(
+        said.status.code(),
+        Some(if refusing { 4 } else { 0 }),
+        "{}",
+        stderr(&said)
+    );
+}
+
+/// Requirement: `atomos doctor --role test --json` answers the rows of
+/// the machine `atomos test` starts machines on, by their ids, and none
+/// of the build's (M15.54 B3). Technique: a real run, and a golden answer
+/// with this machine's own found normalised. Oracle: the requirements
+/// table's ids; a change of the golden answer is read as one in review.
+fn the_doctor_answers_a_test_machine_by_the_table_s_ids() {
+    let at = Workspace::new("doctor-test");
+    let (answer, said) = the_doctor(&at, "test");
+    as_kept("test", &answer);
+    let ids: Vec<&str> = answer["result"]["test"]
+        .as_array()
+        .expect("the test's rows")
+        .iter()
+        .map(|row| row["id"].as_str().expect("an id"))
+        .collect();
+    let table: Vec<&str> = atomos_engine::host::REQUIREMENTS
+        .iter()
+        .filter(|row| row.role == atomos_engine::host::Role::Test)
+        .map(|row| row.id)
+        .collect();
+    assert_eq!(ids, table);
+    assert!(answer["result"].get("build").is_none(), "{answer}");
+    assert!(
+        matches!(said.status.code(), Some(0 | 4)),
+        "{}",
+        stderr(&said)
+    );
+}
+
 // --- a summary read back -----------------------------------------------
 
 /// A summary as `atomos-output` frames it at forty columns, pasted from a
@@ -1042,6 +1209,14 @@ const TESTS: &[Test] = &[
         name: "a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused",
         body:
             a_test_that_leaves_out_the_breaking_run_and_names_claims_it_leaves_unbroken_is_refused,
+    },
+    Test {
+        name: "the_doctor_answers_a_build_machine_by_the_table_s_ids_through_the_proxy_named",
+        body: the_doctor_answers_a_build_machine_by_the_table_s_ids_through_the_proxy_named,
+    },
+    Test {
+        name: "the_doctor_answers_a_test_machine_by_the_table_s_ids",
+        body: the_doctor_answers_a_test_machine_by_the_table_s_ids,
     },
     Test {
         name: "every_command_runs_to_its_end_without_a_person",

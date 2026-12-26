@@ -1,57 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the machine's security modules make of the sandbox: why they may
-//! refuse it a user namespace -- a kernel's switch, `SELinux`, a
-//! container's seccomp profile, Ubuntu's `AppArmor` restriction -- said with
-//! where to look, and the `AppArmor` profile a build's programs are put under
-//! where atomos runs under its own.
+//! The `AppArmor` profile a build's programs are put under where atomos runs
+//! under its own, and Ubuntu's switch that restricts user namespaces: why a
+//! security module refuses the sandbox is the probe's cause table
+//! (`probe.rs`).
 
 use std::path::Path;
 
 use atomos_error::said;
 
 use super::Error;
-
-/// The causes worth naming, given whether `SELinux` enforces, this process's
-/// own label, whether it runs in a container and whether the kernel has
-/// Ubuntu's switch: the usual one first, then those this machine makes
-/// possible, each with where to look.
-pub(super) fn refusers(
-    enforcing: Option<&str>,
-    label: Option<&str>,
-    container: bool,
-    restricting: bool,
-) -> String {
-    let mut said =
-        String::from("a kernel with unprivileged user namespaces turned off is the usual reason");
-    if container {
-        said.push_str(
-            "; this runs in a container, whose seccomp profile may refuse user namespaces \
-             (Docker's default one does, Podman's does not)",
-        );
-    }
-    if enforcing.map(str::trim) == Some("1") {
-        said.push_str(
-            "; SELinux enforces here, and a policy that refuses this program's domain a user \
-             namespace says so in the audit log (`ausearch -m avc -ts recent`)",
-        );
-    }
-    match label.map(profile_of) {
-        // SELinux's own labels are contexts, user:role:type:level.
-        Some(profile) if profile.contains(':') => {}
-        Some("unconfined" | "unprivileged_userns") | None if restricting => said.push_str(
-            "; AppArmor may restrict them here (Ubuntu): the profile atomos ships allows it one \
-             (docs/cli.md, \"Ubuntu\")",
-        ),
-        Some("unconfined" | "unprivileged_userns") | None => {}
-        Some(profile) => {
-            said.push_str("; this process runs under the AppArmor profile ");
-            said.push_str(profile);
-            said.push_str(", which has to allow it `userns`");
-        }
-    }
-    said
-}
 
 /// Ubuntu's switch (on by default from 23.10): an unconfined
 /// program may make a user namespace, but `AppArmor` takes every capability in
@@ -61,32 +19,8 @@ pub(super) const APPARMOR_RESTRICTS: &str =
 
 /// Where the profile atomos ships attaches to atomos, said as its readers
 /// install it: the places root alone writes, and no others.
-const INSTALLED: &str = "/usr/local/bin/atomos, /usr/bin/atomos or /usr/lib/atomos/atomos";
-
-/// Why `AppArmor` will not let this process have the sandbox, if it will not:
-/// given what the switch holds and this process's own `AppArmor` label.
-///
-/// A process under a profile of its own may have been given `userns` -- the
-/// profile atomos ships does exactly that -- and is let through; one that is
-/// unconfined, or already in the profile Ubuntu moves such processes into, is
-/// refused before anything starts, with the supported way out.
-pub(super) fn restricted_by_apparmor(switch: Option<&str>, label: Option<&str>) -> Option<String> {
-    if switch.map(str::trim) != Some("1") {
-        return None;
-    }
-    let label = label.map_or("unconfined", trimmed);
-    if !matches!(profile_of(label), "unconfined" | "unprivileged_userns") {
-        return None;
-    }
-    Some(format!(
-        "{APPARMOR_RESTRICTS} is 1 and atomos runs as {label:?}: AppArmor lets an unconfined \
-         program make a user namespace but takes every capability in it away, and the sandbox \
-         is one. The supported way is the AppArmor profile atomos ships, which allows it the \
-         user namespace for its sandbox alone: install it as /etc/apparmor.d/atomos, with atomos \
-         at {INSTALLED}, where root alone writes it, and load it with `apparmor_parser -r \
-         /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")"
-    ))
-}
+pub(super) const INSTALLED: &str =
+    "/usr/local/bin/atomos, /usr/bin/atomos or /usr/lib/atomos/atomos";
 
 /// The profile the programs of a build run under where `AppArmor` confines
 /// atomos with the profile it ships (packaging/apparmor/atomos).
@@ -110,7 +44,9 @@ const SANDBOX: &str = "atomos//sandbox";
 pub(super) fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Error> {
     let label = std::fs::read_to_string(current).unwrap_or_default();
     let profile = profile_of(&label);
-    let older = |why: String| Error::Unavailable {
+    let older = |why: String, errno: Option<i32>| Error::SetUp {
+        step: super::Step::Confined,
+        errno,
         why: format!(
             "atomos runs under its AppArmor profile, and the programs it runs could not be put \
              under {SANDBOXED}: {why}. The profile installed is older than this atomos: install \
@@ -119,12 +55,12 @@ pub(super) fn confine_the_programs(current: &Path, exec: &Path) -> Result<(), Er
         ),
     };
     match profile {
-        SANDBOX => {
-            std::fs::write(exec, format!("stack {SANDBOXED}")).map_err(|error| older(said(&error)))
-        }
-        "atomos" => Err(older(format!(
-            "its sandbox runs under {profile:?}, not under {SANDBOX:?}"
-        ))),
+        SANDBOX => std::fs::write(exec, format!("stack {SANDBOXED}"))
+            .map_err(|error| older(said(&error), error.raw_os_error())),
+        "atomos" => Err(older(
+            format!("its sandbox runs under {profile:?}, not under {SANDBOX:?}"),
+            None,
+        )),
         _ => Ok(()),
     }
 }
@@ -171,7 +107,7 @@ fn trimmed(label: &str) -> &str {
 mod tests {
     use atomos_error::said;
 
-    use super::{confine_the_programs, only_the_inside, refusers, restricted_by_apparmor};
+    use super::{confine_the_programs, only_the_inside};
 
     #[test]
     fn under_the_sandbox_s_profile_atomos_runs_nothing_but_the_inside() {
@@ -289,74 +225,5 @@ mod tests {
             .filter(|line| line.contains(attachment))
             .collect();
         assert_eq!(named.len(), 2, "{named:#?}");
-    }
-
-    #[test]
-    fn a_namespace_refused_names_what_on_this_machine_may_refuse_it() {
-        let plain = refusers(None, Some("unconfined\n"), false, false);
-        assert!(plain.starts_with("a kernel with unprivileged user namespaces turned off"));
-        assert!(
-            !plain.contains("SELinux") && !plain.contains("container"),
-            "{plain}"
-        );
-        let all = refusers(Some("1\n"), Some("snap.thing (enforce)\n"), true, true);
-        assert!(all.contains("Docker's default one does"), "{all}");
-        assert!(all.contains("ausearch -m avc"), "{all}");
-        assert!(all.contains("AppArmor profile snap.thing"), "{all}");
-        // An SELinux context is no AppArmor profile.
-        let selinux = refusers(
-            Some("1"),
-            Some("unconfined_u:unconfined_r:unconfined_t:s0"),
-            false,
-            false,
-        );
-        assert!(!selinux.contains("AppArmor"), "{selinux}");
-        // Ubuntu's switch, and atomos unconfined: the profile named.
-        let ubuntu = refusers(None, None, false, true);
-        assert!(ubuntu.contains("the profile atomos ships"), "{ubuntu}");
-        // And as this machine says it, where a mount is refused.
-        assert!(super::super::refusing_namespaces().starts_with("a kernel with unprivileged"));
-        assert!(
-            super::super::denied(atomos_syscall_process::Errno::ACCESS)
-                .contains("a kernel with unprivileged")
-        );
-        assert_eq!(
-            super::super::denied(atomos_syscall_process::Errno::NOENT),
-            ""
-        );
-    }
-
-    #[test]
-    fn apparmor_s_restriction_refuses_only_an_unconfined_atomos() {
-        // No switch (Debian, Fedora), or the switch off: nothing to say.
-        assert_eq!(restricted_by_apparmor(None, Some("unconfined\n")), None);
-        assert_eq!(
-            restricted_by_apparmor(Some("0\n"), Some("unconfined\n")),
-            None
-        );
-        // On, and atomos unconfined or already moved into Ubuntu's profile
-        // for such programs: refused, with the way out.
-        for label in [
-            "unconfined\n",
-            "unprivileged_userns (enforce)\n",
-            "unprivileged_userns\0",
-        ] {
-            let said = restricted_by_apparmor(Some("1\n"), Some(label)).expect(label);
-            assert!(said.contains("/etc/apparmor.d/atomos"), "{said}");
-            assert!(said.contains("apparmor_parser -r"), "{said}");
-            assert!(said.contains(super::INSTALLED), "{said}");
-        }
-        // No label to read is no AppArmor of its own for this process.
-        assert!(restricted_by_apparmor(Some("1"), None).is_some());
-        // Under a profile of its own -- the one atomos ships, or a site's --
-        // which may allow the namespace: let through.
-        assert_eq!(
-            restricted_by_apparmor(Some("1\n"), Some("atomos (unconfined)\n")),
-            None
-        );
-        assert_eq!(
-            restricted_by_apparmor(Some("1"), Some("claude-desktop (unconfined)")),
-            None
-        );
     }
 }
