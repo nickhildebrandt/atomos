@@ -37,7 +37,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine::{self, Display};
-use atomos_testkit::qemu::{Machine, NETWORK_CARD, booted_from, card, described, plain};
+use atomos_testkit::qemu::{
+    ClaimsTold, Machine, NETWORK_CARD, PoweredOn, booted_from, card, described, plain,
+};
 use atomos_testkit::timed::kernel_time;
 use atomos_testkit::timeout::Timeout;
 
@@ -120,8 +122,8 @@ fn configuration() -> String {
     )
 }
 
-/// The kiosk booted: the machine, the port its SSH is reached at, root's
-/// key, when it was powered on, and what the build made.
+/// The kiosk booted and its claims told: the machine, the port its SSH is
+/// reached at, root's key, and what it said up to its claims' summary.
 pub(crate) struct OneProgram {
     /// The machine, kept running while the value lives.
     pub(crate) machine: Machine,
@@ -129,8 +131,9 @@ pub(crate) struct OneProgram {
     pub(crate) port: u16,
     /// root's key.
     pub(crate) root: PathBuf,
-    /// When the machine was powered on.
-    powered_on: Instant,
+    /// What the machine said up to its claims' summary: the value is made
+    /// once they are told, as one of them restarts the kiosk's session.
+    told: ClaimsTold,
 }
 
 impl OneProgram {
@@ -145,15 +148,16 @@ impl OneProgram {
 /// The kiosk of one program in `at`, of the lobby example's project
 /// ([`lobby_kiosk_reached_as_root`]): built with the compositor, its sizes
 /// said, and started from its disk with a screen -- its console watched from
-/// power-on, before anything else is asked of it.
-pub(crate) fn a_kiosk_of_one_program(at: &Path) -> OneProgram {
+/// power-on, before anything else is asked of it, and the kiosk handed out
+/// once its claims are told ([`PoweredOn::session`]).
+pub(crate) fn a_kiosk_of_one_program(at: &Path) -> PoweredOn<OneProgram> {
     a_kiosk_of(at, &configuration())
 }
 
 /// [`a_kiosk_of_one_program`], its machine's file `kiosk` -- a kiosk on a
 /// graphical display that root reaches over SSH ([`ROOT_OVER_SSH`]), of
 /// another program or of a page.
-pub(crate) fn a_kiosk_of(at: &Path, kiosk: &str) -> OneProgram {
+pub(crate) fn a_kiosk_of(at: &Path, kiosk: &str) -> PoweredOn<OneProgram> {
     let file = lobby_kiosk_reached_as_root(at, kiosk);
     let image = build_for_with_its_compositor(
         at,
@@ -179,15 +183,15 @@ pub(crate) fn a_kiosk_of(at: &Path, kiosk: &str) -> OneProgram {
             },
         )
     });
-    // Taken as the machine has started, as the desktop's test takes it, so
-    // that the two images' power-on times are measured alike.
-    let powered_on = Instant::now();
-    OneProgram {
+    // Its power-on taken as the machine has started, as the desktop's is,
+    // so that the two images' power-on times are measured alike.
+    let root = at.join("keys/ssh-root");
+    PoweredOn::new(machine, move |machine, told| OneProgram {
         machine,
         port,
-        root: at.join("keys/ssh-root"),
-        powered_on,
-    }
+        root,
+        told,
+    })
 }
 
 /// Waits until root logs in over SSH.
@@ -211,16 +215,16 @@ pub(crate) fn reachable(kiosk: &OneProgram) {
 /// and answers when, by the kernel's clock as the console stamps the line,
 /// and by the host's from power-on to the line's arrival -- asked first,
 /// while the console is all that is watched.
-pub(crate) fn first_frame(kiosk: &OneProgram) -> (Duration, Duration) {
+pub(crate) fn first_frame(kiosk: &PoweredOn<OneProgram>) -> (Duration, Duration) {
     let deadline = Instant::now() + Timeout::Boot.duration();
     loop {
-        let said = plain(&kiosk.machine.said());
+        let said = plain(&kiosk.watched().said());
         if let Some(at) = said
             .lines()
             .find(|line| line.contains(FIRST_FRAME))
             .and_then(kernel_time)
         {
-            return (at, kiosk.powered_on.elapsed());
+            return (at, kiosk.powered_on().elapsed());
         }
         assert!(
             Instant::now() < deadline,
@@ -777,11 +781,7 @@ pub(crate) fn the_screen_blanks_and_wakes(kiosk: &OneProgram, before: &Running) 
 /// machine makes about itself held -- the kiosk's among them, what the
 /// compositor is handed of its screen too.
 pub(crate) fn it_came_up(kiosk: &OneProgram) {
-    let said = plain(
-        &kiosk
-            .machine
-            .until(&["TESTD summary"], Timeout::Boot.duration()),
-    );
+    let said = plain(kiosk.told.said());
     it_handed_over(&said);
     let failures: Vec<&str> = said
         .lines()

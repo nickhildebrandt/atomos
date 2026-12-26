@@ -11,20 +11,11 @@
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::served::Served;
 
-use crate::acceptance::booted::the_claims_told;
 use crate::acceptance::gestures::{
     PINCHED_PAGE, a_kiosk_of_a_gtk_window, a_kiosk_of_the_page, a_pinch_zooms_a_kiosk_s_page,
     every_gesture_reaches_a_kiosk_s_program,
 };
-use crate::acceptance::kiosk_session::{OneProgram, a_kiosk_of, reachable};
-
-/// The kiosk reached by root, once the claims its machine runs at boot --
-/// those that stop and start its units among them -- are told
-/// (`booted::the_claims_told`).
-fn after_its_claims(kiosk: &OneProgram) {
-    reachable(kiosk);
-    let _ = the_claims_told(&kiosk.machine);
-}
+use crate::acceptance::kiosk_session::{a_kiosk_of, reachable};
 
 #[test]
 fn a_kiosk_s_program_hears_every_gesture_of_a_touchpad_through_libinput() {
@@ -32,8 +23,8 @@ fn a_kiosk_s_program_hears_every_gesture_of_a_touchpad_through_libinput() {
     // program heard, libwayland's record of it in the journal -- each
     // swipe among it, as a kiosk's program has every gesture.
     let at = workspace();
-    let kiosk = a_kiosk_of(&at, &a_kiosk_of_a_gtk_window());
-    after_its_claims(&kiosk);
+    let kiosk = a_kiosk_of(&at, &a_kiosk_of_a_gtk_window()).session();
+    reachable(&kiosk);
     every_gesture_reaches_a_kiosk_s_program(&kiosk);
 }
 
@@ -47,8 +38,8 @@ fn a_kiosk_s_page_pinched_on_a_touchpad_is_zoomed_by_its_browser() {
     std::fs::create_dir_all(&served_from).expect("a directory to serve");
     std::fs::write(served_from.join("pinched.html"), PINCHED_PAGE).expect("the page");
     let served = Served::start(&served_from);
-    let kiosk = a_kiosk_of(&at, &a_kiosk_of_the_page(&served.url("pinched.html")));
-    after_its_claims(&kiosk);
+    let kiosk = a_kiosk_of(&at, &a_kiosk_of_the_page(&served.url("pinched.html"))).session();
+    reachable(&kiosk);
     a_pinch_zooms_a_kiosk_s_page(&kiosk);
     assert!(served.fetched("pinched.html") >= 1, "the page was fetched");
 }

@@ -21,6 +21,8 @@ mod workspaces;
 
 mod unheard;
 
+mod claims;
+
 use std::num::{NonZeroU32, NonZeroU64};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
@@ -39,6 +41,7 @@ use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
+pub use claims::{ClaimsTold, PoweredOn, Watched};
 pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 
