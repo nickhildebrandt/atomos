@@ -219,12 +219,16 @@ judgment; they wrote it twelve ways.
    the verdict, its index, and an `Admitted` caller (its user, the rule,
    its process's number where a rule read it) is what the service's
    handler takes. The kinds: `AnyUser`; `User(uid)` (root, an account of
-   the image's); `PersonUnit(UserUnit)` (a unit of the person's own
+   the image's); `Group(gid)` (the effective group the kernel named at
+   `connect` -- never a supplementary one, never root's user, which takes
+   any group it likes, nobody where the kernel named none: added
+   2026-12-28 for the USB admission service's relay, decision 0310);
+   `PersonUnit(UserUnit)` (a unit of the person's own
    manager, the person logged in -- a hurdle, as above); `Session(kind,
    Role)` (an open session of a class and PAM service, its `Leader` alone
    or any `Member`); `ActiveLocalSession` (the person in front of the
-   machine, point 3 below). A rule of the user alone reads nothing of the
-   process, so a connection whose process ended still speaks for its user
+   machine, point 3 below). A rule of the user or the group alone reads
+   nothing of the process, so a connection whose process ended still speaks for its user
    (0136 point 6); a rule that reads the process judges it by its pidfd
    and refuses it gone. The rules are ordered by what they admit: a rule
    appended to a list takes no admission away, `AnyUser` admits whatever
@@ -240,8 +244,10 @@ judgment; they wrote it twelve ways.
    its accounts, then root, then `AnyUser`; the rule's index is the row),
    the wake broker and the location service (`PersonUnit`), the login
    daemon (`[User(root), Session(greeter, Leader), Session(desktop,
-   Leader)]`) and the compositor's bus callers (`PersonUnit`, through
-   `admitted_pidfd`, the same judgment of a pidfd a bus hands over). The
+   Leader)]`), the compositor's bus callers (`PersonUnit`, through
+   `admitted_pidfd`, the same judgment of a pidfd a bus hands over) and
+   the USB admission service (`[Group(relay's)]`, its relay's group, since
+   2026-12-28). The
    scan service, the search feed and the forecast service admit every user
    and keep what they are asked per user: `AnyUser`, stated by the type
    they take, `User`, which opens nothing. `judged`, `judged_session` and

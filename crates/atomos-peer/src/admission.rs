@@ -14,6 +14,12 @@
 //! - [`Rule::AnyUser`] and [`Rule::User`] judge the user the kernel named
 //!   at `connect(2)` (`SO_PEERCRED`), and nothing of its process: a
 //!   connection whose process has ended since still speaks for its user.
+//! - [`Rule::Group`] judges the group the kernel named at `connect(2)` --
+//!   the effective one, never a supplementary one -- and nothing of its
+//!   process, as the user's rules do; never root's user, which takes any
+//!   group it likes, and nobody where the kernel named no group: a pidfd a
+//!   bus hands over, a process's number ([`crate::admitted_pidfd`],
+//!   [`crate::judged_process`]).
 //! - [`Rule::PersonUnit`] judges a process of a unit of the person's own
 //!   service manager, the person logged in -- a hurdle within one user, not
 //!   a boundary (the crate's documentation).
@@ -110,10 +116,11 @@ fn one_component(word: &str) -> bool {
     !matches!(word, "" | "." | "..") && !word.contains(['/', '\0'])
 }
 
-/// The verdict of `rules` on a caller of user `uid` whose process
-/// `process` names -- asked only once a rule reads the process, and at most
-/// once --, judged under `roots`: the index of the first rule that admits
-/// it, and the process's number where it was read.
+/// The verdict of `rules` on a caller of user `uid`, in the group `gid`
+/// where the kernel named one at `connect(2)`, whose process `process`
+/// names -- asked only once a rule reads the process, and at most once --,
+/// judged under `roots`: the index of the first rule that admits it, and
+/// the process's number where it was read.
 ///
 /// # Errors
 ///
@@ -122,6 +129,7 @@ fn one_component(word: &str) -> bool {
 /// for a caller no rule admits.
 pub(crate) fn judge(
     uid: u32,
+    gid: Option<u32>,
     mut process: impl FnMut() -> Result<u32, Refusal>,
     roots: &Roots,
     rules: &[Rule<'_>],
@@ -134,6 +142,14 @@ pub(crate) fn judge(
             Rule::AnyUser => Answer::Admitted,
             Rule::User(user) if user == uid => Answer::Admitted,
             Rule::User(user) => Answer::Not(format!("not user {user}")),
+            Rule::Group(_) if uid == 0 => {
+                Answer::Not("root, whom no group's rule admits, whatever its group".to_owned())
+            }
+            Rule::Group(group) => match gid {
+                Some(gid) if gid == group => Answer::Admitted,
+                Some(gid) => Answer::Not(format!("in the group {gid}, not {group}")),
+                None => Answer::Not(format!("in no group the kernel named, not {group}")),
+            },
             Rule::PersonUnit(unit) => {
                 in_person_unit(uid, number(&mut pid, &mut process)?, roots, &unit)?
             }
@@ -568,7 +584,7 @@ mod tests {
 
     /// The verdict of `rules` on process [`PID`] of `uid`.
     fn verdict(uid: u32, roots: &Roots, rules: &[Rule<'_>]) -> Result<usize, Refusal> {
-        judge(uid, || Ok(PID), roots, rules).map(|(index, _)| index)
+        judge(uid, None, || Ok(PID), roots, rules).map(|(index, _)| index)
     }
 
     /// Verifies: REQ-PERM-170. Technique: decision-table. Oracle: specification.
@@ -859,7 +875,7 @@ mod tests {
         ];
         assert_eq!(verdict(PERSON, &roots, &leading).ok(), Some(1));
         // Process 8 is a member, not the leader.
-        let member = judge(PERSON, || Ok(8), &roots, &leading);
+        let member = judge(PERSON, None, || Ok(8), &roots, &leading);
         assert!(matches!(
             member,
             Err(Refusal::Unadmitted { pid: Some(8), .. })
@@ -867,6 +883,7 @@ mod tests {
         assert!(matches!(
             judge(
                 PERSON,
+                None,
                 || Ok(8),
                 &roots,
                 &[Rule::Session(DESKTOP, Role::Member)]
@@ -917,7 +934,7 @@ mod tests {
             Rule::AnyUser,
         ];
         assert!(matches!(
-            judge(PERSON, process, &roots, &rules),
+            judge(PERSON, None, process, &roots, &rules),
             Ok((3, Some(PID)))
         ));
         assert_eq!(asked.get(), 1);
@@ -926,6 +943,7 @@ mod tests {
         // A process that cannot be named refuses a rule that reads it.
         let gone = judge(
             PERSON,
+            None,
             || Err(Refusal::Gone),
             &roots,
             &[Rule::ActiveLocalSession],
@@ -939,6 +957,43 @@ mod tests {
             }),
             "a process of user 7 is admitted by none of the rules"
         );
+    }
+
+    /// Verifies: REQ-PERM-168, decision 0310 ("The unit"). Technique:
+    /// equivalence partitioning of a caller's user and group as the kernel
+    /// names them -- the group's account; root in root's group and in the
+    /// group; another service; the person; the group's user in another
+    /// group; a caller whose group the kernel did not name. Oracle:
+    /// `SO_PEERCRED`'s effective group (socket(7)) and the rule's word:
+    /// never root, which takes any group it likes, and never a group the
+    /// kernel did not name.
+    #[test]
+    fn a_group_s_rule_admits_its_group_alone_and_never_root() {
+        let at = tempfile::tempdir().expect("a directory");
+        let roots = roots(at.path());
+        let rules = [Rule::Group(940)];
+        let process = || -> Result<u32, Refusal> { panic!("a group's rule reads no process") };
+        assert!(matches!(
+            judge(940, Some(940), process, &roots, &rules),
+            Ok((0, None))
+        ));
+        let root = "root, whom no group's rule admits, whatever its group";
+        for (uid, gid, why) in [
+            (0, Some(0), root),
+            (0, Some(940), root),
+            (950, Some(950), "in the group 950, not 940"),
+            (PERSON, Some(PERSON), "in the group 1000, not 940"),
+            (940, Some(PERSON), "in the group 1000, not 940"),
+            (940, None, "in no group the kernel named, not 940"),
+        ] {
+            let refused = judge(uid, gid, process, &roots, &rules).expect_err("refused");
+            assert_eq!(
+                said(&refused),
+                format!("a process of user {uid} is admitted by none of the rules: {why}"),
+                "{uid} {gid:?}"
+            );
+        }
+        assert!(!Rule::Group(940).reads_the_process());
     }
 
     /// Verifies: REQ-PERM-168. Technique: syntax. Oracle: specification.
@@ -957,6 +1012,7 @@ mod tests {
         // is asked.
         let refused = judge(
             PERSON,
+            None,
             || Err(Refusal::Gone),
             &roots,
             &[Rule::AnyUser, Rule::PersonUnit(unnamed)],
@@ -1119,6 +1175,7 @@ mod tests {
         prop_oneof![
             Just(Rule::AnyUser),
             prop_oneof![Just(0_u32), Just(PERSON), Just(1001)].prop_map(Rule::User),
+            prop_oneof![Just(0_u32), Just(PERSON), Just(1001)].prop_map(Rule::Group),
             prop_oneof![Just(APP), Just(INFRASTRUCTURE)].prop_map(Rule::PersonUnit),
             (
                 prop_oneof![Just(DESKTOP), Just(GREETER)],
@@ -1173,6 +1230,7 @@ mod tests {
             listed in proptest::collection::vec(rules(), 0..5),
             added in rules(),
             running in any::<bool>(),
+            gid in prop_oneof![Just(None), Just(Some(0_u32)), Just(Some(PERSON)), Just(Some(1001))],
         ) {
             let at = tempfile::tempdir().expect("a directory");
             let roots = roots(at.path());
@@ -1184,7 +1242,7 @@ mod tests {
             group(&roots, place, &[PID]);
             // The process as the connection names it: running, or ended.
             let verdict = |rules: &[Rule<'_>]| {
-                judge(PERSON, || if running { Ok(PID) } else { Err(Refusal::Gone) }, &roots, rules)
+                judge(PERSON, gid, || if running { Ok(PID) } else { Err(Refusal::Gone) }, &roots, rules)
                     .map(|(index, _)| index)
             };
             let before = verdict(&listed).ok();
