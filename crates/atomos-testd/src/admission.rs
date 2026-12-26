@@ -18,9 +18,12 @@
 //!   as one would forge an announcement to every listener: refused, a
 //!   process without `CAP_NET_ADMIN` may only listen there;
 //! - systemd's private socket: not there, the unit's `/run` its own;
-//! - every socket of its `/run`: the system bus's and systemd's readiness
-//!   socket, and nothing else (R46-6) -- a bind added later that shows
-//!   another, a session's bus or the journal's, is said;
+//! - the system bus's socket: not there either -- presence reaches the
+//!   service from the relay, never the bus (roadmap M4.176);
+//! - every socket of its `/run`: the relay's socket the service binds in
+//!   its runtime directory and systemd's readiness socket, and nothing else
+//!   (R46-6) -- a bind added later that shows another, the system bus's, a
+//!   session's bus or the journal's, is said;
 //! - a USB controller's PCI device's power control written, its own value
 //!   again: let by the unit, which can make `/sys/devices` writable and
 //!   nothing narrower -- and refused once the service's Landlock domain
@@ -44,9 +47,17 @@ use atomos_syscall_process::Errno;
 /// The service's runtime directory below `/run`, as its unit makes it.
 const RUNTIME: &str = "atomos-hotplug";
 
-/// The sockets of the unit's `/run`, below it: the system bus's, for
-/// logind, and systemd's readiness socket (decision 0310, "The unit").
-const SOCKETS: [&str; 2] = ["dbus/system_bus_socket", "systemd/notify"];
+/// The sockets of the unit's `/run`, below it: the relay's, which the
+/// service binds in its runtime directory where a person sits at the
+/// machine, and systemd's readiness socket (decision 0310, "The unit";
+/// roadmap M4.176).
+const SOCKETS: [&str; 2] = [
+    atomos_hotplug::presence::interface::SOCKET,
+    "systemd/notify",
+];
+
+/// The system bus's socket below `/run`, which the unit does not show.
+const SYSTEM_BUS: &str = "dbus/system_bus_socket";
 
 /// The PCI attribute written: whether the device may sleep, a value any
 /// root process may write back as it is.
@@ -161,6 +172,11 @@ fn tried(sys: &Path, run: &Path, runtime: &Path, disk: &Path) -> Vec<Tried> {
         reached(&run.join("systemd/private")),
         &[Errno::NOENT],
     ));
+    tried.push(Tried::of(
+        "the system bus reached",
+        reached(&run.join(SYSTEM_BUS)),
+        &[Errno::NOENT],
+    ));
     tried.push(shown_sockets(run));
     let bus = Bus::under(sys);
     let controller = bus
@@ -251,7 +267,7 @@ fn shown_sockets(run: &Path) -> Tried {
     };
     Tried::of(
         format!(
-            "the sockets of its /run, the system bus's and the readiness's alone: {}",
+            "the sockets of its /run, the relay's and the readiness's alone: {}",
             found.join(" ")
         ),
         came,
@@ -418,6 +434,8 @@ mod tests {
                 (false, None),
                 (true, Some(Errno::NOENT)),
                 (true, Some(Errno::PERM)),
+                // systemd's private socket and the system bus's.
+                (true, Some(Errno::NOENT)),
                 (true, Some(Errno::NOENT)),
                 // The two sockets of its /run.
                 (true, None),
@@ -533,11 +551,12 @@ mod tests {
     }
 
     #[test]
-    fn the_sockets_of_its_run_are_the_system_bus_s_and_the_readiness_s_alone() {
-        // Verifies: REQ-PERIPHERAL-20, decision 0310 ("The unit"),
-        // archreview-r46 R46-6. Technique: equivalence partitioning -- the
-        // two sockets alone, one more (a session's bus), one missing.
-        // Oracle: the decision's list of what the unit's /run holds.
+    fn the_sockets_of_its_run_are_the_relay_s_and_the_readiness_s_alone() {
+        // Verifies: REQ-PERIPHERAL-20, REQ-PERIPHERAL-132, decision 0310
+        // ("The unit"), archreview-r46 R46-6, roadmap M4.176. Technique:
+        // equivalence partitioning -- the two sockets alone, one more (the
+        // system bus's, a session's bus), one missing. Oracle: the
+        // decision's list of what the unit's /run holds.
         let said = |sockets: &[&str]| {
             let temporary = tempfile::tempdir().expect("a directory of the test's own");
             let run = temporary.path().join("run");
@@ -551,14 +570,22 @@ mod tests {
             (
                 true,
                 None,
-                "the sockets of its /run, the system bus's and the readiness's alone: \
-                 dbus/system_bus_socket systemd/notify"
-                    .to_owned()
+                format!(
+                    "the sockets of its /run, the relay's and the readiness's alone: {} \
+                     systemd/notify",
+                    atomos_hotplug::presence::interface::SOCKET
+                )
             )
         );
-        let (held, came, _) = said(&["dbus/system_bus_socket", "systemd/notify", "user/1000/bus"]);
-        assert_eq!((held, came), (false, Some(Errno::EXIST)));
-        let (held, came, _) = said(&["dbus/system_bus_socket"]);
+        for more in [super::SYSTEM_BUS, "user/1000/bus"] {
+            let (held, came, _) = said(&[
+                atomos_hotplug::presence::interface::SOCKET,
+                "systemd/notify",
+                more,
+            ]);
+            assert_eq!((held, came), (false, Some(Errno::EXIST)), "{more}");
+        }
+        let (held, came, _) = said(&["systemd/notify"]);
         assert_eq!((held, came), (false, Some(Errno::NOENT)));
     }
 

@@ -737,6 +737,7 @@ dependencies = [
  "atomos-greeter-model",
  "atomos-hardware",
  "atomos-hardware-harness",
+ "atomos-hotplug",
  "atomos-https",
  "atomos-image",
  "atomos-image-viewer-model",
@@ -928,9 +929,13 @@ dependencies = [
  "atomos-error",
  "atomos-init",
  "atomos-journal",
+ "atomos-namespace",
+ "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-varlink",
  "atomos-version",
+ "serde_json",
  "thiserror",
 ]
 
