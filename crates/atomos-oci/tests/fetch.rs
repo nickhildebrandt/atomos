@@ -902,6 +902,41 @@ fn a_small_file_whose_host_stands_still_is_asked_again_and_said_with_what_came()
     );
 }
 
+/// A file wanted into the cache whose host stands still -- its answer
+/// begun, its body stopped halfway and nothing more sent -- is given up
+/// as standing still once nothing came for the settings' `still`, as a
+/// small file asked for its bytes is (above), and the rest is asked for
+/// again from where it stopped: the transfer to the cache reads its body
+/// by the same bound.
+#[test]
+fn a_file_whose_host_stands_still_is_asked_again_for_the_rest() {
+    let host = Hosted::start();
+    let cache = directory();
+    let content = bytes(42, 20_000);
+    let wanted = hosted(
+        &host,
+        cache.path(),
+        "/pool/still.deb",
+        &content,
+        Fault {
+            cut_after: Some(5_000),
+            still: true,
+            times: 1,
+            ..Fault::default()
+        },
+    );
+    let fetcher = Scheduler::new(bounded()).fetcher();
+    let mut file = fetcher.have(&wanted).expect("had once asked again");
+    let mut had = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut had).expect("read");
+    assert_eq!(had, content);
+    let asked: Vec<String> = host.heard().into_iter().map(|heard| heard.path).collect();
+    assert_eq!(
+        asked, ["/pool/still.deb"; 2],
+        "asked again once it stood still"
+    );
+}
+
 /// A body that comes steadily is never taken for one that stood still:
 /// one at twice the slowest rate waited out is had, one at a fifth of it
 /// is given up once the time its length takes at that rate has passed,

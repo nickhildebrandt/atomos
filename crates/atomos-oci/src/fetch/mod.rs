@@ -582,8 +582,14 @@ impl Fetcher {
     /// slow one, one longer than `limit` or a redirect refused, and
     /// [`Error::Stopped`] where this fetcher stopped.
     pub fn bytes(&self, url: &str, limit: u64) -> Result<Vec<u8>, Error> {
+        self.bytes_within(url, limit, self.inner.settings.longest(limit))
+    }
+
+    /// [`Fetcher::bytes`], had within `longest` from now, every attempt
+    /// and its wait for a connection of its host's among it: where a
+    /// connection comes with nothing of it left, no request is made.
+    fn bytes_within(&self, url: &str, limit: u64, longest: Duration) -> Result<Vec<u8>, Error> {
         let host = host_of(url);
-        let longest = self.inner.settings.longest(limit);
         let ends = Instant::now() + longest;
         let mut attempt = 0;
         loop {
@@ -2570,5 +2576,34 @@ mod tests {
             (RESOLVE + CONNECT + CONNECT + ANSWER) * (1 + super::REDIRECTS)
                 + crate::client::BODY_AT_LEAST
         );
+    }
+
+    /// Requirement: a small file's bytes are had within the time they are
+    /// given, every wait for a connection among it; a connection that
+    /// comes with none of it left makes no request and is given back.
+    /// Technique: boundary value, no time left. Oracle: the host hears no
+    /// request, and the one connection it is given serves the next fetch.
+    #[test]
+    fn a_fetch_with_no_time_left_once_it_has_its_connection_asks_nothing_and_gives_it_back() {
+        let hosted = Hosted::start();
+        hosted.host("/InRelease", b"release".to_vec(), Fault::default());
+        let url = hosted.url("/InRelease");
+        let fetcher = Scheduler::new(Settings {
+            most: 1,
+            ..Settings::default()
+        })
+        .fetcher();
+        let refused = fetcher.bytes_within(&url, 64, Duration::ZERO);
+        assert!(
+            matches!(&refused, Err(Error::Unfetched { why, .. })
+                if why == "not had in the 0ns a file of at most 64 bytes is given"),
+            "{refused:?}"
+        );
+        assert!(hosted.heard().is_empty(), "asked: {:?}", hosted.heard());
+        assert_eq!(
+            fetcher.bytes(&url, 64).expect("had with its time"),
+            b"release"
+        );
+        assert_eq!(hosted.heard().len(), 1);
     }
 }

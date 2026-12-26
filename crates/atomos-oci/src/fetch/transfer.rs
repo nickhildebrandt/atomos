@@ -655,6 +655,11 @@ mod tests {
             timeout(ureq::Timeout::RecvBody),
             format!("not all of it in {budget:?}")
         );
+        // The whole fetch's own time, which no step names.
+        assert_eq!(
+            timeout(ureq::Timeout::Global),
+            "not had in the time its fetch is given"
+        );
         // A redirect past the most is the place's answer; a timeout is
         // asked again.
         assert!(matches!(
