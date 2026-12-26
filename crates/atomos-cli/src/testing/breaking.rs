@@ -166,11 +166,13 @@ fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
 ///
 /// # Errors
 ///
-/// The answer says the claim failed.
+/// The answer says the claim failed: why, in the daemon's words -- a
+/// refusal, or a record that could have been lost unseen.
 fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
     if denied.contains("TESTD failed ") {
         anyhow::bail!(
-            "AppArmor refused something on {display} while its claims were broken and mended: {}",
+            "AppArmor's refusals on {display} did not hold to none once its claims were broken \
+             and mended: {}",
             denied.trim_end()
         );
     }
@@ -763,8 +765,9 @@ mod tests {
                        refused, in this boot:\n";
         let said = atomos_error::said(none_refused(refused, "gw").expect_err("refused").as_ref());
         assert!(
-            said.starts_with("AppArmor refused something on gw while its claims were broken")
-                && said.ends_with("refused, in this boot:"),
+            said.starts_with(
+                "AppArmor's refusals on gw did not hold to none once its claims were broken"
+            ) && said.ends_with("refused, in this boot:"),
             "{said}"
         );
         for held in [

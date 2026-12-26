@@ -83,11 +83,19 @@ const FIELDS: &str = "--output-fields=MESSAGE,_TRANSPORT,SYSLOG_FACILITY,SYSLOG_
 /// no other refusal is.
 static EXCUSED: Mutex<BTreeSet<Refusal>> = Mutex::new(BTreeSet::new());
 
+/// Every record of the kernel's this daemon has read in this boot: judged
+/// with what the journal holds when the claim is asked again, so that
+/// journald deleting its oldest archive -- its pool full, a rotation asked
+/// (the disk filled by `exhaustion:disk_fill`'s breaker) -- takes nothing
+/// from what the claim has read, a refusal least of all.
+static READ: Mutex<BTreeSet<Record>> = Mutex::new(BTreeSet::new());
+
 /// `nothing-denied` asked with `fields`: none where there are any.
 pub(crate) fn about(fields: &[&str]) -> Option<Answer> {
-    fields
-        .is_empty()
-        .then(|| judged(&Reading::of(&MACHINE), &excused()))
+    fields.is_empty().then(|| {
+        let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+        judged(&Reading::of(&MACHINE), &excused(), &mut read)
+    })
 }
 
 /// The refusals excused so far.
@@ -274,9 +282,15 @@ fn missed_kernel_lines(message: &str) -> bool {
     message.starts_with("Missed ") && message.ends_with(" kernel messages")
 }
 
-/// The answer, by what was read and what breakers excused.
-pub(crate) fn judged(reading: &Reading, excused: &BTreeSet<Refusal>) -> Answer {
-    let seen = match reading
+/// The answer, by what was read and what breakers excused: the records
+/// read now, and those of `read`, every record read before in this boot,
+/// which takes the new ones in.
+pub(crate) fn judged(
+    reading: &Reading,
+    excused: &BTreeSet<Refusal>,
+    read: &mut BTreeSet<Record>,
+) -> Answer {
+    let mut seen = match reading
         .journal
         .as_deref()
         .map_err(Clone::clone)
@@ -285,6 +299,8 @@ pub(crate) fn judged(reading: &Reading, excused: &BTreeSet<Refusal>) -> Answer {
         Ok(seen) => seen,
         Err(why) => return Answer::Failed(why),
     };
+    read.extend(seen.records.iter().cloned());
+    seen.records.clone_from(read);
     let mut failures = Vec::new();
     let mut refusals: Vec<&Refusal> = Vec::new();
     let found: Vec<Refusal> = seen
@@ -583,7 +599,7 @@ pub(crate) mod tests {
     }
 
     fn judged_alone(entries: &[String]) -> Answer {
-        judged(&reading(entries), &BTreeSet::new())
+        judged(&reading(entries), &BTreeSet::new(), &mut BTreeSet::new())
     }
 
     fn failed(answer: Answer) -> String {
@@ -621,6 +637,47 @@ pub(crate) mod tests {
             failed(judged_alone(&[])),
             "the journal holds no audit record of the kernel's of this boot, though the kernel \
              makes its first as its audit subsystem starts: it was not read"
+        );
+    }
+
+    /// Verifies: M4.97, STD-SEC-38 (no record of this boot lost unseen).
+    /// Technique: scenario of the effect run of 2026-12-26 -- the claim
+    /// asked, then journald deleting its oldest archive while a breaker
+    /// filled the disk, then the claim asked again -- and fault injection
+    /// (a refusal in the deleted archive; a record deleted before it was
+    /// read). Oracle: what an ask read before is read: the records 1 to 3
+    /// were judged and are judged again; a refusal read once fails every
+    /// ask after; serial 4, never read, is lost unseen.
+    #[test]
+    fn what_was_read_in_this_boot_is_judged_again_after_journald_deletes_it() {
+        let mut read = BTreeSet::new();
+        let held = "no refusal among the kernel's 3 audit record(s) of this boot, serials 1 to \
+                    3; the kernel lost none (audit status: backlog 0 of 64, rate limit 0); \
+                    AppArmor's audit mode normal";
+        let asked = |entries: &[String], read: &mut BTreeSet<Record>| {
+            judged(&reading(entries), &BTreeSet::new(), read)
+        };
+        assert_eq!(
+            asked(&quiet(), &mut read),
+            Answer::Measured(held.to_owned())
+        );
+        assert_eq!(
+            asked(&[], &mut read),
+            Answer::Measured(held.to_owned()),
+            "the archive that held them deleted: read before, judged again"
+        );
+        let mut refused = read.clone();
+        assert!(failed(asked(&[kernel(DENIED)], &mut refused)).starts_with("AppArmor refused 1 "));
+        assert!(
+            failed(asked(&[], &mut refused)).starts_with("AppArmor refused 1 "),
+            "a refusal read once fails every ask after it"
+        );
+        let fifth =
+            "audit: type=1807 audit(1798123974.596:5): action=measure func=FILE_CHECK res=1";
+        assert_eq!(
+            failed(asked(&[kernel(fifth)], &mut read)),
+            "the kernel's audit records 4 of this boot are in no entry of the journal: lost \
+             before journald stored them, or removed from the journal since"
         );
     }
 
@@ -729,7 +786,7 @@ pub(crate) mod tests {
             ..reading(&quiet())
         };
         assert_eq!(
-            failed(judged(&lost, &BTreeSet::new())),
+            failed(judged(&lost, &BTreeSet::new(), &mut BTreeSet::new())),
             "the kernel lost 1 audit record(s) in this boot, as its audit status counts them \
              (backlog limit 64, rate limit 0)"
         );
@@ -738,21 +795,24 @@ pub(crate) mod tests {
             ..reading(&quiet())
         };
         assert_eq!(
-            failed(judged(&unread, &BTreeSet::new())),
+            failed(judged(&unread, &BTreeSet::new(), &mut BTreeSet::new())),
             "the kernel's audit status could not be read"
         );
         let limited = Reading {
             rate_limit: Ok("5".to_owned()),
             ..reading(&quiet())
         };
-        assert!(failed(judged(&limited, &BTreeSet::new())).starts_with(
+        assert!(failed(judged(&limited, &BTreeSet::new(), &mut BTreeSet::new())).starts_with(
             "the printk rate limit is on (interval 5 s): kauditd's printing of a record drops it"
         ));
         let unknown = Reading {
             rate_limit: Err("/proc/sys/kernel/printk_ratelimit could not be read".to_owned()),
             ..reading(&quiet())
         };
-        assert!(failed(judged(&unknown, &BTreeSet::new())).ends_with("could not be read"));
+        assert!(
+            failed(judged(&unknown, &BTreeSet::new(), &mut BTreeSet::new()))
+                .ends_with("could not be read")
+        );
         // AppArmor told to record no refusal, or its mode unknown.
         for mode in ["quiet", "quiet_denied"] {
             let quieted = Reading {
@@ -760,7 +820,7 @@ pub(crate) mod tests {
                 ..reading(&quiet())
             };
             assert_eq!(
-                failed(judged(&quieted, &BTreeSet::new())),
+                failed(judged(&quieted, &BTreeSet::new(), &mut BTreeSet::new())),
                 format!(
                     "AppArmor's audit mode is {mode}: it records no refusal, so none could be read"
                 )
@@ -770,7 +830,10 @@ pub(crate) mod tests {
             audit_mode: Err("/sys/module/apparmor/parameters/audit could not be read".to_owned()),
             ..reading(&quiet())
         };
-        assert!(failed(judged(&unknown, &BTreeSet::new())).ends_with("could not be read"));
+        assert!(
+            failed(judged(&unknown, &BTreeSet::new(), &mut BTreeSet::new()))
+                .ends_with("could not be read")
+        );
         // The kernel's notice of loss, and journald's of lines it missed.
         let mut entries = quiet();
         entries.push(kernel(
@@ -794,7 +857,7 @@ pub(crate) mod tests {
             ..reading(&[])
         };
         assert_eq!(
-            failed(judged(&unread, &BTreeSet::new())),
+            failed(judged(&unread, &BTreeSet::new(), &mut BTreeSet::new())),
             "journalctl exited with 1"
         );
         assert!(failed(judged_alone(&["not json".to_owned()])).contains("no JSON"));
@@ -838,7 +901,8 @@ pub(crate) mod tests {
         let mut entries = quiet();
         entries.push(kernel(DENIED));
         let excused: BTreeSet<Refusal> = [refusal_of(DENIED)].into();
-        let Answer::Measured(said) = judged(&reading(&entries), &excused) else {
+        let Answer::Measured(said) = judged(&reading(&entries), &excused, &mut BTreeSet::new())
+        else {
             panic!("an excused refusal failed the claim");
         };
         assert!(
@@ -849,7 +913,10 @@ pub(crate) mod tests {
             "{said}"
         );
         entries.push(kernel(&DENIED.replace(":4)", ":5)")));
-        assert!(failed(judged(&reading(&entries), &excused)).starts_with("AppArmor refused 1 "));
+        assert!(
+            failed(judged(&reading(&entries), &excused, &mut BTreeSet::new()))
+                .starts_with("AppArmor refused 1 ")
+        );
     }
 
     /// A `journalctl` at a path of its own that prints `printed`: what the
