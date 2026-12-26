@@ -15,6 +15,20 @@
 //! through [`crate::answer::output_within`], which every command the daemon
 //! runs goes through.
 //!
+//! What a program wrote before the daemon asks -- a unit that has ended, a
+//! boot's assessment, `atomos-init`'s lines of the kernel's log -- is read
+//! by [`read_synchronised`]: journald told first to store every message
+//! written before (`journalctl --sync`, which returns only then:
+//! journalctl(1)), then read whole once. A line is in the journal only
+//! once journald has read it from the program's stream, and it reads a
+//! stream after systemd has said the program ended, and slowly where it
+//! forwards each line to a serial console: `updates:hardware` read the
+//! reader's unit's last eight lines 108 ms after `systemctl start` said it
+//! failed, and found systemd's lines and the reader's first, without the
+//! two that said why (the effect stage, a9472066df, 2026-12-26). A read
+//! once synchronised holds every line, however many a program wrote: no
+//! line known beforehand has to be waited for.
+//!
 //! A claim's script reads the journal by this daemon too, never by
 //! `journalctl` itself (atomos-config refuses a claim whose script does,
 //! and an operator's test that does): a line a program wrote is in the
@@ -24,14 +38,15 @@
 //! 2026-12-21: the refusal read before unbound's line of it was in). The
 //! daemon's own verbs, run as `atomos-testd <verb>`:
 //!
-//! - `journal-cursor`: where the journal ends now, for a read after what a
-//!   script then does (`--after-cursor=`).
+//! - `journal-cursor`: where the journal ends now, once synchronised, for a
+//!   read after what a script then does (`--after-cursor=`).
 //! - `journal-says [--within SECONDS] (--contains TEXT ... | --line TEXT) --
 //!   ARGUMENTS`: whether `journalctl ARGUMENTS` prints a line that holds
 //!   every `TEXT` -- or is `TEXT` -- read again until it does, `SECONDS` at
 //!   most, and saying what it read where it never did.
-//! - `read-journal ARGUMENTS`: what `journalctl ARGUMENTS` prints, read
-//!   whole -- or nothing, and a failure, where every read left a file out.
+//! - `read-journal ARGUMENTS`: what `journalctl ARGUMENTS` prints, once
+//!   synchronised, read whole -- or nothing, and a failure, where it could
+//!   not be synchronised or every read left a file out.
 //! - `journal-after --unit UNIT --contains TEXT --within SECONDS -- COMMAND`:
 //!   an operator's test that says `journal:` beside its `command` ([`after`]):
 //!   the cursor taken before the command, the unit's lines after it read
@@ -64,7 +79,7 @@ pub(crate) const PAUSE: Duration = Duration::from_secs(1);
 const AGAIN: Duration = PAUSE;
 
 /// The program read.
-const JOURNALCTL: &str = "journalctl";
+pub(crate) const JOURNALCTL: &str = "journalctl";
 
 /// What `journalctl --show-cursor` prints before the cursor.
 const CURSOR: &str = "-- cursor: ";
@@ -122,6 +137,74 @@ fn left_a_file_out(argv: &[&str], ran: &Ran) -> bool {
         .and_then(|program| std::path::Path::new(program).file_name())
         .is_some_and(|name| name == JOURNALCTL);
     journalctl && ran.complained().contains(", ignoring file")
+}
+
+/// journald told by `journalctl` -- [`JOURNALCTL`], a test's stand-in in
+/// tests -- to store every message written before (`journalctl --sync`),
+/// within `patience`: done, or why not.
+fn synchronised(journalctl: &str, patience: Duration) -> Result<(), String> {
+    let synchronising = [journalctl, "--sync"];
+    let ran = ran_once(&synchronising, patience)?;
+    if ran.worked {
+        Ok(())
+    } else {
+        Err(format!(
+            "{} exited with {}: {}",
+            synchronising.join(" "),
+            ran.status(),
+            crate::answer::shorten(ran.said.trim())
+        ))
+    }
+}
+
+/// `journalctl` with `arguments` run on what was written before it is
+/// asked: journald synchronised first ([`synchronised`]), then the journal
+/// read whole ([`read_whole`]), each within `patience` -- how it ended and
+/// what it said, or why it shows nothing that can be relied on: a
+/// synchronisation that failed, a `journalctl` that could not be run, or a
+/// read that left a file out in each of its reads. The one way every read
+/// of what was written goes: [`read_synchronised`] and `read-journal`.
+fn ran_synchronised(
+    journalctl: &str,
+    arguments: &[&str],
+    patience: Duration,
+) -> Result<Ran, String> {
+    synchronised(journalctl, patience)?;
+    let argv: Vec<&str> = std::iter::once(journalctl)
+        .chain(arguments.iter().copied())
+        .collect();
+    let ran = read_whole(&argv, patience, PAUSE)?;
+    if ran.whole {
+        Ok(ran)
+    } else {
+        Err(format!(
+            "{} left a journal file out in each of its {READS} reads, so what it did not print \
+             says nothing: {}",
+            argv.join(" "),
+            crate::answer::shorten(ran.complained().trim())
+        ))
+    }
+}
+
+/// What `journalctl` with `arguments` prints of what was written before it
+/// is asked ([`ran_synchronised`]) -- or why not, a `journalctl` that ended
+/// otherwise than well among the reasons.
+pub(crate) fn read_synchronised(
+    journalctl: &str,
+    arguments: &[&str],
+    patience: Duration,
+) -> Result<String, String> {
+    let ran = ran_synchronised(journalctl, arguments, patience)?;
+    if ran.worked {
+        Ok(ran.printed)
+    } else {
+        Err(format!(
+            "{journalctl} {} exited with {}: {}",
+            arguments.join(" "),
+            ran.status(),
+            crate::answer::shorten(ran.said.trim())
+        ))
+    }
 }
 
 /// What a line has to be to be the one looked for.
@@ -197,9 +280,12 @@ pub(crate) fn says(
     }
 }
 
-/// Where the journal ends now: the cursor of its last entry, read whole,
-/// from which [`says`] and `--after-cursor=` read what came after.
+/// Where the journal ends now: the cursor of its last entry, read whole
+/// once journald has stored every message written before ([`synchronised`]),
+/// from which [`says`] and `--after-cursor=` read what came after -- a line
+/// written before and stored late is no line after it.
 pub(crate) fn cursor(journalctl: &str, patience: Duration) -> Result<String, String> {
+    synchronised(journalctl, patience)?;
     let argv = [
         journalctl,
         "--quiet",
@@ -357,8 +443,9 @@ fn says_asked(rest: &[String]) -> Result<SaysAsked, String> {
 }
 
 /// `atomos-testd read-journal ARGUMENTS`: what `journalctl ARGUMENTS`
-/// printed and complained of, and how it ended -- or, where each read left
-/// a file out, nothing printed and a failure, so that a script that takes
+/// printed and complained of, and how it ended, journald synchronised first
+/// ([`synchronised`]) -- or, where it could not be, or each read left a file
+/// out, nothing printed and a failure, so that a script that takes
 /// it into a variable fails there and one that looks for a line in it finds
 /// none.
 #[expect(
@@ -368,23 +455,11 @@ fn says_asked(rest: &[String]) -> Result<SaysAsked, String> {
 pub(crate) fn read_verb(rest: &[String]) -> ExitCode {
     use std::io::Write as _;
 
-    let argv: Vec<&str> = std::iter::once(JOURNALCTL)
-        .chain(rest.iter().map(String::as_str))
-        .collect();
-    let ran = match read_whole(&argv, crate::answer::PATIENCE, PAUSE) {
+    let arguments: Vec<&str> = rest.iter().map(String::as_str).collect();
+    let ran = match ran_synchronised(JOURNALCTL, &arguments, crate::answer::PATIENCE) {
         Ok(ran) => ran,
         Err(why) => return refused("read-journal", &why),
     };
-    if !ran.whole {
-        return refused(
-            "read-journal",
-            &format!(
-                "{} left a journal file out in each of its {READS} reads: {}",
-                argv.join(" "),
-                crate::answer::shorten(ran.complained().trim())
-            ),
-        );
-    }
     let written = std::io::stdout()
         .write_all(ran.printed.as_bytes())
         .and_then(|()| std::io::stderr().write_all(ran.complained().as_bytes()));
@@ -618,13 +693,12 @@ fn about_by(journalctl: &str, kind: &str, fields: &[&str]) -> Option<Answer> {
 }
 
 /// Whether the unit logged such a line since the machine started -- or,
-/// not `logged`, none: read whole, as JSON, by `journalctl` at `journalctl`.
-/// A read that left a file out, or failed, answers neither: what it did not
-/// print says nothing.
+/// not `logged`, none: read as JSON by `journalctl` at `journalctl`, once
+/// synchronised ([`read_synchronised`]). A read that left a file out, or
+/// failed, answers neither: what it did not print says nothing.
 fn answered(journalctl: &str, asked: &Logged, logged: bool) -> Answer {
     let unit = format!("--unit={}", asked.unit);
-    let argv = [
-        journalctl,
+    let arguments = [
         "--boot",
         "--quiet",
         "--all",
@@ -632,31 +706,17 @@ fn answered(journalctl: &str, asked: &Logged, logged: bool) -> Answer {
         "--output-fields=MESSAGE,MESSAGE_ID,PRIORITY",
         unit.as_str(),
     ];
-    let ran = match read_whole(&argv, crate::answer::PATIENCE, PAUSE) {
-        Ok(ran) => ran,
+    let printed = match read_synchronised(journalctl, &arguments, crate::answer::PATIENCE) {
+        Ok(printed) => printed,
         Err(why) => return Answer::Failed(why),
     };
-    let read = argv.join(" ");
-    if !ran.worked {
-        return Answer::Failed(format!(
-            "{read} exited with {}: {}",
-            ran.status(),
-            crate::answer::shorten(ran.said.trim())
-        ));
-    }
-    if !ran.whole {
-        return Answer::Failed(format!(
-            "{read} left a journal file out in each of its {READS} reads, so what it did not \
-             print says nothing: {}",
-            crate::answer::shorten(ran.complained().trim())
-        ));
-    }
     let mut entries = 0;
     let mut found = None;
-    for line in ran.printed.lines().filter(|line| !line.trim().is_empty()) {
+    for line in printed.lines().filter(|line| !line.trim().is_empty()) {
         let Ok(entry) = serde_json::from_str::<serde_json::Value>(line) else {
             return Answer::Failed(format!(
-                "{read} wrote a line that is no JSON: {}",
+                "{journalctl} {} wrote a line that is no JSON: {}",
+                arguments.join(" "),
                 crate::answer::shorten(line)
             ));
         };
@@ -786,6 +846,104 @@ pub(crate) mod tests {
             assert_eq!(runs(&directory), "1", "{name}: {script}");
             assert!(ran.worked && ran.whole, "{name}: {script}");
         }
+    }
+
+    /// A stand-in of journald and its `journalctl` in a directory of its
+    /// own: `pending` holds what programs wrote and journald has not
+    /// stored yet, `stored` what it has; `--sync` stores what is pending,
+    /// as journald does before it answers, and a read prints what is
+    /// stored. `sync` is what `--sync` does instead where it is given.
+    fn journald(stored: &str, pending: &str, sync: Option<&str>) -> (tempfile::TempDir, String) {
+        let (directory, journalctl) = counting(
+            "journalctl",
+            &format!(
+                "cd \"$(dirname \"$0\")\"\ncase \"$1\" in --sync) {}; exit 0;; esac\ncat stored",
+                sync.unwrap_or("cat pending >> stored; : > pending")
+            ),
+        );
+        std::fs::write(directory.path().join("stored"), stored).expect("written");
+        std::fs::write(directory.path().join("pending"), pending).expect("written");
+        (directory, journalctl)
+    }
+
+    /// Requirement: the journal is read by what was written before it is
+    /// asked (the hardwaresaid brief; the effect stage's failure of
+    /// a9472066df). Technique: state transition -- a line written and not
+    /// yet stored. Oracle: journalctl(1), `--sync`: it returns once every
+    /// message written before it is stored. A read alone misses the late
+    /// line, which a synchronised read holds.
+    #[test]
+    fn a_line_journald_has_not_stored_yet_is_read_once_it_is_synchronised() {
+        let (_directory, journalctl) = journald("early\n", "late\n", None);
+        let alone =
+            read_whole(&[&journalctl, "--boot"], patience(), Duration::ZERO).expect("it ran");
+        assert_eq!(
+            alone.printed, "early\n",
+            "a read alone: the late line not in"
+        );
+        assert_eq!(
+            super::read_synchronised(&journalctl, &["--boot"], patience()),
+            Ok("early\nlate\n".to_owned())
+        );
+    }
+
+    /// Requirement: a synchronisation that does not end is bounded, and
+    /// said. Technique: boundary -- a `--sync` that never returns, given no
+    /// time at all. Oracle: the patience given.
+    #[test]
+    fn a_synchronisation_that_never_ends_is_given_up_after_its_patience_and_said() {
+        let (_directory, journalctl) = journald("early\n", "late\n", Some("exec sleep 60"));
+        let started = std::time::Instant::now();
+        let why = super::read_synchronised(&journalctl, &["--boot"], Duration::ZERO)
+            .expect_err("never synchronised");
+        assert!(
+            started.elapsed() < atomos_testkit::timeout::Timeout::Answer.duration(),
+            "{:?}",
+            started.elapsed()
+        );
+        assert!(
+            why.ends_with("journalctl --sync did not answer within 0 seconds"),
+            "{why}"
+        );
+    }
+
+    /// Requirement: a synchronised read that cannot be relied on says
+    /// why. Technique: equivalence partitions -- the synchronisation
+    /// failed, the read failed, the read left a file out each time.
+    /// Oracle: journalctl's exit status and its complaints.
+    #[test]
+    fn a_synchronised_read_that_shows_nothing_to_rely_on_says_which_step_failed() {
+        let (_directory, unsynchronised) =
+            journald("", "", Some("echo 'Failed to connect' >&2; exit 1"));
+        let why = super::read_synchronised(&unsynchronised, &["--boot"], patience())
+            .expect_err("not synchronised");
+        assert!(
+            why.ends_with("journalctl --sync exited with exit status: 1: Failed to connect"),
+            "{why}"
+        );
+        let (_directory, failing) = counting(
+            "journalctl",
+            "[ \"$1\" = --sync ] && exit 0; echo 'no such boot' >&2; exit 1",
+        );
+        let why = super::read_synchronised(&failing, &["--boot"], patience())
+            .expect_err("a read that failed");
+        assert!(
+            why.ends_with("journalctl --boot exited with exit status: 1: no such boot"),
+            "{why}"
+        );
+        let (_directory, skipping) = counting(
+            "journalctl",
+            "[ \"$1\" = --sync ] && exit 0; echo 'Journal file x corrupted, ignoring file.' >&2",
+        );
+        let why = super::read_synchronised(&skipping, &["--boot"], patience())
+            .expect_err("an incomplete read");
+        assert!(
+            why.contains(
+                "journalctl --boot left a journal file out in each of its 3 reads, so what it did \
+                 not print says nothing: Journal file x corrupted"
+            ),
+            "{why}"
+        );
     }
 
     #[test]
