@@ -119,11 +119,15 @@ fn an_idle_desktop_asks_for_no_blank_at_all() {
     );
 }
 
+/// Verifies: FL-3, FL-22. Technique: scenario, real hardware's traces.
+/// Oracle: the night's records of the laptop.
 #[test]
 fn an_animation_s_second_run_drops_what_it_dropped_on_the_laptop() {
-    // The overview's windows move in 250 ms, the switcher's popup fades in
-    // 100 ms; the records said of each second run its new frames, the
-    // blanks they spanned, the drops and the first frame's wait.
+    // Judged as the capture's claims judged them, over gnome-shell's
+    // 250 ms and 100 ms (since 2026-12-25 the claims judge atomos over its
+    // own one duration, decision 0263's amendment); the records said of
+    // each second run its new frames, the blanks they spanned, the drops
+    // and the first frame's wait.
     for (name, lasting_ns, frames, blanks, dropped, first_us) in [
         ("overview-run-2", 250_000_000, 8, 15, 7, 11_082),
         ("window-switcher-run-2", 100_000_000, 3, 6, 3, 13_777),
