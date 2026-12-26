@@ -220,6 +220,19 @@ that ran and ended otherwise than 0 is the check's answer, and kept.
 | autotools | `/source/config.log`, the tests `configure` ran | `./conftest`, then `$? = <status>`, under the `checking` it serves |
 | meson | `/build/meson-logs/meson-log.txt` | `Checking if "<name>" ... runs: YES` or `NO (<status>)`; a run without a name by its loader's refusal alone |
 
+A refusal names every check by something. Meson quotes a check's name as
+it is, quotes and all, so its name runs to the line's last quote; a name
+of nothing but blanks, meson's or autoconf's, is "a run without a name";
+a loader's refusal that names no library is named by the loader's whole
+line. A meson check's line out of meson's form -- after its name a kind
+other than `runs:`, `compiles:` or `links:` (with its dependencies before
+it, where it has any), as a name holding a line break leaves it; a
+run-check's answer other than `YES`, `NO (<status>)` with a status other
+than 0, `DID NOT COMPILE` or `skipped: feature <name> disabled`; a name
+without its closing quote on its line -- refuses the log at its line, and
+so does a program autoconf ran whose `$? = <status>` never comes: neither
+is read by a guess (REQ-BUILD-719).
+
 The kernel's Kconfig, OpenSSL's `Configure` and cargo's resolver run no
 program the plan can read; `CMake`'s `try_run` is logged in
 `CMakeFiles/CMakeConfigureLog.yaml`, which the first `CMake` recipe that

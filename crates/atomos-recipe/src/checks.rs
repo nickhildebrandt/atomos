@@ -76,7 +76,8 @@ impl fmt::Display for Log {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Run {
     /// What it checks, as the log names it: autoconf's `checking ...`,
-    /// meson's name; `a run without a name` for meson's unnamed run.
+    /// meson's name; `a run without a name` where the log names it by
+    /// nothing but blanks, or not at all. Never empty.
     pub check: String,
     /// Its program's exit status, where the log says it.
     pub status: Option<i32>,
@@ -84,6 +85,21 @@ pub struct Run {
     /// library and why, `libprobe.so: failed to map segment from shared
     /// object`.
     pub loader: Option<String>,
+}
+
+/// What a run-check is called that its log names by nothing: meson's run
+/// without a name, which it logs no answer for, and autoconf's test whose
+/// `AC_MSG_CHECKING` was given nothing to say, or only blanks.
+const UNNAMED: &str = "a run without a name";
+
+/// A run-check's name as its log gives it, or [`UNNAMED`] where that is
+/// nothing but blanks: a refusal names every check by something.
+fn named(name: &str) -> String {
+    if name.trim().is_empty() {
+        UNNAMED.to_owned()
+    } else {
+        name.to_owned()
+    }
 }
 
 /// What the dynamic loader says where it refuses a program
@@ -150,26 +166,31 @@ impl Log {
         };
         match self {
             Self::Autoconf => autoconf(text, refused),
-            Self::Meson => Ok(meson(text)),
+            Self::Meson => meson(text, refused),
         }
     }
 }
 
 /// What the loader said in `line`, where it refused a program.
 fn loader(line: &str) -> Option<String> {
-    line.split_once(REFUSED)
-        .map(|(_, said)| {
-            // Meson's log names the library by its path: the name is what
-            // the input is known by.
-            let (library, why) = said.split_once(": ").unwrap_or((said, ""));
-            let name = library.rsplit('/').next().unwrap_or(library);
-            if why.is_empty() {
-                name.to_owned()
-            } else {
-                format!("{name}: {why}")
-            }
-        })
-        .filter(|said| !said.is_empty())
+    let (_, said) = line.split_once(REFUSED)?;
+    // Meson's log names the library by its path: the name is what the
+    // input is known by, and the path where it ends in no name. Where the
+    // loader named no library, its whole line says what it said.
+    let (library, why) = said.split_once(": ").unwrap_or((said, ""));
+    if library.is_empty() {
+        return Some(line.trim().to_owned());
+    }
+    let name = library
+        .rsplit('/')
+        .next()
+        .filter(|name| !name.is_empty())
+        .unwrap_or(library);
+    Some(if why.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name}: {why}")
+    })
 }
 
 /// Autoconf's `config.log`: `configure:<n>: checking <what>` begins a
@@ -177,11 +198,16 @@ fn loader(line: &str) -> Option<String> {
 /// `configure:<n>: $? = <status>` after it is how the program ended -- a
 /// loader's refusal between the two is the program's own error output,
 /// which autoconf logs (`_AC_RUN_LOG`). A test may run more than one
-/// program, each a run-check of its own.
+/// program, each a run-check of its own. `_AC_RUN_LOG` logs the status of
+/// every command it runs, so a program run whose status never comes --
+/// another run first, or the log's end -- is out of the log's form, and
+/// refused at its line: a refusal before it would otherwise be lost.
 fn autoconf(text: &str, refused: impl Fn(usize, &str) -> Unlogged) -> Result<Vec<Run>, Unlogged> {
+    const UNENDED: &str = "a program's run is followed by its status, $? = <number>";
     let mut runs = Vec::new();
     let mut checking = "a test before any checking".to_owned();
-    let mut running: Option<Option<String>> = None;
+    // The line of the program running, and what the loader said of it.
+    let mut running: Option<(usize, Option<String>)> = None;
     for (at, line) in text.lines().enumerate() {
         let Some((_, said)) = line
             .strip_prefix("configure:")
@@ -190,17 +216,19 @@ fn autoconf(text: &str, refused: impl Fn(usize, &str) -> Unlogged) -> Result<Vec
                 !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
             })
         else {
-            if let Some(refusal @ None) = running.as_mut() {
+            if let Some((_, refusal @ None)) = running.as_mut() {
                 *refusal = loader(line);
             }
             continue;
         };
         if let Some(what) = said.strip_prefix("checking ") {
-            what.clone_into(&mut checking);
+            checking = named(what);
         } else if said == "./conftest" || said.starts_with("./conftest ") {
-            running = Some(None);
+            if let Some((started, _)) = running.replace((at + 1, None)) {
+                return Err(refused(started, UNENDED));
+            }
         } else if let Some(status) = said.strip_prefix("$? = ")
-            && let Some(refusal) = running.take()
+            && let Some((_, refusal)) = running.take()
         {
             let status: i32 = status
                 .parse()
@@ -212,24 +240,91 @@ fn autoconf(text: &str, refused: impl Fn(usize, &str) -> Unlogged) -> Result<Vec
             });
         }
     }
+    if let Some((started, _)) = running {
+        return Err(refused(started, UNENDED));
+    }
     Ok(runs)
 }
 
-/// Meson's `meson-log.txt`: a run-check with a name ends in
-/// `Checking if "<name>" ... runs: YES` (status 0) or `NO (<status>)`; its
-/// program's error output comes before, after `Program stderr:`, where a
-/// loader's refusal is. A refusal that no named check follows before the
-/// next compile is an unnamed run's, which meson logs no answer for. A
-/// check whose program did not compile ran nothing.
-fn meson(text: &str) -> Vec<Run> {
+/// What follows a run-check's name in meson's log, its dependencies aside.
+const RUNS: &str = " runs: ";
+
+/// The kinds of check meson logs with a name, by what follows the name.
+const KINDS: [&str; 3] = [RUNS, " compiles: ", " links: "];
+
+/// What meson answers a run-check with a name.
+#[derive(Debug, Clone, Copy)]
+enum Answer {
+    /// `YES`, status 0, or `NO (<status>)`, any other: its program ran
+    /// and ended so.
+    Ended(i32),
+    /// `DID NOT COMPILE`: there was no program to run.
+    NotCompiled,
+    /// `skipped: feature <name> disabled`: the check was not made.
+    Skipped,
+}
+
+impl Answer {
+    /// `text`, what follows `runs: `, read; none where it is no answer of
+    /// meson's.
+    fn read(text: &str) -> Option<Self> {
+        match text {
+            "YES" => Some(Self::Ended(0)),
+            "DID NOT COMPILE" => Some(Self::NotCompiled),
+            _ => match text.strip_prefix("NO (") {
+                Some(rest) => Self::failed(rest.strip_suffix(')')?).map(Self::Ended),
+                // Meson writes it of its words `skipped: feature`, the
+                // feature's name and `disabled`.
+                None => match text.split_once(": ") {
+                    Some(("skipped", reason)) => reason
+                        .strip_prefix("feature ")
+                        .and_then(|rest| rest.strip_suffix(" disabled"))
+                        .map(|_| Self::Skipped),
+                    _ => None,
+                },
+            },
+        }
+    }
+
+    /// The status of `NO (<status>)`, as meson writes a return code other
+    /// than 0 (`f'NO ({result.returncode})'`): a minus for a signal, then
+    /// digits without a leading zero; none for any other form, 0, a plus
+    /// or a leading zero among them.
+    fn failed(status: &str) -> Option<i32> {
+        let digits = status.strip_prefix('-').unwrap_or(status);
+        let as_meson_writes = digits.bytes().next().is_some_and(|first| first != b'0')
+            && digits.bytes().all(|byte| byte.is_ascii_digit());
+        as_meson_writes.then(|| status.parse().ok()).flatten()
+    }
+}
+
+/// Meson's `meson-log.txt`, as `run_method` in meson's
+/// `mesonbuild/interpreter/compiler.py` writes it (read at meson 1.7).
+/// Every check of a compiler meson logs with a name is a line
+/// `Checking if "<name>"[ with dependency <names>] <kind>: <answer>`
+/// (with dependencies, where there are several), the name quoted as it
+/// is, quotes and all, and none for an empty name; its kind is `runs`,
+/// `compiles` or `links`, and a run-check's answer `YES` (status 0),
+/// `NO (<status>)`, `DID NOT COMPILE` or `skipped: feature <name>
+/// disabled`. No quote follows the name, so the name ends at the line's
+/// last quote, and what follows that quote is one of the three kinds or
+/// the line is out of meson's form, as a name holding a line break leaves
+/// it. A run-check's program's error output comes before its line, after
+/// `Program stderr:`, where a loader's refusal is. A refusal that no named
+/// check follows before the next compile is an unnamed run's, which meson
+/// logs no answer for. A check that did not compile ran no program: it
+/// takes a refusal before it, which is its compiler's, and is otherwise
+/// no run. A check skipped for its feature ran nothing and takes none:
+/// the next run's answer, or the unnamed run's, carries it.
+fn meson(text: &str, refused: impl Fn(usize, &str) -> Unlogged) -> Result<Vec<Run>, Unlogged> {
     let mut runs = Vec::new();
     let mut refusal: Option<String> = None;
     let unnamed = |refusal: String| Run {
-        check: "a run without a name".to_owned(),
+        check: UNNAMED.to_owned(),
         status: None,
         loader: Some(refusal),
     };
-    for line in text.lines() {
+    for (at, line) in text.lines().enumerate() {
         if line == "Running compile:" {
             if let Some(said) = refusal.take() {
                 runs.push(unnamed(said));
@@ -243,25 +338,50 @@ fn meson(text: &str) -> Vec<Run> {
         let Some(rest) = line.strip_prefix("Checking if \"") else {
             continue;
         };
-        let Some((name, answer)) = rest.split_once('"').and_then(|(name, rest)| {
-            rest.rsplit_once(" runs: ")
-                .map(|(_, answer)| (name, answer))
-        }) else {
-            continue;
+        let Some((name, after)) = rest.rsplit_once('"') else {
+            return Err(refused(
+                at + 1,
+                "a check's name is quoted on its line: Checking if \"<name>\"",
+            ));
         };
-        let status = match answer {
-            "YES" => Some(0),
-            _ => answer
-                .strip_prefix("NO (")
-                .and_then(|rest| rest.strip_suffix(')'))
-                .and_then(|status| status.parse().ok()),
+        let Some((kind, answer)) = KINDS
+            .iter()
+            .filter_map(|kind| {
+                after
+                    .split_once(kind)
+                    .map(|(dependencies, answer)| (dependencies, *kind, answer))
+            })
+            .min_by_key(|(dependencies, _, _)| dependencies.len())
+            .filter(|(dependencies, _, _)| {
+                dependencies.is_empty()
+                    || dependencies.starts_with(" with dependency ")
+                    || dependencies.starts_with(" with dependencies ")
+            })
+            .map(|(_, kind, answer)| (kind, answer))
+        else {
+            return Err(refused(
+                at + 1,
+                "a check's name is followed by runs:, compiles: or links:, with dependency \
+                 <names> before it where it has any",
+            ));
         };
-        if status.is_none() && refusal.is_none() {
-            // DID NOT COMPILE, or an answer without its status: no program ran.
+        if kind != RUNS {
             continue;
         }
+        let Some(answer) = Answer::read(answer) else {
+            return Err(refused(
+                at + 1,
+                "a run-check's answer is YES, NO (<status>), DID NOT COMPILE or skipped: feature \
+                 <name> disabled",
+            ));
+        };
+        let status = match answer {
+            Answer::Ended(status) => Some(status),
+            Answer::NotCompiled if refusal.is_some() => None,
+            Answer::NotCompiled | Answer::Skipped => continue,
+        };
         runs.push(Run {
-            check: name.to_owned(),
+            check: named(name),
             status,
             loader: refusal.take(),
         });
@@ -269,7 +389,7 @@ fn meson(text: &str) -> Vec<Run> {
     if let Some(said) = refusal {
         runs.push(unnamed(said));
     }
-    runs
+    Ok(runs)
 }
 
 /// Why a configuration's run-checks are refused.
@@ -445,5 +565,199 @@ mod tests {
             [Log::Autoconf.to_string(), Log::Meson.to_string()],
             ["autoconf's config.log", "meson's meson-log.txt"]
         );
+    }
+
+    /// Verifies: REQ-BUILD-719. Technique: partition. Oracle: specification.
+    /// Every run-check a log is read to is named as its build system
+    /// names it, so that a refusal says which check did not run: meson's
+    /// name whole, to the line's last quote, since meson quotes a name as
+    /// it is, quotes and all; a name of nothing but blanks, meson's or
+    /// autoconf's, `a run without a name`. The classes: a name with quotes
+    /// in it, a name of a quote, an empty and a blank name, a name holding
+    /// ` runs: `, a dependency named after the name, a negative status (a
+    /// signal), a compiler the loader refused, a refusal that names no
+    /// library or nothing at all, and the lines that are no run's answer
+    /// -- a run skipped for its feature, a compile check, cached, whose
+    /// name ends like a run's answer, a link check with its dependencies --
+    /// which take no refusal from before them. The specification: meson
+    /// 1.7's `run_method`, `compiles_method`, `links_method` and
+    /// `AnsiDecorator` (quoted, never escaped; no line for an empty name),
+    /// autoconf's `AC_MSG_CHECKING` (`checking $1`, whatever `$1` is), and
+    /// ld.so's refusal naming the library by the path it was given.
+    #[test]
+    fn every_run_check_is_named_as_its_build_system_names_it() {
+        let refused = "/b/output.exe: error while loading shared libraries: libprobe.so: failed \
+                       to map segment from shared object\n";
+        let said = |log: Log, text: &str| -> Vec<String> {
+            log.read(text)
+                .expect("a log")
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
+        let log = format!(
+            "Running compile:\n{refused}Checking if \"say \"hi\" twice\" with dependency -lb \
+             runs: NO (127)\nRunning compile:\nChecking if \"\"\" runs: YES\nRunning compile:\n\
+             Checking if \"\" runs: NO (1)\nRunning compile:\nChecking if \"  \" runs: NO (126)\n\
+             Running compile:\nChecking if \"x runs: YES\" with dependencies -la, -lb runs: NO \
+             (-11)\nRunning compile:\n{refused}Checking if \"off\" runs: skipped: feature probe \
+             disabled\nChecking if \"x runs: NO (1\" compiles: YES (cached)\nRunning compile:\n\
+             {refused}Checking if \"h\" runs: DID NOT COMPILE\n"
+        );
+        assert_eq!(
+            said(Log::Meson, &log),
+            [
+                "say \"hi\" twice: status 127, the loader: libprobe.so: failed to map segment \
+                 from shared object",
+                "\": status 0",
+                "a run without a name: status 1",
+                "a run without a name: status 126",
+                "x runs: YES: status -11",
+                "a run without a name: the loader: libprobe.so: failed to map segment from shared \
+                 object",
+                "h: the loader: libprobe.so: failed to map segment from shared object",
+            ]
+        );
+        assert_eq!(
+            said(
+                Log::Autoconf,
+                "configure:1: checking \nconfigure:2: ./conftest\nconfigure:2: $? = 127\n\
+                 configure:3: checking  \t\nconfigure:4: ./conftest\nconfigure:4: $? = 0\n"
+            ),
+            [
+                "a run without a name: status 127",
+                "a run without a name: status 0"
+            ]
+        );
+        assert_eq!(
+            said(
+                Log::Meson,
+                "/b/output.exe: error while loading shared libraries: /p/lib/: cannot open\n"
+            ),
+            ["a run without a name: the loader: /p/lib/: cannot open"]
+        );
+        // Where the loader named no library, its whole line names the
+        // refusal.
+        assert_eq!(
+            said(
+                Log::Meson,
+                "/b/output.exe: error while loading shared libraries: : cannot open\n\
+                 Running compile:\n/b/output.exe: error while loading shared libraries: \n"
+            ),
+            [
+                "a run without a name: the loader: /b/output.exe: error while loading shared \
+                 libraries: : cannot open",
+                "a run without a name: the loader: /b/output.exe: error while loading shared \
+                 libraries:",
+            ]
+        );
+        // A link check, with its dependencies, takes no refusal before it.
+        assert_eq!(
+            said(
+                Log::Meson,
+                &format!(
+                    "{refused}Checking if \"l\" with dependency -ll links: NO\n\
+                     Checking if \"k\" runs: YES\n"
+                )
+            ),
+            ["k: status 0, the loader: libprobe.so: failed to map segment from shared object"]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-719. Technique: partition. Oracle: specification.
+    /// An autotools program run whose status never comes is refused at
+    /// the line that ran it, never dropped with the loader's refusal that
+    /// may follow it. The invalid classes: another program run before the
+    /// status, and the log's end. The specification: autoconf's
+    /// `_AC_RUN_LOG` logs `$? = <status>` after every command it runs.
+    #[test]
+    fn an_autotools_program_run_without_its_status_is_refused_at_its_line() {
+        let unended = |text: &str| -> String {
+            atomos_error::said(&ran(Log::Autoconf, text).expect_err("no status"))
+        };
+        assert_eq!(
+            unended(
+                "configure:1: ./conftest\n./conftest: error while loading shared libraries: \
+                 libx.so: failed to map segment from shared object\nconfigure:3: checking b\n\
+                 configure:4: ./conftest\nconfigure:4: $? = 0\n"
+            ),
+            "the configuration's log of its checks cannot be read: autoconf's config.log, line \
+             1: a program's run is followed by its status, $? = <number>"
+        );
+        assert_eq!(
+            unended("configure:1: checking a\nconfigure:2: ./conftest\n"),
+            "the configuration's log of its checks cannot be read: autoconf's config.log, line \
+             2: a program's run is followed by its status, $? = <number>"
+        );
+    }
+
+    /// Verifies: REQ-BUILD-719. Technique: partition. Oracle: specification.
+    /// A meson check's line out of meson's form is refused at its line,
+    /// never read by a guess. The invalid classes: a run-check's answer
+    /// that is none of meson's four -- the fuzz campaign's three crashes
+    /// of 2026-12-25, minimised (a name of quotes after a loader's refusal,
+    /// `NO (` without its status's end), once read as a check named by
+    /// nothing; a skipped one's without its end; one of no word of
+    /// meson's; a status that is no number, 0, signed with a plus, with a
+    /// leading zero or past a status's range; a name without its closing
+    /// quote on its line, and one whose line break leaves a quote on its
+    /// first line; a kind that is none of meson's three; and what stands
+    /// between the name and its kind that is no list of dependencies, as a
+    /// dependency's name with a quote in it leaves it. The specification:
+    /// meson 1.7's `run_method`, `compiles_method` and `links_method`,
+    /// which quote every check's name and write `YES` for 0 and
+    /// `NO ({returncode})` for any other.
+    #[test]
+    fn a_meson_check_out_of_meson_s_form_is_refused_at_its_line() {
+        let answer = "a run-check's answer is YES, NO (<status>), DID NOT COMPILE or skipped: \
+                      feature <name> disabled";
+        let quoted = "a check's name is quoted on its line: Checking if \"<name>\"";
+        let kind = "a check's name is followed by runs:, compiles: or links:, with dependency \
+                    <names> before it where it has any";
+        let cases: [(&str, usize, &str); 14] = [
+            (
+                "/b/output.exe: error while loading shared libraries: libprobe.so: failed to map \
+                 segment from shared object\nChecking if \"\"\"the probe library runs\" with \
+                 dependency -lprobe runs: NO (196$\n",
+                2,
+                answer,
+            ),
+            (
+                "Running compile:\nChecking if \"a\" runs: NO (x)\n",
+                2,
+                answer,
+            ),
+            ("Checking if \"a\" runs: NO (0)\n", 1, answer),
+            ("Checking if \"a\" runs: NO (+5)\n", 1, answer),
+            ("Checking if \"a\" runs: NO (007)\n", 1, answer),
+            ("Checking if \"a\" runs: NO (99999999999)\n", 1, answer),
+            ("Checking if \"a\" runs: NO ()\n", 1, answer),
+            (
+                "Checking if \"a\" runs: YES\nChecking if \"b\" runs: skipped: feature b on\n",
+                2,
+                answer,
+            ),
+            ("Checking if \"a\" runs: MAYBE\n", 1, answer),
+            ("Checking if \"a\nb\" runs: NO (127)\n", 1, quoted),
+            ("Checking if \"say \"hi\nthere\" runs: NO (127)\n", 1, kind),
+            ("Checking if \"a\" exists: YES\n", 1, kind),
+            (
+                "Checking if \"a\" with dependency -l\"b runs: YES\n",
+                1,
+                kind,
+            ),
+            ("Checking if \"a\" says runs: YES\n", 1, kind),
+        ];
+        for (text, line, what) in cases {
+            let refused = ran(Log::Meson, text).expect_err(text);
+            assert_eq!(
+                atomos_error::said(&refused),
+                format!(
+                    "the configuration's log of its checks cannot be read: meson's \
+                     meson-log.txt, line {line}: {what}"
+                ),
+                "{text}"
+            );
+        }
     }
 }

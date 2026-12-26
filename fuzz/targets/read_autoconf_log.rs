@@ -15,8 +15,8 @@
 //!   refuses nothing a record says;
 //! - no entry's key is empty;
 //! - its run-checks are read or refused without a panic, the same each
-//!   time, and a run-check the loader refused never passes for one that
-//!   ran.
+//!   time, a run-check the loader refused never passes for one that ran,
+//!   and no check is without its name.
 //!
 //! Its seed is util-linux 2.42.4's, configured with its recipe's switches
 //! on a build VM, a test holding it equal to the fixture.
@@ -38,6 +38,10 @@ fn exercise(data: &[u8]) {
         assert!(
             runs.iter().all(|run| run.loader.is_none() || !run.ran()),
             "a refused program never ran"
+        );
+        assert!(
+            runs.iter().all(|run| !run.check.trim().is_empty()),
+            "a check is named: {runs:?}"
         );
     }
     let first = FORMAT.read(&text);
