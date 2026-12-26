@@ -9,6 +9,7 @@
 
 use std::sync::Arc;
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{self, XdgToplevel};
 use wayland_server::backend::ClientId;
@@ -18,6 +19,7 @@ use crate::compositor::with_inner;
 use crate::geometry::Size;
 use crate::locking::locked;
 use crate::quota;
+use crate::retained::{RetainedHandler, hold};
 use crate::serial::Serial;
 use crate::xdg::{
     Kind, RoleState, ToplevelState, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
@@ -51,15 +53,15 @@ impl ToplevelData {
 
 impl<D> Dispatch<XdgToplevel, ToplevelData, D> for XdgShellState
 where
-    D: Dispatch<XdgToplevel, ToplevelData> + XdgShellHandler + 'static,
+    D: Dispatch<XdgToplevel, ToplevelData> + XdgShellHandler + RetainedHandler + 'static,
 {
     fn request(
         state: &mut D,
-        _client: &Client,
+        client: &Client,
         toplevel: &XdgToplevel,
         request: xdg_toplevel::Request,
         data: &ToplevelData,
-        _handle: &DisplayHandle,
+        handle: &DisplayHandle,
         _data_init: &mut DataInit<'_, D>,
     ) {
         let window_request = match request {
@@ -83,12 +85,13 @@ where
                 return;
             }
             xdg_toplevel::Request::SetTitle { title } => {
-                data.with_state(|state| state.title = Some(title.truncated(quota::TITLE_BYTES)));
+                let title = title.truncated(quota::TITLE_BYTES);
+                named(state, client, handle, data, |held| held.title = Some(title));
                 return;
             }
             xdg_toplevel::Request::SetAppId { app_id } => {
                 let app_id = (app_id.as_str().len() <= quota::APP_ID_BYTES).then_some(app_id);
-                data.with_state(|state| state.app_id = app_id);
+                named(state, client, handle, data, |held| held.app_id = app_id);
                 return;
             }
             xdg_toplevel::Request::SetMaxSize { width, height } => {
@@ -129,10 +132,17 @@ where
         data.with_state(|held| held.resource = None);
         // xdg-shell.xml: destroying the role object unmaps the surface.
         locked(&data.role.inner).mapped = false;
-        let shell = state.xdg_shell_state();
-        shell.toplevels.retain(|held| held.surface != data.surface);
-        let handle = data.handle(shell);
+        let handle = data.handle(state.xdg_shell_state());
         state.toplevel_destroyed(handle);
+        // Its title and application id are let go of with it -- the
+        // compositor told of its end first --, though a handle of the window
+        // may outlive it, as a surface's stores are: what its client had the
+        // compositor keep is given back as the client goes.
+        data.with_state(|held| {
+            held.title = None;
+            held.app_id = None;
+            held.retained = None;
+        });
     }
 }
 
@@ -171,6 +181,36 @@ fn would_loop(window: &WlSurface, parent: &WlSurface) -> bool {
         });
     }
     false
+}
+
+/// The window's title or application id changed by `change`, and what
+/// the two hold counted again against its client's
+/// [`quota::RETAINED_BYTES`]: past it, the client is ended with
+/// `wl_display.no_memory`. The count is taken with the role's lock let go,
+/// as ending a client takes others.
+fn named<D: RetainedHandler>(
+    state: &D,
+    client: &Client,
+    handle: &DisplayHandle,
+    data: &ToplevelData,
+    change: impl FnOnce(&mut ToplevelState),
+) {
+    // Each as it is kept: its text and the string that holds it.
+    let length = |text: &Option<WireString>| {
+        text.as_ref()
+            .map_or(0, |text| size_of::<WireString>() + text.as_str().len())
+    };
+    let Some((bytes, mut kept)) = data.with_state(|held| {
+        change(held);
+        (
+            length(&held.title) + length(&held.app_id),
+            held.retained.take(),
+        )
+    }) else {
+        return;
+    };
+    let _held = hold(state.retained(), &mut kept, client, handle, bytes);
+    data.with_state(|held| held.retained = kept);
 }
 
 #[cfg(test)]
