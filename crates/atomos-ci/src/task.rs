@@ -31,6 +31,8 @@
 //!   each name on standard input, as the shell script's test steps and
 //!   acceptance tests ask it; `deadlines --replay <history>...` -- stage
 //!   histories replayed against the deadlines of the driver's jobs;
+//!   `deadlines --programs ...` -- each test program's deadline, as the
+//!   test runner asks them all at once ([`crate::deadline::of_programs`]);
 //! - `cargo xtask stacks <group>` -- what each process and thread of a
 //!   process group is doing, as the test runner keeps it of a program a
 //!   bound cut ([`crate::stacks`]);
@@ -91,7 +93,7 @@ use std::time::{Duration, SystemTime};
 use atomos_output::{Output, Summary};
 use atomos_syscall_process::file::{At, OpenHow};
 
-use crate::deadline::{self, Bounds};
+use crate::deadline;
 use crate::history::{self, Places};
 use crate::inputs::{self, Inputs};
 use crate::machine::{self, Machine, Told};
@@ -160,7 +162,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "recipes" => crate::recipes::main(rest),
         JOB => job(rest),
         "gating" => gating(rest),
-        "deadlines" => deadlines(rest),
+        "deadlines" => crate::deadline::main(rest),
         "stacks" => crate::stacks::main(rest),
         "suites" => suites(rest),
         "control-groups" => crate::control_groups::main(rest),
@@ -228,6 +230,9 @@ fn usage() -> String {
          \x20                    the deadline of each name on standard input, by its runs\n\
          \x20 deadlines --replay <history>...\n\
          \x20                    stage histories replayed against the deadlines of the jobs\n\
+         \x20 deadlines --programs <tier> <floor> <ceiling> <tree's> [<history>...]\n\
+         \x20                    the deadline of each test program asked on standard input,\n\
+         \x20                    its step's deadline and its key a line, by every history kept\n\
          \x20 stacks <group>     what each process and thread of a process group does now,\n\
          \x20                    as the test runner keeps it of a program a bound cut\n\
          \x20 control-groups lay <shell> <processors>, enter <scope> <test> <shell>, end <scope> <test>\n\
@@ -289,7 +294,7 @@ fn usage() -> String {
 }
 
 /// A usage error said, and the usage after it.
-fn usage_error(why: &str) {
+pub(crate) fn usage_error(why: &str) {
     let output = Output::new(false);
     output.error(why);
     output.relayed(&usage());
@@ -911,7 +916,7 @@ fn noted() -> Arc<AtomicI32> {
 }
 
 /// The failure of the driver itself said, and its status.
-fn failed(output: &Output, why: &str) -> ExitCode {
+pub(crate) fn failed(output: &Output, why: &str) -> ExitCode {
     output.error(why);
     ExitCode::FAILURE
 }
@@ -1907,94 +1912,6 @@ fn suites(arguments: &[String]) -> ExitCode {
         said
     }));
     ExitCode::SUCCESS
-}
-
-/// `cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>`:
-/// the deadline of each name on standard input, a line each -- its whole
-/// seconds, a tab, the name -- by the CI's one rule over its runs in the
-/// history kept under the tier whose result is one of the words of
-/// `counted`, `floor` seconds at the least and `unmeasured` where none
-/// counts, which is the ceiling of a run that hung too. The shell script's
-/// test steps and acceptance tests are held to it, rather than to a rule
-/// of the script's own.
-fn deadlines(arguments: &[String]) -> ExitCode {
-    let output = Output::new(false);
-    if let Some((first, histories)) = arguments.split_first()
-        && first == "--replay"
-    {
-        return replayed(&output, histories);
-    }
-    let [path, tier, floor, unmeasured, counted] = arguments else {
-        usage_error(
-            "deadlines takes a history, a tier, a floor, a bound and the results counted: \
-             deadlines <history> <tier> <floor> <unmeasured> <counted>",
-        );
-        return ExitCode::from(USAGE);
-    };
-    let (Ok(floor), Ok(unmeasured)) = (floor.parse::<u64>(), unmeasured.parse::<u64>()) else {
-        usage_error("deadlines takes its floor and its bound in whole seconds");
-        return ExitCode::from(USAGE);
-    };
-    let history = match history::read(Path::new(path)) {
-        Ok(history) => history,
-        Err(error) => return failed(&output, &atomos_error::said(&error)),
-    };
-    // Read, matched and answered as the script's awk did, by their bytes,
-    // whatever they are: a name is answered as it was asked, never refused.
-    let mut names = Vec::new();
-    if let Err(error) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut names) {
-        return failed(
-            &output,
-            &format!(
-                "the names could not be read: {}",
-                atomos_error::said(&error)
-            ),
-        );
-    }
-    atomos_output::answer_bytes(&deadline::said(
-        &history::fields(&history),
-        tier,
-        counted,
-        &names,
-        Bounds::new(Duration::from_secs(floor), Duration::from_secs(unmeasured)),
-    ));
-    ExitCode::SUCCESS
-}
-
-/// `cargo xtask deadlines --replay <history>...`: each machine's stage
-/// history replayed against the deadlines the driver holds its jobs to
-/// ([`deadline::replay`], measurement 0194), what each would have ended
-/// and the least room each stage's passing runs had said: 0 where no run
-/// that passed would have been ended, 1 where one would, or where a
-/// history could not be read.
-fn replayed(output: &Output, histories: &[String]) -> ExitCode {
-    if histories.is_empty() {
-        usage_error(
-            "deadlines --replay takes the stage histories to replay: \
-             deadlines --replay <history>...",
-        );
-        return ExitCode::from(USAGE);
-    }
-    let mut passed_ended = 0;
-    for path in histories {
-        let history = match history::read_file(Path::new(path)) {
-            Ok(history) => history,
-            Err(error) => return failed(output, &atomos_error::said(&error)),
-        };
-        let replay = deadline::replay(&history);
-        passed_ended += replay.passed_ended();
-        atomos_output::answer(&format!("{path}\n{replay}"));
-    }
-    if passed_ended == 0 {
-        return ExitCode::SUCCESS;
-    }
-    failed(
-        output,
-        &format!(
-            "the deadlines would have ended {passed_ended} run(s) that passed: \
-             raise their stages' bounds (atomos_ci::deadline::bounds_of, measurement 0194)"
-        ),
-    )
 }
 
 /// `cargo xtask conservation`: what it found, a line each, or why it could

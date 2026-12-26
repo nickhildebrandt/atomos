@@ -54,17 +54,27 @@ Four parts:
       test -- a window's least of all -- waits long for a core. A program
       runs in a process group of its own, its standard input closed, killed
       where this program dies first (PR_SET_PDEATHSIG), to its deadline from
-      its own start: ci/run-all.sh's rule for a step's (Measured.deadline)
-      over its own runs in <times>, the tree's own, <floor> at the least and
-      <ceiling> the most a hang raises it to; where it never ran there,
-      <ceiling>, or three times the most its passing runs in <history> took
-      where that is more, never more than its step's deadline (roadmap
-      M0.465). The machine's history orders and admits, and lengthens the
-      bound of a program the tree never ran; only the tree's shortens one,
-      which another tree's runs of a program of the same name -- a test
-      split, or hung, on another branch -- never move. Past
-      its deadline, the group is ended (SIGTERM, SIGKILL after GRACE
-      seconds) and the program counts as hung. For each step it writes
+      its own start, which the CI's driver draws for every program at once
+      (deadlines_of: `$ATOMOS_CI_DRIVER deadlines --programs`, decision
+      0144's point 4): ci/run-all.sh's rule for a step's over its own runs
+      in <times>, the tree's own, <floor> at the least and <ceiling> the
+      most a hang raises it to; where it never ran there, <ceiling>, or
+      three times the most its passing runs took in <history>, in the
+      tree's other tiers or in the tree's histories of other machines beside
+      <times> where that is more, never more than its step's deadline
+      (roadmap M0.465). The machine's history orders and admits, and
+      lengthens the bound of a program the tree never ran; only the tree's
+      shortens one, which another tree's runs of a program of the same name
+      -- a test split, or hung, on another branch -- never move. Without
+      ATOMOS_CI_DRIVER, or where the driver answers otherwise, the run ends
+      saying so before any program starts. Past its deadline, the program's
+      record is kept first (keep_stacks): what each process and thread of
+      its group does -- name, state, wait channel, system call and kernel
+      stack where /proc lets this user read them, `$ATOMOS_CI_DRIVER stacks
+      <group>` within its own two seconds, read STACKS_GRACE seconds at
+      most -- and the last OUTPUT_LINES lines it said, put after its output
+      in its step's .ran. Then the group is ended (SIGTERM, SIGKILL GRACE
+      seconds after the signal) and the program counts as hung. For each step it writes
       <results>/<step>.ran -- what each program said, in the order cargo
       started them, after the line cargo writes before each, `Running
       <program>`, and after one that failed the line cargo writes, `error:
@@ -79,8 +89,8 @@ Four parts:
       none is): the program a hang is to be looked for in, never one the
       order of the programs reached just before the signal
       (cut_short_longest); and where a program ran past its deadline, on a
-      second line, what that deadline was drawn from, as atomos_ci::deadline
-      says it (Measured.deadline). A program
+      second line, what that deadline was drawn from, as the driver said it
+      (atomos_ci::deadline::Basis). A program
       whose binaries another build replaced since it was recorded is not
       started, and fails its step, saying so. Then each program's time and
       cores are kept in <history> and in <times>, a line a run: when, the
@@ -169,6 +179,9 @@ ENDED_GRACE = 10
 # OUTPUT_LINES lines it had said.
 DRIVER = "ATOMOS_CI_DRIVER"
 STACKS_GRACE = 10
+# How long the CI's driver is given to draw every program's deadline
+# (deadlines_of): a few seconds over the largest history a machine keeps.
+DEADLINES_GRACE = 120
 OUTPUT_LINES = 20
 # The record's last line (atomos_ci::stacks::END), and how much of the end
 # of a program's output its last lines are looked for in: a program that
@@ -535,13 +548,11 @@ def shared_out(cores, jobs):
 
 
 class Measured:
-    """What the history says of one program: its runs in a tier, and how
-    long each of its passing runs took in any tier."""
+    """What the machine's history says of one program in a tier: the order
+    and the room. Its deadline is the CI's driver's (deadlines_of)."""
 
     def __init__(self):
         self.passed = []
-        self.timed = []
-        self.anywhere = []
 
     def median(self):
         """The median of its last MEDIAN_OF passing times: its place in
@@ -556,77 +567,69 @@ class Measured:
             return float(share)
         return max(LEAST_NEED, max(busy for _, busy in self.passed[-MEDIAN_OF:]))
 
-    def deadline(self, floor, ceiling, step, machine=()):
-        """The CI's deadline rule for one program (atomos_ci::deadline's
-        of_program, decision 0144's point 4), deleted when CI-6 calls the
-        driver's (roadmap M0.87), and what it was drawn from, as that says
-        it (Basis): three times the most its last MEDIAN_OF runs here took,
-        passed or hung -- a hung one no further than three times the most
-        one that did not hang took, or `ceiling` -- `floor` at the least.
-        Where it never ran so, `ceiling`, or three times the most a run in
-        `machine` took where that is more -- the seconds of its passing
-        runs on the machine, in any tree, which so only ever lengthen it --
-        and never more than `step`, its step's deadline (roadmap M0.465)."""
-        last = self.timed[-MEDIAN_OF:]
-        if last:
-            most = max(seconds for seconds, _ in last)
-            ended = max((seconds for seconds, hung in last if not hung), default=0.0)
-            held = int(3 * ended) if 3 * ended > ceiling else ceiling
-            if int(3 * most) > held:
-                deadline, basis = held, "held down, as runs of it here hung"
-            elif len(last) == 1:
-                deadline, basis = int(3 * most), "three times what its one run here took"
-            else:
-                deadline, basis = int(3 * most), f"three times the most its last {len(last)} runs here took"
-        else:
-            # Three times the most, cut to whole seconds; past any number of
-            # them, the most a time holds, which its step's then cuts.
-            three = 3 * max(machine, default=0.0)
-            lengthened = int(three) if three < float("inf") else three
-            if lengthened > ceiling:
-                runs = (f"the most its {len(machine)} runs" if len(machine) > 1 else "what its one run")
-                deadline, basis = lengthened, f"never measured here; three times {runs} on the machine took"
-            else:
-                deadline, basis = ceiling, "never measured here"
-            if deadline > step:
-                deadline, basis = step, "never measured here; its step's deadline, the most it is given"
-        if deadline < floor:
-            return floor, "the least it is given"
-        return deadline, basis
-
 
 def measured(history, tier):
-    """Of each program, what its runs say (Measured): those in the tier,
-    and its passing ones in any."""
+    """Of each program, what its passing runs in the tier say (Measured)."""
     known = {}
     try:
         with open(history, encoding="utf-8") as lines:
             for line in lines:
                 fields = line.rstrip("\n").split("\t")
-                if len(fields) != 7 or fields[4] not in ("ok", HUNG):
+                if len(fields) != 7 or fields[1] != tier or fields[4] != "ok":
                     continue
                 try:
                     seconds, cores = float(fields[3]), float(fields[5])
                 except ValueError:
                     continue
-                # Seconds that are no finite, non-negative number say
-                # nothing of how long it takes, as atomos_ci::history reads
-                # such a row.
-                if not 0.0 <= seconds < float("inf"):
-                    continue
-                runs = known.setdefault(fields[6], Measured())
-                if fields[4] == "ok":
-                    runs.anywhere.append(seconds)
-                if fields[1] != tier:
-                    continue
-                runs.timed.append((seconds, fields[4] == HUNG))
-                if fields[4] == "ok":
-                    runs.passed.append((seconds, cores))
+                known.setdefault(fields[6], Measured()).passed.append((seconds, cores))
     except FileNotFoundError:
         pass
     except OSError as error:
         print(f"test-programs: the programs' times could not be read from {history}: {error}", file=sys.stderr)
     return known
+
+
+def deadlines_of(programs, tier, floor, ceiling, history, times):
+    """Each of `programs`' deadline and what it was drawn from, in their
+    order, as the CI's driver draws them all in one batch (`deadlines
+    --programs`, atomos_ci::deadline::of_programs, decision 0144's point
+    4): by its runs in `times`, the tree's on this machine, in the tier, and
+    where it has none there, half an hour -- `ceiling` -- or three times the
+    most its passing runs took in every other history the runner reaches:
+    `history`, the machine's, the tree's in other tiers, and the tree's of
+    other machines beside `times` -- never past its step's deadline,
+    `floor` at the least. A history it cannot read it says, and counts as
+    none. The run ends, saying why, where the driver gives none: a
+    deadline is no guess."""
+    if not programs:
+        return []
+    driver = os.environ.get(DRIVER)
+    if not driver:
+        sys.exit(f"test-programs: the programs' deadlines are the CI's driver's, and {DRIVER} is not set")
+    own = os.path.abspath(times)
+    machines = os.path.dirname(os.path.dirname(own))
+    names = sorted(os.listdir(machines)) if os.path.isdir(machines) else []
+    others = [path for path in (os.path.join(machines, name, "programs.tsv") for name in names)
+              if path != own and os.path.isfile(path)]
+    asked = "".join(f"{int(program.step.deadline)}\t{program.key}\n" for program in programs)
+    command = [driver, "deadlines", "--programs", tier, str(floor), str(ceiling), times, history, *others]
+    try:
+        done = subprocess.run(command, input=asked.encode("utf-8"), capture_output=True,
+                              timeout=DEADLINES_GRACE, check=False)
+    except (OSError, subprocess.SubprocessError) as error:
+        sys.exit(f"test-programs: the programs' deadlines could not be had from {driver}: {error}")
+    lines = done.stdout.decode("utf-8", "replace").splitlines()
+    answered = [line.split("\t", 2) for line in lines]
+    if done.returncode != 0 or len(answered) != len(programs) or any(
+            len(fields) != 3 or not fields[0].isdigit() or fields[2] != program.key
+            for fields, program in zip(answered, programs)):
+        sys.exit(f"test-programs: {driver} deadlines --programs ended with status {done.returncode} and did not "
+                 f"answer the {len(programs)} program(s) asked: {done.stderr.decode('utf-8', 'replace').strip()}")
+    # What it said beside its answer -- a history it could not read, and
+    # counted as none -- is said on.
+    for line in done.stderr.decode("utf-8", "replace").splitlines():
+        print(f"test-programs: {driver} deadlines --programs: {line}", file=sys.stderr)
+    return [(int(fields[0]), fields[1]) for fields in answered]
 
 
 def stacks_of(group):
@@ -688,7 +691,8 @@ class Program:
         # Whether the machine's history has a passing run of it.
         self.measured = False
         self.deadline = 0.0
-        # What its deadline was drawn from (Measured.deadline).
+        # What its deadline was drawn from, as the driver said it
+        # (deadlines_of).
         self.basis = ""
         self.ended_at = None
         self.status = None
@@ -758,6 +762,9 @@ class Program:
                 last = said.read().decode("utf-8", "replace").splitlines()[-OUTPUT_LINES:]
             record.append(f"== the last {len(last)} line(s) it had said then:\n")
             record.extend(f"  > {line}\n" for line in last)
+        except OSError as error:
+            record.append(f"== the last lines it had said could not be read: {error}\n")
+        try:
             with open(self.stacks, "w", encoding="utf-8", errors="replace") as kept:
                 kept.writelines(record)
         except OSError as error:
@@ -881,16 +888,14 @@ def run(jobs, floor, ceiling, history, times, tier, commit, results, lines, runn
             raise ValueError(f"step {number}: its network is {network!r}, not {OWN} or {MACHINE}")
         steps.append(Step(number, float(deadline), recorded_path, results, bound or {} if network == OWN else None))
     known = measured(history, tier)
-    own = measured(times, tier)
     cores = len(os.sched_getaffinity(0))
     share = shared_out(cores, jobs)
     pending = [program for step in steps for program in step.programs]
-    for program in pending:
+    for program, (deadline, basis) in zip(pending, deadlines_of(pending, tier, floor, ceiling, history, times)):
         machine = known.get(program.key, Measured())
         program.measured = bool(machine.passed)
         program.need = machine.need(share)
-        program.deadline, program.basis = own.get(program.key, Measured()).deadline(
-            floor, ceiling, program.step.deadline, machine.anywhere)
+        program.deadline, program.basis = deadline, basis
     # The slowest first, one never timed before all of them; the order cargo
     # started them in among equals.
     pending.sort(key=lambda p: (bool(known.get(p.key, Measured()).passed),
@@ -1074,7 +1079,12 @@ def most_at_once(spans):
 def breakers():
     """What of the rules the planted steps find broken, a FAIL line each."""
     # Shortened for a case each, and given back.
-    global GRACE, KEPT_LINES, KEPT_RUNS, STACKS_GRACE
+    global GRACE, KEPT_LINES, KEPT_RUNS, STACKS_GRACE, stacks_of
+    if DRIVER not in os.environ:
+        # Every deadline is the driver's (deadlines_of): no planted run can
+        # start without it, and a check that runs none passes nothing.
+        return [f"FAIL\ttest-programs.py's planted steps cannot run: {DRIVER}, the CI's driver, is not set; run the "
+                f"check as the contract stage does"]
     handling = signal.getsignal(signal.SIGTERM)
     wrong = []
     with tempfile.TemporaryDirectory(prefix="atomos-test-programs-") as root:
@@ -1124,22 +1134,17 @@ def breakers():
 
         # A program past its deadline is ended, its group with it, and named.
         orphan = os.path.join(root, "orphan")
-        # Where the CI's driver is not set, its record of the program's
-        # processes says so, beside the program's last lines.
+        # Its record, after its output in its step's log, ends with the last
+        # lines it had said, each marked so that none reads as a result.
         hanging = plant("hanging", [f'sleep 60 & echo $! > {orphan}; echo "test hangs ... "; wait'])
-        driver = os.environ.pop(DRIVER, None)
         began = time.monotonic()
-        try:
-            status, said = ran(4, os.path.join(root, "history"), [(1, hanging)])
-        finally:
-            if driver is not None:
-                os.environ[DRIVER] = driver
+        status, said = ran(4, os.path.join(root, "history"), [(1, hanging)])
         took = time.monotonic() - began
         if said[0][0][0] != HUNG or said[0][0][7] == "-" or said[0][0][5] == "-" or took > 30:
             wrong.append(f"FAIL\ttest-programs.py ended a program past its deadline as {said[0][0]} after {took:.0f} s")
-        if f"not read: {DRIVER}, the CI's driver, is not set\n" not in said[0][1] \
-                or "  > test hangs ... \n" not in said[0][1]:
-            wrong.append(f"FAIL\ttest-programs.py did not say a cut program's record without its driver: {said[0][1]}")
+        if "== the last 2 line(s) it had said then:\n  >      Running /bin/sh\n  > test hangs ... \n" \
+                not in said[0][1]:
+            wrong.append(f"FAIL\ttest-programs.py kept no last lines of a cut program after its output: {said[0][1]}")
         with open(orphan, encoding="ascii") as left:
             pid = int(left.read())
         if not has_ended(pid):
@@ -1304,54 +1309,54 @@ def breakers():
         if signal.getsignal(signal.SIGTERM) != handling:
             wrong.append("FAIL\ttest-programs.py kept its handling of SIGTERM after a run")
 
-        # A deadline by the program's own runs: three times the most it took,
-        # a hang raising it no further than the ceiling, the floor at the
-        # least -- whatever the machine's runs of it took. Where it never ran
-        # in the tree, the ceiling, or three times the most the machine's
-        # runs took where that is more, never past its step's deadline: the
-        # atomos-cli library's program, never run in its tree's tier, hung
-        # 68 minutes under its step's 14,918 s where the machine held seven
-        # runs of it of 90 s at most (roadmap M0.465). Each said as
-        # atomos_ci::deadline's Basis says it.
-        never = "never measured here"
-        build12 = (38.8, 41.5, 52.0, 64.0, 70.2, 88.1, 90.3)
-        for runs, step, machine, expected in (
-                ([(10.0, False)], 14918, (5000.0,), (30, "three times what its one run here took")),
-                ([(10.0, False), (1800.0, True)], 14918, (), (1800, "held down, as runs of it here hung")),
-                ([(700.0, False), (2100.0, True)], 600, (), (2100, "held down, as runs of it here hung")),
-                ([(700.0, False), (650.0, False)], 600, (9000.0,),
-                 (2100, "three times the most its last 2 runs here took")),
-                ([(0.1, False)], 600, (9000.0,), (5, "the least it is given")),
-                ([], 14918, (), (1800, never)),
-                ([], 14918, build12, (1800, never)),
-                ([], 14918, (600.0,), (1800, never)),
-                ([], 14918, (600.4,), (1801, f"{never}; three times what its one run on the machine took")),
-                ([], 14918, (700.0, 10.0, 10.0, 10.0, 10.0, 10.0),
-                 (2100, f"{never}; three times the most its 6 runs on the machine took")),
-                ([], 14918, (6000.0,), (14918, f"{never}; its step's deadline, the most it is given")),
-                ([], 14918, (1e308,), (14918, f"{never}; its step's deadline, the most it is given")),
-                ([], 600, (), (600, f"{never}; its step's deadline, the most it is given")),
-                ([], 1800, (), (1800, never)),
-                ([], 3, (90.0,), (5, "the least it is given"))):
-            history_of = Measured()
-            history_of.timed = runs
-            if history_of.deadline(5, 1800, step, machine) != expected:
-                wrong.append(f"FAIL\ttest-programs.py gave runs {runs} here and {machine} on the machine, in a "
-                             f"step of {step} s, the deadline {history_of.deadline(5, 1800, step, machine)}, "
-                             f"not {expected}")
+        # The deadlines are the CI's driver's alone (deadlines_of): without
+        # it, or where it answers otherwise -- nonsense, or the first of
+        # two programs alone -- the run ends, saying so, before any program
+        # starts.
+        refused = [plant(f"refused{index}", [f"echo started >> {order}.refused"]) for index in range(2)]
+        nonsense = os.path.join(root, "nonsense-driver")
+        short = os.path.join(root, "short-driver")
+        with open(nonsense, "w", encoding="ascii") as written:
+            written.write("#!/bin/sh\necho nonsense\n")
+        with open(short, "w", encoding="ascii") as written:
+            written.write("#!/bin/sh\nIFS= read -r line\nprintf '60\\tplanted\\t%s\\n' \"${line#*\t}\"\n")
+        os.chmod(nonsense, 0o755)
+        os.chmod(short, 0o755)
+        kept_driver = os.environ[DRIVER]
+        for driver, expected in ((None, f"{DRIVER} is not set"),
+                                 (nonsense, "did not answer the 2 program(s) asked"),
+                                 (short, "did not answer the 2 program(s) asked")):
+            if driver is None:
+                del os.environ[DRIVER]
+            else:
+                os.environ[DRIVER] = driver
+            try:
+                ran(1, os.path.join(root, "history"), [(60, refused[0]), (60, refused[1])])
+                ended_by = None
+            except SystemExit as ended:
+                ended_by = str(ended.code)
+            finally:
+                os.environ[DRIVER] = kept_driver
+            if ended_by is None or expected not in ended_by or os.path.exists(f"{order}.refused"):
+                wrong.append(f"FAIL\ttest-programs.py ran programs without its driver's deadlines ({driver}): "
+                             f"{ended_by}")
 
         # Each program ended at its own bound, and the bound said with what
         # it was drawn from: one never run anywhere at the ceiling, one the
-        # machine ran fast, or hung in, at the ceiling too, one the machine ran slowly at
-        # three times its most, one past whose step that would be at its
-        # step's -- each well before its step's deadline -- while one the
-        # tree ran fast is held to its tree's runs, whatever the machine
-        # ran, and one the machine ran slowly runs to its end past the
-        # ceiling.
+        # machine ran fast, or hung in, at the ceiling too, one the machine
+        # ran slowly at three times its most, one past whose step that
+        # would be at its step's -- each well before its step's deadline --
+        # while one the tree ran fast is held to its tree's runs, whatever
+        # the machine ran, and one the machine ran slowly runs to its end
+        # past the ceiling.
+        # The first turns into another program at its first signal: its
+        # record, kept before that signal, names the shell and its sleep, and
+        # never what the signal made of it.
         hang = 'sleep 60 & wait'
+        turning = "trap 'exec timeout 1 sleep 9' TERM; sleep 60 & wait"
         slow = "sleep 3.5; echo 'test result: ok. 1 passed;'"
         bounded = [plant(f"bounded{index}", [script])
-                   for index, script in enumerate((hang, hang, hang, hang, slow, slow))]
+                   for index, script in enumerate((turning, hang, hang, hang, slow, slow))]
         history = os.path.join(root, "bounded-machine")
         times = os.path.join(root, "bounded-tree")
         with open(history, "w", encoding="utf-8") as kept:
@@ -1369,10 +1374,11 @@ def breakers():
         status, said = ran(8, history, [(60, bounded[0]), (60, bounded[1]), (60, bounded[2]), (4, bounded[3]),
                                         (60, bounded[4]), (60, bounded[5])], times=times, ceiling=2)
         took = time.monotonic() - began
+        never = "never measured here"
         expected = [
             (HUNG, "2", never),
             (HUNG, "2", never),
-            (HUNG, "3", f"{never}; three times the most its 5 runs on the machine took"),
+            (HUNG, "3", f"{never}; three times the most its 5 runs kept elsewhere took"),
             (HUNG, "4", f"{never}; its step's deadline, the most it is given"),
             ("ok", "60", ""),
             (HUNG, "1", "three times what its one run here took"),
@@ -1380,12 +1386,9 @@ def breakers():
         # The first one's record: its two processes, the shell and its
         # sleep, each a thread in the state S, read by the CI's driver.
         record = said[0][1]
-        if DRIVER not in os.environ:
-            wrong.append(f"FAIL\ttest-programs.py's record of a cut program's processes cannot be checked: {DRIVER}, "
-                         f"the CI's driver, is not set; run the check as the contract stage does")
-        elif "== what it was doing when its deadline of 2 s (never measured here) cut it" not in record \
+        if "== what it was doing when its deadline of 2 s (never measured here) cut it" not in record \
                 or record.count("\nprocess ") != 2 or " (sh): state S, " not in record \
-                or " (sleep): state S, " not in record or "== the last " not in record:
+                or " (sleep): state S, " not in record or " (timeout)" in record or "== the last " not in record:
             wrong.append(f"FAIL\ttest-programs.py kept no record of the processes of a program its deadline cut: "
                          f"{record}")
         came = [(outcome[0], outcome[4], outcome[8]) for outcome, _ in said]
@@ -1393,29 +1396,56 @@ def breakers():
             wrong.append(f"FAIL\ttest-programs.py bounded programs by their tree's and the machine's runs as {came}, "
                          f"not {expected}, after {took:.0f} s")
 
-        # A program that keeps running past its deadline's TERM is killed,
-        # its group with it, GRACE later.
-        # Its record waited for STACKS_GRACE at most, a driver that says
-        # nothing said so.
-        kept_grace, kept_stacks, GRACE, STACKS_GRACE = GRACE, STACKS_GRACE, 1, 1
-        os.unlink(orphan)
-        stubborn = plant("stubborn", [f'trap "" TERM; sleep 60 & echo $! > {orphan}; wait'])
+        # A program's record waited for STACKS_GRACE at most, a driver that
+        # says nothing said so; without a driver, that too.
         silent = os.path.join(root, "silent-driver")
         with open(silent, "w", encoding="ascii") as written:
             written.write("#!/bin/sh\nexec sleep 60\n")
         os.chmod(silent, 0o755)
-        driver, os.environ[DRIVER] = os.environ.get(DRIVER), silent
+        kept_stacks, STACKS_GRACE = STACKS_GRACE, 1
+        kept_driver, os.environ[DRIVER] = os.environ[DRIVER], silent
+        began = time.monotonic()
+        try:
+            record = stacks_of(os.getpid())
+            del os.environ[DRIVER]
+            unset = stacks_of(os.getpid())
+        finally:
+            STACKS_GRACE = kept_stacks
+            os.environ[DRIVER] = kept_driver
+        took = time.monotonic() - began
+        if record != f"not read to its end: {silent} stacks said no more within 1 s, or ended\n" or took > 10 \
+                or unset != f"not read: {DRIVER}, the CI's driver, is not set\n":
+            wrong.append(f"FAIL\ttest-programs.py took a record of a silent driver as {record!r} after {took:.0f} s, "
+                         f"and without one as {unset!r}")
+
+        # A program that keeps running past its deadline's TERM is killed,
+        # its group with it, GRACE after that signal: a record that took
+        # longer than GRACE to read leaves the program its whole grace.
+        termed = os.path.join(root, "termed")
+        kept_grace, kept_stacks_of, GRACE = GRACE, stacks_of, 1
+
+        def stacks_of(_group):
+            time.sleep(1.5)
+            return "a record read slowly\n"
+
+        os.unlink(orphan)
+        stubborn = plant("stubborn", [f'trap "date +%s.%N > {termed}" TERM; (trap "" TERM; exec sleep 60) & '
+                                      f'echo $! > {orphan}; while :; do wait; done'])
         began = time.monotonic()
         try:
             _, said = ran(1, os.path.join(root, "history"), [(1, stubborn)])
         finally:
-            GRACE, STACKS_GRACE = kept_grace, kept_stacks
-            if driver is None:
-                del os.environ[DRIVER]
-            else:
-                os.environ[DRIVER] = driver
-        if f"not read to its end: {silent} stacks said no more within 1 s, or ended\n" not in said[0][1]:
-            wrong.append(f"FAIL\ttest-programs.py waited for a silent driver's record otherwise: {said[0][1]}")
+            GRACE, stacks_of = kept_grace, kept_stacks_of
+        killed = time.time()
+        try:
+            with open(termed, encoding="ascii") as told:
+                grace = killed - float(told.read())
+        except (OSError, ValueError):
+            grace = 0.0
+        # Its TERM's own moment is a moment late, by the program's `date`.
+        if grace < 0.8 or "a record read slowly" not in said[0][1]:
+            wrong.append(f"FAIL\ttest-programs.py killed a program deaf to TERM {grace:.2f} s after its TERM, not its "
+                         f"grace of 1 s after it, its record read first: {said[0][1]}")
         took = time.monotonic() - began
         if said[0][0][0] != HUNG or took > 15:
             wrong.append(f"FAIL\ttest-programs.py ended a program deaf to TERM as {said[0][0]} after {took:.0f} s")
@@ -1505,6 +1535,24 @@ def breakers():
         except ValueError as error:
             wrong.append(f"FAIL\ttest-programs.py read 'many' programs at once as {error}")
 
+        # A machine whose history is empty -- a new one, or one that lost
+        # it -- cuts no program the tree has measured longer anywhere it
+        # keeps runs: in another tier, or in its history of another machine.
+        # Each would be cut at the ceiling otherwise.
+        longer = plant("longer", [slow, slow])
+        tree = os.path.join(root, "tree")
+        os.makedirs(os.path.join(tree, "this-machine"))
+        os.makedirs(os.path.join(tree, "another-machine"))
+        with open(os.path.join(tree, "this-machine", "programs.tsv"), "w", encoding="utf-8") as kept:
+            kept.write(f"1\trelease\tplanted\t2.0\tok\t0.10\t{key_of('/bin/sh', ['-c', slow, 'longer0'], {})}\n")
+        with open(os.path.join(tree, "another-machine", "programs.tsv"), "w", encoding="utf-8") as kept:
+            kept.write(f"1\tfeature\tplanted\t2.0\tok\t0.10\t{key_of('/bin/sh', ['-c', slow, 'longer1'], {})}\n")
+        status, said = ran(2, os.path.join(root, "a-new-machine"), [(60, longer)],
+                           times=os.path.join(tree, "this-machine", "programs.tsv"), ceiling=2)
+        if said[0][0][0] != "ok":
+            wrong.append(f"FAIL\ttest-programs.py cut programs its tree measured longer elsewhere, on a machine with "
+                         f"no history: {said[0]}")
+
         # The deadline is the tree's: a program another tree ran fast on the
         # machine, which orders and admits it, still has the deadline its own
         # tree's runs give it -- the ceiling, where it has none there: the
@@ -1520,7 +1568,8 @@ def breakers():
             wrong.append(f"FAIL\ttest-programs.py gave a program the deadline of another tree's runs: {said[0][0]}")
 
         # A history that cannot be written fails no step: the steps' files
-        # are written first, and the failure is said.
+        # are written first, and the failure is said; nor one that cannot
+        # be read, which the driver says and counts as none.
         blocked = os.path.join(root, "a-file")
         with open(blocked, "w", encoding="utf-8"):
             pass
@@ -1530,7 +1579,8 @@ def breakers():
                 status, said = ran(1, os.path.join(blocked, "history"), [(60, passing)])
             if status != 0 or said[0][0][0] != "ok":
                 wrong.append(f"FAIL\ttest-programs.py failed a step whose times could not be kept: {said[0][0]}")
-            if "the programs' times could not be kept in" not in told.getvalue():
+            if "the programs' times could not be kept in" not in told.getvalue() \
+                    or "; it counts as none" not in told.getvalue():
                 wrong.append(f"FAIL\ttest-programs.py did not say the times could not be kept: {told.getvalue()!r}")
         except OSError as error:
             wrong.append(f"FAIL\ttest-programs.py ended where the times could not be kept: {error}")

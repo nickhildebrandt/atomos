@@ -7184,27 +7184,32 @@ run. Each is built first, bounded only by the run. Its test programs then
 run each to three times the most it took in its last five runs in this tree
 on the machine, in the tier, and never less than five minutes, counted from
 its own start; a program never measured there runs half an hour, or three
-times the most its passing runs on the machine took, in any tree, where
-that is more, and never past its step's deadline, the same rule over the
-step's runs: another tree's runs only lengthen its bound. The steps run
-together are bounded by the sum of theirs. A program past its deadline
-fails its step, naming its bound and what the bound was drawn from, and
-the test still running, or else the test binary; what each process and
-thread of its group was doing when the bound cut it -- name, state, wait
-channel, system call, kernel stack where readable (`cargo xtask stacks`)
--- and its last lines follow its output in the step's log. It does not
-hold its tier for hours, as an oracle hung in a FUSE mount once did
-(2026-12-18). A run
-that hung counts as one that took its deadline, though it raises the next
-no further than half an hour, or three times the most a run that did not
-hang took. So a test that grew on purpose fails once and has longer the
-next time, while a hung test fails every run, half an hour at most, until
-it is mended. Each step's
+times the most its passing runs took where that is more -- in the
+machine's history, every tree's, and in the tree's own of other tiers and
+other machines -- and never past its step's deadline, the same rule over
+the step's runs: another tree's runs only lengthen its bound. The runner
+asks the CI's driver for every program's deadline at once (`cargo xtask
+deadlines --programs`). The steps run together are bounded by the sum of
+theirs. A program past its deadline fails its step, naming its bound and
+what the bound was drawn from, and the test still running, or else the
+test binary; what each process and thread of its group was doing when the
+bound cut it -- name, state, wait channel, system call, kernel stack where
+readable (`cargo xtask stacks`) -- and its last lines follow its output in
+the step's log. It does not hold its tier for hours, as an oracle hung in
+a FUSE mount once did (2026-12-18). A run that hung counts as one that
+took its deadline, though it raises the next no further than half an
+hour, or three times the most a run that did not hang took. So a test
+that grew on purpose fails once and has longer the next time, while a hung
+test fails every run, half an hour at most, until it is mended. A program
+that needs more than half an hour and that no history the runner reaches
+has measured is the exception: its first run is cut at half an hour and
+kept as hung, and every run after is held there too. Such a program is
+split, each part below half an hour (decision 0144, point 4). Each step's
 time, the build left out, is its programs' together -- what they take one
-after another -- and is kept in `steps.tsv`, under the name of what it runs:
-an affected run under its crates, and coverage's breaker apart from
-coverage's run. Each program's, with the cores it kept busy and how it came
-out, is kept twice: in the tree's `programs.tsv` beside it, which its
+after another -- and is kept in `steps.tsv`, under the name of what it
+runs: an affected run under its crates, and coverage's breaker apart from
+coverage's run. Each program's, with the cores it kept busy and how it
+came out, is kept twice: in the tree's `programs.tsv` beside it, which its
 deadlines are drawn from, and in the machine's own history,
 `$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, beside the stages'
 times the CI's driver keeps there (the XDG base directories' state
@@ -7219,8 +7224,8 @@ written is said, and fails no step.
 **Every job the CI's driver starts has a deadline, by the same rule.** The
 rule is written in Rust once, `atomos_ci::deadline`; the script's steps
 and acceptance tests ask the driver for theirs (`cargo xtask deadlines`),
-`ci/test-programs.py`'s copy for each program is deleted when that runner
-moves to Rust in CI-6 (roadmap M0.87), and the driver draws each job's as
+and so does `ci/test-programs.py` for its programs (`deadlines
+--programs`, 2026-12-26), and the driver draws each job's as
 it starts, from its stage's times on the machine in the tier, between the
 floor and the bound of the never measured its stage declares ([the
 CI](docs/ci.md#from-a-request-to-a-run), [measurement
@@ -7306,11 +7311,16 @@ stage: their output in the recorded order and directory, a failure named, a
 program past its deadline ended with its group and one deaf to the end
 killed, the order, the room and a whole-machine program alone, the deadline
 rule and the deadline the tree's, the machine's runs only lengthening the
-half hour of a program the tree never ran, the cores kept, a program that
-cannot start, the history kept short, written under its lock and failing
-nothing where it cannot be written, a count that is none refused, `again` and
-`record`, a binary built again found and not started, an interrupt ending
-every group, and a runner killed outright leaving no program.
+half hour of a program the tree never ran, a machine without a history
+cutting no program the tree measured longer elsewhere, no program run
+without the driver's deadlines, a cut program's record kept before its
+first signal, after its output, with its last lines, a silent driver's
+record cut at its bound, the grace after the signal whatever the record
+took, the cores kept, a program that cannot start, the history kept short,
+written under its lock and failing nothing where it cannot be written, a
+count that is none refused, `again` and `record`, a binary built again
+found and not started, an interrupt ending every group, and a runner
+killed outright leaving no program.
 `check_test_steps` holds the shell's half to planted steps and a planted
 cargo: a step refused where cargo ran a program past the runner, ran doc
 tests, or did not start at all; a group taken `again`, not asked of cargo

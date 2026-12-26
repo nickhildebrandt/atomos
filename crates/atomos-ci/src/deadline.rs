@@ -22,10 +22,12 @@
 //! xtask deadlines`, the shell script's test steps and acceptance tests,
 //! whose `deadlines_of` asks the driver rather than keep a rule of its own.
 //! A test program's is [`of_program`]: the rule over its tree's runs, and
-//! where it has none there, half an hour, lengthened by the machine's runs
-//! of it and held to its step's deadline -- what `ci/test-programs.py`'s
-//! copy (`Measured.deadline`) does until the runner's port, CI-6 (roadmap
-//! M0.87), calls this one and deletes it.
+//! where it has none there, half an hour, lengthened by its runs kept
+//! elsewhere and held to its step's deadline. `ci/test-programs.py` asks it
+//! of the driver for every program of the steps it runs, in one batch
+//! (`cargo xtask deadlines --programs`, [`of_programs`]), and keeps no rule
+//! of its own. The task `cargo xtask deadlines` itself is [`main`], beside
+//! the rule it answers by.
 //! A row whose seconds are no finite, non-negative number says nothing of
 //! how long anything takes and is passed over, as [`crate::history::rows`]
 //! passes over a line that is no row.
@@ -46,7 +48,11 @@
 //! [measurement 0194]: ../../../docs/measurements/0194-stage-durations-and-the-bounds-of-a-job.md
 
 use std::fmt;
+use std::path::Path;
+use std::process::ExitCode;
 use std::time::Duration;
+
+use atomos_output::Output;
 
 use crate::history::{Fields, Row};
 use crate::model::Stage;
@@ -136,10 +142,11 @@ pub enum Basis {
     Hung,
     /// No run of it counts: the bound of the never measured.
     Unmeasured,
-    /// No run of it counts here, and its runs on the machine, in any tree,
+    /// No run of it counts here, and its runs kept elsewhere -- in another
+    /// tier, another tree, or another machine's history the tree keeps --
     /// lengthened the bound of the never measured to three times the most
     /// `runs` of them took that did not hang ([`of_program`]).
-    Machine {
+    Elsewhere {
         /// How many such runs the machine kept: one at the least.
         runs: usize,
     },
@@ -164,11 +171,11 @@ impl fmt::Display for Basis {
             }
             Self::Hung => formatter.write_str("held down, as runs of it here hung"),
             Self::Unmeasured => formatter.write_str("never measured here"),
-            Self::Machine { runs: 1 } => formatter
-                .write_str("never measured here; three times what its one run on the machine took"),
-            Self::Machine { runs } => write!(
+            Self::Elsewhere { runs: 1 } => formatter
+                .write_str("never measured here; three times what its one run kept elsewhere took"),
+            Self::Elsewhere { runs } => write!(
                 formatter,
-                "never measured here; three times the most its {runs} runs on the machine took"
+                "never measured here; three times the most its {runs} runs kept elsewhere took"
             ),
             Self::Step => formatter
                 .write_str("never measured here; its step's deadline, the most it is given"),
@@ -298,25 +305,28 @@ fn times_three(seconds: f64) -> Duration {
 /// the same name another branch split, or hung, moves no verdict here.
 /// Where none of them counts, the bound of the never measured -- half an
 /// hour for a test step ([`STEP`]) -- or three times the most a run of it
-/// in `machine` that did not hang took, where that is more; never more
+/// in `elsewhere` that did not hang took, where that is more; never more
 /// than `step`, its step's deadline, and the floor at the least.
 ///
-/// `machine` is its runs on the machine counted, in any tree -- a failed
-/// run is none, as it is none of `own`, and one that hung lengthens
-/// nothing, having taken its deadline, not its time: they only ever
-/// lengthen the bound, so that no other tree's run can make a hang of a
-/// healthy one, and the most of all of them is read, not of the last five,
-/// since the more runs a bound that only lengthens reads, the fewer it
-/// ends wrongly. Before, such a program had its step's deadline whole: one
+/// `elsewhere` is its runs counted in any other tier, tree or machine --
+/// a failed run is none, as it is none of `own`, and one that hung
+/// lengthens nothing, having taken its deadline, not its time: they only
+/// ever lengthen the bound, so that no other tree's run can make a hang of
+/// a healthy one, and the most of all of them is read, not of the last
+/// five, since the more runs a bound that only lengthens reads, the fewer
+/// it ends wrongly. A program that needs more than half an hour and that
+/// nothing kept has measured is cut at its first run, kept as hung, and
+/// held to half an hour from then on: such a program is split (decision
+/// 0144, point 4). Before, such a program had its step's deadline whole: one
 /// never measured in its tree in the tier hung 68 minutes under its step's
 /// 14 918 s, while the machine held seven runs of it of 90 s at most
 /// (roadmap M0.465).
 #[must_use]
-pub fn of_program(own: &[Timed], machine: &[Timed], step: Duration, bounds: Bounds) -> Deadline {
+pub fn of_program(own: &[Timed], elsewhere: &[Timed], step: Duration, bounds: Bounds) -> Deadline {
     if !own.is_empty() {
         return drawn(own, bounds);
     }
-    let (runs, most) = machine
+    let (runs, most) = elsewhere
         .iter()
         .filter(|run| !run.hung && run.seconds.is_finite() && run.seconds >= 0.0)
         .fold((0, 0.0), |(runs, most), run| {
@@ -326,7 +336,7 @@ pub fn of_program(own: &[Timed], machine: &[Timed], step: Duration, bounds: Boun
     let mut deadline = if lengthened > bounds.unmeasured {
         Deadline {
             within: lengthened,
-            basis: Basis::Machine { runs },
+            basis: Basis::Elsewhere { runs },
         }
     } else {
         Deadline {
@@ -347,6 +357,109 @@ pub fn of_program(own: &[Timed], machine: &[Timed], step: Duration, bounds: Boun
         };
     }
     deadline
+}
+
+/// Why the programs asked of [`of_programs`] were not answered.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "line {line} of the programs asked is not a step's deadline in whole seconds, a tab and a \
+     program's key"
+)]
+pub struct Unasked {
+    /// The line, from one.
+    pub line: usize,
+}
+
+/// What `cargo xtask deadlines --programs` answers `ci/test-programs.py`
+/// (decision 0144, point 4): for each line of `asked` -- its step's
+/// deadline in whole seconds, a tab, a program's key -- a line of its
+/// deadline in whole seconds, what it was drawn from ([`Basis`]) and the
+/// key, tab-separated, in the order asked, by [`of_program`] between
+/// `bounds`. A program's own runs are those of `tree`, the tree's history
+/// on this machine (`target/test-times/<machine>/programs.tsv`), kept
+/// under `tier`, passed or hung; its runs elsewhere, those that passed in
+/// every history of `kept` and in `tree` under any other tier -- the
+/// machine's, every tree's, and the tree's of other machines -- each run
+/// counted once, though a run is kept in its tree's history and its
+/// machine's alike, and two runs alike in every field counted twice.
+///
+/// # Errors
+///
+/// A line asked that is no deadline and key.
+pub fn of_programs(
+    tree: &[u8],
+    kept: &[Vec<u8>],
+    tier: &str,
+    bounds: Bounds,
+    asked: &[u8],
+) -> Result<Vec<u8>, Unasked> {
+    let tree = crate::history::program_runs(tree);
+    // A line kept n times in one history is n runs; kept in two, the same
+    // runs: each line counts as often as the one history that holds it
+    // most often does.
+    let mut most = std::collections::HashMap::new();
+    let mut elsewhere: Vec<crate::history::ProgramRun<'_>> = Vec::new();
+    for runs in kept
+        .iter()
+        .map(|history| crate::history::program_runs(history))
+        .chain(std::iter::once(tree.clone()))
+    {
+        let mut here = std::collections::HashMap::new();
+        for run in runs
+            .into_iter()
+            .filter(|run| run.result == PASSED.as_bytes())
+        {
+            let count = here.entry(run.line).or_insert(0_usize);
+            *count += 1;
+            let counted = most.entry(run.line).or_insert(0_usize);
+            if *count > *counted {
+                *counted = *count;
+                elsewhere.push(run);
+            }
+        }
+    }
+    let mut answer = Vec::new();
+    for (index, line) in asked.split_inclusive(|byte| *byte == b'\n').enumerate() {
+        let line = line.strip_suffix(b"\n").unwrap_or(line);
+        let (step, key) = line
+            .iter()
+            .position(|byte| *byte == b'\t')
+            .and_then(|tab| {
+                let step = std::str::from_utf8(&line[..tab])
+                    .ok()?
+                    .parse::<u64>()
+                    .ok()?;
+                Some((step, &line[tab + 1..]))
+            })
+            .ok_or(Unasked { line: index + 1 })?;
+        let timed = |run: &crate::history::ProgramRun<'_>| Timed {
+            seconds: run.seconds,
+            hung: run.result == HUNG.as_bytes(),
+        };
+        let own: Vec<Timed> = tree
+            .iter()
+            .filter(|run| {
+                run.program == key
+                    && run.tier == tier.as_bytes()
+                    && (run.result == PASSED.as_bytes() || run.result == HUNG.as_bytes())
+                    && run.seconds.is_finite()
+                    && run.seconds >= 0.0
+            })
+            .map(timed)
+            .collect();
+        let others: Vec<Timed> = elsewhere
+            .iter()
+            .filter(|run| run.program == key)
+            .map(timed)
+            .collect();
+        let deadline = of_program(&own, &others, Duration::from_secs(step), bounds);
+        answer.extend_from_slice(
+            format!("{}\t{}\t", deadline.within.as_secs(), deadline.basis).as_bytes(),
+        );
+        answer.extend_from_slice(key);
+        answer.push(b'\n');
+    }
+    Ok(answer)
 }
 
 /// The flakes stage's rounds where none are asked, as `ci/legacy.sh`
@@ -629,6 +742,160 @@ pub fn said(
     said
 }
 
+/// `cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>`:
+/// the deadline of each name on standard input, a line each -- its whole
+/// seconds, a tab, the name -- by the CI's one rule over its runs in the
+/// history kept under the tier whose result is one of the words of
+/// `counted`, `floor` seconds at the least and `unmeasured` where none
+/// counts, which is the ceiling of a run that hung too. The shell script's
+/// test steps and acceptance tests are held to it, rather than to a rule
+/// of the script's own.
+pub fn main(arguments: &[String]) -> ExitCode {
+    let output = Output::new(false);
+    if let Some((first, histories)) = arguments.split_first()
+        && first == "--replay"
+    {
+        return replayed(&output, histories);
+    }
+    if let Some((first, rest)) = arguments.split_first()
+        && first == "--programs"
+    {
+        return programs(&output, rest);
+    }
+    let [path, tier, floor, unmeasured, counted] = arguments else {
+        crate::task::usage_error(
+            "deadlines takes a history, a tier, a floor, a bound and the results counted: \
+             deadlines <history> <tier> <floor> <unmeasured> <counted>",
+        );
+        return ExitCode::from(crate::task::USAGE);
+    };
+    let (Ok(floor), Ok(unmeasured)) = (floor.parse::<u64>(), unmeasured.parse::<u64>()) else {
+        crate::task::usage_error("deadlines takes its floor and its bound in whole seconds");
+        return ExitCode::from(crate::task::USAGE);
+    };
+    let history = match crate::history::read(Path::new(path)) {
+        Ok(history) => history,
+        Err(error) => return crate::task::failed(&output, &atomos_error::said(&error)),
+    };
+    // Read, matched and answered as the script's awk did, by their bytes,
+    // whatever they are: a name is answered as it was asked, never refused.
+    let mut names = Vec::new();
+    if let Err(error) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut names) {
+        return crate::task::failed(
+            &output,
+            &format!(
+                "the names could not be read: {}",
+                atomos_error::said(&error)
+            ),
+        );
+    }
+    atomos_output::answer_bytes(&said(
+        &crate::history::fields(&history),
+        tier,
+        counted,
+        &names,
+        Bounds::new(Duration::from_secs(floor), Duration::from_secs(unmeasured)),
+    ));
+    ExitCode::SUCCESS
+}
+
+/// `cargo xtask deadlines --programs <tier> <floor> <ceiling> <tree's>
+/// [<history>...]`: the deadline of each test program `ci/test-programs.py`
+/// asks on standard input, a line each -- its step's deadline in whole
+/// seconds, a tab, its key -- by its runs in the tree's history and in every
+/// history named after it ([`of_programs`]), `floor` seconds at
+/// the least and `ceiling` where it was never measured, which is the
+/// ceiling of a run that hung too. A history that cannot be read is said
+/// and counts as none, as one not there yet: the runner's run goes on
+/// without it, as it goes on where its times cannot be kept.
+fn programs(output: &Output, arguments: &[String]) -> ExitCode {
+    let [tier, floor, ceiling, histories @ ..] = arguments else {
+        crate::task::usage_error(
+            "deadlines --programs takes a tier, a floor, a bound and the histories, the tree's \
+             first: deadlines --programs <tier> <floor> <ceiling> <tree's> [<history>...]",
+        );
+        return ExitCode::from(crate::task::USAGE);
+    };
+    let (Ok(floor), Ok(ceiling), false) = (
+        floor.parse::<u64>(),
+        ceiling.parse::<u64>(),
+        histories.is_empty(),
+    ) else {
+        crate::task::usage_error(
+            "deadlines --programs takes its floor and its bound in whole seconds, then the \
+             tree's history at least",
+        );
+        return ExitCode::from(crate::task::USAGE);
+    };
+    let mut read: Vec<Vec<u8>> = histories
+        .iter()
+        .map(|path| {
+            crate::history::read(Path::new(path)).unwrap_or_else(|error| {
+                output.note(&format!(
+                    "{}; it counts as none",
+                    atomos_error::said(&error)
+                ));
+                Vec::new()
+            })
+        })
+        .collect();
+    let tree = read.remove(0);
+    let mut asked = Vec::new();
+    if let Err(error) = std::io::Read::read_to_end(&mut std::io::stdin(), &mut asked) {
+        return crate::task::failed(
+            output,
+            &format!(
+                "the programs asked could not be read: {}",
+                atomos_error::said(&error)
+            ),
+        );
+    }
+    let bounds = Bounds::new(Duration::from_secs(floor), Duration::from_secs(ceiling));
+    match of_programs(&tree, &read, tier, bounds, &asked) {
+        Ok(answer) => {
+            atomos_output::answer_bytes(&answer);
+            ExitCode::SUCCESS
+        }
+        Err(error) => crate::task::failed(output, &error.to_string()),
+    }
+}
+
+/// `cargo xtask deadlines --replay <history>...`: each machine's stage
+/// history replayed against the deadlines the driver holds its jobs to
+/// ([`replay`], measurement 0194), what each would have ended
+/// and the least room each stage's passing runs had said: 0 where no run
+/// that passed would have been ended, 1 where one would, or where a
+/// history could not be read.
+fn replayed(output: &Output, histories: &[String]) -> ExitCode {
+    if histories.is_empty() {
+        crate::task::usage_error(
+            "deadlines --replay takes the stage histories to replay: \
+             deadlines --replay <history>...",
+        );
+        return ExitCode::from(crate::task::USAGE);
+    }
+    let mut passed_ended = 0;
+    for path in histories {
+        let history = match crate::history::read_file(Path::new(path)) {
+            Ok(history) => history,
+            Err(error) => return crate::task::failed(output, &atomos_error::said(&error)),
+        };
+        let replay = replay(&history);
+        passed_ended += replay.passed_ended();
+        atomos_output::answer(&format!("{path}\n{replay}"));
+    }
+    if passed_ended == 0 {
+        return ExitCode::SUCCESS;
+    }
+    crate::task::failed(
+        output,
+        &format!(
+            "the deadlines would have ended {passed_ended} run(s) that passed: \
+             raise their stages' bounds (atomos_ci::deadline::bounds_of, measurement 0194)"
+        ),
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -637,7 +904,7 @@ mod tests {
 
     use super::{
         Basis, Bounds, COUNTED, Deadline, FLAKES_ROUNDS, STEP, Timed, Work, bounds_of, deadline,
-        drawn, of_job, of_program, passed, said,
+        drawn, of_job, of_program, of_programs, passed, said,
     };
     use crate::history::{Fields, Row, fields};
     use crate::model::Stage;
@@ -1114,12 +1381,12 @@ mod tests {
             "5 min 00 s (the least it is given)"
         );
         assert_eq!(
-            said(seconds(2_100), Basis::Machine { runs: 7 }),
-            "35 min 00 s (never measured here; three times the most its 7 runs on the machine took)"
+            said(seconds(2_100), Basis::Elsewhere { runs: 7 }),
+            "35 min 00 s (never measured here; three times the most its 7 runs kept elsewhere took)"
         );
         assert_eq!(
-            said(seconds(1_809), Basis::Machine { runs: 1 }),
-            "30 min 09 s (never measured here; three times what its one run on the machine took)"
+            said(seconds(1_809), Basis::Elsewhere { runs: 1 }),
+            "30 min 09 s (never measured here; three times what its one run kept elsewhere took)"
         );
         assert_eq!(
             said(seconds(900), Basis::Step),
@@ -1225,7 +1492,7 @@ mod tests {
             of_program(&[], &ended(&[600.4]), COVERAGE_STEP, STEP),
             Deadline {
                 within: seconds(1_801),
-                basis: Basis::Machine { runs: 1 },
+                basis: Basis::Elsewhere { runs: 1 },
             }
         );
         let mut machine = ended(&[700.0]);
@@ -1238,9 +1505,84 @@ mod tests {
             of_program(&[], &machine, COVERAGE_STEP, STEP),
             Deadline {
                 within: seconds(2_100),
-                basis: Basis::Machine { runs: 6 },
+                basis: Basis::Elsewhere { runs: 6 },
             }
         );
+    }
+
+    // Requirement: decision 0144 point 4 as amended 2026-12-26 (decision 3
+    // of the coordinator's ruling on the review): the runner asks the
+    // driver for every program's deadline in one batch, and a program's
+    // runs kept anywhere the runner reaches -- another tier of its tree,
+    // the machine's history, the tree's history of another machine -- are
+    // its basis on a machine whose own history is empty. Technique:
+    // scenario (an empty machine history; a run kept twice; the tree's own
+    // runs in the tier; failed, hung and malformed lines; the order asked).
+    // Oracle: the rule worked by hand.
+    #[test]
+    fn the_runner_s_programs_are_answered_in_one_batch_from_every_history_kept() {
+        let tree = b"1\tfeature\tc1\t200.0\tok\t1.00\tmeasured\n\
+            2\trelease\tc2\t700.0\tok\t1.00\tlong\n\
+            3\tfeature\tc3\t9000.0\tfailed\t1.00\tlong\n\
+            4\tfeature\tc4\t1800.0\thung\t1.00\tcut\n\
+            5\tfeature\tc5\tno time\tok\t1.00\tcut\n\
+            8\trelease\tc8\t800.0\tok\t1.00\ttiered\n";
+        // The tree's own run kept in the machine's history too, counted
+        // once, and two runs of another machine the tree keeps, alike in
+        // every field, counted twice; a run the tree alone kept, in
+        // another tier, lengthens too.
+        let machine = b"2\trelease\tc2\t700.0\tok\t1.00\tlong\n".to_vec();
+        let other = b"6\tcommit\tc6\t650.0\tok\t1.00\tlong\n\
+            6\tcommit\tc6\t650.0\tok\t1.00\tlong\n\
+            7\tcommit\tc7\t9000.0\thung\t1.00\tnever\n"
+            .to_vec();
+        let answered = of_programs(
+            tree,
+            &[Vec::new(), machine, other],
+            "feature",
+            STEP,
+            b"14918\tmeasured\n14918\tlong\n900\tlong\n14918\tcut\n14918\tnever\n60\tnever\n14918\ttiered",
+        )
+        .expect("answered");
+        assert_eq!(
+            String::from_utf8(answered).expect("text"),
+            "600\tthree times what its one run here took\tmeasured\n\
+             2100\tnever measured here; three times the most its 3 runs kept elsewhere took\tlong\n\
+             900\tnever measured here; its step's deadline, the most it is given\tlong\n\
+             1800\theld down, as runs of it here hung\tcut\n\
+             1800\tnever measured here\tnever\n\
+             300\tthe least it is given\tnever\n\
+             2400\tnever measured here; three times what its one run kept elsewhere took\ttiered\n"
+        );
+        assert_eq!(
+            of_programs(tree, &[], "feature", STEP, b"").expect("answered"),
+            b""
+        );
+    }
+
+    // Requirement: a line asked that is no deadline and key is refused by
+    // its number, never answered by a guess. Technique: partition (no tab,
+    // seconds that are no whole number, no UTF-8, an empty line). Oracle:
+    // the task's form.
+    #[test]
+    fn a_program_asked_otherwise_is_refused_by_its_line() {
+        for (asked, line) in [
+            (&b"60\tkey\nkey\n"[..], 2),
+            (b"sixty\tkey\n", 1),
+            (b"6.5\tkey\n", 1),
+            (b"\xff\tkey\n", 1),
+            (b"60\tkey\n\n", 2),
+        ] {
+            let refused = of_programs(b"", &[], "feature", STEP, asked).expect_err("refused");
+            assert_eq!(refused.line, line, "{asked:?}");
+            assert_eq!(
+                refused.to_string(),
+                format!(
+                    "line {line} of the programs asked is not a step's deadline in whole \
+                     seconds, a tab and a program's key"
+                )
+            );
+        }
     }
 
     // Requirement: M0.465, "never past its step's deadline", and the

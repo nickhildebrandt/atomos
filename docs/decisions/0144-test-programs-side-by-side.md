@@ -70,65 +70,67 @@ seconds of one core, 177 s.
    time, as `wait4` counts it -- and where it never passed there its share
    of the machine, the cores over the most programs at once, whole and one
    at the least: a program not yet measured runs beside as many others as
-   the shares fit, and the machine's runnable threads (below) hold the
-   room once its threads come (amended 2026-12-23). Such a first run is
-   measured under contention, its CPU time over its wall time low -- a
-   program that can keep 30 cores busy may be measured at 2 -- and two
-   things hold that: the runnable threads admit no program while the
-   machine is full, whatever need it was measured at, and its need is the
-   most of its last five runs, so that one run on a quieter machine raises
-   it for the runs after. The order and the
-   cores are the machine's, not a tree's:
-   `$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, in the history of
-   the machine the CI's driver keeps (decision 0200), the XDG base
-   directories' place for a history of what was done (a relative
-   `XDG_STATE_HOME` none, as the specification says), written under an
-   exclusive `flock` of `programs.tsv.lock` by the runs of every tree at
-   once. A program is known in it by its package, its build directory's
-   name, its file's name without cargo's hash and its arguments -- what it
-   runs, not where it was built -- so a tree's first gate, a new lane's,
-   QA's clean tree's or a build VM's after an eviction emptied its
-   `/srv/work` (the machine's home survives one), finds its programs
-   measured and runs them side by side as a second gate does, where a
-   history in each tree's `target/` had them run one at a time. Its deadline
-   (point 4) is drawn from the same lines kept in the tree's own
-   `programs.tsv`: a program of the same name that another branch split, or
-   hung, ends no run here sooner; the machine's runs only lengthen the half
-   hour of a program the tree never ran (amended 2026-12-26). A history
-   that cannot be written is said on standard error and fails no step; the
-   steps' files are written first. The
-   next that fits starts where the next in order does not, while the cores
-   the running programs need, or the threads the whole machine ran or waited
-   for in the last half second (`procs_running`) where they were more, leave
-   room for it; one always runs, and a quarter as many as there are cores at
-   most (`ATOMOS_TEST_PROGRAMS_JOBS`, refused, failing the steps, where it
-   is no count of at least one). Each program runs in a process group of its
-   own, its standard input closed, and is killed by the kernel where the
-   runner dies first (`PR_SET_PDEATHSIG`: a runner killed outright, by the
-   OOM killer or a timeout's KILL, ends no group), to its deadline (point 4)
-   counted from its own start; past it the group is sent TERM, and KILL a
-   minute later. A signal to the run ends every group -- KILL to every one
-   left after ten seconds, none waited for without a bound -- the programs
-   it cut short named so and kept out of the history. What each program said
-   is shown in the order cargo started them, after cargo's `Running` line,
-   and a program that failed is named after it, as cargo names it (`error:
-   test failed`). `check_test_programs`, in the contract stage, runs the
-   runner on planted programs: their output in the recorded order and
-   directory, a failure named, a program past its deadline ended with its
-   group and one deaf to TERM killed, the order, the room and a
+   the shares fit, and the machine's runnable threads (below) hold the room
+   once its threads come (amended 2026-12-23). Such a first run is measured
+   under contention, its CPU time over its wall time low -- a program that
+   can keep 30 cores busy may be measured at 2 -- and two things hold that:
+   the runnable threads admit no program while the machine is full, whatever
+   need it was measured at, and its need is the most of its last five runs,
+   so that one run on a quieter machine raises it for the runs after. The
+   order and the cores are the machine's, not a tree's:
+   `$XDG_STATE_HOME/atomos-ci/<machine>/programs.tsv`, in the history of the
+   machine the CI's driver keeps (decision 0200), the XDG base directories'
+   place for a history of what was done (a relative `XDG_STATE_HOME` none,
+   as the specification says), written under an exclusive `flock` of
+   `programs.tsv.lock` by the runs of every tree at once. A program is known
+   in it by its package, its build directory's name, its file's name without
+   cargo's hash and its arguments -- what it runs, not where it was built --
+   so a tree's first gate, a new lane's, QA's clean tree's or a build VM's
+   after an eviction emptied its `/srv/work` (the machine's home survives
+   one), finds its programs measured and runs them side by side as a second
+   gate does, where a history in each tree's `target/` had them run one at a
+   time. Its deadline (point 4) is drawn from the same lines kept in the
+   tree's own `programs.tsv`: a program of the same name that another branch
+   split, or hung, ends no run here sooner; the machine's runs only lengthen
+   the half hour of a program the tree never ran (amended 2026-12-26). A
+   history that cannot be written is said on standard error and fails no
+   step; the steps' files are written first. The next that fits starts where
+   the next in order does not, while the cores the running programs need, or
+   the threads the whole machine ran or waited for in the last half second
+   (`procs_running`) where they were more, leave room for it; one always
+   runs, and a quarter as many as there are cores at most
+   (`ATOMOS_TEST_PROGRAMS_JOBS`, refused, failing the steps, where it is no
+   count of at least one). Each program runs in a process group of its own,
+   its standard input closed, and is killed by the kernel where the runner
+   dies first (`PR_SET_PDEATHSIG`: a runner killed outright, by the OOM
+   killer or a timeout's KILL, ends no group), to its deadline (point 4)
+   counted from its own start; past it what each process and thread of the
+   group does is recorded, the group is sent TERM, and KILL a minute after
+   that signal (amended 2026-12-26). A signal to the run ends every group --
+   KILL to every one left after ten seconds, none waited for without a bound
+   -- the programs it cut short named so and kept out of the history. What
+   each program said is shown in the order cargo started them, after cargo's
+   `Running` line, and a program that failed is named after it, as cargo
+   names it (`error: test failed`). `check_test_programs`, in the contract
+   stage, runs the runner on planted programs: their output in the recorded
+   order and directory, a failure named, a program past its deadline ended
+   with its group and one deaf to TERM killed, the order, the room and a
    whole-machine program alone, a never-measured program's share and its
    start once the one before it settled, a run a signal ended named by the
-   program that had run longest (amended 2026-12-23), the deadline rule,
-   the cores kept, a program that cannot start, the history kept short,
-   written under its lock and
-   failing nothing where it cannot be written, the deadline the tree's and
-   not the machine's -- whose runs only lengthen the half hour of a program
-   the tree never ran (amended 2026-12-26) -- a count that is none
-   refused, `again` and `record` (`--quiet` after the arguments refused), a
-   binary built again found and
-   not started, a signal ending every group, and a runner killed outright
-   leaving no program. Each of these was broken on purpose once and the
-   check failed. The shell's half has a check of its own,
+   program that had run longest (amended 2026-12-23), the deadline rule, the
+   cores kept, a program that cannot start, the history kept short, written
+   under its lock and failing nothing where it cannot be written, the
+   deadline the tree's and not the machine's -- whose runs only lengthen the
+   half hour of a program the tree never ran -- a machine without a history
+   cutting no program the tree measured longer elsewhere, no program run
+   without the driver's deadlines, a cut program's record kept before its
+   first signal, after its output, with its last lines, a silent driver's
+   record cut at its bound, the grace counted after the signal whatever the
+   record took (amended 2026-12-26), a count that is none refused, `again`
+   and `record` (`--quiet` after the arguments refused), a binary built
+   again found and not started, a signal ending every group, and a runner
+   killed outright leaving no program. Each of these was broken on purpose
+   once and the check failed. The shell's half has a check of its own,
    `check_test_steps`, on planted steps and a planted cargo that starts its
    programs through the runner it is given, as cargo does: a step refused
    where cargo ran a program past the runner, ran doc tests, or was not
@@ -139,9 +141,9 @@ seconds of one core, 177 s.
    that had run longest, its seconds and those never started; an interrupt
    ending the programs (`interrupts_end_group`); a batch begun inside an
    open one refused; a count that is none failing its steps; two trees'
-   programs kept in the machine's history and each in its own. A breaker
-   of the contract stage takes each of those guards away, and the check
-   fails; each runs the planted case that holds its guard alone
+   programs kept in the machine's history and each in its own. A breaker of
+   the contract stage takes each of those guards away, and the check fails;
+   each runs the planted case that holds its guard alone
    (`TEST_STEPS_CASES`), so that the thirteen cost 38 s, not 594
    (atomos-build10 at a load of 3 a core, three runs, 2026-12-23).
 
@@ -151,13 +153,18 @@ seconds of one core, 177 s.
    three times the most a run that did not hang took -- the rule a step's
    deadline has always had (`deadlines_of`), over the program's own runs. A
    program never measured in the tree in the tier has half an hour, or
-   three times the most its passing runs on the machine took, in any tree,
-   where that is more, and never more than its step's deadline (amended
-   2026-12-26); the steps run
-   together are bounded by the sum of theirs. A step's time is its programs'
-   together -- what they took one after another -- so the times kept before
-   still measure it. A program's deadline is its own because its step's
-   would let one program of a hundred hang for the whole step's three times.
+   three times the most its passing runs took where that is more -- in the
+   machine's history, every tree's, and in the tree's own of other tiers
+   and other machines -- and never more than its step's deadline; a
+   program that needs more than half an hour and that none of those has
+   measured is cut at its first run and held there after, and so is split,
+   each part below half an hour (amended 2026-12-26). The runner asks the
+   CI's driver for every program's deadline at once; a history it cannot
+   read it says and counts as none. The steps run together are bounded by
+   the sum of theirs. A step's time is its programs' together -- what they
+   took one after another -- so the times kept before still measure it. A
+   program's deadline is its own because its step's would let one program
+   of a hundred hang for the whole step's three times.
 5. **The contract stage's checks run side by side** (`checks_side_by_side`):
    each check a subshell of its own, as many at once as the cores the CI's
    driver granted the stage (`ATOMOS_CI_JOB_CORES`, decision 0200) -- one
@@ -262,7 +269,17 @@ a test step's five minutes and half an hour would have ended 17 healthy
 stage runs. `ci/test-programs.py`'s copy for each program
 (`Measured.deadline`, whose bound of the never measured and whose ceiling
 differ) is deleted when the runner moves to Rust in CI-6 (roadmap M0.87),
-which calls the same function: its bounds carry the two apart.
+which calls the same function: its bounds carry the two apart. *Amended
+2026-12-26* (the coordinator's ruling on the review of roadmap M0.465):
+the copy went before CI-6. The runner now needs the driver anyway, for the
+record of a program its deadline cuts (`cargo xtask stacks`), so the
+reason for a copy -- no driver in the runner -- was gone. Meanwhile the
+copy had grown a branch of its own and repeated every text the DEADLINE
+lines show, held equal to the Rust by two hand-kept tables, so that an
+edited text would have drifted with nothing red. The runner asks the
+driver for every program's deadline in one batch (`cargo xtask deadlines
+--programs`, `atomos_ci::deadline::of_programs`, which calls
+`of_program`), and keeps no rule of its own.
 
 *Amended 2026-12-23* (roadmap M0.232, [measurement
 0133](../measurements/0133-where-stage-2-s-time-goes.md)'s addendum of that
@@ -309,39 +326,65 @@ tree had run that program in the `feature` tier alone, while the machine's
 history held seven runs of it of 38.8 to 90.3 s. A program the tree never
 ran in the tier is now ended at half an hour -- the runner's `<ceiling>`,
 `STEP_UNMEASURED`, the ceiling a hang raises a measured program's to -- or
-at three times the most its passing runs on the machine took where that is
-more, never past its step's deadline, five minutes at the least. The
-machine's runs are those of every tree and every tier, the most of them
-all: a program is known to the history by its package, its build
-directory, its file and its arguments (point 3), which a tier changes none
-of, and a bound that only lengthens ends fewer healthy runs the more runs
-it reads. They only ever lengthen it, so another tree's runs make no hang
-of a healthy one, and point 3's rule stands that only the tree's own runs
-shorten a deadline. The hung program would so have been ended at 30
-minutes, a long program the machine has measured is given what its runs
-ask, and one never run anywhere half an hour -- as long as a step never
-measured. A program cut says, on its step's `DEADLINE` line, its bound and
-what it was drawn from, as `atomos_ci::deadline`'s `Basis` says it, before
-the test still running the line named already; and before its first
-signal the runner keeps, after its output in the step's log, what each
-process and thread of its group was doing -- name, state, wait channel,
-system call and kernel stack where `/proc` lets the runner's user read it,
-as the CI's driver reads them in Rust within two seconds of its own
-(`cargo xtask stacks`, `atomos_ci::stacks`), whatever cannot be read said
-and failing nothing -- and the last twenty lines it had said: a hang left
+at three times the most its passing runs kept elsewhere took where that
+is more, never past its step's deadline, five minutes at the least. Its
+runs kept elsewhere are those of every tree and every tier in the
+machine's history, and the tree's own in other tiers and of other
+machines, the most of them all: a program is known to a history by its
+package, its build directory, its file and its arguments (point 3), which
+a tier changes none of, and a bound that only lengthens ends fewer
+healthy runs the more runs it reads. They only ever lengthen it, so
+another tree's runs make no hang of a healthy one, and point 3's rule
+stands that only the tree's own runs shorten a deadline. The hung program
+would so have been ended at 30 minutes, a long program measured anywhere
+the runner reaches is given what its runs ask, and one never run
+anywhere half an hour -- as long as a step never measured.
+
+The review of the block found the price, and the coordinator accepted it
+(option (a) of its finding 1): a program that needs more than half an
+hour and that no history has measured is cut at its first run, kept as
+hung, and held to the half hour from then on, since its own runs decide
+once it has one. Such a program is split, each part below half an hour.
+The condition the coordinator set: a machine that is new or lost its
+history must not cut a program the project has measured longer. The
+runner reads every history it reaches for that: the machine's, the
+tree's own in other tiers, and the tree's histories of other machines
+beside its own (`target/test-times/<machine>/`). What it cannot reach is
+a history that outlives a build VM: a new VM, or one whose `/srv/work` an
+eviction emptied, starts with neither the tree's `target/` nor the
+machine's state, and nothing in the repository or brought to the VM
+holds programs' times -- such a VM's first run holds a long program to
+the half hour.
+
+A program cut says, on its step's `DEADLINE` line, its bound and what it
+was drawn from, as `atomos_ci::deadline`'s `Basis` says it, before the
+test still running the line named already; and before its first signal
+the runner keeps, after its output in the step's log, what each process
+and thread of its group was doing -- name, state, wait channel, system
+call and kernel stack where `/proc` lets the runner's user read it, as
+the CI's driver reads them in Rust within two seconds of its own (`cargo
+xtask stacks`, `atomos_ci::stacks`), whatever cannot be read said and
+failing nothing -- and the last twenty lines it had said: a hang left
 only its tests' words before (the coordinator, 2026-12-26). The runner
 reads the record up to its last line, ten seconds at most, never to the
 end of the driver's output, which a thread of it the kernel holds keeps
-open. A program the run's own signal ends -- the steps' bound together, or
-an interrupt -- gets none: each record takes up to two seconds, and the
-run's programs are given ten together before they are killed. The rule is
-`atomos_ci::deadline::of_program`, which CI-6 calls;
-`ci/test-programs.py`'s `Measured.deadline` is its copy until then, and the
-planted cases of `check_test_programs` hold the copy: a program never run
-anywhere, one the machine ran fast, one it ran slowly and one past whose
-step that would be, each hung and ended at its bound, named with it; one
-the machine ran slowly left to its end past the ceiling; and one the tree
-ran fast held to its tree's runs.
+open. A program the run's own signal ends -- the steps' bound together,
+or an interrupt -- gets none: each record takes up to two seconds, and
+the run's programs are given ten together before they are killed. The
+rule is `atomos_ci::deadline::of_program`, which the runner asks the
+driver for, for all its programs at once (`cargo xtask deadlines
+--programs`; the amendment of 2026-12-22 above, amended the same day),
+and the planted cases of `check_test_programs` hold the runner to it: a
+program never run anywhere, one the machine ran fast, one it ran slowly
+and one past whose step that would be, each hung and ended at its bound,
+named with it; one the machine ran slowly left to its end past the
+ceiling; one the tree ran fast held to its tree's runs; on a machine
+without a history, two the tree measured longer in another tier and on
+another machine, each left to its end; no program started without the
+driver's deadlines, or on an answer that leaves one out; and a cut
+program's record taken before its first signal, kept after its output
+with its last lines, a silent driver's record cut at its bound, and the
+grace counted after the signal however long the record took.
 
 ## Consequences
 

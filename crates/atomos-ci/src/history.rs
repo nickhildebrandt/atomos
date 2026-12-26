@@ -188,6 +188,53 @@ pub fn without_case(name: &[u8]) -> &[u8] {
         .unwrap_or(name)
 }
 
+/// One run of a test program as `ci/test-programs.py` keeps it in a
+/// `programs.tsv` (decision 0144, point 3): when, the tier, the commit, the
+/// seconds, how it came out (`ok`, `failed` or `hung`), the cores it kept
+/// busy, and the program's key -- its package, build directory, file and
+/// arguments, which no tier changes.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ProgramRun<'a> {
+    /// The line it was read from, its end taken off: what tells one run
+    /// kept in two histories (a tree's and its machine's) from two runs.
+    pub line: &'a [u8],
+    /// The tier it is kept under.
+    pub tier: &'a [u8],
+    /// What it took of the clock.
+    pub seconds: f64,
+    /// How it came out.
+    pub result: &'a [u8],
+    /// The program it was a run of: its key.
+    pub program: &'a [u8],
+}
+
+/// The runs of test programs in a `programs.tsv`'s bytes, in order. A line
+/// that is not seven fields, or whose seconds or cores are no number, says
+/// nothing of how long anything takes and is passed over.
+#[must_use]
+pub fn program_runs(bytes: &[u8]) -> Vec<ProgramRun<'_>> {
+    let number =
+        |field: &[u8]| -> Option<f64> { std::str::from_utf8(field).ok()?.trim().parse().ok() };
+    bytes
+        .split(|byte| *byte == b'\n')
+        .map(|line| line.strip_suffix(b"\r").unwrap_or(line))
+        .filter_map(|line| {
+            let fields: Vec<&[u8]> = line.split(|byte| *byte == b'\t').collect();
+            let [_, tier, _, seconds, result, cores, program] = fields.as_slice() else {
+                return None;
+            };
+            number(cores)?;
+            Some(ProgramRun {
+                line,
+                tier,
+                seconds: number(seconds)?,
+                result,
+                program,
+            })
+        })
+        .collect()
+}
+
 /// The rows of a history's text, in order: its [`fields`].
 #[must_use]
 pub fn rows(text: &str) -> Vec<Row> {
@@ -343,7 +390,10 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, Places, Row, append, fields, read, read_file, rows, without_case};
+    use super::{
+        Error, Places, ProgramRun, Row, append, fields, program_runs, read, read_file, rows,
+        without_case,
+    };
 
     fn row(seconds: f64, name: &str) -> Row {
         Row {
@@ -596,5 +646,48 @@ mod tests {
                 );
             }
         }
+    }
+
+    // Requirement: decision 0144 point 3's line of a test program's run --
+    // when, tier, commit, seconds, result, cores, key -- read as the
+    // runner writes it. Technique: partition (a run, a carriage return, a
+    // line of six fields, of eight, seconds or cores that are no number).
+    // Oracle: the decision's form, worked by hand.
+    #[test]
+    fn a_test_program_s_runs_are_read_as_the_runner_keeps_them() {
+        let bytes = b"1\tfeature\tc1\t64.0\tok\t1.50\tatomos-cli target atomos_cli 0123456789ab\n\
+            2\tcommit\tc2\t1800.0\thung\t0.10\tkey\r\n\
+            3\tcommit\tc3\t1.0\tok\tkey\n\
+            4\tcommit\tc4\t1.0\tok\t0.10\tkey\textra\n\
+            5\tcommit\tc5\tlong\tok\t0.10\tkey\n\
+            6\tcommit\tc6\t1.0\tok\tmany\tkey\n\
+            7\tcommit\tc7\t2.5\tfailed\t0.10\tkey";
+        assert_eq!(
+            program_runs(bytes),
+            [
+                ProgramRun {
+                    line:
+                        b"1\tfeature\tc1\t64.0\tok\t1.50\tatomos-cli target atomos_cli 0123456789ab",
+                    tier: b"feature",
+                    seconds: 64.0,
+                    result: b"ok",
+                    program: b"atomos-cli target atomos_cli 0123456789ab",
+                },
+                ProgramRun {
+                    line: b"2\tcommit\tc2\t1800.0\thung\t0.10\tkey",
+                    tier: b"commit",
+                    seconds: 1800.0,
+                    result: b"hung",
+                    program: b"key",
+                },
+                ProgramRun {
+                    line: b"7\tcommit\tc7\t2.5\tfailed\t0.10\tkey",
+                    tier: b"commit",
+                    seconds: 2.5,
+                    result: b"failed",
+                    program: b"key",
+                },
+            ]
+        );
     }
 }

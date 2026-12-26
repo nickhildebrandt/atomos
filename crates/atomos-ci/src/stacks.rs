@@ -67,7 +67,7 @@ fn answered(processes: &Path, arguments: &[String]) -> ExitCode {
 /// The lines `reading` says, a line each call, gathered for `bound` at
 /// most: where it has not ended by then, the lines it said, and that the
 /// record was cut there.
-pub fn recorded(bound: Duration, reading: impl FnOnce(&dyn Fn(String)) + Send + 'static) -> String {
+fn recorded(bound: Duration, reading: impl FnOnce(&dyn Fn(String)) + Send + 'static) -> String {
     let (said, heard) = mpsc::channel::<String>();
     // Never joined: a reader the kernel holds in a read ends when it lets
     // go, and the record does not wait for it.
@@ -95,7 +95,7 @@ pub fn recorded(bound: Duration, reading: impl FnOnce(&dyn Fn(String)) + Send + 
 
 /// Says, a line each, every process of the group `group` under
 /// `processes` -- in the order of their IDs -- and each of its threads.
-pub fn read(processes: &Path, group: u32, said: &dyn Fn(String)) {
+fn read(processes: &Path, group: u32, said: &dyn Fn(String)) {
     let listed = match std::fs::read_dir(processes) {
         Ok(listed) => listed,
         Err(error) => {
