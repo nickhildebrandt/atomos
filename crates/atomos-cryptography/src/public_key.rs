@@ -13,7 +13,8 @@
 //! one DER writer (`crate::der`), and read back by OpenSSL.
 
 use atomos_openssl::bn::BigNumContext;
-use atomos_openssl::ec::{EcGroup, EcKey, EcPoint};
+use atomos_openssl::ec::{EcGroup, EcKey, EcPoint, PointConversionForm};
+use atomos_openssl::ecdsa::EcdsaSig;
 use atomos_openssl::hash::MessageDigest;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::PKey;
@@ -126,6 +127,31 @@ pub fn ecc_subject_public_key_info(curve: Curve, x: &[u8], y: &[u8]) -> Result<V
     Ok(PKey::from_ec_key(key)?.public_key_to_der()?)
 }
 
+/// The point of the key `public`, a `SubjectPublicKeyInfo` in DER on
+/// `curve`, as its coordinates (`x`, `y`), big-endian, each as long as the
+/// curve's: what a JSON Web Key writes of it (RFC 7518 section 6.2.1) --
+/// [`ecc_subject_public_key_info`] read backwards.
+///
+/// # Errors
+///
+/// [`Refused`] where the key cannot be read or is not on `curve`.
+pub fn ecc_point(curve: Curve, public: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Refused> {
+    let key = PKey::public_key_from_der(public)?;
+    let key = key.ec_key()?;
+    if key.group().curve_name() != Some(curve.nid()) {
+        return Err(Refused::policy("the key is not on the curve named"));
+    }
+    let mut context = BigNumContext::new()?;
+    let uncompressed =
+        key.public_key()
+            .to_bytes(key.group(), PointConversionForm::UNCOMPRESSED, &mut context)?;
+    // SEC 1's uncompressed form is 0x04 and the two coordinates, each as
+    // long as the curve's, which is how OpenSSL writes it.
+    let coordinates = uncompressed.get(1..).unwrap_or_default();
+    let (x, y) = coordinates.split_at(coordinates.len() / 2);
+    Ok((x.to_vec(), y.to_vec()))
+}
+
 /// An ECDSA signature given as its integers `r` and `s`, big-endian, in
 /// DER (`ECDSA-Sig-Value`, RFC 5480 / SEC 1): what any verifier takes --
 /// a SEQUENCE of the two, each an unsigned INTEGER in as few bytes as it
@@ -145,6 +171,31 @@ pub fn ecdsa_signature(r: &[u8], s: &[u8]) -> Result<Vec<u8>, Refused> {
         ));
     }
     Ok(der::sequence(&[&der::unsigned(r), &der::unsigned(s)]))
+}
+
+/// The integers `r` and `s` of `signature`, an ECDSA signature in DER
+/// (`ECDSA-Sig-Value`), big-endian, each in as few bytes as it takes:
+/// [`ecdsa_signature`] read backwards, for a format that carries the two
+/// integers themselves, as a JSON Web Signature does (RFC 7518 section
+/// 3.4). OpenSSL reads the structure (`d2i_ECDSA_SIG`); the crate's writer
+/// then writes it again from what was read, and only a signature that
+/// comes back byte for byte is taken -- DER has one encoding of a value,
+/// so another encoding, or bytes after the structure, which OpenSSL's
+/// reader leaves unread, are refused.
+///
+/// # Errors
+///
+/// [`Refused`] where `signature` is no ECDSA signature in DER, or one with
+/// `r` or `s` zero.
+pub fn ecdsa_integers(signature: &[u8]) -> Result<(Vec<u8>, Vec<u8>), Refused> {
+    let read = EcdsaSig::from_der(signature)?;
+    let (r, s) = (read.r().to_vec(), read.s().to_vec());
+    if ecdsa_signature(&r, &s)? != signature {
+        return Err(Refused::policy(
+            "the ECDSA signature is not in DER, or bytes follow it",
+        ));
+    }
+    Ok((r, s))
 }
 
 /// Whether `signature`, DER, is an ECDSA signature of `message` by the key
@@ -222,7 +273,10 @@ mod tests {
     use atomos_openssl::sign::Signer;
     use proptest::prelude::*;
 
-    use super::{Curve, ecc_subject_public_key_info, ecdsa_signature, ecdsa_verified, rsa_public};
+    use super::{
+        Curve, ecc_point, ecc_subject_public_key_info, ecdsa_integers, ecdsa_signature,
+        ecdsa_verified, rsa_public,
+    };
 
     /// A key on `curve` made by OpenSSL, with its point's coordinates.
     fn key(curve: Curve) -> (PKey<Private>, Vec<u8>, Vec<u8>) {
@@ -236,45 +290,6 @@ mod tests {
         let (x, y) = point[1..].split_at(curve.coordinate_length());
         let (x, y) = (x.to_vec(), y.to_vec());
         (PKey::from_ec_key(key).expect("a key"), x, y)
-    }
-
-    /// One DER element of `bytes` read as the tests read it, apart from the
-    /// writer: its tag, its contents, and what follows it.
-    fn element(bytes: &[u8]) -> (u8, &[u8], &[u8]) {
-        let (length, start) = match bytes[1] {
-            short @ 0..0x80 => (usize::from(short), 2),
-            long => {
-                let count = usize::from(long & 0x7f);
-                let length = bytes[2..2 + count]
-                    .iter()
-                    .fold(0, |length, byte| length << 8 | usize::from(*byte));
-                (length, 2 + count)
-            }
-        };
-        (
-            bytes[0],
-            &bytes[start..start + length],
-            &bytes[start + length..],
-        )
-    }
-
-    /// The integers `r` and `s` of an ECDSA signature OpenSSL wrote, their
-    /// sign bytes left out.
-    fn integers(signature: &[u8]) -> (Vec<u8>, Vec<u8>) {
-        let (tag, sequence, rest) = element(signature);
-        assert_eq!((tag, rest), (0x30, &[][..]));
-        let (tag, r, after) = element(sequence);
-        assert_eq!(tag, 0x02);
-        let (tag, s, rest) = element(after);
-        assert_eq!((tag, rest), (0x02, &[][..]));
-        let unsigned = |integer: &[u8]| {
-            integer
-                .iter()
-                .copied()
-                .skip_while(|byte| *byte == 0)
-                .collect()
-        };
-        (unsigned(r), unsigned(s))
     }
 
     /// `text`, hexadecimal as RFC 6979 writes it.
@@ -373,7 +388,7 @@ mod tests {
             // OpenSSL's own DER, written again from its two integers, byte
             // for byte -- and again from integers of the TPM's fixed width,
             // padded with noughts in front.
-            let (r, s) = integers(&made);
+            let (r, s) = ecdsa_integers(&made).expect("its integers");
             assert_eq!(ecdsa_signature(&r, &s).expect("DER"), made, "{curve}");
             let width = |integer: &[u8]| {
                 let value = integer.strip_prefix(&[0][..]).unwrap_or(integer);
@@ -386,6 +401,42 @@ mod tests {
             assert!(ecdsa_verified(curve, &public, message, &signature).expect("checked"));
             assert!(!ecdsa_verified(curve, &public, b"another", &signature).expect("checked"));
             assert!(!ecdsa_verified(curve, &public, message, b"no DER").expect("checked"));
+        }
+    }
+
+    /// Verifies: REQ-ACME-1. Technique: partition of the encodings around
+    /// the one DER encoding. Oracle: specification (X.690 section 10, SEC 1
+    /// section 4.1.3), the bytes written out by hand.
+    #[test]
+    fn a_signature_s_integers_are_read_from_its_one_der_encoding_alone() {
+        // SEQUENCE { INTEGER 1, INTEGER 0x0080 }: the sign byte left out.
+        let der = [0x30, 0x07, 0x02, 0x01, 0x01, 0x02, 0x02, 0x00, 0x80];
+        assert_eq!(
+            ecdsa_integers(&der).expect("its integers"),
+            (vec![0x01], vec![0x80])
+        );
+        for (refused, what) in [
+            (
+                &[0x30, 0x07, 0x02, 0x01, 0x01, 0x02, 0x02, 0x00, 0x80, 0x00][..],
+                "a byte after it",
+            ),
+            (
+                &[0x30, 0x81, 0x07, 0x02, 0x01, 0x01, 0x02, 0x02, 0x00, 0x80][..],
+                "a long length",
+            ),
+            (
+                &[0x30, 0x07, 0x02, 0x02, 0x00, 0x01, 0x02, 0x01, 0x7f][..],
+                "a needless nought",
+            ),
+            (
+                &[0x30, 0x06, 0x02, 0x01, 0x00, 0x02, 0x01, 0x01][..],
+                "r zero",
+            ),
+            (&[0x30, 0x03, 0x02, 0x01, 0x01][..], "one integer"),
+            (&[0x02, 0x01, 0x01][..], "no sequence"),
+            (&[][..], "nothing"),
+        ] {
+            assert!(ecdsa_integers(refused).is_err(), "{what}");
         }
     }
 
@@ -446,7 +497,7 @@ mod tests {
                     .expect("RFC 6979's nonce");
                 signer.update(message.as_bytes()).expect("fed");
                 let made = signer.sign_to_vec().expect("signed");
-                let (r, s) = integers(&made);
+                let (r, s) = ecdsa_integers(&made).expect("its integers");
                 let length = curve.coordinate_length();
                 short += usize::from(r.len() < length) + usize::from(s.len() < length);
                 first_bit += usize::from(r.len() == length && r[0] & 0x80 != 0)
@@ -557,20 +608,40 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-TPM-4. Technique: property over any two non-zero
-        /// integers. Oracle: the integers read back from the DER apart from
-        /// the writer.
+        /// integers. Oracle: the integers OpenSSL's reader reads back from
+        /// the DER, apart from the writer.
         #[test]
         fn any_two_integers_are_read_back_from_their_signature(
             r in proptest::collection::vec(any::<u8>(), 1..49),
             s in proptest::collection::vec(any::<u8>(), 1..49),
         ) {
             prop_assume!(r.iter().any(|byte| *byte != 0) && s.iter().any(|byte| *byte != 0));
-            let (read_r, read_s) = integers(&ecdsa_signature(&r, &s).expect("DER"));
+            let signature = ecdsa_signature(&r, &s).expect("DER");
+            let (read_r, read_s) = ecdsa_integers(&signature).expect("its integers");
             let significant = |integer: &[u8]| -> Vec<u8> {
                 integer.iter().copied().skip_while(|byte| *byte == 0).collect()
             };
             prop_assert_eq!(read_r, significant(&r));
             prop_assert_eq!(read_s, significant(&s));
         }
+    }
+
+    /// Verifies: REQ-ACME-4. Technique: partition, property. Oracle: relation.
+    #[test]
+    fn a_point_is_read_back_as_the_coordinates_it_was_written_from() {
+        for curve in [Curve::P256, Curve::P384] {
+            let (_, x, y) = key(curve);
+            let public = ecc_subject_public_key_info(curve, &x, &y).expect("a key");
+            assert_eq!(ecc_point(curve, &public).expect("its point"), (x, y));
+            let other = match curve {
+                Curve::P256 => Curve::P384,
+                Curve::P384 => Curve::P256,
+            };
+            assert_eq!(
+                ecc_point(other, &public).map_err(|refused| refused.to_string()),
+                Err("the key is not on the curve named".to_owned())
+            );
+        }
+        assert!(ecc_point(Curve::P384, b"no key").is_err());
     }
 }

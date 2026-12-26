@@ -278,7 +278,6 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `openssl:src/conf.rs` -- atomos does not reach it
 - `openssl:src/dh.rs` -- with `SslContextBuilder::set_tmp_dh` and `SslAcceptor::mozilla_intermediate_v5`, which loaded its `ffdhe2048`: no Diffie-Hellman group of a caller's own is read (decision 0261)
 - `openssl:src/dsa.rs` -- atomos does not reach it
-- `openssl:src/ecdsa.rs` -- atomos does not reach it
 - `openssl:src/encrypt.rs` -- atomos does not reach it
 - `openssl:src/envelope.rs` -- atomos does not reach it
 - `openssl:src/fips.rs` -- atomos does not reach it
@@ -300,6 +299,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `openssl:src/cipher_ctx.rs` -> `src/raw/cipher_ctx.rs`
 - `openssl:src/derive.rs` -> `src/raw/derive.rs`
 - `openssl:src/ec.rs` -> `src/raw/ec.rs`
+- `openssl:src/ecdsa.rs` -> `src/raw/ecdsa.rs`
 - `openssl:src/error.rs` -> `src/raw/error.rs`
 - `openssl:src/ex_data.rs` -> `src/raw/ex_data.rs`
 - `openssl:src/hash.rs` -> `src/raw/hash.rs`

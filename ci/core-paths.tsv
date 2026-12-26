@@ -195,3 +195,18 @@ crates/atomos-cbor/src/write.rs	The writer: a value in a form -- the preferred s
 # holds every trace to the invariants, a miss of which lets a faulty
 # planner or executor through unseen.
 crates/atomos-migrate-simulator/src/invariants.rs	the invariants a rollout is judged by, replayed over its trace -- judged by the simulation (M16.12)
+
+# A reader of what comes from outside (M0.17): ACME (decision 0385), what
+# anybody who reaches atomos CA's ACME server sends it -- a request's JWS,
+# the key it names, its nonce, an External Account Binding, a device's
+# attestation -- and what the CA answers a device's client.
+crates/atomos-acme/src/attestation.rs	device-attest-01's attestation object, the tpm format with atomos's quote -- read from outside (M0.17)
+crates/atomos-acme/src/binding.rs	External Account Binding, its MAC checked -- read from outside (M0.17)
+crates/atomos-acme/src/json.rs	JSON read and refused at its place -- read from outside (M0.17)
+crates/atomos-acme/src/jws.rs	A request's flattened JWS, read and verified -- read from outside (M0.17)
+crates/atomos-acme/src/key.rs	An account key as a JWK, its thumbprint and its signatures -- read from outside (M0.17)
+crates/atomos-acme/src/nonce.rs	A nonce, handed out and taken back once -- read from outside (M0.17)
+crates/atomos-acme/src/problem.rs	A problem document -- read from outside (M0.17)
+crates/atomos-acme/src/renewal.rs	Renewal information and a certificate's identifier -- read from outside (M0.17)
+crates/atomos-acme/src/resource.rs	The objects of RFC 8555 -- read from outside (M0.17)
+crates/atomos-acme/src/server/mod.rs	The server's verification of a request and the transitions it makes -- read from outside (M0.17)

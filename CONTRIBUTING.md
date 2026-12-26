@@ -1441,7 +1441,10 @@ amended that day);
 and the dependency audit's item 9 (decision 0086's amendment by this block,
 roadmap M5.159), which made the ingress program's definition a leaf of its
 own, `atomos-ingress-definition`, so that the configuration and the build
-no longer link its loader.
+no longer link its loader;
+and [decision 0385](docs/decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md),
+which made ACME one library for both ends, `atomos-acme`, protocol alone,
+before atomos CA's server and the device's renewing client each wrote one.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1485,6 +1488,7 @@ can test.
 | `atomos-dns` | DNS's wire format, read and written once (decision 0271): names with their compression pointers held to RFC 1035's and RFC 9267's bounds and a host name's text to RFC 1123's, the header, questions and the records atomos reads, the framing of a transaction signature, and a message's two octets of length on a stream the caller hands it, with no socket, clock or state of its own |
 | `atomos-cbor` | CBOR (RFC 8949), read and written once (decision 0322): definite-length items read strictly, within the bounds, tags and floats their caller admits and with no key twice, and written by one writer in RFC 8949's deterministic form or CTAP2's canonical form, with no input or output |
 | `atomos-diff` | The difference of two sequences, once for the workspace (decision 0387): a longest common subsequence by Myers' linear-space algorithm, and two texts' difference in the unified format, with no input or output |
+| `atomos-acme` | ACME (RFC 8555) for both ends, protocol only (decision 0385): the objects, the JWS a request is signed in and its verification, a client as an automaton its caller drives over any transport, the server's verification and state transitions over a store its caller keeps, ACME Renewal Information (RFC 9773), device-attest-01's attestation object and External Account Binding |
 | `atomos-netlink` | Netlink, framed and read once (decisions 0312 and 0360): a request with its sequence number and flags, and the kernel's answer to it -- its messages in order, its acknowledgement or refusal with the errno and the kernel's words, the end of a dump and whether the kernel changed it meanwhile -- for every family, with no input or output; the route family's links, addresses, routes, rules and neighbours as the kernel says them, with bridge ports' flags and VLANs; the generic families by the numbers their controller says, ethtool's and nl80211's messages of them, and nf_tables' tables |
 | `atomos-publicsuffix` | The Public Suffix List as Debian's `publicsuffix` installs it: its one reader, which tells whether a name is a public suffix -- refused as a search domain by the DHCP client -- and the registrable domain a name lies in, a time server's operator (decision 0207) |
 | `atomos-budget` | The one budget of a document's work (decision 0254): bytes and work units drawn down before they are spent, child budgets per stream, page or decode, a request's generation by which stale work stops, and one byte-bounded least-recently-used store whose entries give their bytes back under the budget's pressure |
@@ -2229,6 +2233,15 @@ inherited from the workspace, each by the crate it is:
   by it, and a golden file's failure, which is said in its unified format,
   take one algorithm, and the driver still builds while the product does
   not.
+- `atomos-acme` depends on `atomos-cryptography`, which makes and checks
+  every signature, digest, MAC and base64url of the protocol (decision
+  0074); `atomos-cbor`, which reads device-attest-01's attestation object;
+  `atomos-yaml`, whose `Location` a refusal of a JSON body names; and
+  `atomos-error`, which says a refusal whole in a problem's detail. It does
+  no input or output and holds no clock, no randomness and no key: the
+  transport, the time, the store and the signer are its caller's -- the
+  CA's (roadmap M18.7) and the device's renewing client's (M18.10) --
+  so that both ends run the one protocol (decision 0385).
 - `atomos-netlink` depends on nothing of this project but
   `atomos-network-plan`, whose prefixes and families the route family's
   objects are said in; of the libraries, on `netlink-packet-core` and
@@ -3722,6 +3735,7 @@ it.
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: access, accounts, archive, attestation, authority-model, archive-read, config, confinement,
+    only what `lib.rs` defines: access, accounts, acme, archive, attestation, authority-model, archive-read, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, paint, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
@@ -10456,7 +10470,9 @@ and cert-manager are the ACME client once they are built
 - Tests never reach a real ACME server; the keyring's expiry watch speaks
   before the root runs out.
 
-**Status:** built for NTS; ACME waits for the cluster.
+**Status:** built for NTS; ACME waits for the cluster. The protocol for
+both ends is `atomos-acme` (decision 0385): atomos CA's ACME server and the
+device's renewing client build on it (roadmap M18.7, M18.10).
 
 ## §12g A database is designed and reached by its two standards
 

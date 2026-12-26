@@ -117,6 +117,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-acme"
+version = "0.1.0"
+dependencies = [
+ "atomos-cbor",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-yaml",
+ "jiff",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
@@ -809,6 +823,7 @@ dependencies = [
  "afl",
  "atomos-access",
  "atomos-accounts",
+ "atomos-acme",
  "atomos-archive",
  "atomos-archive-decoder",
  "atomos-archive-manager-model",

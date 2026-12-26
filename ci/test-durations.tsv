@@ -779,3 +779,4 @@ crates/atomos-hardware-harness/src/capture/gestures.rs	Duration::from_millis(50)
 crates/atomos-engine/src/watchdog.rs	Duration::from_mins(1)	an allowance handed to the code under test, which the stage keeps well within
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_millis(50)	how long the answerer lets a quiet caller be in the test, the bound whose end the test expects
 crates/atomos-exchange-rates/tests/answering.rs	Duration::from_secs(10)	the answerer's patience, PATIENCE, held to the 10 s decision 0369 gives it: a value compared, never waited on
+crates/atomos-acme/src/server/nonces.rs	Duration::from_secs(60)	the lifetime of nonces handed to the code under test, whose end, a minute after the second a nonce was handed out, is the boundary the test expects

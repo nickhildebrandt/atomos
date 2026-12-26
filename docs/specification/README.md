@@ -80,6 +80,7 @@ source that owes them named in the inventory.
 | FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | -- | `atomos-archive`, `atomos-archive-read`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader`, `atomos-colour` |
 | NUM | The numbers the Calculator counts with: GMP, MPFR and MPC behind a safe interface, and the Calculator's numerical operations on them | `REQ-NUM-<n>` | [numbers.md](numbers.md) | `atomos-multiprecision`, `crates/atomos-calculator-model/src/number/`, `crates/atomos-calculator-model/src/budget.rs` |
 | CBOR | CBOR: the one codec, its reader and writer and their forms | `REQ-CBOR-<n>` | [cbor.md](cbor.md) | `atomos-cbor` |
+| ACME | ACME for both ends: the objects, the JWS and its verification, the client and the server, renewal information, device-attest-01 and External Account Binding | `REQ-ACME-<n>` | [acme.md](acme.md) | `atomos-acme` |
 | DATABASE | The PostgreSQL pooler and its protocol | `REQ-DATABASE-<n>` | -- | `atomos-pooler`, `atomos-pgwire` |
 | SYSCALL | The kernel's interface as atomos calls it | `REQ-SYSCALL-<n>` | [syscall.md](syscall.md) | `atomos-syscall`, `atomos-syscall-process` |
 | FILE | A file's content replaced and a name moved, the one way, and a program's temporary directory | `REQ-FILE-<n>` | [files.md](files.md) | `crates/atomos-syscall-process/src/replacement.rs`, `crates/atomos-syscall-process/src/temporary.rs` |
@@ -350,6 +351,22 @@ at the rates that measurement assumes.
 | crates/atomos-cbor/src/read.rs | critical | [0322](../decisions/0322-cbor-read-and-written-once.md); REQ-CBOR-1; REQ-CBOR-2; REQ-CBOR-3; REQ-CBOR-4; REQ-CBOR-5; REQ-CBOR-6; REQ-CBOR-10 | the reader of what an authenticator or a peer sends; a fault takes a forged or malformed item |
 | crates/atomos-cbor/src/value.rs | critical | [0322](../decisions/0322-cbor-read-and-written-once.md); REQ-CBOR-1; REQ-CBOR-5 | the value and its order; a fault equates two different values |
 | crates/atomos-cbor/src/write.rs | critical | [0322](../decisions/0322-cbor-read-and-written-once.md); REQ-CBOR-8; REQ-CBOR-9 | the writer of the evidence atomos signs; a fault signs other bytes than the value |
+| crates/atomos-acme/ | major | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | the ACME protocol for both ends; its critical modules are named one by one |
+| crates/atomos-acme/src/attestation.rs | critical | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-16 | the reader of a device's attestation; a fault takes a forged or malformed statement to the CA |
+| crates/atomos-acme/src/binding.rs | critical | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-18 | External Account Binding's MAC; a fault makes an account without the external account's key |
+| crates/atomos-acme/src/client.rs | major | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-15 | the client's automaton |
+| crates/atomos-acme/src/harness.rs | minor | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | the reference store, authority and software key of the tests and the fuzz target, compiled for no program |
+| crates/atomos-acme/src/http.rs | major | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-15 | the messages as values |
+| crates/atomos-acme/src/json.rs | major | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-19 | JSON read and refused at its place |
+| crates/atomos-acme/src/jws.rs | critical | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-1; REQ-ACME-2 | a request's JWS read and verified; a fault believes a request nobody signed |
+| crates/atomos-acme/src/key.rs | critical | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-4; REQ-ACME-5 | the account key, its verification and thumbprint; a fault verifies a forged signature |
+| crates/atomos-acme/src/lib.rs | major | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | declares the modules |
+| crates/atomos-acme/src/nonce.rs | critical | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-6 | the nonce; a fault takes a request twice |
+| crates/atomos-acme/src/problem.rs | major | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-9 | problem documents |
+| crates/atomos-acme/src/renewal.rs | major | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-17 | renewal information |
+| crates/atomos-acme/src/resource.rs | major | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-20 | the objects |
+| crates/atomos-acme/src/server/ | critical | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-6; REQ-ACME-7; REQ-ACME-8 | the server's verification of a request and its resources' owners; a fault acts on another account's request |
+| crates/atomos-acme/src/status.rs | major | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md); REQ-ACME-11; REQ-ACME-12; REQ-ACME-13 | the states and their transitions |
 | crates/atomos-diff/ | major | [0387](../decisions/0387-one-difference-of-sequences-atomos-diff.md) | the one difference of sequences; its critical module is named |
 | crates/atomos-diff/src/lib.rs | major | [0387](../decisions/0387-one-difference-of-sequences-atomos-diff.md) | declares the modules |
 | crates/atomos-diff/src/matched.rs | critical | [0387](../decisions/0387-one-difference-of-sequences-atomos-diff.md); REQ-CI-509; REQ-CI-510; REQ-CI-511 | the alignment a fold's merge rests on; a fault loses a deletion or a row silently |

@@ -1,0 +1,55 @@
+[package]
+name = "atomos-acme"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "ACME (RFC 8555) for both ends, protocol only (decision 0385): the objects, the JWS a request is signed in and its verification, a client as an automaton its caller drives over any transport, the server's verification and state transitions over a store its caller keeps, ACME Renewal Information (RFC 9773), device-attest-01's attestation object and External Account Binding"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# device-attest-01's attestation object, read by the workspace's one CBOR
+# codec (decision 0322).
+atomos-cbor = { workspace = true }
+# What every signature, digest, MAC and base64url of the protocol is made
+# and checked with: the one crate that chooses cryptography (decision 0074).
+atomos-cryptography = { workspace = true }
+# A refusal said with every cause under it, as a problem's detail (§5d
+# rule 39).
+atomos-error = { workspace = true }
+# The place a refusal of a JSON body names, in the one place type every
+# reader of a text format names (C-REFUSALS-1).
+atomos-yaml = { workspace = true }
+# The instants an order, an authorization and a renewal window are bounded
+# by, written as RFC 3339 writes them.
+jiff = { workspace = true }
+# The JSON objects of RFC 8555, as atomos reads JSON everywhere.
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+# A refusal, an error of the crate's own.
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A test's MAC key, held as every secret is (decision 0156).
+atomos-secret = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Requests signed and changed, and any body read without a panic (§7).
+proptest = { workspace = true }
+
+[features]
+# The reference store and authority the fuzz target `drive_acme_server`
+# drives the server half with (`harness`, CONTRIBUTING §7): off in every
+# program.
+harness = []
+
+[lints]
+workspace = true
