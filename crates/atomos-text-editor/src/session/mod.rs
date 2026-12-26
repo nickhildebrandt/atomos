@@ -589,8 +589,7 @@ impl Session {
 
     /// `document` began or ended a read, during which its changes write no
     /// draft. A read that ends with text due a draft -- standard input's,
-    /// held nowhere else, with what was typed into it meanwhile -- has it
-    /// queued, as a change would.
+    /// held nowhere else -- has it queued, as a change would.
     fn reading_changed(&self, document: &Document) {
         if !document.loading() && document.needs_draft() && document.draft_due() {
             self.queue_draft(document);
@@ -599,13 +598,13 @@ impl Session {
 
     /// Writes `document`'s draft once its text has rested for the
     /// preferences' delay, the program held until it is written; never
-    /// while the document was read in part, which would write the text that
-    /// failed to come in over a draft that may hold it, nor while it is
-    /// being read -- read again as the administrator, say -- which would
-    /// write the text half read.
+    /// after the document's read failed, which would write the text it
+    /// held, not the file's, over a draft that may hold the person's, nor
+    /// while it is being read -- read again as the administrator, say --,
+    /// whose end replaces the text.
     fn queue_draft(&self, document: &Document) {
         let imp = self.imp();
-        if !self.kept() || document.loading() || document.is_partial() {
+        if !self.kept() || document.loading() || document.read_failed() {
             return;
         }
         let id = document.draft_id();
@@ -628,7 +627,7 @@ impl Session {
                 // ends where its text is due one (`Self::reading_changed`).
                 let Some(document) = weak
                     .upgrade()
-                    .filter(|document| !document.is_partial() && !document.loading())
+                    .filter(|document| !document.read_failed() && !document.loading())
                 else {
                     return;
                 };
@@ -845,7 +844,7 @@ impl Session {
                 session.remember(&document);
                 // A document being read keeps its draft as it is, and its
                 // page is kept with it (see [`kept_window`]).
-                if document.is_modified() && !document.is_partial() && !document.loading() {
+                if document.is_modified() && !document.read_failed() && !document.loading() {
                     unkept.extend(session.drafted_at_quit(&document).await);
                 } else {
                     discard_stale_draft(&document);
@@ -1242,7 +1241,7 @@ async fn exists(file: &gio::File) -> bool {
 /// the program quit, first never saw).
 fn discard_stale_draft(document: &Document) {
     if !document.loading()
-        && !document.is_partial()
+        && !document.read_failed()
         && !document.draft_due()
         && (document.file().is_some() || document.char_count() == 0)
     {

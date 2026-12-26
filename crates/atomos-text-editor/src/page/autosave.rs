@@ -81,7 +81,7 @@ impl Page {
             && !document.is_draft()
             && !document.is_administrator()
             && !document.was_restored()
-            && !document.is_partial()
+            && !document.read_failed()
             && !document.loading()
             && !document.read_only()
             && !document.externally_modified()
