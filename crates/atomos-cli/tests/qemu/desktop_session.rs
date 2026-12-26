@@ -13,8 +13,9 @@
 //! sound services' confinement (decision 0220, measurement 0157); and the
 //! compositor's frames drawn by their damage, each held to the same frame
 //! drawn whole, and measured (roadmap M22.6, measurement 0155). And the
-//! session as its person finds it under Secure Boot, where every app draws
-//! (M12.1), and its time from the kernel's start to the compositor serving
+//! session as its person finds it under Secure Boot, where no app runs
+//! until it is opened and every app, opened, draws (M12.1), and its time
+//! from the kernel's start to the compositor serving
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
 //! measurement 0193); a secret an app keeps that no monitor of the
 //! session bus reads (decision 0242); the pointer on a virtio GPU's
@@ -49,7 +50,7 @@ use crate::acceptance::desktop::{
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks,
     an_ended_app_leaves_no_picture, as_ada, dmabuf_line, every_app_draws, from_power_on,
     handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, served, spread,
-    the_compositor_s_cost, timed_by_fences,
+    the_compositor_s_cost, timed_by_fences, until_logged_in,
 };
 use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
 use crate::acceptance::frames::frames_of_a_session;
@@ -235,8 +236,9 @@ fn a_sound_card_s_first_sight_measured() {
 #[test]
 fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
     // Roadmap M22.6: the compositor, its check switched on, holds every
-    // frame it draws by its damage to the same frame drawn whole, while the
-    // session's apps draw and a sentence is typed -- and none differs.
+    // frame it draws by its damage to the same frame drawn whole, while
+    // every app of the kit, opened by its name on the session bus, draws
+    // and a sentence is typed -- and none differs.
     let at = workspace();
     let desktop = a_desktop_machine(&at).session();
     frames_of_a_session(&desktop.machine, desktop.port, &desktop.key, true);
@@ -321,9 +323,12 @@ fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
     // started twenty times in her session, by the processor time each
     // start spent, and fontconfig's start alone -- on the image as built,
     // and on one built without its caches for the difference they make.
+    // Every app of the kit opened first, as the measurement's earlier runs
+    // had them all running beside the starts; each app measured is opened
+    // by its name on the session bus at each start, as a launcher opens it.
     let at = workspace();
     let desktop = a_desktop_machine(&at).session();
-    acceptance::desktop::the_session_s_apps_run(&desktop.machine, desktop.port, &desktop.key);
+    acceptance::desktop_apps::every_app_opened(&desktop.machine, desktop.port, &desktop.key);
     acceptance::caches::the_starts_measured(
         desktop.port,
         (&desktop.key, &at.join("keys/ssh-root")),
@@ -447,8 +452,9 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     // hold all but the services' floor -- three fifths in memory and three
     // twentieths more in compressed swap -- where a quarter starved it, and
     // the services are guaranteed their share of the floor. With the
-    // compositor and every app running, none of them in swap at rest after
-    // the start: an SSH login of the person's own
+    // compositor running and every app opened by its name on the session
+    // bus, as a launcher opens it, none of them in swap at rest after the
+    // start: an SSH login of the person's own
     // that fills its /tmp, /var/tmp and /dev/shm is killed at its fifth,
     // inside its own scope, and the session keeps every process; a second
     // account's service manager that runs more than its account may hold is
@@ -686,10 +692,15 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // A machine with a desktop session, as its person finds it (M12.1): under
     // Secure Boot, straight into ada's session -- the session's unit logs her
     // in on the first console and runs the compositor, which serves on the
-    // screen, the time it took said and measured apart (measurement 0208) --
-    // and every app of the kit draws its window there, each held alone on the screen
-    // to its reference picture, with ada's settings that make each draw one
-    // picture at any moment set first. And what F1 opens (M12.16): the
+    // screen, the time it took said and measured apart (measurement 0208), and
+    // reveals the session, its shell's bar drawn, the time from power-on said
+    // -- where no app of the kit runs until it is opened, held first, as the
+    // exact set, none; and every app of the kit, opened by its name on the
+    // session bus as a launcher opens it, draws its window there, each held
+    // alone on the screen to its reference picture, with ada's settings
+    // that make each draw one picture at any moment set first. Every step
+    // that needs an app opens it so, never by its unit; an app is stopped
+    // by its unit. And what F1 opens (M12.16): the
     // atomos Manual's HTML at /usr/share/doc/atomos/html, claimed whole by
     // the machine itself -- every page of its desktop part, what it loads
     // and links to, its search index -- and a page handed to the desktop
@@ -698,15 +709,14 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // runs yet (the stand-in for M22.12). The compositor's privileged
     // interfaces on ada's bus (decision 0219): a call from a login refused,
     // and the portal's installed unit given its picture, which flashes. The
-    // Settings' Sound page shows the machine's sound card (M22.75). Booted
-    // once more, each claim is broken: a page moved aside, the browser's
-    // program moved aside. And before the apps draw, hostile clients of the
-    // compositor (M22.8): one that floods it and one past its objects, each
-    // ended alone, the compositor built to unwind serving on with the apps
-    // on the screen -- every app then still running and drawing its picture.
-    // An app killed leaves no picture on the screen: its window, unchanged
-    // while its process is stopped, is gone once it is killed, the time
-    // printed (REQ-COMPOSITOR-2, M22.320).
+    // Settings' Sound page shows the machine's sound card (M22.75). And
+    // before the apps draw, hostile clients of the
+    // compositor (M22.8), every app of the kit opened first: one that floods
+    // it and one past its objects, each ended alone, the compositor built to
+    // unwind serving on with the apps on the screen -- every app then still
+    // running and drawing its picture. An app killed leaves no picture on the
+    // screen: its window, unchanged while its process is stopped, is gone
+    // once it is killed, the time printed (REQ-COMPOSITOR-2, M22.320).
     // Text passes from the Calculator to the Text Editor (M22.5, D-10):
     // copied and pasted, pasted from the primary selection by the middle
     // button, and dragged and dropped. And an action the Console offers on
@@ -715,18 +725,19 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // and a command typed into the Console's window runs in it (M22.411).
     // And through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193). Before the hostile
-    // clients, ada logs out with every app open and is logged in again
-    // (M0.200): her session ends cleanly; she logs out and in twice more,
-    // every app up each time (M0.203), and every step after is of her last
-    // login. And the shell before the logout (D-20261222-2030): its
+    // clients, ada opens every app and logs out with them open, and is
+    // logged in again (M0.200): her session ends cleanly, and the apps
+    // closed with it stay closed -- none runs in the new session until she
+    // opens it again, and then for its compositor; she logs out and in
+    // twice more, the same each time (M0.203), and every step after is of
+    // her last login. And the shell before the logout (D-20261222-2030): its
     // components units of ada's session, the bar drawn and its quick
     // settings opened and closed, a killed component's restart scheduled at
     // its wait and the component served again, a crash loop and a component
     // failing at every start paced and never given up -- and the new
-    // session's components counted afresh. Last of all its compositor is
-    // killed: every app runs again for the one started after it, and the
-    // unit that finds what the machine draws with runs again with its
-    // unit's own restart. The machine is handed nothing of the test's
+    // session's components counted afresh. The ends of its compositor, with
+    // a boot made to break what the machine claims, are a test of their
+    // own, below, as is its console's holder. The machine is handed nothing of the test's
     // environment, so that a run that blesses its pictures draws what one
     // that does not draws (CONTRIBUTING.md §5d rule 32).
     let at = workspace();
@@ -740,6 +751,19 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         key,
         told,
     } = powered_on.session();
+    // The first thing held of her session (rulebook R22.63): no app of the
+    // kit ran in it -- its target wants none, and an app starts only when
+    // it is opened, by its name on the session bus (decision 0239). Held
+    // before any step opens one, by the starts the journal names, not by
+    // what runs now: an app unit started with no call ends by itself after
+    // GLib's ten seconds unused. A session's target that wants an app unit
+    // turns it red, naming the apps it ran.
+    let root = at.join("keys/ssh-root");
+    acceptance::desktop_apps::no_app_ran_since_login(&machine, port, (&key, &root));
+    // And what does start with it runs (rulebook R22.63): her session's
+    // target, the graphical session, the alarm service and the Secret
+    // Service, and the shell's parts.
+    acceptance::desktop_apps::the_session_s_own_units_run(port, &key);
     let said = plain(told.said());
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
@@ -766,63 +790,35 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     the_manual_and_its_browser_answered(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
     nothing_failed_to_start(&said);
-    acceptance::desktop::the_compositor_is_told_its_session_by_systemd(
-        port,
-        &at.join("keys/ssh-root"),
-    );
-    let shell = the_shell_of_her_first_session(&machine, port, (&key, &at.join("keys/ssh-root")));
-    // A logout (M0.200): ada logs out with every app open, the compositor
-    // ends cleanly and leaves nothing, and she is logged in again, and
-    // twice more -- every step after this one is of her last login.
-    acceptance::desktop_logout::the_person_logs_out_and_back_in(
-        &machine,
-        port,
-        (&key, &at.join("keys/ssh-root")),
-        &at,
-    );
+    acceptance::desktop::the_compositor_is_told_its_session_by_systemd(port, &root);
+    let shell = the_shell_of_her_first_session(&machine, port, (&key, &root));
+    // A logout (M0.200): ada opens every app and logs out with them open,
+    // the compositor ends cleanly and leaves nothing, and she is logged in
+    // again, no app running until she opens it, and twice more -- every
+    // step after this one is of her last login.
+    acceptance::desktop_logout::the_person_logs_out_and_back_in(&machine, port, (&key, &root), &at);
     // The new session's components, started afresh: their restarts counted
     // from nought again.
-    acceptance::desktop_shell::a_new_session_starts_every_component_afresh(
-        port,
-        &at.join("keys/ssh-root"),
-        shell,
-    );
+    acceptance::desktop_shell::a_new_session_starts_every_component_afresh(port, &root, shell);
     her_settings_for_the_pictures(&machine, port, &key);
     hostile_clients_end_alone(&machine, port, &key, &at);
-    every_app_draws(
-        &machine,
-        port,
-        (&key, &at.join("keys/ssh-root")),
-        &at.directory("screens"),
-    );
+    every_app_draws(&machine, port, (&key, &root), &at.directory("screens"));
     an_ended_app_leaves_no_picture(&machine, port, &key);
     acceptance::desktop_menus::a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
         &machine,
         port,
-        (&key, &at.join("keys/ssh-root")),
+        (&key, &root),
     );
     an_alarm_opens_the_clocks(&machine, port, &key);
-    acceptance::desktop::a_frozen_app_is_shown_as_not_responding(
-        &machine,
-        port,
-        &key,
-        &at.join("keys/ssh-root"),
-    );
+    acceptance::desktop::a_frozen_app_is_shown_as_not_responding(&machine, port, &key, &root);
     acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, &key);
     text_passes_between_two_apps(&machine, port, &key);
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
     acceptance::desktop::chromium_keeps_its_app_identity(port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
-    let root = at.join("keys/ssh-root");
     only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
     the_settings_show_the_sound_card(&machine, port, &key);
-    the_graphics_device_is_the_compositor_s_alone(&machine, port, (&key, &root));
-    // What the machine draws with found again as the compositor, killed,
-    // is started again by its unit: last, as her apps go with it.
-    acceptance::desktop_shell::the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
-        port, &root,
-    );
     // The session's work thrashed nothing out of memory (measurement 0193).
     acceptance::desktop_memory::nothing_was_killed_for_memory(
         &machine,
@@ -831,22 +827,46 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         "after the session's work",
     );
     nothing_failed_to_start(&plain(&machine.said()));
-    // Its compositor killed (M0.203): another serves, and every app
-    // runs again for it.
-    acceptance::desktop_logout::the_compositor_killed_comes_back_with_every_app(
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+/// Verifies: R22.63, roadmap M0.203. Technique: scenario. Oracle: observation.
+#[test]
+fn a_desktop_session_s_compositor_ended_leaves_its_apps_closed() {
+    // The ends of a desktop session's compositor, on a machine of their
+    // own after its first login, beside the session's work (the test
+    // above), so that none waits on a step of that work. The graphics
+    // device the compositor's alone (decision 0293). What the machine draws
+    // with found again as the compositor, killed, is started again by its
+    // unit. Its compositor killed with every app open (M0.203, rulebook
+    // R22.63): the apps end with their display and stay closed, each end
+    // said a failure by ada's service manager, another compositor serves,
+    // and every app opened again runs for it. Booted once more, made to
+    // break what it claims (Q-230).
+    let at = workspace();
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        ..
+    } = a_desktop_machine(&at).session();
+    let root = at.join("keys/ssh-root");
+    until_logged_in(&machine, port, &key);
+    the_graphics_device_is_the_compositor_s_alone(&machine, port, (&key, &root));
+    acceptance::desktop_shell::the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
+        port, &root,
+    );
+    acceptance::desktop_logout::a_killed_compositor_s_apps_stay_closed_until_opened_again(
         &machine,
         port,
         (&key, &root),
     );
-
-    // Last of all, as it ends the session: the console held against every
-    // way her processes took it, and the session ended with its holder.
-    the_console_stays_its_holder_s(&machine, port, (&key, &root));
+    nothing_failed_to_start(&plain(&machine.said()));
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-
-    // Booted once more, made to break what it claims (Q-230).
     broken_again(
         &its_raw_disk(&at),
         its_hardware(&at, user_network()),
@@ -858,7 +878,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
 /// The start of the desktop machine `powered_on`, built in `at`, as it is
 /// watched from power-on: handed nothing of the test's environment, what
 /// was built said, and the times to the compositor serving and to the
-/// first app's window said.
+/// session's first screen as ada finds it said.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -870,13 +890,38 @@ fn its_start_said(powered_on: &PoweredOn<DesktopMachine>, at: &Path) {
     // what a person waits is measured on a quiet machine (CONTRIBUTING.md
     // §5d rule 45), and this test shares its machine.
     let after = served(powered_on.watched());
-    // From power-on to the first app's window, read from the screen only
-    // once the compositor serves, so as not to slow the start measured
-    // above: what the kiosk's power-on time is compared with.
-    let first_app =
-        acceptance::desktop::first_app_frame(powered_on.watched(), powered_on.powered_on(), after);
-    println!("the compositor served {after:?} after the kernel started");
-    println!("the first app's window: {first_app:?} after power-on");
+    // From power-on to the session's first screen as ada finds it -- the
+    // compositor's word that it reveals the session, its shell's bar drawn,
+    // as no app starts at login -- read from the console as the kiosk's
+    // program's first frame is: what the kiosk's power-on time is compared
+    // with.
+    let (revealed, shown) =
+        acceptance::desktop::the_session_revealed(powered_on.watched(), powered_on.powered_on());
+    println!(
+        "the compositor served {after:?} after the kernel started; the session's first screen: \
+         revealed {revealed:?} after the kernel started, {shown:?} after power-on"
+    );
+}
+
+/// Verifies: decision 0293's rule 2. Technique: scenario. Oracle: observation.
+#[test]
+fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
+    // Rule 2's console (decision 0293), on a machine of its own after its
+    // first login, as it ends the session: the console held against every
+    // way her processes took it, and the session ended with its holder.
+    let at = workspace();
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        ..
+    } = a_desktop_machine(&at).session();
+    let root = at.join("keys/ssh-root");
+    until_logged_in(&machine, port, &key);
+    the_console_stays_its_holder_s(&machine, port, (&key, &root));
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
 }
 
 /// The shell of her first session (D-20261222-2030): each component a
@@ -1188,8 +1233,10 @@ fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_
 #[test]
 fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_in_files() {
     // Roadmap M22.23 (the owner, 2026-12-18): ada's home a dataset of the
-    // machine's pool, snapshotted by the backup's names; Files, in its
-    // app's unit, lists her file's version from the snapshot directory and
+    // machine's pool, snapshotted by the backup's names; her session
+    // logged in to with no app running, Files, opened by its name on the
+    // session bus for her folder and run in its app's unit by the bus,
+    // lists her file's version from the snapshot directory and
     // restores it beside the file by the keys a person presses; she reads
     // her snapshots herself, the first look's time said; and the breakers
     // of the boundaries -- a snapshot is read-only, a file she could not
@@ -1197,7 +1244,7 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
     // it, and a snapshot open while it is thinned stays until it is closed.
     // Her home is hers as the image gives it, the dataset's top root's as
     // ZFS made it: her session keeps its secrets and alarms there.
-    use acceptance::desktop::the_session_s_apps_run;
+    use acceptance::desktop_apps::no_app_ran_since_login;
     use acceptance::versions::{
         a_desktop_whose_home_is_a_dataset, earlier_versions_of_a_person_s_files, her_home_is_hers,
     };
@@ -1207,7 +1254,7 @@ fn a_person_s_earlier_versions_are_read_from_her_home_s_snapshots_and_restored_i
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
     every_claim_it_makes_about_itself(&said, &[], 30);
-    the_session_s_apps_run(&machine, port, &key);
+    no_app_ran_since_login(&machine, port, (&key, &root));
     her_home_is_hers(&said, port, (&key, &root));
     earlier_versions_of_a_person_s_files(&machine, port, (&key, &root));
 }

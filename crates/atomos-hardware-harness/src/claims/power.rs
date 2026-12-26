@@ -13,8 +13,18 @@
 //! wakeups ([`crate::interrupts`]). No bound holds them yet: SP-20's is
 //! against GNOME 48's power on the same machine, measured once and frozen,
 //! which is not measured yet, so the claim is recorded for the trend.
+//!
+//! Idle is a session with nothing started (rulebook R22.63): the apps that
+//! run as the window opens and as it closes are read from the persons'
+//! control groups and said, and a window where any app ran says nothing of
+//! the idle machine -- its measures are kept, its verdict invalid. The
+//! empty session's power (QA's run of this claim on the test laptop, roadmap
+//! M22.430) is held to the 298 mW measured before the apps stopped starting
+//! at login only so.
 
 use std::time::Duration;
+
+use atomos_peer::unit::{APP_SLICE, app_named};
 
 use crate::command::Settings;
 use crate::energy::{self, Reading};
@@ -27,13 +37,46 @@ use crate::record::{Measure, Record, Unit, Verdict};
 pub const CLAIM: &str = "power";
 
 /// What the claim traces to.
-pub const REQUIREMENTS: [&str; 4] = ["SP-20", "SP-11", "M22.33", "0263"];
+pub const REQUIREMENTS: [&str; 5] = ["SP-20", "SP-11", "M22.33", "0263", "R22.63"];
 
 /// Seconds at idle where none are given.
 pub const SECONDS: u32 = 60;
 
 /// Where the machine's power supplies are.
 pub const SUPPLIES: &str = "/sys/class/power_supply";
+
+/// Where the persons' control groups are: a person's service manager's
+/// below each, `user-<uid>.slice/user@<uid>.service`, her apps in its
+/// [`APP_SLICE`].
+pub const PERSONS: &str = "/sys/fs/cgroup/user.slice";
+
+/// The apps that run on `machine`, by their units' names, sorted: each
+/// unit of a person's app slice that names an app
+/// ([`atomos_peer::unit::app_named`]) and whose control group holds a
+/// process (`populated 1` in its `cgroup.events`).
+fn apps_running(machine: &Machine) -> Vec<String> {
+    let mut apps = Vec::new();
+    for person in machine.names(PERSONS) {
+        let slice = format!("{PERSONS}/{person}");
+        for manager in machine.names(&slice) {
+            if !manager.starts_with("user@") {
+                continue;
+            }
+            let group = format!("{slice}/{manager}/{APP_SLICE}");
+            for unit in machine.names(&group) {
+                let events = machine.text(&format!("{group}/{unit}/cgroup.events"));
+                if app_named(&unit).is_some()
+                    && events.is_ok_and(|events| events.lines().any(|line| line == "populated 1"))
+                {
+                    apps.push(unit);
+                }
+            }
+        }
+    }
+    apps.sort();
+    apps.dedup();
+    apps
+}
 
 /// A battery's state at one moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -110,7 +153,9 @@ pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) ->
     let package = Reading::of(machine, start);
     let counted = interrupts(machine);
     let charged = batteries(machine);
+    let opening = apps_running(machine);
     pace.pause(Duration::from_secs(u64::from(seconds)));
+    let closing = apps_running(machine);
     let end = pace.now();
     let milliseconds = (end - start) / 1_000_000;
     record
@@ -147,6 +192,21 @@ pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) ->
     battery(&mut record, &charged, &batteries(machine), milliseconds);
     if record.measures.is_empty() {
         record.verdict = Verdict::Unmet;
+    }
+    let mut ran = opening;
+    ran.extend(closing);
+    ran.sort();
+    ran.dedup();
+    if ran.is_empty() {
+        record
+            .evidence
+            .push("no app ran as the window opened or as it closed".to_owned());
+    } else {
+        record.evidence.push(format!(
+            "apps ran over the window, so it says nothing of the idle machine: {}",
+            ran.join(" ")
+        ));
+        record.verdict = Verdict::Invalid;
     }
     record
 }
@@ -345,7 +405,8 @@ mod tests {
                 "the machine was left alone for 10000 ms",
                 "the processor package's power was not measured: /sys/class/powercap/intel-rapl:0/energy_uj could not be read: No such file or directory (os error 2)",
                 "the interrupts were not counted: /proc/interrupts could not be read: No such file or directory (os error 2)",
-                "the machine has no battery"
+                "the machine has no battery",
+                "no app ran as the window opened or as it closed"
             ]
         );
     }
@@ -465,6 +526,64 @@ mod tests {
                 .evidence
                 .iter()
                 .any(|line| line.starts_with("BAT0 was \"\""))
+        );
+    }
+
+    /// `unit`'s control group in the app slice of the person 1000's
+    /// manager, holding a process or not.
+    fn an_app_group(machine: &Machine, unit: &str, populated: bool) {
+        let group = format!(
+            "{}/user-1000.slice/user@1000.service/app.slice/{unit}",
+            super::PERSONS
+        );
+        std::fs::create_dir_all(machine.path(&group)).expect("laid out");
+        machine
+            .write(
+                &format!("{group}/cgroup.events"),
+                &format!("populated {}\nfrozen 0\n", u8::from(populated)),
+            )
+            .expect("written");
+    }
+
+    #[test]
+    fn a_window_where_an_app_ran_says_nothing_of_the_idle_machine_and_names_it() {
+        // Verifies: R22.63. Technique: equivalence classes of a person's
+        // app slice -- an app's unit holding a process, an app's unit
+        // emptied, a unit of no app holding one. Oracle: specification,
+        // the verdict and the units named.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(directory.path(), "Discharging\n");
+        an_app_group(&machine, "app-de.ts13.atomos.Calculator.service", true);
+        an_app_group(&machine, "app-de.ts13.atomos.Clocks.service", false);
+        an_app_group(&machine, "dbus.service", true);
+        let record = measured(&machine, &ten_seconds(), &mut idle(&machine));
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert_eq!(
+            record.evidence.last().map(String::as_str),
+            Some(
+                "apps ran over the window, so it says nothing of the idle machine: \
+                 app-de.ts13.atomos.Calculator.service"
+            )
+        );
+        // Its measures are kept, for whoever reads why.
+        assert_eq!(
+            value(&record, "package-power"),
+            Some((1_500, Unit::Milliwatts))
+        );
+    }
+
+    #[test]
+    fn a_window_where_no_app_ran_is_recorded_and_says_so() {
+        // Verifies: R22.63. Technique: equivalence class -- an app's unit
+        // emptied, the empty session. Oracle: specification.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = laid_out(directory.path(), "Discharging\n");
+        an_app_group(&machine, "app-de.ts13.atomos.Clocks.service", false);
+        let record = measured(&machine, &ten_seconds(), &mut idle(&machine));
+        assert_eq!(record.verdict, Verdict::Recorded, "{record:?}");
+        assert_eq!(
+            record.evidence.last().map(String::as_str),
+            Some("no app ran as the window opened or as it closed")
         );
     }
 }
