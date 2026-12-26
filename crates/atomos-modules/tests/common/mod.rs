@@ -206,6 +206,25 @@ const INSTALLED_UNITS: &[(&str, &str, &str, &str)] = &[(
     "WantedBy=bluetooth.target\nAlias=dbus-org.bluez.service",
 )];
 
+/// `entries`, each at its path, laid into `image` as dpkg unpacks a
+/// package's files and its presets link its units: systemd's directories
+/// open to it, as to the package manager.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+pub(crate) fn unpacked(image: &mut Rootfs, entries: Vec<(&str, Entry)>) {
+    image
+        .undergo(
+            &[],
+            entries
+                .into_iter()
+                .map(|(path, entry)| (path.trim_start_matches('/').to_owned(), entry))
+                .collect(),
+        )
+        .expect("laid as a package lays it");
+}
+
 /// The units of [`INSTALLED_UNITS`] of each package in `packages`, laid into
 /// `image` as dpkg would unpack them.
 #[expect(
