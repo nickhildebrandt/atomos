@@ -184,6 +184,11 @@ pub const MODES: &[Mode] = &[
         run: |machine, context, _, _| floor_record(machine, context.today),
     },
     Mode {
+        words: &["floor", "recorded"],
+        starter: Starter::Unit,
+        run: |machine, _, _, _| floor_recorded(machine),
+    },
+    Mode {
         words: &["floor", "raise"],
         starter: Starter::Unit,
         run: |machine, context, _, output| floor_raise(machine, context.today, output),
@@ -941,6 +946,67 @@ fn floor_held(machine: &Machine, context: &Context) -> u8 {
     }
 }
 
+/// `floor recorded`: whether the record `floor record` asked for on this
+/// start is what the TPM holds now, as the unit's commands read it back
+/// after they wrote it -- said once, right after the write and before the
+/// counter is raised, which may fail on its own; never before the TPM holds
+/// it, as a stop may cut the write short (decision 0094), and the next start
+/// marked good writes it then. Ends well whatever it found: what the record
+/// holds is judged by `floor held`.
+fn floor_recorded(machine: &Machine) -> u8 {
+    let running = match machine.runs() {
+        Ok(runs) => runs.version,
+        Err(error) => {
+            say(Priority::Warning, atomos_error::said(&error));
+            return 0;
+        }
+    };
+    let recorded = machine.proven().unwrap_or(Proven::Lost(Lost::Unread));
+    said_recorded(machine.asked(), recorded, &running);
+    0
+}
+
+/// Whether the record asked for on this start (`asked`, [`Machine::asked`])
+/// is what the TPM holds (`recorded`), said of the version `running`.
+fn said_recorded(
+    asked: Result<Option<Day>, crate::machine::Error>,
+    recorded: Proven,
+    running: &str,
+) {
+    match asked {
+        Ok(None) => {}
+        Ok(Some(day)) if recorded == Proven::Of(day) => say(
+            Priority::Info,
+            format_args!(
+                "{running} is recorded as the last version proven and marked good in this \
+                 machine's TPM, which a version is held to while the minimum is ahead of the \
+                 clock"
+            ),
+        ),
+        Ok(Some(day)) => {
+            let found = match recorded {
+                Proven::Of(other) => format!("it holds a record of {other}"),
+                Proven::Lost(lost) => lost.to_string(),
+            };
+            say(
+                Priority::Warning,
+                format_args!(
+                    "{running} is not recorded as the last version proven: a record of {day} was \
+                     asked for, and read back from the TPM, {found}; the next start marked good \
+                     writes it"
+                ),
+            );
+        }
+        Err(error) => say(
+            Priority::Warning,
+            format_args!(
+                "{}: whether {running} is recorded as the last version proven is not known",
+                atomos_error::said(&error)
+            ),
+        ),
+    }
+}
+
 /// What admits the version `proof` proves where the TPM holds no record of
 /// the last version proven and the minimum is ahead of the clock (decision
 /// 0094): the last day the manifest is taken on
@@ -1033,9 +1099,8 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
         Ok(true) => say(
             Priority::Info,
             format_args!(
-                "{running} is recorded as the last version proven and marked good in this \
-                 machine's TPM, which a version is held to while the minimum is ahead of the \
-                 clock"
+                "{running} is to be written into this machine's TPM as the last version proven \
+                 and marked good"
             ),
         ),
         Ok(false) => {}

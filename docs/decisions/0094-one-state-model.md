@@ -213,6 +213,22 @@ without. It is kept in the TPM, beside the minimum's counter:
   whose authorization stays empty (decision 0078), and `TPM2_Clear` from the
   firmware's menu does the same. A record taken away, or one of no
   version, holds a version closed (below).
+- **A write cut short** (amended 2026-12-26, foldtraind): the raise's unit
+  is stopped by `SIGKILL`, as every unit whose commands each run the first
+  process of a PID namespace of its own is ([measurement
+  0358](../measurements/0358-a-stop-the-kernel-never-delivers.md): systemd
+  waits for such a process at a stop in some boots and kills it at once in
+  others, whatever the stop signal), so a halt or a shutdown may cut its
+  commands as a power cut does. A record already there is replaced by one
+  `TPM2_NV_Write` into the same index, never taken away and defined anew,
+  and a command the TPM was handed is carried out whole: a cut leaves the
+  record before or the new one, never none. Only a first record, or one
+  written under another Secure Boot state -- trusted by nothing already --
+  is defined before it is written: a cut between leaves an index defined
+  and never written, which is no record, as before it, and the next start
+  marked good writes it. The start says the record is written (`... is
+  recorded as the last version proven and marked good ...`) once it has
+  read it back from the TPM, never before.
   Root on any atomos start -- the same PCR 7, an older signed version among
   them -- can write it; that is 0078's residual risk of root, unchanged. A
   `dbx` update changes PCR 7: the next version marked good finds the record

@@ -2216,13 +2216,21 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
     // update's start too (measured 2026-12-23).
     held(&booted, &["updates:blessed", "updates:slot"]);
     crate::acceptance::booted::failed_as_told(&booted, &["updates:floor"]);
+    // Said by the raise's last step once the TPM holds the record, which
+    // the power-off below must not cut short: waited for, not looked for.
+    let recorded = format!(
+        "{} is recorded as the last version proven and marked good in this machine's TPM",
+        update.after
+    );
+    let said = plain(&machine.waiting_for(
+        &format!("{recorded:?} after the last {started:?}"),
+        Timeout::Scenario.duration(),
+        |said| after_the_last(&plain(said), &started).contains(&recorded),
+    ));
     assert!(
-        booted.contains(&format!(
-            "{} is recorded as the last version proven and marked good in this machine's TPM",
-            update.after
-        )),
+        after_the_last(&said, &started).contains(&recorded),
         "{}",
-        tail(&booted)
+        tail(&said)
     );
     machine
         .power_off(Timeout::Boot.duration())

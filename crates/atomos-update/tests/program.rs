@@ -9,6 +9,7 @@
 mod common;
 
 use std::ffi::OsString;
+use std::path::Path;
 
 use atomos_image::disk;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -343,7 +344,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     // the check holds the version that runs to it at every start, and in
     // the minimum's place while it is after tomorrow by a clock its keeper set.
     use atomos_image::floor::DIRECTORY;
-    use atomos_image::floor::proven::{NEXT, REPLACE, written};
+    use atomos_image::floor::proven::{self, NEXT, REPLACE, written};
     let machine = Machine::new(None);
     let context = context(&machine);
     let at = atomos_image::floor::count(
@@ -363,18 +364,26 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
         let count = u64::from_be_bytes(bytes.try_into().expect("eight bytes"));
         machine.proven(Left::Record(count));
     };
+    let asked = machine.path(&format!("{directory}/{}", proven::ASKED));
     // None at its handle, as at a machine's first start: raised to the day
-    // of the version that runs.
+    // of the version that runs, and the ask marked, which `floor recorded` reads
+    // back once the commands ran and takes away: the record said written
+    // after the TPM holds it, never before.
     assert_eq!(ran(&context, &["floor", "record"]), 0);
     assert_eq!(std::fs::read(&next).expect("left"), written(at));
+    assert_eq!(std::fs::read(&asked).expect("marked"), written(at));
     assert!(!replace.exists());
+    cut_before_the_write(&context, (&next, &asked), at);
     written_by_the_commands();
+    assert_eq!(ran(&context, &["floor", "recorded"]), 0);
+    assert!(!asked.exists(), "the mark kept after the write");
     // The raise records nothing of its own any more: the counter alone.
     assert_eq!(
         answered(&context, &["floor", "raise"]),
         (0, format!("{at}\n"))
     );
     assert!(!next.exists());
+    assert_eq!(ran(&context, &["floor", "recorded"]), 0, "nothing asked");
     // Of that day already: nothing left to write.
     assert_eq!(ran(&context, &["floor", "record"]), 0);
     assert!(!next.exists(), "recorded again");
@@ -560,6 +569,55 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
     assert!(next.exists() && replace.exists());
     written_by_the_commands();
     assert!(!replace.exists());
+}
+
+#[test]
+fn what_floor_recorded_finds_otherwise_is_said_and_never_fails_the_raise() {
+    // Decision 0094: `floor recorded` says the record written only where
+    // the TPM holds the day asked for; anything else is a warning, and the
+    // raise goes on. Technique: partition of what it reads -- another
+    // record, a mark not of a record's size, the version that runs not
+    // read.
+    use atomos_image::floor::proven::{ASKED, written};
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
+    let asked = format!("{directory}/{ASKED}");
+    let at = atomos_image::floor::count(
+        atomos_update::floor::day_of(RUNNING)
+            .expect("a day")
+            .number(),
+    );
+    // Another record than the one asked for: said, the mark taken away.
+    machine.proven(Left::Record(at - 1));
+    machine.write(&asked, written(at));
+    assert_eq!(ran(&context, &["floor", "recorded"]), 0);
+    assert!(!machine.path(&asked).exists(), "another record");
+    // A mark not of a record's size: said, and taken away all the same.
+    machine.write(&asked, [0u8; 7]);
+    assert_eq!(ran(&context, &["floor", "recorded"]), 0);
+    assert!(!machine.path(&asked).exists(), "seven bytes");
+    // The version that runs not read -- the minimum's unit left no count:
+    // said, and the raise goes on.
+    std::fs::remove_file(machine.path(&format!("{directory}/{}", atomos_image::floor::COUNT)))
+        .expect("the count the floor's unit left");
+    machine.write(&asked, written(at));
+    assert_eq!(ran(&context, &["floor", "recorded"]), 0);
+}
+
+/// The record of the count `at` left to be written at `next` and its ask
+/// marked at `asked`, cut before the unit's commands wrote it, as a stop's
+/// `SIGKILL` cuts them: nothing written, `floor recorded` says so and
+/// takes the mark away, and the next start marked good asks again.
+fn cut_before_the_write(context: &Context, (next, asked): (&Path, &Path), at: u64) {
+    std::fs::remove_file(next).expect("taken");
+    assert_eq!(ran(context, &["floor", "recorded"]), 0);
+    assert!(!asked.exists(), "the mark of a cut write kept");
+    assert_eq!(ran(context, &["floor", "record"]), 0);
+    assert_eq!(
+        std::fs::read(asked).expect("marked again"),
+        atomos_image::floor::proven::written(at)
+    );
 }
 
 /// The rest of the test before, on `machine` judged as `context` says:
