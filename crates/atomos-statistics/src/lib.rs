@@ -34,6 +34,19 @@
 //! The crate depends on nothing of this project, and of others on
 //! `thiserror`'s derive alone: it is a leaf every side of the workspace may
 //! reach.
+//!
+//! ```
+//! use atomos_statistics::{Level, Sample};
+//!
+//! let sample = Sample::new(&[12.0, 10.0, 11.0, 13.0])?;
+//! assert_eq!(sample.count(), 4);
+//! assert_eq!(sample.median(), 11.5);
+//! assert!((12.0..=13.0).contains(&sample.quantile(Level::percent::<90>())));
+//! // An empty sample and a NaN are refused where the sample is made.
+//! assert!(Sample::new(&[]).is_err());
+//! assert!(Sample::new(&[f64::NAN]).is_err());
+//! # Ok::<(), atomos_statistics::Refused>(())
+//! ```
 
 #![forbid(unsafe_code)]
 
