@@ -82,7 +82,8 @@ camera ! capsfilter ! [jpegparse ! vajpegdec | jpegdec] ! tee
                                                 (while recording, on the processor)
     the encoder: the first row of profile::ENCODERS the registry has and a ranked decoder plays (decision 0330)
     a row whose branch fails before its first frame reached the file gives way to the next (journal says so)
-    pulsesrc device=<chosen> ! audioconvert ! audioresample ! avenc_aac|opusenc ! the muxer   (if sound)
+    pulsesrc device=<chosen> ! queue leaky ! audioconvert ! audioresample ! avenc_aac|opusenc ! the muxer   (if sound)
+    sound and picture begin together: the sound held behind its queue until the picture begins, the picture begun no earlier than the first sample
     tee. ! valve ! queue leaky max-size-buffers=1 ! videorate max-rate=5 drop-only ! [vapostproc] ! videoconvert ! GRAY8 ! fakesink
            valve open in the QR mode alone; handoff -> atomos_qr::read -> bus: atomos-camera-code
 picture: the tee's last frame -> appsrc ! [vapostproc] ! videoconvert ! videoflip ! jpegenc|pngenc ! filesink
@@ -446,11 +447,14 @@ left as upstream has it until it is decided. Issues are
    after the same five seconds. The tee lets the branch go before its end
    of stream enters it, since a branch that ended answers further frames
    with an end the tee passes back to the camera; a recording stopped
-   before its first frame is said as failed at once. The branch opens its
-   file before it joins the pipeline, so that a file that cannot be opened
-   leaves no failed state change behind, which would keep every later
-   recording from starting; the microphone is readied before it, so that
-   a sound server that does not answer is said as that, not as the file.
+   before its encoder took its first frame -- none came, or each was
+   dropped on its way or held until the sound began -- is said as failed
+   at once, its time at nought, and no frame is taken after it. The
+   branch opens its file before it joins the pipeline, so that a file
+   that cannot be opened leaves no failed state change behind, which
+   would keep every later recording from starting; the microphone is
+   readied before it, so that a sound server that does not answer is
+   said as that, not as the file.
    A branch taken away -- finished, failed, stopped before its first frame
    or refused as it joins -- is held out of the pipeline's state changes
    first, then stopped, then removed (GStreamer's locked state): a branch

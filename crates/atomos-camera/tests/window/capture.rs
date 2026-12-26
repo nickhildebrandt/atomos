@@ -44,9 +44,18 @@ pub(crate) const LIBVPX: Encoder = Encoder {
     container: Container::WebM,
 };
 
+/// AV1 by SVT-AV1 in MP4, the table's processor's encoder of MP4 that every
+/// test machine has.
+const SVT_AV1: Encoder = Encoder {
+    element: "svtav1enc",
+    codec: Codec::Av1,
+    library: Library::SvtAv1,
+    container: Container::Mp4,
+};
+
 /// The tests of this module.
 pub(crate) fn capture_tests() -> Vec<Test> {
-    vec![
+    let mut tests = vec![
         Test::new("a_picture_is_a_new_jpeg_in_the_pictures_folder", picture),
         Test::new("a_back_camera_s_picture_is_turned_and_unmirrored", turned),
         Test::new(
@@ -60,6 +69,18 @@ pub(crate) fn capture_tests() -> Vec<Test> {
         Test::new(
             "a_video_in_mp4_with_aac_records_whole_as_h264_s_container_and_sound",
             mp4_with_aac,
+        ),
+        Test::new(
+            "a_recording_s_time_counts_no_frame_its_branch_dropped",
+            dropped_frames,
+        ),
+        Test::new(
+            "a_video_s_sound_and_picture_begin_together",
+            sound_and_picture_together,
+        ),
+        Test::new(
+            "a_video_stopped_before_its_encoder_took_a_frame_is_said_and_leaves_no_file",
+            unframed,
         ),
         Test::new(
             "an_mp4_video_cut_off_while_it_records_plays_up_to_its_last_fragment",
@@ -89,6 +110,14 @@ pub(crate) fn capture_tests() -> Vec<Test> {
             "a_pipeline_let_go_before_its_start_began_never_plays",
             let_go_before_its_start,
         ),
+    ];
+    tests.extend(failure_tests());
+    tests
+}
+
+/// The tests of this module whose capture fails, or whose camera does.
+fn failure_tests() -> Vec<Test> {
+    vec![
         Test::new(
             "a_picture_that_cannot_be_written_is_said",
             unwritable_picture,
@@ -448,15 +477,26 @@ fn recorded_as(
         .record(path, Some(microphone), video)
         .unwrap_or_else(|error| panic!("{}: {}", video.encoder.element, said(&error)));
     recorded_for(window, 2);
+    let counted = pipeline
+        .recorded()
+        .unwrap_or_else(|| panic!("{} records", video.encoder.element));
     pipeline.stop_recording();
     until("the video is finished", || !pipeline.is_recording());
     let (container, codecs, _, length) = discovered(path);
-    // About as long as it ran: its time begins at its first frame, not at
-    // the camera's start.
+    // At least as long as its time said at its stop. How much longer is
+    // the machine's: its sound begins as the recording does, its picture
+    // with the first frame the encoder takes, and the stop comes as the
+    // test's thread is given a processor -- a bound on it failed at 4.7 s
+    // on a starved processor (row 7 of the flakes stage, 2026-12-25).
+    // That its time begins at its first frame, not at the camera's
+    // start, is read from the frames' times
+    // (`a_recording_s_time_counts_no_frame_its_branch_dropped`,
+    // `an_mp4_video_cut_off_while_it_records_plays_up_to_its_last_fragment`).
     assert!(
-        (1000..4000).contains(&length),
-        "{}: {length} ms",
-        video.encoder.element
+        length >= counted.mseconds(),
+        "{}: {length} ms of a video whose time said {counted}, its streams {:?}",
+        video.encoder.element,
+        streams(path, video.container())
     );
     (container, codecs)
 }
@@ -533,12 +573,7 @@ fn mp4_with_aac() {
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
     let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
-    let encoder = Encoder {
-        element: "svtav1enc",
-        codec: Codec::Av1,
-        library: Library::SvtAv1,
-        container: Container::Mp4,
-    };
+    let encoder = SVT_AV1;
     let sound = Container::Mp4.sound(present);
     assert_eq!(
         sound,
@@ -556,11 +591,289 @@ fn mp4_with_aac() {
     closed(&window);
 }
 
-/// The times of the picture's frames a player reads from the MP4 file at
-/// `path`, in order, or why a player cannot read it.
-fn demuxed(path: &Path) -> Result<Vec<gstreamer::ClockTime>, String> {
+/// The frames a recording's branch passes on from its queue before the
+/// first is dropped there, as the queue drops what a branch that cannot
+/// keep up is fed: a second of the test camera's.
+const DROPPED: u32 = 30;
+
+/// Drops the first `dropped` frames that leave the queue of the next
+/// recording's branch added to `graph`, as the queue drops what an
+/// encoder still starting is fed, each frame that left it counted in
+/// `left`: the handler that does so, which the test disconnects once the
+/// recording began. The branch is added to the camera's pipeline before
+/// the tee feeds it, on the thread that records: the probe is in place
+/// before its first frame.
+fn dropping(
+    graph: &gstreamer::Pipeline,
+    dropped: u32,
+    left: &std::sync::Arc<std::sync::atomic::AtomicU32>,
+) -> glib::SignalHandlerId {
+    let left = std::sync::Arc::clone(left);
+    graph.connect_element_added(move |_, branch| {
+        let queue = branch
+            .pads()
+            .into_iter()
+            .find_map(|pad| pad.downcast::<gstreamer::GhostPad>().ok())
+            .and_then(|entry| entry.target())
+            .and_then(|pad| pad.parent_element())
+            .unwrap_or_else(|| panic!("the recording's branch begins with its queue"));
+        let passed = std::sync::Arc::clone(&left);
+        queue
+            .static_pad("src")
+            .unwrap_or_else(|| panic!("the queue's pad"))
+            .add_probe(gstreamer::PadProbeType::BUFFER, move |_, _| {
+                if passed.fetch_add(1, std::sync::atomic::Ordering::SeqCst) < dropped {
+                    gstreamer::PadProbeReturn::Drop
+                } else {
+                    gstreamer::PadProbeReturn::Ok
+                }
+            });
+    })
+}
+
+/// A video's sound and picture begin together, within a frame of each
+/// other, in `WebM` with Opus and in MP4 with AAC, whether or not the
+/// branch dropped its first frames while its encoder started: the sound
+/// begins with the first frame the encoder took, not as the recording
+/// began (2026-12-25: SVT-AV1's start cost a video up to its first 0.9 s
+/// of picture, which its sound kept).
+fn sound_and_picture_together() {
+    let root = scratch("together-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let pipeline = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
+    let graph = shown_graph(&window);
+    let rate = pipeline.choice().rate;
+    let frame = gstreamer::ClockTime::from_nseconds(
+        gstreamer::ClockTime::SECOND.nseconds() * u64::from(rate.denominator)
+            / u64::from(rate.numerator.max(1)),
+    );
+    for (encoder, sound) in [(LIBVPX, Sound::Opus), (SVT_AV1, Sound::Aac)] {
+        for dropped in [0, DROPPED] {
+            let path = root.path().join(format!(
+                "{}-{dropped}.{}",
+                encoder.element,
+                encoder.container.extension()
+            ));
+            let video = profile::video(encoder, sound, pipeline.choice(), 2);
+            let microphone =
+                (TESTED.microphone)(None).unwrap_or_else(|error| panic!("{}", said(&error)));
+            let added = dropping(&graph, dropped, &std::sync::Arc::default());
+            pipeline
+                .record(&path, Some(microphone), &video)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+            graph.disconnect(added);
+            recorded_for(&window, 2);
+            pipeline.stop_recording();
+            until("the video is finished", || !pipeline.is_recording());
+            let streams = streams(&path, encoder.container);
+            let begins = |kind: &str| {
+                streams
+                    .iter()
+                    .find(|(caps, _, _)| caps.starts_with(kind))
+                    .map_or_else(
+                        || panic!("{}: no {kind} in {streams:?}", path.display()),
+                        |(_, begins, _)| *begins,
+                    )
+            };
+            let (picture, sound) = (begins("video/"), begins("audio/"));
+            assert!(
+                picture.max(sound) - picture.min(sound) <= frame,
+                "{}: the picture begins at {picture}, the sound at {sound} ({streams:?})",
+                path.display()
+            );
+        }
+    }
+    closed(&window);
+}
+
+/// Each stream a player reads from the file of `container` at `path`: its
+/// caps' name, when its first buffer begins and when its last ends.
+fn streams(
+    path: &Path,
+    container: Container,
+) -> Vec<(String, gstreamer::ClockTime, gstreamer::ClockTime)> {
+    let demuxer = match container {
+        Container::Mp4 => "qtdemux",
+        Container::WebM => "matroskademux",
+    };
     let graph = gstreamer::parse::launch(&format!(
-        "filesrc location=\"{}\" ! qtdemux ! queue ! fakesink name=end sync=false",
+        "filesrc location=\"{}\" ! {demuxer} name=demuxer",
+        path.display()
+    ))
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .downcast::<gstreamer::Pipeline>()
+    .unwrap_or_else(|_| panic!("a pipeline"));
+    let begun = std::sync::Arc::new(std::sync::Mutex::new(Vec::<(
+        String,
+        gstreamer::ClockTime,
+        gstreamer::ClockTime,
+    )>::new()));
+    let demuxer = graph
+        .by_name("demuxer")
+        .unwrap_or_else(|| panic!("the demuxer"));
+    demuxer.connect_pad_added({
+        let graph = graph.downgrade();
+        let begun = std::sync::Arc::clone(&begun);
+        move |_, pad| {
+            let Some(graph) = graph.upgrade() else {
+                return;
+            };
+            // A sink that does not hold the pipeline in its preroll: the
+            // demuxer feeds every stream from one thread, and a sink
+            // prerolled on one stream would wait for the others.
+            let sink = gstreamer::ElementFactory::make("fakesink")
+                .property("sync", false)
+                .property("async", false)
+                .build()
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+            graph
+                .add(&sink)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+            let taken = sink
+                .static_pad("sink")
+                .unwrap_or_else(|| panic!("the fake sink's pad"));
+            let begun = std::sync::Arc::clone(&begun);
+            let index = std::sync::atomic::AtomicUsize::new(usize::MAX);
+            taken.add_probe(gstreamer::PadProbeType::BUFFER, move |pad, info| {
+                let Some(buffer) = info.buffer() else {
+                    return gstreamer::PadProbeReturn::Ok;
+                };
+                let Some(at) = buffer.pts() else {
+                    return gstreamer::PadProbeReturn::Ok;
+                };
+                let end = at + buffer.duration().unwrap_or(gstreamer::ClockTime::ZERO);
+                let mut begun = begun
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                if let Some(stream) = begun.get_mut(index.load(std::sync::atomic::Ordering::SeqCst))
+                {
+                    stream.2 = stream.2.max(end);
+                    return gstreamer::PadProbeReturn::Ok;
+                }
+                let kind = pad
+                    .current_caps()
+                    .and_then(|caps| {
+                        caps.structure(0)
+                            .map(|structure| structure.name().to_string())
+                    })
+                    .unwrap_or_default();
+                index.store(begun.len(), std::sync::atomic::Ordering::SeqCst);
+                begun.push((kind, at, end));
+                gstreamer::PadProbeReturn::Ok
+            });
+            pad.link(&taken)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+            sink.sync_state_with_parent()
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+        }
+    });
+    let bus = graph.bus().unwrap_or_else(|| panic!("a pipeline's bus"));
+    let ended = graph.set_state(gstreamer::State::Playing).map(|_| {
+        bus.timed_pop_filtered(
+            gstreamer::ClockTime::from_seconds(Timeout::Answer.duration().as_secs()),
+            &[gstreamer::MessageType::Eos, gstreamer::MessageType::Error],
+        )
+    });
+    let _ = graph.set_state(gstreamer::State::Null);
+    match ended
+        .as_ref()
+        .map(|message| message.as_ref().map(|message| message.view()))
+    {
+        Ok(Some(gstreamer::MessageView::Eos(_))) => begun
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone(),
+        Ok(Some(gstreamer::MessageView::Error(error))) => {
+            panic!("{}: {}", path.display(), said(&error.error()))
+        }
+        Ok(_) => panic!("{}: not read to its end in time", path.display()),
+        Err(error) => panic!("{}: {}", path.display(), said(error)),
+    }
+}
+
+/// A recording's time is that of the frames its file holds: those its
+/// branch drops behind its entry, before the encoder -- a machine that
+/// cannot keep up, the branch's first second here -- count for nothing,
+/// so that a video whose time says two seconds plays two seconds. A time
+/// counted as the frames entered the branch said two seconds for a file
+/// of 0.87 s on a starved processor (row 7 of the flakes stage,
+/// 2026-12-25). The file's time begins at the first frame it holds, at
+/// zero, not with the camera, which ran three seconds before.
+fn dropped_frames() {
+    let root = scratch("dropped-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let pipeline = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
+    running(3);
+    let graph = shown_graph(&window);
+    let added = dropping(&graph, DROPPED, &std::sync::Arc::default());
+    let path = root.path().join("dropped.webm");
+    let video = profile::video(LIBVPX, Sound::Opus, pipeline.choice(), 2);
+    pipeline
+        .record(&path, None, &video)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    graph.disconnect(added);
+    recorded_for(&window, 2);
+    let counted = pipeline
+        .recorded()
+        .unwrap_or_else(|| panic!("the video records"));
+    pipeline.stop_recording();
+    until("the video is finished", || !pipeline.is_recording());
+    let (_, codecs, _, length) = discovered(&path);
+    assert_eq!(codecs, ["video/x-vp9"]);
+    // A file runs from its first frame to the end of its last, a frame's
+    // time beyond the frames counted.
+    assert!(
+        length >= counted.mseconds(),
+        "{length} ms of a video whose time said {counted}"
+    );
+    let times = demuxed(&path, Container::WebM).unwrap_or_else(|why| panic!("{why}"));
+    assert_eq!(times.first(), Some(&gstreamer::ClockTime::ZERO));
+    closed(&window);
+}
+
+/// A video stopped once frames entered its branch, but before its encoder
+/// took one -- each dropped on its way, as a frame held until the sound
+/// begins is -- has no picture: it is said as failed, its time stood at
+/// nought, and it leaves no file (2026-12-25: its end finished a file
+/// without a frame, the microphone silent for its first seconds).
+fn unframed() {
+    let root = scratch("unframed-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let pipeline = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
+    let graph = shown_graph(&window);
+    let left = std::sync::Arc::default();
+    let added = dropping(&graph, u32::MAX, &left);
+    started(&window);
+    graph.disconnect(added);
+    until("a frame entered the video's branch", || {
+        left.load(std::sync::atomic::Ordering::SeqCst) > 0
+    });
+    assert_eq!(pipeline.recorded(), None);
+    act(&window, "win.shutter", None);
+    toasted(&window, &translated(messages::VIDEO_FAILED));
+    assert_eq!(window.state(), State::Viewing);
+    assert_eq!(
+        files(&root.path().join("Videos")),
+        Vec::<std::path::PathBuf>::new()
+    );
+    closed(&window);
+}
+
+/// The times of the picture's frames a player reads from the file of
+/// `container` at `path`, in order, or why a player cannot read it.
+fn demuxed(path: &Path, container: Container) -> Result<Vec<gstreamer::ClockTime>, String> {
+    let demuxer = match container {
+        Container::Mp4 => "qtdemux",
+        Container::WebM => "matroskademux",
+    };
+    let graph = gstreamer::parse::launch(&format!(
+        "filesrc location=\"{}\" ! {demuxer} ! queue ! fakesink name=end sync=false",
         path.display()
     ))
     .unwrap_or_else(|error| panic!("{}", said(&error)))
@@ -619,12 +932,7 @@ fn mp4_cut_off() {
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
     running(3);
-    let encoder = Encoder {
-        element: "svtav1enc",
-        codec: Codec::Av1,
-        library: Library::SvtAv1,
-        container: Container::Mp4,
-    };
+    let encoder = SVT_AV1;
     let video = profile::video(encoder, Sound::Aac, pipeline.choice(), 2);
     let path = root.path().join("video.mp4");
     pipeline
@@ -640,7 +948,7 @@ fn mp4_cut_off() {
         std::fs::copy(&path, &cut).unwrap_or_else(|error| panic!("{}", said(&error)));
         // A fragment of a second: its last frame's time a frame short of
         // it.
-        match demuxed(&cut) {
+        match demuxed(&cut, Container::Mp4) {
             Ok(times)
                 if times
                     .first()
@@ -940,7 +1248,9 @@ fn stalled_recording() {
         .choice()
         .rate;
     started(&window);
-    running(1);
+    // A second of frames taken: a video whose encoder took none ends at
+    // once, with nothing to finish.
+    recorded_for(&window, 1);
     // The last frame let pass left the source before it reached the tee,
     // where the camera's last frame is timed: the failure, a bound after
     // that, comes no sooner than a bound after it left -- whatever the
@@ -1002,6 +1312,14 @@ fn retired_stall() {
     // The check, were it left, comes due while the video finishes.
     assert!(atomos_camera::pipeline::stall_bound(rate) <= atomos_camera::pipeline::FINISHING);
     started(&window);
+    // A video whose encoder took no frame yet ends at once, with nothing
+    // to finish; without a sound, the picture begins after
+    // `pipeline::STALL_FLOOR` of its frames.
+    until("the video's first frame is taken", || {
+        window
+            .pipeline()
+            .is_some_and(|pipeline| pipeline.recorded().is_some())
+    });
     let held = provider::held();
     provider::plug(&[]);
     until("no camera is left", || window.state() == State::Absent);
@@ -1414,16 +1732,22 @@ fn failing_branch() {
     closed(&window);
 }
 
-/// A microphone that fails once it has recorded a while: a hundred
-/// buffers, two seconds and more, then an error.
+/// The name of [`broken_late`]'s source, which says its failure.
+const BREAKING: &str = "atomos-test-breaking";
+
+/// A microphone that fails once the test has its source, [`BREAKING`],
+/// say an error, as a source that fails says it on the bus.
 fn broken_late(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
-    super::common::bin("audiotestsrc is-live=true ! identity error-after=100")
+    super::common::bin(&format!("audiotestsrc is-live=true name={BREAKING}"))
 }
 
 /// The recording's branch fails after its first frames reached the file:
 /// the video is not recorded again by another encoder -- its failure is not
 /// its encoder's way's --, the person is told, what was written is kept,
-/// and the camera shows on.
+/// and the camera shows on. The microphone fails once the file holds
+/// what was written: one that failed after a count of its buffers failed
+/// before, once the picture began later, its sound held until then
+/// (2026-12-25, the flakes stage's row 7).
 fn failing_late_branch() {
     let root = scratch("late-branch-");
     let devices = Devices {
@@ -1440,9 +1764,28 @@ fn failing_late_branch() {
     streaming(&window);
     act(&window, "win.mode", Some(&"video".to_variant()));
     act(&window, "win.shutter", None);
+    let videos = root.path().join("Videos");
+    until("the video's first frames reached its file", || {
+        files(&videos)
+            .first()
+            .is_some_and(|video| std::fs::metadata(video).is_ok_and(|metadata| metadata.len() > 0))
+    });
+    let breaking = shown_graph(&window)
+        .by_name(BREAKING)
+        .unwrap_or_else(|| panic!("the microphone records"));
+    breaking
+        .post_message(
+            gstreamer::message::Error::builder(
+                gstreamer::ResourceError::Read,
+                "the microphone failed",
+            )
+            .src(&breaking)
+            .build(),
+        )
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     toasted(&window, &translated(messages::VIDEO_FAILED));
     until("the camera shows on", || window.state() == State::Viewing);
-    let written = files(&root.path().join("Videos"));
+    let written = files(&videos);
     assert_eq!(written.len(), 1, "{written:?}");
     let kept = std::fs::metadata(&written[0]).map_or(0, |metadata| metadata.len());
     assert!(kept > 0, "{}: {kept} bytes", written[0].display());
