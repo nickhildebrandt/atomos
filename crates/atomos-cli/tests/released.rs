@@ -665,6 +665,68 @@ fn the_debian_package_s_maintainer_is_the_project_at_its_one_address() {
     );
 }
 
+/// What `function` of ci/release-flags.sh prints of the checkout the
+/// crates are in, a line each, run by bash.
+fn flags_say(function: &str) -> BTreeSet<String> {
+    let checkout = Path::new(CRATES)
+        .parent()
+        .expect("the checkout the crates are in");
+    let out = atomos_testkit::run::command("bash")
+        .arg("-c")
+        .arg(format!(". \"$1\" && {function} \"$2\""))
+        .arg(function)
+        .arg(FLAGS)
+        .arg(checkout)
+        .output()
+        .expect("bash runs");
+    assert!(
+        out.status.success(),
+        "{function}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Verifies: REQ-CI-493. Technique: exhaustive. Oracle: specification.
+///
+/// The effect stage and the machines' coverage build exactly the programs
+/// no image carries and the tools of the build host that a machine's test
+/// runs, each from its package with its profile, by the one entry point
+/// (`cargo xtask release programs --tested`), and the effect stage lists
+/// the crates of the programs alone, a tool having no directory (M0.447):
+/// the release's own function, run by bash, held to `atomos_programs`'
+/// `PROGRAMS` tested on machines and `TESTED_TOOLS`, among them the device
+/// signer and the hardware harness.
+#[test]
+fn the_effect_stage_builds_the_programs_and_tools_a_machine_s_test_runs_the_table_derives() {
+    let programs = atomos_programs::PROGRAMS
+        .iter()
+        .filter(|program| program.tested_on_machines)
+        .map(|program| {
+            (
+                program.package,
+                program.profile,
+                program.role.directory().trim_start_matches('/'),
+            )
+        });
+    let tools = atomos_programs::TESTED_TOOLS
+        .iter()
+        .map(|tool| (tool.package, tool.profile, "-"));
+    let tested: Vec<(&str, &str, &str)> = programs.chain(tools).collect();
+    assert!(tested.contains(&("atomos-device-signer", "release", "usr/lib/atomos")));
+    assert!(tested.contains(&("atomos-hardware-harness", "release", "-")));
+    assert_eq!(
+        flags_say("release_tested_programs"),
+        tested
+            .iter()
+            .map(|(package, profile, directory)| format!("{package} {profile} {directory}"))
+            .collect::<BTreeSet<_>>()
+    );
+}
+
 /// A checkout whose release set, as the CI's driver writes it, holds
 /// `rows` beneath its head.
 fn checkout(rows: &str) -> tempfile::TempDir {
