@@ -34,10 +34,10 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{
-    SCREEN, as_ada, every_app_stopped, first_screen_that, served, settled, the_session_s_apps_run,
-    timeless,
+    SCREEN, as_ada, console_end, console_past, every_app_stopped, first_screen_that, served,
+    settled, the_session_s_apps_run, timeless,
 };
-use super::frames::{COMMAND, said_after};
+use super::frames::{COMMAND, statistics_line};
 
 /// Where the pointer is moved to, one after another: a grid over the
 /// screen of 1280x800, clear of its edges.
@@ -152,7 +152,7 @@ fn stopped(port: u16, key: &Path) {
 /// compositor, stopped and waited for until it ended, says it showed at
 /// least the first moves on the plane, and it never gave the plane up.
 pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: &Path) {
-    served(machine);
+    served(machine.watched());
     let units = the_session_s_apps_run(machine, port, key);
     let bare = every_app_stopped(machine, port, key);
     let still = timeless(&bare);
@@ -206,14 +206,18 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
 
     // The statistics of the compositor stopped here: an earlier one of the
     // boot -- stopped as a claim killed the workload -- said its own.
-    let before = plain(&machine.said()).len();
+    let from = console_end(machine);
     stopped(port, key);
-    let statistics = said_after(
+    let statistics = console_past(
         machine,
-        before,
-        |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer.duration(),
-    );
+        from,
+        ("the compositor's statistics", Timeout::Answer.duration()),
+        |said| said.lines().any(statistics_line),
+    )
+    .lines()
+    .find(|line| statistics_line(line))
+    .expect("the line waited for")
+    .to_owned();
     println!("{statistics}");
     let console = plain(&machine.said());
     for line in console
