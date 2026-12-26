@@ -1154,6 +1154,14 @@ which made CBOR -- definite lengths read strictly within what a caller
 admits, and one writer in RFC 8949's deterministic form and CTAP2's
 canonical form -- one leaf, `atomos-cbor`, before the attestation, ACME,
 WebAuthn and the passkey store each wrote a reader of their own;
+[decision 0314](docs/decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)
+section 7, which made every diagram atomos generates one engine's,
+`atomos-diagram`, in safe Rust with no external program, and its section
+5, which embeds the documents' typefaces in the page the figures are
+measured for: the faces and their metrics one leaf, `atomos-font`, which
+the engine measures every text by and the page embeds, so that what a
+layout reserves is what a browser draws, read by the one reader of
+TrueType and OpenType decision 0254 names;
 and the dependency audit's item 9 (decision 0086's amendment by this block,
 roadmap M5.159), which made the ingress program's definition a leaf of its
 own, `atomos-ingress-definition`, so that the configuration and the build
@@ -1371,6 +1379,8 @@ can test.
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
+| `atomos-font` | The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them, and a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254) |
+| `atomos-diagram` | atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, and the SVG writer with semantic classes, the house style sheet and the diagram in words |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2109,6 +2119,24 @@ inherited from the workspace, each by the crate it is:
   a security document, the scan, the engine that writes atomos's own
   namespace of a bill and the advisory step to come, reads each format the
   one way (decision 0281).
+- `atomos-font` depends on nothing of this project but `atomos-error`,
+  whose one way of saying an error with every cause under it its reader's
+  refusal is said by (§5d rule 39); of the libraries, on `skrifa`, the one
+  reader of TrueType and OpenType decision 0254 names for every font
+  atomos reads. It is the documents' faces, compiled in, and what a
+  text set in a font measures, pure -- no input or output -- so that the
+  diagram engine and the page that embeds its figures measure and embed
+  the same bytes (decision 0314 section 5).
+- `atomos-diagram` depends on nothing of this project but `atomos-font`,
+  whose faces it measures every text in, `atomos-matching`, whose one
+  table of Unicode's default-ignorable code points it refuses a text that
+  holds one by (a browser draws them as nothing), and `atomos-xml`, whose
+  one escaping its SVG is written with. It lays out, checks and writes
+  figures, pure -- no input or output, no program run -- so that the
+  release document, the Management Plane and the manual draw every
+  diagram the one way (decision 0314 section 7). The layouts on the one
+  dependency model's engine, `atomos-graph`, come with their parts of
+  roadmap M14.52.
 - `atomos-syscall` depends on nothing of this project but
   `atomos-syscall-process`, and any crate may depend on either, PID 1 among
   them: every system call atomos makes beyond the standard library's goes
@@ -3105,13 +3133,13 @@ and a test of it to compare every row with the source (class T).
     only what `lib.rs` defines: accounts, archive, config, confinement,
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, modulekit, modules, netlink,
-    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
+    oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control, diagram. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
     `usage` beside its store at the root, matching's `usage` beside its
-    matching at the root -- and escl-simulator, https, revision, tui and version are one file each.
+    matching at the root -- and escl-simulator, font, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,

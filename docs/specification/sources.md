@@ -105,7 +105,7 @@ entered by the block that adds it.
 | [0084](../decisions/0084-the-continuity-model.md) | amended by [0154](../decisions/0154-one-taxonomy-of-findings.md) | in force in part; superseded in part by [0127](../decisions/0127-volumes-replicated-by-atomos.md) | owed: CLUSTER, BACKUP, CONFIG |
 | [0085](../decisions/0085-atomos-as-a-switch.md) | amended 2026-12-20 | in force | REQ-FIREWALL-150, REQ-FIREWALL-151; owed: NET, IDENTITY |
 | [0086](../decisions/0086-xdp-and-the-dhcp-limit.md) | amended 2026-12-25 | in force | REQ-FIREWALL-87, REQ-FIREWALL-98, REQ-FIREWALL-124, REQ-FIREWALL-126, REQ-FIREWALL-127, REQ-FIREWALL-128, REQ-FIREWALL-129, REQ-FIREWALL-130, REQ-FIREWALL-131, REQ-FIREWALL-132, REQ-FIREWALL-133, REQ-FIREWALL-134, REQ-FIREWALL-135, REQ-FIREWALL-136, REQ-FIREWALL-137, REQ-FIREWALL-138, REQ-FIREWALL-139, REQ-FIREWALL-140, REQ-FIREWALL-141, REQ-FIREWALL-142, REQ-FIREWALL-143, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-146, REQ-FIREWALL-147, REQ-FIREWALL-148, REQ-FIREWALL-149, REQ-FIREWALL-150, REQ-FIREWALL-152, REQ-FIREWALL-214, REQ-SYSCALL-105; owed: NET |
-| [0087](../decisions/0087-the-documentation-explains-the-principles.md) | amended 2026-12-21 | in force | owed: DOCS |
+| [0087](../decisions/0087-the-documentation-explains-the-principles.md) | amended 2026-12-21 | in force | REQ-DIAGRAM-30; owed: DOCS |
 | [0088](../decisions/0088-the-norms-atomos-follows.md) | amended 2026-12-20 | in force | owed: SEC, DOCS |
 | [0089](../decisions/0089-dns-threat-feeds.md) | amended 2026-12-20 | in force in part; superseded in part by Q-569, Q-496, [0160](../decisions/0160-three-retention-classes.md) | REQ-FIREWALL-121, REQ-UNBOUND-5; owed: NET |
 | [0090](../decisions/0090-socket2-for-a-socket-bound-to-its-device.md) | - | in force | owed: TEST |
@@ -227,7 +227,7 @@ entered by the block that adds it.
 | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | - | in force | owed: IMAGE |
 | [0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md) | - | in force | REQ-PERIPHERAL-1, REQ-PERIPHERAL-2, REQ-PERIPHERAL-3, REQ-PERIPHERAL-4, REQ-PERIPHERAL-5, REQ-PERIPHERAL-6, REQ-PERIPHERAL-7, REQ-PERIPHERAL-11, REQ-PERIPHERAL-14, REQ-PERIPHERAL-15, REQ-PERIPHERAL-16, REQ-PERIPHERAL-17, REQ-PERIPHERAL-18, REQ-PERIPHERAL-19 |
 | [0313](../decisions/0313-unbound-s-control-spoken-by-atomos-s-own-client.md) | - | in force | REQ-UNBOUND-1, REQ-UNBOUND-2, REQ-UNBOUND-3, REQ-UNBOUND-4, REQ-UNBOUND-5 |
-| [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | - | in force | owed: RELEASE |
+| [0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md) | amended 2026-12-25 | in force | REQ-DIAGRAM-17, REQ-DIAGRAM-18, REQ-DIAGRAM-19, REQ-DIAGRAM-20, REQ-DIAGRAM-21, REQ-DIAGRAM-22, REQ-DIAGRAM-23, REQ-DIAGRAM-24, REQ-DIAGRAM-25, REQ-DIAGRAM-26, REQ-DIAGRAM-27, REQ-DIAGRAM-28, REQ-DIAGRAM-29, REQ-DIAGRAM-30, REQ-DIAGRAM-31, REQ-DIAGRAM-32; owed: RELEASE |
 | [0318](../decisions/0318-one-build-for-every-image.md) | - | in force | REQ-BUILD-1, REQ-BUILD-2, REQ-BUILD-3, REQ-BUILD-4, REQ-BUILD-5 |
 | [0319](../decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md) | - | in force | REQ-NAMESPACE-1, REQ-NAMESPACE-2, REQ-NAMESPACE-3, REQ-NAMESPACE-4, REQ-NAMESPACE-5, REQ-NAMESPACE-6 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
@@ -739,8 +739,8 @@ entered by the block that adds it.
 | Q-499 | - | in force | REQ-BOOT-126, REQ-BOOT-128, REQ-FIREWALL-86, REQ-FIREWALL-144, REQ-FIREWALL-145, REQ-FIREWALL-214, REQ-UPDATE-65, REQ-VAULT-83; owed: NET |
 | Q-500 | - | in force | REQ-VAULT-159, REQ-VAULT-161 |
 | Q-501 | - | in force | owed: CLI |
-| Q-502 | - | in force | owed: DOCS |
-| Q-503 | - | in force | owed: DOCS |
+| Q-502 | - | in force | REQ-DIAGRAM-20, REQ-DIAGRAM-30; owed: DOCS |
+| Q-503 | - | in force | REQ-DIAGRAM-20; owed: DOCS |
 | Q-504 | - | in force | owed: DOCS, CONFIG |
 | Q-505 | - | in force | REQ-SIGN-104, REQ-UPDATE-147; owed: IMAGE, INSTALL |
 | Q-506 | - | in force | REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-157, REQ-UPDATE-161, REQ-UPDATE-163, REQ-UPDATE-169, REQ-UPDATE-170, REQ-UPDATE-172 |
