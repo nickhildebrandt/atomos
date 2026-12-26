@@ -204,8 +204,9 @@ impl KernelKind {
     /// as long as they are there, and the kernel documents such a state as
     /// one to use (`operstates.rst` on `IF_OPER_UNKNOWN`: "Interface must
     /// be considered for user data as setting operational state has not
-    /// been implemented in every driver"). A device a driver made, and a
-    /// kind atomos does not name, is taken at that documented word. Each
+    /// been implemented in every driver"). A device a driver made, wired
+    /// or wireless, the loopback, and a kind atomos does not name, are taken
+    /// at that documented word. Each
     /// kind named is held to a real link by
     /// atomos-testkit's `tests/card.rs`: a VLAN device and a macvlan link
     /// made over a card whose carrier was on before them come up too.
@@ -217,7 +218,12 @@ impl KernelKind {
             | Self::Vlan { .. }
             | Self::Bridge { .. }
             | Self::Macvlan { .. } => true,
-            Self::Device | Self::Dummy | Self::Wireguard | Self::Other(_) => false,
+            Self::Device
+            | Self::Loopback
+            | Self::Wireless
+            | Self::Dummy
+            | Self::Wireguard
+            | Self::Other(_) => false,
         }
     }
 }

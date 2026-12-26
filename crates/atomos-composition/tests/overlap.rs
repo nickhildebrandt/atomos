@@ -52,8 +52,9 @@ use std::sync::mpsc::{self, Receiver, Sender};
 use atomos_composition::{
     InetSocket, NetworkNamespace, Port, SocketKey, SocketPath, Transport, UnixType,
 };
-use atomos_syscall::net::{self, AddressFamily, SocketAddrUnix, SocketType, netdevice, sockopt};
+use atomos_syscall::net::{self, AddressFamily, SocketAddrUnix, SocketType, sockopt};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::netdevice;
 use atomos_syscall_process::thread::UnshareFlags;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
