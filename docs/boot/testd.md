@@ -797,6 +797,26 @@ A line of the claims file it cannot read is a failure of its own,
 `TESTD failed <line 7>` and why; a claims file it cannot open is
 `TESTD nothing <path> could not be read`, and nothing else is said.
 
+Before the round, and so before any claim of its own reloads systemd, the
+daemon reads the machine's early bound of tasks and says it on a line of
+its own (`atomos_test_world::early`, roadmap M4.231):
+
+```text
+TESTD early-tasks journal=9441 default=9441 began=6810998 sysctl=8202275 loaded=0
+```
+
+-- the journal's group's `pids.max`, systemd's `DefaultTasksMax`, when the
+journal's run began, when `systemd-sysctl` started, and when systemd last
+loaded its units again (`UnitsLoadTimestampMonotonic`, 0 on a boot that has
+not), each time in microseconds of the monotonic clock; or
+`TESTD early-tasks unread` and why. No claim could read it: the round's
+claims reload systemd, and after a reload the next unit started beside the
+journal makes its bound anew from the kernel's `pid_max` of then (decision
+0152 §4). The line is no claim's answer, and nothing counts it; the QEMU
+test `plane_floor` holds it, on a machine of 8 GiB, to the journal made
+before `systemd-sysctl`, no reload since, and its bound at the default --
+which only a command line that set `pid_max` first gives it.
+
 The exit status is zero when nothing failed. A claim reported as `elsewhere` is
 not a failure here and is not a pass anywhere: the harness that *can* answer it
 is the one that has to.

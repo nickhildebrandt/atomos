@@ -50,6 +50,14 @@ fn no_claims_are_answered_by_a_summary_of_nothing_and_the_run_holds() {
                 == "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt, 0 unjudged"),
         "{said}"
     );
+    // What it read of the early bound of tasks, before the round: a
+    // reading, or why there is none where no manager answers it.
+    assert!(
+        said.lines()
+            .next()
+            .is_some_and(|line| line.starts_with(atomos_test_world::early::PREFIX)),
+        "{said}"
+    );
     assert!(
         said.lines().all(|line| !line.starts_with("TESTD failed")),
         "{said}"
