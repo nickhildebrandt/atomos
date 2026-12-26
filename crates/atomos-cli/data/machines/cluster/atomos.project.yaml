@@ -29,3 +29,7 @@ machines:
     instances: one
   - name: node3
     instances: one
+
+organisation: Example Bench
+title: The test bench of the fixture cluster
+language: en

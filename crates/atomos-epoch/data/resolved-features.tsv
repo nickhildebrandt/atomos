@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	ee83370e307a1a0c
+inputs	e9a1b84037cc8368
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -66,6 +66,7 @@ workspace	atomos-device-simulator 0.1.0	-
 workspace	atomos-dhcp 0.1.0	-
 workspace	atomos-diff 0.1.0	-
 workspace	atomos-dns 0.1.0	-
+workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
@@ -563,6 +564,7 @@ workspace-tests	atomos-device-simulator 0.1.0	-
 workspace-tests	atomos-dhcp 0.1.0	-
 workspace-tests	atomos-diff 0.1.0	-
 workspace-tests	atomos-dns 0.1.0	-
+workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
@@ -1023,6 +1025,7 @@ atomos-cli	atomos-cryptography 0.1.0	-
 atomos-cli	atomos-dbus 0.1.0	-
 atomos-cli	atomos-debian 0.1.0	-
 atomos-cli	atomos-dns 0.1.0	-
+atomos-cli	atomos-doc-model 0.1.0	-
 atomos-cli	atomos-engine 0.1.0	-
 atomos-cli	atomos-epoch 0.1.0	-
 atomos-cli	atomos-error 0.1.0	-
@@ -1181,6 +1184,7 @@ atomos-manual-build	atomos-cryptography 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-
 atomos-manual-build	atomos-debian 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
+atomos-manual-build	atomos-doc-model 0.1.0	-
 atomos-manual-build	atomos-engine 0.1.0	-
 atomos-manual-build	atomos-epoch 0.1.0	-
 atomos-manual-build	atomos-error 0.1.0	-

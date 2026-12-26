@@ -198,6 +198,7 @@
 - [Warnings](reference/warnings.md)
 - [Claims](reference/claims.md)
 - [The protection matrix](reference/protection-matrix.md)
+- [The release document's model](reference/release-document.md)
 - [Directives](reference/directives.md)
 - [Glossary](reference/glossary.md)
 - [Third-party notices](reference/third-party-notices.md)

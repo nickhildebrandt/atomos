@@ -56,6 +56,22 @@ HTML, signed, interactive and complete.
    without a value says why. What stays the organisation's (its policies,
    its risk acceptance, business processes, contact persons) is named as
    the organisation's, with the inputs the document supplies.
+
+   **Amended 2026-12-26** (docsjson1; the coordinator's ruling on review
+   1, items 4 and 8): *complete in content* names the whole a release's
+   document is -- the stored document and, for what Q-489 keeps out of
+   it, the names annex of an export (M14.33), rendered on demand and never
+   stored. An acknowledged finding is in the document by who signed the
+   acknowledgement (`Admin #n`, or that nobody did, as nobody signs one in
+   a file), until when it answers, and the finding it answers; its reason,
+   a person's own words that may name one, stands in the annex. The model
+   is written by `atomos doc show` (the noun `doc`, Q-318, and the verb
+   `show`, CLI-001), which has no `--version`: that long name is the
+   tool's own flag, whose one definition every command shares (CLI-035).
+   An older version's document is not made again from today's reading of
+   that version's project; it is the `model.json` in that version's
+   signed archive, kept with its release (M14.1's archive and its store of
+   versions).
 2. **One document, several views.** The views *technical* (everything),
    *management*, *audit*, *emergency* and *handover* are filters of the
    one document, never separate documents; without scripts every part is

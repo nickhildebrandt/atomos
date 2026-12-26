@@ -109,6 +109,7 @@ pub const NOUNS: &[&str] = &[
     "coverage",
     "module",
     "device",
+    "doc",
 ];
 
 /// The verbs below a noun (CLI-010): the closed vocabulary.
@@ -318,6 +319,7 @@ pub const WORDS: &[&str] = &[
     "of",
     "once",
     "only",
+    "organisation",
     "out",
     "output",
     "peer",
@@ -365,6 +367,7 @@ pub const WORDS: &[&str] = &[
     "subject",
     "test",
     "threats",
+    "title",
     "trust",
     "unbroken",
     "unlock",
@@ -383,9 +386,10 @@ pub const WORDS: &[&str] = &[
 /// API write it (CLI-004).
 pub const ACRONYMS: &[&str] = &["dns", "json", "pcr", "sha256", "ssh"];
 
-/// The abbreviations a name may hold: `admin` alone (CLI-003, the owner,
-/// Q-422).
-pub const ABBREVIATIONS: &[&str] = &["admin"];
+/// The abbreviations a name may hold: `admin` (CLI-003, the owner, Q-422)
+/// and `doc`, the noun the owner kept for the project's document (Q-318,
+/// reconciliation R-69).
+pub const ABBREVIATIONS: &[&str] = &["admin", "doc"];
 
 /// The common flags (CLI-035, CLI-036, CLI-038): each with its one
 /// spelling; the short names here are the only ones.

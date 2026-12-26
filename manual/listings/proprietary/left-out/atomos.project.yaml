@@ -21,3 +21,9 @@ acknowledge:
 machines:
   - name: server
     instances: one
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Foundation
+title: The foundation's server, free software alone
+language: en

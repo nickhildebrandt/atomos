@@ -145,6 +145,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
             Machine::Check { settings } => machine::check(settings, output),
         },
         Command::Coverage { what } => crate::coverage::command(what, output),
+        Command::Doc { what } => crate::doc::command(what, output),
         Command::Dns { what } => match what {
             Refusals::Why { name, config } => dns::why(name, config.as_deref(), output),
         },
@@ -762,7 +763,14 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), 
             arguments.mail.as_deref(),
             arguments.recovery_key_file.as_deref(),
         ),
-        (arguments.proprietary, arguments.people),
+        (
+            arguments.proprietary,
+            &init::Facts {
+                organisation: arguments.organisation.as_deref(),
+                title: arguments.title.as_deref(),
+                people: arguments.people,
+            },
+        ),
         yes,
         output,
     )

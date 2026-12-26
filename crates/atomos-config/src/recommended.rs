@@ -32,8 +32,9 @@ use crate::schema::update::Updates;
 /// project of which they state only what they are about. Where nothing is
 /// recommended (D2, rung 5), the answer that weakens least is written:
 /// `updates.reachable_from: []`, versions by stick alone; and a site's
-/// `people`, a fact nothing recommends, as one, which nothing a test of
-/// something else derives from.
+/// `people`, a fact nothing recommends, as one, and the project's
+/// `organisation` and `title`, facts too, as [`FILLED_ORGANISATION`] and
+/// [`FILLED_TITLE`] -- which nothing a test of something else derives from.
 ///
 /// # Errors
 ///
@@ -214,6 +215,11 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
                 site.people = Some(nowhere(1));
             }
         }
+        Fill::Organisation => {
+            project.organisation = Some(nowhere(FILLED_ORGANISATION.to_owned()));
+        }
+        Fill::Title => project.title = Some(nowhere(FILLED_TITLE.to_owned())),
+        Fill::Language(language) => project.language = Some(nowhere(language)),
         Fill::Proprietary(taken) => project.proprietary = Some(nowhere(taken)),
         Fill::Location(lookup) => chosen_location(project, lookup),
         Fill::TimeServers(servers) => {
@@ -263,6 +269,15 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
         Fill::Platform(fill) => platform_written(project, fill),
     }
 }
+
+/// What the helper writes for a project's `organisation`, a fact nothing
+/// recommends (Q-504): a name a test of something else derives nothing
+/// from.
+pub const FILLED_ORGANISATION: &str = "Example organisation";
+
+/// What the helper writes for a project's `title`, a fact nothing
+/// recommends (Q-504).
+pub const FILLED_TITLE: &str = "Example project";
 
 /// What the helper writes for a workload's `memory`, which nothing
 /// recommends: an amount a test of something else derives nothing from.
@@ -500,7 +515,7 @@ pub fn write(path: &std::path::Path) -> Result<(), std::io::Error> {
     for shown in paths {
         // A count only the project knows is proposed as a placeholder,
         // which the reader refuses: written here, for a test's project, as
-        // one.
+        // one -- and the organisation and the title as the helper's own.
         let proposed: Vec<&crate::choices::Missing> = missing
             .iter()
             .filter(|missing| missing.path == shown)
@@ -517,7 +532,8 @@ pub fn write(path: &std::path::Path) -> Result<(), std::io::Error> {
 /// The file `text` with each line `proposed` written where it says --
 /// after its line, or in the place of the lines it extends -- and a count
 /// only the project knows, proposed as a placeholder the reader refuses,
-/// written as one.
+/// written as one; the project's organisation and title, proposed so too,
+/// as [`FILLED_ORGANISATION`] and [`FILLED_TITLE`].
 pub(crate) fn pasted(text: &str, proposed: &[&crate::choices::Missing]) -> String {
     let mut lines: Vec<(u64, Option<u64>, String)> = proposed
         .iter()
@@ -525,7 +541,11 @@ pub(crate) fn pasted(text: &str, proposed: &[&crate::choices::Missing]) -> Strin
             (
                 missing.after,
                 missing.replaces,
-                missing.text.replace(crate::choices::COUNT, "1"),
+                missing
+                    .text
+                    .replace(crate::choices::COUNT, "1")
+                    .replace(crate::choices::ORGANISATION, FILLED_ORGANISATION)
+                    .replace(crate::choices::TITLE, FILLED_TITLE),
             )
         })
         .collect();
@@ -554,7 +574,7 @@ pub(crate) fn pasted(text: &str, proposed: &[&crate::choices::Missing]) -> Strin
 
 #[cfg(test)]
 mod tests {
-    use super::{Fill, pasted, written};
+    use super::{FILLED_ORGANISATION, FILLED_TITLE, Fill, pasted, written};
     use crate::schema::Target;
     use crate::schema::system::Sleep;
     use crate::schema::wireguard::Tunnel;
@@ -626,6 +646,50 @@ mod tests {
                 &[&block]
             ),
             "pools:\n  - name: tank\n    holds: [backups, state]\n    disks: 2\n"
+        );
+    }
+
+    /// Verifies: REQ-DOCUMENT-6. Technique: partition. Oracle: specification.
+    /// Each fact of the project's metadata, filled and pasted: the helper's
+    /// own values, and the refusal's placeholders replaced by them.
+    #[test]
+    fn a_project_s_organisation_title_and_language_are_filled_as_the_helper_s_own() {
+        let source = "name: solo\nmachines:\n  - name: solo\n    instances: one\n";
+        let mut project = crate::project::read(crate::project::FILE, source).expect("it reads");
+        let mut files = Vec::new();
+        for fill in [
+            Fill::Organisation,
+            Fill::Title,
+            Fill::Language("en".to_owned()),
+        ] {
+            written(&mut project, &mut files, fill);
+        }
+        let value = |written: Option<atomos_yaml::Spanned<String>>| written.map(|text| text.value);
+        assert_eq!(
+            (
+                value(project.organisation).as_deref(),
+                value(project.title).as_deref(),
+                value(project.language).as_deref()
+            ),
+            (Some(FILLED_ORGANISATION), Some(FILLED_TITLE), Some("en"))
+        );
+        let missing = |field: &str, text: &str| crate::choices::Missing {
+            path: crate::project::FILE.to_owned(),
+            field: field.to_owned(),
+            after: 1,
+            replaces: None,
+            text: text.to_owned(),
+            recommended: None,
+            why: String::new(),
+            command: String::new(),
+            fill: Fill::Organisation,
+        };
+        let organisation = missing("organisation", "organisation: <organisation>  # whose");
+        let title = missing("title", "title: <title>  # what");
+        assert_eq!(
+            pasted("name: solo\nmachines: []\n", &[&organisation, &title]),
+            "name: solo\norganisation: Example organisation  # whose\ntitle: Example project  # \
+             what\nmachines: []\n"
         );
     }
 }

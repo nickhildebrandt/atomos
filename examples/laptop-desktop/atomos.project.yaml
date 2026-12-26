@@ -46,3 +46,9 @@ time:
 # position, while that application asks.
 location:
   lookup: beacondb  # beacondb free, no key; google with the project's key; none asks nobody
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Household
+title: A laptop with a desktop for the people who use it
+language: en

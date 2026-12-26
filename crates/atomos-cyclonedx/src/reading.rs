@@ -1,20 +1,35 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A schema read from its documents: every keyword JSON Schema draft 7
-//! gives that CycloneDX's schemas use, and nothing else.
+//! gives that CycloneDX's schemas use, and nothing else; and the same
+//! keywords in JSON Schema 2020-12, the dialect of the release document's
+//! schema (decision 0314).
+//!
+//! A document is read in the dialect its `$schema` names, draft 7's or
+//! 2020-12's; one that names none, in the first document's, and a first
+//! document that names none, in draft 7. 2020-12 keeps its definitions
+//! under `$defs`, and refuses `definitions` as a word it does not know.
+//! Its `items` is one schema, the one form of draft 7's the reader holds:
+//! the list of schemas, which 2020-12 writes `prefixItems`, is refused in
+//! both. Its `format` is an annotation unless a vocabulary says otherwise,
+//! and this checker asserts every format it reads: a 2020-12 schema that
+//! names one is refused, rather than held to more than it says. And a
+//! `$ref` applies the schema it names beside every other keyword of its
+//! schema (2020-12, core section 8.2.3.1), where draft 7 passes over every
+//! other keyword beside a `$ref` (draft 7, core section 8.3); in both the
+//! reader still refuses a keyword it does not know there.
 //!
 //! A keyword the reader does not hold is refused by name, wherever it
 //! stands -- an unreferenced definition included -- never passed over as
-//! draft 7 passes over a word it does not know: a schema that asked for
-//! something this checker cannot do would otherwise be held to less than
-//! it says. Annotations, which assert nothing, are read and passed over.
+//! both dialects pass over a word they do not know: a schema that asked
+//! for something this checker cannot do would otherwise be held to less
+//! than it says. Annotations, which assert nothing, are read and passed
+//! over.
 //!
 //! Every document but the first is found by its `$id`, and a `$ref` is
 //! resolved against the `$id` of the document it stands in (RFC 3986,
 //! section 5.2): a reference to another document, a JSON pointer into one
-//! (RFC 6901), or both. Beside a `$ref`, draft 7 passes over every other
-//! keyword (core, section 8.3); the reader still refuses one it does not
-//! know there.
+//! (RFC 6901), or both.
 
 use std::collections::HashMap;
 
@@ -24,8 +39,39 @@ use crate::format::Format;
 use crate::pattern::Pattern;
 use crate::schema::{Assertion, Check, Node, Schema, Type};
 
-/// The meta-schema a document must name, if it names one: draft 7's.
+/// The meta-schema of JSON Schema draft 7, as a document names it.
 const DRAFT_7: &str = "http://json-schema.org/draft-07/schema#";
+
+/// The meta-schema of JSON Schema 2020-12, as a document names it.
+const DRAFT_2020_12: &str = "https://json-schema.org/draft/2020-12/schema";
+
+/// The dialect of JSON Schema a document is read in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Dialect {
+    /// Draft 7.
+    Draft7,
+    /// 2020-12.
+    Draft2020_12,
+}
+
+impl Dialect {
+    /// The dialect whose meta-schema `meta_schema` is, if it is one.
+    fn named(meta_schema: &str) -> Option<Self> {
+        match meta_schema {
+            DRAFT_7 => Some(Self::Draft7),
+            DRAFT_2020_12 => Some(Self::Draft2020_12),
+            _ => None,
+        }
+    }
+
+    /// The keyword the dialect keeps its definitions under.
+    const fn definitions(self) -> &'static str {
+        match self {
+            Self::Draft7 => "definitions",
+            Self::Draft2020_12 => "$defs",
+        }
+    }
+}
 
 /// The keywords that assert nothing.
 const ANNOTATIONS: [&str; 7] = [
@@ -56,8 +102,8 @@ pub enum Error {
         #[source]
         source: serde_json::Error,
     },
-    /// A document names another meta-schema than draft 7's.
-    #[error("{at} names the meta-schema {found}, not JSON Schema draft 7's")]
+    /// A document names another meta-schema than draft 7's or 2020-12's.
+    #[error("{at} names the meta-schema {found}, neither JSON Schema draft 7's nor 2020-12's")]
     Draft {
         /// Where.
         at: String,
@@ -79,8 +125,8 @@ pub enum Error {
     },
     /// A keyword the reader does not hold.
     #[error(
-        "{at} holds the keyword {keyword}, which this checker does not hold: CycloneDX's \
-         schemas use none such"
+        "{at} holds the keyword {keyword}, which this checker does not hold in the \
+         document's dialect"
     )]
     Keyword {
         /// Where.
@@ -88,8 +134,8 @@ pub enum Error {
         /// The keyword.
         keyword: String,
     },
-    /// A keyword whose value is not what draft 7 says it is.
-    #[error("{at} gives {keyword} a value draft 7 does not take: {expected}")]
+    /// A keyword whose value is not what JSON Schema says it is.
+    #[error("{at} gives {keyword} a value JSON Schema does not take: {expected}")]
     Value {
         /// Where.
         at: String,
@@ -141,10 +187,12 @@ pub enum Error {
     },
 }
 
-/// A document of the schema: its identifier and its value.
+/// A document of the schema: its identifier, its dialect and its value.
 struct Document {
     /// Its `$id`, without a fragment; empty for a first document without.
     identifier: String,
+    /// The dialect it is read in.
+    dialect: Dialect,
     /// The document.
     value: Value,
 }
@@ -167,10 +215,10 @@ struct Reader {
 ///
 /// # Errors
 ///
-/// [`Error`] for a document that is no JSON or no draft 7 schema, for a
-/// keyword, a format or a pattern this checker does not hold, for a
-/// reference that names nothing, and for schemas that would apply each
-/// other in place for ever or too deep.
+/// [`Error`] for a document that is no JSON or no schema of draft 7 or
+/// 2020-12, for a keyword, a format or a pattern this checker does not
+/// hold, for a reference that names nothing, and for schemas that would
+/// apply each other in place for ever or too deep.
 pub fn read(root: &str, referenced: &[&str]) -> Result<Schema, Error> {
     let mut documents = Vec::with_capacity(referenced.len() + 1);
     for (index, text) in [root].iter().chain(referenced).enumerate() {
@@ -203,7 +251,25 @@ pub fn read(root: &str, referenced: &[&str]) -> Result<Schema, Error> {
         {
             return Err(Error::Twice { identifier });
         }
-        documents.push(Document { identifier, value });
+        // Known before any keyword is read: what a keyword means depends
+        // on it, and a map keeps `$defs` before `$schema`.
+        let dialect = match value.get("$schema") {
+            Some(named) => named
+                .as_str()
+                .and_then(Dialect::named)
+                .ok_or_else(|| Error::Draft {
+                    at: format!("{identifier}#"),
+                    found: named.to_string(),
+                })?,
+            None => documents
+                .first()
+                .map_or(Dialect::Draft7, |first: &Document| first.dialect),
+        };
+        documents.push(Document {
+            identifier,
+            dialect,
+            value,
+        });
     }
     let mut reader = Reader::default();
     for (index, document) in documents.iter().enumerate() {
@@ -211,7 +277,15 @@ pub fn read(root: &str, referenced: &[&str]) -> Result<Schema, Error> {
     }
     while let Some((node, document, reference)) = reader.references.pop() {
         let target = reader.resolve(&documents, document, &reference, node)?;
-        reader.nodes[node].checks = vec![Check::Reference(target)];
+        let checks = &mut reader.nodes[node].checks;
+        match documents[document].dialect {
+            // In place of every other keyword beside it (draft 7, core
+            // section 8.3).
+            Dialect::Draft7 => *checks = vec![Check::Reference(target)],
+            // Beside every other keyword, each applied (2020-12, core
+            // section 8.2.3.1).
+            Dialect::Draft2020_12 => checks.push(Check::Reference(target)),
+        }
     }
     let schema = Schema {
         nodes: reader.nodes,
@@ -263,7 +337,7 @@ impl Reader {
     /// The checks of an object schema.
     #[expect(
         clippy::too_many_lines,
-        reason = "one arm per keyword of draft 7 the reader holds, each a few lines"
+        reason = "one arm per keyword the reader holds, each a few lines"
     )]
     fn keywords(
         &mut self,
@@ -280,20 +354,17 @@ impl Reader {
             expected,
         };
         let below = |keyword: &str| format!("{pointer}/{}", escaped(keyword));
+        let dialect = documents[document].dialect;
         let mut checks = Vec::new();
         for (keyword, value) in keywords {
             let check = match keyword.as_str() {
                 "$schema" => {
+                    // At a document's root it named the dialect, read
+                    // with the document.
                     if !pointer.is_empty() {
                         return Err(Error::Keyword {
                             at: at.to_owned(),
                             keyword: "$schema below a document's root".to_owned(),
-                        });
-                    }
-                    if value.as_str() != Some(DRAFT_7) {
-                        return Err(Error::Draft {
-                            at: at.to_owned(),
-                            found: value.to_string(),
                         });
                     }
                     continue;
@@ -312,7 +383,9 @@ impl Reader {
                     self.references.push((node, document, reference.to_owned()));
                     continue;
                 }
-                "definitions" => {
+                // `definitions` in draft 7, `$defs` in 2020-12; the other
+                // word is refused as one the dialect does not know.
+                word if word == dialect.definitions() => {
                     let definitions = value
                         .as_object()
                         .ok_or_else(|| wrong(keyword, "an object of schemas"))?;
@@ -425,6 +498,14 @@ impl Reader {
                         .clone(),
                 )),
                 "format" => {
+                    // An annotation in 2020-12 (validation section 7.2.1),
+                    // which this checker would assert.
+                    if dialect == Dialect::Draft2020_12 {
+                        return Err(Error::Keyword {
+                            at: at.to_owned(),
+                            keyword: "format as 2020-12's annotation".to_owned(),
+                        });
+                    }
                     let word = value.as_str().ok_or_else(|| wrong(keyword, "a string"))?;
                     Check::Asserted(Assertion::Format(word.parse::<Format>().map_err(
                         |unknown| Error::Format {
@@ -469,7 +550,8 @@ impl Reader {
                 },
                 "then" | "else" => {
                     // Read with their `if`; without one, read and passed over
-                    // (draft 7, validation section 6.6).
+                    // (draft 7, validation section 6.6; 2020-12, core section
+                    // 10.2.2).
                     if !keywords.contains_key("if") {
                         self.place(documents, document, below(keyword), value)?;
                     }

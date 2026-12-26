@@ -60,6 +60,8 @@ is reached by naming the network it reaches into (Q-336).
 | --- | --- | --- |
 | `name` | string | **The project's**: the machine's entry in `atomos.project.yaml`, never its file. Identifies the build and is its host name, and is written into the image's identity — so renaming re-runs that step and every one after it |
 | `description` | string | For a human reader: the machine's name for a person ([identity](../modules/identity.md)) |
+| `organisation`, `title`, `language` | strings | **The project's**, written in every project a person wrote (Q-504, [decision 0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)): the organisation the project is of, as it names itself, and the project's title -- facts only the project knows, each one line, which `atomos validate` asks for -- and the organisation's language, a tag of BCP 47 (RFC 5646), `en` recommended, never a machine's `locale`: what the release document of every version says on its first page ([below](#whose-the-project-is)) |
+| `emergency_contacts` | list | **The project's**: whom to reach in an emergency, each by its `duty` -- never a person's name (Q-489) -- with a `phone` as ITU-T E.164 writes it, a `mail`, or both. Optional; the release document names them ([below](#whose-the-project-is)) |
 | `variables` | list | Values looked up once, before anything is built: a list of entries, each a `name` and one of `value`, `file` or `command`, each usable in the project's or machine's file as `${name}` ([below](#one-thing-a-configuration-may-look-up)) |
 | `keyboard`, `locale`, `sleep` | strings | Each at the top of the file, in no block, and each a choice ([decision 0100](../decisions/0100-no-implicit-choices.md)): the console's keyboard layout, written on every machine -- `us` the recommendation, which `atomos init` writes --; the locale, written on every machine -- `C.UTF-8` recommended where nobody sits at it, a person's language where people use it --; and `sleep`, written on a machine that provides nothing and refused on one that provides something, which never sleeps: `allowed`, the recommendation, or `never`, the lid, the keys and idling ignored ([sleep](../modules/sleep.md)). The host name is the machine's entry's, and `timezone` and — rarely — `country` its site's, in the project; a machine on no site is on UTC |
 | `packages` | list of strings | Debian packages to install. Recommends are never pulled in |
@@ -198,6 +200,8 @@ is.
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 
 sites:
   - name: berlin
@@ -413,6 +417,48 @@ moves slowly
 never closer. No position of a machine goes anywhere central: a site's and
 a room's are the project's data, and a dashboard may show them.
 
+## Whose the project is
+
+```yaml
+# atomos.project.yaml
+organisation: Example Office
+title: The Berlin office's network and machines
+language: de
+emergency_contacts:
+  - duty: IT service desk
+    phone: +49 30 5550100
+    mail: desk@example.org
+```
+
+Every project a person wrote says whose it is and what it is (Q-504,
+[decision 0314](../decisions/0314-the-release-document-a-signed-archive-of-json-and-html.md)):
+`organisation`, as the organisation names itself, and `title`, the
+project's title for a reader -- the first line and the title of the
+release document every version comes with. Both are facts only the
+project knows: `atomos init` leaves them as comments, and `atomos validate`
+refuses a project without them, proposing each line with a placeholder it
+refuses too, so that nothing stands in for the organisation's own words.
+Each is one line of 256 characters at most, the bound the Management API
+holds a display name to.
+
+`language` is the organisation's, the language of the release document's
+first page: a tag of BCP 47 (RFC 5646) of the forms `en`, `de-DE`,
+`sr-Latn-RS` and `es-419` -- a language of two or three small letters, a
+script of a capital and three small letters, a region of two capitals or
+three digits. A choice, `en` recommended, which `atomos init` writes. It is
+no machine's `locale`, a POSIX locale such as `de_DE.UTF-8` that sets what
+the machine's console and programs say.
+
+`emergency_contacts` are optional: whom to reach in an emergency, each by
+the duty they hold -- a service desk, an on-call rota -- and never by a
+person's name, which the project's history, keeping every version, does not
+hold (Q-489). Each has a `phone`, as ITU-T E.164 writes it (`+`, then 8 to
+15 digits, a space allowed between groups), a `mail`, or both. A duty that
+reads like a person's name -- two or three words, each a capital and small
+letters -- is the warning
+[`contact-named-like-a-person`](../warnings/contact-named-like-a-person.md),
+acknowledged where it is right.
+
 ## What is not free: one consent
 
 ```yaml
@@ -571,6 +617,8 @@ none` on the project's network, rather than in each provider's file:
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 domain: office.example.com
 networks:
   - name: visitors
@@ -1096,6 +1144,8 @@ peer then sits beside, or **of the VPN's own**: a network with no `vlan`, no
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 domain: office.example.com
 networks:
   - name: uplink
@@ -1586,6 +1636,8 @@ nothing and are refused too.
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 domain: office.example.com
 networks:
   - name: guests
@@ -1656,6 +1708,8 @@ machine that provides wired networks kept apart says so once, naming them
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 domain: office.example.com
 networks:
   - name: private
@@ -1784,6 +1838,8 @@ address, and no `role`, as a network one dials is one this machine consumes:
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 networks:
   - name: uplink
     vlan: 7
@@ -1884,6 +1940,8 @@ of where a card may transmit.
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 sites:
   - name: berlin
     timezone: Europe/Berlin

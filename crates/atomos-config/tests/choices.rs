@@ -92,11 +92,16 @@ fn pasted(mut files: Vec<(String, String)>, missing: &[Missing]) -> Vec<(String,
         let mut lines: Vec<String> = text.lines().map(str::to_owned).collect();
         let at = usize::try_from(after).expect("a line").min(lines.len());
         // A count only the project knows, proposed as a placeholder: written
-        // in as a person writes their own.
+        // in as a person writes their own -- and so the organisation and
+        // the title (Q-504).
         let added: Vec<String> = texts
             .iter()
             .flat_map(|text| text.lines().map(str::to_owned))
-            .map(|line| line.replace(atomos_config::choices::COUNT, "12"))
+            .map(|line| {
+                line.replace(atomos_config::choices::COUNT, "12")
+                    .replace(atomos_config::choices::ORGANISATION, "Example Studio")
+                    .replace(atomos_config::choices::TITLE, "The office's machines")
+            })
             .collect();
         // The lines of a list the choice extends: it is written anew in
         // their place.
@@ -190,6 +195,9 @@ fn every_choice_missing_is_refused_at_once() {
     assert_eq!(
         fields_missing(&missing),
         [
+            "atomos.project.yaml: organisation",
+            "atomos.project.yaml: title",
+            "atomos.project.yaml: language",
             "atomos.project.yaml: sites",
             "atomos.project.yaml: proprietary",
             "atomos.project.yaml: retention",
@@ -246,9 +254,23 @@ fn every_choice_missing_is_refused_at_once() {
 #[test]
 fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
     let error = validated(OFFICE, &[GW, FILES, LAPTOP]).expect_err("refused");
-    assert_eq!(error.field(), "sites");
+    assert_eq!(error.field(), "organisation");
     let said = error.to_string();
     for line in [
+        // The project's metadata first (Q-504): the facts only the project
+        // knows, with nothing recommended, and the language.
+        "atomos.project.yaml: `organisation` is not written",
+        "   | organisation: <organisation>  # the organisation the project is of, as it names \
+         itself",
+        "   = every choice is written where it applies (rules.md, D7); nothing is recommended \
+         here: the organisation a project is of is a fact only the project knows",
+        "   = or run, once the assistant is built (M3.61): atomos project set \
+         organisation=<organisation>",
+        "atomos.project.yaml: `title` is not written",
+        "atomos.project.yaml: `language` is not written",
+        "   | language: en  # the organisation's language, a BCP 47 tag: its documents'",
+        "   = every choice is written where it applies (rules.md, D7); en is recommended: the \
+         language the release document's first page is written in",
         "atomos.project.yaml: `sites` is not written",
         "  --> atomos.project.yaml, after line 23",
         "   | sites:",
@@ -299,9 +321,9 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
     }
     // Each one once, apart by a blank line, each a diagnostic of its own
     // said under its entry's label.
-    assert_eq!(said.matches("` is not written\n").count(), 21, "{said}");
+    assert_eq!(said.matches("` is not written\n").count(), 24, "{said}");
     let diagnostics = error.diagnostics();
-    assert_eq!(diagnostics.len(), 21);
+    assert_eq!(diagnostics.len(), 24);
     assert!(
         diagnostics
             .iter()
@@ -310,7 +332,7 @@ fn the_refusal_says_each_line_where_it_goes_and_why_and_the_command() {
     );
     // A file with nothing in it takes its lines at its start.
     let empty = missing_of(
-        "name: solo\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: solo\n    instances: one\n",
+        "name: solo\norganisation: Example Studio\ntitle: The studio's machines\nlanguage: en\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: solo\n    instances: one\n",
         &[""],
     );
     assert!(
@@ -673,7 +695,7 @@ fn a_bond_an_account_and_an_application_s_display_are_facts_written() {
         let said = atomos_error::said(&error);
         assert!(said.contains(field), "{field}: {said}");
     }
-    let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nretention:\n  security_evidence: 90d\n";
+    let site = "sites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nretention:\n  security_evidence: 90d\norganisation: Example Studio\ntitle: The studio's machines\nlanguage: en\n";
     let solo = format!("name: solo\n{site}machines:\n  - name: solo\n    instances: one\n");
     let chosen = "target: installation\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n";
     let kiosk = format!(
@@ -708,7 +730,7 @@ fn two_pools_that_hold_backups_are_refused_as_two_hubs() {
     // backups is refused where it says so.
     // A machine that holds its site's backups is a hub, which makes the
     // project managed: the plane is written, on it.
-    let solo = "name: solo\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nretention:\n  security_evidence: 90d\nbackup: { every: 1d, keep: \
+    let solo = "name: solo\norganisation: Example organisation\ntitle: Example project\nlanguage: en\nsites:\n  - name: here\n    timezone: UTC\n    people: 1\nproprietary: true\nretention:\n  security_evidence: 90d\nbackup: { every: 1d, keep: \
                 90d }\nmachines:\n  - name: solo\n    instances: one\nplane: solo\n";
     let chosen = "keyboard: us\nlocale: C.UTF-8\ntarget: \
                   installation\nfile_cache: 50%\nvault:\n  unlock: tpm\n";

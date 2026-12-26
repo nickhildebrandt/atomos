@@ -599,6 +599,30 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
     let listing = Path::new(MANUAL).join("listings/get-started/first-image");
     let written = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("written");
     let shown = std::fs::read_to_string(listing.join("atomos.project.yaml")).expect("listed");
+    // The organisation and the title are facts only the reader knows (Q-504):
+    // init leaves each as a comment, and the tutorial's reader writes them
+    // there -- the rest of the two is the same.
+    let facts = |text: &str, before: &str| -> (String, usize) {
+        let mut found = 0;
+        let rest = text
+            .lines()
+            .filter(|line| {
+                let fact = ["organisation: ", "title: "]
+                    .iter()
+                    .any(|key| line.starts_with(&format!("{before}{key}")));
+                found += usize::from(fact);
+                !fact
+            })
+            .fold(String::new(), |mut rest, line| {
+                rest.push_str(line);
+                rest.push('\n');
+                rest
+            });
+        (rest, found)
+    };
+    let (written, left) = facts(&written, "# ");
+    let (shown, filled) = facts(&shown, "");
+    assert_eq!((left, filled), (2, 2), "{written}\n{shown}");
     // The administrator and the recovery key are inserted after the last
     // entry, above the file's closing comment, which stays the last.
     let (entries, closing) = shown.rsplit_once("\n\n#").expect("a closing comment");

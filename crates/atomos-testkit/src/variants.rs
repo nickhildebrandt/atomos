@@ -759,6 +759,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
         "taken from the project's acknowledgements as it is assembled, never written",
     ),
     (
+        "emergency_contacts",
+        "the project's contacts, taken from it as it is assembled, never written by a machine's \
+         file: they change no image, only the release document's part, which the document's \
+         own tests vary (decision 0314, Q-504)",
+    ),
+    (
         "backup",
         "checked and not run yet: varied once the snapshot and the run are built (V6)",
     ),
