@@ -11,14 +11,16 @@ use std::sync::atomic::AtomicBool;
 use std::time::Instant;
 
 use atomos_calculator_model::budget::{
-    Budget, EXACT_LOG_FACTORIAL, Limits, STACK_BYTES, TANGENT_PART,
+    Budget, EXACT_LOG_FACTORIAL, Limits, QUOTIENT_SPREAD, STACK_BYTES, TANGENT_PART,
 };
 use atomos_calculator_model::equation::{
     self, ENGLISH_KEYWORDS, Effect, Environment, Evaluation, Settings,
 };
 use atomos_calculator_model::error::{Error, Kind};
 use atomos_calculator_model::functions::Functions;
-use atomos_calculator_model::number::{AngleUnit, DEFAULT_PRECISION, MAXIMUM_PRECISION, Number};
+use atomos_calculator_model::number::{
+    AngleUnit, DEFAULT_PRECISION, MAXIMUM_PRECISION, Number, quotient_spread,
+};
 use atomos_calculator_model::text::{self, Text};
 use atomos_calculator_model::units::Units;
 use atomos_calculator_model::variables::Variables;
@@ -561,6 +563,220 @@ fn a_real_tangent_of_any_size_is_answered() {
     assert!(real.tangent(AngleUnit::Radians).is_ok());
 }
 
+/// A complex number of the program's precision whose parts are powers of
+/// two, `2^x` for each exponent and zero for none.
+fn spread_parts(real: Option<i64>, imaginary: Option<i64>) -> atomos_multiprecision::Complex {
+    use atomos_multiprecision::{Complex, Float};
+    let part = |exponent: Option<i64>| {
+        exponent.map_or_else(
+            || Float::new(DEFAULT_PRECISION),
+            |exponent| Float::power_of_two(DEFAULT_PRECISION, exponent),
+        )
+    };
+    Complex::with_rounded_parts(DEFAULT_PRECISION, &part(real), &part(imaginary))
+}
+
+/// The binades of [`QUOTIENT_SPREAD`] as an exponent.
+fn quotient_spread_bound() -> i64 {
+    i64::try_from(QUOTIENT_SPREAD).unwrap_or(i64::MAX)
+}
+
+/// Verifies: REQ-NUM-8. Technique: partition. Oracle: specification.
+///
+/// The spread a complex quotient is bounded by follows MPC 1.3.1's own
+/// branches (src/div.c): where both parts of the divisor are numbers other
+/// than zero and the dividend is finite, MPC divides in its loop, and the
+/// spread is the binades between the dividend's parts and twice those
+/// between the divisor's -- a part of zero spreading nothing, operands
+/// spread apart but each within itself spreading nothing; a divisor with
+/// a part of zero, which MPC divides part by part, and a dividend of zero,
+/// an infinity or NaN, which it answers at once, have none.
+#[test]
+fn the_quotient_s_spread_counts_the_divisor_twice_where_mpc_divides_in_its_loop() {
+    use atomos_multiprecision::{Complex, Float};
+    let binades = 1000;
+    let one_plus_i = spread_parts(Some(0), Some(0));
+    let cases = [
+        (
+            "(1 + i) / (2^e + i)",
+            one_plus_i.clone(),
+            spread_parts(Some(binades), Some(0)),
+            Some(2000),
+        ),
+        (
+            "(1 + i) / (1 + 2^-e i)",
+            one_plus_i.clone(),
+            spread_parts(Some(0), Some(-binades)),
+            Some(2000),
+        ),
+        (
+            "(1 + 2^-e i) / (1 + i)",
+            spread_parts(Some(0), Some(-binades)),
+            one_plus_i.clone(),
+            Some(1000),
+        ),
+        (
+            "(2^e + 2^-e i) / (2^e + i)",
+            spread_parts(Some(binades), Some(-binades)),
+            spread_parts(Some(binades), Some(0)),
+            Some(4000),
+        ),
+        (
+            "1 / (2^e + i)",
+            spread_parts(Some(0), None),
+            spread_parts(Some(binades), Some(0)),
+            Some(2000),
+        ),
+        (
+            "0 / (2^e + i)",
+            spread_parts(None, None),
+            spread_parts(Some(binades), Some(0)),
+            None,
+        ),
+        (
+            "2^e / (1 + i)",
+            spread_parts(Some(binades), None),
+            one_plus_i.clone(),
+            Some(0),
+        ),
+        (
+            "(1 + 2^-e i) / 2^e",
+            spread_parts(Some(0), Some(-binades)),
+            spread_parts(Some(binades), None),
+            None,
+        ),
+        (
+            "(1 + 2^-e i) / 2^e i",
+            spread_parts(Some(0), Some(-binades)),
+            spread_parts(None, Some(binades)),
+            None,
+        ),
+        (
+            "(inf + i) / (2^e + i)",
+            Complex::with_rounded_parts(
+                DEFAULT_PRECISION,
+                &Float::from(f64::INFINITY),
+                &Float::from(1u32),
+            ),
+            spread_parts(Some(binades), Some(0)),
+            None,
+        ),
+        (
+            "(1 + i) / (NaN + i)",
+            one_plus_i,
+            Complex::with_rounded_parts(
+                DEFAULT_PRECISION,
+                &Float::from(f64::NAN),
+                &Float::from(1u32),
+            ),
+            None,
+        ),
+    ];
+    for (name, dividend, divisor, expected) in cases {
+        assert_eq!(quotient_spread(&dividend, &divisor), expected, "{name}");
+    }
+}
+
+/// Verifies: REQ-NUM-8. Technique: boundary. Oracle: specification.
+///
+/// A complex quotient whose operands' parts spread beyond the bound MPC
+/// 1.3.1 ends within the moment at (measurement 0233) is refused at once
+/// as an operand too large -- by `/`, by a reciprocal, by a root of a
+/// negative degree, by a negative power and by a complex logarithm to a
+/// base, every way the Calculator asks MPC to divide -- and one at the
+/// bound is answered,
+/// correctly rounded: `(1 + i) / (1 + 2^-(s/2) i)` lies within
+/// `2^-(s/2)` of `1 + i` in each part, so it is `1 + i` at the program's
+/// precision. A divisor that is real or imaginary is divided part by part,
+/// at once, whatever the dividend's spread.
+#[test]
+fn a_complex_quotient_beyond_the_spread_of_its_parts_is_refused_at_once() {
+    let half = quotient_spread_bound() / 2;
+    let too_large = Some((
+        Kind::ResourceLimit,
+        Text::of(text::OPERAND_TOO_LARGE).to_string(),
+    ));
+    let said = |outcome: Result<Number, Error>| {
+        outcome
+            .err()
+            .map(|error| (error.kind, atomos_error::said(&error)))
+    };
+    let one_plus_i = Number::of_complex(spread_parts(Some(0), Some(0)));
+    let within = Number::of_complex(spread_parts(Some(0), Some(-half)));
+    let quotient = one_plus_i
+        .divide(&within)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(quotient.equals(&gaussian(1, 1)), "{quotient:?}");
+    let beyond = Number::of_complex(spread_parts(Some(0), Some(-half - 1)));
+    assert_eq!(
+        said(one_plus_i.divide(&beyond)),
+        too_large,
+        "a divisor's spread"
+    );
+    let spread_dividend = Number::of_complex(spread_parts(Some(0), Some(-2 * half - 1)));
+    assert_eq!(
+        said(spread_dividend.divide(&one_plus_i)),
+        too_large,
+        "a dividend's spread"
+    );
+    assert_eq!(said(beyond.reciprocal()), too_large, "a reciprocal");
+    let mut budget = Budget::new(Limits::interactive());
+    assert_eq!(
+        said(beyond.root(-2, &mut budget)),
+        too_large,
+        "a root of a negative degree"
+    );
+    assert_eq!(
+        said(beyond.power_integer(-3, &mut budget)),
+        too_large,
+        "a negative power"
+    );
+    let inverse = one_plus_i
+        .power_integer(-1, &mut budget)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(
+        inverse.equals(
+            &gaussian(1, -1)
+                .divide(&gaussian(2, 0))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        ),
+        "{inverse:?}"
+    );
+    let far = Number::of_complex(spread_parts(Some(2 * half + 64), Some(0)));
+    assert_eq!(
+        said(far.logarithm(&gaussian(2, 1), &mut budget)),
+        too_large,
+        "a complex logarithm to a base"
+    );
+    let widest = Number::of_complex(spread_parts(Some(1 << 29), Some(-(1 << 29))));
+    for divisor in [
+        spread_parts(Some(1 << 29), None),
+        spread_parts(None, Some(1 << 29)),
+    ] {
+        let divided = widest.divide(&Number::of_complex(divisor));
+        assert!(divided.is_ok(), "{:?}", said(divided));
+    }
+}
+
+/// Verifies: REQ-NUM-8. Technique: boundary. Oracle: specification.
+///
+/// A typed quotient whose divisor's parts lie `10^7` binades apart,
+/// `(1 + i) / (2^(10^7) + i)`, is refused as an operand too large before
+/// MPC is asked -- of the powers `Limits::interactive` admits, up to
+/// `2^(10^9)`, the farthest took 111 s at 2,000 bits (archreview-r53) --
+/// and one whose divisor is spread by a thousand binades is answered.
+#[test]
+fn a_typed_quotient_of_parts_far_apart_is_refused_before_mpc_divides_it() {
+    assert_eq!(
+        interactive_failure("(1+i)/(2^10000000+i)"),
+        Some((
+            Kind::ResourceLimit,
+            Text::of(text::OPERAND_TOO_LARGE).to_string()
+        ))
+    );
+    assert_eq!(interactive_failure("(1+i)/(2^1000+i)"), None);
+}
+
 /// Verifies: REQ-NUM-9. Technique: boundary. Oracle: specification.
 ///
 /// `gcd` and `lcm` take a step for each argument they fold in, so a budget
@@ -684,6 +900,142 @@ fn the_complex_tangent_s_time_grows_with_the_part_it_cancels_in() {
                     if seconds > 4.0 {
                         break;
                     }
+                }
+            }
+        }
+    }
+}
+
+/// The shapes of a complex quotient `z / w` whose time is measured: a
+/// name, and the binary exponents of `z`'s real and imaginary parts and of
+/// `w`'s -- `2^x` for each, `None` a zero part -- laid out so that the
+/// spread [`quotient_spread`] measures is the one asked, `s`: spread over
+/// the divisor's parts (`divisor`, `divisor-small`, `reciprocal`, each
+/// counting twice), over the dividend's (`dividend`, `dividend-large`),
+/// over both (`both`), over the divisor's beside a dividend spread by
+/// 3,000 binades (`archreview-r43`, the shape that ran past a minute), and
+/// between the two operands but within neither (`apart`, whose spread is
+/// none, `s` the binades between them).
+type QuotientShape = (&'static str, fn(i64) -> [Option<i64>; 4]);
+
+/// The shapes [`the_complex_quotient_s_time_grows_with_the_spread_of_its_parts`]
+/// measures.
+const QUOTIENT_SHAPES: [QuotientShape; 8] = [
+    ("divisor", |s| [Some(0), Some(0), Some(s / 2), Some(0)]),
+    ("divisor-small", |s| {
+        [Some(0), Some(0), Some(0), Some(-s / 2)]
+    }),
+    ("reciprocal", |s| [Some(0), None, Some(s / 2), Some(0)]),
+    ("dividend", |s| [Some(0), Some(-s), Some(0), Some(0)]),
+    ("dividend-large", |s| [Some(s), Some(0), Some(0), Some(0)]),
+    ("both", |s| [Some(0), Some(-s / 3), Some(s / 3), Some(0)]),
+    ("archreview-r43", |s| {
+        [Some(0), Some(-3000), Some((s - 3000).max(0) / 2), Some(0)]
+    }),
+    ("apart", |s| [Some(s), None, Some(0), Some(0)]),
+];
+
+/// How long one call of MPC's complex quotient takes at each precision as
+/// the spread of its operands' parts grows, [`quotient_spread`]'s measure:
+/// MPC 1.3.1's `mpc_div` (src/div.c) widens its working precision by half
+/// each round until `mpfr_can_round` decides each part's rounding toward
+/// zero at one bit more than asked, which takes about as many bits as the
+/// exact quotient's part lies close to a float of that precision -- here a
+/// power of two, as close as the parts lie apart -- in one call no cancel
+/// flag reaches. The spreads go from 2^4 binades to 2^31, past the most
+/// `Limits::interactive` lets a number reach, `2^(10^9)` beside one; a row
+/// ends after its first call beyond four seconds, so that the run ends.
+/// [`QUOTIENT_SPREAD`] is set from what it prints (measurement 0233).
+///
+/// Verifies: REQ-NUM-8. Technique: boundary. Oracle: specification.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the MPC the Calculator links changes"]
+fn the_complex_quotient_s_time_grows_with_the_spread_of_its_parts() {
+    use atomos_multiprecision::{Complex, Float};
+    let part = |precision: u32, exponent: Option<i64>| {
+        exponent.map_or_else(
+            || Float::new(precision),
+            |exponent| Float::power_of_two(precision, exponent),
+        )
+    };
+    let spreads = (4..=31).map(|bits| 1i64 << bits);
+    for (name, shape) in QUOTIENT_SHAPES {
+        for precision in [2, 53, 2000, 8192, 65_536] {
+            for asked in spreads.clone() {
+                let [a, b, c, d] = shape(asked).map(|exponent| part(precision, exponent));
+                let dividend = Complex::with_rounded_parts(precision, &a, &b);
+                let divisor = Complex::with_rounded_parts(precision, &c, &d);
+                let spread = quotient_spread(&dividend, &divisor)
+                    .map_or_else(|| "none".to_owned(), |spread| spread.to_string());
+                let seconds = timed(|| dividend.quotient(&divisor, precision));
+                println!(
+                    "MEASURED quotient shape={name} precision={precision} asked={asked} spread={spread} seconds={seconds:.4}"
+                );
+                if seconds > 4.0 {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+/// A complex function of the crate the Calculator calls, by name.
+type ComplexFunction = (
+    &'static str,
+    fn(&atomos_multiprecision::Complex, u32) -> atomos_multiprecision::Complex,
+);
+
+/// How long one call of each other complex function of MPC the Calculator
+/// calls takes at 2,000 bits of an argument whose parts lie far apart --
+/// `2^e + i` and `1 + 2^-e i` -- as `e` grows to 2^29: whether any other
+/// function ends its loop only where the parts' spread says, as the
+/// quotient does. A row ends after its first call beyond four seconds.
+/// What it prints is in measurement 0233.
+///
+/// Verifies: REQ-NUM-8. Technique: boundary. Oracle: specification.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the MPC the Calculator links changes"]
+fn the_other_complex_functions_time_over_the_spread_of_their_argument() {
+    use atomos_multiprecision::Complex;
+    let functions: [ComplexFunction; 14] = [
+        ("ln", Complex::natural_logarithm),
+        ("exp", Complex::exponential),
+        ("sin", Complex::sine),
+        ("cos", Complex::cosine),
+        ("asin", Complex::inverse_sine),
+        ("acos", Complex::inverse_cosine),
+        ("atan", Complex::inverse_tangent),
+        ("sinh", Complex::hyperbolic_sine),
+        ("cosh", Complex::hyperbolic_cosine),
+        ("asinh", Complex::inverse_hyperbolic_sine),
+        ("acosh", Complex::inverse_hyperbolic_cosine),
+        ("atanh", Complex::inverse_hyperbolic_tangent),
+        ("sqrt", |z, precision| {
+            z.power_by_real(
+                &atomos_multiprecision::Float::power_of_two(2, -1),
+                precision,
+            )
+        }),
+        ("power-i", |z, precision| {
+            z.power(&spread_parts(None, Some(0)), precision)
+        }),
+    ];
+    let precision = DEFAULT_PRECISION;
+    for (name, function) in functions {
+        for (shape, large) in [("large-real", true), ("small-imaginary", false)] {
+            for bits in 4..=29 {
+                let binades = 1i64 << bits;
+                let argument = if large {
+                    spread_parts(Some(binades), Some(0))
+                } else {
+                    spread_parts(Some(0), Some(-binades))
+                };
+                let seconds = timed(|| function(&argument, precision));
+                println!(
+                    "MEASURED function={name} shape={shape} precision={precision} spread={binades} seconds={seconds:.4}"
+                );
+                if seconds > 4.0 {
+                    break;
                 }
             }
         }

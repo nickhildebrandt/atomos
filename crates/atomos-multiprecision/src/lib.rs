@@ -32,7 +32,8 @@
 //!
 //! let third = Rational::fraction(1, 3);
 //! assert_eq!(&third + &third + &third, Rational::from(1));
-//! assert_eq!(Integer::from(2).shifted_left(100), Some(Integer::from(1u128 << 100) * Integer::from(2)));
+//! let doubled = Integer::from(2) * Integer::power_of_two(100);
+//! assert_eq!(doubled, Integer::from(1u128 << 100) * Integer::from(2));
 //!
 //! let precision = 200;
 //! let pi = Float::pi(precision);

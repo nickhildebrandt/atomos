@@ -619,11 +619,7 @@ fn damaged_entries_are_refused_by_their_line() {
 /// exponent range cannot hold, which would read as zero or as an infinity.
 #[test]
 fn an_exact_fraction_beyond_the_writer_s_bound_is_refused_by_its_line() {
-    let at_bound = Rational::from(
-        Integer::from(1)
-            .shifted_left(EXACT_BITS - 2)
-            .unwrap_or_default(),
-    );
+    let at_bound = Rational::from(Integer::power_of_two(EXACT_BITS - 2));
     let mut variables = Variables::new();
     variables.set("x", Number::of_rational(64, at_bound.clone()));
     let read = round_trip(Worksheet {
@@ -635,9 +631,7 @@ fn an_exact_fraction_beyond_the_writer_s_bound_is_refused_by_its_line() {
         .get("x")
         .unwrap_or_else(|| panic!("the fraction at the bound is read back"));
     assert_eq!(found.exact(), Some(&at_bound));
-    let beyond = Integer::from(1)
-        .shifted_left(EXACT_BITS - 1)
-        .unwrap_or_default();
+    let beyond = Integer::power_of_two(EXACT_BITS - 1);
     let too_long = format!("1{}", "0".repeat(1_262_617));
     for fraction in [beyond.to_string(), too_long] {
         let text = with_entries(&format!(

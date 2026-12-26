@@ -80,11 +80,7 @@ fn constructors_keep_exact_rationals_only_where_they_can() {
     assert!(
         over_zero.exact().is_none() && !over_zero.real().is_finite() && !over_zero.real().is_nan()
     );
-    let huge = Rational::from(
-        Integer::from(1)
-            .shifted_left(EXACT_BITS + 1)
-            .unwrap_or_default(),
-    );
+    let huge = Rational::from(Integer::power_of_two(EXACT_BITS + 1));
     let rounded = Number::of_rational(PATH_PRECISION, huge);
     assert!(
         rounded.exact().is_none(),
@@ -574,10 +570,7 @@ fn interactive() -> Budget {
 
 #[test]
 fn integers_beyond_the_budgets_bits_are_refused_before_gmp_works_on_them() {
-    let huge = Number::of_rational(
-        PATH_PRECISION,
-        Rational::from(Integer::from(1).shifted_left(9000).unwrap_or_default()),
-    );
+    let huge = Number::of_rational(PATH_PRECISION, Rational::from(Integer::power_of_two(9000)));
     let seven = Number::integer(PATH_PRECISION, 7);
     assert_eq!(
         huge.modular_exponentiation(&seven, &seven, &mut interactive())
@@ -621,10 +614,7 @@ fn integers_beyond_the_budgets_bits_are_refused_before_gmp_works_on_them() {
         huge.factorise(&mut interactive()).err(),
         Some(operand_refusal())
     );
-    let within = Number::of_rational(
-        PATH_PRECISION,
-        Rational::from(Integer::from(1).shifted_left(8000).unwrap_or_default()),
-    );
+    let within = Number::of_rational(PATH_PRECISION, Rational::from(Integer::power_of_two(8000)));
     assert_eq!(
         within
             .modular_exponentiation(&seven, &seven, &mut interactive())
@@ -637,20 +627,14 @@ fn integers_beyond_the_budgets_bits_are_refused_before_gmp_works_on_them() {
 
 #[test]
 fn a_factorisation_takes_multiplicities_at_once_and_bounds_what_is_written() {
-    let power = Number::of_rational(
-        PATH_PRECISION,
-        Rational::from(Integer::from(1).shifted_left(8000).unwrap_or_default()),
-    );
+    let power = Number::of_rational(PATH_PRECISION, Rational::from(Integer::power_of_two(8000)));
     let factors = power
         .factorise(&mut interactive())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(factors.len(), 8000);
     assert!(factors.iter().all(|factor| factor.to_integer() == 2));
     let mut search = Budget::new(Limits::search());
-    let thousand = Number::of_rational(
-        PATH_PRECISION,
-        Rational::from(Integer::from(1).shifted_left(1000).unwrap_or_default()),
-    );
+    let thousand = Number::of_rational(PATH_PRECISION, Rational::from(Integer::power_of_two(1000)));
     assert_eq!(
         thousand.factorise(&mut search).err(),
         Some(exhausted(text::RESULT_TOO_LARGE)),
