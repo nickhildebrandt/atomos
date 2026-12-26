@@ -415,6 +415,62 @@ mod tests {
         assert!(matches!(key.opened(&[b""], &flipped), Err(Error::Unopened)));
     }
 
+    /// Verifies: an empty message's tag is AES-SIV's for both key sizes,
+    /// its one string of associated data empty or not -- NTS's request seals no
+    /// plaintext, and OpenSSL before 3.5.7 got the tag of an empty
+    /// message wrong (CVE-2026-45446). Technique: specification-based,
+    /// regression. Oracle: C2SP's Wycheproof,
+    /// `testvectors_v1/aes_siv_cmac_test.json` at commit e0df04e0c033
+    /// (2025-10-07): its valid "empty message" tests 2 and 3 of the 256-bit
+    /// keys and 296 and 297 of the 512-bit ones, each one string of
+    /// associated data (the empty string in 2 and 296, which S2V counts as
+    /// a string).
+    #[test]
+    fn wycheproof_s_empty_messages_are_sealed_to_their_tags_and_opened_to_nothing() {
+        for (algorithm, secret, associated, tag) in [
+            (
+                Algorithm::SivCmac256,
+                "2b27e429fb6c02678e589ccc4437c5adfb44b331ab6d21ea321727e6ec03d354",
+                "",
+                "b2b2354e3724dcdaa85ecf029b49a90c",
+            ),
+            (
+                Algorithm::SivCmac256,
+                "e40992eb4f649e5d49134652aecc24bafa6b45ce8dd9e9d371ede7d5de84fa72",
+                "8268c5194a71aed0fc1dafe3",
+                "92bc07ee200fbd488b7f70a10da26a21",
+            ),
+            (
+                Algorithm::SivCmac512,
+                "bc7635c1fd566aa8357fd103714bfaee1c9e5b3c578b3980401a981030254a54b1756a8c96e600b7\
+                 252fd0aab12f39d115d256b3f3e7c2c41a7fece72ba7c3c4",
+                "",
+                "44b1c6fe8a8c07dee5377b161f283c31",
+            ),
+            (
+                Algorithm::SivCmac512,
+                "aff6388fdd2908e0c3b610e3dcd410c8146a268d6befd5c45ffdd23508b5b311cc3a9d8f838f4564\
+                 36b289018682151dd57d8d65d1a823c06eca8ab8ee01da01",
+                "d0bb2949a411e22d32964526",
+                "e288d802a0e56ed7544a2e5775459389",
+            ),
+        ] {
+            let key = key(algorithm, secret);
+            let associated = bytes(associated);
+            let sealed = key.sealed(&[&associated], b"").expect("sealed");
+            assert_eq!(hex::encode(&sealed), tag, "{algorithm}");
+            assert_eq!(
+                key.opened(&[&associated], &sealed).expect("opened"),
+                b"",
+                "{algorithm}"
+            );
+            assert!(
+                matches!(key.opened(&[b"other"], &sealed), Err(Error::Unopened)),
+                "{algorithm}: other associated data"
+            );
+        }
+    }
+
     /// The 512-bit key of Wycheproof's test 335: its bytes count from 0.
     fn key_of_counting_bytes() -> Key {
         let counting: Vec<u8> = (0..64).collect();
