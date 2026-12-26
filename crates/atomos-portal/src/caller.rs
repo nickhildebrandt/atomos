@@ -4,15 +4,16 @@
 //! kernel, never by the caller (decision 0227).
 //!
 //! **How.** The bus says who sent a message by its unique name, and asked
-//! (`GetConnectionCredentials`) it hands over the sender's user and a pidfd
+//! (`GetConnectionCredentials`, [`Connection::credentials`]) it hands over
+//! the sender's user and a pidfd
 //! of its process (`ProcessFD`, which `dbus-daemon` 1.16 and atomos's own
 //! broker give): a descriptor that names that process whatever reuses its
 //! number. `atomos-peer` reads the unit the process runs in of the person's
 //! own manager, and checks the process is still there
-//! ([`atomos_peer::unit::placed`]). A process of an app runs in a unit of
+//! ([`atomos_peer::unit::app_of`]). A process of an app runs in a unit of
 //! the app's in `app.slice`, named by systemd's convention -- its own
 //! service, `app-<id>.service` (decision 0239, roadmap M22.3), or an
-//! instance or a scope of the app's ([`Placement::app`]): that is
+//! instance or a scope of the app's (`atomos_peer::unit::Placement::app`): that is
 //! [`App::Confined`], the app `<id>`. Anything else in the apps' slice,
 //! and an app's unit anywhere else, is refused
 //! ([`Error::Unrecognised`]): it fails closed, never the host. Every
@@ -35,19 +36,18 @@
 //! [`App::Host`] grants nothing a process of the person's could not do
 //! anyway.
 
-use std::os::fd::OwnedFd;
 use std::path::Path;
 
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
+use atomos_dbus::connection::{Connection, Credentials};
 use atomos_dbus::message::Message;
-use atomos_dbus::value::Value;
 use atomos_peer::Refusal;
-use atomos_peer::unit::{self, Placement};
+use atomos_peer::unit::{self, AppId};
 
 /// Why a caller could not be told.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The bus did not answer who the sender is.
+    /// The bus did not say who the sender is: it refused -- as for a
+    /// sender gone --, or named no pidfd of its process.
     #[error("the bus did not say who {sender} is")]
     Unanswered {
         /// The sender's unique name.
@@ -56,9 +56,6 @@ pub enum Error {
         #[source]
         source: atomos_dbus::connection::Error,
     },
-    /// The bus's answer names no user or no pidfd of the sender.
-    #[error("the bus named no user and no process of {0}")]
-    Unnamed(String),
     /// The sender runs as another user than the portal's.
     #[error("{sender} runs as user {uid}, not the portal's")]
     Stranger {
@@ -96,16 +93,10 @@ pub enum App {
     Confined(String),
 }
 
-impl App {
-    /// The app a process placed so is.
-    ///
-    /// # Errors
-    ///
-    /// [`unit::Error::NoApp`] for a placement in the apps' slice that is no
-    /// app's own unit, or an app's unit outside it ([`Placement::app`]).
-    pub fn of(placement: Option<&Placement>) -> Result<Self, unit::Error> {
-        let id = placement.map(Placement::app).transpose()?.flatten();
-        Ok(id.map_or(Self::Host, |id| Self::Confined(id.to_string())))
+impl From<Option<AppId>> for App {
+    /// The app `app` names, the host for none ([`unit::app_of`]).
+    fn from(app: Option<AppId>) -> Self {
+        app.map_or(Self::Host, |id| Self::Confined(id.to_string()))
     }
 }
 
@@ -130,8 +121,9 @@ pub struct Caller {
     pub app: App,
 }
 
-/// Who sent `call`, asked of the bus on `connection` within `within`: a
-/// process of user `uid`'s, its files under `processes`.
+/// Who sent `call`, asked of the bus on `connection` within `within`
+/// ([`Connection::credentials`]): a process of user `uid`'s, its files
+/// under `processes`.
 ///
 /// # Errors
 ///
@@ -146,190 +138,154 @@ pub fn of(
     within: std::time::Duration,
 ) -> Result<Caller, Error> {
     let sender = call.sender().map_or_else(String::new, ToString::to_string);
-    let unanswered = |source| Error::Unanswered {
-        sender: sender.clone(),
-        source,
-    };
-    let question = Message::method_call(BUS_PATH, "GetConnectionCredentials")
-        .and_then(|question| question.with_interface(BUS))
-        .and_then(|question| question.with_destination(BUS))
-        .and_then(|question| question.with_body(vec![sender.as_str().into()]))
-        .map_err(atomos_dbus::connection::Error::Message);
-    let mut answer = question
-        .and_then(|question| connection.call(&question, within))
-        .map_err(unanswered)?;
-    let fds = answer.take_fds();
-    let pidfd = credentials(answer.body().unwrap_or_default(), fds, &sender, uid)?;
-    let placement = match unit::placed(&pidfd, uid, processes) {
-        Ok(placement) => placement,
-        Err(source) => return Err(Error::Unplaced { sender, source }),
-    };
-    match App::of(placement.as_ref()) {
-        Ok(app) => Ok(Caller { name: sender, app }),
-        Err(source) => Err(Error::Unrecognised { sender, source }),
-    }
+    identified(
+        connection.credentials(&sender, within),
+        sender,
+        uid,
+        processes,
+    )
 }
 
-/// The pidfd, of `fds`, that the answer `body` of `GetConnectionCredentials`
-/// about `sender` names, where it names user `uid`.
-fn credentials(
-    body: &[Value],
-    fds: Vec<OwnedFd>,
-    sender: &str,
+/// The caller `sender` is, by the bus's word on it, `told`: a process of
+/// user `uid`'s, its files under `processes` ([`unit::app_of`], which
+/// refuses another user's process itself).
+fn identified(
+    told: Result<Credentials, atomos_dbus::connection::Error>,
+    sender: String,
     uid: u32,
-) -> Result<OwnedFd, Error> {
-    let unnamed = || Error::Unnamed(sender.to_owned());
-    let Some(Value::Array(credentials)) = body.first() else {
-        return Err(unnamed());
+    processes: &Path,
+) -> Result<Caller, Error> {
+    let credentials = match told {
+        Ok(credentials) => credentials,
+        Err(source) => return Err(Error::Unanswered { sender, source }),
     };
-    let inner = |key| credentials.entry(key).and_then(Value::variant);
-    let (Some(Value::Uint32(user)), Some(Value::UnixFd(index))) =
-        (inner("UnixUserID"), inner("ProcessFD"))
-    else {
-        return Err(unnamed());
-    };
-    if *user != uid {
-        return Err(Error::Stranger {
-            sender: sender.to_owned(),
-            uid: *user,
-        });
+    match unit::app_of(&credentials.process, credentials.uid, uid, processes) {
+        Ok(app) => Ok(Caller {
+            name: sender,
+            app: App::from(app),
+        }),
+        Err(Refusal::Stranger { uid }) => Err(Error::Stranger { sender, uid }),
+        Err(Refusal::NoApp(source)) => Err(Error::Unrecognised { sender, source }),
+        Err(source) => Err(Error::Unplaced { sender, source }),
     }
-    usize::try_from(*index)
-        .ok()
-        .and_then(|index| fds.into_iter().nth(index))
-        .ok_or_else(unnamed)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::OwnedFd;
+    use std::path::{Path, PathBuf};
 
-    use atomos_dbus::signature::Type;
-    use atomos_dbus::value::{Array, Value};
-    use atomos_peer::unit::{self, Placement};
+    use atomos_dbus::connection::Credentials;
+    use atomos_peer::unit::AppId;
 
-    use super::{App, Error, credentials};
-
-    /// An answer of `GetConnectionCredentials` of `entries`.
-    fn answer(entries: Vec<(&str, Value)>) -> Vec<Value> {
-        let entries = entries
-            .into_iter()
-            .map(|(key, value)| (Value::from(key), Value::Variant(Box::new(value))))
-            .collect();
-        vec![Value::Array(
-            Array::dictionary(Type::String, Type::Variant, entries).expect("a dictionary"),
-        )]
-    }
-
-    /// A placement in `slices`, of `unit`.
-    fn placed(slices: &[&str], unit: &str) -> Placement {
-        Placement {
-            slices: slices.iter().map(|slice| (*slice).to_owned()).collect(),
-            unit: unit.to_owned(),
-        }
-    }
+    use super::{App, Caller, Error, identified};
 
     /// Verifies: R22.35. Technique: partition. Oracle: specification --
-    /// decision 0227 as amended: the unit the image names an app's by, and
-    /// an instance or a scope of the app's named by systemd's convention,
-    /// in the apps' slice, are that app.
+    /// decision 0227: an app's unit is the app, said `app <id>`; every other
+    /// process of the person's is the host.
     #[test]
-    fn an_app_s_unit_in_the_apps_slice_names_the_app() {
-        for name in [
-            unit::app_unit("org.gnome.Calculator"),
-            "app-org.gnome.Calculator@2.service".to_owned(),
-            "app-org.gnome.Calculator-2.scope".to_owned(),
-        ] {
-            assert_eq!(
-                App::of(Some(&placed(&["app.slice"], &name))),
-                Ok(App::Confined("org.gnome.Calculator".to_owned())),
-                "{name}"
-            );
-        }
-        assert_eq!(App::Confined("org.x".to_owned()).to_string(), "app org.x");
-    }
-
-    #[test]
-    fn a_process_outside_the_apps_slice_and_no_app_s_unit_is_the_host() {
-        let session = placed(&["session.slice"], "org.gnome.Terminal.service");
-        assert_eq!(App::of(Some(&session)), Ok(App::Host));
-        // A terminal's shell, in the apps' slice: the host (Q-575).
-        let shell = format!("{}{}.service", unit::TERMINAL_PREFIX, "7f".repeat(16));
+    fn an_app_is_told_by_its_id_and_none_is_the_host() {
+        let calculator: AppId = "org.gnome.Calculator".parse().expect("an app's id");
         assert_eq!(
-            App::of(Some(&placed(&["app.slice"], &shell))),
-            Ok(App::Host)
+            App::from(Some(calculator)),
+            App::Confined("org.gnome.Calculator".to_owned())
         );
-        assert_eq!(App::of(None), Ok(App::Host));
+        assert_eq!(App::from(None), App::Host);
+        assert_eq!(App::Confined("org.x".to_owned()).to_string(), "app org.x");
         assert_eq!(App::Host.to_string(), "the host");
     }
 
-    /// Verifies: R22.35. Technique: partition. Oracle: specification --
-    /// decision 0227: what runs where apps run as no app, and an app's unit
-    /// outside the apps' slice, is refused, never the host.
-    #[test]
-    fn a_process_where_apps_run_as_no_app_is_refused_never_the_host() {
-        for placement in [
-            placed(&["app.slice"], "run-u7.scope"),
-            placed(&["app.slice", "app-org.x.slice"], "run-u7.scope"),
-            placed(&["app.slice"], "app-chromium-12.scope"),
-            placed(&["session.slice"], "app-org.x.service"),
-        ] {
-            assert!(
-                matches!(App::of(Some(&placement)), Err(unit::Error::NoApp(_))),
-                "{placement:?}"
-            );
-        }
+    /// What the bus says of this process: user `uid` and a pidfd of it.
+    fn this_process(uid: u32) -> Credentials {
+        let pid = atomos_syscall::process::getpid().expect("ours");
+        let process =
+            atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+                .expect("a pidfd");
+        Credentials { uid, process }
     }
 
+    /// Process files under `directory` that say this process runs in
+    /// `group` of user 1000's manager.
+    fn running_in(directory: &Path, group: &str) -> PathBuf {
+        let processes = directory.join(group.replace('/', "_"));
+        let process = processes.join(std::process::id().to_string());
+        std::fs::create_dir_all(&process).expect("made");
+        std::fs::write(
+            process.join("cgroup"),
+            format!("0::/user.slice/user-1000.slice/user@1000.service/{group}\n"),
+        )
+        .expect("written");
+        processes
+    }
+
+    /// Verifies: R22.35. Technique: partition -- an app's own unit, the
+    /// host, where apps run as no app, another user, a sender the bus did
+    /// not say, files that do not read. Oracle: specification -- decision
+    /// 0227: a caller is the portal's person's process alone, an app's
+    /// unit is the app, every other process of the person's the host.
     #[test]
-    fn credentials_name_the_process_of_the_portal_s_own_user() {
-        let fds = || -> Vec<OwnedFd> {
-            ["/dev/null", "/"]
-                .iter()
-                .map(|path| std::fs::File::open(path).expect("opened").into())
-                .collect()
-        };
-        let told = answer(vec![
-            ("UnixUserID", Value::Uint32(1000)),
-            ("ProcessFD", Value::UnixFd(1)),
-        ]);
-        let pidfd = credentials(&told, fds(), ":1.7", 1000).expect("told");
-        assert!(
-            std::fs::File::from(pidfd)
-                .metadata()
-                .expect("its status")
-                .is_dir()
+    fn the_bus_s_word_and_the_unit_name_the_caller_of_the_portal_s_own_user_alone() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = |group: &str| running_in(directory.path(), group);
+        let maps = at("app.slice/app-org.gnome.Maps.service");
+        let named = |caller: Result<Caller, Error>| caller.map(|caller| (caller.name, caller.app));
+        assert_eq!(
+            named(identified(
+                Ok(this_process(1000)),
+                ":1.7".to_owned(),
+                1000,
+                &maps
+            ))
+            .expect("told"),
+            (
+                ":1.7".to_owned(),
+                App::Confined("org.gnome.Maps".to_owned())
+            )
+        );
+        let session = at("session.slice/atomos-clocks-alarms.service");
+        assert_eq!(
+            named(identified(
+                Ok(this_process(1000)),
+                ":1.7".to_owned(),
+                1000,
+                &session
+            ))
+            .expect("told"),
+            (":1.7".to_owned(), App::Host)
         );
         assert!(matches!(
-            credentials(&told, fds(), ":1.7", 1001),
+            identified(
+                Ok(this_process(1000)),
+                ":1.7".to_owned(),
+                1000,
+                &at("app.slice/run-u7.scope")
+            ),
+            Err(Error::Unrecognised { sender, .. }) if sender == ":1.7"
+        ));
+        // Another user's process in an app's unit is no caller, never the host.
+        assert!(matches!(
+            identified(Ok(this_process(1000)), ":1.7".to_owned(), 1001, &maps),
             Err(Error::Stranger { sender, uid: 1000 }) if sender == ":1.7"
         ));
-        let beyond = answer(vec![
-            ("UnixUserID", Value::Uint32(1000)),
-            ("ProcessFD", Value::UnixFd(2)),
-        ]);
         assert!(matches!(
-            credentials(&beyond, fds(), ":1.7", 1000),
-            Err(Error::Unnamed(_))
+            identified(
+                Err(atomos_dbus::connection::Error::NoProcessFd),
+                ":1.7".to_owned(),
+                1000,
+                &maps
+            ),
+            Err(Error::Unanswered {
+                sender,
+                source: atomos_dbus::connection::Error::NoProcessFd
+            }) if sender == ":1.7"
         ));
-    }
-
-    #[test]
-    fn credentials_without_a_user_or_a_process_name_nobody() {
-        for told in [
-            Vec::new(),
-            vec![Value::from("UnixUserID")],
-            answer(vec![("UnixUserID", Value::Uint32(1000))]),
-            answer(vec![("ProcessFD", Value::UnixFd(0))]),
-            answer(vec![
-                ("UnixUserID", Value::from("1000")),
-                ("ProcessFD", Value::UnixFd(0)),
-            ]),
-        ] {
-            assert!(
-                matches!(credentials(&told, Vec::new(), ":1.7", 1000), Err(Error::Unnamed(sender)) if sender == ":1.7"),
-                "{told:?}"
-            );
-        }
+        assert!(matches!(
+            identified(
+                Ok(this_process(1000)),
+                ":1.7".to_owned(),
+                1000,
+                &directory.path().join("none")
+            ),
+            Err(Error::Unplaced { sender, .. }) if sender == ":1.7"
+        ));
     }
 }

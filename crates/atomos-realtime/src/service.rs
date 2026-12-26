@@ -812,19 +812,14 @@ enum Untold {
     /// The call names no sender, as no call through a bus does.
     #[error("the call names no sender")]
     NoSender,
-    /// The bus could not be asked.
-    #[error("the bus could not be asked who called")]
+    /// The bus did not say who the sender is: it could not be asked,
+    /// refused, or handed no descriptor of the caller's process.
+    #[error("the bus did not say who called")]
     Asked(#[from] connection::Error),
-    /// A message to or from the bus does not read.
-    #[error("the bus's message does not read")]
-    Message(#[from] atomos_dbus::message::Error),
-    /// The bus's answer holds no user, or no descriptor of the process.
-    #[error("the bus handed no user or no descriptor of the caller's process")]
-    Unhanded,
 }
 
 /// The user and the pidfd of the process that sent `call`, as the bus
-/// says them (`GetConnectionCredentials`): a bus that hands no pidfd is
+/// says them ([`Connection::credentials`]): a bus that hands no pidfd is
 /// refused, as a number read from it could name another process by the
 /// time it is used.
 fn credentials(
@@ -832,56 +827,22 @@ fn credentials(
     call: &Message,
     patience: Duration,
 ) -> Result<(u32, OwnedFd), Untold> {
-    let answer = connection.call(&asking_who(call)?, patience)?;
-    told(answer)
+    let told = connection.credentials(&sender(call)?, patience)?;
+    Ok((told.uid, told.process))
 }
 
-/// The call that asks the bus who sent `call`.
-fn asking_who(call: &Message) -> Result<Message, Untold> {
-    let sender = call.sender().ok_or(Untold::NoSender)?;
-    Ok(
-        Message::method_call(connection::BUS_PATH, "GetConnectionCredentials")?
-            .with_interface(connection::BUS)?
-            .with_destination(connection::BUS)?
-            .with_body(vec![sender.to_string().into()])?,
-    )
-}
-
-/// The user and the pidfd the bus's `answer` to [`asking_who`] says.
-fn told(mut answer: Message) -> Result<(u32, OwnedFd), Untold> {
-    let (uid, index) = {
-        let credentials = answer.body()?.first().and_then(Value::array);
-        let read = |name: &str| {
-            credentials
-                .and_then(|told| told.entry(name))
-                .and_then(Value::variant)
-        };
-        (
-            read("UnixUserID").and_then(Value::uint32),
-            read("ProcessFD").and_then(Value::unix_fd),
-        )
-    };
-    let (Some(uid), Some(index)) = (uid, index.and_then(|index| usize::try_from(index).ok()))
-    else {
-        return Err(Untold::Unhanded);
-    };
-    let pidfd = answer
-        .take_fds()
-        .into_iter()
-        .nth(index)
-        .ok_or(Untold::Unhanded)?;
-    Ok((uid, pidfd))
+/// The sender `call` names, whom the bus is asked about.
+fn sender(call: &Message) -> Result<String, Untold> {
+    call.sender()
+        .map(ToString::to_string)
+        .ok_or(Untold::NoSender)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::os::fd::OwnedFd;
-
     use atomos_dbus::message::Message;
-    use atomos_dbus::signature::Type;
-    use atomos_dbus::value::{Array, Value};
 
-    use super::{INTERFACE, INVALID_ARGS, PATH, Untold, asked, asking_who, property, told};
+    use super::{INTERFACE, INVALID_ARGS, PATH, Untold, asked, property, sender};
 
     /// `call` as a message read off the wire, its body cut short by four
     /// bytes: a body that breaks the wire's rules, which a bus would not
@@ -911,48 +872,22 @@ mod tests {
         assert!(!refused.1.is_empty(), "{refused:?}");
     }
 
-    /// The bus's answer of `entries`, `fds` handed with it.
-    fn answer(entries: Vec<(&str, Value)>, fds: Vec<OwnedFd>) -> Message {
-        let entries = entries
-            .into_iter()
-            .map(|(name, value)| (Value::from(name), Value::Variant(Box::new(value))))
-            .collect();
-        Message::method_call("/", "Answer")
-            .and_then(|answer| {
-                answer.with_body(vec![Value::Array(
-                    Array::dictionary(Type::String, Type::Variant, entries).expect("a dictionary"),
-                )])
-            })
-            .expect("an answer")
-            .with_fds(fds)
-    }
-
-    /// A descriptor to hand, of any file.
-    fn descriptor() -> OwnedFd {
-        std::fs::File::open("/dev/null").expect("a file").into()
-    }
-
     #[test]
     fn a_call_through_no_bus_names_no_sender_to_ask_about() {
         let call = Message::method_call("/", "Ask").expect("a call");
-        assert!(matches!(asking_who(&call), Err(Untold::NoSender)));
+        assert!(matches!(sender(&call), Err(Untold::NoSender)));
         assert_eq!(
             atomos_error::said(&Untold::NoSender),
             "the call names no sender"
         );
         let sent = call.with_sender(":1.7").expect("a sender");
-        let asked = asking_who(&sent).expect("asked");
-        assert_eq!(asked.body().ok(), Some(&[Value::from(":1.7")][..]));
+        assert_eq!(sender(&sent).expect("named"), ":1.7");
     }
 
     #[test]
     fn why_the_bus_could_not_tell_or_an_answer_not_be_made_is_said() {
         let malformed = Message::method_call("no path", "Ask").expect_err("refused");
         let read = atomos_error::said(&malformed);
-        assert_eq!(
-            atomos_error::said(&Untold::from(malformed.clone())),
-            format!("the bus's message does not read: {read}")
-        );
         assert_eq!(
             atomos_error::said(&super::Error::from(malformed)),
             format!("an answer could not be made: {read}")
@@ -964,40 +899,9 @@ mod tests {
         assert_eq!(
             atomos_error::said(&Untold::from(atomos_dbus::connection::Error::Closed)),
             format!(
-                "the bus could not be asked who called: {}",
+                "the bus did not say who called: {}",
                 atomos_error::said(&atomos_dbus::connection::Error::Closed)
             )
         );
-    }
-
-    #[test]
-    fn the_user_and_the_process_are_read_from_what_the_bus_hands() {
-        let (uid, _) = told(answer(
-            vec![
-                ("UnixUserID", Value::Uint32(1000)),
-                ("ProcessFD", Value::UnixFd(0)),
-            ],
-            vec![descriptor()],
-        ))
-        .expect("told");
-        assert_eq!(uid, 1000);
-        // No user, no descriptor, or an index past those handed: untold.
-        for (entries, fds) in [
-            (vec![("ProcessFD", Value::UnixFd(0))], vec![descriptor()]),
-            (vec![("UnixUserID", Value::Uint32(1000))], vec![]),
-            (
-                vec![
-                    ("UnixUserID", Value::Uint32(1000)),
-                    ("ProcessFD", Value::UnixFd(1)),
-                ],
-                vec![descriptor()],
-            ),
-        ] {
-            let untold = told(answer(entries, fds)).expect_err("untold");
-            assert_eq!(
-                atomos_error::said(&untold),
-                "the bus handed no user or no descriptor of the caller's process"
-            );
-        }
     }
 }

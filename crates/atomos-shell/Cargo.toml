@@ -30,6 +30,9 @@ adw = { workspace = true }
 # The desktop's one launcher: whether an entry is D-Bus activatable, and
 # an app's Activate with the activation token (decision 0239).
 atomos-activation = { workspace = true }
+# Who a launcher entry's sender is, as the bus says it: the one answer of
+# GetConnectionCredentials the kit asks for over GDBus.
+atomos-dbus = { workspace = true }
 # The translations, the journal's sayings and the kit's stylesheet every
 # process of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
@@ -40,6 +43,10 @@ atomos-error = { workspace = true }
 atomos-gettext = { workspace = true }
 # The priority of a line the journal is told.
 atomos-journal = { workspace = true }
+# The app a launcher entry's sender runs as, read from the unit its process
+# runs in by its pidfd -- the one reader of an app's name (decisions 0216,
+# 0227 and 0274; the owner's Q-629 b).
+atomos-peer = { workspace = true }
 # The providers' interfaces, their items read from GVariants (decision
 # 0262).
 atomos-shell-interface = { workspace = true }

@@ -91,6 +91,9 @@ pub struct State {
     pub(super) listening: RefCell<Option<Listening>>,
     /// The session bus, once reached: apps are started over it.
     pub(super) bus: RefCell<Option<gio::DBusConnection>>,
+    /// Where the processes' files are read, a launcher entry's sender's
+    /// among them: `/proc`, or a test's own.
+    pub(super) processes: RefCell<std::path::PathBuf>,
 }
 
 impl Default for State {
@@ -120,6 +123,7 @@ impl Default for State {
             sink: RefCell::default(),
             listening: RefCell::default(),
             bus: RefCell::default(),
+            processes: RefCell::new(std::path::PathBuf::from("/proc")),
         }
     }
 }

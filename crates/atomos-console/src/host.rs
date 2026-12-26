@@ -10,8 +10,9 @@
 //! A name on the bus is no identity: the service ends when idle, and any
 //! program of the person's could take its name then and be handed every
 //! key typed into a terminal, a password among them. Before each `Open`
-//! the app asks who owns the name, reads the owner's process from the bus
-//! as a descriptor (`GetConnectionCredentials`' `ProcessFD`), has the
+//! the app asks who owns the name, has the bus say who the owner is --
+//! the person's own user, and its process as a descriptor -- by the kit's
+//! one way to ask ([`atomos_desktop_kit::credentials`]), has the
 //! person's service manager name the unit that process runs in
 //! (`GetUnitByPIDFD`) and describe it, and holds it to the service's own
 //! unit as the image installed it ([`atomos_console_model::unit::host`],
@@ -30,7 +31,7 @@ use std::path::Path;
 use atomos_console_model::interface;
 use atomos_console_model::status::Status;
 use atomos_console_model::unit;
-use atomos_desktop_kit::journal;
+use atomos_desktop_kit::{credentials, journal};
 use atomos_journal::Priority;
 use atomos_peer::unit::Unit;
 use gio::prelude::*;
@@ -79,6 +80,13 @@ pub enum Error {
     /// a form not theirs.
     #[error("the owner of the host's service's name could not be told: {0}")]
     Owner(String),
+    /// The bus did not say who the name's owner is.
+    #[error("the bus did not say who owns the host's service's name")]
+    Untold(#[source] credentials::Error),
+    /// The name's owner runs as another user than the Console's: no
+    /// service of the person's own.
+    #[error("the owner of the host's service's name runs as user {0}, not as the Console's")]
+    Stranger(u32),
     /// The name's owner is not the image's service.
     #[error("the owner of the host's service's name is not the image's service")]
     Impostor(#[source] unit::Refusal),
@@ -173,23 +181,11 @@ pub async fn owner(connection: &gio::DBusConnection) -> Result<String, Error> {
         )
         .await?;
     let (owner,) = read::<(String,)>(&reply)?;
-    let (reply, descriptors) = connection
-        .call_with_unix_fd_list_future(
-            Some(BUS),
-            BUS_PATH,
-            BUS,
-            "GetConnectionCredentials",
-            Some(&(owner.as_str(),).to_variant()),
-            None,
-            gio::DBusCallFlags::NONE,
-            PATIENCE,
-            None::<&gio::UnixFDList>,
-        )
-        .await?;
-    let process = process_of(&reply)?;
-    let process = descriptors
-        .unwrap_or_else(gio::UnixFDList::new)
-        .get(process.0)?;
+    let told = credentials::of(connection, &owner, PATIENCE)
+        .await
+        .map_err(Error::Untold)?;
+    same_user(told.uid, atomos_syscall::process::getuid().as_raw())?;
+    let process = told.process;
     let handed = gio::UnixFDList::new();
     handed.append(&process)?;
     let (reply, _) = connection
@@ -232,16 +228,9 @@ fn read<T: glib::variant::FromVariant>(reply: &glib::Variant) -> Result<T, Error
         .ok_or_else(|| Error::Owner(reply.print(true).to_string()))
 }
 
-/// The handle of the owner's pidfd in `GetConnectionCredentials`' `reply`
-/// (`ProcessFD`); the reply itself where it names none -- a bus that
-/// cannot hand one on.
-fn process_of(reply: &glib::Variant) -> Result<glib::variant::Handle, Error> {
-    let (credentials,) = read::<(glib::VariantDict,)>(reply)?;
-    credentials
-        .lookup::<glib::variant::Handle>("ProcessFD")
-        .ok()
-        .flatten()
-        .ok_or_else(|| Error::Owner(reply.print(true).to_string()))
+/// Whether `user`, the name's owner's, is `own`, the Console's.
+fn same_user(user: u32, own: u32) -> Result<(), Error> {
+    (user == own).then_some(()).ok_or(Error::Stranger(user))
 }
 
 /// Whether the owner's process, `process`, is still there after the check
@@ -370,7 +359,7 @@ pub fn gone(error: &Error) -> bool {
 mod tests {
     use glib::prelude::*;
 
-    use super::{Error, process_of, read, still_there};
+    use super::{Error, read, same_user, still_there};
 
     #[test]
     fn a_reply_of_another_form_is_said_as_it_came() {
@@ -386,21 +375,19 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.35. Technique: partition -- the owner's user the
+    /// Console's, or another. Oracle: specification -- R22.35: a service
+    /// the Console trusts with a terminal is the person's own, its user the
+    /// Console's.
     #[test]
-    fn credentials_that_name_no_pidfd_are_refused() {
-        let credentials = glib::VariantDict::new(None);
-        credentials.insert("ProcessID", 4_u32);
-        let refused =
-            process_of(&glib::Variant::tuple_from_iter([credentials.end()])).expect_err("no pidfd");
-        assert!(
-            matches!(&refused, Error::Owner(said) if said.contains("ProcessID")),
-            "{refused:?}"
+    fn an_owner_of_another_user_is_a_stranger() {
+        assert!(same_user(1000, 1000).is_ok());
+        let refused = same_user(0, 1000).expect_err("another user");
+        assert!(matches!(refused, Error::Stranger(0)), "{refused:?}");
+        assert_eq!(
+            refused.to_string(),
+            "the owner of the host's service's name runs as user 0, not as the Console's"
         );
-        credentials.insert("ProcessFD", glib::variant::Handle(2));
-        let named =
-            process_of(&glib::Variant::tuple_from_iter([credentials.end()])).expect("a pidfd");
-        assert_eq!(named.0, 2);
-        assert!(process_of(&(4_u32,).to_variant()).is_err());
     }
 
     #[test]

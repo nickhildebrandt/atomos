@@ -156,11 +156,88 @@ pub enum Error {
     /// Descriptors on a connection that does not pass them.
     #[error("the connection does not pass descriptors, and the message carries some")]
     NoUnixFds,
+    /// The bus said who a connection is and handed no pidfd of its process
+    /// (`ProcessFD`): a bus older than `dbus-daemon` 1.15.6.
+    #[error("the bus handed no pidfd of the connection's process")]
+    NoProcessFd,
     /// The stream lost its framing before -- a header that broke the
     /// protocol, descriptors that did not come, half a message written --
     /// and the connection is used no more.
     #[error("the connection lost the framing of its stream before, and is used no more")]
     Broken,
+}
+
+/// Who a connection is, as the bus says (`GetConnectionCredentials`, the
+/// D-Bus Specification's "Message Bus Messages"): the user its process
+/// runs as (`UnixUserID`) and a pidfd of that process (`ProcessFD`), which
+/// the bus took as the connection was made -- `dbus-daemon` since 1.15.6,
+/// dbus-broker and atomos's own broker hand it. The pidfd names that
+/// process whatever since took its number, and says when it ended: what a
+/// service judges a caller by (decision 0216, `atomos-peer`), never a
+/// process number, which another process may hold by the time it is read.
+/// The one reader of the bus's answer, in every program that links no
+/// GLib; `atomos_desktop_kit::credentials` asks the same through GDBus.
+#[derive(Debug)]
+pub struct Credentials {
+    /// The user the connection's process runs as.
+    pub uid: u32,
+    /// The process, by its pidfd.
+    pub process: OwnedFd,
+}
+
+impl Credentials {
+    /// The question to the bus of who the connection `sender` is, for a
+    /// program that sends it and reads the answer on a loop of its own
+    /// ([`Credentials::told`]); [`Connection::credentials`] does both.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Message`] for a sender that is no bus name.
+    pub fn asked(sender: &str) -> Result<Message, Error> {
+        driver("GetConnectionCredentials", vec![sender.into()])
+    }
+
+    /// Who the bus's `answer` to [`Credentials::asked`] says the
+    /// connection is.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] for an answer that is an error -- the bus's
+    /// `NameHasNoOwner` for a connection gone --, [`Error::NoProcessFd`]
+    /// for one that names no pidfd, and [`Error::Unexpected`] for one of
+    /// another shape than the method's: no user, or a pidfd's index that
+    /// names no descriptor the answer carries.
+    pub fn told(mut answer: Message) -> Result<Self, Error> {
+        if answer.kind() == Kind::Error {
+            return Err(Error::Refused {
+                name: answer
+                    .error_name()
+                    .map_or_else(String::new, ToString::to_string),
+                text: answer.error_text().unwrap_or_default().to_owned(),
+            });
+        }
+        let unexpected = || Error::Unexpected {
+            method: "GetConnectionCredentials",
+        };
+        let fds = answer.take_fds();
+        let body = answer.body()?;
+        let credentials = match body {
+            [credentials] => credentials.array().ok_or_else(unexpected)?,
+            _ => return Err(unexpected()),
+        };
+        let entry = |key| credentials.entry(key).and_then(Value::variant);
+        let uid = entry("UnixUserID")
+            .and_then(Value::uint32)
+            .ok_or_else(unexpected)?;
+        let index = entry("ProcessFD")
+            .and_then(Value::unix_fd)
+            .ok_or(Error::NoProcessFd)?;
+        let process = usize::try_from(index)
+            .ok()
+            .and_then(|index| fds.into_iter().nth(index))
+            .ok_or_else(unexpected)?;
+        Ok(Self { uid, process })
+    }
 }
 
 /// A connection to a bus.
@@ -389,6 +466,18 @@ impl Connection {
             .ok_or(Error::Unexpected {
                 method: "RequestName",
             })
+    }
+
+    /// Who the connection `sender` is, as the bus says ([`Credentials`]),
+    /// asked within `within`.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`] -- the bus refuses a name nobody holds
+    /// (`NameHasNoOwner`) -- and as [`Credentials::told`].
+    pub fn credentials(&mut self, sender: &str, within: Duration) -> Result<Credentials, Error> {
+        let answer = self.call(&Credentials::asked(sender)?, within)?;
+        Credentials::told(answer)
     }
 
     /// The property `property` of `interface` on the object at `path` of
@@ -845,7 +934,10 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::{Deadline, Error, Wire, peer_closed};
+    use super::{Credentials, Deadline, Error, NAME_HAS_NO_OWNER, Wire, peer_closed};
+    use crate::message::Message;
+    use crate::signature::Type;
+    use crate::value::{Array, Value};
 
     /// A wire on one end of a stream, and the peer's end.
     fn wire_and_peer() -> (Wire, UnixStream) {
@@ -914,6 +1006,130 @@ mod tests {
         assert!(
             matches!(written, Err(Error::Socket(Errno::NOTSOCK))),
             "{written:?}"
+        );
+    }
+
+    /// The question of who `:1.7` is, as a bus reads it: with its serial.
+    fn question() -> Message {
+        Credentials::asked(":1.7")
+            .and_then(|call| Ok(call.encode(std::num::NonZeroU32::MIN)?))
+            .and_then(|bytes| Ok(Message::read(&bytes)?))
+            .expect("a question")
+    }
+
+    /// The bus's answer to [`question`], of `entries`, carrying `fds`.
+    fn answer(entries: Vec<(&str, Value)>, fds: Vec<OwnedFd>) -> Message {
+        let dictionary = Array::dictionary(
+            Type::String,
+            Type::Variant,
+            entries
+                .into_iter()
+                .map(|(key, value)| (key.into(), Value::Variant(Box::new(value))))
+                .collect(),
+        )
+        .expect("a{sv}");
+        Message::method_return(&question())
+            .and_then(|answer| answer.with_body(vec![Value::Array(dictionary)]))
+            .expect("an answer")
+            .with_fds(fds)
+    }
+
+    /// A pidfd of this process.
+    fn own() -> OwnedFd {
+        let pid = atomos_syscall::process::getpid().expect("ours");
+        atomos_syscall::process::pidfd_open(pid, atomos_syscall::process::PidfdFlags::empty())
+            .expect("a pidfd")
+    }
+
+    /// The process a descriptor's information names: `Pid:`.
+    fn pid_of(descriptor: &OwnedFd) -> Option<String> {
+        let information = std::fs::read_to_string(format!(
+            "/proc/self/fdinfo/{}",
+            std::os::fd::AsRawFd::as_raw_fd(descriptor)
+        ))
+        .ok()?;
+        information
+            .lines()
+            .find_map(|line| line.strip_prefix("Pid:\t"))
+            .map(ToOwned::to_owned)
+    }
+
+    /// Verifies: R22.35. Technique: example. Oracle: specification -- the
+    /// D-Bus Specification's `GetConnectionCredentials`: `UnixUserID` a
+    /// `u`, `ProcessFD` the index of a descriptor the answer carries.
+    #[test]
+    fn the_answer_names_the_user_and_the_process_by_the_descriptor_at_its_index() {
+        let null = || OwnedFd::from(std::fs::File::open("/dev/null").expect("/dev/null"));
+        let told = Credentials::told(answer(
+            vec![
+                ("UnixUserID", Value::Uint32(1000)),
+                ("ProcessFD", Value::UnixFd(1)),
+                ("ProcessID", Value::Uint32(7)),
+            ],
+            vec![null(), own()],
+        ))
+        .expect("told");
+        assert_eq!(told.uid, 1000);
+        assert_eq!(pid_of(&told.process), Some(std::process::id().to_string()));
+    }
+
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// decision 0216: a connection is judged by its pidfd, and a bus that
+    /// hands none is refused, never trusted by a number.
+    #[test]
+    fn an_answer_without_a_pidfd_or_a_user_or_of_another_shape_names_nobody() {
+        let no_pidfd = Credentials::told(answer(
+            vec![
+                ("UnixUserID", Value::Uint32(1000)),
+                ("ProcessID", Value::Uint32(7)),
+            ],
+            Vec::new(),
+        ));
+        assert!(matches!(no_pidfd, Err(Error::NoProcessFd)), "{no_pidfd:?}");
+        for unexpected in [
+            answer(vec![("ProcessFD", Value::UnixFd(0))], vec![own()]),
+            answer(
+                vec![
+                    ("UnixUserID", Value::from("1000")),
+                    ("ProcessFD", Value::UnixFd(0)),
+                ],
+                vec![own()],
+            ),
+            answer(
+                vec![
+                    ("UnixUserID", Value::Uint32(1000)),
+                    ("ProcessFD", Value::UnixFd(1)),
+                ],
+                vec![own()],
+            ),
+            Message::method_return(&question())
+                .and_then(|answer| answer.with_body(vec![Value::Uint32(1000)]))
+                .expect("an answer"),
+            Message::method_return(&question()).expect("an answer"),
+        ] {
+            let told = Credentials::told(unexpected);
+            assert!(
+                matches!(
+                    told,
+                    Err(Error::Unexpected {
+                        method: "GetConnectionCredentials"
+                    })
+                ),
+                "{told:?}"
+            );
+        }
+    }
+
+    /// Verifies: R22.35. Technique: example. Oracle: specification -- the
+    /// D-Bus Specification: the bus answers a name nobody holds with
+    /// `org.freedesktop.DBus.Error.NameHasNoOwner`.
+    #[test]
+    fn an_error_answered_is_said_with_its_name() {
+        let refused = Message::error(&question(), NAME_HAS_NO_OWNER, "no :1.7").expect("an error");
+        let told = Credentials::told(refused);
+        assert!(
+            matches!(&told, Err(Error::Refused { name, text }) if name == NAME_HAS_NO_OWNER && text == "no :1.7"),
+            "{told:?}"
         );
     }
 
