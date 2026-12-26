@@ -85,9 +85,17 @@
 //! would leave the output, so that it is always seen whole. The pointer on
 //! a window's icon is on the window, and on its title shown keeps it
 //! highlighted: both are children of gnome-shell's preview.
+//!
+//! The icons are read as the shell hands them over while the overview is
+//! shown, though no frame draws them before the passage moves
+//! (`Desktop::icons_to_read`): every frame draws them from the passage's
+//! first moving frame on, and that frame is the passage's to draw, not the
+//! icons' to read. A title is read where a frame shows it, as any surface
+//! is.
 
 use atomos_graphics::Colour;
 use atomos_motion::Curve;
+use atomos_wayland::compositor::surface_tree;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::Resource;
@@ -1399,6 +1407,33 @@ impl Desktop {
             held.caption = Some(Caption { icon, title });
             self.changed = Changed::Places;
         }
+    }
+
+    /// Every surface of the icons of the windows laid out in the overview
+    /// while it is shown, drawn yet or not -- a window a search hides keeps
+    /// its slot, and its icon is read though not drawn: read with every
+    /// frame, as what a frame shows is ([`Desktop::upload`]). The shell
+    /// hands the captions over as the overview opens, each commit asking
+    /// for a frame of its own, and those frames, at the passage's start,
+    /// draw nothing new; the icons read there, the passage's first moving
+    /// frame -- which draws them first, grown from nothing -- reads none.
+    /// Read in that frame, ten windows' icons made it 0.7 ms dearer than
+    /// the frames after it at the median, up to 3.5 ms, on the test laptop,
+    /// and it missed its blank where the frame clock's estimate, measured
+    /// on the frames before, left it less (roadmap M22.459, ESC-5 of the
+    /// escape ledger). The overview closed, none is read here.
+    pub(super) fn icons_to_read(&self) -> Vec<ObjectId> {
+        if !self.management.overview.shown {
+            return Vec::new();
+        }
+        self.management
+            .overview
+            .slots
+            .iter()
+            .filter_map(|(id, _)| self.windows[self.index_of(id)?].caption.as_ref())
+            .flat_map(|caption| surface_tree(&caption.icon))
+            .map(|(surface, _)| surface.id())
+            .collect()
     }
 
     /// The size of `surface` as it is drawn, where it shows a buffer: a

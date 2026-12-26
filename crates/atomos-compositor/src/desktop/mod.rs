@@ -1185,8 +1185,12 @@ impl Desktop {
         // withheld is read too, though not drawn: it is reckoned as drawn
         // for what is seen ([`Desktop::update_occlusion`]), by its pixels --
         // one the dark fell on before a frame read it is seen on its return
-        // only so, and only so told it is not suspended.
-        let read = self.surfaces_of(self.placed_withheld_too());
+        // only so, and only so told it is not suspended. And what the
+        // overview's passage is to show from its first moving frame on --
+        // its windows' icons -- is read as it comes while the overview is
+        // shown, before the passage moves ([`Self::icons_to_read`]).
+        let mut read = self.surfaces_of(self.placed_withheld_too());
+        read.extend(self.icons_to_read());
         self.upload_surfaces(renderer, read);
         self.upload_handover(renderer);
         // What changed is drawn: each surface told where it is now where
