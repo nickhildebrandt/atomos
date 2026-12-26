@@ -135,6 +135,10 @@ fn main() -> ExitCode {
             a_policy_handed_again_is_what_the_next_request_meets,
         ),
         Trial::test(
+            "each_refusal_is_said_whole_and_once_before_its_answer",
+            each_refusal_is_said_whole_and_once_before_its_answer,
+        ),
+        Trial::test(
             "a_connection_judged_unidentified_or_late_is_refused_and_said",
             a_connection_judged_unidentified_or_late_is_refused_and_said,
         ),
@@ -903,6 +907,17 @@ fn session() -> Policy {
     }
 }
 
+/// A policy that lets no connection own a name it does not grant: none.
+fn refusing() -> Policy {
+    Policy {
+        ownership: Ownership {
+            unlisted: Unlisted::Refused,
+            grants: std::collections::BTreeMap::new(),
+        },
+        ..session()
+    }
+}
+
 /// Requirement: the broker's list of system calls is its work's trace
 /// (decision 0139). Technique: trace. Oracle: the kernel's seccomp
 /// listener, every call the confined broker made while it served a client
@@ -1039,11 +1054,15 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
     .into())
 }
 
-/// Requirement: a policy the launcher hands again is what the next
-/// request meets, and the `ReloadConfig` that asked is answered once it
-/// is (roadmap M22.37; `dbus-broker` answers it once its launcher has).
-/// Technique: state transition. Oracle: dbus-daemon(1), `ReloadConfig`;
-/// decision 0240's `AccessDenied` for a name the policy keeps.
+/// Verifies: REQ-PERM-111, REQ-PERM-268. Technique: state-transition.
+/// Oracle: specification.
+///
+/// A policy the launcher hands again is what the next request meets, and
+/// the `ReloadConfig` that asked is answered once it is (roadmap M22.37;
+/// `dbus-broker` answers it once its launcher has; dbus-daemon(1),
+/// `ReloadConfig`); each request the new policy refuses is said once,
+/// with its unit, also that of a client that leaves as it asks (decision
+/// 0240's `AccessDenied` for a name the policy keeps).
 fn a_policy_handed_again_is_what_the_next_request_meets() -> Result<(), Failed> {
     let journal = kept_journal();
     let mut played = Played::start(false, session(), Some(&journal.file));
@@ -1085,14 +1104,7 @@ fn a_policy_handed_again_is_what_the_next_request_meets() -> Result<(), Failed> 
     // The broker's next report is of a connection made after that answer:
     // no second call to compile again came before it.
     let mut quick = played.joined("atomos-quick.service");
-    let system = Policy {
-        ownership: Ownership {
-            unlisted: Unlisted::Refused,
-            grants: std::collections::BTreeMap::new(),
-        },
-        ..session()
-    };
-    played.tell(Command::Configure(system));
+    played.tell(Command::Configure(refusing()));
     for serial in serials {
         let answer = client
             .receive(PATIENCE)
@@ -1116,18 +1128,87 @@ fn a_policy_handed_again_is_what_the_next_request_meets() -> Result<(), Failed> 
         )
         .map_err(|error| atomos_error::said(&error))?;
     drop(quick);
-    // Each refusal is in the journal, naming the connection's unit.
+    // Each refusal is in the journal, naming the connection's unit: both
+    // lines waited for, whole.
     drop(client);
-    let journal_text = journal_text(&journal, QUICK.word());
-    for unit in ["atomos-example.service", "atomos-quick.service"] {
-        if !journal_text
-            .lines()
-            .any(|line| line.contains("the bus refused") && line.contains(&format!("unit {unit}")))
-        {
-            return Err(format!("the refusal is not said with {unit}: {journal_text}").into());
+    let refusals = [
+        ("atomos-example.service", SECOND),
+        ("atomos-quick.service", QUICK),
+    ];
+    let journal_text = journal_text(&journal, |text| {
+        refusals
+            .iter()
+            .all(|(unit, name)| refusals_said(text, unit, *name) > 0)
+    });
+    for (unit, name) in refusals {
+        let said = refusals_said(&journal_text, unit, name);
+        if said != 1 {
+            return Err(format!(
+                "the refusal of {} is said {said} times with {unit}: {journal_text}",
+                name.word()
+            )
+            .into());
         }
     }
     Ok(())
+}
+
+/// How many whole lines of `text` -- each with its end -- say that the bus
+/// refused a connection of `unit` the name `name`: each its priority, the
+/// connection with its unit, and what it was told.
+fn refusals_said(text: &str, unit: &str, name: ReverseDomainName) -> usize {
+    text.split_inclusive('\n')
+        .filter(|line| {
+            line.ends_with('\n')
+                && line.starts_with("<5>the bus refused :1.")
+                && line.contains(&format!(" (unit {unit}, user "))
+                && line.contains(&format!("may not own the name {}:", name.word()))
+        })
+        .count()
+}
+
+/// Verifies: REQ-PERM-268. Technique: scenario -- two clients refused in
+/// turn, the journal read at once after each refusal is answered, and read
+/// across the second from its start, as [`journal_text`] reads it at each
+/// write. Oracle: observation -- the journal's file, read through the
+/// kernel.
+fn each_refusal_is_said_whole_and_once_before_its_answer() -> Result<(), Failed> {
+    let journal = kept_journal();
+    let mut played = Played::start(false, refusing(), Some(&journal.file));
+    let mut first = played.joined("atomos-example.service");
+    refused(&mut first, SECOND)?;
+    let said = journal.text();
+    if said.lines().count() != 1 || refusals_said(&said, "atomos-example.service", SECOND) != 1 {
+        return Err(
+            format!("the first refusal is not said once before its answer: {said:?}").into(),
+        );
+    }
+    let mut reader = journal.reader();
+    let mut second = played.joined("atomos-quick.service");
+    refused(&mut second, QUICK)?;
+    let mut text = String::new();
+    reader
+        .read_to_string(&mut text)
+        .map_err(|error| atomos_error::said(&error))?;
+    if !text.starts_with(&said)
+        || text.lines().count() != 2
+        || refusals_said(&text[said.len()..], "atomos-quick.service", QUICK) != 1
+    {
+        return Err(format!("not the two refusals, whole and in order: {text:?}").into());
+    }
+    Ok(())
+}
+
+/// `name` asked for by `client` and refused for access.
+fn refused(client: &mut Connection, name: ReverseDomainName) -> Result<(), Failed> {
+    match client.request_name(name, 0, PATIENCE) {
+        Err(ConnectionError::Refused { name, .. })
+            if name == "org.freedesktop.DBus.Error.AccessDenied" =>
+        {
+            Ok(())
+        }
+        other => Err(format!("{} not refused for access: {other:?}", name.word()).into()),
+    }
 }
 
 /// A journal the broker's standard error is written to, a file in a
@@ -1135,36 +1216,55 @@ fn a_policy_handed_again_is_what_the_next_request_meets() -> Result<(), Failed> 
 struct Journal {
     /// The directory, watched.
     directory: tempfile::TempDir,
-    /// The file.
+    /// The file the broker writes, handed to it as its standard error:
+    /// opened for writing alone, so that no read goes through it
+    /// ([`Journal::reader`]).
     file: std::fs::File,
+}
+
+/// The journal's name in its directory.
+const JOURNAL: &str = "journal";
+
+impl Journal {
+    /// The journal, to be read from its start: opened again by its name, a
+    /// file of its own whose place no write of the broker's shares. A copy
+    /// of [`Journal::file`] would share it: a seek of the copy to the start
+    /// moved where the broker wrote next, its line lay over the first, and
+    /// a refusal said whole read as never said.
+    fn reader(&self) -> std::fs::File {
+        std::fs::File::open(self.directory.path().join(JOURNAL)).expect("the journal opened")
+    }
+
+    /// What the journal holds now.
+    fn text(&self) -> String {
+        let mut text = String::new();
+        let _ = self.reader().read_to_string(&mut text);
+        text
+    }
 }
 
 /// A journal of its own.
 fn kept_journal() -> Journal {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let file = std::fs::File::options()
-        .read(true)
         .write(true)
         .create_new(true)
-        .open(directory.path().join("journal"))
+        .open(directory.path().join(JOURNAL))
         .expect("a journal");
     Journal { directory, file }
 }
 
-/// What `journal` holds, once it holds `words`: read again each time the
-/// kernel says the file was written, within the test's patience.
-fn journal_text(journal: &Journal, words: &str) -> String {
+/// What `journal` holds, once what it holds `holds`: read again each time
+/// the kernel says the file was written, within the test's patience.
+fn journal_text(journal: &Journal, holds: impl Fn(&str) -> bool) -> String {
     let mut text = String::new();
     atomos_testkit::watched::until(
         journal.directory.path(),
         atomos_syscall::fs::inotify::WatchFlags::MODIFY,
         PATIENCE,
         || {
-            text.clear();
-            let mut read = journal.file.try_clone().expect("a copy");
-            let _ = std::io::Seek::seek(&mut read, std::io::SeekFrom::Start(0));
-            let _ = read.read_to_string(&mut text);
-            text.contains(words)
+            text = journal.text();
+            holds(&text)
         },
     );
     text
@@ -1201,7 +1301,9 @@ fn a_connection_judged_unidentified_or_late_is_refused_and_said() -> Result<(), 
     if late.join().expect("the client's thread").is_ok() {
         return Err("a connection never judged was greeted".into());
     }
-    let text = journal_text(&journal, "no verdict on who it is came in time");
+    let text = journal_text(&journal, |text| {
+        text.contains("no verdict on who it is came in time")
+    });
     for (connection, why) in [
         (peer, "its process ended while it was judged"),
         (second, "no verdict on who it is came in time"),
@@ -1273,7 +1375,7 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
         )
         .expect("told");
     let ended = helper.wait_within(PATIENCE).expect("waited");
-    let text = journal_text(&journal, "is not Start");
+    let text = journal_text(&journal, |text| text.contains("is not Start"));
     if ended
         != Some(atomos_syscall::process::ChildStatus::Exited(i32::from(
             program::FAULT,
@@ -1298,7 +1400,7 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
         .expect("the broker")
         .wait_within(PATIENCE)
         .expect("waited");
-    let text = journal_text(&journal, "the launcher sent");
+    let text = journal_text(&journal, |text| text.contains("the launcher sent"));
     if ended
         != Some(atomos_syscall::process::ChildStatus::Exited(i32::from(
             program::FAULT,
@@ -1320,7 +1422,7 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
         .expect("the broker")
         .wait_within(PATIENCE)
         .expect("waited");
-    let text = journal_text(&journal, "Start a second time");
+    let text = journal_text(&journal, |text| text.contains("Start a second time"));
     if twice
         != Some(atomos_syscall::process::ChildStatus::Exited(i32::from(
             program::FAULT,
@@ -1337,7 +1439,7 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
         .expect("the broker")
         .wait_within(PATIENCE)
         .expect("waited");
-    let text = journal_text(&journal, "the launcher ended");
+    let text = journal_text(&journal, |text| text.contains("the launcher ended"));
     if released
         != Some(atomos_syscall::process::ChildStatus::Exited(i32::from(
             program::RELEASED,
@@ -1380,7 +1482,7 @@ fn ended_saying(
     words: &str,
 ) -> Result<(), Failed> {
     let ended = helper.wait_within(PATIENCE).expect("waited");
-    let text = journal_text(journal, words);
+    let text = journal_text(journal, |text| text.contains(words));
     if ended
         != Some(atomos_syscall::process::ChildStatus::Exited(i32::from(
             status,
@@ -1476,7 +1578,9 @@ fn a_connection_whose_process_is_gone_when_accepted_is_refused_and_said() -> Res
     if !left.success() {
         return Err(format!("the client {left}").into());
     }
-    let text = journal_text(&journal, "before the bus could name it");
+    let text = journal_text(&journal, |text| {
+        text.contains("before the bus could name it")
+    });
     if !text.contains("the bus ended the connection :1.1 (unit -, user") {
         return Err(format!("the refusal is not said: {text}").into());
     }
