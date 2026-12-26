@@ -809,10 +809,15 @@ impl<S: Screen> Session<S> {
         self.seat.is_some()
     }
 
-    /// Says the lines said since the last call through `say`.
+    /// Says the lines said since the last call through `say`, and records
+    /// each answer a client owed for a quarter second or longer since as
+    /// its entry of the catalogue ([`Desktop::take_overdue`]).
     pub fn say_said(&mut self, say: &mut impl FnMut(Priority, &str)) {
         for (priority, line) in self.take_said() {
             say(priority, &line);
+        }
+        for overdue in self.desktop.take_overdue() {
+            overdue.say();
         }
     }
 
@@ -1563,8 +1568,9 @@ impl<S: Screen> Session<S> {
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
     /// global gone, the switcher's list shown, a window asked to close
-    /// from the overview come back, or a client's ping reaching its bound
-    /// --, in microseconds.
+    /// from the overview come back, a client's ping reaching its bound, or
+    /// the answer a client owes reaching a quarter second unrecorded --, in
+    /// microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
         self.heads
@@ -1592,6 +1598,7 @@ impl<S: Screen> Session<S> {
             .chain(self.desktop.retired_deadline())
             .chain(self.desktop.deadline())
             .chain(self.desktop.answer_deadline())
+            .chain(self.desktop.record_deadline())
             .chain(self.blank_deadline())
             .chain(self.desktop.handover_deadline())
             .chain(self.desktop.bar_deadline())
@@ -1668,11 +1675,12 @@ impl<S: Screen> Session<S> {
     }
 
     /// Does what is due at `now_us`, once the loop read every client: the
-    /// clients whose ping reached its bound marked, a component of the
-    /// shell among them ended -- so that no client is marked whose answer
-    /// only waited to be read --; then commits the frames held for their
-    /// blanks whose points have come, follows logind's answer where a
-    /// switch it accepted was not said made in time ([`SWITCH_WAIT_US`]), the
+    /// answers owed for a quarter second recorded, and the clients whose
+    /// ping reached its bound marked, a component of the shell among them
+    /// ended -- so that no client is recorded or marked whose answer only
+    /// waited to be read --; then commits the frames held for their blanks
+    /// whose points have come, follows logind's answer where a switch it
+    /// accepted was not said made in time ([`SWITCH_WAIT_US`]), the
     /// desktop's own -- the switcher's list shown, a departed window come
     /// back --, presents the frames whose time has come, and dispatches the
     /// frames the clocks ask for, head by head.
