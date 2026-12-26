@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Input: keys, pointer motion, buttons and scrolling, from whatever reads
-//! the devices -- libinput on a seat ([`libinput`]), or a test -- to the
-//! desktop and its clients: the part of Mutter's `MetaSeatNative`,
-//! `meta_display_handle_event` and its key bindings that decides what an
-//! event is for.
+//! Input: keys, pointer motion, buttons, scrolling and a touchpad's
+//! gestures, from whatever reads the devices -- libinput on a seat
+//! ([`libinput`]), or a test -- to the desktop and its clients: the part of
+//! Mutter's `MetaSeatNative`, `meta_display_handle_event` and its key
+//! bindings that decides what an event is for.
 //!
 //! A key goes through XKB first ([`keyboard`]), so that the modifiers are
 //! known; then the switcher has it while it chooses ([`switcher`]); then a
@@ -21,6 +21,15 @@
 //! ([`Keys::Kiosk`]): no overview, no switcher, and no window moved with
 //! Super held. A greeter's keeps the virtual terminals' alone
 //! ([`Keys::Greeter`]).
+//!
+//! A touchpad's gesture is decided at its begin, which says how many
+//! fingers it has, and keeps that route to its end: a swipe of three
+//! fingers or more on the desktop, unlocked, is the desktop's own, as
+//! gnome-shell's `TouchpadSwipeGesture` takes it in the modes it allows it
+//! in, and reaches no client -- the workspace and overview swipes of roadmap
+//! M22.7 are to act on it, and until they are built it moves nothing --;
+//! every other swipe, every pinch and every hold goes to the surface under
+//! the pointer ([`is_desktop_gesture`]).
 
 pub mod bindings;
 pub mod capabilities;
@@ -34,7 +43,7 @@ use std::io;
 use std::os::fd::OwnedFd;
 
 use atomos_journal::Priority;
-use atomos_wayland::seat::AxisFrame;
+use atomos_wayland::seat::{AxisFrame, Gesture, GestureUpdate};
 use wayland_server::Resource as _;
 use wayland_server::backend::ObjectId;
 use xkbcommon::xkb;
@@ -95,6 +104,51 @@ pub enum Event {
         /// Its axes.
         axes: AxisFrame,
     },
+    /// A touchpad's gesture began: fingers put down and held, moved
+    /// together or pinched.
+    GestureBegin {
+        /// When.
+        time_us: i64,
+        /// Its kind.
+        gesture: Gesture,
+        /// How many fingers, which stay as many to its end.
+        fingers: u32,
+    },
+    /// The gesture under way moved on.
+    GestureUpdate {
+        /// When.
+        time_us: i64,
+        /// Its step.
+        update: GestureUpdate,
+    },
+    /// The gesture under way ended: its fingers lifted, or cancelled where
+    /// they did something else instead.
+    GestureEnd {
+        /// When.
+        time_us: i64,
+        /// Whether it was cancelled.
+        cancelled: bool,
+    },
+}
+
+/// The fewest fingers of a swipe the desktop takes for itself:
+/// gnome-shell's `GESTURE_FINGER_COUNT` (`js/ui/swipeTracker.js`), below
+/// which its `TouchpadSwipeGesture` lets a swipe go to the window.
+pub const DESKTOP_SWIPE_FINGERS: u32 = 3;
+
+/// Whether a gesture of the kind `gesture` with `fingers` is the desktop's
+/// own, with the keys `keys` kept and the session locked or not: a swipe of
+/// [`DESKTOP_SWIPE_FINGERS`] or more on the desktop, unlocked -- the modes
+/// gnome-shell's workspace and overview swipes are allowed in. A pinch and
+/// a hold are never the desktop's, as gnome-shell takes neither; a kiosk,
+/// a greeter and a lock screen have no workspaces to swipe, and their
+/// programs have every gesture.
+#[must_use]
+pub const fn is_desktop_gesture(gesture: Gesture, fingers: u32, keys: Keys, locked: bool) -> bool {
+    matches!(gesture, Gesture::Swipe)
+        && fingers >= DESKTOP_SWIPE_FINGERS
+        && matches!(keys, Keys::Desktop)
+        && !locked
 }
 
 /// What the session itself is asked to do by a key.
@@ -257,6 +311,9 @@ pub struct Input {
     switching: bool,
     taken: Vec<u32>,
     overlay: bool,
+    /// Whether the gesture under way is the desktop's own, from its begin
+    /// to its end.
+    gesture_taken: bool,
 }
 
 /// Milliseconds of `time_us`, as `wl_keyboard` and `wl_pointer` count
@@ -276,6 +333,7 @@ impl Input {
             switching: false,
             taken: Vec::new(),
             overlay: false,
+            gesture_taken: false,
         }
     }
 
@@ -324,6 +382,30 @@ impl Input {
                 desktop.press(milliseconds(time_us), button, pressed, logo);
             }
             Event::Scroll { time_us, axes } => desktop.scroll(milliseconds(time_us), &axes),
+            Event::GestureBegin {
+                time_us,
+                gesture,
+                fingers,
+            } => {
+                self.gesture_taken =
+                    is_desktop_gesture(gesture, fingers, self.keys, desktop.is_locked());
+                // The desktop's own reaches no client. What acts on it is
+                // the workspace and overview swipes of roadmap M22.7, not
+                // built yet: until then such a swipe moves nothing.
+                if !self.gesture_taken {
+                    desktop.gesture_begin(milliseconds(time_us), gesture, fingers);
+                }
+            }
+            Event::GestureUpdate { time_us, update } => {
+                if !self.gesture_taken {
+                    desktop.gesture_update(milliseconds(time_us), update);
+                }
+            }
+            Event::GestureEnd { time_us, cancelled } => {
+                if !std::mem::take(&mut self.gesture_taken) {
+                    desktop.gesture_end(milliseconds(time_us), cancelled);
+                }
+            }
         }
         None
     }
@@ -702,6 +784,44 @@ mod tests {
             Some(OverviewKey::Move(Direction::Previous))
         );
         assert_eq!(overview_key(keysyms::KEY_a, false), None);
+    }
+
+    /// Verifies: M22.425. Technique: decision-table. Oracle: gnome-shell's
+    /// `TouchpadSwipeGesture` (`GESTURE_FINGER_COUNT`, its allowed modes).
+    #[test]
+    fn a_swipe_of_three_fingers_or_more_on_the_unlocked_desktop_alone_is_the_desktop_s() {
+        use atomos_wayland::seat::Gesture;
+
+        use super::{DESKTOP_SWIPE_FINGERS, Keys, is_desktop_gesture};
+        assert_eq!(DESKTOP_SWIPE_FINGERS, 3);
+        assert!(is_desktop_gesture(Gesture::Swipe, 3, Keys::Desktop, false));
+        assert!(is_desktop_gesture(Gesture::Swipe, 4, Keys::Desktop, false));
+        assert!(is_desktop_gesture(Gesture::Swipe, 5, Keys::Desktop, false));
+        // Fewer fingers, locked, a kiosk or a greeter: the client's.
+        assert!(!is_desktop_gesture(Gesture::Swipe, 2, Keys::Desktop, false));
+        assert!(!is_desktop_gesture(Gesture::Swipe, 3, Keys::Desktop, true));
+        assert!(!is_desktop_gesture(
+            Gesture::Swipe,
+            3,
+            Keys::Kiosk(None),
+            false
+        ));
+        assert!(!is_desktop_gesture(Gesture::Swipe, 4, Keys::Greeter, false));
+        // A pinch and a hold, whatever their fingers: never the desktop's.
+        for fingers in [2, 3, 4] {
+            assert!(!is_desktop_gesture(
+                Gesture::Pinch,
+                fingers,
+                Keys::Desktop,
+                false
+            ));
+            assert!(!is_desktop_gesture(
+                Gesture::Hold,
+                fingers,
+                Keys::Desktop,
+                false
+            ));
+        }
     }
 
     #[test]

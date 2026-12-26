@@ -1174,6 +1174,10 @@ name = "drive_fractional_scale"
 path = "targets/drive_fractional_scale.rs"
 
 [[bin]]
+name = "drive_pointer_gestures"
+path = "targets/drive_pointer_gestures.rs"
+
+[[bin]]
 name = "check_viewport"
 path = "targets/check_viewport.rs"
 

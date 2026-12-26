@@ -5,8 +5,9 @@
 // crate's ATTRIBUTION.md; rewritten for atomos as decision 0112 records.
 
 //! `wl_pointer`: the surface the pointer is over, where on it, its buttons
-//! and its scrolling, sent to the client of that surface; and the image a
-//! client asks the pointer to show over its surfaces.
+//! and its scrolling, sent to the client of that surface -- a gesture under
+//! way ended for it as the focus leaves it ([`super::gestures`]) --; and the
+//! image a client asks the pointer to show over its surfaces.
 
 use std::sync::{Arc, Mutex};
 
@@ -151,6 +152,18 @@ impl SeatState {
             drop(inner);
             self.pointer_motion(time, x, y);
             return;
+        }
+        // A gesture under way ends for the client the focus leaves,
+        // cancelled, before it is told the pointer left. Its objects are the
+        // client's, not a surface's: the focus moving to another surface of
+        // the same client -- a subsurface laid anew under a pointer standing
+        // still -- leaves the gesture to go on.
+        let same_client = match (&inner.pointer.surface, focus) {
+            (Some(old), Some((surface, ..))) => old.id().same_client_as(&surface.id()),
+            _ => false,
+        };
+        if !same_client {
+            inner.gestures.focus_left(&self.serials, time);
         }
         if let Some(old) = inner.pointer.surface.take()
             && old.is_alive()

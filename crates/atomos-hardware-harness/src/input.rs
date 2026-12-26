@@ -5,12 +5,14 @@
 //! M22.102's injector, taken on hardware by M22.33; decision 0263).
 //!
 //! - a **pointer**, a mouse of two relative axes and a left button;
-//! - a **touchpad**, which udev's `input_id` and libinput take as one: one
-//!   finger's position on absolute axes with a resolution -- 100 by 66 mm
-//!   at 12 units a millimetre -- multitouch's slot and tracking id,
-//!   `BTN_TOUCH` and `BTN_TOOL_FINGER`, and the pointer and buttonpad
-//!   properties, so that its events go through libinput's touchpad path
-//!   (its acceleration, its hysteresis and its palm and thumb checks);
+//! - a **touchpad**, which udev's `input_id` and libinput take as one:
+//!   up to four fingers' positions on absolute axes with a resolution --
+//!   100 by 66 mm at 12 units a millimetre -- multitouch's four slots and
+//!   tracking ids, `BTN_TOUCH` and the `BTN_TOOL_*` key of each count of
+//!   fingers, and the pointer and buttonpad properties, so that its events
+//!   go through libinput's touchpad path (its acceleration, its hysteresis,
+//!   its palm and thumb checks, and its gestures: scrolling with two
+//!   fingers, a pinch, a hold, a swipe of three or four);
 //! - a **keyboard**, the first 32 key codes -- Escape to S, Tab among
 //!   them, which udev's `input_id` reads a full keyboard by, so that
 //!   libinput takes it as one -- and the left Alt and Super keys; it has no
@@ -28,10 +30,11 @@
 use std::path::PathBuf;
 
 use atomos_syscall::uinput::{
-    ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOOL_FINGER, BUTTON_TOUCH,
-    Description, Device, Event, KEY_ESCAPE, KEY_LEFT_ALT, KEY_LEFT_META, KEY_S, Kind,
-    MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID,
-    PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, SWITCH_LID,
+    ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP,
+    BUTTON_TOOL_FINGER, BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description,
+    Device, Event, KEY_ESCAPE, KEY_LEFT_ALT, KEY_LEFT_META, KEY_S, Kind, MULTITOUCH_POSITION_X,
+    MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD,
+    PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, SWITCH_LID,
 };
 use atomos_syscall_process::Errno;
 
@@ -49,6 +52,21 @@ pub const TOUCHPAD_HEIGHT: i32 = 800;
 
 /// The touchpad's units a millimetre.
 pub const TOUCHPAD_RESOLUTION: i32 = 12;
+
+/// The most fingers the touchpad tells apart: a slot each.
+pub const TOUCHPAD_FINGERS: usize = 4;
+
+/// The touchpad's last slot: one a finger, counted from nought.
+const LAST_SLOT: i32 = 3;
+
+/// The `BTN_TOOL_*` key of each count of fingers, one to four: libinput
+/// counts the fingers by them as well as by the slots.
+const FINGER_TOOLS: [u16; TOUCHPAD_FINGERS] = [
+    BUTTON_TOOL_FINGER,
+    BUTTON_TOOL_DOUBLETAP,
+    BUTTON_TOOL_TRIPLETAP,
+    BUTTON_TOOL_QUADTAP,
+];
 
 /// Why a device was not made or did not send.
 #[derive(Debug, thiserror::Error)]
@@ -189,15 +207,17 @@ pub fn touchpad_description() -> Description {
         maximum,
         resolution: TOUCHPAD_RESOLUTION,
     };
+    let mut keys = vec![BUTTON_LEFT, BUTTON_TOUCH];
+    keys.extend(FINGER_TOOLS);
     Description {
-        keys: vec![BUTTON_LEFT, BUTTON_TOOL_FINGER, BUTTON_TOUCH],
+        keys,
         absolute: vec![
             axis(ABSOLUTE_X, TOUCHPAD_WIDTH),
             axis(ABSOLUTE_Y, TOUCHPAD_HEIGHT),
             Axis {
                 code: MULTITOUCH_SLOT,
                 minimum: 0,
-                maximum: 1,
+                maximum: LAST_SLOT,
                 resolution: 0,
             },
             Axis {
@@ -248,30 +268,91 @@ pub fn motion(dx: i32, dy: i32) -> Vec<Event> {
     ]
 }
 
+/// The `BTN_TOOL_*` key of `count` fingers, where the touchpad has one.
+fn finger_tool(count: usize) -> Option<u16> {
+    count
+        .checked_sub(1)
+        .and_then(|index| FINGER_TOOLS.get(index))
+        .copied()
+}
+
+/// Fingers put on the touchpad at `places`, one a slot from the first, as
+/// touches `tracking` on: the slots' positions, then the touch and the
+/// count of fingers, then the first finger's place on the single-touch
+/// axes, as a touchpad's kernel driver sends them. More places than the
+/// touchpad has slots are left off.
+#[must_use]
+pub fn fingers_down(tracking: i32, places: &[(i32, i32)]) -> Vec<Event> {
+    let places = &places[..places.len().min(TOUCHPAD_FINGERS)];
+    let mut events = Vec::new();
+    for (slot, &(x, y)) in (0..).zip(places) {
+        events.extend([
+            event(Kind::Absolute, MULTITOUCH_SLOT, slot),
+            event(Kind::Absolute, MULTITOUCH_TRACKING_ID, tracking + slot),
+            event(Kind::Absolute, MULTITOUCH_POSITION_X, x),
+            event(Kind::Absolute, MULTITOUCH_POSITION_Y, y),
+        ]);
+    }
+    events.push(event(Kind::Key, BUTTON_TOUCH, 1));
+    events.extend(finger_tool(places.len()).map(|tool| event(Kind::Key, tool, 1)));
+    events.extend(first_place(places));
+    events
+}
+
+/// The fingers on the touchpad moved to `places`, one a slot from the
+/// first.
+#[must_use]
+pub fn fingers_moved(places: &[(i32, i32)]) -> Vec<Event> {
+    let places = &places[..places.len().min(TOUCHPAD_FINGERS)];
+    let mut events = Vec::new();
+    for (slot, &(x, y)) in (0..).zip(places) {
+        events.extend([
+            event(Kind::Absolute, MULTITOUCH_SLOT, slot),
+            event(Kind::Absolute, MULTITOUCH_POSITION_X, x),
+            event(Kind::Absolute, MULTITOUCH_POSITION_Y, y),
+        ]);
+    }
+    events.extend(first_place(places));
+    events
+}
+
+/// The `count` fingers on the touchpad lifted: each slot's touch ended,
+/// then the touch and the count of fingers let go.
+#[must_use]
+pub fn fingers_up(count: usize) -> Vec<Event> {
+    let count = count.min(TOUCHPAD_FINGERS);
+    let mut events = Vec::new();
+    for slot in (0..).take(count) {
+        events.extend([
+            event(Kind::Absolute, MULTITOUCH_SLOT, slot),
+            event(Kind::Absolute, MULTITOUCH_TRACKING_ID, -1),
+        ]);
+    }
+    events.push(event(Kind::Key, BUTTON_TOUCH, 0));
+    events.extend(finger_tool(count).map(|tool| event(Kind::Key, tool, 0)));
+    events
+}
+
+/// The first of `places` on the single-touch axes.
+fn first_place(places: &[(i32, i32)]) -> Vec<Event> {
+    places.first().map_or_else(Vec::new, |&(x, y)| {
+        vec![
+            event(Kind::Absolute, ABSOLUTE_X, x),
+            event(Kind::Absolute, ABSOLUTE_Y, y),
+        ]
+    })
+}
+
 /// A finger put on the touchpad at `x`, `y` as touch `tracking`.
 #[must_use]
 pub fn touch_begun(tracking: i32, x: i32, y: i32) -> Vec<Event> {
-    vec![
-        event(Kind::Absolute, MULTITOUCH_SLOT, 0),
-        event(Kind::Absolute, MULTITOUCH_TRACKING_ID, tracking),
-        event(Kind::Absolute, MULTITOUCH_POSITION_X, x),
-        event(Kind::Absolute, MULTITOUCH_POSITION_Y, y),
-        event(Kind::Key, BUTTON_TOUCH, 1),
-        event(Kind::Key, BUTTON_TOOL_FINGER, 1),
-        event(Kind::Absolute, ABSOLUTE_X, x),
-        event(Kind::Absolute, ABSOLUTE_Y, y),
-    ]
+    fingers_down(tracking, &[(x, y)])
 }
 
 /// The finger on the touchpad moved to `x`, `y`.
 #[must_use]
 pub fn touch_moved(x: i32, y: i32) -> Vec<Event> {
-    vec![
-        event(Kind::Absolute, MULTITOUCH_POSITION_X, x),
-        event(Kind::Absolute, MULTITOUCH_POSITION_Y, y),
-        event(Kind::Absolute, ABSOLUTE_X, x),
-        event(Kind::Absolute, ABSOLUTE_Y, y),
-    ]
+    fingers_moved(&[(x, y)])
 }
 
 /// The key `code` pressed, or let go.
@@ -283,11 +364,7 @@ pub fn key(code: u16, pressed: bool) -> Vec<Event> {
 /// The finger lifted off the touchpad.
 #[must_use]
 pub fn touch_ended() -> Vec<Event> {
-    vec![
-        event(Kind::Absolute, MULTITOUCH_TRACKING_ID, -1),
-        event(Kind::Key, BUTTON_TOUCH, 0),
-        event(Kind::Key, BUTTON_TOOL_FINGER, 0),
-    ]
+    fingers_up(1)
 }
 
 /// The lid shut, or opened.
@@ -338,16 +415,18 @@ mod tests {
     use std::cell::RefCell;
 
     use atomos_syscall::uinput::{
-        ABSOLUTE_X, BUTTON_TOOL_FINGER, BUTTON_TOUCH, Description, Event, KEY_LEFT_ALT,
-        KEY_LEFT_META, KEY_TAB, Kind, MULTITOUCH_SLOT, PROPERTY_BUTTONPAD, PROPERTY_POINTER,
-        RELATIVE_X, SWITCH_LID,
+        ABSOLUTE_X, BUTTON_TOOL_DOUBLETAP, BUTTON_TOOL_FINGER, BUTTON_TOOL_QUADTAP,
+        BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description, Event, KEY_LEFT_ALT, KEY_LEFT_META,
+        KEY_TAB, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT,
+        MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, SWITCH_LID,
     };
     use atomos_syscall_process::Errno;
 
     use super::{
-        Emitter, Error, Lid, Maker, TOUCHPAD_HEIGHT, TOUCHPAD_RESOLUTION, TOUCHPAD_WIDTH, Uinput,
-        VENDOR, key, keyboard_description, lid_description, motion, pointer_description,
-        touch_begun, touch_ended, touch_moved, touchpad_description,
+        Emitter, Error, Lid, Maker, TOUCHPAD_FINGERS, TOUCHPAD_HEIGHT, TOUCHPAD_RESOLUTION,
+        TOUCHPAD_WIDTH, Uinput, VENDOR, fingers_down, fingers_moved, fingers_up, key,
+        keyboard_description, lid_description, motion, pointer_description, touch_begun,
+        touch_ended, touch_moved, touchpad_description,
     };
     use crate::machine::Machine;
 
@@ -409,12 +488,25 @@ mod tests {
         // 100 by 66 mm: libinput's size of a touchpad, from its resolution.
         assert_eq!(TOUCHPAD_WIDTH / TOUCHPAD_RESOLUTION, 100);
         assert_eq!(TOUCHPAD_HEIGHT / TOUCHPAD_RESOLUTION, 66);
-        assert!(
-            touchpad
-                .absolute
-                .iter()
-                .any(|axis| axis.code == MULTITOUCH_SLOT)
+        // A slot a finger, and the key of each count of fingers: what
+        // libinput tells two, three and four fingers apart by.
+        let slots = touchpad
+            .absolute
+            .iter()
+            .find(|axis| axis.code == MULTITOUCH_SLOT)
+            .expect("a slot axis");
+        assert_eq!(
+            usize::try_from(slots.maximum + 1).expect("a count"),
+            TOUCHPAD_FINGERS
         );
+        for tool in [
+            BUTTON_TOOL_FINGER,
+            BUTTON_TOOL_DOUBLETAP,
+            BUTTON_TOOL_TRIPLETAP,
+            BUTTON_TOOL_QUADTAP,
+        ] {
+            assert!(touchpad.keys.contains(&tool), "{tool:#x}");
+        }
         assert_eq!(touchpad.relative, Vec::<u16>::new());
     }
 
@@ -474,18 +566,74 @@ mod tests {
                 .iter()
                 .any(|event| event.code == BUTTON_TOUCH && event.value == 1)
         );
+        assert!(
+            begun
+                .iter()
+                .any(|event| event.code == BUTTON_TOOL_FINGER && event.value == 1)
+        );
         let moved = touch_moved(610, 400);
         assert_eq!(
             moved.iter().map(|event| event.value).collect::<Vec<_>>(),
-            [610, 400, 610, 400]
+            [0, 610, 400, 610, 400]
         );
         let ended = touch_ended();
-        assert_eq!(ended[0].value, -1);
+        assert_eq!(
+            ended.iter().map(|event| event.value).collect::<Vec<_>>(),
+            [0, -1, 0, 0]
+        );
         assert!(ended.iter().all(|event| event.kind != Kind::Relative));
         assert_eq!(
             motion(3, -2).iter().map(|event| event.value).sum::<i32>(),
             1
         );
+    }
+
+    /// Three fingers down, moved and lifted: a slot and a touch each, the
+    /// count of fingers by `BTN_TOOL_TRIPLETAP`, the first finger on the
+    /// single-touch axes -- as a touchpad's kernel driver frames them
+    /// (`Documentation/input/multi-touch-protocol.rst`, protocol B).
+    ///
+    /// Verifies: M22.425. Technique: example. Oracle: the kernel's
+    /// multi-touch protocol B.
+    #[test]
+    fn three_fingers_go_down_move_and_lift_each_on_its_slot() {
+        let places = [(100, 200), (300, 200), (500, 200)];
+        let down = fingers_down(10, &places);
+        let of = |events: &[Event], code: u16| -> Vec<i32> {
+            events
+                .iter()
+                .filter(|event| event.code == code && event.kind != Kind::Key)
+                .map(|event| event.value)
+                .collect()
+        };
+        assert_eq!(of(&down, MULTITOUCH_SLOT), [0, 1, 2]);
+        assert_eq!(of(&down, MULTITOUCH_TRACKING_ID), [10, 11, 12]);
+        assert_eq!(of(&down, MULTITOUCH_POSITION_X), [100, 300, 500]);
+        assert_eq!(of(&down, ABSOLUTE_X), [100]);
+        let keys = |events: &[Event]| -> Vec<(u16, i32)> {
+            events
+                .iter()
+                .filter(|event| event.kind == Kind::Key)
+                .map(|event| (event.code, event.value))
+                .collect()
+        };
+        assert_eq!(keys(&down), [(BUTTON_TOUCH, 1), (BUTTON_TOOL_TRIPLETAP, 1)]);
+        let moved = fingers_moved(&[(110, 210), (310, 210), (510, 210)]);
+        assert_eq!(of(&moved, MULTITOUCH_POSITION_Y), [210, 210, 210]);
+        assert_eq!(keys(&moved), []);
+        let up = fingers_up(3);
+        assert_eq!(of(&up, MULTITOUCH_TRACKING_ID), [-1, -1, -1]);
+        assert_eq!(keys(&up), [(BUTTON_TOUCH, 0), (BUTTON_TOOL_TRIPLETAP, 0)]);
+        // Four is the most: a fifth finger is left off, and no count of
+        // fingers the touchpad has not is said.
+        let five = [(0, 0); 5];
+        assert_eq!(of(&fingers_down(0, &five), MULTITOUCH_SLOT), [0, 1, 2, 3]);
+        assert_eq!(
+            keys(&fingers_down(0, &five)),
+            [(BUTTON_TOUCH, 1), (BUTTON_TOOL_QUADTAP, 1)]
+        );
+        assert_eq!(keys(&fingers_up(0)), [(BUTTON_TOUCH, 0)]);
+        assert_eq!(fingers_moved(&[]), []);
     }
 
     #[test]

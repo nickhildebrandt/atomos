@@ -5103,6 +5103,10 @@ coverage_machines() {
             cargo build --quiet --locked "${RELEASE_CONFIG[@]}" --profile "$profile" $packages \
                 --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
         done < <(release_desktop_profiles)
+        # The hardware test harness's program, which an acceptance test puts
+        # on a desktop machine (roadmap M22.425): built beside the programs,
+        # its counters none the machines read back.
+        cargo build --quiet --locked "${RELEASE_CONFIG[@]}" --release -p atomos-hardware-harness || exit
         for target in "${order[@]}"; do
             cargo test --quiet -p "${target%%/*}" --test "${target#*/}" --features "${gated[$target]}" --no-run \
                 --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
@@ -5656,6 +5660,14 @@ stage_effect() {
     # own. Built as a release ships them, with ci/release-flags.sh's flags:
     # the release step takes these very bytes.
     release_built "L3-L4 tests" || return
+    # And the hardware test harness's program, which no release ships: an
+    # acceptance test puts it on a desktop machine to play a touchpad's
+    # gestures through the machine's uinput (roadmap M22.425), as `cargo
+    # xtask hardware` puts it on the test laptop.
+    if ! cargo_step "the hardware test harness's program" cargo \
+         cargo build --quiet --locked "${RELEASE_CONFIG[@]}" --release -p atomos-hardware-harness; then
+        return
+    fi
 
     # One of these builds a whole image before it boots it, so it needs the
     # archive the packages come from. A machine that cannot reach it gets a

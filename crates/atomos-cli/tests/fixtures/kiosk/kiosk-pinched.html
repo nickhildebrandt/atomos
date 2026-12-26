@@ -1,0 +1,28 @@
+<!doctype html>
+<!--
+  What the kiosk's pinch test serves, and reads back off the guest's screen.
+
+  One colour, which is the answer: blue while the page's visual viewport is
+  at its own scale, brown once a pinch zoomed it past one and a half
+  (visualViewport.scale, as the browser's pinch-zoom sets it). Grey is a page
+  whose script never ran.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>atomos kiosk, pinched</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #808080; cursor: none; }
+</style>
+</head>
+<body>
+<script>
+  const UNZOOMED = "#2060a0", ZOOMED = "#a05020";
+  const shown = () => {
+    document.body.style.background = visualViewport.scale > 1.5 ? ZOOMED : UNZOOMED;
+  };
+  visualViewport.addEventListener("resize", shown);
+  shown();
+</script>
+</body>
+</html>

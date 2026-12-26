@@ -126,9 +126,9 @@ pub(crate) struct OneProgram {
     /// The machine, kept running while the value lives.
     pub(crate) machine: Machine,
     /// The port its SSH is reached at.
-    port: u16,
+    pub(crate) port: u16,
     /// root's key.
-    root: PathBuf,
+    pub(crate) root: PathBuf,
     /// When the machine was powered on.
     powered_on: Instant,
 }
@@ -147,7 +147,14 @@ impl OneProgram {
 /// said, and started from its disk with a screen -- its console watched from
 /// power-on, before anything else is asked of it.
 pub(crate) fn a_kiosk_of_one_program(at: &Path) -> OneProgram {
-    let file = lobby_kiosk_reached_as_root(at, &configuration());
+    a_kiosk_of(at, &configuration())
+}
+
+/// [`a_kiosk_of_one_program`], its machine's file `kiosk` -- a kiosk on a
+/// graphical display that root reaches over SSH ([`ROOT_OVER_SSH`]), of
+/// another program or of a page.
+pub(crate) fn a_kiosk_of(at: &Path, kiosk: &str) -> OneProgram {
+    let file = lobby_kiosk_reached_as_root(at, kiosk);
     let image = build_for_with_its_compositor(
         at,
         file.to_str().expect("a path that is text"),

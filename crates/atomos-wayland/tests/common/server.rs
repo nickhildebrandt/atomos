@@ -19,7 +19,8 @@ use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::seat::{
-    CursorImage, KeymapFile, Modifiers, Repeat, SeatData, SeatHandler, SeatState,
+    CursorImage, KeymapFile, Modifiers, PointerGesturesState, Repeat, SeatData, SeatHandler,
+    SeatState,
 };
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::selection::SelectionHandler;
@@ -268,6 +269,7 @@ impl Served for Server {
             seat.keymap(),
             Box::new(|client| access::permits(client, Privilege::VirtualKeyboard)),
         );
+        let _ = PointerGesturesState::new::<Self>(handle, &seat);
         Self {
             seat,
             compositor: CompositorState::new::<Self>(handle),
@@ -528,6 +530,7 @@ macro_rules! served {
         atomos_wayland::delegate_data_device!($state);
         atomos_wayland::delegate_primary_selection!($state);
         atomos_wayland::delegate_seat!($state);
+        atomos_wayland::delegate_pointer_gestures!($state);
         atomos_wayland::delegate_presentation!($state);
         atomos_wayland::delegate_viewporter!($state);
         atomos_wayland::delegate_fractional_scale!($state);

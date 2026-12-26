@@ -76,6 +76,7 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter::interface(),
         atomos_wayland_protocols::fractional_scale::server::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1::interface(),
         atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1::interface(),
+        atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gestures_v1::ZwpPointerGesturesV1::interface(),
     ]
 }
 
@@ -838,6 +839,59 @@ mod tests {
         assert_eq!(held(&driver, "wl_data_offer"), 2);
         assert_eq!(driver.run(cancel), Ending::Served);
         assert!(!driver.harness().seat.is_dragging());
+    }
+
+    /// The seeds of `drive_pointer_gestures` reach what each is named
+    /// for: a gesture of each kind played to a surface whose client made an
+    /// object of each kind, objects and the surface gone mid-gesture, and
+    /// the object past the client's bound ending it.
+    ///
+    /// Verifies: M22.425. Technique: example. Oracle: the seeds' names.
+    #[test]
+    fn the_gesture_seeds_reach_their_states() {
+        let seed = |name: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/drive_pointer_gestures/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let globals = ["wl_compositor", "wl_seat", "zwp_pointer_gestures_v1"];
+        // The client's swipe, pinch and hold objects and its surfaces.
+        let held = |driver: &Driver| {
+            [
+                "zwp_pointer_gesture_swipe_v1",
+                "zwp_pointer_gesture_pinch_v1",
+                "zwp_pointer_gesture_hold_v1",
+                "wl_surface",
+            ]
+            .map(|interface| {
+                driver
+                    .objects
+                    .iter()
+                    .filter(|held| held.interface.name == interface)
+                    .count()
+            })
+        };
+        let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
+        let told = seed("a-gesture-of-each-kind-told.bin");
+        assert_eq!(driver.run(&told), Ending::Served);
+        assert_eq!(held(&driver), [1, 1, 1, 1]);
+        // Every step of the gestures was played: eight a round.
+        assert_eq!(driver.harness().gesture_steps, 8);
+        let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
+        let gone = seed("an-object-and-the-surface-gone-mid-gesture.bin");
+        assert_eq!(driver.run(&gone), Ending::Served);
+        // The swipe object and the surface destroyed, the rest held.
+        assert_eq!(held(&driver), [0, 1, 1, 0]);
+        assert!(driver.harness().gesture_steps > 1);
+        let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
+        let past = seed("gesture-objects-past-the-bound.bin");
+        assert_eq!(
+            driver.run(&past),
+            Ending::Ended(Some(("wl_display".to_owned(), 2)))
+        );
+        assert!(driver.is_still_serving());
     }
 
     /// The seeds of `drive_viewporter`, `drive_presentation` and
