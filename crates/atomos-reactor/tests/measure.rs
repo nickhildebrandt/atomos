@@ -361,7 +361,7 @@ fn case_a_the_reactor_serves_within_three_percent_of_a_bare_epoll_loop() {
     // falls on both.
     for _ in 0..ROUNDS {
         for ((_, start), kept) in variants.iter().zip(&mut figures) {
-            let acceptor = Acceptor::self_certified("race.test", &[], None).expect("an acceptor");
+            let acceptor = Acceptor::self_certified("race.test", &[]).expect("an acceptor");
             let root = acceptor.certificate().to_owned();
             let served = start(acceptor);
             kept.push(round(served.as_ref(), &root));
