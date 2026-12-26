@@ -455,9 +455,9 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
     let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record, at);
-    the_build_said_what_it_built(&said, &bytes, &record);
-    the_rescue_shell_runs(&bytes, at);
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
+    the_build_said_what_it_built(&said, &bytes, (&record, a_member_of_a_cluster(&source)));
+    the_rescue_shell_runs(&bytes, at);
     let disk = a_virtual_machine(&source).map(|machine| {
         let disk = output(at, "img");
         installer_written(
@@ -588,6 +588,35 @@ pub(crate) fn tampered_copy(image: &Path, copy: &Path, (from, to): (&[u8], &[u8]
         copy.with_extension("manifest.json"),
     )
     .expect("the record beside the copy");
+}
+
+/// Whether the machine of the configuration at `source` is a member of its
+/// site's cluster (decision 0148), as the project's file beside it names
+/// it in a site's `cluster.machines`: none where no project is beside it.
+fn a_member_of_a_cluster(source: &Path) -> bool {
+    let Ok(text) = std::fs::read_to_string(source.with_file_name(atomos_config::project::FILE))
+    else {
+        return false;
+    };
+    let shown = source.with_file_name(atomos_config::project::FILE);
+    let project = atomos_config::project::read(&shown.display().to_string(), &text)
+        .unwrap_or_else(|why| panic!("{}: {}", shown.display(), atomos_error::said(&why)));
+    let machine = source
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix(".atomos.yaml"))
+        .unwrap_or_else(|| panic!("{} is no machine's file", source.display()));
+    project
+        .sites
+        .iter()
+        .filter_map(|site| site.cluster.as_ref())
+        .any(|cluster| {
+            cluster
+                .value
+                .machines
+                .iter()
+                .any(|named| named.value == machine)
+        })
 }
 
 /// The name of the machine of the configuration at `source`, where it is a
@@ -754,17 +783,31 @@ pub(crate) fn plane_written(at: &Path, machine: &str) {
     std::fs::write(&project, text).expect("written");
 }
 
-/// `described`, the machine built in `at`, held to the floor its image
-/// carries in its world (Q-513, decision 0099), as `atomos test` holds a
-/// machine to it: its memory raised to the floor's, and a blank `NVMe` disk
-/// of the floor's bytes after its other disks -- a sparse file in `at`,
-/// `floor.nvme.raw` -- so that it boots on what its hardware reader holds
-/// it to (`updates:hardware`). Unchanged where its image carries no floor,
-/// as every machine's but the Management Plane's does.
-pub(crate) fn on_its_floor(
+/// `described`, the machine built in `at`, held to what its build recorded
+/// it needs at the least and to the floor its image carries in its world
+/// (Q-513, decision 0099), as `atomos test` holds a machine to them: its
+/// memory and processors raised to the record's least -- a member of a
+/// cluster's k3s beside the system's (decision 0148) -- its memory to the
+/// floor's, and a blank `NVMe` disk of the floor's bytes after its other
+/// disks -- a sparse file in `at`, `floor.nvme.raw` -- so that it boots on
+/// what its hardware reader holds it to (`updates:hardware`). Its memory
+/// and processors as described where they are more, and no disk added
+/// where its image carries no floor, as every machine's but the Management
+/// Plane's does.
+pub(crate) fn on_what_it_needs(
     at: &Path,
     described: atomos_qemu::machine::Machine,
 ) -> atomos_qemu::machine::Machine {
+    let record = std::fs::read_to_string(output(at, "manifest.json")).expect("the build's record");
+    let needs = atomos_engine::manifest::requirements(&record)
+        .unwrap_or_else(|| panic!("a record that says what the image needs: {record}"));
+    let mut held = described;
+    held.memory = held.memory.max(atomos_qemu::machine::mebibytes(
+        needs.minimum.memory.div_ceil(1 << 20),
+    ));
+    held.processors = held
+        .processors
+        .max(std::num::NonZeroU32::new(needs.minimum.cores).unwrap_or(std::num::NonZeroU32::MIN));
     let uki = std::fs::read(output(at, "efi")).expect("the image the build wrote");
     let world =
         atomos_image::uki::carried(&uki, atomos_image::uki::Section::World).expect("its world");
@@ -774,9 +817,8 @@ pub(crate) fn on_its_floor(
     .expect("its world reads")
     .floor;
     let Some(floor) = floor else {
-        return described;
+        return held;
     };
-    let mut held = described;
     held.memory = held.memory.max(atomos_qemu::machine::mebibytes(
         floor.memory.div_ceil(1 << 20),
     ));

@@ -1,0 +1,51 @@
+# The project of the virtual machine the update tests of a cluster's member
+# write: a site's cluster of that one machine (decision 0148), on QEMU's own
+# network, and twelve buckets -- the entries its version keeps its
+# workloads' data in, which a version pushed to it takes out, each a
+# deletion its velocity brake counts (decision 0097).
+
+name: member
+
+sites:
+  - name: member
+    timezone: UTC  # the machines' clocks: the zone they stand in
+    people: 10
+    cluster:
+      machines: [member]
+
+# QEMU's user network, whose address 10.0.2.15 its forwarded ports reach.
+networks:
+  - name: lan
+    range: 10.0.2.0/24
+    internet: none
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: member
+    instances: one
+
+buckets:
+  - name: bucket-01
+  - name: bucket-02
+  - name: bucket-03
+  - name: bucket-04
+  - name: bucket-05
+  - name: bucket-06
+  - name: bucket-07
+  - name: bucket-08
+  - name: bucket-09
+  - name: bucket-10
+  - name: bucket-11
+  - name: bucket-12
+
+organisation: Example Bench
+title: The test bench of the fixture member
+language: en
+
+acknowledge:
+  - warning: unbuilt-workloads
+    because: the buckets are entries the version keeps, whose objects nobody asks of here
+    digest: 8875b62afdc830a34bf9808a9e6e571ea3d6dcb96a6f8f88a29aea5f5f60ecb3

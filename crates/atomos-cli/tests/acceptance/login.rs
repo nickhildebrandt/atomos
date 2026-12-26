@@ -14,7 +14,9 @@ use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
-use super::building::{build_from, enrolled_firmware, its_raw_disk, on_its_floor, started_from};
+use super::building::{
+    build_from, enrolled_firmware, its_raw_disk, on_what_it_needs, started_from,
+};
 use super::kept::with_ssh_forwarded;
 use super::vm::changed_in_its_project;
 use crate::common::fixtures::edited;
@@ -419,7 +421,7 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
             at,
             // On its image's floor: a plane's, where `told` made its
             // project a managed one.
-            &on_its_floor(
+            &on_what_it_needs(
                 at,
                 machine::Machine {
                     memory,

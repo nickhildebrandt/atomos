@@ -231,7 +231,7 @@ use acceptance::booted::{
 use acceptance::building::{
     PinnedDownload, SIGNED_CONFIGURATION, Starting, after_staging, around,
     build_for_with_its_compositor, build_from, build_the_image, built, built_answering,
-    enrolled_firmware, flagship_bound, flagship_staged, listed_on, on_its_floor, output,
+    enrolled_firmware, flagship_bound, flagship_staged, listed_on, on_what_it_needs, output,
     pinned_in_its_project, shipped, signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::kept::{
@@ -1605,7 +1605,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     let mut gateway = Machine::start(
         &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
         &gateway_at,
-        &on_its_floor(
+        &on_what_it_needs(
             &gateway_at,
             machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(2048),
