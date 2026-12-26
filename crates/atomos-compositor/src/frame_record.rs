@@ -56,7 +56,8 @@
 //!   refresh: its rate before the fall, not the second before each one
 //!   judged, is what it fell from. A window's frames are the new buffers
 //!   of its client's surfaces but a pointer's or a dragged icon's, counted
-//!   on the outputs its window lies on.
+//!   on the outputs its window lies on, and kept no longer than the window
+//!   lives ([`FrameRecord::destroyed`]).
 //!
 //! **The cause** is the first row of a decision table that holds
 //! ([`cause_of`]): the GPU failed a frame of the second; a mode or refresh
@@ -89,7 +90,7 @@
 //! (M7.73; M7.78 carries it). Variable refresh is not ported to the frame
 //! clock, so every output says a fixed refresh.
 
-use std::collections::VecDeque;
+use std::collections::{BTreeSet, VecDeque};
 use std::panic::Location;
 
 use atomos_journal::entry::{Entry, FieldName};
@@ -944,6 +945,42 @@ impl FrameRecord {
         {
             output.count(at_us, window);
         }
+    }
+
+    /// The window `window` was destroyed: its commits leave every output's
+    /// spans, and a span that held its commits alone goes with them, so that
+    /// what the record keeps of a window lives as long as the window, and of
+    /// a client as long as the client (the coordinator's ruling of
+    /// 2026-12-26). Without it, the spans of a window's last two and a
+    /// quarter seconds stayed until a commit, a frame shown or a judgement
+    /// on its output came more than that later, which after a session's
+    /// last window none does. An output whose spans all went holds no room
+    /// for them either. What its commits were already counted in stays: the
+    /// frames shown and their misses, a drop said, an episode under way.
+    pub fn destroyed(&mut self, window: WindowNumber) {
+        for output in &mut self.outputs {
+            output.spans.retain_mut(|span| {
+                span.counts.retain(|(seen, _)| *seen != window);
+                !span.counts.is_empty()
+            });
+            if output.spans.is_empty() {
+                output.spans = VecDeque::new();
+            }
+        }
+    }
+
+    /// The windows whose commits the record holds, on any output, each once
+    /// and in the order of their numbers: what [`FrameRecord::destroyed`]
+    /// lets go of.
+    #[must_use]
+    pub fn windows_held(&self) -> Vec<WindowNumber> {
+        let held: BTreeSet<WindowNumber> = self
+            .outputs
+            .iter()
+            .flat_map(|output| &output.spans)
+            .flat_map(|span| span.counts.iter().map(|(window, _)| *window))
+            .collect();
+        held.into_iter().collect()
     }
 
     /// A frame was shown on the output at `index`, as `shown` says, at
@@ -1994,6 +2031,55 @@ mod tests {
             at + I,
         );
         assert_eq!(said(&mut record), []);
+    }
+
+    #[test]
+    fn a_window_destroyed_leaves_every_span_at_once_and_what_it_was_counted_in_stays() {
+        // Partition: the record's commits by output and by window -- a game
+        // and a film drawing on eDP-1, the game on DP-1 too --, let go of as
+        // an output goes and as each window is destroyed. Oracle: the
+        // coordinator's ruling of 2026-12-26 -- what is kept of a window
+        // lives as long as the window, with no later commit to help it; a
+        // frame shown and a drop said stay counted.
+        let mut record = FrameRecord::new(
+            &[head("eDP-1", 1, 60_000), head("DP-1", 2, 60_000)],
+            Renderer::Gpu,
+            T0,
+        );
+        let (film, game) = (WindowNumber(3), WindowNumber(7));
+        let at = steady(&mut record, T0, 120, Some(game));
+        let fallen = at_twenty_hertz(&mut record, at, 40, game);
+        record.committed(0, fallen, film);
+        record.committed(1, fallen, game);
+        assert_eq!(record.windows_held(), [film, game]);
+        assert_eq!(fell(&said(&mut record)), ["client"]);
+        let frames = record.outputs[0].frames.clone();
+        assert!(!frames.is_empty());
+        // DP-1 goes, and what it held of the game with it: eDP-1 alone holds
+        // the game's commits now.
+        record.set_outputs(&[head("eDP-1", 1, 60_000)], fallen);
+        assert_eq!(said(&mut record).len(), 1, "DP-1's period");
+        assert_eq!(record.outputs.len(), 1);
+        assert_eq!(record.windows_held(), [film, game]);
+        record.destroyed(game);
+        assert_eq!(record.windows_held(), [film]);
+        // The last window destroyed, at the same instant: nothing is held,
+        // though no commit came after it and no deadline passed.
+        record.destroyed(film);
+        assert_eq!(record.windows_held(), []);
+        assert_eq!(record.outputs[0].spans.capacity(), 0, "no room held");
+        // A window the record never held is destroyed: nothing changes.
+        record.destroyed(WindowNumber(9));
+        assert_eq!(record.windows_held(), []);
+        // What their commits were counted in stays: the frames shown, the
+        // drop and its episode, the period's frames.
+        assert_eq!(record.outputs[0].frames, frames);
+        assert!(record.outputs[0].episode_us.is_some());
+        record.finish(fallen);
+        let records = said(&mut record);
+        assert_eq!(records.len(), 1);
+        assert_eq!(records[0].field("ATOMOS_FRAMES_PRESENTED"), Some("160"));
+        assert_eq!(records[0].field("ATOMOS_DROPS_CLIENT"), Some("1"));
     }
 
     #[test]
