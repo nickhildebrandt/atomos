@@ -25,7 +25,7 @@ mod actions;
 mod imp;
 mod work;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -356,6 +356,21 @@ impl Window {
         self.slot().map(|slot| slot.browser())
     }
 
+    /// Runs `act` on the tab shown; nothing where the window has no tab.
+    pub(crate) fn in_slot(&self, act: impl FnOnce(&Slot)) {
+        if let Some(slot) = self.slot() {
+            act(&slot);
+        }
+    }
+
+    /// Runs `act` on the tab the tab menu acts on ([`Self::menu_page`]);
+    /// nothing where the window has no tab.
+    pub(crate) fn in_menu_page(&self, act: impl FnOnce(&adw::TabPage)) {
+        if let Some(page) = self.menu_page() {
+            act(&page);
+        }
+    }
+
     /// Opens a tab at the place of `navigation`, its history with it,
     /// where `opened` says.
     fn add_slot(&self, navigation: Navigation, opened: Opened) -> Slot {
@@ -398,13 +413,13 @@ impl Window {
     }
 
     /// Opens the tab closed last again, with its history, beside the
-    /// selected one.
+    /// selected one; what the tabs enable follows from their count
+    /// (`counted`).
     pub(crate) fn reopen_tab(&self) {
         let reopened = self.imp().closed.borrow_mut().reopened();
         if let Some(navigation) = reopened {
             self.add_slot(navigation, Opened::Shown);
         }
-        actions::tabs_enabled(self);
     }
 
     /// Whether a closed tab can be opened again.
@@ -429,7 +444,7 @@ impl Window {
 
     /// The tab whose menu is open, else the tab shown: what the tab
     /// menu's actions act on.
-    pub(crate) fn menu_page(&self) -> Option<adw::TabPage> {
+    fn menu_page(&self) -> Option<adw::TabPage> {
         let imp = self.imp();
         imp.menu_page
             .borrow()
@@ -449,18 +464,16 @@ impl Window {
         self.confirmed_open(tabs, files.len(), move |window| {
             match folders.as_slice() {
                 [] => {}
-                [folder] => {
-                    if let Some(browser) = window.browser() {
-                        browser.go(Location::Folder(folder.clone()));
-                    }
-                }
-                several => {
+                [folder] => window.in_slot(|slot| {
+                    slot.browser().go(Location::Folder(folder.clone()));
+                }),
+                [first, rest @ ..] => {
                     // Upstream opens each tab shown in turn, the first
                     // last: the first is shown.
-                    if let Some(first) = window.opened_behind(several).first() {
-                        let view = &window.imp().tab_view;
-                        view.set_selected_page(&view.page(first));
-                    }
+                    let first = window.behind(first);
+                    window.opened_behind(rest);
+                    let view = &window.imp().tab_view;
+                    view.set_selected_page(&view.page(&first));
                 }
             }
             for file in &files {
@@ -474,7 +487,7 @@ impl Window {
     pub(crate) fn open_in_new_tabs(&self, items: &[Item]) {
         let folders = folders_of(items);
         self.confirmed_open(folders.len(), 0, move |window| {
-            let _ = window.opened_behind(&folders);
+            window.opened_behind(&folders);
         });
     }
 
@@ -495,18 +508,20 @@ impl Window {
         });
     }
 
-    /// Opens `folders` in tabs behind the tab shown, in their order; the
-    /// tabs opened.
-    fn opened_behind(&self, folders: &[PathBuf]) -> Vec<Slot> {
-        folders
-            .iter()
-            .map(|folder| {
-                self.add_slot(
-                    Navigation::new(Location::Folder(folder.clone())),
-                    Opened::Behind,
-                )
-            })
-            .collect()
+    /// Opens `folders` in tabs behind the tab shown, in their order.
+    fn opened_behind(&self, folders: &[PathBuf]) {
+        for folder in folders {
+            self.behind(folder);
+        }
+    }
+
+    /// Opens `folder` in a tab behind the tab shown, after those opened
+    /// so; the tab opened.
+    fn behind(&self, folder: &Path) -> Slot {
+        self.add_slot(
+            Navigation::new(Location::Folder(folder.to_path_buf())),
+            Opened::Behind,
+        )
     }
 
     /// Runs `open`, which opens `tabs` tabs and `windows` windows, at
@@ -725,9 +740,7 @@ impl Window {
 
     /// Selects the items of the tab shown whose paths are `paths`.
     pub fn select_paths(&self, paths: &[PathBuf]) {
-        if let Some(slot) = self.slot() {
-            slot.select_paths(paths);
-        }
+        self.in_slot(|slot| slot.select_paths(paths));
     }
 
     /// Shows `text` in a toast, with `action` as its button where it has
