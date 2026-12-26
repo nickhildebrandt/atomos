@@ -33,19 +33,20 @@
 //! background colour no other part of the screen has, running a command
 //! that prints nothing: what fills the screen is the program, and only it.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use atomos_qemu::machine::{self, Display};
-use atomos_testkit::qemu::{Machine, NETWORK_CARD, asked, booted_from, card, described, plain};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{Machine, Workspace, plain};
 use atomos_testkit::timed::kernel_time;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{
-    Starting, around, build_for_with_its_compositor, enrolled_firmware, output, say_what_was_built,
+    Starting, around, build_for_with_its_compositor, output, say_what_was_built,
 };
-use super::kept::with_ssh_forwarded;
+use super::kept::{SSHD, with_ssh_forwarded};
+use super::kiosk_world;
 use super::login::logged_in_as;
 use crate::common::fixtures::{ROOT_OVER_SSH, lobby_kiosk_reached_as_root};
 
@@ -120,17 +121,21 @@ fn configuration() -> String {
     )
 }
 
-/// The kiosk booted: the machine, the port its SSH is reached at, root's
-/// key, when it was powered on, and what the build made.
+/// The kiosk booted: the machine and its world, the port its SSH is reached
+/// at, root's key, when it was powered on, and where its files are.
 pub(crate) struct OneProgram {
     /// The machine, kept running while the value lives.
     pub(crate) machine: Machine,
+    /// The world it goes out to, kept standing while the value lives.
+    _world: Machine,
     /// The port its SSH is reached at.
     pub(crate) port: u16,
     /// root's key.
     pub(crate) root: PathBuf,
     /// When the machine was powered on.
     powered_on: Instant,
+    /// Where its files are.
+    pub(crate) at: PathBuf,
 }
 
 impl OneProgram {
@@ -142,53 +147,60 @@ impl OneProgram {
     }
 }
 
-/// The kiosk of one program in `at`, of the lobby example's project
-/// ([`lobby_kiosk_reached_as_root`]): built with the compositor, its sizes
-/// said, and started from its disk with a screen -- its console watched from
-/// power-on, before anything else is asked of it.
-pub(crate) fn a_kiosk_of_one_program(at: &Path) -> OneProgram {
-    a_kiosk_of(at, &configuration())
+/// The kiosk of one program, of the lobby example's project
+/// ([`lobby_kiosk_reached_as_root`]), in a directory of `workspace` and its
+/// world in another ([`kiosk_world`]): built with the compositor, its sizes
+/// said, and started from its disk with a screen once its world stands --
+/// its console watched from power-on, before anything else is asked of it.
+pub(crate) fn a_kiosk_of_one_program(workspace: &Workspace) -> OneProgram {
+    a_kiosk_of(workspace, &configuration())
 }
 
 /// The kiosk whose machine's file is `configuration`, of the lobby
-/// example's project ([`lobby_kiosk_reached_as_root`]), in `at`, as
+/// example's project ([`lobby_kiosk_reached_as_root`]), in `workspace`, as
 /// [`a_kiosk_of_one_program`] builds and starts it.
-pub(crate) fn a_kiosk_of(at: &Path, configuration: &str) -> OneProgram {
-    let file = lobby_kiosk_reached_as_root(at, configuration);
-    let image = build_for_with_its_compositor(
-        at,
-        file.to_str().expect("a path that is text"),
-        &format!(
-            "hostname: kiosk01\nnetworks:\n  - network: office\n    socket: \
-             {NETWORK_CARD}\n    tagged: false\n"
-        ),
-    );
-    assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
-    say_what_was_built(at);
-    let disk = at.join("kiosk.qcow2");
-    around(&disk, &image, &[], Starting::Built(&output(at, "efi")));
-    let (machine, port) = with_ssh_forwarded(|network| {
-        Machine::start(
-            &enrolled_firmware(&at.join("keys"), at),
-            at,
-            &machine::Machine {
-                disks: vec![booted_from(&disk)],
-                cards: vec![card(NETWORK_CARD, None, network)],
-                display: Display::Vga,
-                ports: vec![asked(at)],
-                ..described(at)
-            },
+pub(crate) fn a_kiosk_of(workspace: &Workspace, configuration: &str) -> OneProgram {
+    let (at, world_at) = (workspace.directory("kiosk"), workspace.directory("world"));
+    let file = lobby_kiosk_reached_as_root(&at, configuration);
+    let image = kiosk_world::built_beside_its_world(&world_at, || {
+        build_for_with_its_compositor(
+            &at,
+            file.to_str().expect("a path that is text"),
+            &kiosk_world::settings(),
         )
+    });
+    assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
+    say_what_was_built(&at);
+    let disk = at.join("kiosk.qcow2");
+    around(&disk, &image, &[], Starting::Built(&output(&at, "efi")));
+    let world = kiosk_world::the_world_standing(&world_at, &file);
+    let (machine, port) = with_ssh_forwarded(|intranet| {
+        kiosk_world::the_kiosk_started((&at, &world_at), &disk, Display::Vga, intranet)
     });
     // Taken as the machine has started, as the desktop's test takes it, so
     // that the two images' power-on times are measured alike.
     let powered_on = Instant::now();
     OneProgram {
         machine,
+        _world: world,
         port,
         root: at.join("keys/ssh-root"),
         powered_on,
+        at,
     }
+}
+
+/// That the kiosk sent on its intranet the test's own alone, root's SSH
+/// ([`kiosk_world::sent_to_the_host_alone`]), whatever was asked of it
+/// before.
+pub(crate) fn it_sent_to_the_host_alone(kiosk: &OneProgram) {
+    kiosk_world::sent_to_the_host_alone(
+        &kiosk.at,
+        kiosk_world::OfTheTest {
+            served: &[],
+            forwarded: &[SSHD],
+        },
+    );
 }
 
 /// Waits until root logs in over SSH.

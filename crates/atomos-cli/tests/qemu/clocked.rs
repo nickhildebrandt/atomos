@@ -65,11 +65,11 @@ use crate::acceptance::building::{
 use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::written_as;
 use crate::acceptance::pooled::{as_root, started_on_its_pool};
-use crate::acceptance::prober::PROBER_CONFIGURATION;
+use crate::acceptance::prober::{standing, the_prober_built};
 use crate::acceptance::reproducible::record_of;
 use crate::acceptance::shipped;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
-use crate::acceptance::vm::{alone_in_a_project, assembled, changed_in_its_project, root_logs_in};
+use crate::acceptance::vm::{assembled, changed_in_its_project, root_logs_in};
 
 /// What the steerer says of each step it makes: the step follows, in
 /// nanoseconds.
@@ -1314,10 +1314,8 @@ fn started_again_with_its_battery_dead(saved: Off) {
 /// `configuration` -- its time `ahead` of the host's -- and standing on its
 /// wire.
 fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration) -> Machine {
-    let prober = alone_in_a_project(prober_at, PROBER_CONFIGURATION);
-    built(prober_at, &prober.display().to_string(), true, None);
-    let prober = Machine::start(
-        &enrolled_firmware(&prober_at.join("keys"), prober_at),
+    the_prober_built(prober_at);
+    standing(
         prober_at,
         &machine::Machine {
             memory: atomos_qemu::machine::mebibytes(1536),
@@ -1326,14 +1324,7 @@ fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration)
             handed: handed_to_its_prober(prober_at, configuration, ahead),
             ..described(prober_at)
         },
-    );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
-    assert!(
-        standing.contains("TESTD probing"),
-        "the prober did not stand on its wire:\n{}",
-        tail(&standing)
-    );
-    prober
+    )
 }
 
 /// The machine built in `at` started once on the prober's wire in
@@ -1815,25 +1806,7 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
     built(&at, &configuration.display().to_string(), true, None);
 
     let prober_at = workspace.directory("prober");
-    let prober = alone_in_a_project(&prober_at, PROBER_CONFIGURATION);
-    built(&prober_at, &prober.display().to_string(), true, None);
-    let prober = Machine::start(
-        &enrolled_firmware(&prober_at.join("keys"), &prober_at),
-        &prober_at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(1536),
-            disks: vec![booted_from(&started_from(&prober_at))],
-            cards: vec![card(THE_PROBER_S_CARD, None, wire(&prober_at, 0, true))],
-            handed: handed_to_its_prober(&prober_at, &configuration, Duration::ZERO),
-            ..described(&prober_at)
-        },
-    );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
-    assert!(
-        standing.contains("TESTD probing"),
-        "the prober did not stand on its wire:\n{}",
-        tail(&standing)
-    );
+    let prober = started_as_the_world(&prober_at, &configuration, Duration::ZERO);
 
     let earliest = SystemTime::now();
     let starts_at = off.of_now();

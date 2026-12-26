@@ -15,9 +15,10 @@ use crate::acceptance::booted::{
     every_attack_made, every_claim_it_makes_about_itself, it_handed_over, tail,
 };
 use crate::acceptance::building::{enrolled_firmware, started_from, wire};
+use crate::acceptance::prober::{standing, the_world, the_world_s_wire};
 use crate::acceptance::router::{
-    CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, cables_pulled_and_reset, on_wires_alone,
-    router_client_and_world_built, the_router, the_world, the_world_s_wire,
+    CLIENT_CARDS, CLIENT_SLOTS, ROUTER_NOT_BUILT_YET, WAY_OUT, WORLD_CARD, cables_pulled_and_reset,
+    on_wires_alone, router_client_and_world_built, the_router,
 };
 
 #[test]
@@ -53,7 +54,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // What its hypervisor hands the router to open its vault by.
     let (router_file, own) = router_client_and_world_built(&router_at, &client_at, &world_at);
 
-    let world_described = the_world(&world_at, &router_file);
+    let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
     // The bond's agreement, which fails only before the client is up, is
     // waited for -- though its first round waits out the settling time for
     // it: what the daemon is told fails holds for the whole boot, and the
@@ -95,17 +96,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // The world first, standing on its wire before the router asks it: a
     // machine that finds no world as it comes online backs off past the
     // time its claims are given to settle.
-    let world = Machine::start(
-        &enrolled_firmware(&world_at.join("keys"), &world_at),
-        &world_at,
-        &world_described,
-    );
-    let standing = world.until(&["TESTD probing"], Timeout::Boot.duration());
-    assert!(
-        standing.contains("TESTD probing"),
-        "the prober did not stand as the router's world:\n{}",
-        tail(&standing)
-    );
+    let world = standing(&world_at, &world_described);
     let mut router = Machine::start(
         &enrolled_firmware(&router_at.join("keys"), &router_at),
         &router_at,

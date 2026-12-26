@@ -5,11 +5,15 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_qemu::machine::{self, Handed, Network};
+use atomos_testkit::qemu::{Machine, booted_from, card, described};
+use atomos_testkit::timeout::Timeout;
+
 use super::booted::{reported, tail};
-use super::building::built_answering;
+use super::building::{built, built_answering, enrolled_firmware, started_from, wire};
 use super::kept::vault_secret;
 use super::vaulted::{PASSPHRASE, admitted};
-use super::vm::{assembled, changed_in_its_project};
+use super::vm::{alone_in_a_project, assembled, changed_in_its_project};
 
 /// A gateway with three networks, each on a card of its own, the cards in the
 /// PCI slots its configuration names them by.
@@ -238,6 +242,93 @@ pub(crate) fn the_world_handed(
         ],
         read,
     )
+}
+
+/// The prober built in `world_at`, alone in a project of its own: the image
+/// every test with a world builds for it.
+pub(crate) fn the_prober_built(world_at: &Path) {
+    let prober = alone_in_a_project(world_at, PROBER_CONFIGURATION);
+    built(world_at, &prober.display().to_string(), true, None);
+}
+
+/// The prober built in `world_at` ([`the_prober_built`]), standing as the
+/// world on the way out `way_out` of the machine whose file is `machine`
+/// and nowhere else (Q-144), its card `its_card` on the wire it makes there:
+/// the world `atomos test` stands behind a machine it tests -- the network
+/// itself, which hands the machine its address and answers its names, and
+/// beyond it the resolvers the machine forwards to, answering over TLS (RFC
+/// 7858) with a certificate for the name the machine pins them by, its time
+/// servers over NTS at their addresses and its threat feeds' pages -- the
+/// world's names signed for the run, which only a test image trusts.
+/// Unlike `atomos test`'s, it is handed no claim to ask, nor the instance's
+/// root that asking needs: what only a network can ask of a machine, the
+/// gateway's prober test and `atomos test` ask of theirs, and here the
+/// machine answers for itself. Described in its own directory, its wire
+/// made once it starts ([`standing`]); the machine connects to it
+/// ([`the_world_s_wire`]).
+pub(crate) fn the_world(
+    world_at: &Path,
+    machine: &Path,
+    (way_out, its_card): (&str, &str),
+) -> machine::Machine {
+    use atomos_config::expectations::wire;
+    let config = assembled(machine);
+    let ([world, zone, clock], _) = the_world_handed(world_at, &config);
+    let handed: Vec<Handed> = [
+        ("claims", handed(world_at, "claims", "")),
+        (
+            "networks",
+            handed(world_at, "networks", &wire::networks(&config)),
+        ),
+        ("world", world),
+        (
+            "wires",
+            handed(
+                world_at,
+                "wires",
+                &format!("{way_out}\t{its_card}\tuntagged\n"),
+            ),
+        ),
+        ("zone", zone),
+        ("clock", clock),
+    ]
+    .into_iter()
+    .map(|(name, file)| Handed {
+        name: name.to_owned(),
+        file,
+    })
+    .collect();
+    machine::Machine {
+        memory: atomos_qemu::machine::mebibytes(1536),
+        disks: vec![booted_from(&started_from(world_at))],
+        cards: vec![card(its_card, None, wire(world_at, 0, true))],
+        handed,
+        ..described(world_at)
+    }
+}
+
+/// A machine's way out where the prober of `world_at` stands as the world
+/// ([`the_world`]): the wire the prober makes.
+pub(crate) fn the_world_s_wire(world_at: &Path) -> Network {
+    wire(world_at, 0, false)
+}
+
+/// The prober built in `world_at`, started as `described` and standing on
+/// its wires -- first, as a machine that finds no world as it comes online
+/// backs off past the time its claims are given to settle.
+pub(crate) fn standing(world_at: &Path, described: &machine::Machine) -> Machine {
+    let prober = Machine::start(
+        &enrolled_firmware(&world_at.join("keys"), world_at),
+        world_at,
+        described,
+    );
+    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
+    assert!(
+        standing.contains("TESTD probing"),
+        "the prober did not stand on its wires:\n{}",
+        tail(&standing)
+    );
+    prober
 }
 
 /// `text` written into `at` as the file `name` the prober is handed,
