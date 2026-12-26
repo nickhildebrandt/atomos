@@ -499,7 +499,10 @@ short of `<test program>/<test>/`. It holds
   held -- whole where it is a short value, by its length and SHA-256 where
   it is content -- and when the verdict was given. A test that passed is
   read back by it claim by claim; an empty file says its machines answered
-  nothing;
+  nothing. Where a console holds a test daemon's summary (`TESTD summary`)
+  and no console an answer, the daemon answered a round the file would keep
+  nothing of: the record is kept whole and refused, and the test fails for
+  it;
 - `left-out`: what did not fit, and why, or that no console was found.
 
 A record keeps at most 16 MiB, a console its first mebibyte and its last
@@ -537,7 +540,16 @@ record set aside (`<test>.failed`) is held to the same rule, its answers
 not counted twice. A held answer -- an `ok` line -- without its kind, what
 was asked, its raw answer or its time fails its record too, naming what
 it lacks: what every speaker's held answer carries by construction is
-checked on every run. `<ran>` is the number of acceptance test targets the stage ran: a
+checked on every run. Every such line of a record is named and its answer
+counted with the rest, the first five quoted whole and those beyond by
+their line numbers, so that the table says every answer judged and a
+console another writer tore -- the kernel's messages cutting into the
+daemon's lines on the serial line -- says each line it tore. A record
+whose consoles hold a test daemon's summary (`TESTD summary`) while its
+`claims` keeps no answer fails as well, saying so: a daemon that reached
+its summary answered its round, and a check that read none of it would
+pass with nothing behind it -- unless `left-out` says the claims were cut
+to their bound. `<ran>` is the number of acceptance test targets the stage ran: a
 stage that ran any and whose tests kept no record at all fails. The
 consoles are read for it, not what the record says of them.
 

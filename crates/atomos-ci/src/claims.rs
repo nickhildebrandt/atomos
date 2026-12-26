@@ -26,7 +26,15 @@
 //!   without its kind, what was asked, its raw answer or its time, which
 //!   every speaker's held answer carries by construction (the daemon's
 //!   answer type has no `ok` without its raw answer) -- checked here on
-//!   every run, not assumed.
+//!   every run, not assumed. Every such line of a record is named and its
+//!   answer counted with the rest: the first five whole, those beyond by
+//!   their numbers alone.
+//! - **fails a record that keeps no answer where a console holds a test
+//!   daemon's summary** ([`SUMMARY`]): a daemon that reached its summary
+//!   answered its round, and a `claims` without any answer then says that
+//!   its answers were not read -- never a pass with nothing behind it. A
+//!   record whose `left-out` says its claims were cut to their bound is
+//!   held to what it kept.
 //! - **fails a stage whose tests kept no record at all** where it ran any
 //!   acceptance test target.
 //!
@@ -60,6 +68,15 @@ const FAILED_ASIDE: &str = ".failed";
 /// (atomos-testkit's `evidence::CONSOLE_CUT`, held equal by a test): what
 /// stands before it is the console's head, what after its tail.
 pub const CONSOLE_CUT: &str = "[the record leaves out ";
+
+/// What a test daemon's summary of a round begins with, wherever a console
+/// puts it (atomos-testkit's `claims::SUMMARY`, held equal by a test).
+pub const SUMMARY: &str = "TESTD summary ";
+
+/// The most held lines without their evidence a record's findings quote
+/// whole; those beyond are named by their numbers alone, so that a record
+/// whose every answer a console tore says a few lines, not hundreds.
+const QUOTED: usize = 5;
 
 /// What could not be read or judged.
 #[derive(Debug, thiserror::Error)]
@@ -177,9 +194,8 @@ pub fn judged(records: &Path) -> Result<Judged, Error> {
                 judged.tests += 1;
                 &mut judged.counts
             };
-            match record(&test, counts)? {
-                Kept::Whole => {}
-                Kept::Not(why) => judged.unkept.push(format!("{name}: {why}")),
+            for why in record(&test, counts)? {
+                judged.unkept.push(format!("{name}: {why}"));
             }
         }
     }
@@ -204,15 +220,6 @@ fn directories(directory: &Path) -> Result<Vec<PathBuf>, Error> {
     Ok(found)
 }
 
-/// What a record keeps of its machines' answers.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Kept {
-    /// What the rule asks.
-    Whole,
-    /// Not what its machines answered, and why.
-    Not(String),
-}
-
 /// The answers a kept console holds: its number, those before the line
 /// where the record cut it, and those after, where it did.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -223,11 +230,13 @@ struct Console {
     head: Vec<String>,
     /// Those of its tail, where it was cut.
     tail: Option<Vec<String>>,
+    /// Whether it holds a test daemon's summary ([`SUMMARY`]).
+    summary: bool,
 }
 
-/// The record at `test` counted into `counts`; whether it keeps its
-/// machines' answers.
-fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 4]>) -> Result<Kept, Error> {
+/// The record at `test` counted into `counts`; why it does not keep its
+/// machines' answers, a finding each -- none where it does.
+fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 4]>) -> Result<Vec<String>, Error> {
     let consoles = in_consoles(test)?;
     let path = test.join(CLAIMS);
     let said = match std::fs::read_to_string(&path) {
@@ -237,17 +246,22 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 4]>) -> Result<Kept, 
                 .iter()
                 .map(|console| console.head.len() + console.tail.as_ref().map_or(0, Vec::len))
                 .sum();
-            return Ok(Kept::Not(format!(
+            return Ok(vec![format!(
                 "the record keeps no {CLAIMS}, and its consoles hold {}",
                 counted(
                     u64::try_from(answered).unwrap_or(u64::MAX),
                     "answer",
                     "answers"
                 )
-            )));
+            )]);
         }
         Err(source) => return Err(unread(&path)(source)),
     };
+    let mut found = Vec::new();
+    // The number of each held line without its evidence: named, and its
+    // answer counted and held to its console with the rest, rather than
+    // ending the reading at the first.
+    let mut unproven_lines: Vec<String> = Vec::new();
     let mut kept: Vec<(usize, String)> = Vec::new();
     for (number, line) in said.lines().enumerate() {
         let answer = line
@@ -255,16 +269,20 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 4]>) -> Result<Kept, 
             .and_then(|(console, answer)| Some((console.parse::<usize>().ok()?, answer)))
             .and_then(|(console, answer)| Some((console, Answer::read(answer)?)));
         let Some((console, answer)) = answer else {
-            return Ok(Kept::Not(format!(
+            found.push(format!(
                 "line {} of its {CLAIMS} is no answer: {line:?}",
                 number + 1
-            )));
+            ));
+            return Ok(found);
         };
         if let Some(missing) = unproven(&answer) {
-            return Ok(Kept::Not(format!(
-                "line {} of its {CLAIMS} holds without its {missing}: {line:?}",
-                number + 1
-            )));
+            if unproven_lines.len() < QUOTED {
+                found.push(format!(
+                    "line {} of its {CLAIMS} holds without its {missing}: {line:?}",
+                    number + 1
+                ));
+            }
+            unproven_lines.push((number + 1).to_string());
         }
         let kind = answer.kind.clone().unwrap_or_else(|| "-".to_owned());
         // Its verdict's column, in `Verdict::ALL`'s order, counted.
@@ -273,6 +291,20 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 4]>) -> Result<Kept, 
             *count += u64::from(verdict == answer.verdict);
         }
         kept.push((console, answer.written()));
+    }
+    if let Some(beyond) = unproven_lines
+        .get(QUOTED..)
+        .filter(|beyond| !beyond.is_empty())
+    {
+        found.push(format!(
+            "{}: {}",
+            counted(
+                u64::try_from(beyond.len()).unwrap_or(u64::MAX),
+                &format!("more line of its {CLAIMS} holds without its evidence"),
+                &format!("more lines of its {CLAIMS} hold without their evidence"),
+            ),
+            beyond.join(", ")
+        ));
     }
     let cut = std::fs::read_to_string(test.join(LEFT_OUT)).is_ok_and(|left_out| {
         left_out
@@ -286,13 +318,27 @@ fn record(test: &Path, counts: &mut BTreeMap<String, [u64; 4]>) -> Result<Kept, 
             .map(|(_, answer)| answer.as_str())
             .collect();
         if let Some(apart) = apart(console, &of, cut) {
-            return Ok(Kept::Not(format!(
+            found.push(format!(
                 "console {}'s answers are not those its {CLAIMS} keeps of it: {apart}",
                 console.number
-            )));
+            ));
+            break;
         }
     }
-    Ok(Kept::Whole)
+    // No pass with nothing behind it: a daemon that said its summary
+    // answered its round, which claims that keep no answer -- and were not
+    // cut to their bound -- were not read from.
+    if kept.is_empty()
+        && !cut
+        && let Some(summed) = consoles.iter().find(|console| console.summary)
+    {
+        found.push(format!(
+            "console {} holds a test daemon's summary, and its {CLAIMS} keeps no answer: its \
+             machines' answers were not read",
+            summed.number
+        ));
+    }
+    Ok(found)
 }
 
 /// What of its evidence a held answer lacks -- its kind, what was asked,
@@ -401,9 +447,11 @@ fn in_consoles(test: &Path) -> Result<Vec<Console>, Error> {
             number,
             head: Vec::new(),
             tail: None,
+            summary: false,
         };
         for line in unpacked.split(|byte| *byte == b'\n') {
             let line = String::from_utf8_lossy(line);
+            console.summary |= line.contains(SUMMARY);
             if line.starts_with(CONSOLE_CUT) {
                 console.tail = Some(Vec::new());
             } else if line.contains(PREFIX)
@@ -474,7 +522,7 @@ mod tests {
     use std::path::Path;
     use std::process::ExitCode;
 
-    use super::{CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, judged, main, ran_any, table};
+    use super::{CLAIMS, CONSOLE_CUT, Judged, LEFT_OUT, SUMMARY, judged, main, ran_any, table};
 
     /// A held answer of `kind` about `id`.
     fn held(id: &str, kind: &str) -> String {
@@ -517,6 +565,7 @@ mod tests {
         assert_eq!(CLAIMS, atomos_testkit::claims::CLAIMS);
         assert_eq!(LEFT_OUT, atomos_testkit::evidence::LEFT_OUT);
         assert_eq!(CONSOLE_CUT, atomos_testkit::evidence::CONSOLE_CUT);
+        assert_eq!(SUMMARY, atomos_testkit::claims::SUMMARY);
     }
 
     #[test]
@@ -567,6 +616,165 @@ mod tests {
                 said("no-kind", "kind"),
                 said("no-raw", "raw answer"),
             ]
+        );
+    }
+
+    #[test]
+    fn every_held_line_without_its_evidence_is_named_and_its_answer_counted() {
+        // Technique: example of a record whose console another writer tore
+        // -- three held lines a kernel's message cut, each losing another
+        // part of its evidence, between whole ones. Oracle: the module's
+        // rule: each such line named by its number and what it lacks, the
+        // reading not ended at the first, every answer counted by its kind.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let records = directory.path();
+        let kernel = "[   86.204246] 32-bit emulation disabled";
+        let (first, last) = (held("a:1", "k"), held("a:4", "k"));
+        let torn = [
+            format!("TESTD ok a:2 [x:1]\t{kernel}"),
+            format!("TESTD ok a:3 [x:1]\t\ttook=1\tkind=k\tasked=q{kernel}"),
+            "TESTD ok a:5 [x:1]\t\ttook=1\tkind=k\tasked=q\traw=v".to_owned(),
+        ];
+        let lines = [
+            first.as_str(),
+            torn[0].as_str(),
+            torn[1].as_str(),
+            last.as_str(),
+            torn[2].as_str(),
+        ];
+        let claims = lines
+            .into_iter()
+            .fold(String::new(), |all, line| all + "1\t" + line + "\n");
+        let console = lines
+            .into_iter()
+            .fold(String::new(), |all, line| all + line + "\n");
+        record(records, "torn", Some(&claims), &[&console]);
+        let came = judged(records).expect("read");
+        assert_eq!(
+            came.unkept,
+            [
+                format!(
+                    "qemu-test/torn: line 2 of its claims holds without its kind, what was asked, \
+                     raw answer, time: {:?}",
+                    format!("1\t{}", torn[0])
+                ),
+                format!(
+                    "qemu-test/torn: line 3 of its claims holds without its raw answer, time: {:?}",
+                    format!("1\t{}", torn[1])
+                ),
+                format!(
+                    "qemu-test/torn: line 5 of its claims holds without its time: {:?}",
+                    format!("1\t{}", torn[2])
+                ),
+            ]
+        );
+        assert_eq!(
+            came.counts.into_iter().collect::<Vec<_>>(),
+            [
+                ("-".to_owned(), [1, 0, 0, 0]),
+                ("k".to_owned(), [4, 0, 0, 0])
+            ]
+        );
+    }
+
+    #[test]
+    fn a_record_s_lines_without_their_evidence_are_quoted_to_a_bound_and_numbered_beyond_it() {
+        // Technique: boundary value analysis of the bound on quoted lines
+        // -- as many held lines without their time as it quotes, one more,
+        // and two more. Oracle: the module's rule: the first five quoted
+        // whole, every one beyond named by its number, said as one or many.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let records = directory.path();
+        let torn = |n: usize| format!("TESTD ok a:{n} [x:1]\t\ttook=1\tkind=k\tasked=q\traw=v");
+        for (test, count) in [("five", 5), ("six", 6), ("seven", 7)] {
+            let lines: Vec<String> = (1..=count).map(torn).collect();
+            let claims = lines
+                .iter()
+                .fold(String::new(), |all, line| all + "1\t" + line + "\n");
+            let console = lines
+                .iter()
+                .fold(String::new(), |all, line| all + line + "\n");
+            record(records, test, Some(&claims), &[&console]);
+        }
+        let quoted = |test: &str| -> Vec<String> {
+            (1..=5)
+                .map(|n| {
+                    format!(
+                        "qemu-test/{test}: line {n} of its claims holds without its time: {:?}",
+                        format!("1\t{}", torn(n))
+                    )
+                })
+                .collect()
+        };
+        let mut expected = quoted("five");
+        expected.extend(quoted("seven"));
+        expected.push(
+            "qemu-test/seven: 2 more lines of its claims hold without their evidence: 6, 7"
+                .to_owned(),
+        );
+        expected.extend(quoted("six"));
+        expected.push(
+            "qemu-test/six: 1 more line of its claims holds without its evidence: 6".to_owned(),
+        );
+        let came = judged(records).expect("read");
+        assert_eq!(came.unkept, expected);
+        assert_eq!(
+            came.counts.into_iter().collect::<Vec<_>>(),
+            [("k".to_owned(), [18, 0, 0, 0])]
+        );
+    }
+
+    #[test]
+    fn a_record_whose_console_said_a_summary_and_whose_claims_keep_no_answer_fails() {
+        // Technique: decision table of the empty pass -- a console that
+        // holds a daemon's summary and no answer it reads, beside claims
+        // that keep none; the same with claims keeping its answer; claims
+        // left out by their bound; a prober's summary, which is no daemon's;
+        // and a console that said neither, which passes as it always has.
+        // Oracle: the module's rule: a daemon that reached its summary
+        // answered its round, so that claims keeping no answer of it were
+        // not read, and say so.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let records = directory.path();
+        let summary = "[    9.3] atomos-testd[664]: TESTD summary 1 answered, 0 failed, 0 \
+                       elsewhere, 0 unbuilt\n";
+        let a = held("a:1", "k");
+        record(records, "empty", Some(""), &["Welcome\n", summary]);
+        record(
+            records,
+            "answered",
+            Some(&format!("1\t{a}\n")),
+            &[&format!("{a}\n{summary}")],
+        );
+        record(records, "cut", Some(""), &[summary]);
+        left_out(
+            records,
+            "cut",
+            "claims: 0 of 1 answers kept, 0 bytes: the rest past the run's bound\n",
+        );
+        record(
+            records,
+            "probed",
+            Some(""),
+            &["TESTD probed summary 0 answered, 0 failed\n"],
+        );
+        record(records, "neither", Some(""), &["Welcome\n"]);
+        let came = judged(records).expect("read");
+        assert_eq!(
+            came.unkept,
+            [
+                "qemu-test/empty: console 2 holds a test daemon's summary, and its claims keeps \
+                 no answer: its machines' answers were not read"
+            ]
+        );
+        assert_eq!(came.tests, 5);
+        assert_eq!(
+            main(&[
+                "counted".to_owned(),
+                records.display().to_string(),
+                "5".to_owned()
+            ]),
+            ExitCode::FAILURE
         );
     }
 

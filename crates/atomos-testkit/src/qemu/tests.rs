@@ -104,7 +104,7 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     let started = kernel_started("enabled");
     let mut machine = ended_before_its_line(
         &workspace,
-        &format!("{started}TESTD round 1 starts\nTESTD ok a \nTESTD summary 1 ok\nlogin: "),
+        &format!("{started}TESTD round 1 starts\nTESTD ok a [a:1]\nTESTD summary 1 ok\nlogin: "),
     );
     let patience = crate::timeout::Timeout::Answer.duration();
     assert!(

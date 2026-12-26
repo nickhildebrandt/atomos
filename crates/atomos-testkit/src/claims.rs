@@ -28,7 +28,11 @@
 //! gives back to as its record is taken away for the next. What does not
 //! fit is left out by whole lines from the end, and `left-out` says how many answers of how many were kept and which
 //! bound cut them. A file is written even where no machine answered
-//! anything: an empty one says so, never silence.
+//! anything: an empty one says so, never silence. Where a console holds a
+//! test daemon's summary ([`SUMMARY`]) and no console an answer, the
+//! daemon answered a round its claims would keep nothing of: the record is
+//! kept whole, as evidence, and refused -- the test fails for it -- rather
+//! than passing with nothing behind it.
 //!
 //! **No secret in it.** Its answers are read from each console as the
 //! record keeps it, redacted once by the one redaction of evidence
@@ -53,6 +57,12 @@ use crate::evidence::{RECORDS, Unkept, at, redacted};
 
 /// The claims, in a test's record.
 pub const CLAIMS: &str = "claims";
+
+/// What a test daemon's summary of a round begins with, wherever a console
+/// puts it (`docs/boot/testd.md`, "What it says"): a daemon that said it
+/// answered its round, so that a record whose consoles hold one and whose
+/// claims keep no answer did not read them.
+pub const SUMMARY: &str = "TESTD summary ";
 
 /// What a run counts the bytes its tests' `claims` keep in, a decimal
 /// number, in the directory that holds its directory of records
@@ -80,6 +90,10 @@ pub(crate) struct Kept {
     pub(crate) bytes: u64,
     /// A line for `left-out`, where answers were left out.
     pub(crate) left_out: Option<String>,
+    /// The first console that holds a test daemon's summary ([`SUMMARY`]),
+    /// where no console said an answer: claims that keep nothing of a round
+    /// a daemon answered, which the record refuses once it is kept.
+    pub(crate) unanswered: Option<PathBuf>,
 }
 
 /// Every answer the consoles `consoles` say -- each numbered as the record
@@ -113,8 +127,9 @@ pub(crate) fn kept(
     let room = usize::try_from(room).unwrap_or(usize::MAX);
     let mut said = String::new();
     let (mut answers, mut cut) = (0_usize, false);
+    let mut summed = None;
     for (number, console) in consoles {
-        answered(console, |line| {
+        let summary = answered(console, |line| {
             answers += 1;
             let entry = format!("{number}\t{line}\n");
             cut = cut || said.len() + entry.len() > room;
@@ -122,6 +137,9 @@ pub(crate) fn kept(
                 said.push_str(&entry);
             }
         })?;
+        if summary && summed.is_none() {
+            summed = Some(console.to_path_buf());
+        }
     }
     let kept_answers = said.lines().count();
     let path = record.join(CLAIMS);
@@ -133,6 +151,7 @@ pub(crate) fn kept(
     Ok(Kept {
         bytes,
         left_out: left_out(&said, (kept_answers, answers), &cut_by),
+        unanswered: summed.filter(|_| answers == 0),
     })
 }
 
@@ -184,20 +203,22 @@ pub(crate) fn given_back(record: &Path, run: Option<&Path>) -> Result<(), Unkept
 
 /// The answers the console at `path` says, redacted as the record keeps
 /// it, each as its writer writes it, handed to `each` in order: a line that
-/// holds [`PREFIX`] and reads as an answer. A console that is not there
-/// says none.
-fn answered(path: &Path, mut each: impl FnMut(String)) -> Result<(), Unkept> {
+/// holds [`PREFIX`] and reads as an answer. Whether it holds a test
+/// daemon's summary ([`SUMMARY`]). A console that is not there says none.
+fn answered(path: &Path, mut each: impl FnMut(String)) -> Result<bool, Unkept> {
     let Some(text) = redacted(path)? else {
-        return Ok(());
+        return Ok(false);
     };
+    let mut summary = false;
     for line in text.split('\n') {
+        summary |= line.contains(SUMMARY);
         if line.contains(PREFIX)
             && let Some(answer) = Answer::read(line)
         {
             each(answer.written());
         }
     }
-    Ok(())
+    Ok(summary)
 }
 
 /// A run's ledger, held under its lock: the bytes its records' `claims`
@@ -319,9 +340,36 @@ mod tests {
             came,
             super::Kept {
                 bytes: u64::try_from(expected.len()).expect("small"),
-                left_out: None
+                left_out: None,
+                unanswered: None,
             }
         );
+    }
+
+    #[test]
+    fn consoles_that_said_a_daemon_s_summary_and_no_answer_are_named_unanswered() {
+        // Technique: decision table of the empty pass -- consoles of which
+        // the second and third hold a daemon's summary and none an answer
+        // it reads; a prober's summary alone, which is no daemon's; and no
+        // console with anything. Oracle: the module's rule: the first
+        // console that holds a summary is named where no console said an
+        // answer, and the empty claims are written all the same.
+        let summary = "[    9.3] atomos-testd[664]: TESTD summary 1 answered, 0 failed, 0 \
+                       elsewhere, 0 unbuilt\r\n";
+        let (directory, paths) = consoles(&[
+            "Welcome to gw!\n",
+            summary,
+            &format!("TESTD ok system:timez{summary}"),
+        ]);
+        let record = directory.path().join("record");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None).expect("kept");
+        assert_eq!(read(&record), "");
+        assert_eq!(came.unanswered.as_deref(), Some(paths[1].as_path()));
+
+        let (directory, paths) = consoles(&["TESTD probed summary 0 answered, 0 failed\n"]);
+        let record = directory.path().join("record");
+        let came = kept(&numbered(&paths), &record, 1 << 20, None).expect("kept");
+        assert_eq!((came.bytes, came.unanswered), (0, None));
     }
 
     #[test]

@@ -49,7 +49,8 @@
 //!   of a claim, on any of those consoles -- what was asked, the raw answer
 //!   or its length and digest, the verdict and when -- a line each, in the
 //!   one form of an answer's line ([`claims`]), so that a test that passed
-//!   is read back claim by claim; an empty file where nothing answered.
+//!   is read back claim by claim; an empty file where nothing answered --
+//!   kept and refused where a console holds a test daemon's summary.
 //! - `left-out`, where anything was: a line for each file the record does
 //!   not keep, and why, and a line where it found no console at all.
 //!
@@ -308,6 +309,18 @@ pub enum Unkept {
     Unplaced {
         /// The test program.
         program: PathBuf,
+    },
+    /// A console holds a test daemon's summary and no console an answer:
+    /// the record's claims keep nothing of a round a daemon answered
+    /// ([`claims`]). The record is kept whole, and refused.
+    #[error(
+        "the test's record keeps no answer in its claims, while {} holds a test daemon's \
+         summary: its machines' answers were not read",
+        console.display()
+    )]
+    Unanswered {
+        /// The console.
+        console: PathBuf,
     },
 }
 
@@ -643,7 +656,11 @@ impl Recording {
             let path = self.record.join(LEFT_OUT);
             std::fs::write(&path, room.left_out.concat()).map_err(at(&path))?;
         }
-        Ok(())
+        // Refused only once kept whole: the consoles that show why are in
+        // it.
+        answered
+            .unanswered
+            .map_or(Ok(()), |console| Err(Unkept::Unanswered { console }))
     }
 }
 
@@ -1408,7 +1425,7 @@ mod tests {
         later(4);
         says(&serial, "EFI stub: loaded\nTESTD round 1 st");
         later(6);
-        says(&serial, "arts\nTESTD ok vault:opened_by/tpm \n");
+        says(&serial, "arts\nTESTD ok vault:opened_by/tpm [vault:1]\n");
         later(7);
         says(&serial, "reboot: Restarting system\nTESTD summary 1 ok\n");
         later(8);
@@ -1856,6 +1873,36 @@ mod tests {
                 "passed: {passed}"
             );
         }
+    }
+
+    #[test]
+    fn a_record_whose_console_said_a_summary_and_no_answer_is_kept_whole_and_refused() {
+        // Technique: fault injection, a reader that finds none of a
+        // daemon's answers -- a console that holds its summary and no line
+        // that reads as an answer. Oracle: the rule of `claims` (roadmap
+        // M0.268): no pass with nothing behind it -- the record's end is an
+        // error naming the console, and the record keeps its consoles and
+        // its empty claims as the evidence of why.
+        let (_directory, workspace, record) = places();
+        begin_in("evidence::unanswered", &workspace, &record, Bounds::KEPT).expect("begun");
+        let serial = workspace.join("serial.log");
+        let said = "Welcome to gw!\n[    9.3] atomos-testd[664]: TESTD summary 1 answered, 0 \
+                    failed, 0 elsewhere, 0 unbuilt\r\n";
+        std::fs::write(&serial, said).expect("written");
+        let refused = end(true).expect_err("a summary and no answer");
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "the test's record keeps no answer in its claims, while {} holds a test daemon's \
+                 summary: its machines' answers were not read",
+                serial.display()
+            )
+        );
+        assert_eq!(
+            std::fs::read_to_string(record.join(crate::claims::CLAIMS)).expect("kept"),
+            ""
+        );
+        assert_eq!(unpacked(&record.join("consoles/1-serial.log.gz")), said);
     }
 
     #[test]
