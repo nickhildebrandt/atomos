@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "HTTP/1.1's message heads (RFC 9112) read and written without any input or output: a request's line and fields, a response's status line and fields, every length bounded, a line feed alone and a field folded over lines refused, and a request's body framed (decision 0336)"
+description = "HTTP/1.1's messages (RFC 9112) read and written without any input or output: heads by one reader (decision 0336), contents framed by length, chunks or close, and a client's, a server's and an intermediary's state machines adopted from ureq-proto, every length bounded by the caller and every ambiguous framing refused (decision 0395)"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -24,7 +24,8 @@ atomos-testkit = { workspace = true }
 # never linked by the crate itself.
 httparse = { workspace = true }
 # Its readers and writers held to their laws over any head and any input
-# (§7); the afl target is fuzz/targets/read_http_head.rs.
+# (§7); the afl targets are fuzz/targets/read_http_head.rs and the
+# read_http_*.rs of its messages.
 proptest = { workspace = true }
 
 [lints]

@@ -49,7 +49,7 @@ use std::thread::{JoinHandle, ScopedJoinHandle};
 use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Uninterrupted};
-use atomos_http::{Body, Head as _, Limits, Request, Response, StatusLine, Version};
+use atomos_http::{Error, Framing, Head as _, Limits, Request, Response, StatusLine, Unreceived};
 
 use crate::timeout::Timeout;
 
@@ -661,9 +661,16 @@ impl<O: Origin> Serving<O> {
         // after the head: what follows stays here for the body.
         let mut reader = BufReader::new(stream);
         loop {
-            let Ok(Some(request)) = atomos_http::receive::<Request>(&mut reader, &Limits::STANDARD)
-            else {
-                return Ending::Closed;
+            let request = match atomos_http::receive::<Request>(&mut reader, &Limits::STANDARD) {
+                Ok(Some(request)) => request,
+                // A request of HTTP/1.0 is answered `505`, as every server
+                // of atomos answers it (the owner, D-20261226-1648), and
+                // the connection closes: nothing after it is read.
+                Err(Unreceived::Malformed(Error::Version)) => {
+                    let _ = send(reader.get_mut(), Answer::new(505).written(true), &[], None);
+                    return Ending::Closed;
+                }
+                Ok(None) | Err(_) => return Ending::Closed,
             };
             let body = match body_of(&mut reader, &request, self.settings.largest_body) {
                 Ok(body) => body,
@@ -762,25 +769,17 @@ fn shut(open: &Open) {
 }
 
 /// Whether `request` asks its connection closed after its answer, as RFC
-/// 9112 section 9.3 has it: `Connection: close`, or HTTP/1.0 without
-/// `keep-alive`.
+/// 9112 section 9.3 has it: `Connection: close`.
 fn closes(request: &Request) -> bool {
-    let named = |option: &[u8]| {
-        request
-            .fields()
-            .all("Connection")
-            .flat_map(|value| value.split(|&byte| byte == b','))
-            .any(|token| token.trim_ascii().eq_ignore_ascii_case(option))
-    };
-    named(b"close") || (request.version() == Version::Http10 && !named(b"keep-alive"))
+    request.fields().lists("Connection", "close")
 }
 
 /// The body of `request`, read off `reader` after its length, `largest`
 /// bytes at most.
 fn body_of(reader: &mut impl Read, request: &Request, largest: usize) -> Result<Vec<u8>, Unread> {
-    match request.body() {
-        Ok(Body::Empty) => Ok(Vec::new()),
-        Ok(Body::Length(length)) => {
+    match request.framing(u64::MAX) {
+        Ok(Framing::Empty) => Ok(Vec::new()),
+        Ok(Framing::Length(length)) => {
             let length = usize::try_from(length)
                 .ok()
                 .filter(|&length| length <= largest)
@@ -789,7 +788,7 @@ fn body_of(reader: &mut impl Read, request: &Request, largest: usize) -> Result<
             reader.read_exact(&mut body).map_err(|_| Unread::Broken)?;
             Ok(body)
         }
-        Ok(Body::Chunked) => Err(Unread::Refused(411)),
+        Ok(Framing::Chunked) => Err(Unread::Refused(411)),
         Err(_) => Err(Unread::Broken),
     }
 }
@@ -1006,7 +1005,7 @@ mod tests {
     #[test]
     fn a_kept_connection_is_answered_until_its_client_asks_it_closed() {
         let (answer, record) = answered(
-            b"GET /a HTTP/1.1\r\n\r\nHEAD /b HTTP/1.0\r\nConnection: keep-alive\r\n\r\n\
+            b"GET /a HTTP/1.1\r\n\r\nHEAD /b HTTP/1.1\r\nConnection: keep-alive\r\n\r\n\
               GET /c HTTP/1.1\r\nConnection: upgrade, Close\r\n\r\nGET /d HTTP/1.1\r\n\r\n",
         );
         assert_eq!(answer.matches("HTTP/1.1 200 OK\r\n").count(), 3, "{answer}");
@@ -1024,9 +1023,20 @@ mod tests {
             .map(|exchange| exchange.request.target())
             .collect();
         assert_eq!(targets, ["/a", "/b", "/c"]);
-        // HTTP/1.0 without keep-alive is the connection's last.
-        let (answer, _) = answered(b"GET /a HTTP/1.0\r\n\r\nGET /b HTTP/1.1\r\n\r\n");
-        assert_eq!(answer.matches("HTTP/1.1 200").count(), 1, "{answer}");
+        // A head of HTTP/1.0 is no request the server reads: it is
+        // answered 505 and the connection closes, nothing after it
+        // answered (the owner, D-20261226-1648).
+        let (answer, record) = answered(b"GET /a HTTP/1.0\r\n\r\nGET /b HTTP/1.1\r\n\r\n");
+        assert!(
+            answer.starts_with("HTTP/1.1 505 HTTP Version Not Supported\r\n"),
+            "{answer}"
+        );
+        assert_eq!(answer.matches("HTTP/1.1 ").count(), 1, "{answer}");
+        assert_eq!(record.exchanges.len(), 0);
+        // The breaker: a head that is no request at all is answered
+        // nothing.
+        let (answer, record) = answered(b"SSH-2.0-OpenSSH_9.9\r\n\r\n");
+        assert_eq!((answer.as_str(), record.exchanges.len()), ("", 0));
     }
 
     #[test]

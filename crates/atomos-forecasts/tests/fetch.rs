@@ -16,7 +16,6 @@ mod common;
 use atomos_forecasts::fetch::{Error, Fetched, Fetcher, LARGEST_TRANSFER, configuration};
 use atomos_forecasts::interface::{Cause, Request};
 use atomos_forecasts::service::{Answer, Service};
-use atomos_http::Version;
 use atomos_testkit::http::{self, Asked, Cut, Origin, Server, Settings};
 
 use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed};
@@ -79,12 +78,8 @@ fn met_is_asked_for_the_cell_s_centre_as_its_terms_ask_and_a_203_is_read() {
     let fetched = fetch.outcome.expect("fetched");
     let heard = heard(&server);
     assert_eq!(
-        (heard.method(), heard.target(), heard.version()),
-        (
-            "GET",
-            format!("{PATH}?lat=59.92&lon=10.76").as_str(),
-            Version::Http11
-        )
+        (heard.method(), heard.target()),
+        ("GET", format!("{PATH}?lat=59.92&lon=10.76").as_str())
     );
     assert_eq!(
         heard.fields().text("user-agent"),

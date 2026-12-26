@@ -9,10 +9,48 @@
 
 use crate::{Error, Field, Fields, Limits};
 
+/// The one version atomos reads and writes, as a head writes it.
+pub(crate) const VERSION: &[u8] = b"HTTP/1.1";
+
+/// Whether `bytes` is `HTTP/1.1`: true, or false where they are no
+/// `HTTP-version` at all (RFC 9112 section 2.3).
+///
+/// # Errors
+///
+/// [`Error::Version`] for an `HTTP-version` of another number, HTTP/1.0
+/// among them.
+pub(crate) fn version(bytes: &[u8]) -> Result<bool, Error> {
+    match bytes {
+        VERSION => Ok(true),
+        [b'H', b'T', b'T', b'P', b'/', major, b'.', minor]
+            if major.is_ascii_digit() && minor.is_ascii_digit() =>
+        {
+            Err(Error::Version)
+        }
+        _ => Ok(false),
+    }
+}
+
 /// Whether `byte` is a `tchar` (RFC 9110 section 5.6.2): a letter, a
 /// digit, or one of ``!#$%&'*+-.^_`|~``.
-fn tchar(byte: u8) -> bool {
-    byte.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&byte)
+pub(crate) fn tchar(byte: u8) -> bool {
+    matches!(
+        byte,
+        b'a'..=b'z'
+            | b'A'..=b'Z'
+            | b'0'..=b'9'
+            | b'!'
+            | b'#'..=b'\''
+            | b'*'
+            | b'+'
+            | b'-'
+            | b'.'
+            | b'^'
+            | b'_'
+            | b'`'
+            | b'|'
+            | b'~'
+    )
 }
 
 /// Whether `bytes` is a `token` (RFC 9110 section 5.6.2): one `tchar` or
@@ -22,16 +60,25 @@ pub(crate) fn token(bytes: &[u8]) -> bool {
 }
 
 /// Whether `bytes` may be a request target as this crate reads one: one
-/// visible ASCII character or more (RFC 9112 section 3.2, whose four forms
-/// are each of them alone) -- no space, no control, nothing beyond ASCII.
+/// character or more of those a URI holds (RFC 9112 section 3.2, whose
+/// four forms are each of them alone; RFC 3986 section 2) -- no space, no
+/// control, nothing beyond ASCII, no fragment's `#`, which no request
+/// target holds, and none of the visible characters no URI holds, `"`, `<`,
+/// `>`, `\`, `^`, `` ` ``, `{`, `|` and `}`.
 pub(crate) fn target(bytes: &[u8]) -> bool {
-    !bytes.is_empty() && bytes.iter().all(u8::is_ascii_graphic)
+    !bytes.is_empty()
+        && bytes.iter().all(|&byte| {
+            matches!(
+                byte,
+                b'!' | b'$'..=b';' | b'=' | b'?'..=b'[' | b']' | b'_' | b'a'..=b'z' | b'~'
+            )
+        })
 }
 
 /// Whether `byte` may stand inside a field's value or a reason phrase: a
 /// visible character, `obs-text` (0x80 to 0xFF), a space or a tab (RFC
 /// 9110 section 5.5, RFC 9112 section 4) -- never another control.
-fn text(byte: u8) -> bool {
+pub(crate) fn text(byte: u8) -> bool {
     byte.is_ascii_graphic() || byte >= 0x80 || byte == b' ' || byte == b'\t'
 }
 
@@ -50,8 +97,31 @@ pub(crate) fn reason(bytes: &[u8]) -> bool {
 }
 
 /// Whether `byte` is optional white space, `OWS` (RFC 9110 section 5.6.3).
-fn white(byte: u8) -> bool {
+pub(crate) fn white(byte: u8) -> bool {
     byte == b' ' || byte == b'\t'
+}
+
+/// Where the first line feed of `bytes` stands: eight bytes looked at
+/// at once, as a word, for a head's lines are tens of bytes long.
+fn line_feed(bytes: &[u8]) -> Option<usize> {
+    const ONES: u64 = u64::from_ne_bytes([1; 8]);
+    const HIGHS: u64 = u64::from_ne_bytes([0x80; 8]);
+    const FEEDS: u64 = u64::from_ne_bytes([b'\n'; 8]);
+    let (words, rest) = bytes.as_chunks::<8>();
+    let mut at = 0;
+    for &word in words {
+        // A byte of zero where the word holds a line feed; the lowest such
+        // byte has its high bit set, and no byte below it has.
+        let feeds = u64::from_le_bytes(word) ^ FEEDS;
+        let found = feeds.wrapping_sub(ONES) & !feeds & HIGHS;
+        if found != 0 {
+            return Some(at + (found.trailing_zeros() / 8) as usize);
+        }
+        at += 8;
+    }
+    rest.iter()
+        .position(|&byte| byte == b'\n')
+        .map(|found| at + found)
 }
 
 /// `bytes` without the optional white space around it.
@@ -65,6 +135,47 @@ fn trimmed(bytes: &[u8]) -> &[u8] {
         .rposition(|&byte| !white(byte))
         .map_or(start, |last| last + 1);
     &bytes[start..end]
+}
+
+/// How far a head that has not ended was read: what a reading of more of
+/// it need not read again. A peer that sends its head a byte at a time
+/// would otherwise have it read again from its start at every byte, a
+/// cost that grows with the square of its length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) struct Unended {
+    /// The bytes of the input read when it last did not end.
+    seen: usize,
+    /// Where its last line begins: after its last line feed.
+    line: usize,
+}
+
+impl Unended {
+    /// After a reading of `input` that waited for more.
+    pub(crate) fn after(input: &[u8]) -> Self {
+        Self {
+            seen: input.len(),
+            line: input
+                .iter()
+                .rposition(|&byte| byte == b'\n')
+                .map_or(0, |end| end + 1),
+        }
+    }
+
+    /// Whether `input` -- the input read last and more of it -- would be
+    /// waited on again by a reading under `limits`: no line has ended in
+    /// what came, no carriage return came, and no limit is reached. A
+    /// reading's every refusal of a line not ended needs one of them, so
+    /// that waiting without a reading never waits where a reading refuses.
+    pub(crate) fn waits(&self, input: &[u8], limits: &Limits) -> bool {
+        self.seen > 0
+            && input.len() >= self.seen
+            && input[..self.seen].last() != Some(&b'\r')
+            && !input[self.seen..]
+                .iter()
+                .any(|&byte| byte == b'\n' || byte == b'\r')
+            && input.len() - self.line <= limits.line
+            && input.len() < limits.head
+    }
 }
 
 /// The lines of a head, cut off its input one at a time, each held to the
@@ -105,7 +216,7 @@ impl<'input> Lines<'input> {
     pub(crate) fn next(&mut self) -> Result<Option<&'input [u8]>, Error> {
         let line = self.number;
         let rest = &self.input[self.at..];
-        let Some(end) = rest.iter().position(|&byte| byte == b'\n') else {
+        let Some(end) = line_feed(rest) else {
             // Not ended yet: refused at once where it cannot read whatever
             // comes, waited for otherwise -- a carriage return last may
             // still be followed by its line feed.
@@ -171,6 +282,10 @@ impl<'input> Lines<'input> {
                     most: self.limits.fields,
                 });
             }
+            if fields.is_empty() {
+                // Room for a head's usual fields at once, not grown to it.
+                fields.reserve(self.limits.fields.min(16));
+            }
             fields.push(field(content, line)?);
         }
     }
@@ -194,14 +309,71 @@ fn field(content: &[u8], line: usize) -> Result<Field, Error> {
     if !self::value(value) {
         return Err(Error::FieldValue { line });
     }
-    // A token is ASCII, and so text.
-    let name = String::from_utf8_lossy(name).into_owned();
-    Ok(Field::trusted(name, value.to_vec()))
+    Ok(Field::trusted(name, value))
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{reason, target, token, trimmed, value};
+    use super::{Unended, line_feed, reason, target, token, trimmed, value, version};
+    use crate::{Error, Limits};
+
+    #[test]
+    fn a_head_not_ended_is_waited_on_unread_only_where_a_reading_would_wait() {
+        // Partition of the conditions: nothing read yet, less input than
+        // read, a carriage return last read or come, a line feed come, the
+        // line's and the head's limits at their boundaries.
+        let limits = Limits {
+            line: 10,
+            fields: 4,
+            head: 16,
+        };
+        let unended = Unended::after(b"GET / HTTP/1.1\r\nA");
+        assert_eq!(unended, Unended { seen: 17, line: 16 });
+        assert_eq!(Unended::after(b""), Unended::default());
+        assert!(!Unended::default().waits(b"GET", &limits));
+        let short = Unended::after(b"GET /a");
+        assert!(short.waits(b"GET /ab", &limits));
+        assert!(short.waits(b"GET /a", &limits));
+        assert!(!short.waits(b"GET", &limits));
+        assert!(!short.waits(b"GET /a\r", &limits));
+        assert!(!short.waits(b"GET /a\n", &limits));
+        assert!(!Unended::after(b"GET /a\r").waits(b"GET /a\rb", &limits));
+        // The line's limit, ten bytes, then eleven.
+        assert!(short.waits(b"GET /abcde", &limits));
+        assert!(!short.waits(b"GET /abcdef", &limits));
+        // The head's limit, fifteen bytes, then sixteen.
+        let second = Unended::after(b"GET /\r\nAB");
+        assert!(second.waits(b"GET /\r\nABCDEFGH", &limits));
+        assert!(!second.waits(b"GET /\r\nABCDEFGHI", &limits));
+    }
+
+    #[test]
+    fn a_line_feed_is_found_in_a_word_and_in_the_bytes_after_the_last() {
+        // Boundary: each place in a word of eight, a second word, the
+        // bytes past the last word, none at all.
+        for at in 0..20 {
+            let mut bytes = vec![b'a'; 20];
+            bytes[at] = b'\n';
+            bytes[19] = b'\n';
+            assert_eq!(line_feed(&bytes), Some(at), "{at}");
+        }
+        assert_eq!(line_feed(&[b'a'; 20]), None);
+        assert_eq!(line_feed(b""), None);
+        assert_eq!(line_feed(&[0x8a; 9]), None);
+    }
+
+    #[test]
+    fn http_1_1_is_the_version_and_every_other_number_is_refused() {
+        // Partition: the version, another number (1.0 and 2.0 among them),
+        // no version at all.
+        assert_eq!(version(b"HTTP/1.1"), Ok(true));
+        for other in [&b"HTTP/1.0"[..], b"HTTP/2.0", b"HTTP/0.9", b"HTTP/3.3"] {
+            assert_eq!(version(other), Err(Error::Version), "{other:?}");
+        }
+        for none in [&b"HTTP/1.10"[..], b"http/1.1", b"HTTP/1.x", b""] {
+            assert_eq!(version(none), Ok(false), "{none:?}");
+        }
+    }
 
     #[test]
     fn a_token_is_one_tchar_or_more_and_nothing_else() {
@@ -214,9 +386,25 @@ mod tests {
     }
 
     #[test]
-    fn a_target_is_visible_ascii_and_a_value_text_without_white_space_around_it() {
+    fn a_target_holds_a_uri_s_characters_and_a_value_text_without_white_space_around_it() {
         assert!(target(b"/"));
-        assert!(target(b"http://a.test/x?y=1#z"));
+        assert!(target(b"http://a.test/x?y=1"));
+        assert!(!target(b"http://a.test/x?y=1#z"));
+        assert!(target(b"[::1]:8080"));
+        assert!(target(b"/a-b._~!$&'()*+,;=:@%20?c/d"));
+        for refused in [
+            &b"/\""[..],
+            b"/<",
+            b"/>",
+            b"/\\",
+            b"/^",
+            b"/`",
+            b"/{",
+            b"/|",
+            b"/}",
+        ] {
+            assert!(!target(refused), "{refused:?}");
+        }
         assert!(!target(b""));
         assert!(!target(b"/a b"));
         assert!(!target(b"/\x7f"));

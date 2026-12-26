@@ -47,7 +47,7 @@ use atomos_cryptography::tls::audit::{
     KeyKind, Met, Offer, Shown, SignedDigest, Version, handshake,
 };
 use atomos_error::said;
-use atomos_http::{Head as _, Limits, Response};
+use atomos_http::{Error, Head as _, Limits, Response};
 
 /// How long one connection, and each read or write on it, may take.
 const WITHIN: Duration = Duration::from_secs(10);
@@ -192,10 +192,7 @@ fn findings(address: SocketAddrV4, name: &str, root: Option<&Path>, served: Serv
     found.extend(group(&met, HYBRID));
     found.extend(certificate(&met, name));
     match served {
-        Served::Page => found.extend(match headers(&mut met, name) {
-            Ok(head) => strict(&head),
-            Err(why) => Some(why),
-        }),
+        Served::Page => found.extend(page(&mut met, name)),
         Served::Nts if met.protocol() != Some(&NTS_KE[1..]) => {
             found.push(
                 "ntske/1 is not agreed by ALPN, which an NTS client asks for (RFC 8915 section 4)"
@@ -418,14 +415,29 @@ fn subject(certificate: &Shown) -> String {
     )
 }
 
+/// What a page's `/` asked of `met`'s server for `name` is found to lack,
+/// where it lacks anything: a head of HTTP/1.1, or Strict-Transport-Security
+/// in it.
+fn page(met: &mut Met, name: &str) -> Option<String> {
+    match headers(met, name) {
+        Ok(head) => strict(&head),
+        Err(why) => Some(why),
+    }
+}
+
 /// The head of the answer `met`'s server gives a page's `/` asked for
 /// `name`, read by the one reader of heads (decision 0336): the server is
 /// the one under test, and may send anything -- or why there is none, said.
+/// An answer in HTTP/1.0 is one in a version atomos reads none of (decision
+/// 0395), and said so.
 fn headers(met: &mut Met, name: &str) -> Result<Response, String> {
     let read = met.headers(name).map_err(|error| said(&error))?;
     match Response::read(&read, &Limits::STANDARD) {
         Ok(Some(whole)) => Ok(whole.head),
         Ok(None) => Err("the answer to / ended before its head".to_owned()),
+        Err(Error::Version) => {
+            Err("the answer to / is in a version of HTTP other than 1.1".to_owned())
+        }
         Err(_) => Err("no answer to / that is HTTP".to_owned()),
     }
 }
@@ -717,11 +729,11 @@ mod tests {
             findings(server.at(), "site.test", None, Served::Bare),
             Vec::<String>::new()
         );
-        // As a page, its headers are asked: s_server says no
-        // Strict-Transport-Security.
+        // As a page, its headers are asked: `s_server -www` answers in
+        // HTTP/1.0 (`HTTP/1.0 200 ok`), which is read as none of 1.1.
         assert_eq!(
             findings(server.at(), "site.test", Some(&root), Served::Page),
-            ["the page says no Strict-Transport-Security"]
+            ["the answer to / is in a version of HTTP other than 1.1"]
         );
         // Asked for another name.
         let other = findings(server.at(), "other.test", Some(&root), Served::Bare);
@@ -1173,29 +1185,42 @@ mod tests {
     }
 
     #[test]
-    fn a_page_answered_with_no_head_of_http_or_one_cut_short_is_said_so() {
+    fn a_page_is_judged_by_its_head_of_http_1_1_and_what_it_says() {
         use std::io::{Read as _, Write as _};
 
         use atomos_cryptography::tls::Server;
         use atomos_cryptography::tls::audit::{Offer, handshake};
 
-        use super::{connected, headers};
+        use super::{connected, page};
 
         // A server of the policy's own, which answers the request with
         // `answer` and closes: a banner of SSH's, a head with a line feed
-        // alone, and a head cut short.
+        // alone, a head cut short, a head of HTTP/1.0, and heads of HTTP/1.1
+        // without Strict-Transport-Security and with it for a year.
         for (answer, said) in [
             (
                 &b"SSH-2.0-OpenSSH_9.9\r\n\r\n"[..],
-                "no answer to / that is HTTP",
+                Some("no answer to / that is HTTP"),
             ),
             (
                 b"HTTP/1.1 200 OK\nServer: x\n\n",
-                "no answer to / that is HTTP",
+                Some("no answer to / that is HTTP"),
             ),
             (
                 b"HTTP/1.1 200 OK\r\n",
-                "the answer to / ended before its head",
+                Some("the answer to / ended before its head"),
+            ),
+            (
+                b"HTTP/1.0 200 ok\r\nContent-type: text/html\r\n\r\n",
+                Some("the answer to / is in a version of HTTP other than 1.1"),
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nServer: x\r\n\r\n",
+                Some("the page says no Strict-Transport-Security"),
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\nStrict-Transport-Security: max-age=31536000\r\n\r\n",
+                None,
             ),
         ] {
             let server = Server::self_certified("site.test").expect("a server");
@@ -1216,11 +1241,7 @@ mod tests {
                 &Offer::tls13(),
             )
             .expect("a handshake");
-            assert_eq!(
-                headers(&mut met, "site.test").map(|head| head.status()),
-                Err(said.to_owned()),
-                "{answer:?}"
-            );
+            assert_eq!(page(&mut met, "site.test").as_deref(), said, "{answer:?}");
             serving.join().expect("the server ends");
         }
     }

@@ -377,8 +377,12 @@ atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # a response over IPP over USB ends (`frame_link_response`, decision 0305).
 atomos-https = { path = "../crates/atomos-https" }
 # A head of HTTP/1.1's, a request's and a response's, as the one reader of
-# them reads it (`read_http_head`, decision 0336), and a proxy's answer as
-# the HTTPS client reads it before it judges it (`judge_proxy_heads`).
+# them reads it (`read_http_head`, decision 0336), a proxy's answer as the
+# HTTPS client reads it before it judges it (`judge_proxy_heads`), and the
+# messages its state machines read (decision 0395): a request as a server
+# reads it (`read_http_request`), a response as a client reads it
+# (`read_http_response`), a chunked content (`read_http_chunks`) and its
+# trailers (`read_http_trailers`).
 atomos-http = { path = "../crates/atomos-http" }
 # A PO file, as the atomos Desktop's translations are read
 # (`read_po_catalogue`).
@@ -867,6 +871,22 @@ path = "targets/negotiate_ppp.rs"
 [[bin]]
 name = "read_http_head"
 path = "targets/read_http_head.rs"
+
+[[bin]]
+name = "read_http_request"
+path = "targets/read_http_request.rs"
+
+[[bin]]
+name = "read_http_response"
+path = "targets/read_http_response.rs"
+
+[[bin]]
+name = "read_http_chunks"
+path = "targets/read_http_chunks.rs"
+
+[[bin]]
+name = "read_http_trailers"
+path = "targets/read_http_trailers.rs"
 
 [[bin]]
 name = "read_tcp_segment"

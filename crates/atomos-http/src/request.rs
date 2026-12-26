@@ -1,28 +1,46 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A request's head: its request line, `method SP request-target SP
-//! HTTP-version` (RFC 9112 section 3), its fields, and how its body is
-//! framed (section 6.3).
+//! HTTP-version` (RFC 9112 section 3), and its fields.
 
+use std::borrow::Cow;
+
+use crate::framing::{Framing, Unframed};
 use crate::grammar::{self, Lines};
-use crate::{Error, Field, Fields, Head, Invalid, Limits, Version, Whole};
+use crate::{Error, Field, Fields, Head, Invalid, Limits, Whole};
 
-/// A request line: the method, the target and the version.
+/// A request line of HTTP/1.1: the method and the target.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RequestLine {
-    method: String,
+    /// The method, borrowed where it is one RFC 9110 or RFC 5789 names.
+    method: Cow<'static, str>,
     target: String,
-    version: Version,
+}
+
+/// The methods RFC 9110 section 9 and RFC 5789 name, which a request line
+/// holds without an allocation of its own.
+const METHODS: [&str; 9] = [
+    "GET", "HEAD", "POST", "PUT", "DELETE", "CONNECT", "OPTIONS", "TRACE", "PATCH",
+];
+
+/// `method`, a token, borrowed where it is one of [`METHODS`].
+fn method(method: &[u8]) -> Cow<'static, str> {
+    match METHODS.iter().find(|known| known.as_bytes() == method) {
+        Some(known) => Cow::Borrowed(known),
+        // A token is ASCII, and so UTF-8.
+        None => Cow::Owned(std::str::from_utf8(method).unwrap_or_default().to_owned()),
+    }
 }
 
 impl RequestLine {
-    /// The line that asks `target` by `method` in `version`.
+    /// The line that asks `target` by `method`.
     ///
     /// # Errors
     ///
     /// [`Invalid::Method`] for a method that is no token,
-    /// [`Invalid::Target`] for a target that is not visible ASCII.
-    pub fn new(method: &str, target: &str, version: Version) -> Result<Self, Invalid> {
+    /// [`Invalid::Target`] for a target that holds a character no request
+    /// target holds.
+    pub fn new(method: &str, target: &str) -> Result<Self, Invalid> {
         if !grammar::token(method.as_bytes()) {
             return Err(Invalid::Method);
         }
@@ -30,9 +48,8 @@ impl RequestLine {
             return Err(Invalid::Target);
         }
         Ok(Self {
-            method: method.to_owned(),
+            method: self::method(method.as_bytes()),
             target: target.to_owned(),
-            version,
         })
     }
 
@@ -43,8 +60,8 @@ impl RequestLine {
     /// # Errors
     ///
     /// [`Error`]: the line is no request line, its method no token, its
-    /// target not visible ASCII, its version neither 1.0 nor 1.1, or it
-    /// breaks a limit or how a line ends.
+    /// target not of a URI's characters, its version not 1.1, or it breaks a limit
+    /// or how a line ends.
     pub fn read(input: &[u8], limits: &Limits) -> Result<Option<Whole<Self>>, Error> {
         let mut lines = Lines::new(input, limits);
         let Some(content) = lines.next()? else {
@@ -82,19 +99,29 @@ impl RequestLine {
         else {
             return Err(Error::RequestLine);
         };
-        let version = Version::read(version)?.ok_or(Error::RequestLine)?;
+        if !grammar::version(version)? {
+            return Err(Error::RequestLine);
+        }
         if !grammar::token(method) {
             return Err(Error::Method);
         }
         if !grammar::target(target) {
             return Err(Error::Target);
         }
-        // Both are ASCII now, and so text.
+        // The target is ASCII now, and so UTF-8.
         Ok(Self {
-            method: String::from_utf8_lossy(method).into_owned(),
-            target: String::from_utf8_lossy(target).into_owned(),
-            version,
+            method: self::method(method),
+            target: std::str::from_utf8(target).unwrap_or_default().to_owned(),
         })
+    }
+
+    /// `line`'s method with `target`, a target of a request read: both
+    /// of the grammar already.
+    pub(crate) fn trusted(line: &Self, target: String) -> Self {
+        Self {
+            method: line.method.clone(),
+            target,
+        }
     }
 
     /// The method.
@@ -109,19 +136,20 @@ impl RequestLine {
         &self.target
     }
 
-    /// The version.
-    #[must_use]
-    pub fn version(&self) -> Version {
-        self.version
-    }
-
     /// The same line with `target` for its target.
     ///
     /// # Errors
     ///
-    /// [`Invalid::Target`] for a target that is not visible ASCII.
+    /// [`Invalid::Target`] for a target that holds a character no request
+    /// target holds.
     pub fn targeting(self, target: &str) -> Result<Self, Invalid> {
-        Self::new(&self.method, target, self.version)
+        if !grammar::target(target.as_bytes()) {
+            return Err(Invalid::Target);
+        }
+        Ok(Self {
+            target: target.to_owned(),
+            ..self
+        })
     }
 
     /// The line as it is sent, its end included.
@@ -133,12 +161,13 @@ impl RequestLine {
     }
 
     /// The line written after `out`.
-    fn write(&self, out: &mut Vec<u8>) {
+    pub(crate) fn write(&self, out: &mut Vec<u8>) {
+        out.reserve(self.method.len() + self.target.len() + 12);
         out.extend_from_slice(self.method.as_bytes());
         out.push(b' ');
         out.extend_from_slice(self.target.as_bytes());
         out.push(b' ');
-        out.extend_from_slice(self.version.word().as_bytes());
+        out.extend_from_slice(grammar::VERSION);
         out.extend_from_slice(b"\r\n");
     }
 }
@@ -148,38 +177,6 @@ impl RequestLine {
 pub struct Request {
     line: RequestLine,
     fields: Fields,
-}
-
-/// How a request's body is framed (RFC 9112 section 6.3): what a server
-/// reads of the connection after the head before the next request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Body {
-    /// No body: neither `Content-Length` nor `Transfer-Encoding`.
-    Empty,
-    /// `Content-Length`'s bytes.
-    Length(u64),
-    /// Chunks, to the last (`Transfer-Encoding: chunked`).
-    Chunked,
-}
-
-/// Why a request's body has no framing a server may read it by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unframed {
-    /// Both `Transfer-Encoding` and `Content-Length`: a request that could
-    /// be smuggled (RFC 9112 section 6.3, rule 3).
-    #[error("the request names both Transfer-Encoding and Content-Length (RFC 9112 section 6.3)")]
-    Both,
-    /// A `Transfer-Encoding` that does not end in `chunked`, or one in a
-    /// request of HTTP/1.0.
-    #[error(
-        "the request's Transfer-Encoding does not end in chunked, or is sent in HTTP/1.0 (RFC 9112 section 6.1)"
-    )]
-    Coding,
-    /// A `Content-Length` that is no number of digits, or two that differ.
-    #[error(
-        "the request's Content-Length is no number, or its values differ (RFC 9110 section 8.6)"
-    )]
-    Length,
 }
 
 impl Request {
@@ -220,73 +217,35 @@ impl Request {
         self.line.target()
     }
 
-    /// Its version.
-    #[must_use]
-    pub fn version(&self) -> Version {
-        self.line.version()
-    }
-
     /// Its fields.
     #[must_use]
     pub fn fields(&self) -> &Fields {
         &self.fields
     }
 
-    /// How its body is framed (RFC 9112 section 6.3): chunked where its
-    /// `Transfer-Encoding` ends in `chunked`, `Content-Length`'s bytes,
-    /// or none.
+    /// How its content is framed (RFC 9112 section 6.3), a length above
+    /// `most` refused: by its fields alone, whatever its method -- as the
+    /// [`crate::server`]'s machine frames it.
     ///
     /// # Errors
     ///
-    /// [`Unframed`]: both are named, the coding does not end in `chunked`
-    /// or is sent in HTTP/1.0, or the length is no number or differs from
-    /// another the request names.
-    pub fn body(&self) -> Result<Body, Unframed> {
-        // Each field's list, its empty elements passed over (RFC 9110
-        // section 5.6.1.2); none where the field is not named at all, so
-        // that a field named with nothing in it frames nothing.
-        let listed = |name: &'static str| {
-            self.fields.get(name)?;
-            Some(
-                self.fields
-                    .all(name)
-                    .flat_map(|value| value.split(|&byte| byte == b','))
-                    .map(<[u8]>::trim_ascii)
-                    .filter(|element| !element.is_empty())
-                    .collect::<Vec<_>>(),
-            )
-        };
-        match (listed("Transfer-Encoding"), listed("Content-Length")) {
-            (Some(_), Some(_)) => Err(Unframed::Both),
-            (Some(codings), None) => {
-                if codings
-                    .last()
-                    .is_some_and(|last| last.eq_ignore_ascii_case(b"chunked"))
-                    && self.version() == Version::Http11
-                {
-                    Ok(Body::Chunked)
-                } else {
-                    Err(Unframed::Coding)
-                }
-            }
-            (None, Some(lengths)) => {
-                let first = lengths.first().ok_or(Unframed::Length)?;
-                if lengths.iter().any(|length| length != first) {
-                    return Err(Unframed::Length);
-                }
-                decimal(first).map(Body::Length).ok_or(Unframed::Length)
-            }
-            (None, None) => Ok(Body::Empty),
-        }
+    /// [`Unframed`]: both framing fields, a coding other than `chunked`
+    /// alone, a length other than one number, or one above `most`.
+    pub fn framing(&self, most: u64) -> Result<Framing, Unframed> {
+        crate::framing::request(&self.fields, most)
     }
-}
 
-/// The number `digits` writes in decimal digits alone, where it fits.
-fn decimal(digits: &[u8]) -> Option<u64> {
-    if digits.is_empty() || !digits.iter().all(u8::is_ascii_digit) {
-        return None;
+    /// A request of `line` and `fields`, each held to the grammar already.
+    pub(crate) fn of(line: RequestLine, fields: Fields) -> Self {
+        Self { line, fields }
     }
-    std::str::from_utf8(digits).ok()?.parse().ok()
+
+    /// It as it is sent, without the empty line that ends its head: what
+    /// the machine that sends it writes its own fields after.
+    pub(crate) fn write_open(&self, out: &mut Vec<u8>) {
+        self.line.write(out);
+        self.fields.write(out);
+    }
 }
 
 impl Head for Request {
@@ -319,8 +278,8 @@ impl Head for Request {
 
 #[cfg(test)]
 mod tests {
-    use super::{Body, Request, RequestLine, Unframed, decimal};
-    use crate::{Error, Head, Invalid, Limits, Version, Whole};
+    use super::{Request, RequestLine};
+    use crate::{Error, Head, Invalid, Limits, Whole};
 
     fn read(input: &[u8]) -> Result<Option<Whole<Request>>, Error> {
         Request::read(input, &Limits::STANDARD)
@@ -337,7 +296,6 @@ mod tests {
         assert_eq!(length, input.len() - 4);
         assert_eq!(head.method(), "GET");
         assert_eq!(head.target(), "/a?b=1");
-        assert_eq!(head.version(), Version::Http11);
         assert_eq!(head.line().method(), "GET");
         assert_eq!(head.fields().text("host"), Some("x.test"));
         assert_eq!(head.fields().get("Accept"), Some(&b"*/*"[..]));
@@ -347,11 +305,10 @@ mod tests {
 
     #[test]
     fn one_empty_line_before_a_request_is_passed_over_and_counted_and_a_second_refused() {
-        let Whole { head, length } = read(b"\r\nHEAD / HTTP/1.0\r\n\r\n")
+        let Whole { head, length } = read(b"\r\nHEAD / HTTP/1.1\r\n\r\n")
             .expect("it reads")
             .expect("it is whole");
         assert_eq!(head.method(), "HEAD");
-        assert_eq!(head.version(), Version::Http10);
         assert_eq!(length, 21);
         // Boundary: the one passed over is waited on, a second refused
         // as it ends.
@@ -359,7 +316,7 @@ mod tests {
         assert_eq!(read(b"\r\n\r"), Ok(None));
         assert_eq!(read(b"\r\n\r\n"), Err(Error::RequestLine));
         assert_eq!(
-            read(b"\r\n\r\nHEAD / HTTP/1.0\r\n\r\n"),
+            read(b"\r\n\r\nHEAD / HTTP/1.1\r\n\r\n"),
             Err(Error::RequestLine)
         );
     }
@@ -368,7 +325,7 @@ mod tests {
     fn every_malformed_request_is_refused_at_its_line() {
         // Partition of the request line's and a field line's faults, each
         // named by the error RFC 9112's rule gives.
-        let cases: [(&[u8], Error); 16] = [
+        let cases: [(&[u8], Error); 17] = [
             (b"GET / HTTP/1.1\n\n", Error::BareLineFeed { line: 1 }),
             (
                 b"GET / HTTP/1.1\r\nA: 1\n\r\n",
@@ -409,6 +366,7 @@ mod tests {
             (b"G(T / HTTP/1.1\r\n\r\n", Error::Method),
             (b"GET /\x7f HTTP/1.1\r\n\r\n", Error::Target),
             (b"GET / HTTP/2.0\r\n\r\n", Error::Version),
+            (b"GET / HTTP/1.0\r\n\r\n", Error::Version),
         ];
         for (input, error) in cases {
             assert_eq!(
@@ -510,35 +468,26 @@ mod tests {
 
     #[test]
     fn a_request_is_built_only_as_it_reads_and_written_as_it_reads_back() {
-        assert_eq!(
-            RequestLine::new("G T", "/", Version::Http11),
-            Err(Invalid::Method)
-        );
-        assert_eq!(
-            RequestLine::new("GET", "", Version::Http11),
-            Err(Invalid::Target)
-        );
-        assert_eq!(
-            RequestLine::new("GET", "/a b", Version::Http11),
-            Err(Invalid::Target)
-        );
-        let line = RequestLine::new("GET", "/x", Version::Http10).expect("a line");
-        assert_eq!(line.written(), b"GET /x HTTP/1.0\r\n");
+        assert_eq!(RequestLine::new("G T", "/"), Err(Invalid::Method));
+        assert_eq!(RequestLine::new("GET", ""), Err(Invalid::Target));
+        assert_eq!(RequestLine::new("GET", "/a b"), Err(Invalid::Target));
+        let line = RequestLine::new("GET", "/x").expect("a line");
+        assert_eq!(line.written(), b"GET /x HTTP/1.1\r\n");
         let moved = line
             .clone()
             .targeting("http://a.test/x")
             .expect("an absolute target");
-        assert_eq!(moved.written(), b"GET http://a.test/x HTTP/1.0\r\n");
+        assert_eq!(moved.written(), b"GET http://a.test/x HTTP/1.1\r\n");
         assert_eq!(line.clone().targeting("x y"), Err(Invalid::Target));
         assert_eq!(
-            RequestLine::read(b"GET /x HTTP/1.0\r\nHost: a\r\n", &Limits::STANDARD),
+            RequestLine::read(b"GET /x HTTP/1.1\r\nHost: a\r\n", &Limits::STANDARD),
             Ok(Some(Whole {
                 head: line.clone(),
                 length: 17
             }))
         );
         assert_eq!(
-            RequestLine::read(b"\r\nGET /x HTTP/1.0\r\n", &Limits::STANDARD),
+            RequestLine::read(b"\r\nGET /x HTTP/1.1\r\n", &Limits::STANDARD),
             Err(Error::RequestLine)
         );
         assert_eq!(RequestLine::read(b"GET /x", &Limits::STANDARD), Ok(None));
@@ -548,7 +497,7 @@ mod tests {
             .expect("a request");
         assert_eq!(
             request.written(),
-            b"GET /x HTTP/1.0\r\nHost: a.test\r\nAccept: */*\r\n\r\n"
+            b"GET /x HTTP/1.1\r\nHost: a.test\r\nAccept: */*\r\n\r\n"
         );
         assert_eq!(head(&request.written()), request);
         assert!(
@@ -556,59 +505,5 @@ mod tests {
                 .with("A", "\n")
                 .is_err()
         );
-    }
-
-    #[test]
-    fn a_body_is_framed_by_one_length_or_by_chunks_and_never_by_both() {
-        // Partition of RFC 9112 section 6.3's rules for a request.
-        let framed =
-            |fields: &str| head(format!("POST / HTTP/1.1\r\n{fields}\r\n").as_bytes()).body();
-        assert_eq!(framed(""), Ok(Body::Empty));
-        assert_eq!(framed("Content-Length: 12\r\n"), Ok(Body::Length(12)));
-        assert_eq!(
-            framed("Content-Length: 12, 12\r\nContent-Length: 12\r\n"),
-            Ok(Body::Length(12))
-        );
-        assert_eq!(
-            framed("Content-Length: 12\r\nContent-Length: 13\r\n"),
-            Err(Unframed::Length)
-        );
-        assert_eq!(framed("Content-Length: +12\r\n"), Err(Unframed::Length));
-        assert_eq!(framed("Content-Length:\r\n"), Err(Unframed::Length));
-        assert_eq!(framed("Transfer-Encoding:\r\n"), Err(Unframed::Coding));
-        // Empty elements of a list passed over, a list of none framing
-        // nothing (RFC 9110 section 5.6.1.2).
-        assert_eq!(framed("Content-Length: 12,\r\n"), Ok(Body::Length(12)));
-        assert_eq!(framed("Content-Length: , 12 ,,\r\n"), Ok(Body::Length(12)));
-        assert_eq!(framed("Content-Length: ,\r\n"), Err(Unframed::Length));
-        assert_eq!(
-            framed("Transfer-Encoding: gzip, chunked,\r\n"),
-            Ok(Body::Chunked)
-        );
-        assert_eq!(framed("Transfer-Encoding: ,\r\n"), Err(Unframed::Coding));
-        assert_eq!(
-            framed("Transfer-Encoding: ,\r\nContent-Length: 3\r\n"),
-            Err(Unframed::Both)
-        );
-        assert_eq!(
-            framed("Transfer-Encoding: gzip, Chunked\r\n"),
-            Ok(Body::Chunked)
-        );
-        assert_eq!(
-            framed("Transfer-Encoding: chunked, gzip\r\n"),
-            Err(Unframed::Coding)
-        );
-        assert_eq!(
-            framed("Transfer-Encoding: chunked\r\nContent-Length: 3\r\n"),
-            Err(Unframed::Both)
-        );
-        let old = head(b"POST / HTTP/1.0\r\nTransfer-Encoding: chunked\r\n\r\n");
-        assert_eq!(old.body(), Err(Unframed::Coding));
-        assert_eq!(decimal(b"18446744073709551616"), None);
-        assert_eq!(decimal(b"18446744073709551615"), Some(u64::MAX));
-        for unframed in [Unframed::Both, Unframed::Coding, Unframed::Length] {
-            let said = unframed.to_string();
-            assert!(said.starts_with("the request"), "{said}");
-        }
     }
 }
