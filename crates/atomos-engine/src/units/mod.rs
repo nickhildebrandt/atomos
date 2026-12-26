@@ -6,6 +6,7 @@
 //! image reads them ([`crate::audit`]).
 
 pub(crate) mod reader;
+pub(crate) mod started;
 pub(crate) mod waited;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -100,6 +101,7 @@ impl Manager {
 /// file that takes precedence, then every drop-in over it in the order
 /// systemd reads them, the `[Unit]` section's assignments of each and its
 /// type's own, a line continued with a backslash joined.
+#[derive(Clone)]
 pub(crate) struct Loaded {
     /// The unit's file, as the image keys it.
     pub(crate) path: String,
@@ -111,7 +113,7 @@ pub(crate) struct Loaded {
 }
 
 /// The assignments of one section of a unit, in order.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub(crate) struct Section(Vec<Line>);
 
 /// One assignment of a unit, a drop-in or a manager's configuration: the
@@ -162,16 +164,50 @@ impl Section {
         self.assigned(key).last()
     }
 
-    /// The words a list setting holds once every assignment is read: each
-    /// value's words added, and an empty value taking back every word before
-    /// it.
-    pub(crate) fn listed(&self, key: &str) -> Vec<String> {
+    /// The values a setting said more than once holds once every
+    /// assignment is read -- a list's, a service's commands, its
+    /// `ExecCondition=` -- each value kept, and an empty value taking back
+    /// every one before it.
+    pub(crate) fn values<'a>(&'a self, key: &'a str) -> Vec<&'a str> {
         let mut out = Vec::new();
         for value in self.assigned(key) {
             if value.trim().is_empty() {
                 out.clear();
             } else {
-                out.extend(words(value));
+                out.push(value);
+            }
+        }
+        out
+    }
+
+    /// The words a list setting holds once every assignment is read
+    /// ([`Section::values`]).
+    pub(crate) fn listed(&self, key: &str) -> Vec<String> {
+        self.values(key).into_iter().flat_map(words).collect()
+    }
+
+    /// The units a dependency `key` names once every assignment is read:
+    /// each value's words added, an empty value taking back none of them --
+    /// "dependencies cannot be reset to an empty list" (systemd.unit(5),
+    /// of drop-ins).
+    pub(crate) fn dependencies(&self, key: &str) -> Vec<String> {
+        self.assigned(key).flat_map(words).collect()
+    }
+
+    /// The conditions the section says once every assignment is read, each
+    /// key and value in order: an empty value of any condition takes back
+    /// every condition before it, of every kind (systemd.unit(5),
+    /// "Conditions and Asserts").
+    pub(crate) fn conditions(&self) -> Vec<(&str, &str)> {
+        let mut out = Vec::new();
+        for Line { key, value, .. } in &self.0 {
+            if !key.starts_with("Condition") {
+                continue;
+            }
+            if value.trim().is_empty() {
+                out.clear();
+            } else {
+                out.push((key.as_str(), value.as_str()));
             }
         }
         out
@@ -858,7 +894,7 @@ pub(crate) fn sockets(image: &Rootfs) -> Vec<Loaded> {
 /// Every unit of the type `kind` of the machine's manager in the image, as
 /// [`services`] reads a service, the assignments of its section `own` in
 /// [`Loaded::service`]: a socket's `[Socket]`.
-fn loaded(image: &Rootfs, kind: &str, own: &str) -> Vec<Loaded> {
+pub(crate) fn loaded(image: &Rootfs, kind: &str, own: &str) -> Vec<Loaded> {
     loaded_of(image, Manager::System, kind, own)
 }
 
