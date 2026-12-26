@@ -956,7 +956,8 @@ fn its_start_said(powered_on: &PoweredOn<DesktopMachine>, at: &Path) {
 
 /// The shell of her first session (D-20261222-2030): each component a
 /// unit of ada's session, granted its role by it; the bar drawn and its
-/// quick settings opened and closed; a setting she changes in this, her
+/// quick settings opened and closed, its power menu showing what the
+/// session manager answers her (M22.377); a setting she changes in this, her
 /// first session, followed by the bar, and not without her settings bound;
 /// a killed component started again at its wait and served, a crash loop's
 /// waits growing to 5 s and never given up, a component that fails at
@@ -973,6 +974,7 @@ fn the_shell_of_her_first_session(
         a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace,
         the_bar_follows_a_setting_she_changes_in_her_first_session,
         the_bar_is_drawn_and_its_quick_settings_open_and_close, the_parts_are_units_of_her_session,
+        the_power_menu_shows_what_the_session_manager_answers_her,
     };
     the_parts_are_units_of_her_session(port, (key, root));
     // The image's caches, built last over the finished tree (CONTRIBUTING
@@ -983,6 +985,7 @@ fn the_shell_of_her_first_session(
     acceptance::caches::the_parts_draw_with_the_image_s_font_cache_alone(port, root);
     acceptance::caches::a_first_start_builds_no_font_cache(port, key);
     the_bar_is_drawn_and_its_quick_settings_open_and_close(machine);
+    the_power_menu_shows_what_the_session_manager_answers_her(port, (key, root));
     the_bar_follows_a_setting_she_changes_in_her_first_session(machine, port, (key, root));
     let counted = a_killed_component_comes_back(port, root);
     a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(port, root);

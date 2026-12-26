@@ -4,17 +4,18 @@
 //! fakes of their owners on the test's bus: the settings daemon (served
 //! from its own introspection, decision 0215), the notification daemon
 //! (which, as the real one, answers the owner of `de.ts13.atomos.Shell`
-//! alone), logind, and the session manager -- the testkit's, the one fake
-//! of `org.gnome.SessionManager` --, the test's bus standing in for the
-//! system bus too. Each fake records what it was asked.
+//! alone), and the session manager -- the testkit's, the one fake of
+//! `org.gnome.SessionManager`, which the shell asks for suspending and the
+//! session's end alike. Each fake records what it was asked.
 //!
 //! Requirements: roadmap M22.12 (the quick settings: brightness, Do Not
 //! Disturb, the system row), decision 0215 (the settings daemon's
 //! interface), decision 0217 (each setting through its one owner), M22.94
-//! (the session's end through the session manager), decision 0238 (the
-//! Settings by D-Bus activation). The oracles are the interfaces'
+//! (the session's end through the session manager), M22.377 (suspending
+//! through it too, an answer it could not give shown greyed with why),
+//! decision 0238 (the Settings by D-Bus activation). The oracles are the interfaces'
 //! documentation -- `interface.rs`'s, `de.ts13.atomos.Notifications1`'s,
-//! logind's D-Bus API, gnome-session's -- and gnome-shell main's
+//! gnome-session main's -- and gnome-shell main's
 //! `quickSettings.js`, `status/system.js`, `status/brightness.js` and
 //! `status/doNotDisturb.js`.
 
@@ -30,8 +31,8 @@ use atomos_shell::application;
 use atomos_shell::panel::Panel;
 use atomos_shell::quick_menu_toggle::QuickMenuToggle;
 use atomos_shell::quick_settings::{
-    self, LOGIND, LOGIND_MANAGER, LOGIND_PATH, NOTIFICATIONS, NOTIFICATIONS_PATH, POWER_INTERFACE,
-    POWER_PATH, QuickSettings, SETTINGS_DAEMON, SHELL, SOUND_INTERFACE, SOUND_PATH,
+    self, NOTIFICATIONS, NOTIFICATIONS_PATH, POWER_INTERFACE, POWER_PATH, QuickSettings,
+    SESSION_MANAGER, SESSION_MANAGER_PATH, SETTINGS_DAEMON, SHELL, SOUND_INTERFACE, SOUND_PATH,
 };
 use atomos_shell::quick_settings_menu::{
     self, DO_NOT_DISTURB, INPUT_DEVICE, KEEP_AWAKE, LOG_OUT, OUTPUT_DEVICE, POWER_OFF,
@@ -96,6 +97,14 @@ pub(crate) fn quick_settings_tests() -> Vec<Test> {
         test(
             "quick_settings::the_power_menu_offers_what_its_owners_offer",
             the_power_menu_offers_what_its_owners_offer,
+        ),
+        test(
+            "quick_settings::an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why",
+            an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why,
+        ),
+        test(
+            "quick_settings::a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_questions",
+            a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_questions,
         ),
         test(
             "quick_settings::the_menu_by_keyboard_alone",
@@ -631,33 +640,6 @@ fn state_changed(owner: &Owner, word: &glib::Variant) {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
-/// logind's manager, the part the quick settings use.
-const LOGIND_XML: &str = r#"<node>
-  <interface name="org.freedesktop.login1.Manager">
-    <method name="CanSuspend">
-      <arg type="s" direction="out"/>
-    </method>
-    <method name="Suspend">
-      <arg type="b" direction="in"/>
-    </method>
-  </interface>
-</node>"#;
-
-/// A fake logind, saying `suspend` to `CanSuspend`.
-pub(crate) fn logind(suspend: &'static str) -> Owner {
-    Owner::served(
-        LOGIND,
-        LOGIND_PATH,
-        (LOGIND_XML, LOGIND_MANAGER),
-        move |_, _, method, _| match method {
-            "CanSuspend" => Ok(Some((suspend,).to_variant())),
-            _ => Ok(None),
-        },
-        |_| false.to_variant(),
-        |_, _, _| false,
-    )
-}
-
 /// The testkit's session manager on the test's bus, answering the
 /// session's end as `ending` says, what it was asked before forgotten.
 pub(crate) fn session_manager(ending: Ending) -> Services {
@@ -677,8 +659,9 @@ fn asked_to_end(session: &Services, from: usize) -> Vec<String> {
 }
 
 /// What the session manager was asked to end the session by after its
-/// first `from` askings: `Reboot`, `Shutdown` and `Logout`, without the
-/// questions whether it may (`CanReboot`, `CanShutdown`), which the menu
+/// first `from` askings: `Suspend`, `Reboot`, `Shutdown` and `Logout`,
+/// without the questions whether it may (`CanSuspend`, `CanReboot`,
+/// `CanShutdown`), which the menu
 /// asks again as its owners come back and as it opens, and whose answers
 /// a refresh still on its way may bring in at any point.
 fn ended(session: &Services, from: usize) -> Vec<String> {
@@ -690,7 +673,8 @@ fn ended(session: &Services, from: usize) -> Vec<String> {
 
 /// Every owner of a laptop's: a battery at 57 % not charging, a backlight
 /// at half, its speakers at half and its microphone at 70 % with nothing
-/// recording, Do Not Disturb off, suspending and the session's end offered.
+/// recording, Do Not Disturb off, suspending and the session's end offered
+/// by the session manager.
 pub(crate) struct Laptop {
     /// The settings daemon: its owner and its power.
     pub(crate) power: (Owner, Rc<RefCell<Power>>),
@@ -698,8 +682,6 @@ pub(crate) struct Laptop {
     pub(crate) sound: Rc<RefCell<Sound>>,
     /// The notification daemon.
     pub(crate) notifications: (Owner, Rc<RefCell<bool>>, Rc<RefCell<bool>>),
-    /// logind.
-    pub(crate) logind: Owner,
     /// The session manager.
     pub(crate) session: Services,
 }
@@ -718,20 +700,20 @@ pub(crate) fn laptop() -> Laptop {
         power: (owner, power),
         sound,
         notifications: notification_daemon(false),
-        logind: logind("yes"),
         session: session_manager(Ending::Served {
+            suspend: 3,
             reboot: 3,
             shutdown: 3,
         }),
     }
 }
 
-/// `state`'s quick settings following the test's bus, as session and
-/// system bus both, until what the laptop's owners said is shown.
+/// `state`'s quick settings following the test's bus, until what the
+/// laptop's owners said is shown.
 pub(crate) fn followed(state: &State) -> QuickSettings {
     let model = state.quick_settings();
     quick_settings::own_shell_name(&bus());
-    model.follow(&bus(), Some(&bus()));
+    model.follow(&bus());
     until_undrained("the owners read", || {
         model.brightness() == 50
             && model.battery() == 57
@@ -897,17 +879,12 @@ fn the_menu_shows_what_its_owners_say() {
     );
     looks(&window, "quick-settings-power");
     // Opening the popover asks again what the power menu may offer.
-    owners.logind.forget();
     let before = owners.session.asked_to_end().len();
     panel.quick_settings_button().popdown();
     panel.quick_settings_button().popup();
     until_undrained("the owners asked again", || {
         let again = asked_to_end(&owners.session, before);
-        owners
-            .logind
-            .asked()
-            .iter()
-            .any(|(asked, _)| asked == "CanSuspend")
+        again.contains(&"CanSuspend()".to_owned())
             && again.contains(&"CanReboot()".to_owned())
             && again.contains(&"CanShutdown()".to_owned())
     });
@@ -937,7 +914,6 @@ fn a_desktop_without_battery_or_backlight() {
         Sound::none(),
     );
     let _notifications = notification_daemon(true);
-    let _logind = logind("na");
     session_manager(Ending::Unserved)
         .leave()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -945,7 +921,7 @@ fn a_desktop_without_battery_or_backlight() {
     let model = state.quick_settings();
     model.set_show_percentage(true);
     quick_settings::own_shell_name(&bus());
-    model.follow(&bus(), Some(&bus()));
+    model.follow(&bus());
     until_undrained("the owners read", || model.do_not_disturb());
     assert_eq!(model.brightness(), -1);
     // No backlight: a brightness asked is written nowhere.
@@ -1077,7 +1053,6 @@ fn the_brightness_is_the_settings_daemon_s() {
         power,
         sound: _,
         notifications,
-        logind,
         session,
     } = owners;
     model.ask_brightness(20);
@@ -1090,7 +1065,7 @@ fn the_brightness_is_the_settings_daemon_s() {
     assert!(!model.charging());
     assert!(!quick_settings_menu::shown(Item::Brightness, &model));
     window.destroy();
-    drop((notifications, logind, session));
+    drop((notifications, session));
 }
 
 fn a_drag_is_not_pulled_back_by_the_daemon_s_echoes() {
@@ -1302,7 +1277,6 @@ fn a_scroll_over_the_top_bar_moves_the_volume() {
         power,
         sound,
         notifications,
-        logind,
         session,
     } = owners;
     drop(power);
@@ -1320,7 +1294,7 @@ fn a_scroll_over_the_top_bar_moves_the_volume() {
     model.scroll_volume(-1.0);
     window.destroy();
     panel.destroy();
-    drop((sound, notifications, logind, session));
+    drop((sound, notifications, session));
 }
 
 fn the_input_shows_while_an_app_records() {
@@ -1610,7 +1584,6 @@ fn do_not_disturb_is_the_notification_daemon_s() {
         power,
         sound: _,
         notifications,
-        logind,
         session,
     } = owners;
     drop(notifications);
@@ -1619,7 +1592,7 @@ fn do_not_disturb_is_the_notification_daemon_s() {
     until_undrained("the asking unanswered", || !model.do_not_disturb());
     window.destroy();
     panel.destroy();
-    drop((power, logind, session));
+    drop((power, session));
 }
 
 fn do_not_disturb_follows_the_shell_s_name() {
@@ -1686,12 +1659,12 @@ fn do_not_disturb_follows_the_shell_s_name() {
 }
 
 fn the_power_menu_offers_what_its_owners_offer() {
-    // Technique: combinatorial (each owner there or not, each answer).
-    // Oracle: systemActions.js -- Suspend by logind's CanSuspend, Restart
-    // and Power Off by the session manager's CanReboot and CanShutdown,
-    // each asked of its owner --, logind's Suspend, gnome-session's
-    // Logout, Reboot and Shutdown; the session's end offered on an
-    // answered CanShutdown, never on the name alone.
+    // Technique: combinatorial (the session manager there or not, each
+    // answer). Oracle: systemActions.js -- Suspend, Restart and Power Off
+    // by the session manager's CanSuspend, CanReboot and CanShutdown, each
+    // asked of it --, gnome-session main's Suspend, Logout, Reboot and
+    // Shutdown; the session's end offered on an answered CanShutdown, never
+    // on the name alone.
     let owners = laptop();
     let (state, _) = state();
     let model = followed(&state);
@@ -1701,62 +1674,50 @@ fn the_power_menu_offers_what_its_owners_offer() {
         activated(&menu, action);
     }
     until_undrained("every action asked", || {
-        owners
-            .logind
-            .asked()
-            .iter()
-            .any(|(method, _)| method == "Suspend")
-            && asked_to_end(&owners.session, before).contains(&"Logout(uint32 0,)".to_owned())
+        asked_to_end(&owners.session, before).contains(&"Logout(uint32 0,)".to_owned())
     });
-    let suspended: Vec<String> = owners
-        .logind
-        .asked()
-        .into_iter()
-        .filter(|(method, _)| !method.starts_with("Can"))
-        .map(|(method, parameters)| format!("{method}{parameters}"))
-        .collect();
-    assert_eq!(suspended, ["Suspend(true,)"]);
     assert_eq!(
         ended(&owners.session, before),
-        ["Reboot()", "Shutdown()", "Logout(uint32 0,)"],
+        ["Suspend()", "Reboot()", "Shutdown()", "Logout(uint32 0,)"],
         "{:?}",
         owners.session.asked_to_end()
     );
-    // Without the session manager the session's end is not offered, and
-    // its actions ask nothing.
+    // Without the session manager nothing is offered -- suspending is its
+    // too --, and the actions ask nothing.
     owners
         .session
         .leave()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until_undrained("the session manager gone", || !model.can_log_out());
-    assert!(!model.can_restart() && !model.can_power_off());
-    assert!(model.power_menu_shown(), "Suspend is still offered");
-    pressed(&menu, Item::System);
-    assert_eq!(texts(&power_menu(&menu)), ["Power Off", "Suspend"]);
+    assert!(!model.can_suspend() && !model.can_restart() && !model.can_power_off());
+    assert!(!model.power_menu_shown(), "nothing to offer: no power menu");
     let gone = owners.session.asked_to_end().len();
-    activated(&menu, LOG_OUT);
-    assert_eq!(owners.session.asked_to_end().len(), gone);
     // An owner of the name that serves the inhibitions alone: asked, it
-    // refuses CanShutdown, and nothing of the session's end is offered.
+    // refuses each question as unknown, and nothing is offered -- nor
+    // shown greyed: it is no answer it could not give.
     owners.session.end(Ending::Unserved);
     owners
         .session
         .come_back()
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     until_undrained("the session manager asked", || {
-        asked_to_end(&owners.session, gone).contains(&"CanShutdown()".to_owned())
+        let asked = asked_to_end(&owners.session, gone);
+        asked.contains(&"CanShutdown()".to_owned()) && asked.contains(&"CanSuspend()".to_owned())
     });
     drained();
     assert!(!model.can_log_out() && !model.can_restart() && !model.can_power_off());
+    assert!(!model.can_suspend() && !model.suspend_shown());
+    assert!(!model.power_menu_shown());
     // A session manager blocked by a busy app offers the end still: it
     // asks the person.
     owners.session.end(Ending::Served {
+        suspend: 0,
         reboot: 1,
         shutdown: 0,
     });
     model.refresh();
     until_undrained("the blocked session manager read", || model.can_restart());
-    assert!(model.can_log_out() && !model.can_power_off());
+    assert!(model.can_log_out() && !model.can_power_off() && !model.can_suspend());
     let blocked = owners.session.asked_to_end().len();
     model.act(atomos_shell_model::quick_settings::Action::LogOut);
     // Missed, the wait says every call the stand-in received, in order,
@@ -1776,21 +1737,202 @@ fn the_power_menu_offers_what_its_owners_offer() {
             model.power_menu_shown(),
         );
     }
-    // logind refusing: nothing offered by it.
-    let Laptop {
-        power,
-        sound: _,
-        notifications,
-        logind,
-        session,
-    } = owners;
-    drop(logind);
-    let refusing = self::logind("no");
-    model.refresh();
-    until_undrained("Suspend not offered", || !model.can_suspend());
     window.destroy();
-    drop((power, notifications, refusing, session));
+    drop(owners);
 }
+
+/// The button of `menu`'s power menu whose name is `name`.
+fn power_entry(menu: &QuickSettingsMenu, name: &str) -> gtk::Button {
+    descendants(power_menu(menu).upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| texts(button).first().is_some_and(|first| first == name))
+        .unwrap_or_else(|| panic!("no entry {name}"))
+}
+
+fn an_answer_the_session_manager_could_not_give_shows_its_entry_greyed_with_why() {
+    // Requirement: M22.377 -- an answer the panel cannot get shows the
+    // entry greyed with a reason a person understands, never an entry
+    // that fails and never one hidden as if the machine could not.
+    // Technique: state transition (refused, then offered again). Oracle:
+    // logind's refusal of a caller without an authority's answer
+    // (AccessDenied, as on today's image), which the session manager
+    // passes on; the menu's golden.
+    let owners = laptop();
+    owners.session.end(Ending::Refused);
+    let (state, _) = state();
+    let model = state.quick_settings();
+    quick_settings::own_shell_name(&bus());
+    model.follow(&bus());
+    until_undrained("the refusals read", || {
+        model.suspend_hindrance() == "Not allowed on this computer"
+            && model.power_off_hindrance() == "Not allowed on this computer"
+            && model.restart_hindrance() == "Not allowed on this computer"
+    });
+    assert!(!model.can_suspend() && !model.can_restart() && !model.can_power_off());
+    assert!(model.suspend_shown() && model.restart_shown() && model.power_off_shown());
+    assert!(
+        model.can_log_out(),
+        "a refusal is the session manager's answer: it serves the end"
+    );
+    assert!(model.power_menu_shown());
+    // The shell's style, which its application loads as it registers, as
+    // the golden draws it: so the test is whole alone, not only after
+    // another test registered it.
+    registered();
+    let (window, menu) = quick_settings_window(&model, &state);
+    pressed(&menu, Item::System);
+    until_undrained("the power menu revealed", || {
+        power_menu(&menu).is_child_revealed()
+    });
+    assert_eq!(
+        texts(&power_menu(&menu)),
+        [
+            "Power Off",
+            "Suspend",
+            "Not allowed on this computer",
+            "Restart…",
+            "Not allowed on this computer",
+            "Power Off…",
+            "Not allowed on this computer",
+            "Log Out…"
+        ]
+    );
+    // What the panel says to the journal, read of these widgets: each
+    // greyed -- insensitive -- with its reason, Log Out sensitive.
+    assert_eq!(
+        menu.power_entries(),
+        "Suspend greyed (Not allowed on this computer), Restart… greyed (Not allowed on this \
+         computer), Power Off… greyed (Not allowed on this computer), Log Out… offered"
+    );
+    looks(&window, "quick-settings-power-refused");
+    // Opened by its key, the power menu gives the focus to the first entry
+    // that can be chosen: a greyed one takes none.
+    menu.close_submenu();
+    assert!(opener(&menu, Item::System).activate());
+    until_undrained("the power menu opened by its key", || {
+        menu.open_submenu() == Some(Item::System)
+    });
+    let focused = gtk::prelude::GtkWindowExt::focus(&window)
+        .and_then(|widget| widget.ancestor(gtk::Button::static_type()));
+    assert_eq!(
+        focused,
+        Some(power_entry(&menu, "Log Out…").upcast::<gtk::Widget>())
+    );
+    // Chosen all the same, nothing is asked.
+    let refused = owners.session.asked_to_end().len();
+    for action in [
+        atomos_shell_model::quick_settings::Action::Suspend,
+        atomos_shell_model::quick_settings::Action::Restart,
+        atomos_shell_model::quick_settings::Action::PowerOff,
+    ] {
+        model.act(action);
+    }
+    drained();
+    assert_eq!(ended(&owners.session, refused), Vec::<String>::new());
+    // Answered again, offered and chosen: the reason gone with it.
+    owners.session.end(Ending::Served {
+        suspend: 3,
+        reboot: 3,
+        shutdown: 3,
+    });
+    model.refresh();
+    until_undrained("offered again", || {
+        model.can_suspend() && model.can_restart() && model.can_power_off()
+    });
+    assert_eq!(model.suspend_hindrance(), "");
+    assert_eq!(
+        texts(&power_menu(&menu)),
+        ["Power Off", "Suspend", "Restart…", "Power Off…", "Log Out…"]
+    );
+    assert_eq!(
+        menu.power_entries(),
+        "Suspend offered, Restart… offered, Power Off… offered, Log Out… offered"
+    );
+    let answered = owners.session.asked_to_end().len();
+    activated(&menu, SUSPEND);
+    until_undrained("suspended", || {
+        ended(&owners.session, answered) == ["Suspend()"]
+    });
+    // Refused between its answer and the choice -- logind's word on the
+    // suspend itself, passed on --: said, and nothing else changes until
+    // the menu asks again.
+    owners.session.end(Ending::Refused);
+    let offered = owners.session.asked_to_end().len();
+    model.act(atomos_shell_model::quick_settings::Action::Suspend);
+    until_undrained("suspended and refused", || {
+        ended(&owners.session, offered) == ["Suspend()"]
+    });
+    drained();
+    assert!(model.can_suspend() && model.suspend_hindrance().is_empty());
+    window.destroy();
+    drop(owners);
+}
+
+fn a_session_manager_of_gnome_session_s_former_shape_serves_none_of_the_questions() {
+    // Requirement: M22.377. Technique: error guessing (a session manager
+    // of another shape). Oracle: gnome-session's former interface, a
+    // boolean for each question, which serves none of them as the menu
+    // asks them -- hidden, the session's end with them --; a question it
+    // fails of its own says the computer did not answer.
+    let owners = laptop();
+    owners
+        .session
+        .leave()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let former = Owner::served(
+        SESSION_MANAGER,
+        SESSION_MANAGER_PATH,
+        (FORMER_SESSION_MANAGER_XML, SESSION_MANAGER),
+        |_, _, method, _| match method {
+            "CanSuspend" => Err("org.gnome.SessionManager.GeneralError"),
+            _ => Ok(Some((true,).to_variant())),
+        },
+        |_| false.to_variant(),
+        |_, _, _| false,
+    );
+    let (state, _) = state();
+    let model = state.quick_settings();
+    quick_settings::own_shell_name(&bus());
+    model.follow(&bus());
+    until_undrained("the former shape read", || {
+        model.suspend_hindrance() == "The computer did not answer" && model.suspend_shown()
+    });
+    assert!(!model.can_suspend() && !model.can_log_out());
+    assert!(!model.restart_shown() && !model.power_off_shown());
+    let (window, menu) = quick_settings_window(&model, &state);
+    pressed(&menu, Item::System);
+    until_undrained("the power menu revealed", || {
+        power_menu(&menu).is_child_revealed()
+    });
+    assert_eq!(
+        texts(&power_menu(&menu)),
+        ["Power Off", "Suspend", "The computer did not answer"]
+    );
+    assert_eq!(
+        menu.power_entries(),
+        "Suspend greyed (The computer did not answer), Restart… hidden, Power Off… hidden, Log \
+         Out… hidden"
+    );
+    window.destroy();
+    drop((owners, former));
+}
+
+/// gnome-session's `org.gnome.SessionManager` before main: each question
+/// whether an action may be taken answered with a boolean.
+const FORMER_SESSION_MANAGER_XML: &str = r#"<node>
+  <interface name="org.gnome.SessionManager">
+    <method name="CanSuspend">
+      <arg type="b" direction="out"/>
+    </method>
+    <method name="CanReboot">
+      <arg type="b" direction="out"/>
+    </method>
+    <method name="CanShutdown">
+      <arg type="b" direction="out"/>
+    </method>
+  </interface>
+</node>"#;
 
 fn the_menu_by_keyboard_alone() {
     // Technique: state transition by keys alone. Oracle: quickSettings.js's
@@ -1883,16 +2025,13 @@ fn the_menu_by_keyboard_alone() {
     until_undrained("the power menu open again", || {
         menu.open_submenu() == Some(Item::System)
     });
+    let before = owners.session.asked_to_end().len();
     let suspend = focused()
         .and_then(|widget| widget.ancestor(gtk::Button::static_type()))
         .unwrap_or_else(|| panic!("nothing focused"));
     assert!(suspend.activate());
     until_undrained("suspended by Enter", || {
-        owners
-            .logind
-            .asked()
-            .iter()
-            .any(|(method, _)| method == "Suspend")
+        ended(&owners.session, before) == ["Suspend()"]
     });
     until_undrained("the power menu closed", || menu.open_submenu().is_none());
     // Do Not Disturb by its key.
@@ -1995,8 +2134,8 @@ fn the_settings_start_by_activation() {
 fn without_its_buses_the_menu_shows_nothing_of_theirs() {
     // Technique: partition (no bus, a menu of a model never followed).
     // Oracle: the module's documentation -- without the session bus
-    // nothing of the owners shown, without the system bus no Suspend
-    // asked; each said to the journal.
+    // nothing of the owners shown, and nothing asked; said to the
+    // journal.
     let (alone, _) = state();
     let refused = || {
         Err(glib::Error::new(
@@ -2004,7 +2143,7 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
             "no bus in the test",
         ))
     };
-    application::quick_settings_on(&alone, refused(), refused());
+    application::quick_settings_on(&alone, refused());
     let model = alone.quick_settings();
     assert!(model.session().is_none());
     let (window, menu) = quick_settings_window(&model, &alone);
@@ -2040,9 +2179,12 @@ fn without_its_buses_the_menu_shows_nothing_of_theirs() {
         ]
     );
     window.destroy();
-    // The session bus without the system bus: the session's owners only.
+    // The session bus without the session manager on it: no Suspend.
+    session_manager(Ending::Unserved)
+        .leave()
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let (state, _) = state();
-    application::quick_settings_on(&state, Ok(bus()), refused());
+    application::quick_settings_on(&state, Ok(bus()));
     let model = state.quick_settings();
     assert!(model.session().is_some());
     model.act(atomos_shell_model::quick_settings::Action::Suspend);
