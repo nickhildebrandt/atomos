@@ -709,6 +709,18 @@ The owner's rule (2026-10-18), and not one to argue with:
   formal model of the link attestation, and it is widened by nothing
   before that model holds it. Another such layer is a decision of the
   owner's and a line here, never a precedent.
+  The standard's own suite for wrapping a key to its holders sits there
+  too, by the standard the owner accepted (2026-12-13; [decision
+  0261](docs/decisions/0261-atomos-openssl-the-one-openssl-boundary.md)'s
+  "Left", built under its amendment of 2026-12-25; roadmap M4.92): HPKE with MLKEM1024-P384, HKDF-SHA384 and
+  AES-256-GCM, which OpenSSL 3.5 offers in parts but not whole -- its own
+  HPKE has RFC 9180's Diffie-Hellman KEMs alone and takes no other KEM's
+  secret. `atomos-cryptography`'s `hpke` module writes the hybrid KEM's
+  combiner, HPKE's labelled derivations and RFC 9180's key schedule over
+  OpenSSL's ML-KEM-1024, P-384, SHAKE256, SHA3-256, HKDF and AES-256-GCM,
+  as draft-ietf-hpke-pq-05 and draft-irtf-cfrg-hybrid-kems write them,
+  held to their published vectors; it goes when OpenSSL's own HPKE offers
+  the suite.
 - **As strong as possible**, where that breaks nothing that must work. The
   strengths are [decided](docs/planning/decided.md#certificates-and-acme) and
   change only by a decision.

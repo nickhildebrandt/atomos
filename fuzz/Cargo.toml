@@ -837,6 +837,14 @@ name = "open_quic_packet"
 path = "targets/open_quic_packet.rs"
 
 [[bin]]
+name = "read_hpke_key"
+path = "targets/read_hpke_key.rs"
+
+[[bin]]
+name = "open_hpke_message"
+path = "targets/open_hpke_message.rs"
+
+[[bin]]
 name = "read_vault"
 path = "targets/read_vault.rs"
 

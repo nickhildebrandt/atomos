@@ -151,8 +151,9 @@ Changed throughout:
 - **The core trimmed further.** `hash::Hasher` keeps `new`, `update` and a
   `finish` that takes the hasher, for `atomos-cryptography`'s protocol
   checksums -- S3's MD5, SHA-1, SHA-256 and SHA-512 over a body streamed
-  past it (roadmap M23.1); its states, its reset, its `Clone`, its `Write`
-  and the extendable-output calls are gone. `hash::hash` is one
+  past it (roadmap M23.1); its states, its reset, its `Clone` and its
+  `Write` are gone, and of the extendable-output calls only `finish_xof`
+  is kept, for HPKE (below). `hash::hash` is one
   `EVP_Digest` call, and a certificate's digest is
   written through `DigestBytes::written`, which bounds the length OpenSSL
   reports. `symm` keeps only `encrypt_aead` and `decrypt_aead` over its
@@ -265,6 +266,20 @@ Added for atomos:
   context whose choice was not kept, a list not of the wire's form, and
   the exporter's keys the same at both ends under RFC 8915's label and
   contexts and another under another (`raw::ssl::tests`).
+- For the HPKE suite MLKEM1024-P384 (roadmap M4.92), taken from
+  rust-openssl 0.10.83 and trimmed as the rest: `MessageDigest::{sha3_256,
+  shake_256}` and `Hasher::finish_xof`, which takes the hasher as `finish`
+  does, where upstream's borrowed it and could be asked twice, and refuses
+  a digest of a length of its own, which OpenSSL 3.5's
+  `EVP_DigestFinalXOF` answers with that length and the rest of the buffer
+  left as it was; and the crate's own: `MessageDigest::extendable`, whether
+  an algorithm is an extendable-output function (`EVP_MD_FLAG_XOF`),
+  `Hasher::finish_into`, a digest of a length of its own written into
+  the caller's buffer -- a secret one, which a `DigestBytes` would copy
+  onto the stack -- and `kdf::hkdf_expand`, HKDF's second step alone (RFC 5869 section
+  2.3). Their tests are known answers: FIPS 202's SHA3-256 and SHAKE256 of
+  the empty message and "abc", RFC 5869's case 1 extracted and expanded
+  apart, and the lengths each refuses (`hash`, `kdf`).
 - The tests of the binding itself: `bindings.list` and `ffi.rs` name the
   same symbols, the list is sorted, a version before 3.5 is refused, and
   the test program's own ELF image needs libcrypto's `OPENSSL_3.5.0`

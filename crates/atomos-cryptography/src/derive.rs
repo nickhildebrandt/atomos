@@ -5,11 +5,19 @@
 //! with no salt and a label of its own for every use -- `atomos pool
 //! <name>`, `atomos runtime vault` -- so that no two uses of one key ever
 //! give the same bytes (the standard's section 3.1). A P-384 private
-//! scalar comes from a seed here too, by the one function every P-384 key
-//! made from a seed is made by (roadmap M4.31): HKDF-SHA-384's bytes under
-//! the key's label, reduced as FIPS 186-5 A.2.1 asks, on OpenSSL's
-//! constant-time path (`p384_scalar`; [`crate::signature`]'s composite key
-//! takes its ECDSA half from it).
+//! scalar comes from a seed here too, by one of two functions, each with
+//! its scope (roadmap M4.31, the coordinator's ruling of 2026-12-25):
+//!
+//! - `p384_scalar` for every P-384 key whose derivation atomos chooses --
+//!   HKDF-SHA-384's bytes under the key's label, reduced as FIPS 186-5
+//!   A.2.1 asks, on OpenSSL's constant-time path ([`crate::signature`]'s
+//!   composite key takes its ECDSA half from it, a CA key from a seed
+//!   will);
+//! - `p384_sampled_scalar` only where a specification fixes rejection
+//!   sampling -- the HPKE suite MLKEM1024-P384's ([`crate::hpke`]), whose
+//!   keys are the specification's byte for byte. Its scalar is a
+//!   `SampledScalar`, the one type the suite's key is made of, so that the
+//!   reduction's plain number cannot be taken for it.
 //!
 //! Moved here from the vault and the engine (decision 0074), byte for byte:
 //! a key derives what it derived.
@@ -57,8 +65,11 @@ const SCALAR_WIDE: usize = 48 + 8;
 /// The P-384 private scalar `seed` gives under `label` (roadmap M4.31, the
 /// standard's section 3.3): 56 bytes of HKDF-SHA-384, reduced as FIPS 186-5
 /// A.2.1 asks into 1 to n - 1, n P-384's order -- the same scalar for the
-/// same seed and label, every time. Every P-384 key atomos makes from a
-/// seed is made by this function, and no other reduction is written.
+/// same seed and label, every time. Every P-384 key whose derivation
+/// atomos chooses is made by this function, and no other reduction is
+/// written; a key whose specification fixes rejection sampling -- the HPKE
+/// suite's -- is never made by it, but by [`p384_sampled_scalar`] (roadmap
+/// M4.31, the coordinator's ruling of 2026-12-25).
 ///
 /// The 56 bytes, the number they make, the scalar and the division's own
 /// numbers live on OpenSSL's secure heap -- the division's in a context of
@@ -90,7 +101,9 @@ pub(crate) fn p384_scalar(
 }
 
 /// P-384's order n, of the group OpenSSL knows by the curve's name: the
-/// one curve [`p384_scalar`] reduces by.
+/// one curve [`p384_scalar`] reduces by. The same order in its 48 bytes is
+/// [`P384_ORDER`], which the branch-free range check reads; a test holds
+/// the two to each other.
 fn p384_order(
     context: &mut atomos_openssl::bn::BigNumContextRef,
 ) -> Result<atomos_openssl::bn::BigNum, atomos_openssl::error::ErrorStack> {
@@ -119,12 +132,107 @@ fn reduced(wide: &[u8]) -> Result<atomos_openssl::bn::BigNum, atomos_openssl::er
     Ok(scalar)
 }
 
+/// How many bytes a P-384 scalar is written in: its order's 384 bits.
+pub(crate) const P384_SCALAR: usize = 48;
+
+/// P-384's order n, big-endian, as draft-irtf-cfrg-concrete-hybrid-kems-04
+/// section 3.1.1 reproduces it from SP 800-186 section 3.2.1.4 -- the bound
+/// [`p384_sampled_scalar`] samples below, held by a test to the order
+/// OpenSSL's group has.
+const P384_ORDER: [u8; P384_SCALAR] = [
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xc7, 0x63, 0x4d, 0x81, 0xf4, 0x37, 0x2d, 0xdf,
+    0x58, 0x1a, 0x0d, 0xb2, 0x48, 0xb0, 0xa7, 0x7a, 0xec, 0xec, 0x19, 0x6a, 0xcc, 0xc5, 0x29, 0x73,
+];
+
+/// The P-384 scalar draft-irtf-cfrg-concrete-hybrid-kems-04 section 3.1.1's
+/// `RandomScalar` samples from `seed` -- its 48 bytes read as a big-endian
+/// number, taken where it is in 1 to n - 1, n P-384's order, and refused
+/// where it is not, as are bytes of another length: P-384's `Nseed` is its
+/// `Nscalar`, so the sampling has one try, which fails for fewer than one
+/// seed in 2^192 (the draft's section 3.1.1). Only where a specification
+/// fixes rejection sampling is a key made by this function -- the HPKE
+/// suite MLKEM1024-P384's ([`crate::hpke`]) -- and never a key whose
+/// derivation atomos chooses: that is [`p384_scalar`]'s (roadmap M4.31,
+/// the coordinator's ruling of 2026-12-25). Its scalar comes as a
+/// [`SampledScalar`], the one type the suite's key is made of.
+///
+/// Whether the number is in range is computed over all 48 bytes without a
+/// branch on any of them (`in_scalar_range`); only the answer is branched
+/// on, which the draft's own algorithm makes public, as a refusal. The
+/// scalar is a number on OpenSSL's secure heap, flagged `BN_FLG_CONSTTIME`
+/// -- `BN_bin2bn` skips the seed's leading zero bytes, which says of one
+/// scalar in 256 that it is that much shorter, as `p384_scalar`'s does.
+///
+/// # Errors
+///
+/// [`crate::Refused`] by the policy where the seed is not 48 bytes or its
+/// number is nought or n or above, and where OpenSSL refuses.
+pub(crate) fn p384_sampled_scalar(seed: &[u8]) -> Result<SampledScalar, crate::Refused> {
+    if !in_scalar_range(seed, &P384_ORDER) {
+        return Err(crate::Refused::policy(
+            "the seed's P-384 scalar is not in 1 to the order less one: the hybrid KEM's \
+             rejection sampling failed (draft-irtf-cfrg-concrete-hybrid-kems-04, section 3.1.1)",
+        ));
+    }
+    let mut scalar = atomos_openssl::bn::BigNum::new_secure()?;
+    scalar.set_const_time();
+    scalar.copy_from_slice(seed)?;
+    Ok(SampledScalar(scalar))
+}
+
+/// A P-384 scalar sampled by rejection from a seed, as a specification
+/// fixes it: made only by [`p384_sampled_scalar`], and the one kind of
+/// scalar the HPKE suite's key takes ([`crate::hpke`]), so that
+/// [`p384_scalar`]'s reduction -- a plain number -- cannot be handed to it.
+pub(crate) struct SampledScalar(atomos_openssl::bn::BigNum);
+
+impl SampledScalar {
+    /// The scalar, a number on OpenSSL's secure heap flagged
+    /// `BN_FLG_CONSTTIME`.
+    pub(crate) fn number(&self) -> &atomos_openssl::bn::BigNumRef {
+        &self.0
+    }
+}
+
+/// The name alone: the scalar is a private key's.
+impl std::fmt::Debug for SampledScalar {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("SampledScalar(..)")
+    }
+}
+
+/// Whether the big-endian `candidate` is in 1 to `order` - 1, `order` of
+/// the same length, by a subtraction with borrow over every byte and an OR
+/// of them all: no step branches on a byte's value, so the time it takes
+/// says nothing of the candidate.
+fn in_scalar_range(candidate: &[u8], order: &[u8]) -> bool {
+    let mut borrow = 0u16;
+    let mut any = 0u8;
+    for (byte, limit) in candidate.iter().zip(order).rev() {
+        // The difference's ninth bit is the borrow: set where the byte and
+        // the borrow in are more than the limit's byte.
+        let difference = u16::from(*byte)
+            .wrapping_sub(u16::from(*limit))
+            .wrapping_sub(borrow);
+        borrow = (difference >> 8) & 1;
+        any |= *byte;
+    }
+    // A borrow out of the top: below the order. Any byte set: above
+    // nought.
+    let nonzero = (u16::from(any) + 0xff) >> 8;
+    candidate.len() == order.len() && borrow & nonzero == 1
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_openssl::bn::{BigNum, BigNumContext};
     use proptest::prelude::*;
 
-    use super::{SCALAR_WIDE, hkdf, p384_order, p384_scalar, reduced, subkey};
+    use super::{
+        P384_ORDER, P384_SCALAR, SCALAR_WIDE, hkdf, in_scalar_range, p384_order,
+        p384_sampled_scalar, p384_scalar, reduced, subkey,
+    };
     use crate::policy::Digest;
 
     #[test]
@@ -272,6 +380,91 @@ mod tests {
         );
         let other = p384_scalar(&[2; 32], b"atomos composite ecdsa-p384 v2").expect("a scalar");
         assert_ne!(scalar.to_vec(), other.to_vec());
+    }
+
+    #[test]
+    fn the_sampled_scalar_s_bound_is_the_order_of_openssl_s_group() {
+        // Technique: known answer; oracle: the order OpenSSL's P-384 group
+        // has, which the reduction above takes too.
+        let (order, _) = p384();
+        assert_eq!(order.to_vec(), P384_ORDER);
+    }
+
+    #[test]
+    fn a_seed_s_sampled_scalar_is_its_number_inside_the_range_and_refused_at_its_boundaries() {
+        // Technique: boundary value; oracle: draft-irtf-cfrg-concrete-
+        // hybrid-kems-04 section 3.1.1's RandomScalar -- nought and n and
+        // above rejected, 1 and n - 1 taken as they are; bytes of another
+        // length than Nscalar's 48 rejected.
+        let order = P384_ORDER;
+        let mut less_one = order;
+        less_one[47] -= 1;
+        let mut one = [0u8; P384_SCALAR];
+        one[47] = 1;
+        for taken in [one, less_one] {
+            let scalar = p384_sampled_scalar(&taken).expect("in range");
+            assert!(scalar.number().is_const_time());
+            assert_eq!(scalar.number().to_vec_padded(48).expect("48 bytes"), taken);
+            // A private key's scalar: its name printed, none of its digits.
+            assert_eq!(format!("{scalar:?}"), "SampledScalar(..)");
+        }
+        let mut above = order;
+        above[47] += 1;
+        let longer = [&less_one[..], &[0]].concat();
+        for refused in [
+            &[0u8; P384_SCALAR][..],
+            &order[..],
+            &above[..],
+            &[0xff; P384_SCALAR][..],
+            &less_one[1..],
+            &longer[..],
+        ] {
+            let refusal = p384_sampled_scalar(refused).expect_err("refused");
+            let said = atomos_error::said(&refusal);
+            assert!(said.contains("rejection sampling failed"), "{said}");
+        }
+    }
+
+    #[test]
+    fn the_range_is_judged_over_the_whole_number_and_only_of_its_order_s_length() {
+        // Technique: partition by the byte that decides; oracle: big-endian
+        // order, the first differing byte from the top deciding.
+        let order = P384_ORDER;
+        // The first byte that differs from the order's, its 25th, below
+        // it, and every byte after it above.
+        let mut low_top = [0xff; P384_SCALAR];
+        low_top[24] = 0xc6;
+        assert!(in_scalar_range(&low_top, &order));
+        // A byte above the order's, after the same bytes to there.
+        let mut high_late = order;
+        high_late[30] += 1;
+        high_late[47] = 0;
+        assert!(!in_scalar_range(&high_late, &order));
+        // A candidate of another length than the order's.
+        assert!(!in_scalar_range(&order[1..], &order));
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// The range judged byte by byte is OpenSSL's comparison of the
+        /// numbers: in range exactly where 0 < k < n -- over numbers that
+        /// agree with the order down to a byte drawn at random, so that
+        /// both sides of it are met as often as each other.
+        #[test]
+        fn the_range_check_is_the_numbers_comparison(
+            at in 0..P384_SCALAR,
+            byte in any::<u8>(),
+            rest in proptest::collection::vec(any::<u8>(), P384_SCALAR),
+        ) {
+            let mut candidate = P384_ORDER;
+            candidate[at] = byte;
+            candidate[at + 1..].copy_from_slice(&rest[at + 1..]);
+            let (order, _) = p384();
+            let number = BigNum::from_slice(&candidate).expect("a number");
+            let expected = number.num_bits() > 0
+                && number.ucmp(&order) == std::cmp::Ordering::Less;
+            prop_assert_eq!(in_scalar_range(&candidate, &P384_ORDER), expected);
+        }
     }
 
     proptest! {

@@ -523,3 +523,41 @@ AES-ECB is reachable only as header protection's one-block mask
 (`set_alpn_protos`, `set_alpn_select_callback`, `export_keying_material`,
 `group_name`), not twins of them. No type of OpenSSL's leaves for
 any crate but `atomos-cryptography`, whose `quic` module is the provider.
+
+## Amendment (2026-12-25, block hpkesuite): the Left list, built
+
+The "Left" list above names block vaulthpke; its items were built instead
+by block hpkesuite, roadmap M4.92, split out of M4.18 on 2026-12-21.
+`atomos-cryptography`'s `hpke` module is HPKE (RFC 9180) in base mode
+with the suite MLKEM1024-P384, HKDF-SHA384 and AES-256-GCM, over this
+block's `kem` and OpenSSL's P-384, as draft-ietf-hpke-pq-05 and
+draft-irtf-cfrg-hybrid-kems-12 write it, held to the draft's vector A.6
+and to the ten vectors of draft-irtf-cfrg-concrete-hybrid-kems-04
+appendix B.3. The binding gained, through the generator and
+`bindings.list`, SHA3-256 and SHAKE256 (`EVP_sha3_256`, `EVP_shake256`,
+`EVP_DigestFinalXOF`, with `EVP_MD_get_flags` so that an extendable
+output is refused for a digest of fixed length, which OpenSSL 3.5 would
+fill only in part), and HKDF's expansion alone.
+
+Two items read otherwise than the list says:
+
+- `DeriveKeyPair` is not RFC 9180 section 7.1.3's, which covers the
+  Diffie-Hellman KEMs alone. For the KEM 0x0051 it is the draft's:
+  `SHAKE256.LabeledDerive(ikm, "DeriveKeyPair", "", 32)` to the KEM's
+  seed (draft-ietf-hpke-pq-05 section 4, the one-stage derivation of
+  draft-ietf-hpke-hpke-06), then the hybrid's `expandDecapsKeyG`:
+  SHAKE256 of the seed to ML-KEM-1024's `d` and `z` and to P-384's
+  scalar by rejection sampling (draft-irtf-cfrg-concrete-hybrid-kems-04
+  section 3.1.1), not by the reduction of roadmap M4.31, which would give
+  other keys than the specification's (the coordinator's ruling of
+  2026-12-25 on M4.31: the reduction for every key whose derivation
+  atomos chooses, the sampling only where a specification fixes it).
+- P-384 point encoding is SEC 1's uncompressed form alone: OpenSSL's
+  reader also takes the hybrid form (tag 6 or 7, as long as the
+  uncompressed), which the draft does not, so it is refused before
+  OpenSSL reads the point.
+
+This list is the grant of CONTRIBUTING's line for the HPKE layer (a
+construction OpenSSL lacks, above its primitives in
+`atomos-cryptography`), which goes when OpenSSL's own HPKE offers the
+suite.

@@ -722,6 +722,23 @@ mod tests {
         for place in ["blobs", "recipes"] {
             let at = directory.path().join(place);
             std::fs::create_dir_all(&at).expect("its place");
+            // Its shards too, the folders named by a key's first two digits: a
+            // key whose name begins as the kept one's goes into the shard that
+            // one made, which the place's own mode does not close (1 in 256 by
+            // the recipes' epoch, which every change beneath the facility
+            // moves). The staging folder stays open: a fetch waits there.
+            for inside in std::fs::read_dir(&at).expect("its folders") {
+                let inside = inside.expect("a folder");
+                let name = inside.file_name();
+                let shard = name.len() == 2
+                    && name
+                        .to_str()
+                        .is_some_and(|name| name.chars().all(|c| c.is_ascii_hexdigit()));
+                if shard {
+                    std::fs::set_permissions(inside.path(), std::fs::Permissions::from_mode(0o500))
+                        .expect("read-only");
+                }
+            }
             std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o500))
                 .expect("read-only");
         }
