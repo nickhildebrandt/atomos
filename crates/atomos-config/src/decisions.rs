@@ -969,8 +969,8 @@ fn neighbours(config: &Config) -> impl Iterator<Item = Decision> + '_ {
         })
 }
 
-/// What a machine of a project trusts of its own (round 15): the internal
-/// CA's root, where a machine of the project serves NTS with a certificate
+/// What a machine of a project trusts of its own (round 15): the project's
+/// CA root, where a machine of the project serves NTS with a certificate
 /// of it.
 fn trust(config: &Config) -> Option<Decision> {
     let trust = config.trust.as_ref()?;

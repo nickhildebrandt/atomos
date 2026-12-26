@@ -17,10 +17,12 @@ client, which links nothing
 What the keyring issues and gives is said by the tables the build writes
 under `/etc/atomos/credentials.d/`, each line a rule -- `give`, `keep`,
 `issue`, `peer` and `pool`; [its page](../boot/atomos-keyring.md) explains
-what it issues. `peer` is a router pair's
+what it issues. `issue` is a server's certificate, issued at every start from
+the machine's own issuing intermediate, `ca_issuing_<machine>`, which a build
+issues from the project's CA root -- a root no machine's vault holds (Q-485). `peer` is a router pair's
 member's certificate for its DHCP failover, for its own name under the
 instance's domain, issued at every start from the pair's own root -- an
-entry whose name begins with `pair_`, never `ca_root` -- and the root
+entry whose name begins with `pair_`, never the project's CA -- and the root
 itself as the anchor the partner's must chain to ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md),
 [`kea`](kea.md#a-router-pair)). It is the one thing issued that is also
 kept, in the machine's runtime vault, so that a vault that no longer holds

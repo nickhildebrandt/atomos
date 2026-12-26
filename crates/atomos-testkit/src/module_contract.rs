@@ -66,7 +66,7 @@ pub const ELSEWHERE: &[(&str, &[&str])] = &[
     ),
     ("atomos-settings", &["nmcli_reads_every_profile_as_written"]),
     (
-        "atomos-vault",
+        "atomos-pki",
         &["openssl_reads_each_cluster_authority_as_a_root_for_certificates_alone"],
     ),
 ];

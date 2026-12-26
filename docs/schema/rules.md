@@ -256,7 +256,7 @@ vault entry, a test, a variable — is one grammar:
   thing to remember. An account's name follows the same grammar, which is
   Debian's own with the underscore left out.
 - **S-NAME-2. What atomos names itself is told apart by its spelling**: its
-  vault entries carry an underscore (`ca_root`, `wireguard_<network>`,
+  vault entries carry an underscore (`ca_issuing_<machine>`, `wireguard_<network>`,
   `backup_host_<machine>`), which no name has; its datasets begin with
   `atomos-`, which no dataset's name may; a network's WireGuard interface
   ends in `-wg`, which no network's name may; a cluster member's pods'

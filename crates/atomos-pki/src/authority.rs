@@ -1,30 +1,45 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The internal CA (Q-134, as Q-201 changed it): a root, made once and kept
-//! in the vault, and the intermediates the keyring issues from it at every
-//! boot.
+//! The project's CA (Q-485, roadmap M4.59): its root, which only the
+//! administrators hold, and the intermediate each machine that issues is
+//! given of its own -- and a router pair's authority (decision 0128) and a
+//! cluster's (decision 0148), each a root of its own.
 //!
-//! The root signs intermediates and nothing else, and its key lives in the
-//! vault on the machine, as one entry, [`ENTRY`], with its certificate and the
-//! domain it is for: what the build makes, and what `atomos-keyring`
-//! reads when the vault opens. From it the keyring issues the **servers'**
-//! intermediate afresh at every boot -- no stored state, nothing renewed by
-//! hand -- which signs what the machine's TLS servers show: its time
-//! server's NTS keys. Here, rather than on either side,
-//! because both the command and the keyring link this crate and neither may
-//! link the other.
+//! **The root** ([`Root`]) is made once by a build and kept in the project's
+//! vault alone, in a compartment of its own, `signing/ca_root` (Q-485: "one
+//! trust root per project, offline in the vault with the administrators
+//! ... the offline CA's key in a compartment of its own"; Q-489). No
+//! machine's vault is made of a compartment, so no machine holds its key:
+//! a machine is given its certificate, to trust, and nothing of it else.
+//! It signs at a build -- the root's ceremony, on the administrator's
+//! computer -- what the machines are given: each machine's issuing
+//! intermediate, and the certificates machines ship their journals with.
 //!
-//! What each certificate says is `atomos-pki`'s profiles' (decision 0346):
+//! **A machine's issuing intermediate** ([`Root::issuing`], an [`Issued`]
+//! read back by [`Issued::read`]) is what a machine that serves TLS issues
+//! its servers' certificates from: its time server's NTS keys. Issued by
+//! the root for that machine alone, named for it, held to the project's
+//! domain, lasting the policy's ninety days and issued again by a build in
+//! its last [`ISSUED_AGAIN_WITHIN`] days -- never shorter than a device's certificate
+//! issued under it lasts (D-20261225-1325: 30 days). Kept in the
+//! project's vault as [`issuing_entry`] and carried in that machine's vault
+//! alone, where the keyring issues from it at every start. Whoever is root
+//! on the machine can sign names of the domain until it ends, and no
+//! longer -- never for the root's ten years, never another machine's
+//! intermediate.
+//!
+//! What each certificate says is the [`crate::profile`]s' (decision 0346):
 //! the root, an intermediate for one [`Usage`] and a leaf of it, each held
 //! to the instance's domain (Q-365) -- the root and every intermediate
 //! permit its subtree and exclude every address, a leaf is issued for names
 //! under it alone, never an address -- and each made with the key and
 //! lived for the days the cryptography policy says
 //! ([`atomos_cryptography::policy::INTERNAL_CERTIFICATES`]): ECDSA over
-//! P-384 with SHA-384 (Q-202), a root ten years (Q-162, Q-201) and never
-//! past 2035-12-31, an intermediate a year and never past its root. This
-//! module keeps the root's custody and the moments: what the vault holds,
-//! when each is issued, and from when.
+//! P-384 with SHA-384 (Q-202), a root ten years (Q-162) and never past
+//! 2035-12-31, an intermediate a year and never past its root. This module
+//! holds the authorities' moments and their written form: what an entry or
+//! a compartment of a vault holds, when each is issued, and from when. It
+//! keeps nothing: the keys are the vault's, and the vault keeps them.
 
 use std::time::SystemTime;
 
@@ -32,27 +47,41 @@ use atomos_cryptography::certificate::{self, Certificate, Issuer};
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::policy;
 use atomos_cryptography::policy::keys::{Algorithm, KeyKind};
-use atomos_pki::domain::ProjectDomain;
-use atomos_pki::profile::{self, BACKDATING, DAY, Profile, Unissued, Usage};
 use atomos_secret::{SecretBox, SecretString};
 
-/// The vault entry the root is: its domain, its certificate and its key.
-pub const ENTRY: &str = "ca_root";
+use crate::domain::ProjectDomain;
+use crate::profile::{self, BACKDATING, DAY, Profile, Unissued, Usage};
+
+/// What the vault entry of a machine's issuing intermediate begins with,
+/// before the machine's name ([`issuing_entry`]). Every name beginning `ca_`
+/// is the CA's, which no person puts in.
+pub const ISSUING_ENTRY: &str = "ca_issuing_";
+
+/// The vault entry the issuing intermediate of the machine `machine` is
+/// kept as: in the project's vault, and in that machine's alone.
+#[must_use]
+pub fn issuing_entry(machine: &str) -> String {
+    format!("{ISSUING_ENTRY}{machine}")
+}
 
 /// What the vault entry of a router pair's authority begins with, before
 /// the pair's name (decision 0128): a root of its own, which its members'
 /// certificates are issued from, and never the project's.
 pub const PAIR_ENTRY: &str = "pair_";
 
-/// What the keyring gives in the root's name, issued or read from it rather
-/// than kept: the root's certificate, and the servers' intermediate's
-/// certificate and key. Names no entry the vault holds may have, as every
-/// name beginning `ca_` is the CA's.
-pub const ROOT_CERTIFICATE: &str = "ca_root_certificate";
-/// The servers' intermediate's certificate.
-pub const SERVERS_CERTIFICATE: &str = "ca_servers_certificate";
-/// The servers' intermediate's key.
-pub const SERVERS_KEY: &str = "ca_servers_key";
+/// How many days before a machine's issuing intermediate ends a build
+/// issues it again: the policy's two months of its three
+/// ([`policy::CertificateProfile::issuing_again_days`]), so that every
+/// monthly build -- as a security update builds it -- issues another, and
+/// a machine updated monthly never issues from one that has ended.
+pub const ISSUED_AGAIN_WITHIN: i64 = policy::INTERNAL_CERTIFICATES.issuing_again_days;
+
+/// How many days before a machine's issuing intermediate ends the keyring
+/// that issues from it says it lags: a month after a build issued another
+/// ([`ISSUED_AGAIN_WITHIN`]), which an update of the machine has not
+/// delivered since -- said every day for the month before it ends, and
+/// never on a machine whose updates come.
+pub const LAGGING_WITHIN: i64 = 30;
 
 /// What could not be made or read.
 #[derive(Debug, thiserror::Error)]
@@ -62,11 +91,202 @@ pub struct Error {
     why: String,
 }
 
-/// The root: the domain it vouches for, its certificate and its key.
-pub struct Root {
+/// An authority: the domain it vouches for, its certificate and its key.
+/// What a [`Root`], a [`PairAuthority`] and an issuing intermediate each
+/// are, apart by their types alone.
+struct Authority {
     domain: ProjectDomain,
     certificate: Certificate,
     key: PrivateKey,
+}
+
+/// What an authority's entry is read as: the project's root or a router
+/// pair's authority, each a root whose certificate signed itself, or a
+/// machine's issuing intermediate, whose certificate the root signed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Reading {
+    /// The project's root.
+    Root,
+    /// A router pair's authority.
+    Pair,
+    /// A machine's issuing intermediate.
+    Issuing,
+}
+
+impl Reading {
+    /// What reading it is, as an error says it; what reading its
+    /// certificate and its key are.
+    const fn said(self) -> (&'static str, &'static str, &'static str) {
+        match self {
+            Self::Root => (
+                "reading the root from the vault",
+                "reading the root's certificate",
+                "reading the root's key",
+            ),
+            Self::Pair => (
+                "reading a router pair's authority from the vault",
+                "reading the pair's authority's certificate",
+                "reading the pair's authority's key",
+            ),
+            Self::Issuing => (
+                "reading the machine's issuing intermediate from the vault",
+                "reading the issuing intermediate's certificate",
+                "reading the issuing intermediate's key",
+            ),
+        }
+    }
+}
+
+impl Authority {
+    /// One made for `profile` -- the root's, or a pair's authority's -- for
+    /// `domain`, its key of the register's `kind`, from `now` for its days
+    /// and never past the policy's last day ([`profile::root_until`]).
+    fn made(kind: KeyKind, name: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
+        let domain = ProjectDomain::read(domain).map_err(|why| Error {
+            what: "making the root",
+            why: format!("{domain:?} is no domain: {why}"),
+        })?;
+        let from = seconds(now)? - BACKDATING;
+        let key = profile::key(kind).map_err(unissued("making a key"))?;
+        let certificate = profile::issue(
+            &Profile::Root {
+                domain: &domain,
+                name,
+            },
+            &key.public()
+                .map_err(failed("reading a key's public half"))?,
+            Issuer::Itself(&key),
+            from,
+            profile::root_until(from),
+        )
+        .map_err(unissued("signing the root"))?;
+        Ok(Self {
+            domain,
+            certificate,
+            key,
+        })
+    }
+
+    /// One as [`Authority::entry`] wrote it, read as `reading` says: a
+    /// root's certificate signed by its own key, an intermediate's by
+    /// another's.
+    fn read(entry: &[u8], reading: Reading) -> Result<Self, Error> {
+        let (doing, certificate, key) = reading.said();
+        let unreadable = |why: &str| Error {
+            what: doing,
+            why: why.to_owned(),
+        };
+        let text = std::str::from_utf8(entry).map_err(|_| unreadable("it is not text"))?;
+        let (first, _) = text
+            .split_once('\n')
+            .ok_or_else(|| unreadable("it is one line"))?;
+        let domain = first
+            .strip_prefix("domain ")
+            .ok_or_else(|| unreadable("its first line names no domain"))?;
+        let domain = ProjectDomain::read(domain).map_err(|why| {
+            unreadable(&format!(
+                "its first line names {domain:?}, no domain: {why}"
+            ))
+        })?;
+        let certificate = Certificate::read_pem(entry).map_err(failed(certificate))?;
+        let key = PrivateKey::read_pem(entry).map_err(failed(key))?;
+        if !certificate.certifies(&key) {
+            return Err(unreadable("its key is not its certificate's"));
+        }
+        let itself = certificate.signed_itself().map_err(failed(doing))?;
+        match (reading, itself) {
+            (Reading::Root | Reading::Pair, false) => Err(unreadable(
+                "its certificate is not signed by its own key: an intermediate, never a root",
+            )),
+            (Reading::Issuing, true) => Err(unreadable(
+                "its certificate is signed by its own key: a root, never an intermediate",
+            )),
+            _ => Ok(Self {
+                domain,
+                certificate,
+                key,
+            }),
+        }
+    }
+
+    /// What a vault keeps of it: the domain on a line of its own, the
+    /// certificate, and the key -- PKCS #8 in PEM.
+    fn entry(&self) -> Result<SecretBox<Vec<u8>>, Error> {
+        let mut out = format!("domain {}\n", self.domain).into_bytes();
+        out.extend(self.certificate()?.into_bytes());
+        let key = self
+            .key
+            .pem()
+            .map_err(failed("writing an authority's key"))?;
+        out.extend_from_slice(key.expose_secret().as_bytes());
+        Ok(SecretBox::new(Box::new(out)))
+    }
+
+    fn certificate(&self) -> Result<String, Error> {
+        self.certificate
+            .pem()
+            .map_err(failed("writing an authority's certificate"))
+    }
+
+    fn ends(&self) -> Result<i64, Error> {
+        self.certificate
+            .not_after()
+            .map_err(failed("reading an authority's lifetime"))
+    }
+
+    /// The instance's name, as the root's own carries it.
+    fn named(&self) -> String {
+        let name = self.certificate.subject_common_name().unwrap_or_default();
+        name.strip_suffix(" root").unwrap_or(&name).to_owned()
+    }
+
+    /// An intermediate for `usage`, called `name`, its key of the
+    /// register's `kind`, issued now, lasting `lasts` seconds from an hour
+    /// ago and never past this authority.
+    fn intermediate(
+        &self,
+        name: &str,
+        now: SystemTime,
+        lasts: i64,
+        (usage, kind): (Usage, KeyKind),
+    ) -> Result<Issued, Error> {
+        let from = seconds(now)? - BACKDATING;
+        let ends = self.ends()?;
+        let key = profile::key(kind).map_err(unissued("making a key"))?;
+        let until = from.saturating_add(lasts).min(ends);
+        let certificate = profile::issue(
+            &Profile::Intermediate {
+                domain: &self.domain,
+                name,
+                usage,
+            },
+            &key.public()
+                .map_err(failed("reading a key's public half"))?,
+            Issuer::Authority(&self.certificate, &self.key),
+            from,
+            until,
+        )
+        .map_err(unissued("signing an intermediate"))?;
+        Ok(Issued {
+            certificate: certificate
+                .pem()
+                .map_err(failed("writing an intermediate"))?,
+            key: key.pem().map_err(failed("writing an intermediate's key"))?,
+            begins: from,
+            ends: until,
+            domain: self.domain.clone(),
+            usage,
+        })
+    }
+}
+
+/// The project's root: the domain it vouches for, its certificate and its
+/// key. Kept in the project's vault alone, in its compartment
+/// `signing/ca_root`, and read there by the command line alone:
+/// the keyring of a machine has no way to it, as no machine's vault holds
+/// it.
+pub struct Root {
+    authority: Authority,
 }
 
 impl std::fmt::Debug for Root {
@@ -74,14 +294,215 @@ impl std::fmt::Debug for Root {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
             .debug_struct("Root")
-            .field("domain", &self.domain)
+            .field("domain", &self.authority.domain)
             .finish_non_exhaustive()
     }
 }
 
-/// An intermediate the root issued: its certificate, which anybody may have,
-/// and its key, which only the unit it is given to; with the domain it
-/// vouches for names under, and what it is for.
+impl Root {
+    /// A root nobody has seen before, for the instance `instance` and its
+    /// `domain`, valid from `now` for its days and never past the policy's
+    /// last day ([`profile::root_until`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] if `domain` is no host's name, the key cannot be made --
+    /// the machine's randomness -- or the certificate cannot be signed.
+    pub fn made(instance: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
+        Authority::made(
+            KeyKind::InternalRoot,
+            &format!("atomos {instance} root"),
+            domain,
+            now,
+        )
+        .map(|authority| Self { authority })
+    }
+
+    /// The root as [`Root::entry`] wrote it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for an entry that does not begin with the domain, holds no
+    /// certificate or no key, a key that is not the certificate's, or a
+    /// certificate its own key did not sign.
+    pub fn read(entry: &[u8]) -> Result<Self, Error> {
+        Authority::read(entry, Reading::Root).map(|authority| Self { authority })
+    }
+
+    /// What the project's vault keeps of it, in its compartment: the domain
+    /// on a line of its own, the certificate, and the key -- PKCS #8 in
+    /// PEM.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where OpenSSL cannot write either.
+    pub fn entry(&self) -> Result<SecretBox<Vec<u8>>, Error> {
+        self.authority.entry()
+    }
+
+    /// The domain it vouches for names under.
+    #[must_use]
+    pub fn domain(&self) -> &str {
+        self.authority.domain.as_str()
+    }
+
+    /// The certificate, in PEM: what the devices that are to trust it trust.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where OpenSSL cannot write it.
+    pub fn certificate(&self) -> Result<String, Error> {
+        self.authority.certificate()
+    }
+
+    /// The issuing intermediate of the machine `machine` (Q-485: "several
+    /// issuing CA servers, each with ... an intermediate of its own"),
+    /// issued now -- at a build, the root's ceremony -- for names under
+    /// the domain, to serve them, from an hour ago for the policy's ninety
+    /// days (`issuing_days` of [`policy::INTERNAL_CERTIFICATES`]), or until
+    /// the root ends, where that is sooner. What the machine's keyring
+    /// issues its servers' certificates from ([`Issued::server`]). Named as
+    /// the instance's servers' intermediate, never by the machine: a
+    /// machine's name may take the 63 bytes of a DNS label, and a common
+    /// name holds 64 (RFC 5280, ub-common-name); the vault's entry names the
+    /// machine ([`issuing_entry`]), and every leaf it issues the machine's
+    /// own names.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] if its key cannot be made or it cannot be signed.
+    pub fn issuing(&self, now: SystemTime) -> Result<Issued, Error> {
+        let name = format!("{} {}", self.authority.named(), Usage::Serving.group());
+        self.authority.intermediate(
+            &name,
+            now,
+            ISSUING,
+            (Usage::Serving, KeyKind::IssuingIntermediate),
+        )
+    }
+
+    /// The clients' intermediate, issued now: for machines under the domain
+    /// to prove who they are to a receiver that asks -- the telemetry
+    /// receiver the journal is shipped to (roadmap M7.5) -- from an hour
+    /// ago for the policy's days, or until the root ends, where that is
+    /// sooner. An intermediate of its own, so that a receiver that trusts
+    /// it for clients trusts no server's certificate as a client's, and the
+    /// reverse.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::issuing`].
+    pub fn clients(&self, now: SystemTime) -> Result<Issued, Error> {
+        let name = format!("{} {}", self.authority.named(), Usage::Client.group());
+        self.authority.intermediate(
+            &name,
+            now,
+            INTERMEDIATE,
+            (Usage::Client, KeyKind::Intermediate),
+        )
+    }
+
+    /// When the root ends, in seconds since 1970.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where OpenSSL cannot read the certificate's end.
+    pub fn ends(&self) -> Result<i64, Error> {
+        self.authority.ends()
+    }
+}
+
+/// A router pair's authority (decision 0128): a root of its own, which no
+/// other machine's certificate chains to -- Kea takes any certificate of its
+/// trust anchor's and checks no name -- carried in both members' vaults,
+/// from which each member's keyring issues its certificate for the pair's
+/// DHCP failover.
+pub struct PairAuthority {
+    authority: Authority,
+}
+
+impl std::fmt::Debug for PairAuthority {
+    /// Without the key.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("PairAuthority")
+            .field("domain", &self.authority.domain)
+            .finish_non_exhaustive()
+    }
+}
+
+impl PairAuthority {
+    /// An authority nobody has seen before, for the pair `pair` of the
+    /// instance `instance` and its `domain`, valid from `now` as a root is.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::made`].
+    pub fn made(instance: &str, pair: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
+        Authority::made(
+            KeyKind::PairAuthority,
+            &format!("atomos {instance} pair {pair} root"),
+            domain,
+            now,
+        )
+        .map(|authority| Self { authority })
+    }
+
+    /// The authority as [`PairAuthority::entry`] wrote it into the vault.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::read`].
+    pub fn read(entry: &[u8]) -> Result<Self, Error> {
+        Authority::read(entry, Reading::Pair).map(|authority| Self { authority })
+    }
+
+    /// What the vault keeps of it, as [`Root::entry`] says of the root.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::entry`].
+    pub fn entry(&self) -> Result<SecretBox<Vec<u8>>, Error> {
+        self.authority.entry()
+    }
+
+    /// The certificate, in PEM: what each member's partner's must chain to.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::certificate`].
+    pub fn certificate(&self) -> Result<String, Error> {
+        self.authority.certificate()
+    }
+
+    /// The pair's peers' intermediate, issued now, for the members'
+    /// certificates that serve and ask their partner alike, lasting `lasts`
+    /// seconds from an hour ago -- the keyring's periods (Q-266) -- and
+    /// never past the authority.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::issuing`].
+    pub fn peers_lasting(&self, now: SystemTime, lasts: i64) -> Result<Issued, Error> {
+        let name = format!("{} {}", self.authority.named(), Usage::Peering.group());
+        self.authority
+            .intermediate(&name, now, lasts, (Usage::Peering, KeyKind::Intermediate))
+    }
+
+    /// When the authority ends, in seconds since 1970.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::ends`].
+    pub fn ends(&self) -> Result<i64, Error> {
+        self.authority.ends()
+    }
+}
+
+/// An intermediate an authority issued, or a leaf an intermediate issued:
+/// its certificate, which anybody may have, and its key, which only the
+/// machine or the unit it is given to; with the domain it vouches for names
+/// under, and what it is for.
 pub struct Issued {
     certificate: String,
     key: SecretString,
@@ -103,6 +524,41 @@ impl std::fmt::Debug for Issued {
 }
 
 impl Issued {
+    /// A machine's issuing intermediate as [`Issued::entry`] wrote it into
+    /// its vault ([`Root::issuing`]): an intermediate to serve with, and
+    /// never a root.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for an entry that does not begin with the domain, holds no
+    /// certificate or no key, a key that is not the certificate's, or a
+    /// certificate its own key signed -- a root.
+    pub fn read(entry: &[u8]) -> Result<Self, Error> {
+        let (doing, _, _) = Reading::Issuing.said();
+        let authority = Authority::read(entry, Reading::Issuing)?;
+        Ok(Self {
+            certificate: authority.certificate()?,
+            key: authority
+                .key
+                .pem()
+                .map_err(failed("writing an intermediate's key"))?,
+            begins: authority.certificate.not_before().map_err(failed(doing))?,
+            ends: authority.ends()?,
+            domain: authority.domain,
+            usage: Usage::Serving,
+        })
+    }
+
+    /// What a vault keeps of it: the domain on a line of its own, the
+    /// certificate, and the key -- as [`Root::entry`] writes the root's.
+    #[must_use]
+    pub fn entry(&self) -> SecretBox<Vec<u8>> {
+        let mut out = format!("domain {}\n", self.domain).into_bytes();
+        out.extend_from_slice(self.certificate.as_bytes());
+        out.extend_from_slice(self.key.expose_secret().as_bytes());
+        SecretBox::new(Box::new(out))
+    }
+
     /// The certificate, in PEM.
     #[must_use]
     pub fn certificate(&self) -> &str {
@@ -133,30 +589,31 @@ impl Issued {
     /// A certificate for a server of the machine's, under `names` -- each a
     /// name under the instance's domain, which is all this intermediate may
     /// vouch for, and never an address -- issued by this intermediate at
-    /// `now`, until it ends: it is issued again at every start, as the
-    /// intermediate is (Q-263). Its certificate is the chain a client is
-    /// handed, the leaf first and this intermediate after it.
+    /// `now`, lasting `lasts` seconds from an hour before and never past
+    /// this intermediate: it is issued again at every start (Q-263). Its
+    /// certificate is the chain a client is handed, the leaf first and this
+    /// intermediate after it.
     ///
     /// # Errors
     ///
     /// [`Error`] if there is no name or one is an address, if this
     /// intermediate or its key do not read, or if the certificate cannot be
     /// made or signed.
-    pub fn server(&self, names: &[&str], now: SystemTime) -> Result<Self, Error> {
-        self.leaf(names, now, Usage::Serving)
+    pub fn server(&self, names: &[&str], now: SystemTime, lasts: i64) -> Result<Self, Error> {
+        self.leaf(names, now, lasts, Usage::Serving)
     }
 
     /// A certificate for one member of a router pair (decision 0128), under
     /// `names`: as [`Self::server`]'s, issued by a pair's peers'
-    /// intermediate ([`Root::peers_lasting`]), and good for both ends of a
-    /// connection -- a member's DHCP server answers its partner's, and asks
-    /// it, with the one certificate.
+    /// intermediate ([`PairAuthority::peers_lasting`]) until it ends, and
+    /// good for both ends of a connection -- a member's DHCP server answers
+    /// its partner's, and asks it, with the one certificate.
     ///
     /// # Errors
     ///
     /// As [`Self::server`].
     pub fn peer(&self, names: &[&str], now: SystemTime) -> Result<Self, Error> {
-        self.leaf(names, now, Usage::Peering)
+        self.leaf(names, now, i64::MAX, Usage::Peering)
     }
 
     /// A certificate for a machine as a client, under its `name` under the
@@ -170,17 +627,25 @@ impl Issued {
     ///
     /// As [`Self::server`].
     pub fn client(&self, name: &str, now: SystemTime) -> Result<Self, Error> {
-        self.leaf(&[name], now, Usage::Client)
+        self.leaf(&[name], now, i64::MAX, Usage::Client)
     }
 
     /// A leaf for `names`, used as `usage` says -- this intermediate's --
-    /// issued by this intermediate at `now` until it ends.
-    fn leaf(&self, names: &[&str], now: SystemTime, usage: Usage) -> Result<Self, Error> {
+    /// issued by this intermediate at `now`, lasting `lasts` seconds from an
+    /// hour before and never past this intermediate.
+    fn leaf(
+        &self,
+        names: &[&str],
+        now: SystemTime,
+        lasts: i64,
+        usage: Usage,
+    ) -> Result<Self, Error> {
         let (doing, reading, reading_key) = said(usage);
         let issuer = Certificate::read_pem(self.certificate.as_bytes()).map_err(failed(reading))?;
         let issuing = PrivateKey::read_pem(self.key.expose_secret().as_bytes())
             .map_err(failed(reading_key))?;
         let from = seconds(now)? - BACKDATING;
+        let until = from.saturating_add(lasts).min(self.ends);
         let kind = match usage {
             Usage::Serving => KeyKind::ServerCertificate,
             Usage::Peering => KeyKind::PairMember,
@@ -197,7 +662,7 @@ impl Issued {
                 .map_err(failed("reading a key's public half"))?,
             Issuer::Authority(&issuer, &issuing),
             from,
-            self.ends,
+            until,
         )
         .map_err(unissued(doing))?;
         Ok(Self {
@@ -208,7 +673,7 @@ impl Issued {
             ),
             key: key.pem().map_err(failed("writing a certificate's key"))?,
             begins: from,
-            ends: self.ends,
+            ends: until,
             domain: self.domain.clone(),
             usage,
         })
@@ -246,225 +711,6 @@ const fn said(usage: Usage) -> (&'static str, &'static str, &'static str) {
 fn service_key(key: &PrivateKey) -> Result<SecretString, Error> {
     key.sec1_pem()
         .map_err(failed("writing the service accounts' key"))
-}
-
-impl Root {
-    /// A root nobody has seen before, for the instance `instance` and its
-    /// `domain`, valid from `now` for its days and never past the policy's
-    /// last day ([`profile::root_until`]).
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] if `domain` is no host's name, the key cannot be made --
-    /// the machine's randomness -- or the certificate cannot be signed.
-    pub fn made(instance: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
-        Self::rooted(KeyKind::InternalRoot, instance, domain, now)
-    }
-
-    /// The authority of a router pair nobody has seen before (decision
-    /// 0128): a root of its own, `instance` naming the instance and the
-    /// pair, made as [`Root::made`] makes the internal CA's.
-    ///
-    /// # Errors
-    ///
-    /// As [`Root::made`].
-    pub fn made_for_a_pair(instance: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
-        Self::rooted(KeyKind::PairAuthority, instance, domain, now)
-    }
-
-    /// A root of `kind`'s, as [`Root::made`] says.
-    fn rooted(kind: KeyKind, instance: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
-        let domain = ProjectDomain::read(domain).map_err(|why| Error {
-            what: "making the root",
-            why: format!("{domain:?} is no domain: {why}"),
-        })?;
-        let from = seconds(now)? - BACKDATING;
-        let key = profile::key(kind).map_err(unissued("making a key"))?;
-        let certificate = profile::issue(
-            &Profile::Root {
-                domain: &domain,
-                name: &format!("atomos {instance} root"),
-            },
-            &key.public()
-                .map_err(failed("reading a key's public half"))?,
-            Issuer::Itself(&key),
-            from,
-            profile::root_until(from),
-        )
-        .map_err(unissued("signing the root"))?;
-        Ok(Self {
-            domain,
-            certificate,
-            key,
-        })
-    }
-
-    /// The root as [`Root::entry`] wrote it into the vault.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] for an entry that does not begin with the domain, or holds no
-    /// certificate or no key, or a key that is not the certificate's.
-    pub fn read(entry: &[u8]) -> Result<Self, Error> {
-        let unreadable = |why: &str| Error {
-            what: "reading the root from the vault",
-            why: why.to_owned(),
-        };
-        let text = std::str::from_utf8(entry).map_err(|_| unreadable("it is not text"))?;
-        let (first, _) = text
-            .split_once('\n')
-            .ok_or_else(|| unreadable("it is one line"))?;
-        let domain = first
-            .strip_prefix("domain ")
-            .ok_or_else(|| unreadable("its first line names no domain"))?;
-        let domain = ProjectDomain::read(domain).map_err(|why| {
-            unreadable(&format!(
-                "its first line names {domain:?}, no domain: {why}"
-            ))
-        })?;
-        let certificate =
-            Certificate::read_pem(entry).map_err(failed("reading the root's certificate"))?;
-        let key = PrivateKey::read_pem(entry).map_err(failed("reading the root's key"))?;
-        if !certificate.certifies(&key) {
-            return Err(unreadable("its key is not its certificate's"));
-        }
-        Ok(Self {
-            domain,
-            certificate,
-            key,
-        })
-    }
-
-    /// What the vault keeps of it, as [`ENTRY`]: the domain on a line of its
-    /// own, the certificate, and the key -- PKCS #8 in PEM.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] where OpenSSL cannot write either.
-    pub fn entry(&self) -> Result<SecretBox<Vec<u8>>, Error> {
-        let mut out = format!("domain {}\n", self.domain).into_bytes();
-        out.extend(self.certificate()?.into_bytes());
-        let key = self.key.pem().map_err(failed("writing the root's key"))?;
-        out.extend_from_slice(key.expose_secret().as_bytes());
-        Ok(SecretBox::new(Box::new(out)))
-    }
-
-    /// The domain it vouches for names under.
-    #[must_use]
-    pub fn domain(&self) -> &str {
-        self.domain.as_str()
-    }
-
-    /// The certificate, in PEM: what the devices that are to trust it trust.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] where OpenSSL cannot write it.
-    pub fn certificate(&self) -> Result<String, Error> {
-        self.certificate
-            .pem()
-            .map_err(failed("writing the root's certificate"))
-    }
-
-    /// The servers' intermediate, issued now: for names under the domain,
-    /// to serve them, from an hour ago for the policy's days -- or until
-    /// the root ends, where that is sooner.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] if its key cannot be made or it cannot be signed.
-    pub fn servers(&self, now: SystemTime) -> Result<Issued, Error> {
-        self.servers_lasting(now, INTERMEDIATE)
-    }
-
-    /// [`Self::servers`], lasting `lasts` seconds from an hour ago, as a
-    /// clock an hour behind still takes it -- the long run's short periods
-    /// (Q-266), more than that hour -- and never past the root.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::servers`].
-    pub fn servers_lasting(&self, now: SystemTime, lasts: i64) -> Result<Issued, Error> {
-        self.intermediate(now, lasts, Usage::Serving)
-    }
-
-    /// A router pair's peers' intermediate (decision 0128), issued now from
-    /// the pair's own authority -- a root of its own, which no other
-    /// machine's certificate chains to -- as [`Self::servers_lasting`]'s, for
-    /// the members' certificates that serve and ask their partner alike.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::servers`].
-    pub fn peers_lasting(&self, now: SystemTime, lasts: i64) -> Result<Issued, Error> {
-        self.intermediate(now, lasts, Usage::Peering)
-    }
-
-    /// The clients' intermediate, issued now: for machines under the domain
-    /// to prove who they are to a receiver that asks -- the telemetry
-    /// receiver the journal is shipped to (roadmap M7.5) -- from an hour
-    /// ago for the policy's days, or until the root ends, where that is
-    /// sooner. An intermediate of its own, so that a receiver that trusts
-    /// it for clients trusts no server's certificate as a client's, and the
-    /// reverse.
-    ///
-    /// # Errors
-    ///
-    /// As [`Self::servers`].
-    pub fn clients(&self, now: SystemTime) -> Result<Issued, Error> {
-        self.intermediate(now, INTERMEDIATE, Usage::Client)
-    }
-
-    /// An intermediate for `usage`, issued now, lasting `lasts` seconds
-    /// from an hour ago and never past the root.
-    fn intermediate(&self, now: SystemTime, lasts: i64, usage: Usage) -> Result<Issued, Error> {
-        let from = seconds(now)? - BACKDATING;
-        let ends = self.ends()?;
-        let name = self.named();
-        let key = profile::key(KeyKind::Intermediate).map_err(unissued("making a key"))?;
-        let until = from.saturating_add(lasts).min(ends);
-        let certificate = profile::issue(
-            &Profile::Intermediate {
-                domain: &self.domain,
-                name: &format!("{name} {}", usage.group()),
-                usage,
-            },
-            &key.public()
-                .map_err(failed("reading a key's public half"))?,
-            Issuer::Authority(&self.certificate, &self.key),
-            from,
-            until,
-        )
-        .map_err(unissued("signing an intermediate"))?;
-        Ok(Issued {
-            certificate: certificate
-                .pem()
-                .map_err(failed("writing an intermediate"))?,
-            key: key.pem().map_err(failed("writing an intermediate's key"))?,
-            begins: from,
-            ends: until,
-            domain: self.domain.clone(),
-            usage,
-        })
-    }
-
-    /// The instance's name, as the root's own carries it.
-    fn named(&self) -> String {
-        let name = self.certificate.subject_common_name().unwrap_or_default();
-        name.strip_suffix(" root").unwrap_or(&name).to_owned()
-    }
-
-    /// When the root ends, in seconds since 1970: what the keyring's watch
-    /// counts down to.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] where OpenSSL cannot read the certificate's end.
-    pub fn ends(&self) -> Result<i64, Error> {
-        self.certificate
-            .not_after()
-            .map_err(failed("reading the root's lifetime"))
-    }
 }
 
 /// What the vault entry of a site's Kubernetes cluster's authorities begins
@@ -870,6 +1116,21 @@ pub fn ends_of(pem: &[u8]) -> Result<i64, Error> {
         .map_err(failed("reading a certificate's lifetime"))
 }
 
+/// Whether the first certificate of `pem` was issued by the first of
+/// `root`'s: what a build reads of a machine's issuing intermediate kept
+/// beside the project's keys, to issue it again under a root made anew
+/// since (roadmap M4.59).
+///
+/// # Errors
+///
+/// [`Error`] where either holds no certificate OpenSSL reads.
+pub fn issued_by(pem: &[u8], root: &[u8]) -> Result<bool, Error> {
+    let read = |pem: &[u8]| Certificate::read_pem(pem).map_err(failed("reading a certificate"));
+    read(pem)?
+        .signed_by(&read(root)?)
+        .map_err(failed("reading who issued a certificate"))
+}
+
 /// Whether `pem` is a root a client may take a server by alone, at `now`:
 /// one certificate in PEM and nothing beside it -- no key, no second
 /// certificate -- which signed itself, as only a root does, so that a
@@ -931,9 +1192,13 @@ fn seconds(now: SystemTime) -> Result<i64, Error> {
         })
 }
 
-/// How long an intermediate lives, in seconds: the policy's days -- issued
-/// again at every boot, and never past its root.
+/// How long an intermediate lives, in seconds: the policy's days, and never
+/// past its root.
 const INTERMEDIATE: i64 = policy::INTERNAL_CERTIFICATES.intermediate_days * DAY;
+
+/// How long a machine's issuing intermediate lives, in seconds: the
+/// policy's days for it (Q-485, roadmap M4.59), and never past its root.
+const ISSUING: i64 = policy::INTERNAL_CERTIFICATES.issuing_days * DAY;
 
 /// What a profile refused, while doing `what`.
 fn unissued(what: &'static str) -> impl Fn(Unissued) -> Error {
