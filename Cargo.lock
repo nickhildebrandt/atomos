@@ -4031,6 +4031,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-secret",
+ "atomos-syscall-process",
  "atomos-testkit",
  "jiff",
  "proptest",
