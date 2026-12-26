@@ -299,6 +299,14 @@ fn laid(confinement: &Confinement<'_>) -> Result<(), Error> {
     restrict_system_calls(confinement.system_calls)
 }
 
+/// Says why a confined helper's work ended, to the journal at the error
+/// priority: its last line. Its end itself says nothing of why -- its exit
+/// is a call off its list (decision 0139), so it ends by `SIGSYS` -- and a
+/// program that sees it end before it answered reads why here.
+pub fn say_why_the_work_ended(why: &dyn std::error::Error) {
+    say(Priority::Error, &atomos_error::said(why));
+}
+
 /// Says `text` to the journal at `priority`, on standard error, as every
 /// atomos program inside an image says a line (§5d rule 27). Where standard
 /// error is gone, there is nobody to tell.

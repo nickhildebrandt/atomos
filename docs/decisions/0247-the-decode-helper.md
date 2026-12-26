@@ -151,7 +151,7 @@ loaders, adopted and started through the confinement helper.
    error), an environment of nothing but a coverage profile's path, its
    limits (an address space of two of the largest frame -- a whole
    picture and its colours converted beside it -- and 1 GiB, a file size of
-   the largest frame, eight descriptors, thirty seconds of processor
+   the largest frame, 1,024 descriptors, thirty seconds of processor
    time), `no_new_privs`, Landlock without a path and a seccomp allow-list
    that is the trace of its reference work. **The list holds `clone`, for
    the resize's threads (§8), and this decision amends 0139 for it:**
@@ -175,6 +175,28 @@ loaders, adopted and started through the confinement helper.
    standard library's scoped threads, and end before the frame is handed
    over. Tested: a probe under a list with `clone` makes a thread and is
    ended at a process; under one without, it makes the process.
+   **Amended 2026-12-25 (block imageviewer1, its review): 1,024
+   descriptors, not eight** (`atomos_picture_loader::DESCRIPTORS`). The
+   kernel refuses a descriptor's send with `ETOOMANYREFS` while the
+   sending user's descriptors in flight -- counted over every process of
+   the person's: the compositor's buffers and keymaps, D-Bus, the other
+   helpers' frames -- exceed the sender's `RLIMIT_NOFILE` (`unix(7)`). At
+   eight, a busy desktop made the helper's frame unsendable after its
+   metadata went out; the helper's work ended, and the window said the
+   picture could not be read. 1,024 is the default of every program of
+   the person's, so the helper is refused no sooner than any of them.
+   The number is no wall: what keeps the helper from opening anything is
+   its list of system calls, which holds no `open`, `socket` or `accept`
+   -- its descriptors are the three it is handed and its frames' memory
+   files, whose count the risk of the memory files below names. The
+   helper now says why its work ended on its standard error, the
+   program's journal, before its exit -- a call off its list -- ends it
+   (`layers::say_why_the_work_ended`), and the client says a helper that
+   ended without an answer as such, its status the cause. Tested: with
+   64 descriptors held in flight on a channel nobody reads, a frame is
+   handed over (`tests/confined.rs`, red at eight descriptors); the
+   Files thumbnailer, which answers in bytes and sends no descriptor, is
+   held to the same test.
 10. **One new direct dependency**: `moxcms` 0.9.3 (BSD-3-Clause OR
     Apache-2.0; with it `pxfm`), the ICC engine glycin uses, in pure Rust,
     optimised in the development profile with the decoders, so that the
@@ -268,7 +290,8 @@ loaders, adopted and started through the confinement helper.
   against no address space, so a helper taken over by its picture could
   make memory files of up to the largest frame each -- as many as its
   descriptors and the kernel's bound on descriptors in flight let it,
-  some sixteen -- and charge them to the program's cgroup. Only a helper
+  some two thousand since the helper holds 1,024 (§9's amendment), some
+  sixteen before -- and charge them to the program's cgroup. Only a helper
   already taken over can, and its end frees them. The cure is the
   program making the frame's memory itself, at the size of the header it
   has checked, sealed against growing, the helper writing into it and the

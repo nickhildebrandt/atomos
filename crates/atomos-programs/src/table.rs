@@ -291,6 +291,21 @@ pub const HOTPLUG: Program = Program {
     profile: "release",
 };
 
+/// `atomos-image-viewer`, built by `crates/atomos-image-viewer`.
+pub const IMAGE_VIEWER: Program = Program {
+    name: "atomos-image-viewer",
+    package: "atomos-image-viewer",
+    role: Role::App,
+    path: "/usr/bin/atomos-image-viewer",
+    identifier: Some("de.ts13.atomos.ImageViewer"),
+    data: &[Datum::Entry, Datum::Icons, Datum::Schema, Datum::Catalogue],
+    desktop: false,
+    needs: &[&PICTURE_LOADER],
+    carried: false,
+    tested_on_machines: false,
+    profile: "release",
+};
+
 /// `atomos-ingress`, built by `crates/atomos-ingress`.
 pub const INGRESS: Program = Program {
     name: "atomos-ingress",
@@ -792,6 +807,7 @@ pub const PROGRAMS: &[Program] = &[
     FORECASTS,
     GREETER,
     HOTPLUG,
+    IMAGE_VIEWER,
     INGRESS,
     INIT,
     KEYRING,

@@ -1292,7 +1292,8 @@ can test.
 | `atomos-console-model` | The Console's model, without a screen: GNOME Console's titles, working directories, links, process status, zoom, paste, search and command line ported, each read as the untrusted text it is, and the host service's interface named |
 | `atomos-console-host` | The Console's host service: the person's shell started outside the app's sandbox as a user service of their own, on a pseudo-terminal whose controlling side it passes to the Console over the session bus |
 | `atomos-console` | The Console of the atomos Desktop: GNOME Console ported to Rust on GTK 4, libadwaita and VTE |
-| `atomos-image-viewer-model` | The Image Viewer's model, without a screen: a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its automatic correction and styles, its histogram, undo, draft and save plan, and the allow-listed metadata written on export |
+| `atomos-image-viewer-model` | The Image Viewer's model, without a screen: a picture's zoom, place and turns in the window and the pictures of its folder in order; a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its automatic correction and styles, its histogram, undo, draft and save plan, and the allow-listed metadata written on export |
+| `atomos-image-viewer` | The Image Viewer of the atomos Desktop: Loupe's view mode ported to Rust on GTK 4 and libadwaita, every picture decoded by the confined decode helper |
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
 | `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
@@ -1336,6 +1337,7 @@ can test.
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
 | `atomos-composition` | The composition model's vocabulary and record (decisions 0264 and 0275): what an image is made of -- artefacts, roots of intent, components, the interfaces they need and provide, the objects a resource owns, and files -- with every edge's derivation and evidence, one table of namespaces, a file's owner and its writer apart, a resource's provenance, the accounts and groups Debian makes, and the record in one canonical text with its digest, read back by a fuzzed reader; and the resource vocabulary modules declare in (decision 0275, M3.136): the closed set of resource kinds with validated parameters, each kind's footprint, place and grants derived, objects in one spelling with containment, the locked core's mark, and a machine's catalogue of declarations in one canonical text with its digest -- pure, no input or output |
 | `atomos-programs` | atomos's own programs, each declared once with its crate (`[package.metadata.atomos]`): the role that starts each and so where it lives, the kinds of data it carries, the programs it needs and whether an image carries it yet -- the one table, derived from the workspace's manifests by its test and never typed by hand, and the sets the Desktop root and the release derive from it |
+| `atomos-name-order` | The order a person reads file names in, written one way: numbers by their value, a dot before any other character, case and accents weighed only between names alike -- GLib's filename collation key and GNOME Files's names sorted last -- for every list of files of the atomos Desktop, Files's and the Image Viewer's |
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
@@ -2051,6 +2053,12 @@ inherited from the workspace, each by the crate it is:
   the image, reads the moment of the snapshot an earlier version of a file
   lies in (M22.23); a second reader of the grammar would let the two
   disagree about which snapshots are the backup's.
+- `atomos-name-order` depends on nothing of this project. Every list of
+  files of the atomos Desktop orders names by it: Files's views and the
+  Image Viewer's pictures of a folder, which a person walks in the order
+  Files shows them. Both models may reach only leaves (the desktop's
+  rulebook, R3.1), and a second copy of the order would let the two
+  disagree about which picture comes next.
 - `atomos-kernel-modules` depends on nothing of this project. Both sides
   read the kernel's modules (§5d rule 28): PID 1 loads the drivers of the
   disks and its own declarations from the initramfs's `modules.dep`,

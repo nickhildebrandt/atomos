@@ -50,6 +50,7 @@ use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::process::Signal;
 
 use crate::protocol::{
     self, Colour, Header, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed, Message, Refusal,
@@ -83,11 +84,13 @@ pub enum Error {
         /// The time it was given.
         within: Duration,
     },
-    /// The helper ended before its answer was whole.
-    #[error("the decode helper ended before it answered: {}", launch::Ending(*.status))]
+    /// The helper ended before its answer was whole: by itself, its work
+    /// ended, or ended by its filter at a call off its list.
+    #[error("the decode helper ended without an answer")]
     Ended {
         /// How it ended.
-        status: ChildStatus,
+        #[source]
+        status: Status,
     },
     /// The helper could not be waited for or ended.
     #[error("the decode helper could not be waited for or ended")]
@@ -299,7 +302,9 @@ impl Loader {
             Err(Stop::Ended) => {
                 let ended = self.helper.end();
                 self.drained();
-                Err(ended.map_or_else(Error::Ending, |status| Error::Ended { status }))
+                Err(ended.map_or_else(Error::Ending, |status| Error::Ended {
+                    status: Status(status),
+                }))
             }
         }
     }
@@ -318,6 +323,28 @@ impl Loader {
     /// [`Error::Ending`].
     pub fn end(mut self) -> Result<ChildStatus, Error> {
         self.helper.end().map_err(Error::Ending)
+    }
+}
+
+/// How a helper that ended without an answer ended, as the cause of
+/// [`Error::Ended`] says it. A helper ends by itself through a call off its
+/// list -- its exit, which no helper's list holds (decision 0139) -- so
+/// `SIGSYS` is how a helper whose work ended ends as much as how one
+/// refused a call does; why its work ended is its last line in the
+/// journal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{}", told(*.0))]
+pub struct Status(pub ChildStatus);
+
+/// `status` as [`Status`] says it.
+fn told(status: ChildStatus) -> String {
+    match status {
+        ChildStatus::Killed(Signal::SYS) | ChildStatus::Dumped(Signal::SYS) => format!(
+            "{}, at a call off its list, its own exit among them (decision 0139): why its work \
+             ended is its last line in the journal",
+            launch::Ending(status)
+        ),
+        other => launch::Ending(other).to_string(),
     }
 }
 
@@ -568,7 +595,7 @@ mod tests {
     use atomos_syscall_process::process::Signal;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Breach, Error, Exchange, Frame, Loader, Stop, launch, looked_again};
+    use super::{Breach, Error, Exchange, Frame, Loader, Status, Stop, launch, looked_again};
     use crate::protocol::{
         Colour, Format, Header, MAXIMUM_IMAGE_BYTES, MemoryFormat, Message, Refusal, Request, Space,
     };
@@ -989,9 +1016,34 @@ mod tests {
             ChildStatus::Killed(Signal::SYS),
             ChildStatus::Dumped(Signal::SYS),
         ] {
-            let said = Error::Ended { status }.to_string();
-            assert!(said.contains(&launch::Ending(status).to_string()), "{said}");
+            let ended = Error::Ended {
+                status: Status(status),
+            };
+            assert_eq!(
+                ended.to_string(),
+                "the decode helper ended without an answer"
+            );
+            let cause = std::error::Error::source(&ended).map(ToString::to_string);
+            assert_eq!(cause, Some(Status(status).to_string()));
+            assert!(
+                Status(status)
+                    .to_string()
+                    .starts_with(&launch::Ending(status).to_string())
+            );
         }
+        assert_eq!(
+            Status(ChildStatus::Exited(3)).to_string(),
+            "it exited with 3"
+        );
+        assert_eq!(
+            Status(ChildStatus::Killed(Signal::SYS)).to_string(),
+            "signal 31 ended it, at a call off its list, its own exit among them (decision \
+             0139): why its work ended is its last line in the journal"
+        );
+        assert_eq!(
+            Status(ChildStatus::Killed(Signal::KILL)).to_string(),
+            "signal 9 ended it"
+        );
         assert_eq!(
             Error::Refused {
                 refusal: Refusal::Colour

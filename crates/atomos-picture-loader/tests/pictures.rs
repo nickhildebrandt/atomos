@@ -18,7 +18,7 @@ use atomos_picture::protocol::{
 use atomos_picture_loader::colour::{self, TOLERANCE};
 use atomos_picture_loader::decode::{self, Description, Raster};
 use atomos_picture_loader::{
-    Answer, Given, LARGEST_FRAME, LIMITS, SYSTEM_CALLS, answer, memory, resize, serve,
+    Answer, Ended, Given, LARGEST_FRAME, LIMITS, SYSTEM_CALLS, answer, memory, resize, serve,
     system_calls, work,
 };
 use atomos_syscall::fs::SealFlags;
@@ -811,8 +811,18 @@ fn the_helper_answers_each_request_on_its_channel_until_the_channel_fails() {
     // sRGB.
     let wide = Request::whole(Colour::Into(Space::Srgb)).bytes();
     assert!(matches!(answered(&ours, &wide)[1], (Message::Frame(_), 1)));
+    // Its channel shut: the refusal of the empty request it then reads
+    // cannot be sent, and the work ends saying so.
     ending.shutdown(std::net::Shutdown::Both).expect("shut");
-    server.join().expect("the helper's work ended");
+    let ended = server.join().expect("the helper's work ended");
+    assert!(
+        matches!(&ended, Ended::Sent(error) if error.kind() == io::ErrorKind::BrokenPipe),
+        "{ended:?}"
+    );
+    assert_eq!(
+        ended.to_string(),
+        "the decode helper's answer could not be sent"
+    );
 }
 
 /// A picture whose reading fails.
@@ -835,23 +845,58 @@ fn a_picture_that_cannot_be_read_or_is_too_long_is_refused_for_every_request() {
         [(Message::Refused(Refusal::Unreadable), 0)]
     );
     ending.shutdown(std::net::Shutdown::Both).expect("shut");
-    server.join().expect("ended");
+    assert!(matches!(server.join().expect("ended"), Ended::Sent(_)));
     let (ours, theirs) = UnixDatagram::pair().expect("a channel");
     let ending = theirs.try_clone().expect("a copy");
     let server = std::thread::spawn(move || {
-        serve(&mut io::repeat(0).take(MAXIMUM_IMAGE_BYTES + 1), &theirs);
+        serve(&mut io::repeat(0).take(MAXIMUM_IMAGE_BYTES + 1), &theirs)
     });
     assert_eq!(
         answered(&ours, &request),
         [(Message::Refused(Refusal::TooLarge), 0)]
     );
     ending.shutdown(std::net::Shutdown::Both).expect("shut");
-    server.join().expect("ended");
+    assert!(matches!(server.join().expect("ended"), Ended::Sent(_)));
 }
 
 #[test]
 fn a_helper_handed_no_descriptors_has_nothing_to_answer_on_and_returns() {
     work(&mut Err::<Given, _>(io::Error::other("no descriptors")));
+}
+
+/// Verifies: M22.112. Technique: fault injection (a channel shut).
+/// Oracle: specification (decision 0247 section 9: the helper says why its
+/// work ended before it ends).
+///
+/// The helper's work on what it was handed returns once its channel is
+/// shut, having said why on standard error -- the line itself is read in
+/// `tests/confined.rs`, where the helper's standard error is a pipe.
+#[test]
+fn a_helper_whose_channel_is_shut_says_why_and_returns() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("photo.jpg");
+    std::fs::write(&path, images::photo_jpeg(64, 48)).expect("written");
+    let (ours, theirs) = UnixDatagram::pair().expect("a channel");
+    ours.shutdown(std::net::Shutdown::Both).expect("shut");
+    theirs.shutdown(std::net::Shutdown::Both).expect("shut");
+    work(&mut Ok(Given {
+        image: std::fs::File::open(&path).expect("opened"),
+        channel: theirs,
+    }));
+    // A channel that is no socket: the first receive fails, and the work
+    // ends saying so.
+    let not_a_socket = UnixDatagram::from(std::os::fd::OwnedFd::from(
+        std::fs::File::open(&path).expect("opened"),
+    ));
+    let ended = serve(&mut Cursor::new(Vec::new()), &not_a_socket);
+    assert!(
+        matches!(&ended, Ended::Received(error) if error.raw_os_error() == Some(88)),
+        "{ended:?}"
+    );
+    assert_eq!(
+        ended.to_string(),
+        "the decode helper's request could not be received"
+    );
 }
 
 /// Any colour a request may ask for.
