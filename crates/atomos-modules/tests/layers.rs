@@ -96,7 +96,6 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-feeds-load.service", true, Layer::Network),
     ("NetworkManager.service", true, Layer::Network),
     ("NetworkManager-wait-online.service", true, Layer::Network),
-    ("NetworkManager-dispatcher.service", true, Layer::Network),
     ("wpa_supplicant.service", true, Layer::Network),
     ("atomos-ingress", false, Layer::Network),
     ("atomos-kea@", false, Layer::Network),

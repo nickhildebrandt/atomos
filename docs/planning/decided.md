@@ -2380,3 +2380,4 @@ it; a mention elsewhere enters nothing.
   AAC under the one switch (-0147), built with its project's own toolchain,
   its bundled libraries kept (-0138-4); no work on what is on its way out
   (-0210).
+| D-20261226-1707 | 2026-12-26 17:07, the owner, by voice | Questions about single files of Debian's in our images are no longer his: we leave Debian anyway. What atomos already does itself may leave the image (als-1, both parts: the second set-up of the sound card, NetworkManager's script-runner file), each proven by a check; Q-598 yields to that |

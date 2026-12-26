@@ -216,6 +216,9 @@ const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
         "",
         "WantedBy=multi-user.target\nAlias=smartd.service",
     ),
+    // NetworkManager's unit names its script runner in `Also=`, whose unit
+    // dpkg leaves out (`atomos_config::expectations::DISPATCHER_NOT_UNPACKED`):
+    // no file of it here either.
     (
         "NetworkManager.service",
         "",
@@ -226,11 +229,6 @@ const PACKAGED_UNITS: &[(&str, &str, &str)] = &[
         "NetworkManager-wait-online.service",
         "",
         "WantedBy=network-online.target",
-    ),
-    (
-        "NetworkManager-dispatcher.service",
-        "",
-        "Alias=dbus-org.freedesktop.nm-dispatcher.service",
     ),
     ("unbound.service", "", "WantedBy=multi-user.target"),
     ("unbound-resolvconf.service", "", "WantedBy=unbound.service"),

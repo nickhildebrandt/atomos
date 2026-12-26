@@ -1099,9 +1099,10 @@ fn what_owners_debian_gives(
 /// leave out, each with that file: every package with a System V init
 /// script on the gateway, the pooled, the vaulted or the desktop image,
 /// x11-common's scripts of an X session, and base-files' of the message of
-/// the day, which the root holds; and alsa-utils', which every image with a
-/// sound card holds, its udev rule and its units of a card's stored state
-/// with their links (M4.165).
+/// the day, which the root holds; network-manager, which every image with
+/// a network holds, with each file of its script runner; and alsa-utils',
+/// which every image with a sound card holds, its udev rule and its units
+/// of a card's stored state with their links (M4.165).
 const LEFT_OUT: &[(&str, &str)] = &[
     ("alsa-utils", "/usr/lib/udev/rules.d/90-alsa-restore.rules"),
     ("alsa-utils", "/usr/lib/systemd/system/alsa-restore.service"),
@@ -1120,6 +1121,23 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("console-setup-linux", "/etc/init.d/keyboard-setup.sh"),
     ("dbus", "/etc/init.d/dbus"),
     ("kea-dhcp4-server", "/etc/init.d/kea-dhcp4-server"),
+    ("network-manager", "/usr/libexec/nm-dispatcher"),
+    (
+        "network-manager",
+        "/usr/lib/systemd/system/NetworkManager-dispatcher.service",
+    ),
+    (
+        "network-manager",
+        "/usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service",
+    ),
+    (
+        "network-manager",
+        "/usr/share/dbus-1/system.d/nm-dispatcher.conf",
+    ),
+    (
+        "network-manager",
+        "/usr/share/man/man8/NetworkManager-dispatcher.8.gz",
+    ),
     ("openssh-server", "/etc/init.d/ssh"),
     ("procps", "/etc/init.d/procps"),
     ("smartmontools", "/etc/init.d/smartmontools"),
@@ -1128,16 +1146,18 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ("x11-common", "/etc/X11/Xsession"),
 ];
 
-/// Verifies: REQ-IMAGE-342. Technique: partition. Oracle: reference.
+/// Verifies: REQ-IMAGE-342, REQ-BUILD-718. Technique: partition. Oracle:
+/// reference.
 ///
 /// What dpkg's filters keep out of packages that stay -- the scripts no
 /// atomos machine runs (the owner, D-20261223-0745), each a conffile of its
-/// package, and alsa-utils' rule and units, which the drivers module's own
-/// rule replaces (M4.165) -- each file of [`LEFT_OUT`], its package
-/// installed by real dpkg into the root: each package dpkg finished, its
-/// list names the file, the filters dpkg read leave the file out, and the
-/// package's files in the image are exactly those its list names less those
-/// the filters leave out (dpkg lists a file it filtered).
+/// package, alsa-utils' rule and units, which the drivers module's own rule
+/// replaces (M4.165), and NetworkManager's script runner, whose work atomos
+/// does itself (the owner, 2026-12-26 17:07) -- each file of [`LEFT_OUT`],
+/// its package installed by real dpkg into the root: each package dpkg
+/// finished, its list names the file, the filters dpkg read leave the file
+/// out, and the package's files in the image are exactly those its list
+/// names less those the filters leave out (dpkg lists a file it filtered).
 ///
 /// The oracle is dpkg(1), the last matching filter deciding by fnmatch(3)
 /// with no flags, for the packages dpkg unpacks. base-files is essential:
