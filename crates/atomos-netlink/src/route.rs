@@ -16,7 +16,7 @@
 //! so that a mode the plan has no word for reads as unsaid.
 
 use std::collections::BTreeMap;
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_network_plan::{BondMode, Family, MacvlanMode, Prefix};
 use netlink_packet_route::address::{
@@ -25,8 +25,8 @@ use netlink_packet_route::address::{
 use netlink_packet_route::link::{
     AfSpecBridge, AfSpecInet, AfSpecUnspec, BridgeFlag, BridgeVlanInfo, BridgeVlanInfoFlags,
     InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind, InfoMacVlan, InfoPortData,
-    InfoPortKind, InfoVlan, LinkAttribute, LinkExtentMask, LinkFlags, LinkInfo, LinkMessage,
-    MacVlanMode,
+    InfoPortKind, InfoVlan, InfoVxlan, LinkAttribute, LinkExtentMask, LinkFlags, LinkInfo,
+    LinkMessage, MacVlanMode,
 };
 use netlink_packet_route::neighbour::{
     NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
@@ -303,6 +303,42 @@ pub fn add_vlan(
 #[must_use]
 pub fn remove_vlan(index: u32, vid: u16, own: bool) -> RouteNetlinkMessage {
     RouteNetlinkMessage::DelLink(vlan_message(index, vid, BridgeVlanInfoFlags::empty(), own))
+}
+
+/// The request that makes the link `name`, a VXLAN device of network
+/// identifier `identifier` whose UDP socket the kernel holds at `port` on
+/// the loopback, and brings it up (`RTM_NEWLINK` with its kind and data:
+/// `IFLA_VXLAN_ID`, `IFLA_VXLAN_PORT`, `IFLA_VXLAN_LOCAL`), as `ip link add
+/// <name> up type vxlan id <identifier> dstport <port> local 127.0.0.1`
+/// asks it. Sent with `NLM_F_CREATE` and `NLM_F_EXCL`.
+#[must_use]
+pub fn add_vxlan(name: &str, identifier: u32, port: u16) -> RouteNetlinkMessage {
+    let mut message = LinkMessage::default();
+    message.header.flags = LinkFlags::Up;
+    message.header.change_mask = LinkFlags::Up;
+    message
+        .attributes
+        .push(LinkAttribute::IfName(name.to_owned()));
+    message.attributes.push(LinkAttribute::LinkInfo(vec![
+        LinkInfo::Kind(InfoKind::Vxlan),
+        LinkInfo::Data(InfoData::Vxlan(vec![
+            InfoVxlan::Id(identifier),
+            InfoVxlan::Port(port),
+            InfoVxlan::Local(Ipv4Addr::LOCALHOST),
+        ])),
+    ]));
+    RouteNetlinkMessage::NewLink(message)
+}
+
+/// The request that takes the link `name` away (`RTM_DELLINK` by its
+/// name, `IFLA_IFNAME`), as `ip link del <name>` asks it.
+#[must_use]
+pub fn remove_link(name: &str) -> RouteNetlinkMessage {
+    let mut message = LinkMessage::default();
+    message
+        .attributes
+        .push(LinkAttribute::IfName(name.to_owned()));
+    RouteNetlinkMessage::DelLink(message)
 }
 
 /// A link message of the bridge family about one VLAN of a link: to the
@@ -849,8 +885,8 @@ mod tests {
     use netlink_packet_route::link::{
         AfSpecBridge, AfSpecInet, AfSpecInet6, AfSpecUnspec, BondMode, BridgeFlag, BridgeVlanInfo,
         BridgeVlanInfoFlags, InetDevConf, InfoBond, InfoBridge, InfoBridgePort, InfoData, InfoKind,
-        InfoMacVlan, InfoPortData, InfoPortKind, InfoVlan, LinkAttribute, LinkExtentMask,
-        LinkFlags, LinkInfo, LinkMessage, MacVlanMode,
+        InfoMacVlan, InfoPortData, InfoPortKind, InfoVlan, InfoVxlan, LinkAttribute,
+        LinkExtentMask, LinkFlags, LinkInfo, LinkMessage, MacVlanMode,
     };
     use netlink_packet_route::neighbour::{
         NeighbourAddress, NeighbourAttribute, NeighbourMessage, NeighbourState,
@@ -869,8 +905,8 @@ mod tests {
 
     use super::{
         BridgePort, KernelKind, KernelNeighbour, KernelRule, ObservedRule, VlanMembership,
-        WiderRule, add_vlan, address, bridge_vlans, link, neighbour, observed, port_vlans,
-        remove_vlan, route, rule, set_bridge_port,
+        WiderRule, add_vlan, add_vxlan, address, bridge_vlans, link, neighbour, observed,
+        port_vlans, remove_link, remove_vlan, route, rule, set_bridge_port,
     };
     use crate::attributes::Malformed;
     use crate::{Heard, Requests};
@@ -1863,6 +1899,43 @@ mod tests {
         assert_eq!(
             port_vlans(&removed).map(|port| port.map(|port| port.vlans)),
             Ok(Some(BTreeMap::from([(7, VlanMembership::default())])))
+        );
+    }
+
+    /// Verifies: M3.170 (`sockets-attributed` broken on every image that
+    /// carries it, its device made and taken away by the test daemon).
+    /// Technique: partition (the device made; the device taken away).
+    /// Oracle: rtnetlink(7) and the kernel's `vxlan` attributes
+    /// (`IFLA_VXLAN_ID`, `IFLA_VXLAN_PORT`, `IFLA_VXLAN_LOCAL`), as
+    /// `ip link add <name> up type vxlan id <id> dstport <port> local
+    /// 127.0.0.1` asks them.
+    #[test]
+    fn a_vxlan_device_is_asked_as_ip_link_would_ask_it() {
+        let RouteNetlinkMessage::NewLink(made) = add_vxlan("atomos-broken", 4242, 4799) else {
+            panic!("a new link");
+        };
+        assert_eq!(made.header.flags, LinkFlags::Up);
+        assert_eq!(made.header.change_mask, LinkFlags::Up);
+        assert_eq!(
+            made.attributes,
+            [
+                LinkAttribute::IfName("atomos-broken".to_owned()),
+                LinkAttribute::LinkInfo(vec![
+                    LinkInfo::Kind(InfoKind::Vxlan),
+                    LinkInfo::Data(InfoData::Vxlan(vec![
+                        InfoVxlan::Id(4242),
+                        InfoVxlan::Port(4799),
+                        InfoVxlan::Local(Ipv4Addr::LOCALHOST),
+                    ])),
+                ]),
+            ]
+        );
+        let RouteNetlinkMessage::DelLink(gone) = remove_link("atomos-broken") else {
+            panic!("a link taken away");
+        };
+        assert_eq!(
+            gone.attributes,
+            [LinkAttribute::IfName("atomos-broken".to_owned())]
         );
     }
 }
