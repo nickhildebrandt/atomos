@@ -1081,10 +1081,7 @@ fn what_a_machine_needs_and_is_not_there_is_said_with_its_package() {
             // A directory is no program.
             (&directory, "ovmf"),
         ]),
-        [
-            format!("{gone} is not there: Debian's swtpm installs it"),
-            format!("{directory} is not there: Debian's ovmf installs it"),
-        ]
+        [(gone, "swtpm".to_owned()), (directory, "ovmf".to_owned()),]
     );
     // QEMU, swtpm and what manufactures a TPM, and the firmware with
     // its variables: each said.
@@ -1102,6 +1099,49 @@ fn what_a_machine_needs_and_is_not_there_is_said_with_its_package() {
             (atomos_qemu::VARIABLES, "ovmf")
         ]
     );
+}
+
+/// Requirement: `atomos test` refuses a machine short of a test
+/// machine's requirements by the table's ids, and only those short
+/// (M15.54 B3). Technique: partition -- KVM refused, the firmware
+/// missing, both held, KVM not asked (QEMU's own clock). Oracle: the
+/// requirements table's ids and remedies.
+#[test]
+fn a_test_machine_short_of_a_requirement_is_refused_by_its_id() {
+    let refused = atomos_engine::host::Kvm {
+        refused: Some("Permission denied (os error 13)".to_owned()),
+        virtual_machine: false,
+        in_the_group: false,
+    };
+    let short = super::short_of(&atomos_engine::host::Found {
+        kvm: Some(refused),
+        firmware: Some(vec![("/usr/bin/swtpm".to_owned(), "swtpm".to_owned())]),
+        ..atomos_engine::host::Found::default()
+    });
+    assert_eq!(short.len(), 2, "{short:?}");
+    assert!(
+        short[0].starts_with("test.kvm: /dev/kvm cannot be opened (Permission denied"),
+        "{short:?}"
+    );
+    assert!(short[0].ends_with("ATOMOS_TEST_CLOCK=virtual"), "{short:?}");
+    assert!(
+        short[1].starts_with(
+            "test.firmware: /usr/bin/swtpm is not there: Debian's swtpm installs it -- "
+        ),
+        "{short:?}"
+    );
+    let held = atomos_engine::host::Found {
+        kvm: Some(atomos_engine::host::Kvm {
+            refused: None,
+            virtual_machine: false,
+            in_the_group: true,
+        }),
+        firmware: Some(Vec::new()),
+        ..atomos_engine::host::Found::default()
+    };
+    assert_eq!(super::short_of(&held), Vec::<String>::new());
+    let on_its_own_clock = atomos_engine::host::Found { kvm: None, ..held };
+    assert_eq!(super::short_of(&on_its_own_clock), Vec::<String>::new());
 }
 
 #[test]

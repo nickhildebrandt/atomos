@@ -539,11 +539,13 @@ pub trait Sandbox: Sync {
     /// Whether this sandbox could run anything at all, asked before a build
     /// that needs one starts.
     ///
-    /// A sandbox that cannot be made is otherwise found at the first step that
-    /// installs packages — after the archive was asked and its indexes read —
-    /// and a build that is going to fail should say so before
-    /// it does work it will throw away (§13: both paths). What it cannot tell
-    /// without running something, it does not claim: ready is not a promise.
+    /// An image's build holds the answer against its first step the cache
+    /// does not hold that installs packages -- once the archive said which
+    /// those are, before a package of it is fetched -- and builds what the
+    /// cache holds without the sandbox all the same (decision 0055). A build
+    /// that runs in the sandbox whatever the cache holds, the programs',
+    /// refuses at once (§13: both paths). What it cannot tell without
+    /// running something, it does not claim: ready is not a promise.
     ///
     /// # Errors
     ///

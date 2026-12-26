@@ -322,6 +322,7 @@ pub const WORDS: &[&str] = &[
     "revoke",
     "right",
     "rights",
+    "role",
     "rotate",
     "run",
     "sandbox",

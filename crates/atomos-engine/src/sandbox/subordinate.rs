@@ -11,10 +11,15 @@
 //! set-user-ID `newuidmap` and `newgidmap`. So dpkg and the maintainer
 //! scripts meet real ids, and the kernel answers for them. What that needs is
 //! asked here, before anything is written out: the two programs where the
-//! distribution installs them, a range of at least [`MAPPED`] ids of each
-//! kind, and a process the kernel lets them work for -- one without
-//! `no_new_privs`, under which a set-user-ID program runs without its
-//! privilege.
+//! distribution installs them, and a process the kernel lets them work for
+//! -- one without `no_new_privs`, under which a set-user-ID program runs
+//! without its privilege. The range itself is the two programs' to judge
+//! (build-host #9, M15.54): they read the files and, from shadow 4.9 on, a
+//! directory's ranges through NSS (`subid:`), which these files do not
+//! show. So atomos reads the files only to choose a range -- the first of
+//! the user's lines with [`MAPPED`] ids or more, else the conventional one
+//! from [`CONVENTIONAL`] -- and where the programs refuse it, what the
+//! files say is said with their verdict ([`Unlisted`]).
 
 use std::path::Path;
 
@@ -63,8 +68,19 @@ pub enum Unready {
         /// Which, by its path.
         program: &'static str,
     },
+}
 
-    /// This user has no range of ids of one kind.
+/// Where the range asked for starts where the files list none for this
+/// user: the start Debian's `useradd` gives the first user's range
+/// (`SUB_UID_MIN` of login.defs(5)).
+pub(super) const CONVENTIONAL: u32 = 100_000;
+
+/// What a file says of this user where it lists no range the sandbox can
+/// take: said beside the programs' verdict where they refuse the range
+/// asked for instead, the conventional one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub(super) enum Unlisted {
+    /// This user has no line of one kind.
     #[error(
         "{file} gives this user no range of ids, and the sandbox maps {MAPPED} of them besides \
          the user's own. As root: `usermod --add-subuids 100000-165535 --add-subgids \
@@ -99,6 +115,9 @@ pub enum Unready {
 pub(super) struct Range {
     own: u32,
     first: u32,
+    /// What the file says where it lists no range that fits, and the
+    /// conventional one is asked for.
+    unlisted: Option<Unlisted>,
 }
 
 impl Range {
@@ -117,6 +136,12 @@ impl Range {
             self.first.to_string(),
             MAPPED.to_string(),
         ]
+    }
+
+    /// What the file says where it lists no range that fits.
+    #[must_use]
+    pub(super) fn unlisted(self) -> Option<Unlisted> {
+        self.unlisted
     }
 }
 
@@ -180,15 +205,20 @@ fn judged(
     {
         return Err(Unready::Missing { program });
     }
+    let range = |own, file, contents| {
+        let (first, unlisted) = match range_in(file, contents, uid, name) {
+            Ok(first) => (first, None),
+            Err(unlisted) => (CONVENTIONAL, Some(unlisted)),
+        };
+        Range {
+            own,
+            first,
+            unlisted,
+        }
+    };
     Ok(Ranges {
-        uid: Range {
-            own: uid,
-            first: range_in(SUBUID, for_users, uid, name)?,
-        },
-        gid: Range {
-            own: gid,
-            first: range_in(SUBGID, for_groups, uid, name)?,
-        },
+        uid: range(uid, SUBUID, for_users),
+        gid: range(gid, SUBGID, for_groups),
     })
 }
 
@@ -203,7 +233,7 @@ fn range_in(
     contents: Option<&str>,
     uid: u32,
     name: Option<&str>,
-) -> Result<u32, Unready> {
+) -> Result<u32, Unlisted> {
     let number = uid.to_string();
     let mut largest: Option<(u32, u32)> = None;
     for line in contents.unwrap_or_default().lines() {
@@ -227,8 +257,8 @@ fn range_in(
         }
     }
     Err(match largest {
-        Some((first, count)) => Unready::TooFew { file, first, count },
-        None => Unready::NoRange { file },
+        Some((first, count)) => Unlisted::TooFew { file, first, count },
+        None => Unlisted::NoRange { file },
     })
 }
 
@@ -242,7 +272,7 @@ fn name_of(passwd: &str, uid: u32) -> Option<&str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{MAPPED, NEWGIDMAP, NEWUIDMAP, Unready, judged, name_of};
+    use super::{CONVENTIONAL, MAPPED, NEWGIDMAP, NEWUIDMAP, Unlisted, Unready, judged, name_of};
 
     /// Judged with both programs there and nobody's `no_new_privs`.
     fn with(for_users: Option<&str>, for_groups: Option<&str>) -> Result<super::Ranges, Unready> {
@@ -281,48 +311,48 @@ mod tests {
         assert_eq!(ranges.uid().arguments()[4], "400000");
     }
 
+    /// Requirement: `newuidmap`'s verdict is the one that counts for the
+    /// range, the files only choose one (M15.54, build-host #9).
+    /// Technique: partition -- no line, a file not read, too few ids.
+    /// Oracle: shadow's newuidmap(1) maps what /etc/subuid or NSS's
+    /// `subid:` grants, which the files alone do not show; Debian's
+    /// login.defs(5) `SUB_UID_MIN` 100000.
     #[test]
-    fn no_range_and_too_small_a_range_are_each_named_with_the_way_to_one() {
-        let none = with(Some("other:100000:65536\n"), None).expect_err("no range");
+    fn no_range_and_too_small_a_range_ask_for_the_conventional_one_and_keep_what_the_file_said() {
+        let none = with(Some("other:100000:65536\n"), None).expect("asked for");
+        assert_eq!(none.uid().arguments()[4], CONVENTIONAL.to_string());
+        let said = none.uid().unlisted().expect("said");
         assert!(
-            matches!(none, Unready::NoRange { file } if file == "/etc/subuid"),
-            "{}",
-            atomos_error::said(&none)
+            matches!(said, Unlisted::NoRange { file } if file == "/etc/subuid"),
+            "{said}"
         );
-        assert!(
-            none.to_string().contains("usermod --add-subuids"),
-            "{}",
-            atomos_error::said(&none)
-        );
+        assert!(said.to_string().contains("usermod --add-subuids"), "{said}");
         // A file that could not be read gives no range either.
-        let unread = with(Some("builder:100000:65536\n"), None).expect_err("no range");
+        let unread = none.gid().unlisted().expect("said");
         assert!(
-            matches!(unread, Unready::NoRange { file } if file == "/etc/subgid"),
-            "{}",
-            atomos_error::said(&unread)
+            matches!(unread, Unlisted::NoRange { file } if file == "/etc/subgid"),
+            "{unread}"
         );
         let few = with(
             Some("builder:100000:1000\nbuilder:200000:4000\nbuilder:300000:10\n"),
             Some("builder:100000:65536\n"),
         )
-        .expect_err("too few");
+        .expect("asked for");
+        assert_eq!(few.uid().arguments()[4], CONVENTIONAL.to_string());
+        let said = few.uid().unlisted().expect("said");
         assert!(
             matches!(
-                few,
-                Unready::TooFew {
+                said,
+                Unlisted::TooFew {
                     first: 200_000,
                     count: 4000,
                     ..
                 }
             ),
-            "{}",
-            atomos_error::said(&few)
+            "{said}"
         );
-        assert!(
-            few.to_string().contains(&MAPPED.to_string()),
-            "{}",
-            atomos_error::said(&few)
-        );
+        assert!(said.to_string().contains(&MAPPED.to_string()), "{said}");
+        assert_eq!(few.gid().unlisted(), None);
     }
 
     #[test]
@@ -383,12 +413,7 @@ mod tests {
                     atomos_syscall::process::getuid().as_raw().to_string()
                 );
             }
-            Err(
-                Unready::NoNewPrivileges
-                | Unready::Missing { .. }
-                | Unready::NoRange { .. }
-                | Unready::TooFew { .. },
-            ) => {}
+            Err(Unready::NoNewPrivileges | Unready::Missing { .. }) => {}
         }
     }
 }

@@ -3,7 +3,7 @@
 //! Why a sandbox did not do what was asked: setting it up, a program inside,
 //! the tree on the way in or out, or what a recipe's programs made.
 
-use super::Unready;
+use super::{Step, Unready};
 
 /// Why a sandbox did not do what was asked.
 #[derive(Debug, thiserror::Error)]
@@ -29,10 +29,23 @@ pub enum Error {
         why: String,
     },
 
+    /// A step of the set-up the kernel or a helper refused: the same as
+    /// [`Self::Unavailable`], with which step it was and what the kernel
+    /// answered kept, for the probe to name ([`super::Sandbox::probe`]).
+    #[error("{}: the sandbox could not be set up: {why}", step.requirement())]
+    SetUp {
+        /// Which.
+        step: Step,
+        /// What the kernel answered, where it was a system call.
+        errno: Option<i32>,
+        /// What was refused, and why.
+        why: String,
+    },
+
     /// This process cannot map the sandbox's subordinate ids, so no program
     /// runs in it here: a step that installs packages needs its result in
     /// the cache (decision 0055).
-    #[error("the sandbox cannot run here: {0}")]
+    #[error("build.subordinate-ids: the sandbox cannot run here: {0}")]
     Unready(Unready),
 
     /// The program inside said no.
