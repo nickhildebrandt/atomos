@@ -198,6 +198,54 @@ fn a_lock_during_a_round_is_heard_before_the_next_admission() {
     assert!(asked.get() >= 2);
 }
 
+/// Verifies: REQ-PERIPHERAL-2, REQ-PERIPHERAL-132. Technique: state transition inside a round --
+/// nobody's word when the round begins, the relay's first call, telling the machine locked, read
+/// before the keyboard's admission. Oracle: the coordinator's ruling of 2026-12-26 on the review's
+/// finding 2: the round starts again in the same state once told, and what came while nobody told
+/// counts as come while locked, so the stick waits for the person's answer once they are back.
+#[test]
+fn the_relay_s_first_word_in_the_middle_of_a_round_starts_it_again() {
+    use atomos_hotplug::service::Told;
+
+    let machine = Machine::new();
+    machine.plug("1-1", KEYBOARD, false);
+    machine.plug("1-2", STICK, false);
+    let (mut service, _) = started(&machine);
+    let mut journal = Vec::new();
+    service.reconcile_told(&mut || (State::Absent, Told::Untold), &mut journal);
+    assert_eq!(
+        [machine.switch("1-1", "1-1"), machine.switch("1-2", "1-2")],
+        ["1", "1"]
+    );
+    let asked = Cell::new(0);
+    let mut now = || {
+        asked.set(asked.get() + 1);
+        match asked.get() {
+            1 => (State::Absent, Told::Untold),
+            2 => (State::Absent, Told::First(State::Absent)),
+            _ => (State::Absent, Told::Told),
+        }
+    };
+    service.reconcile_told(&mut now, &mut journal);
+    // Asked at the round's start and before the keyboard's admission; the
+    // round started again in the state it had, asking nothing more.
+    assert_eq!(asked.get(), 2);
+    assert_eq!(machine.switch("1-1", "1-1:1.0"), "1", "input, while locked");
+    assert_eq!(machine.switch("1-2", "1-2:1.0"), "0");
+    for _ in 0..2 {
+        service.reconcile_told(&mut || (State::Present, Told::Told), &mut journal);
+    }
+    let said = String::from_utf8(journal).expect("text");
+    assert!(
+        said.contains(
+            "the USB 1-2:1.0 is held while the machine is unlocked: it came while the machine \
+             was locked"
+        ),
+        "{said}"
+    );
+    assert_eq!(machine.switch("1-2", "1-2:1.0"), "0");
+}
+
 /// Verifies: REQ-PERIPHERAL-11. Technique: fault-injection. Oracle: specification.
 /// Fault injection -- the service ended while it admitted a device, its mark left; decision 0310,
 /// "the service dies": a device that crashed the service is refused and never decided again on this
