@@ -1809,6 +1809,83 @@ mod told {
     }
 
     #[test]
+    fn what_the_daemon_says_of_one_claim_is_its_whole_line_about_that_claim_alone() {
+        use crate::qemu::of_the_claim;
+        // Technique: equivalence partitioning over the lines a console
+        // holds -- another claim's, another word's, a line not yet ended,
+        // one after the kernel's -- for broken, mended and asked. Oracle:
+        // docs/boot/testd.md, "What it says" and "Asked on its line".
+        let said = "TESTD broke a:bc\nTESTD mended a:b\tit is not broken\n[ 9.1] \
+                    atomos-testd[7]: TESTD broke a:b\nTESTD ok a:bc [x:1]\nTESTD ok a:b";
+        assert_eq!(
+            of_the_claim(said, Some("broke"), "a:b"),
+            Some("TESTD broke a:b\n")
+        );
+        assert_eq!(
+            of_the_claim(said, Some("mended"), "a:b"),
+            Some("TESTD mended a:b\tit is not broken\n")
+        );
+        assert_eq!(
+            of_the_claim(said, Some("broke"), "a:bc"),
+            Some("TESTD broke a:bc\n")
+        );
+        // An answer is the claim's id with its origin after it; its last
+        // line has not ended.
+        assert_eq!(of_the_claim(said, None, "a:b"), None);
+        assert_eq!(
+            of_the_claim(&format!("{said} [y:2]\ttook=3\r\n"), None, "a:b"),
+            Some("TESTD ok a:b [y:2]\ttook=3\r\n")
+        );
+        assert_eq!(of_the_claim("TESTD ok\nTESTD\n", None, "a:b"), None);
+    }
+
+    #[test]
+    fn one_claim_is_broken_asked_and_mended_on_the_daemon_s_line_and_answered_after_it() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine = super::ended_before_its_line(
+            temporary.path(),
+            "[    0.000000] Secure boot enabled\nTESTD broke a:b\tit is broken already\nTESTD \
+             failed a:b [x:1]\tbefore\n",
+        );
+        let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
+        machine.asked = Some(ours);
+        let serial = machine.serial.clone();
+        // The daemon: answers each of the three lines it is told on the
+        // console, after what was said before.
+        let answering = std::thread::spawn(move || {
+            let mut heard = Vec::new();
+            let mut lines = std::io::BufReader::new(daemon);
+            for answer in [
+                "TESTD broke a:b\n",
+                "TESTD failed a:b [x:1]\twhile broken\n",
+                "TESTD mended a:b\n",
+            ] {
+                let mut line = String::new();
+                lines.read_line(&mut line).expect("a line told");
+                heard.push(line);
+                std::fs::OpenOptions::new()
+                    .append(true)
+                    .open(&serial)
+                    .expect("the console")
+                    .write_all(answer.as_bytes())
+                    .expect("said");
+            }
+            heard
+        });
+        let patience = crate::timeout::Timeout::Answer.duration();
+        assert_eq!(machine.broke("a:b", patience), "TESTD broke a:b\n");
+        assert_eq!(
+            machine.asked_once("a:b", patience),
+            "TESTD failed a:b [x:1]\twhile broken\n"
+        );
+        assert_eq!(machine.mended("a:b", patience), "TESTD mended a:b\n");
+        assert_eq!(
+            answering.join().expect("it answered"),
+            ["break a:b\n", "ask a:b\n", "mend a:b\n"]
+        );
+    }
+
+    #[test]
     #[should_panic(expected = "no answer to \"ask\" within")]
     fn a_line_the_daemon_never_answers_ends_in_a_panic_that_says_which() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");

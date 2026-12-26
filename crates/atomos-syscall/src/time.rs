@@ -405,6 +405,30 @@ impl Timex {
     pub const fn synchronised(&self) -> bool {
         synchronised(self.status.contains(TimexStatus::UNSYNC), self.maxerror)
     }
+
+    /// The write that marks the clock whose status word reads `status`
+    /// with `mark` -- none (synchronised, no leap second ahead), `STA_INS`,
+    /// `STA_DEL` or `STA_UNSYNC`: the word alone (`ADJ_STATUS`), the bits a
+    /// mark says ([`TimexStatus::MARKS`]) replaced by `mark` and every other
+    /// bit as read -- the kernel's own discipline among them. A clock
+    /// marked unsynchronised announces no leap second. The one way the
+    /// clock is marked (§5d rule 28): by the time service's steerer, and by
+    /// the test daemon for a claim that needs the clock not set.
+    #[must_use]
+    pub const fn marking(status: TimexStatus, mark: TimexStatus) -> Self {
+        Self {
+            modes: TimexModes::STATUS,
+            status: status.difference(TimexStatus::MARKS).union(mark),
+            ..Self::READ
+        }
+    }
+}
+
+impl TimexStatus {
+    /// The bits that mark the clock's synchronisation and a leap second
+    /// ahead -- `STA_UNSYNC`, `STA_INS`, `STA_DEL` -- which a mark
+    /// ([`Timex::marking`]) replaces.
+    pub const MARKS: Self = Self::UNSYNC.union(Self::INS).union(Self::DEL);
 }
 
 /// The clock's state, as `clock_adjtime(2)` returns it: whether a leap
@@ -576,6 +600,42 @@ mod tests {
         assert!(read(TimexStatus::PLL, MOST_ERROR).synchronised());
         assert!(!read(TimexStatus::PLL | TimexStatus::UNSYNC, 0).synchronised());
         assert!(!read(TimexStatus::empty(), MOST_ERROR + 1).synchronised());
+    }
+
+    /// Requirement: one way the clock is marked (§5d rule 28) -- the
+    /// status word alone written, its mark replaced and every other bit
+    /// kept; a clock marked unsynchronised announces no leap second.
+    /// Technique: equivalence partitioning over the marks and the words
+    /// read. Oracle: `clock_adjtime(2)` -- `ADJ_STATUS` writes the word.
+    #[test]
+    fn a_mark_replaces_the_marks_of_the_word_read_and_keeps_every_other_bit() {
+        let read = TimexStatus::PLL | TimexStatus::INS | TimexStatus::NANO;
+        for (mark, written) in [
+            (TimexStatus::empty(), TimexStatus::PLL | TimexStatus::NANO),
+            (TimexStatus::INS, read),
+            (
+                TimexStatus::DEL,
+                TimexStatus::PLL | TimexStatus::DEL | TimexStatus::NANO,
+            ),
+            (
+                TimexStatus::UNSYNC,
+                TimexStatus::PLL | TimexStatus::UNSYNC | TimexStatus::NANO,
+            ),
+        ] {
+            assert_eq!(
+                Timex::marking(read, mark),
+                Timex {
+                    modes: TimexModes::STATUS,
+                    status: written,
+                    ..Timex::READ
+                },
+                "{mark:?}"
+            );
+        }
+        assert_eq!(
+            Timex::marking(TimexStatus::UNSYNC | TimexStatus::DEL, TimexStatus::empty()).status,
+            TimexStatus::empty()
+        );
     }
 
     #[test]

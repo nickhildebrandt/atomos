@@ -539,13 +539,59 @@ impl Machine {
         self.told("full", filled_in, patience)
     }
 
+    /// The claim `id` broken by its daemon, as its breaking run breaks it
+    /// (docs/boot/testd.md, "Asked on its line"): the daemon's line that
+    /// says so, `TESTD broke <id>`, with why after a tab where it was not.
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started to be asked again ([`asked`]), or the
+    /// daemon said nothing of it within `patience`.
+    pub fn broke(&mut self, id: &str, patience: Duration) -> String {
+        self.told(
+            &format!("break {id}"),
+            |said| of_the_claim(said, Some("broke"), id),
+            patience,
+        )
+    }
+
+    /// The claim `id` mended by its daemon, once [`Self::broke`] broke it:
+    /// the daemon's line that says so, `TESTD mended <id>`, with why after
+    /// a tab where it was not.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::broke`].
+    pub fn mended(&mut self, id: &str, patience: Duration) -> String {
+        self.told(
+            &format!("mend {id}"),
+            |said| of_the_claim(said, Some("mended"), id),
+            patience,
+        )
+    }
+
+    /// The claim `id` asked once by its daemon, as a round asks it: its
+    /// answer, `TESTD <verdict> <id> [<origin>]` and what follows it on its
+    /// line.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::broke`].
+    pub fn asked_once(&mut self, id: &str, patience: Duration) -> String {
+        self.told(
+            &format!("ask {id}"),
+            |said| of_the_claim(said, None, id),
+            patience,
+        )
+    }
+
     /// `line` told the daemon on its line, and what the machine said from
     /// then that `answered` finds the whole answer in -- once it does,
     /// within `patience`.
     fn told(
         &mut self,
         line: &str,
-        answered: fn(&str) -> Option<&str>,
+        answered: impl Fn(&str) -> Option<&str>,
         patience: Duration,
     ) -> String {
         let _told = crate::evidence::told(&self.serial, line);
@@ -560,7 +606,7 @@ impl Machine {
         let deadline = Instant::now() + patience;
         loop {
             let said = self.said();
-            if let Some(answer) = said.get(from..).and_then(answered) {
+            if let Some(answer) = said.get(from..).and_then(&answered) {
                 return answer.to_owned();
             }
             assert!(
@@ -1351,6 +1397,28 @@ fn filled_in(said: &str) -> Option<&str> {
     let done = from + said[from..].find("TESTD full done")?;
     let to = done + said[done..].find('\n')? + 1;
     Some(&said[from..to])
+}
+
+/// The first whole line of `said` on which the daemon speaks of the claim
+/// `id`, from its `TESTD ` to the line's end: `TESTD <word> <id>`, alone or
+/// with why after a tab, where `word` is given -- a claim broken or mended;
+/// where it is not, any word, the claim's id and its origin in brackets --
+/// an answer to the claim (docs/boot/testd.md, "What it says"). The line
+/// stands anywhere on a line of a console, after what the kernel or the
+/// journal put before it.
+fn of_the_claim<'a>(said: &'a str, word: Option<&str>, id: &str) -> Option<&'a str> {
+    said.split_inclusive('\n')
+        .filter(|line| line.ends_with('\n'))
+        .find_map(|line| {
+            let spoken = &line[line.find("TESTD ")?..];
+            let (said_word, rest) = spoken["TESTD ".len()..].split_once(' ')?;
+            let after = rest.strip_prefix(id)?.trim_end_matches(['\r', '\n']);
+            let of_it = match word {
+                Some(word) => said_word == word && (after.is_empty() || after.starts_with('\t')),
+                None => after.starts_with(" ["),
+            };
+            of_it.then_some(spoken)
+        })
 }
 
 /// The first round of answers in `said` that has ended: from the line that
