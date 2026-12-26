@@ -122,6 +122,14 @@ For a second, a monitor showed fewer than half as many new frames as it refreshe
 
 What to do: Read the entries of the compositor and of the machine around it. For gpu-reset, the kernel's lines name the GPU's fault; for software-rendering, give the machine a graphics unit its image supports; for thermal-or-power, the reasons named say whether heat or a limit of power held it back: let the machine breathe, clean its fans, or give it its power supply; for gpu-drawing, processor-drawing and late-start, see whether the machine was busy at the time; for client, the application named is the one to look at.
 
+-- 996d947018984783ae239a1c3580746d
+Subject: The compositor's frames, and whom they were for
+Defined-By: atomos
+
+The compositor counted the frames its monitors drew, and those it found to change nothing, over an interval, and attributed each to what wanted it: a client's surface by its damage or by a frame callback it asked for, or the compositor's own pointer, animation or scene. ATOMOS_INTERVAL_US is the interval's length, ATOMOS_FRAMES_DRAWN and ATOMOS_FRAMES_UNCHANGED the frames, each ATOMOS_COMPOSITOR_ field the compositor's own frames of one cause, and each ATOMOS_FRAME_SOURCE one surface: its client, the surface, whether it was seen, its commits and its frames by cause and outcome. No title and nothing a client shows is said. A desktop at rest says none.
+
+What to do: Nothing while a person works at the machine. Where frames are drawn with nobody at it, the surface with the most frames is the one that draws: a client asking for a frame callback at every refresh without changing anything animates something nobody sees.
+
 -- ae195c981e61459a82d9563faedf62cb
 Subject: The frames a monitor showed over a period
 Defined-By: atomos
