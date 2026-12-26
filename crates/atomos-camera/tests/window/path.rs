@@ -5,7 +5,7 @@
 //! camera in shared memory, the decoder a JPEG camera gets and the
 //! processor's taking over where the graphics processor's fails, the
 //! viewfinder's turn drawn by GTK as the model corrects a frame, and the
-//! frames shown at the camera's rate.
+//! frames shown in their order, each once, and at the camera's rate.
 //!
 //! The tests' cameras hand over system memory, as `PipeWire`'s virtual
 //! camera does: no machine that runs the gates has a camera or a graphics
@@ -15,6 +15,7 @@
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use adw::prelude::*;
 use atomos_camera::devices::Devices;
@@ -23,6 +24,7 @@ use atomos_camera_model::capture::State;
 use atomos_camera_model::orientation::{Orientation, Rotation};
 use atomos_camera_model::path::{Drawing, Memory, Path, Shown, Unit};
 use atomos_desktop_testkit::harness::Test;
+use gstreamer::prelude::*;
 
 use super::capture::{Image, distance, sent};
 use super::common::decoder;
@@ -106,6 +108,8 @@ pub(crate) fn path_tests() -> Vec<Test> {
         Test::new(
             "a_paintable_without_an_orientation_is_not_turned",
             unturnable,
+            "the_viewfinder_shows_the_camera_s_frames_in_their_order_each_once",
+            in_order,
         ),
         Test::ignored(
             "the_viewfinder_shows_the_camera_s_frames_at_its_rate",
@@ -641,6 +645,153 @@ fn unturnable() {
         pipeline::orient(&paintable, turned),
         Err(pipeline::Error::Unturned("flip-rotate-90"))
     ));
+}
+
+/// What load cannot change of the frames the viewfinder shows, judged
+/// in every gate where `at_its_rate` cannot be: each frame the camera
+/// gives the viewfinder's branch is a time later than the one before;
+/// those that reach the sink reach it in the order given, none twice; the
+/// viewfinder is drawn anew no more often than frames reached its sink
+/// while the drawings were counted, but for the one it held as they began.
+/// The frames lost on the way -- every frame given before the last one
+/// that reached the sink and not itself reached -- are counted and said in
+/// the failure's words, never bounded: a loaded machine loses more.
+fn in_order() {
+    const FRAMES: usize = 30;
+    let window = streamed(USB, TESTED.jpeg_decoders);
+    let sink = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the streaming camera has a pipeline"))
+        .viewfinder()
+        .clone();
+    let queue = queue_before(&sink);
+    let (given, given_probe) = times_at(&queue);
+    let (reached, reached_probe) = times_at(&sink);
+    let viewfinder: gtk::Picture = part(&window, "viewfinder");
+    let paintable = viewfinder
+        .paintable()
+        .unwrap_or_else(|| panic!("the viewfinder shows no paintable"));
+    let count = || reached.lock().unwrap_or_else(PoisonError::into_inner).len();
+    // Drawings are counted from a frame that reached the sink under its
+    // probe on: the sink keeps one frame for the main context, and the
+    // next replaces it where it was not yet drawn, so none that came
+    // before the probe is drawn after it.
+    until("a frame reaches the viewfinder's sink", || count() > 0);
+    let shown = Rc::new(Cell::new(0_usize));
+    let counted = Rc::clone(&shown);
+    // The drawings are held to the frames that reached the sink while they
+    // were counted: read before the handler is connected and after it is
+    // let go, both on this thread, which alone draws.
+    let reached_before = count();
+    let handler = paintable.connect_invalidate_contents(move |_| counted.set(counted.get() + 1));
+    until(
+        &format!("{FRAMES} frames reach the viewfinder, one drawn"),
+        || count() >= reached_before + FRAMES && shown.get() > 0,
+    );
+    paintable.disconnect(handler);
+    let reached_while = count() - reached_before;
+    // The sink's probe goes first: a frame is taken at the queue before it
+    // reaches the sink, so every frame the sink's list holds was given
+    // under the queue's probe or before it.
+    let reached_all = removed(&sink, reached_probe, &reached);
+    let given = removed(&queue, given_probe, &given);
+    let first = *given
+        .first()
+        .unwrap_or_else(|| panic!("no frame given the viewfinder"));
+    // Frames given before the queue's probe ran reach the sink first.
+    let reached: Vec<Option<gstreamer::ClockTime>> = reached_all
+        .iter()
+        .copied()
+        .filter(|time| *time >= first)
+        .collect();
+    assert!(
+        given.iter().all(Option::is_some) && given.windows(2).all(|pair| pair[0] < pair[1]),
+        "the camera's frames, each a time later: {given:?}"
+    );
+    let mut rest = given.iter();
+    assert!(
+        reached.iter().all(|time| rest.any(|other| other == time)),
+        "reached in the order given, none twice: {reached:?} of {given:?}"
+    );
+    let newest = reached
+        .last()
+        .copied()
+        .unwrap_or_else(|| panic!("no frame given reached the sink: {given:?}"));
+    let lost = given.iter().filter(|time| **time <= newest).count() - reached.len();
+    // One frame more than reached: the one the sink held for the main
+    // context as the counting began, drawn once it ran.
+    assert!(
+        shown.get() <= reached_while + 1,
+        "drawn {} times while {reached_while} frames reached the sink, {lost} lost on the way",
+        shown.get()
+    );
+    closed(&window);
+}
+
+/// The probe `probe` taken off `element`'s sink pad, and the times it
+/// took.
+fn removed(
+    element: &gstreamer::Element,
+    probe: gstreamer::PadProbeId,
+    times: &Mutex<Vec<Option<gstreamer::ClockTime>>>,
+) -> Vec<Option<gstreamer::ClockTime>> {
+    element
+        .static_pad("sink")
+        .unwrap_or_else(|| panic!("{}'s sink pad", element.name()))
+        .remove_probe(probe);
+    times.lock().unwrap_or_else(PoisonError::into_inner).clone()
+}
+
+/// The queue that heads the viewfinder's branch, upstream of its `sink`.
+fn queue_before(sink: &gstreamer::Element) -> gstreamer::Element {
+    let mut element = sink.clone();
+    loop {
+        let factory = element.factory().map(|factory| factory.name());
+        if factory.as_deref() == Some("queue") {
+            return element;
+        }
+        element = element
+            .static_pad("sink")
+            .and_then(|pad| pad.peer())
+            .and_then(|peer| peer.parent_element())
+            .unwrap_or_else(|| panic!("no queue before the viewfinder's sink"));
+    }
+}
+
+/// The times of the frames that pass `element`'s sink pad from now on,
+/// in order, and the probe that takes them.
+fn times_at(
+    element: &gstreamer::Element,
+) -> (
+    Arc<Mutex<Vec<Option<gstreamer::ClockTime>>>>,
+    gstreamer::PadProbeId,
+) {
+    let times = Arc::new(Mutex::new(Vec::new()));
+    let probe = element
+        .static_pad("sink")
+        .and_then(|pad| {
+            pad.add_probe(
+                gstreamer::PadProbeType::BUFFER | gstreamer::PadProbeType::BUFFER_LIST,
+                {
+                    let times = Arc::clone(&times);
+                    move |_, info| {
+                        let mut times = times.lock().unwrap_or_else(PoisonError::into_inner);
+                        match &info.data {
+                            Some(gstreamer::PadProbeData::Buffer(buffer)) => {
+                                times.push(buffer.pts());
+                            }
+                            Some(gstreamer::PadProbeData::BufferList(list)) => {
+                                times.extend(list.iter().map(gstreamer::BufferRef::pts));
+                            }
+                            _ => {}
+                        }
+                        gstreamer::PadProbeReturn::Ok
+                    }
+                },
+            )
+        })
+        .unwrap_or_else(|| panic!("a probe on {}'s sink pad", element.name()));
+    (times, probe)
 }
 
 /// The frame rate, a measurement (rule 45): the camera's 30 frames a
