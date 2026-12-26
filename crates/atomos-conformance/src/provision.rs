@@ -59,7 +59,7 @@ use crate::lists::BUILT_SHARE;
 use crate::roadmap::{PATH as ROADMAP, done, is_id};
 use crate::syntax::{self, is_production, is_rust, is_test};
 use crate::workspace::{self, Member, Workspace};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}5 shipping";
@@ -861,6 +861,7 @@ pub(crate) const RULE: Rule = Rule {
     // and waiting matched to the code, both ways.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[
