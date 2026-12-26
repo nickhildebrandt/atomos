@@ -32,9 +32,13 @@ use atomos_console_model::link::{self, Link};
 use atomos_console_model::location::Location;
 use atomos_console_model::status::Status;
 use atomos_console_model::{paste, quoting, search, title};
-use atomos_desktop_kit::journal;
 use atomos_desktop_kit::label;
 use atomos_journal::Priority;
+use atomos_journal::message::console::{
+    CONSOLE_CLIPBOARD_UNREAD, CONSOLE_LAUNCH_FAILED, CONSOLE_LINK_PATTERN_REFUSED,
+    CONSOLE_SEARCH_REFUSED, CONSOLE_SHELL_END_PASSED_OVER, CONSOLE_SHELL_NOT_INSPECTED,
+    CONSOLE_SHELL_NOT_STARTED,
+};
 use vte4::prelude::*;
 
 use crate::host::{self, Request};
@@ -249,16 +253,20 @@ impl Tab {
                         tab.imp().owner.replace(Some(owner));
                         tab.exited(code, status);
                     }
-                    Ok(_) => journal::say(
+                    Ok(_) => atomos_journal::say(
                         Priority::Notice,
-                        &format!(
+                        &CONSOLE_SHELL_END_PASSED_OVER,
+                        format_args!(
                             "an end of a shell said by {sender}, not the service, is passed over"
                         ),
                     ),
-                    Err(error) => journal::failed(
+                    Err(error) => atomos_journal::say(
                         Priority::Notice,
-                        "an end of a shell said by another name was not checked",
-                        &error,
+                        &CONSOLE_SHELL_END_PASSED_OVER,
+                        format_args!(
+                            "an end of a shell said by {sender} was not checked: {}",
+                            atomos_error::said(&error)
+                        ),
                     ),
                 }
             }
@@ -303,7 +311,11 @@ impl Tab {
 
     /// Ends the tab where its shell could not be started, with the reason.
     fn failed(&self, error: &dyn std::error::Error) {
-        journal::failed(Priority::Warning, "a shell could not be started", error);
+        atomos_journal::say(
+            Priority::Warning,
+            &CONSOLE_SHELL_NOT_STARTED,
+            atomos_error::said(error),
+        );
         // A tab that never ran its shell stays to say why, as upstream's.
         self.imp().closes_on_exit.set(false);
         let reason = atomos_error::said(error);
@@ -396,7 +408,11 @@ impl Tab {
         match found {
             Ok(found) => Some(found),
             Err(error) => {
-                journal::failed(Priority::Info, "the shell's unit was not inspected", &error);
+                atomos_journal::say(
+                    Priority::Info,
+                    &CONSOLE_SHELL_NOT_INSPECTED,
+                    format_args!("{unit}: {}", atomos_error::said(&error)),
+                );
                 None
             }
         }
@@ -736,7 +752,11 @@ impl Tab {
                 if let Err(error) = launcher.launch_future(window.as_ref()).await
                     && !error.matches(gtk::DialogError::Dismissed)
                 {
-                    journal::failed(Priority::Info, "a link could not be opened", &error);
+                    atomos_journal::say(
+                        Priority::Info,
+                        &CONSOLE_LAUNCH_FAILED,
+                        format_args!("a link could not be opened: {}", atomos_error::said(&error)),
+                    );
                     tab.toast(&translated(messages::LINK_FAILED, &[] as &[&str]));
                 }
             }
@@ -757,7 +777,14 @@ impl Tab {
                 if let Err(error) = launcher.launch_future(window.as_ref()).await
                     && !error.matches(gtk::DialogError::Dismissed)
                 {
-                    journal::failed(Priority::Info, "a folder could not be shown", &error);
+                    atomos_journal::say(
+                        Priority::Info,
+                        &CONSOLE_LAUNCH_FAILED,
+                        format_args!(
+                            "a folder could not be shown: {}",
+                            atomos_error::said(&error)
+                        ),
+                    );
                     tab.toast(&translated(messages::FOLDER_FAILED, &[] as &[&str]));
                 }
             }
@@ -775,7 +802,11 @@ impl Tab {
             Ok(Some(text)) => self.paste(&text),
             Ok(None) => {}
             Err(error) => {
-                journal::failed(Priority::Info, "the clipboard could not be read", &error);
+                atomos_journal::say(
+                    Priority::Info,
+                    &CONSOLE_CLIPBOARD_UNREAD,
+                    atomos_error::said(&error),
+                );
                 self.toast(&translated(messages::PASTE_FAILED, &[] as &[&str]));
             }
         }
@@ -890,7 +921,11 @@ impl Tab {
                 terminal.search_set_regex(Some(&regex), 0);
                 terminal.search_find_previous();
             }
-            Err(error) => journal::failed(Priority::Warning, "a search was refused", &error),
+            Err(error) => atomos_journal::say(
+                Priority::Warning,
+                &CONSOLE_SEARCH_REFUSED,
+                atomos_error::said(&error),
+            ),
         }
     }
 
@@ -989,7 +1024,11 @@ pub fn compiled(patterns: &[(&str, link::Flavour)]) -> Vec<(vte4::Regex, link::F
     for (pattern, flavour) in patterns {
         match vte4::Regex::for_match(pattern, PATTERN_FLAGS) {
             Ok(regex) => regexes.push((regex, *flavour)),
-            Err(error) => journal::failed(Priority::Error, "a link pattern was refused", &error),
+            Err(error) => atomos_journal::say(
+                Priority::Error,
+                &CONSOLE_LINK_PATTERN_REFUSED,
+                format_args!("{pattern}: {}", atomos_error::said(&error)),
+            ),
         }
     }
     regexes

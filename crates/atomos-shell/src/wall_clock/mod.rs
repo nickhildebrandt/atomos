@@ -16,10 +16,12 @@ mod imp;
 
 use std::time::Duration;
 
-use atomos_desktop_kit::{journal, translation};
-use atomos_journal::Priority;
+use atomos_desktop_kit::translation;
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::message::shell::{SHELL_CLOCK_TIMER_FAILED, SHELL_ZONE_NOT_FOLLOWED};
+use atomos_journal::{Journal, Priority};
 use atomos_shell_model::clock::{self, Format};
-use atomos_system_clock::{Event, Period, SystemClock, Wall};
+use atomos_system_clock::{Event, Fault, Period, SystemClock, Wall};
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 use jiff::Timestamp;
@@ -82,9 +84,7 @@ impl WallClock {
                 return;
             };
             match event {
-                Event::Fault(fault) => {
-                    journal::say(Priority::Warning, &atomos_error::said(&fault));
-                }
+                Event::Fault(fault) => fault_said(&mut atomos_journal::Process, &fault),
                 Event::Wall | Event::WallSet | Event::Zone => clock.tick(),
             }
         }
@@ -201,11 +201,26 @@ pub fn format_of(settings: Option<&gio::Settings>) -> Format {
     )
 }
 
+/// Says the system clock's `fault` to `journal`, as the message of what
+/// failed: a timer the kernel refused, the zone not followed, or the zone's
+/// reader's panic, as every app's work's.
+fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
+    let (priority, message) = match fault {
+        Fault::Arm(_) | Fault::Read(_) => (Priority::Warning, &SHELL_CLOCK_TIMER_FAILED),
+        Fault::Unwatched(_) | Fault::Zone(_) => (Priority::Warning, &SHELL_ZONE_NOT_FOLLOWED),
+        Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
+    };
+    journal.say(priority, message, atomos_error::said(fault));
+}
+
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
     use std::rc::Rc;
 
+    use atomos_journal::message::desktop::APP_WORK_PANICKED;
+    use atomos_journal::message::shell::{SHELL_CLOCK_TIMER_FAILED, SHELL_ZONE_NOT_FOLLOWED};
+    use atomos_journal::{Priority, Recording};
     use atomos_shell_model::clock::Format;
     use atomos_system_clock::{Event, Fault};
     use glib::prelude::*;
@@ -213,7 +228,7 @@ mod tests {
     use jiff::Timestamp;
     use jiff::tz::TimeZone;
 
-    use super::WallClock;
+    use super::{WallClock, fault_said};
 
     #[test]
     fn the_system_clock_s_events_write_the_time_its_faults_are_said_and_a_gone_clock_hears_none() {
@@ -239,5 +254,48 @@ mod tests {
         );
         drop(clock);
         listener(Event::Wall);
+    }
+
+    /// Requirement: each fault of the system clock is said as the message
+    /// of what failed, with its cause: a timer refused at a warning, the
+    /// zone not followed at a warning, the zone's reader's panic as every
+    /// app's work's, at an error. Technique: one fault of each kind said to
+    /// a recording. Oracle: the shell's catalogue.
+    #[test]
+    fn each_fault_of_the_clock_is_said_as_the_message_of_what_failed() {
+        let refused = || std::io::Error::from_raw_os_error(22);
+        let unread = || {
+            "no zone"
+                .parse::<jiff::Timestamp>()
+                .expect_err("no instant")
+        };
+        let mut journal = Recording::default();
+        for fault in [
+            Fault::Arm(refused()),
+            Fault::Read(refused()),
+            Fault::Zone(unread()),
+            Fault::Panicked,
+        ] {
+            fault_said(&mut journal, &fault);
+        }
+        assert_eq!(
+            journal.said(),
+            [
+                SHELL_CLOCK_TIMER_FAILED.name,
+                SHELL_CLOCK_TIMER_FAILED.name,
+                SHELL_ZONE_NOT_FOLLOWED.name,
+                APP_WORK_PANICKED.name
+            ]
+        );
+        let cause = refused().to_string();
+        for entry in journal.of(&SHELL_CLOCK_TIMER_FAILED) {
+            assert_eq!(entry.priority, Priority::Warning);
+            assert!(entry.text.contains(&cause), "{}", entry.text);
+        }
+        let zone = &journal.of(&SHELL_ZONE_NOT_FOLLOWED)[0];
+        assert_eq!(zone.priority, Priority::Warning);
+        let cause = unread().to_string();
+        assert!(zone.text.contains(&cause), "{}", zone.text);
+        assert_eq!(journal.of(&APP_WORK_PANICKED)[0].priority, Priority::Error);
     }
 }

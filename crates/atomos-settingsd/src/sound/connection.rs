@@ -45,12 +45,15 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::settingsd::{
+    SETTINGSD_SOUND_CHANGE_REFUSED, SETTINGSD_SOUND_SERVER_REACHED,
+    SETTINGSD_SOUND_SERVER_UNREACHED, SETTINGSD_SOUND_SESSION_ENDED,
+};
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 
 use super::session::{Error, Heard, Session};
 use super::{Change, Refusal, Snapshot, requests};
-use crate::program::say;
 
 /// How long a request waits for its answer: decision 0217's ten seconds.
 pub const ANSWER: Duration = Duration::from_secs(10);
@@ -197,9 +200,9 @@ impl Connection {
             .is_some_and(|before| session.settle(before));
         for heard in &read {
             if let Heard::Refused(code) = heard {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &SETTINGSD_SOUND_CHANGE_REFUSED,
                     format_args!(
                         "the sound server refused a change (error {code}); what it holds is read again"
                     ),
@@ -249,9 +252,9 @@ impl Connection {
     fn attempt(&mut self, now: Instant, journal: &mut dyn atomos_journal::Journal) {
         match connected(&self.place) {
             Ok(stream) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Info,
+                    &SETTINGSD_SOUND_SERVER_REACHED,
                     format_args!("speaking to the sound server at {}", self.place.display()),
                 );
                 // What the session opens with is sent as the wait finds the
@@ -279,9 +282,9 @@ impl Connection {
         now: Instant,
         journal: &mut dyn atomos_journal::Journal,
     ) {
-        say(
-            journal,
+        journal.say(
             Priority::Warning,
+            &SETTINGSD_SOUND_SESSION_ENDED,
             format_args!("the sound server's session ended: {}", said(why)),
         );
         self.reached = Reached::Waiting(now);
@@ -309,9 +312,9 @@ impl Connection {
     ) {
         let wait = self.retry;
         if let Some(why) = why {
-            say(
-                journal,
+            journal.say(
                 Priority::Notice,
+                &SETTINGSD_SOUND_SERVER_UNREACHED,
                 format_args!(
                     "the sound server at {} is not reached ({}): the sound is not known, tried again in {} s",
                     self.place.display(),

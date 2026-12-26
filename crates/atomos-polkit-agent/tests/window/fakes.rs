@@ -17,6 +17,7 @@ use std::rc::Rc;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_journal::Recording;
+use atomos_journal::message::Message;
 use atomos_peer::Roots;
 use atomos_polkit_agent::authentication::Journal;
 use atomos_polkit_agent::interface;
@@ -163,7 +164,9 @@ impl World {
     }
 }
 
-/// The journal a test hands the agent, read back: one [`Recording`].
+/// The journal a test hands the agent, read back: one [`Recording`], its
+/// entries read by their messages' identities, never by their prose
+/// (decision 0256).
 #[derive(Clone, Default)]
 pub(crate) struct Said {
     recording: Rc<RefCell<Recording>>,
@@ -175,13 +178,23 @@ impl Said {
         self.recording.clone()
     }
 
-    /// The text of every entry told so far, in order.
-    pub(crate) fn lines(&self) -> Vec<String> {
+    /// The texts of the entries of `message` told so far, in order.
+    pub(crate) fn of(&self, message: &Message) -> Vec<String> {
         self.recording
             .borrow()
-            .entries
-            .iter()
+            .of(message)
+            .into_iter()
             .map(|entry| entry.text.clone())
+            .collect()
+    }
+
+    /// Every entry told so far: its message's name and its text, in order.
+    pub(crate) fn all(&self) -> Vec<(&'static str, String)> {
+        let recording = self.recording.borrow();
+        recording
+            .said()
+            .into_iter()
+            .zip(recording.entries.iter().map(|entry| entry.text.clone()))
             .collect()
     }
 }

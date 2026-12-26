@@ -52,8 +52,8 @@
 
 mod imp;
 
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::shell::{SHELL_APP_NOT_STARTED, SHELL_POWER_MENU_ENTRIES};
 use atomos_shell_model::quick_settings::{self, Device, Direction, Item, Span};
 use glib::subclass::prelude::*;
 use gtk::prelude::*;
@@ -465,7 +465,11 @@ impl QuickSettingsMenu {
                 imp.entries_due.set(false);
                 let said = menu.power_entries();
                 if imp.entries_said.borrow().as_deref() != Some(said.as_str()) {
-                    journal::say(Priority::Info, &format!("the power menu's entries: {said}"));
+                    atomos_journal::say(
+                        Priority::Info,
+                        &SHELL_POWER_MENU_ENTRIES,
+                        format_args!("the power menu's entries: {said}"),
+                    );
                     imp.entries_said.replace(Some(said));
                 }
             }
@@ -510,10 +514,13 @@ impl QuickSettingsMenu {
                 .start(&bus, &info, context.upcast_ref(), token.as_deref())
                 .await
             {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Warning,
-                    "the Settings could not be started",
-                    &error,
+                    &SHELL_APP_NOT_STARTED,
+                    format_args!(
+                        "the Settings could not be started: {}",
+                        atomos_error::said(&error)
+                    ),
                 );
             }
         });

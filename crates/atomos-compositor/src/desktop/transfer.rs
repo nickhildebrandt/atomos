@@ -50,6 +50,9 @@
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED,
+};
 use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::data_device::{DataDeviceHandler, Dropped};
 use atomos_wayland::geometry::{Logical, Point};
@@ -135,6 +138,7 @@ impl DataDeviceHandler for Desktop {
             .is_some_and(|grabbed| root_of(grabbed) == root_of(origin));
         self.said.push((
             Priority::Info,
+            &COMPOSITOR_DRAG_REFUSED,
             format!(
                 "a drag was refused: it named the serial {}, the last press of a button was {pressed}, \
                  {} button(s) are held, and the pointer's grab is {}on its window{}",
@@ -151,7 +155,11 @@ impl DataDeviceHandler for Desktop {
     }
 
     fn drag_started(&mut self) {
-        self.said.push((Priority::Info, "a drag began".to_owned()));
+        self.said.push((
+            Priority::Info,
+            &COMPOSITOR_DRAG_STARTED,
+            "a drag began".to_owned(),
+        ));
         self.pointer.implicit = None;
         self.pointer.focus = None;
         self.pointer.drag_icon_offset = Point::default();
@@ -161,8 +169,11 @@ impl DataDeviceHandler for Desktop {
     }
 
     fn drag_ended(&mut self) {
-        self.said
-            .push((Priority::Info, "a drag ended: its source went".to_owned()));
+        self.said.push((
+            Priority::Info,
+            &COMPOSITOR_DRAG_ENDED,
+            "a drag ended: its source went".to_owned(),
+        ));
         // The buttons still held were the drag's: their releases reach no
         // client.
         self.pointer.swallowed.clone_from(&self.pointer.buttons);
@@ -179,8 +190,11 @@ impl Desktop {
             Dropped::Nowhere => "cancelled, let go over no window",
             Dropped::Refused => "cancelled, its target took no type or no action",
         };
-        self.said
-            .push((Priority::Info, format!("a drag was {how}")));
+        self.said.push((
+            Priority::Info,
+            &COMPOSITOR_DRAG_ENDED,
+            format!("a drag was {how}"),
+        ));
     }
 
     /// The drag's icon and where its corner goes, where a drag shows one:

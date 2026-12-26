@@ -23,7 +23,6 @@ use atomos_journal::message::Message;
 use atomos_journal::message::device_signer::{
     DEVICE_SIGNER_CALLER_REFUSED, DEVICE_SIGNER_OPERATION_DONE, DEVICE_SIGNER_OPERATION_REFUSED,
 };
-use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_signer::admission::Admissions;
 use atomos_signer::protocol::{Answer, Operation, Request};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -117,10 +116,11 @@ impl Signer {
         while self.called_within(idle)? {
             match accept() {
                 Ok(stream) => {
-                    if let Some((priority, line)) = backoff.accepted(atomos_signer::SOCKET) {
+                    if let Some((priority, message, line)) = backoff.accepted(atomos_signer::SOCKET)
+                    {
                         journal(Served {
                             priority,
-                            message: &ACCEPTING_AGAIN,
+                            message,
                             line,
                         });
                     }
@@ -132,10 +132,10 @@ impl Signer {
                 }
                 Err(error) => {
                     let (waited, said) = backoff.failed(atomos_signer::SOCKET, &error);
-                    if let Some((priority, line)) = said {
+                    if let Some((priority, message, line)) = said {
                         journal(Served {
                             priority,
-                            message: &CONNECTION_NOT_ACCEPTED,
+                            message,
                             line,
                         });
                     }
