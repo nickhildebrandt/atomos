@@ -12,6 +12,7 @@ use atomos_output::{Output, Summary};
 use atomos_test_world::answer::Speaker;
 
 use super::booting::{refusals, starting_the_prober};
+use super::qemu::Asked;
 use super::record::Listening;
 use super::report::{Answer, Broken, BrokenClaim};
 use super::telling::{
@@ -103,12 +104,13 @@ pub(super) fn broken_by(
     let mut asked_from_the_networks = String::new();
     if let (Some(step), Some(prober)) = (from_the_networks, prober_running.as_mut()) {
         let horizons = horizons(&carried.claims);
+        let reloads = super::reloading::names_reloaded(&carried.claims)?;
         asked_from_the_networks = route.run(step, || {
             each_from_a_network(
                 (output, &counting),
                 (&asked, unbroken, &horizons),
-                &mut running,
-                prober,
+                &reloads,
+                (&mut running, prober),
             )
         })?;
     }
@@ -203,7 +205,9 @@ fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
 
 /// Each of `asked` broken from the networks while the prober asks it, and
 /// mended -- where `unbroken` does not leave it so -- told, counted, as it
-/// comes: a line each, as the daemon would say it, with how long it took.
+/// comes: a line each, as the daemon would say it, with how long it took. A
+/// claim of `reloads` asked of the machine too each time the prober holds
+/// it, by its name.
 fn each_from_a_network(
     (output, counting): (&Output, &Counting),
     (asked, unbroken, horizons): (
@@ -211,20 +215,26 @@ fn each_from_a_network(
         &BTreeMap<String, String>,
         &BTreeSet<String>,
     ),
-    image: &mut qemu::Running,
-    prober: &mut qemu::Running,
+    reloads: &BTreeMap<String, String>,
+    (image, prober): (&mut dyn Asked, &mut dyn Asked),
 ) -> Result<String, Error> {
+    let mut telling = Telling::new(output, broken_told).counted(counting);
     let mut lines = String::new();
     for (id, origin) in asked {
         let (came, took) = unless_unbroken(unbroken, id, || {
-            broken_from_a_network(image, prober, (id, horizons.contains(id)))
+            broken_from_a_network(
+                image,
+                prober,
+                (
+                    id,
+                    horizons.contains(id),
+                    reloads.get(id).map(String::as_str),
+                ),
+            )
         })?;
-        let line = report::broken_line(id, origin, &came, took);
-        if let Some(told) = broken_told(&line) {
-            output.outcome(told.outcome, &counting.next(&told.what), &told.why);
-        }
-        lines.push_str(&line);
+        lines.push_str(&report::broken_line(id, origin, &came, took));
         lines.push('\n');
+        telling.heard(&lines);
     }
     Ok(lines)
 }
@@ -246,16 +256,20 @@ fn standing_on_its_wires(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu:
 
 /// What the prober breaks from the networks, where it does: what held as
 /// the first boot's prober asked it -- the round it does not ask again --
-/// and the operator's tests as this boot's asked them, the later answer of
-/// a claim being its own. And how many are broken in all, with what held as
-/// the image answered it this boot: each counted as it is (round 15's 3.2).
+/// and the operator's tests as this boot's asked them, each boot's round
+/// read by the last answer of each claim in it. A claim that held at either
+/// is broken, one failing again at this boot found out by its mender. And
+/// how many are broken in all, with what held as the image answered it this
+/// boot: each counted as it is (round 15's 3.2).
 fn to_break(
     output: &Output,
     from_the_networks: bool,
     (first, prober_said, image_said): (&str, &str, &str),
 ) -> (BTreeMap<String, String>, Counting) {
     let asked = if from_the_networks {
-        report::held(&format!("{first}{prober_said}"), Speaker::Prober)
+        let mut held = report::held(first, Speaker::Prober);
+        held.extend(report::held(prober_said, Speaker::Prober));
+        held
     } else {
         BTreeMap::new()
     };
@@ -288,16 +302,18 @@ const ONCE_MENDED: Duration = Duration::from_secs(45);
 /// The claim `id`, which the prober asks, broken by the image, asked by the
 /// prober -- it must fail -- mended, and asked again -- it must hold. A
 /// certificate held to a `horizon` is asked beyond it first, one second past
-/// the last instant it lasts, where its horizon must fail ([`beyond`]).
+/// the last instant it lasts, where its horizon must fail ([`beyond`]). A
+/// name `reloaded` is asked of the image too each time the prober holds
+/// it ([`super::reloading::asked`]).
 fn broken_from_a_network(
-    image: &mut qemu::Running,
-    prober: &mut qemu::Running,
-    (id, horizon): (&str, bool),
+    image: &mut dyn Asked,
+    prober: &mut dyn Asked,
+    (id, horizon, reloaded): (&str, bool, Option<&str>),
 ) -> Result<Broken, Error> {
     if horizon && let Some(came) = beyond(&asked_once_more(prober, "beyond", id)?) {
         return Ok(came);
     }
-    let broke = image.told(&format!("break {id}"), BREAK, |line| {
+    let broke = image.told(&format!("break {id}"), BREAK, &|line| {
         report::done(line, "broke", id).is_some()
     })?;
     if let Some(Err(why)) = report::done(&broke, "broke", id) {
@@ -307,14 +323,14 @@ fn broken_from_a_network(
             None => Broken::None(why),
         });
     }
-    let broken = asked_until(prober, id, WHILE_BROKEN, false)?;
-    let mended = image.told(&format!("mend {id}"), ONE, |line| {
+    let broken = asked_until((prober, &mut *image), (id, reloaded), WHILE_BROKEN, false)?;
+    let mended = image.told(&format!("mend {id}"), ONE, &|line| {
         report::done(line, "mended", id).is_some()
     })?;
     if let Some(Err(why)) = report::done(&mended, "mended", id) {
         return Ok(Broken::Unmended(format!("it could not be mended: {why}")));
     }
-    let again = asked_until(prober, id, ONCE_MENDED, true)?;
+    let again = asked_until((prober, &mut *image), (id, reloaded), ONCE_MENDED, true)?;
     Ok(match (broken, again) {
         (_, Some(why)) => Broken::Unmended(format!("it does not hold again: {why}")),
         (None, None) => Broken::Held("it held while it was broken".to_owned()),
@@ -348,44 +364,40 @@ const NOT_BROKEN: &str = "it could not be broken: ";
 
 /// Ask the prober the claim `id` until it holds -- `holding` -- or fails, or
 /// `patience` is over: why it failed the last time it was asked, or nothing
-/// where it held.
+/// where it held. Where the claim's name is asked again once the image
+/// reloaded its resolver -- `reloaded` -- the image is asked it each time
+/// the prober holds it, and the claim holds where both do.
 fn asked_until(
-    prober: &mut qemu::Running,
-    id: &str,
+    (prober, image): (&mut dyn Asked, &mut dyn Asked),
+    (id, reloaded): (&str, Option<&str>),
     patience: Duration,
     holding: bool,
 ) -> Result<Option<String>, Error> {
-    let started = std::time::Instant::now();
+    let started = prober.now();
     loop {
         let line = asked_once_more(prober, "ask", id)?;
-        let why = match report::answered(&line, Speaker::Prober).map(|claim| claim.answer) {
-            Some(Answer::Held) => None,
-            Some(
-                Answer::Failed(why)
-                | Answer::Unasked(why)
-                | Answer::Unbuilt(why)
-                | Answer::Unjudged(why),
-            ) => Some(why),
-            None => Some(format!("the prober said {line:?}")),
+        let why = match report::holds(&line, Speaker::Prober) {
+            Ok(()) => super::reloading::asked(image, reloaded)?,
+            Err(why) => Some(why),
         };
-        if why.is_none() == holding || started.elapsed() >= patience {
+        if why.is_none() == holding || prober.now() - started >= patience {
             return Ok(why);
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the second between two questions to the prober: a claim's state in the guest \
-                      changes with no event the host hears, so it is asked again"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
+        // A claim's state in the guest changes with no event the host
+        // hears, so it is asked again a second on.
+        prober.pause(ASKED_AGAIN);
     }
 }
+
+/// How long the prober is left between two questions of one claim.
+const ASKED_AGAIN: Duration = Duration::from_secs(1);
 
 /// The prober told `word` of the claim `id` -- `ask`, or `beyond` -- and
 /// what it said of it. One of the operator's tests is given as long as one
 /// may take: a scan of every port, an audit.
-fn asked_once_more(prober: &mut qemu::Running, word: &str, id: &str) -> Result<String, Error> {
+fn asked_once_more(prober: &mut dyn Asked, word: &str, id: &str) -> Result<String, Error> {
     let once = if report::operators(id) { A_TEST } else { ONCE };
-    prober.told(&format!("{word} {id}"), once, |line| {
+    prober.told(&format!("{word} {id}"), once, &|line| {
         report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == id)
     })
 }
@@ -482,16 +494,277 @@ pub(super) fn broken_summary(display: &str, claims: &[BrokenClaim]) -> Summary {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::time::Duration;
 
     use atomos_output::{Output, Summary};
 
     use super::{
-        CONSOLE_WHILE_BROKEN, beyond, broken_summary, horizons, none_refused, to_break,
-        told_while_broken, unless_unbroken, while_broken,
+        A_TEST, BREAK, CONSOLE_WHILE_BROKEN, ONCE, ONCE_MENDED, ONE, WHILE_BROKEN, beyond,
+        broken_from_a_network, broken_summary, each_from_a_network, horizons, none_refused,
+        to_break, told_while_broken, unless_unbroken, while_broken,
     };
-    use crate::testing::report::{Broken, BrokenClaim};
+    use crate::testing::disturbing::tests::Scripted;
+    use crate::testing::reloading::RELOADING;
+    use crate::testing::report::{self, Broken, BrokenClaim};
+    use crate::testing::telling::Counting;
+
+    /// The breaking run's image, answering `answers` in turn: each breaker
+    /// and mender waited for as long as one may take, a reload as long as
+    /// it may.
+    fn image(answers: &[&str]) -> Scripted {
+        Scripted::saying(answers).within(|line| {
+            if line.starts_with("reloaded ") {
+                RELOADING
+            } else if line.starts_with("break ") {
+                BREAK
+            } else {
+                ONE
+            }
+        })
+    }
+
+    /// The prober, answering `answers` in turn: each claim asked within a
+    /// port scan's patience, an operator's test within its own.
+    fn prober(answers: &[&str]) -> Scripted {
+        Scripted::saying(answers).within(|line| {
+            if report::operators(line.split(' ').nth(1).unwrap_or_default()) {
+                A_TEST
+            } else {
+                ONCE
+            }
+        })
+    }
+
+    const NAME: &str = "atomos-reloaded.lan.example.org";
+
+    #[test]
+    fn each_claim_the_prober_asks_is_broken_asked_mended_and_asked_again_a_line_each() {
+        // Requirement: Q-239's breaking run from the networks, and
+        // networks:lease_names_reloaded (decision 0076) -- each claim that
+        // held broken by the image, asked by the prober until it fails,
+        // mended and asked until it holds again; a lease's name the prober
+        // holds asked of the image after its reload each time, the claim
+        // holding only where both do; one the run leaves unbroken answered
+        // as such; a line each, counted as it comes. Technique: scenario
+        // with a scripted image and prober, the order of what each was
+        // told. Oracle: docs/boot/testd.md, `break`, `mend`, `ask` and
+        // `reloaded`; the breaking run's lines (report::broken_line).
+        let output = Output::new(false);
+        let counting = Counting::saying(&output, 3, "broken");
+        let asked = BTreeMap::from([
+            (
+                "networks:lease_names_reloaded/lan".to_owned(),
+                "networks.dhcp:14".to_owned(),
+            ),
+            ("ssh:closed/lan".to_owned(), "networks.role:9".to_owned()),
+            ("tests:page".to_owned(), "tests.http:7".to_owned()),
+        ]);
+        let unbroken = BTreeMap::from([("tests:page".to_owned(), "tests:*".to_owned())]);
+        let reloads = BTreeMap::from([(
+            "networks:lease_names_reloaded/lan".to_owned(),
+            NAME.to_owned(),
+        )]);
+        let mut image = image(&[
+            "TESTD broke networks:lease_names_reloaded/lan",
+            &format!("TESTD reloaded {NAME}\tanswered with nothing"),
+            "TESTD mended networks:lease_names_reloaded/lan",
+            &format!("[ 9.1] atomos-testd[1]: TESTD reloaded {NAME}\r"),
+            "TESTD broke ssh:closed/lan",
+            "TESTD mended ssh:closed/lan",
+        ]);
+        let mut prober = prober(&[
+            "TESTD probed ok networks:lease_names_reloaded/lan [networks.dhcp:14]",
+            "TESTD probed ok networks:lease_names_reloaded/lan [networks.dhcp:14]",
+            "TESTD probed failed ssh:closed/lan [networks.role:9]\tport 22 open",
+            "TESTD probed ok ssh:closed/lan [networks.role:9]",
+        ]);
+        let lines = each_from_a_network(
+            (&output, &counting),
+            (&asked, &unbroken, &BTreeSet::new()),
+            &reloads,
+            (&mut image, &mut prober),
+        )
+        .expect("broken from the networks");
+        // Each line ends with how long breaking it took: none where it was
+        // not broken.
+        let (lines, took): (Vec<&str>, Vec<&str>) = lines
+            .lines()
+            .map(|line| line.rsplit_once("\ttook=").expect("how long it took"))
+            .unzip();
+        assert_eq!(
+            lines,
+            [
+                "TESTD broken failed networks:lease_names_reloaded/lan [networks.dhcp:14]\tthe \
+                 name is not answered as before once the machine reloaded its resolver: answered \
+                 with nothing",
+                "TESTD broken failed ssh:closed/lan [networks.role:9]\tport 22 open",
+                "TESTD broken none tests:page [tests.http:7]\tanswered, and not broken in this \
+                 run: --unbroken tests:*",
+            ]
+        );
+        assert!(
+            took.iter().all(|took| took.parse::<u64>().is_ok()) && took[2] == "0",
+            "{took:?}"
+        );
+        assert_eq!(
+            image.done,
+            [
+                "break networks:lease_names_reloaded/lan".to_owned(),
+                format!("reloaded {NAME}"),
+                "mend networks:lease_names_reloaded/lan".to_owned(),
+                format!("reloaded {NAME}"),
+                "break ssh:closed/lan".to_owned(),
+                "mend ssh:closed/lan".to_owned(),
+            ]
+        );
+        assert_eq!(
+            prober.done,
+            [
+                "ask networks:lease_names_reloaded/lan",
+                "ask networks:lease_names_reloaded/lan",
+                "ask ssh:closed/lan",
+                "ask ssh:closed/lan"
+            ]
+        );
+        // Each of the three told as it came, counted.
+        assert_eq!(counting.next("x"), "x 4 of 3");
+    }
+
+    #[test]
+    fn a_claim_broken_from_the_networks_comes_out_as_its_breaker_mender_and_prober_say() {
+        // Requirement: Q-239, Q-230 -- a breaker that held, one that would
+        // not run and one the claim has none of, a mender that would not,
+        // a claim that held while broken or did not hold again, and a
+        // horizon asked beyond it first (M3.150), each said as what it is.
+        // Technique: partition of the ways a claim comes out, each with a
+        // scripted image and prober. Oracle: the breaking run's words
+        // (docs/boot/testd.md, `break`, `mend`, `beyond`).
+        let came = |(horizon, reloaded): (bool, Option<&str>),
+                    image_says: &[&str],
+                    prober_says: &[&str]| {
+            let (mut image, mut prober) = (image(image_says), prober(prober_says));
+            let came =
+                broken_from_a_network(&mut image, &mut prober, ("tests:clock", horizon, reloaded))
+                    .expect("asked");
+            (came, prober.passed)
+        };
+        let held = "TESTD probed ok tests:clock [tests.tls:9]";
+        let failed = "TESTD probed failed tests:clock [tests.tls:9]\tno answer";
+        let within = "TESTD probed failed tests:clock [tests.tls:9]\thorizon: the certificate \
+                      ends in 23h, within its horizon of 1d";
+        let (broke, mended) = ("TESTD broke tests:clock", "TESTD mended tests:clock");
+        // Its horizon held beyond it: no breaker asked.
+        assert_eq!(
+            came((true, None), &[], &[held]).0,
+            Broken::Held(
+                "its horizon held one second past the last instant its certificate lasts"
+                    .to_owned()
+            )
+        );
+        // Failed beyond it as it must, then broken, failed, mended, held.
+        assert_eq!(
+            came((true, None), &[broke, mended], &[within, failed, held]).0,
+            Broken::Failed("no answer".to_owned())
+        );
+        // A breaker that would not run is wrong; a claim without one says
+        // why.
+        assert_eq!(
+            came(
+                (false, None),
+                &["TESTD broke tests:clock\tit could not be broken: no such unit"],
+                &[]
+            )
+            .0,
+            Broken::Unmended("it could not be broken: no such unit".to_owned())
+        );
+        assert_eq!(
+            came(
+                (false, None),
+                &["TESTD broke tests:clock\tno breaker of its kind"],
+                &[]
+            )
+            .0,
+            Broken::None("no breaker of its kind".to_owned())
+        );
+        // A mender that would not.
+        assert_eq!(
+            came(
+                (false, None),
+                &[broke, "TESTD mended tests:clock\tstill stopped"],
+                &[failed]
+            )
+            .0,
+            Broken::Unmended("it could not be mended: still stopped".to_owned())
+        );
+        // Held all the while it was broken -- asked once a second of the
+        // prober's, ten seconds long -- and at once once mended.
+        let (holding, passed) = came((false, None), &[broke, mended], &[held; 12]);
+        assert_eq!(
+            holding,
+            Broken::Held("it held while it was broken".to_owned())
+        );
+        assert_eq!(passed, WHILE_BROKEN);
+        // Failed once broken, and never held again within its 45 seconds.
+        let (unmended, passed) = came((false, None), &[broke, mended], &[failed; 47]);
+        assert_eq!(
+            unmended,
+            Broken::Unmended("it does not hold again: no answer".to_owned())
+        );
+        assert_eq!(passed, ONCE_MENDED);
+        // A name the machine keeps through its reload holds only where the
+        // machine answers it too.
+        let reloaded = format!("TESTD reloaded {NAME}");
+        let (kept, _) = came(
+            (false, Some(NAME)),
+            &[
+                broke,
+                &format!("{reloaded}\tanswered with nothing"),
+                mended,
+                &reloaded,
+            ],
+            &[held, held],
+        );
+        assert_eq!(
+            kept,
+            Broken::Failed(
+                "the name is not answered as before once the machine reloaded its resolver: \
+                 answered with nothing"
+                    .to_owned()
+            )
+        );
+    }
+
+    #[test]
+    fn a_prober_or_an_image_that_does_not_answer_ends_the_breaking_from_the_networks() {
+        // Requirement: a daemon that says nothing in time is an error of
+        // the run, never a claim's outcome. Technique: error guessing --
+        // a silent image, a silent prober. Oracle: the waits' own words.
+        let output = Output::new(false);
+        let counting = Counting::saying(&output, 1, "broken");
+        let asked = BTreeMap::from([("ssh:closed/lan".to_owned(), "networks.role:9".to_owned())]);
+        for (image_says, prober_says, why) in [
+            (
+                &[][..],
+                &[][..],
+                "nothing answered \"break ssh:closed/lan\"",
+            ),
+            (
+                &["TESTD broke ssh:closed/lan"][..],
+                &[][..],
+                "nothing answered \"ask ssh:closed/lan\"",
+            ),
+        ] {
+            let failed = each_from_a_network(
+                (&output, &counting),
+                (&asked, &BTreeMap::new(), &BTreeSet::new()),
+                &BTreeMap::new(),
+                (&mut image(image_says), &mut prober(prober_says)),
+            )
+            .expect_err("not answered");
+            assert_eq!(failed.to_string(), why);
+        }
+    }
 
     fn claim(id: &str, broken: Broken) -> BrokenClaim {
         BrokenClaim {
@@ -632,7 +905,9 @@ mod tests {
         // Q-239's count, each claim that held once.
         let output = Output::new(false);
         let first = "TESTD probed ok a:one [a:1]\nTESTD probed failed a:two [a:2]\tno\n";
-        let prober = "TESTD probed ok tests:three [tests.three:3:5]\n";
+        // a:one held at the first boot and fails at this one: held once.
+        let prober = "TESTD probed ok tests:three [tests.three:3:5]\n\
+                      TESTD probed failed a:one [a:1]\tno\n";
         let image = "TESTD ok b:one [b:1]\nTESTD failed b:two [b:2]\tno\n";
         let (asked, counting) = to_break(&output, true, (first, prober, image));
         assert_eq!(

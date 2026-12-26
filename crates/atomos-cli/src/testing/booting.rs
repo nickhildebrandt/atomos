@@ -21,7 +21,7 @@ use super::connections::Windows;
 use super::disturbing::{Disturbance, Disturbed, Machines};
 use super::handing::{aired, handed, opened};
 use super::impairment::Conditions;
-use super::qemu::Running;
+use super::qemu::{Asked, Running};
 use super::record::Listening;
 use super::report::Answer;
 use super::telling::{
@@ -30,8 +30,8 @@ use super::telling::{
 };
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
-    MACHINE_STARTED, PROBER_MEMORY, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring, disturbing,
-    measuring, plan, pulling, qemu, report, switch,
+    MACHINE_STARTED, PROBER_MEMORY, PROBER_STARTED, PROBING, RELOADS, STANDING, Shadow, Wiring,
+    disturbing, measuring, plan, pulling, qemu, report, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -880,22 +880,80 @@ fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running, Er
     Ok(running)
 }
 
-/// Each flood of `floods` the prober held, as it said in `prober_said`,
-/// asked again between two counts of the image's table
-/// ([`super::flooding::counted`]): the prober's lines from then on.
-fn floods_counted(
-    (image, prober): (&mut Running, &mut Running),
-    floods: &[String],
-    prober_said: &str,
-) -> Result<String, Error> {
-    let held = report::held(prober_said, Speaker::Prober);
-    let image = &mut |line: &str, patience, answered: &dyn Fn(&str) -> bool| {
-        image.told(line, patience, answered)
-    };
-    let prober = &mut |line: &str, patience, answered: &dyn Fn(&str) -> bool| {
-        prober.told(line, patience, answered)
-    };
-    super::flooding::counted((image, prober), floods, &held)
+/// The steps of a boot after the prober's round, each on the route where
+/// the image carries a claim it asks and a prober asks it: each flood the
+/// prober held asked again between two counts of the image's table
+/// ([`super::flooding::counted`]), and then each lease's name the prober's
+/// client keeps asked of the image once more after it reloaded its
+/// resolver ([`super::reloading::checked`]).
+struct AfterTheRound {
+    /// The claims a flood is asked by, in their order.
+    floods: Vec<String>,
+    /// The step that counts the table around each flood, where there is one.
+    flooding: Option<usize>,
+    /// The step that asks each name after the reload, where there is one.
+    reloading: Option<usize>,
+}
+
+/// The step the floods are asked in.
+const FLOODED: &str = "Count its connection table around each flood";
+
+/// The step each lease's name is asked again in, once the machine reloaded
+/// its resolver.
+const RELOADED: &str = "Ask each lease's name again once it reloaded its resolver";
+
+impl AfterTheRound {
+    /// The steps put on `route` for the claims file `claims`, where a
+    /// prober is `probed`: a claim of the reload refused there, before any
+    /// machine starts, where it is not of its fields.
+    fn planned(route: &atomos_output::Route, claims: &str, probed: bool) -> Result<Self, Error> {
+        let floods = super::flooding::flooded(claims);
+        let names = super::reloading::names_reloaded(claims)?;
+        Ok(Self {
+            flooding: (probed && !floods.is_empty()).then(|| route.add_timed(FLOODED, FLOODS)),
+            reloading: (probed && !names.is_empty()).then(|| route.add_timed(RELOADED, RELOADS)),
+            floods,
+        })
+    }
+
+    /// What the prober said, `prober_said`, and after it what each step
+    /// on `route` added -- the prober's lines from then on, as a claim is
+    /// answered by its last line --, told on `output` and heard by
+    /// `listening` as each step adds it: a claim the prober's round told
+    /// is told again where its answer changed, and counted once, as it was
+    /// there. Nothing is asked where there is no prober.
+    ///
+    /// # Errors
+    ///
+    /// A machine that could not be told, or said nothing in time; a claim
+    /// of the reload not of its fields.
+    fn ran(
+        &self,
+        (route, output, listening): (&atomos_output::Route, &Output, Option<Listening<'_>>),
+        (image, prober): (&mut dyn Asked, Option<&mut dyn Asked>),
+        (claims, prober_said): (&str, String),
+    ) -> Result<String, Error> {
+        let Some(prober) = prober else {
+            return Ok(prober_said);
+        };
+        let from = prober_said.len();
+        let mut telling =
+            super::telling::Telling::new(output, |line: &str| answer_told(line, Speaker::Prober))
+                .listened(listening);
+        let mut said = prober_said;
+        if let Some(step) = self.flooding {
+            let counted = route.run(step, || {
+                super::flooding::counted((&mut *image, prober), &self.floods, &said)
+            })?;
+            said.push_str(&counted);
+            telling.heard(said.get(from..).unwrap_or_default());
+        }
+        if let Some(step) = self.reloading {
+            said = route.run(step, || super::reloading::checked(image, claims, said))?;
+            telling.heard(said.get(from..).unwrap_or_default());
+        }
+        Ok(said)
+    }
 }
 
 /// What a run asks of a machine: its name as said, the disturbances it
@@ -935,10 +993,7 @@ pub(super) fn asked_by_both(
     let answering = route.add_timed(FROM_INSIDE, ASKED_INSIDE);
     let probing = prober.map(|_| route.add_timed(FROM_EVERY_NETWORK, ASKED_OUTSIDE));
     let testing = operators_step(&route, carried, prober);
-    let floods = super::flooding::flooded(&carried.claims);
-    let flooding = prober
-        .filter(|_| !floods.is_empty())
-        .map(|_| route.add_timed("Count its connection table around each flood", FLOODS));
+    let after = AfterTheRound::planned(&route, &carried.claims, prober.is_some())?;
     let measuring = measuring::step(&route, measured);
     route.plan();
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
@@ -989,15 +1044,16 @@ pub(super) fn asked_by_both(
         }
         _ => prober_said,
     };
-    let prober_said = match (flooding, prober_running.as_mut()) {
-        (Some(step), Some(prober)) => {
-            let counted = route.run(step, || {
-                floods_counted((&mut running, prober), &floods, &prober_said)
-            })?;
-            prober_said + &counted
-        }
-        _ => prober_said,
-    };
+    let prober_said = after.ran(
+        (&route, output, listening),
+        (
+            &mut running,
+            prober_running
+                .as_mut()
+                .map(|prober| prober as &mut dyn Asked),
+        ),
+        (&carried.claims, prober_said),
+    )?;
     let disturbed = if disturbs(disturbing, (&image_said, &prober_said)) {
         disturbing::disturbed(
             output,
@@ -1005,7 +1061,9 @@ pub(super) fn asked_by_both(
             &mut Machines {
                 image: &mut running,
                 cards: image.cards.len(),
-                prober: prober_running.as_mut(),
+                prober: prober_running
+                    .as_mut()
+                    .map(|prober| prober as &mut dyn Asked),
                 dialled,
                 member,
                 failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world),
@@ -1052,7 +1110,7 @@ pub(super) fn starting_the_prober(wires: usize) -> String {
 ///
 /// The image's line to its daemon cannot be written, or it does not answer
 /// within an answer's patience.
-pub(super) fn refusals(running: &mut Running, carried: &Carried) -> Result<String, Error> {
+pub(super) fn refusals(running: &mut dyn Asked, carried: &Carried) -> Result<String, Error> {
     let id = atomos_config::expectations::NOTHING_DENIED;
     if !carried
         .claims
@@ -1061,7 +1119,7 @@ pub(super) fn refusals(running: &mut Running, carried: &Carried) -> Result<Strin
     {
         return Ok(String::new());
     }
-    let line = running.told(&format!("ask {id}"), ANSWERING, |line| {
+    let line = running.told(&format!("ask {id}"), ANSWERING, &|line| {
         answer_told(line, Speaker::Machine).is_some_and(|told| told.id == id)
     })?;
     Ok(line + "\n")
@@ -1099,6 +1157,148 @@ mod tests {
     use atomos_test_world::answer::Speaker;
 
     use super::super::tests::{wire, wired};
+    use super::AfterTheRound;
+    use crate::testing::disturbing::tests::Scripted;
+    use crate::testing::flooding::{COUNTING, FLOODING};
+    use crate::testing::reloading::RELOADING;
+
+    /// A claims file of a flood and of a name kept through a reload.
+    const AFTER: &str = "firewall:synproxy/fibre/22\t4\tnetworks.internet:9\tsynproxied\tfibre\t\
+                         tcp/22\t7\n\
+                         networks:lease_names_reloaded/lan\t3\tnetworks.dhcp.range:14\t\
+                         names-reloaded\tlan\tatomos-reloaded.lan.office.example.com\t\
+                         02:00:00:00:4e:06\n";
+
+    /// What the prober said of its round where it held both.
+    const ROUND: &str = "TESTD probed ok firewall:synproxy/fibre/22 [networks.internet:9]\n\
+                         TESTD probed ok networks:lease_names_reloaded/lan \
+                         [networks.dhcp.range:14]\n\
+                         TESTD probed summary 2 answered, 0 failed\n";
+
+    #[test]
+    fn after_the_round_the_floods_and_the_reload_are_steps_of_their_own_each_failure_told_as_it_comes()
+     {
+        // Requirement: CONTRIBUTING §6b, the route first and a failed claim
+        // said where it fails -- the floods counted and each lease's name
+        // asked again once the machine reloaded its resolver are each a
+        // step on the route, and a claim the prober's round told as held
+        // is told again, as it failed there, and heard by the run's record.
+        // Technique: state transition over a scripted machine and prober,
+        // each step failing its claim. Oracle: docs/cli.md, a test's route
+        // and its timeline; docs/boot/testd.md, `tracked` and `reloaded`.
+        let output = atomos_output::Output::new(false);
+        let route = output.route("Test gw");
+        let after = AfterTheRound::planned(&route, AFTER, true).expect("planned");
+        assert_eq!((after.flooding, after.reloading), (Some(0), Some(1)));
+        route.plan();
+        let run = tempfile::Builder::new()
+            .prefix("atomos-cli-test-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let subject = crate::testing::record::Subject::new(
+            "gw",
+            (Path::new("gw.efi"), None, None),
+            run.path(),
+        );
+        let file = run.path().join("events.jsonl");
+        let recording = crate::testing::record::Recording::new(
+            &[crate::command_line::arguments::Report {
+                format: crate::command_line::arguments::ReportFormat::Events,
+                file: file.clone(),
+            }],
+            std::time::SystemTime::now(),
+        )
+        .expect("begun");
+        let kinds = std::collections::BTreeMap::new();
+        let listening = Some(crate::testing::record::Listening {
+            recording: &recording,
+            subject: &subject,
+            phase: crate::testing::record::Phase::First,
+            kinds: &kinds,
+        });
+        let mut image = Scripted::saying(&[
+            "TESTD tracked 212 167772",
+            "TESTD tracked 31000 167772",
+            "TESTD reloaded atomos-reloaded.lan.office.example.com\tanswered with nothing",
+        ])
+        .within(|line| {
+            if line == "tracked" {
+                COUNTING
+            } else {
+                RELOADING
+            }
+        });
+        let mut prober =
+            Scripted::saying(&["TESTD probed ok firewall:synproxy/fibre/22 [networks.internet:9]"])
+                .within(|_| FLOODING);
+        let said = after
+            .ran(
+                (&route, &output, listening),
+                (&mut image, Some(&mut prober)),
+                (AFTER, ROUND.to_owned()),
+            )
+            .expect("asked");
+        assert_eq!(
+            said,
+            format!(
+                "{ROUND}TESTD probed failed firewall:synproxy/fibre/22 [networks.internet:9]\tthe \
+                 flood left 30788 more entries in the connection table, from 212 to 31000, where \
+                 the SYN proxy's thresholds keep a flood to 10485, a 16th of its 167772\n\
+                 TESTD probed failed networks:lease_names_reloaded/lan [networks.dhcp.range:14]\t\
+                 the name is not answered as before once the machine reloaded its resolver: \
+                 answered with nothing\n"
+            )
+        );
+        assert_eq!(
+            image.done,
+            [
+                "tracked",
+                "tracked",
+                "reloaded atomos-reloaded.lan.office.example.com"
+            ]
+        );
+        assert_eq!(prober.done, ["ask firewall:synproxy/fibre/22"]);
+        // Each failure told as its step added it, and heard once.
+        let stream = std::fs::read_to_string(&file).expect("written");
+        assert_eq!(stream.matches("\"event\":\"attempt.finished\"").count(), 2);
+    }
+
+    #[test]
+    fn no_step_comes_after_the_round_where_no_prober_asks_or_nothing_is_claimed_of_it() {
+        // Requirement: a step is on the route only where it asks something
+        // -- a prober, and a claim of its kind --, a claims file whose name
+        // is short of its fields refused before any machine starts, and a
+        // run without a prober asks nothing. Technique: partition -- no
+        // prober, no such claim, a claim short of a field. Oracle:
+        // docs/cli.md, a test's route.
+        let output = atomos_output::Output::new(false);
+        let route = output.route("Test gw");
+        for (claims, probed) in [(AFTER, false), ("", true)] {
+            let after = AfterTheRound::planned(&route, claims, probed).expect("planned");
+            assert_eq!((after.flooding, after.reloading), (None, None));
+        }
+        let short = "networks:lease_names_reloaded/lan\t3\tnetworks.dhcp.range:14\t\
+                     names-reloaded\tlan\t02:00:00:00:4e:06\n";
+        let refused = AfterTheRound::planned(&route, short, true)
+            .err()
+            .expect("refused");
+        assert!(
+            atomos_error::said(refused.as_ref()).starts_with("a claim of the kind names-reloaded "),
+            "{}",
+            atomos_error::said(refused.as_ref())
+        );
+        let after = AfterTheRound::planned(&route, AFTER, false).expect("planned");
+        let mut image = Scripted::saying(&[]);
+        let said = after
+            .ran(
+                (&route, &output, None),
+                (&mut image, None),
+                (AFTER, ROUND.to_owned()),
+            )
+            .expect("nothing asked");
+        assert_eq!(said, ROUND);
+        assert!(image.done.is_empty(), "{:?}", image.done);
+    }
 
     #[test]
     fn the_answers_are_waited_for_past_the_longest_a_claim_is_given() {
