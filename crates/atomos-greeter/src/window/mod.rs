@@ -124,6 +124,10 @@ impl Window {
     fn connected(&self) {
         let imp = self.imp();
         self.set_title(Some(&translated(text::LOGIN_WINDOW)));
+        // The clock's minute lays the window out again: the list of people
+        // shows its scrollbar only for a person's motion, as an app's does
+        // (R22.11).
+        atomos_desktop_kit::pointer::synthetic_motion_stopped(self);
         atomos_desktop_kit::motion::content(&imp.pages);
         label::set_button(&*imp.not_listed, messages::NOT_LISTED, translated);
         imp.not_listed.connect_clicked(glib::clone!(
