@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A client's connection to the login daemon, `de.ts13.atomos.Login`: the
-//! socket the compositor connected and handed on at descriptor 3, the first
-//! after the standard streams, which `ATOMOS_LOGIN_SOCKET=3` names. A
-//! client never connects by itself: the daemon answers the leader of the
-//! client's session, the compositor, alone (`docs/desktop/login.md`, "Who
-//! is answered").
+//! client connects to the daemon's socket itself, at the path it is given
+//! ([`connected`]), and inherits no descriptor. The daemon answers the
+//! login screen by the unit it runs in, the control group the kernel names
+//! for the process that connected: its own unit, `atomos-greeter.service`,
+//! in the session slice of the greeter's account. A lock screen is
+//! answered by the leader's check, as decided for it
+//! (`docs/desktop/login.md`, "Who is answered").
 //!
 //! The socket is watched on GLib's main loop and never waited on: a call is
 //! queued and sent as far as the socket takes it, the rest once it takes
@@ -28,22 +30,15 @@
 //! another.
 
 use std::cell::{Cell, RefCell};
-use std::os::fd::{AsRawFd as _, OwnedFd};
+use std::os::fd::AsRawFd as _;
 use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{self, Message};
 use serde_json::{Map, Value};
-
-/// The variable the compositor names the socket's number in.
-pub const VARIABLE: &str = "ATOMOS_LOGIN_SOCKET";
-
-/// The one number the variable may name: where `atomos-syscall`'s
-/// `take_inherited` takes the first descriptor a process inherited, and
-/// where the compositor places the socket.
-pub const NUMBER: &str = "3";
 
 /// The longest message read: the daemon's own longest (64 KiB), which its
 /// replies are far shorter than.
@@ -54,24 +49,18 @@ pub const LONGEST: usize = 64 * 1024;
 /// reply that does not come within it is a daemon that hangs.
 pub const REPLY_WITHIN: Duration = Duration::from_secs(60);
 
-/// Why the socket could not be taken, or the connection was lost.
+/// Why the daemon could not be reached, or the connection was lost.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The variable is not set: no compositor handed a connection on.
-    #[error("{VARIABLE} is not set: the compositor hands the login daemon's connection on")]
-    Unset,
-    /// The variable named another number than [`NUMBER`].
-    #[error("{VARIABLE}={value:?} names no descriptor the compositor hands on: it is {NUMBER}")]
-    Number {
-        /// What it said.
-        value: String,
+    /// Nothing listens at the socket's path, or the connection was refused.
+    #[error("the login daemon could not be reached at {path}")]
+    Unreachable {
+        /// Where it was asked.
+        path: PathBuf,
+        /// What the kernel answered.
+        #[source]
+        source: std::io::Error,
     },
-    /// The descriptor could not be taken.
-    #[error("the descriptor {NUMBER} could not be taken")]
-    Taken(#[source] std::io::Error),
-    /// The descriptor is no socket of the Unix domain.
-    #[error("the descriptor {NUMBER} is no Unix socket")]
-    Socket,
     /// The connection failed, or the daemon ended it.
     #[error("the login daemon's connection failed")]
     Connection(#[source] atomos_varlink::connection::Error),
@@ -98,39 +87,19 @@ pub enum Heard {
     Lost(Error),
 }
 
-/// The socket the variable's `value` names, taken by `take_inherited`:
-/// the descriptor becomes this process's, closed on `exec`, and is checked
-/// to be a Unix socket. Called once, before GTK opens anything.
+/// A connection to the login daemon on its socket at `path`, made by this
+/// process -- the one the daemon judges by its unit -- and closed on
+/// `exec`. Made once, before GTK opens anything.
 ///
 /// # Errors
 ///
-/// [`Error::Number`], [`Error::Taken`] or [`Error::Socket`].
-pub fn taken(value: &str) -> Result<UnixStream, Error> {
-    if value != NUMBER {
-        return Err(Error::Number {
-            value: value.to_owned(),
-        });
-    }
-    let descriptors =
-        atomos_syscall::io::take_inherited(1).map_err(|errno| Error::Taken(errno.into()))?;
-    socket(descriptors)
-}
-
-/// The one descriptor taken, where it is a socket of the Unix domain.
-///
-/// # Errors
-///
-/// [`Error::Socket`] for any other descriptor, or for none or more.
-pub fn socket(descriptors: Vec<OwnedFd>) -> Result<UnixStream, Error> {
-    match <[OwnedFd; 1]>::try_from(descriptors) {
-        Ok([descriptor])
-            if atomos_syscall::net::sockopt::socket_domain(&descriptor)
-                .is_ok_and(|family| family == atomos_syscall::net::AddressFamily::UNIX) =>
-        {
-            Ok(UnixStream::from(descriptor))
-        }
-        _ => Err(Error::Socket),
-    }
+/// [`Error::Unreachable`] where nothing listens at `path`, or the
+/// connection is refused.
+pub fn connected(path: &Path) -> Result<UnixStream, Error> {
+    UnixStream::connect(path).map_err(|source| Error::Unreachable {
+        path: path.to_owned(),
+        source,
+    })
 }
 
 /// The connection to the login daemon.

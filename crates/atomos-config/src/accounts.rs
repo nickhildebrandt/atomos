@@ -219,6 +219,14 @@ pub const DRAWING: Own = Own {
     module: "desktop",
 };
 
+/// The login screen and its compositor, on a machine with the desktop
+/// that carries the greeter (roadmap M22.366): the account the login
+/// daemon answers the login screen's unit as.
+pub const GREETER: Own = Own {
+    name: "atomos-greeter",
+    module: "desktop",
+};
+
 /// The scan service, on a machine with the desktop (decision 0224): the
 /// keys of the scanners a person confirmed are its own.
 pub const SCANNER: Own = Own {
@@ -255,6 +263,7 @@ pub const ATOMOS: &[Own] = &[
     REALTIME,
     SEARCH_FEED,
     DRAWING,
+    GREETER,
     SCANNER,
     SIGNER,
 ];

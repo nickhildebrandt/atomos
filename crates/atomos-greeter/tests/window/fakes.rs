@@ -600,9 +600,9 @@ impl Daemon {
         }
     }
 
-    /// A connection to it, as the compositor makes one for the greeter.
+    /// A connection to it, made as the greeter makes its own.
     pub(crate) fn connect(&self) -> UnixStream {
-        UnixStream::connect(self.directory.path().join("socket"))
+        atomos_login_client::connection::connected(&self.directory.path().join("socket"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
