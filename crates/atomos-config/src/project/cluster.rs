@@ -145,6 +145,10 @@ pub const K3S_SETTINGS: &str = "/etc/rancher/k3s/config.yaml";
 /// k3s's unit.
 pub const K3S_UNIT: &str = "k3s.service";
 
+/// The directory of k3s's settings' drop-ins, which k3s reads beside its
+/// settings, after them, each in the order of its name (`config.yaml.d`).
+pub const K3S_SETTINGS_DROP_INS: &str = "/etc/rancher/k3s/config.yaml.d";
+
 /// The unit that lays the cluster's authorities down before k3s starts.
 pub const AUTHORITIES_UNIT: &str = "atomos-k3s-authorities.service";
 
@@ -190,16 +194,27 @@ pub const CLUSTER_DATASET: &str = "atomos-k3s";
 /// disk is full and the cluster with it.
 pub const CLUSTER_RESERVATION: u64 = 1 << 30;
 
-/// The workload's slice, [`crate::layers::WORKLOAD`] -- where k3s and every
-/// pod it starts run, below the base (decision 0152; Q-623) -- as the
-/// kubelet names a root of its control groups:
-/// with systemd's driver, `/workload` is the slice `workload.slice`, and the
-/// pods' slice below it `workload-kubepods.slice`.
-pub const PODS_ROOT: &str = "/workload";
+/// The subgroup of k3s's control group its own processes run in
+/// (`DelegateSubgroup=`): k3s, containerd, etcd and the containers' shims.
+/// The control group a unit delegates may hold processes or enable
+/// controllers for its children, not both (cgroup v2's rule of no internal
+/// processes), and the kubelet enables them in it for its pods (roadmap
+/// M11.22).
+pub const K3S_SUBGROUP: &str = "supervisor";
 
-/// The pods' slice under [`crate::layers::WORKLOAD`], as the kubelet makes it from
-/// [`PODS_ROOT`].
-pub const PODS_SLICE: &str = "workload.slice/workload-kubepods.slice";
+/// The kubelet's root of control groups: k3s's own, which its unit
+/// delegates to it (`Delegate=`) in the workload's slice,
+/// [`crate::layers::WORKLOAD`] -- where k3s and every pod it starts run,
+/// below the base (decision 0152; Q-623). k3s runs the kubelet and runc
+/// with the control-group file system's driver there, so that what the
+/// kubelet, runc and `KubeVirt`'s `virt-handler` write below it -- a
+/// hotplugged volume's device among it -- has one writer and is never
+/// rewritten by systemd (roadmap M11.22, measurement 0408).
+pub const PODS_ROOT: &str = "/workload.slice/k3s.service";
+
+/// The pods' control group, as the kubelet makes it below [`PODS_ROOT`]
+/// with the control-group file system's driver.
+pub const PODS_GROUP: &str = "workload.slice/k3s.service/kubepods";
 
 /// The most voters a cluster may have, until machines beyond them can join
 /// as agents (roadmap M16.5): seven, the most etcd recommends.

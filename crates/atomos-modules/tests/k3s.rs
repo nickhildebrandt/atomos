@@ -392,14 +392,27 @@ fn the_agent_and_the_configuration_name_one_data_directory_and_one_port() {
         atomos_config::project::WORKLOAD_OBJECTS_MANIFEST
     );
     // The slice the agent enables the kubelet's controllers in is the
-    // one the unit runs k3s in and the kubelet puts the pods' slice in.
+    // one the unit runs k3s in, the pods' group below k3s's.
     assert_eq!(atomos_node::kubelet::SLICE, atomos_config::layers::WORKLOAD);
+    // The kubelet's root is k3s's own control group in the workload's
+    // slice, and the pods' group the kubelet makes below it there.
     assert_eq!(
-        atomos_config::project::PODS_SLICE,
+        atomos_config::project::PODS_ROOT,
         format!(
-            "{}/workload-kubepods.slice",
-            atomos_config::layers::WORKLOAD
+            "/{}/{}",
+            atomos_config::layers::WORKLOAD,
+            atomos_config::project::K3S_UNIT
         )
+    );
+    assert_eq!(
+        atomos_config::project::PODS_GROUP,
+        format!("{}/kubepods", &atomos_config::project::PODS_ROOT[1..])
+    );
+    // The group whose controllers the agent enables for k3s's subgroup
+    // before k3s starts is k3s's own, the kubelet's root.
+    assert_eq!(
+        atomos_node::supervised::GROUP,
+        &atomos_config::project::PODS_ROOT[1..]
     );
 }
 

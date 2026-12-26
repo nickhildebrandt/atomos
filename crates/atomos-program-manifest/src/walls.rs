@@ -391,11 +391,15 @@ pub enum Exception {
     /// components need what it takes away -- a privileged handler, a
     /// launcher's file capabilities (decision 0148, granted under Q-550).
     /// And systemd is told that the unit's control groups are
-    /// k3s's to divide (`Delegate=yes`), that what it started outlives a
+    /// k3s's to divide (`Delegate=yes`), its own processes in a subgroup
+    /// (`DelegateSubgroup=`) and the pods beside it, written by k3s alone
+    /// with the control-group file system's driver, which it chooses where
+    /// it is not handed `INVOCATION_ID` (`UnsetEnvironment=`; roadmap
+    /// M11.22, measurement 0408), that what it started outlives a
     /// restart of it (`KillMode=process`), that its start waits as long as
     /// its cluster takes to answer (`TimeoutStartSec=infinity`), and how
     /// much it may open and start. The case k3s's own unit is written for,
-    /// as k3s ships it.
+    /// as k3s ships it but for the driver of its control groups.
     ContainerHost,
     /// What feeds a person's search service the changes of their home
     /// (decision 0205 point 6): it marks the home's whole file system for

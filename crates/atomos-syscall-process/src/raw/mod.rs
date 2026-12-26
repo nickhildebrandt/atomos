@@ -381,6 +381,14 @@ mod tests {
         "BPF_PROG_TEST_RUN",
         "BPF_OBJ_GET_INFO_BY_FD",
         "BPF_LINK_CREATE",
+        // a control group's device programs, as runc and KubeVirt's
+        // virt-handler change them, for the test daemon's stand-in of
+        // a hotplugged volume's grant (roadmap M11.22): a program
+        // attached in the place of another, the group's programs asked
+        // for, and one opened by its number.
+        "BPF_PROG_ATTACH",
+        "BPF_PROG_QUERY",
+        "BPF_PROG_GET_FD_BY_ID",
     ];
 
     #[test]
