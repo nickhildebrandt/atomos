@@ -829,7 +829,7 @@ mod handshake {
 
     /// Verifies: REQ-CRYPTO-278. Technique: partition. Oracle: specification.
     #[test]
-    fn a_verify_store_and_a_certificate_store_decide_what_is_trusted() {
+    fn a_verify_store_or_the_context_s_own_store_decides_what_is_trusted() {
         let mut roots = X509StoreBuilder::new().expect("a store");
         roots.add_cert(root()).expect("the root");
         let mut context = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
@@ -845,17 +845,17 @@ mod handshake {
                 .is_ok()
         );
         drop(server);
-        let mut roots = X509StoreBuilder::new().expect("a store");
-        roots.add_cert(root()).expect("the root");
-        let mut context = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
-        context.set_verify(SslVerifyMode::PEER);
-        context.set_cert_store(roots.build());
-        let context = context.build();
+        // The root a file holds goes into the context's own store.
+        let context = trusting().build();
         let trusted = context
             .cert_store()
             .all_certificates()
             .expect("the store's certificates");
-        assert_eq!(trusted.len(), 1, "the store set is the context's");
+        assert_eq!(
+            trusted.len(),
+            1,
+            "the file's root is in the context's store"
+        );
         let (socket, server) = greeting(presenting().build());
         assert!(
             Ssl::new(&context)
@@ -2265,4 +2265,142 @@ fn a_version_and_a_refusal_show_their_names() {
         "Unagreed::ALERT_FATAL"
     );
     assert_eq!(format!("{:?}", Unagreed(0)), "Unagreed(0)");
+}
+
+/// What every context starts from, however it is made: no trusted
+/// certificate, and no certificate compression (RFC 8879).
+mod start {
+    use std::io::Read as _;
+    use std::thread;
+
+    use super::{SslAcceptor, SslConnector, SslContextBuilder, SslMethod, SslOptions, ffi, pair};
+    use crate::ssl::{Ssl, SslContextRef};
+
+    /// RFC 8879's `compress_certificate` extension.
+    const COMPRESS_CERTIFICATE: u16 = 27;
+
+    /// Both options that turn certificate compression off.
+    const NO_CERTIFICATE_COMPRESSION: u64 =
+        ffi::SSL_OP_NO_RX_CERTIFICATE_COMPRESSION | ffi::SSL_OP_NO_TX_CERTIFICATE_COMPRESSION;
+
+    /// Verifies: no context trusts a certificate it was not given -- not
+    /// the bundle where OpenSSL's build looks (`/usr/lib/ssl/cert.pem`,
+    /// which `SSL_CTX_set_default_verify_paths` reads whole) -- and none
+    /// takes a compressed certificate. Technique: partition by the way the
+    /// context is made: a connector's, an acceptor's and one by hand.
+    /// Oracle: the store's certificates, and `ssl.h`'s two option bits,
+    /// read as `set_options` answers them when it adds none.
+    #[test]
+    fn every_context_starts_with_no_root_and_with_certificate_compression_off() {
+        let mut connector = SslConnector::builder(SslMethod::tls_client()).expect("a connector");
+        let mut acceptor =
+            SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("an acceptor");
+        let mut plain = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
+        let set = [
+            ("connector", connector.set_options(SslOptions::empty())),
+            ("acceptor", acceptor.set_options(SslOptions::empty())),
+            ("by hand", plain.set_options(SslOptions::empty())),
+        ];
+        for (way, options) in set {
+            assert_eq!(
+                options.bits() & NO_CERTIFICATE_COMPRESSION,
+                NO_CERTIFICATE_COMPRESSION,
+                "{way}"
+            );
+        }
+        let (connector, acceptor, plain) = (connector.build(), acceptor.build(), plain.build());
+        let made: [(&str, &SslContextRef); 3] = [
+            ("connector", connector.context()),
+            ("acceptor", acceptor.context()),
+            ("by hand", &plain),
+        ];
+        for (way, context) in made {
+            let trusted = context
+                .cert_store()
+                .all_certificates()
+                .expect("the store's certificates");
+            assert!(trusted.is_empty(), "{way}: {} roots", trusted.len());
+        }
+    }
+
+    /// The types of the extensions a `ClientHello` (RFC 8446 section
+    /// 4.1.2) in its first record offers, in their order.
+    fn extensions(record: &[u8]) -> Vec<u16> {
+        let byte = |at: usize| usize::from(*record.get(at).expect("within the hello"));
+        let two = |at: usize| byte(at) << 8 | byte(at + 1);
+        // The record's header (5), the handshake's (4), the version (2) and
+        // the random (32); then the session's identifier, the suites and the
+        // compression methods, each after its length.
+        assert_eq!(byte(0), 22, "a handshake record");
+        assert_eq!(byte(5), 1, "a ClientHello");
+        let mut at = 5 + 4 + 2 + 32;
+        at += 1 + byte(at);
+        at += 2 + two(at);
+        at += 1 + byte(at);
+        let end = at + 2 + two(at);
+        at += 2;
+        let mut offered = Vec::new();
+        while at < end {
+            offered.push(u16::try_from(two(at)).expect("two bytes"));
+            at += 4 + two(at + 2);
+        }
+        assert_eq!(at, end, "the extensions end where their length says");
+        offered
+    }
+
+    /// The extensions the first record of a client of `context` offers,
+    /// read off the other end of its socket, which then closes.
+    fn offered(context: &SslContextRef) -> Vec<u16> {
+        let (client, mut server) = pair();
+        let session = Ssl::new(context).expect("a client's session");
+        let connecting = thread::spawn(move || session.connect(client).is_ok());
+        let mut header = [0_u8; 5];
+        server.read_exact(&mut header).expect("a record's header");
+        let length = usize::from(u16::from_be_bytes([header[3], header[4]]));
+        let mut record = header.to_vec();
+        record.resize(5 + length, 0);
+        server
+            .read_exact(&mut record[5..])
+            .expect("the record's body");
+        drop(server);
+        assert!(
+            !connecting.join().expect("the client"),
+            "no server answered"
+        );
+        extensions(&record)
+    }
+
+    /// Verifies: a client of the binding never offers certificate
+    /// compression, so no server sends it a certificate to be inflated
+    /// before it is authenticated. Technique: the `ClientHello` read off
+    /// the wire, against a control that clears the two bits again -- the
+    /// libssl linked was built with a compressor, and then offers it.
+    /// Oracle: RFC 8879 section 3 -- a client that does not offer the
+    /// extension is never sent a `CompressedCertificate`.
+    #[test]
+    fn a_client_s_hello_offers_no_certificate_compression() {
+        let connector = SslConnector::builder(SslMethod::tls_client())
+            .expect("a connector")
+            .build();
+        let offered_by_connector = offered(connector.context());
+        assert!(
+            !offered_by_connector.contains(&COMPRESS_CERTIFICATE),
+            "{offered_by_connector:?}"
+        );
+        // Its other extensions are there, so the reading is no empty one:
+        // the supported versions, and the key share.
+        assert!(
+            offered_by_connector.contains(&43) && offered_by_connector.contains(&51),
+            "{offered_by_connector:?}"
+        );
+        let control = SslContextBuilder::new(SslMethod::tls_client()).expect("a context");
+        // SAFETY: OS-3: the context is live and ours; the call clears bits.
+        unsafe { ffi::SSL_CTX_clear_options(control.as_ptr(), NO_CERTIFICATE_COMPRESSION) };
+        let control = control.build();
+        let offered_by_control = offered(&control);
+        assert!(
+            offered_by_control.contains(&COMPRESS_CERTIFICATE),
+            "the control: {offered_by_control:?}"
+        );
+    }
 }

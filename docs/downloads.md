@@ -17,13 +17,16 @@ any OpenSSL it is linked against -- the release links Debian 13's
 build from source on another system may link one compiled with another
 directory:
 
+- **the directories** `SSL_CERT_DIR` names, colons apart, or else
+  `/etc/ssl/certs` where it holds hashed certificates, looked in when a root
+  is needed -- a root added and rehashed later is found;
 - **the file** `SSL_CERT_FILE` names, or else the first there of
   `/etc/ssl/certs/ca-certificates.crt` (Debian, Ubuntu),
   `/etc/pki/tls/certs/ca-bundle.crt` (Fedora, RHEL), `/etc/ssl/ca-bundle.pem`
-  (openSUSE) and `/etc/ssl/cert.pem` (Alpine), read whole;
-- **the directories** `SSL_CERT_DIR` names, colons apart, or else
-  `/etc/ssl/certs` where it holds hashed certificates, looked in when a root
-  is needed -- a root added and rehashed later is found.
+  (openSUSE) and `/etc/ssl/cert.pem` (Alpine), read whole -- but not
+  Debian's where `/etc/ssl/certs` is among the directories:
+  `update-ca-certificates` writes that bundle and the directory's hashed
+  names from one list, and the directory finds every root it holds.
 
 Each variable replaces its half alone, as in OpenSSL; neither is read by a
 program running with raised privileges (`AT_SECURE`). A store that yields no

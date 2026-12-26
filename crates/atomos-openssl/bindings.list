@@ -380,11 +380,9 @@ SSL_CTX_load_verify_locations
 SSL_CTX_new
 SSL_CTX_set_alpn_protos
 SSL_CTX_set_alpn_select_cb
-SSL_CTX_set_cert_store
 SSL_CTX_set_cipher_list
 SSL_CTX_set_ciphersuites
 SSL_CTX_set_client_hello_cb
-SSL_CTX_set_default_verify_paths
 SSL_CTX_set_ex_data
 SSL_CTX_set_num_tickets
 SSL_CTX_set_options
