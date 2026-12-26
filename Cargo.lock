@@ -2429,7 +2429,6 @@ dependencies = [
 name = "atomos-microphones"
 version = "0.1.0"
 dependencies = [
- "atomos-desktop-kit",
  "atomos-error",
  "atomos-gstreamer",
  "atomos-journal",
@@ -4725,7 +4724,7 @@ dependencies = [
  "atomos-conformance",
  "atomos-error",
  "atomos-frametrace",
- "atomos-recipe",
+ "atomos-journal",
  "atomos-syscall-process",
  "atomos-testkit",
  "jobserver",
