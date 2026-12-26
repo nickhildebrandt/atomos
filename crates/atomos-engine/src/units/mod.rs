@@ -191,8 +191,11 @@ impl Section {
     /// each value's words added, an empty value taking back none of them --
     /// "dependencies cannot be reset to an empty list" (systemd.unit(5),
     /// of drop-ins).
+    /// A name's escapes kept, as systemd reads a list of units
+    /// (`config_parse_unit_deps`, `EXTRACT_RETAIN_ESCAPE`): the device of
+    /// `wan-two` is `sys-subsystem-net-devices-wan\x2dtwo.device`.
     pub(crate) fn dependencies(&self, key: &str) -> Vec<String> {
-        self.assigned(key).flat_map(words).collect()
+        self.assigned(key).flat_map(unit_names).collect()
     }
 
     /// The conditions the section says once every assignment is read, each
@@ -810,6 +813,19 @@ fn names_a_terminal(word: &str) -> bool {
 /// list: at blanks, a quoted stretch one word, a backslash taking the
 /// meaning from the character after it.
 fn words(value: &str) -> Vec<String> {
+    split(value, false)
+}
+
+/// The units a list of them names, as [`words`] splits it but for a
+/// backslash, kept with the character after it, as systemd keeps a unit
+/// name's escapes.
+fn unit_names(value: &str) -> Vec<String> {
+    split(value, true)
+}
+
+/// [`words`], a backslash kept with the character after it where
+/// `escapes`.
+fn split(value: &str, escapes: bool) -> Vec<String> {
     let mut out = Vec::new();
     let mut word = String::new();
     let mut quote = None;
@@ -818,6 +834,9 @@ fn words(value: &str) -> Vec<String> {
     while let Some(c) = characters.next() {
         match (quote, c) {
             (_, '\\') => {
+                if escapes {
+                    word.push('\\');
+                }
                 word.extend(characters.next());
                 started = true;
             }
@@ -884,12 +903,6 @@ pub(crate) fn sections(image: &Rootfs, kind: &str, section: &str) -> BTreeMap<St
         .into_iter()
         .map(|unit| (unit.name().to_owned(), unit.service))
         .collect()
-}
-
-/// Every socket unit of the image as systemd loads it, read as
-/// [`services`] reads a service, its `[Socket]` sections its own.
-pub(crate) fn sockets(image: &Rootfs) -> Vec<Loaded> {
-    loaded(image, "socket", "Socket")
 }
 
 /// Every unit of the type `kind` of the machine's manager in the image, as
@@ -1125,12 +1138,13 @@ mod tests {
 
     use super::{Line, Loaded, Manager, Section, workload_tasking};
 
-    /// Lay `entry` at `path` of `image` as a package lays its units.
+    /// Lay `entry` at `path` of `image` as a package lays its units: for
+    /// the tests of the units' readers beside these too.
     #[expect(
         clippy::disallowed_methods,
         reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
     )]
-    fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
+    pub(super) fn packaged(image: &mut Rootfs, path: &str, entry: Entry) {
         image
             .undergo(&[], vec![(path.trim_start_matches('/').to_owned(), entry)])
             .expect("a unit's path");
