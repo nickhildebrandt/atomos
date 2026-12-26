@@ -16,19 +16,19 @@ use std::{
     sync::Arc,
 };
 
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::{mac, random};
-use atomos_secret::{KEY, Key};
+use atomos_secret::Key;
 use thiserror::Error;
 
 use crate::{Duration, Instant, VarInt, crypto::Cryptography};
 
 pub use transport::{AckFrequencyConfig, IdleTimeout, MtuDiscoveryConfig, TransportConfig};
 
-/// A MAC key of 32 bytes of private randomness.
-fn drawn_mac_key() -> Result<mac::Key, Misconfigured> {
-    let mut secret = atomos_secret::bytes(&[0; KEY]);
-    random::private(secret.expose_secret_mut())?;
-    Ok(mac::Key::new(&secret)?)
+/// A MAC key of the register's `kind`, drawn by its one generator.
+fn drawn_mac_key(kind: KeyKind) -> Result<mac::Key, Misconfigured> {
+    let drawn = random::key(kind)?;
+    Ok(mac::Key::new(&atomos_secret::bytes(drawn.expose_secret()))?)
 }
 
 /// What an endpoint is configured with, for every connection it holds.
@@ -60,12 +60,12 @@ impl EndpointConfig {
     ///
     /// # Errors
     ///
-    /// [`Misconfigured::Unrandom`] or [`Misconfigured::Unkeyed`], where its
+    /// [`Misconfigured::Unmade`] or [`Misconfigured::Unkeyed`], where its
     /// keys could not be made.
     pub fn new(versions: Vec<u32>) -> Result<Self, Misconfigured> {
         Ok(Self {
-            reset_key: Arc::new(drawn_mac_key()?),
-            cid_key: Arc::new(drawn_mac_key()?),
+            reset_key: Arc::new(drawn_mac_key(KeyKind::QuicReset)?),
+            cid_key: Arc::new(drawn_mac_key(KeyKind::QuicConnectionId)?),
             cid_lifetime: None,
             // Ethernet's MTU less the IP and UDP headers.
             max_udp_payload_size: (1500u32 - 28).into(),
@@ -165,10 +165,9 @@ impl ServerConfig {
     ///
     /// # Errors
     ///
-    /// [`Misconfigured::Unrandom`], where the key could not be drawn.
+    /// [`Misconfigured::Unmade`], where the key could not be drawn.
     pub fn new(crypto: Cryptography, now: Instant) -> Result<Self, Misconfigured> {
-        let mut token_key = Key::new(Box::new([0; KEY]));
-        random::private(token_key.expose_secret_mut())?;
+        let token_key = random::key(KeyKind::QuicRetryToken)?;
         Ok(Self {
             transport: Arc::new(TransportConfig::default()),
             crypto,
@@ -311,9 +310,9 @@ pub enum Misconfigured {
     /// A value outside the bounds the protocol or the implementation keeps.
     #[error("value exceeds supported bounds")]
     OutOfBounds,
-    /// No randomness for a key.
+    /// No key of the register's kind drawn.
     #[error(transparent)]
-    Unrandom(#[from] random::Unavailable),
+    Unmade(#[from] random::Unmade),
     /// OpenSSL would not hold a MAC's key.
     #[error(transparent)]
     Unkeyed(#[from] mac::Refused),
