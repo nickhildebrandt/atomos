@@ -59,6 +59,8 @@ pub type libzfs_handle_t = libzfs_handle;
 pub type trimflags_t = trimflags;
 /// `zpool_status_t`, OpenZFS 2.4.5's C declaration of that name.
 pub type zpool_status_t = ::std::os::raw::c_uint;
+/// `zpool_compat_status_t`, OpenZFS 2.4.5's C declaration of that name.
+pub type zpool_compat_status_t = ::std::os::raw::c_uint;
 /// `refresh_config_func_t`, OpenZFS 2.4.5's C declaration of that name.
 pub type refresh_config_func_t = ::std::option::Option<
     // SAFETY: ZF-1: a function libzfs calls back, typed as its header declares it.
@@ -957,6 +959,16 @@ pub const ZPOOL_STATUS_COMPATIBILITY_ERR: zpool_status_t = 30;
 pub const ZPOOL_STATUS_INCOMPATIBLE_FEAT: zpool_status_t = 31;
 /// `ZPOOL_STATUS_OK`, OpenZFS 2.4.5's C declaration of that name.
 pub const ZPOOL_STATUS_OK: zpool_status_t = 32;
+/// `ZPOOL_COMPATIBILITY_OK`, OpenZFS 2.4.5's C declaration of that name.
+pub const ZPOOL_COMPATIBILITY_OK: zpool_compat_status_t = 0;
+/// `ZPOOL_COMPATIBILITY_WARNTOKEN`, OpenZFS 2.4.5's C declaration of that name.
+pub const ZPOOL_COMPATIBILITY_WARNTOKEN: zpool_compat_status_t = 1;
+/// `ZPOOL_COMPATIBILITY_BADTOKEN`, OpenZFS 2.4.5's C declaration of that name.
+pub const ZPOOL_COMPATIBILITY_BADTOKEN: zpool_compat_status_t = 2;
+/// `ZPOOL_COMPATIBILITY_BADFILE`, OpenZFS 2.4.5's C declaration of that name.
+pub const ZPOOL_COMPATIBILITY_BADFILE: zpool_compat_status_t = 3;
+/// `ZPOOL_COMPATIBILITY_NOFILES`, OpenZFS 2.4.5's C declaration of that name.
+pub const ZPOOL_COMPATIBILITY_NOFILES: zpool_compat_status_t = 4;
 #[allow(
     clippy::unnecessary_operation,
     clippy::identity_op,
@@ -1327,6 +1339,13 @@ unsafe extern "C" {
     ) -> ::std::os::raw::c_int;
     /// `zfs_version_userland`, OpenZFS 2.4.5's C declaration of that name.
     pub fn zfs_version_userland() -> *const ::std::os::raw::c_char;
+    /// `zpool_load_compat`, OpenZFS 2.4.5's C declaration of that name.
+    pub fn zpool_load_compat(
+        arg1: *const ::std::os::raw::c_char,
+        arg2: *mut boolean_t,
+        arg3: *mut ::std::os::raw::c_char,
+        arg4: usize,
+    ) -> zpool_compat_status_t;
     /// `libzfs_config_ops`, OpenZFS 2.4.5's C declaration of that name.
     pub static mut libzfs_config_ops: pool_config_ops_t;
     /// `libpc_error_description`, OpenZFS 2.4.5's C declaration of that name.

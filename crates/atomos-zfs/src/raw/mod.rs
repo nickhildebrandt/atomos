@@ -63,7 +63,9 @@
 //!   own static, which every `libzfs_init` writes (`zpool_feature_init`):
 //!   it is read only through a live [`Library`], so after an init has
 //!   filled it, and under [`FEATURES`], which every init holds as well, so
-//!   that no read meets a write; each name in it is a static string. The
+//!   that no read meets a write -- `zpool_load_compat()`'s too, which
+//!   matches the names of a feature set against it; each name in it is a
+//!   static string. The
 //!   init writes libzfs's tables of properties too, which its calls read
 //!   without the lock: a second [`Library`] is opened on no other thread
 //!   while one is in use -- the program opens one, once.
@@ -116,6 +118,27 @@ const MAXPROPLEN: usize = 4096;
 /// Held while `libzfs_init` writes the features' table and while it is
 /// read (ZF-10).
 static FEATURES: Mutex<()> = Mutex::new(());
+
+/// How many items an array of the type `array` points to holds: for the
+/// features' table, `SPA_FEATURES`, as its declaration has it -- as many as
+/// `zpool_load_compat()` writes a boolean for.
+const fn length<T, const N: usize>(_array: *const [T; N]) -> usize {
+    N
+}
+
+/// The most of a report of `zpool_load_compat()` kept, as `zpool` keeps it.
+const REPORT: usize = 1024;
+
+/// What `zpool_load_compat()` answered.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Compatible {
+    /// Its status, `zpool_compat_status_t`.
+    pub(crate) status: ffi::zpool_compat_status_t,
+    /// Whether each feature, in the table's order, is named.
+    pub(crate) named: Vec<bool>,
+    /// What it reported.
+    pub(crate) report: String,
+}
 
 /// The library: a `libzfs_handle_t`.
 #[derive(Debug)]
@@ -480,28 +503,69 @@ impl Library {
         }
     }
 
-    /// The names of the pool features the kernel module loaded supports,
-    /// in the order of `spa_feature_table`, which `libzfs_init` filled with
-    /// each feature and whether the module has it
-    /// (`/sys/module/zfs/features.pool`).
+    /// Every pool feature, in the order of `spa_feature_table`, which
+    /// `libzfs_init` filled with each feature and whether the module has it
+    /// (`/sys/module/zfs/features.pool`): its name, and whether the kernel
+    /// module loaded supports it.
     #[expect(
         clippy::unused_self,
         reason = "the table is filled by `libzfs_init`: a live library is what makes it readable (ZF-10)"
     )]
-    pub(crate) fn features(&self) -> Vec<String> {
+    pub(crate) fn features(&self) -> Vec<(String, bool)> {
         let reading = FEATURES.lock().unwrap_or_else(PoisonError::into_inner);
         let table = &raw const ffi::spa_feature_table;
         // SAFETY: ZF-1, ZF-10: libzfs's own table, filled by the init that
         // made this live library and read under the lock every init holds;
         // the reference ends before the lock does.
         let table = unsafe { &*table };
-        let supported = table
+        let every = table
             .iter()
-            .filter(|feature| feature.fi_zfs_mod_supported != ffi::B_FALSE)
-            .map(|feature| copied(feature.fi_uname))
+            .map(|feature| {
+                (
+                    copied(feature.fi_uname),
+                    feature.fi_zfs_mod_supported != ffi::B_FALSE,
+                )
+            })
             .collect();
         drop(reading);
-        supported
+        every
+    }
+
+    /// Which pool features, in the order of `spa_feature_table`, the
+    /// feature sets `sets` name -- the pool property `compatibility`'s
+    /// value: files of `/etc/zfs/compatibility.d` or
+    /// `/usr/share/zfs/compatibility.d`, apart by commas, a feature taken
+    /// where every one names it -- as `zpool_load_compat()` reads them for
+    /// `zpool create -o compatibility=`; with its status and its report.
+    #[expect(
+        clippy::unused_self,
+        reason = "the call matches names against the table `libzfs_init` fills: a live library is what makes it readable (ZF-10)"
+    )]
+    pub(crate) fn compatible(&self, sets: &CStr) -> Compatible {
+        let reading = FEATURES.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut named = vec![ffi::B_FALSE; length(&raw const ffi::spa_feature_table)];
+        let mut report: [c_char; REPORT] = [0; REPORT];
+        // SAFETY: ZF-1, ZF-3, ZF-6, ZF-8, ZF-10: a C string; the array the
+        // call writes one boolean into for each of the `SPA_FEATURES`
+        // features -- as long as the table's declaration -- of the table
+        // it matches names against, which a live
+        // library filled and which is read under the lock every init
+        // holds; and the report's buffer, with its length, which the call
+        // ends with a NUL within it (`strlcpy`, `snprintf`).
+        let status = unsafe {
+            ffi::zpool_load_compat(
+                sets.as_ptr(),
+                named.as_mut_ptr(),
+                report.as_mut_ptr(),
+                report.len(),
+            )
+        };
+        drop(reading);
+        Compatible {
+            status,
+            named: named.iter().map(|one| *one != ffi::B_FALSE).collect(),
+            report: copied(report.as_ptr()),
+        }
     }
 
     /// The pools whose labels the devices `devices` carry, of the GUID
