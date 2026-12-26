@@ -1339,18 +1339,16 @@ impl Desktop {
                 let Some(content) = self.contents.get_mut(&id) else {
                     continue;
                 };
-                if content.pending.is_none() {
+                let Some(buffer) = content.pending.take() else {
                     continue;
-                }
+                };
                 if waits {
+                    content.pending = Some(buffer);
                     content.waited = content.waited.saturating_add(1);
                     self.reads_waiting.insert(id);
                     continue;
                 }
                 content.waited = 0;
-                let Some(buffer) = content.pending.take() else {
-                    continue;
-                };
                 let damage = content.damage.take();
                 let holding = held.entry(content.client.clone()).or_default();
                 // The pointer picks by what is drawn: a surface's new size is
