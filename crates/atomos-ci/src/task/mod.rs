@@ -1503,6 +1503,25 @@ fn summary_of(
         ),
         &quarantined,
     );
+    let foreign: Vec<String> = plan
+        .jobs
+        .iter()
+        .zip(done)
+        .flat_map(|(job, done)| {
+            done.foreign
+                .iter()
+                .map(move |said| format!("{}: {said}", job.stage))
+        })
+        .collect();
+    listed(
+        &mut summary,
+        format!(
+            "{} failed test(s) fail on the base too, of the same cause: the base's red, their jobs \
+             failed all the same",
+            foreign.len()
+        ),
+        &foreign,
+    );
     (summary, skipped, quarantined)
 }
 
