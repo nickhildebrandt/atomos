@@ -493,10 +493,13 @@ fn undeclared_listener(fields: &[&str]) -> Result<ByItsKind, String> {
 /// A socket the kernel holds for an interface and no process holds, made
 /// in a control group that is gone: a VXLAN device brought up by a service
 /// that then ended (`systemd-run --wait`), whose UDP socket the kernel
-/// keeps -- what `sockets-attributed` names no owner of. Its port is the
-/// first from 4799 up that no tunnel of the claim's is at: a tunnel's port
-/// would count the VXLAN's socket as that interface's, and the claim would
-/// hold while broken. The device taken away to mend it.
+/// keeps -- what `sockets-attributed` names no owner of. The service is the
+/// daemon's own `vxlan`, which asks the kernel over route netlink, so that
+/// every image that carries the claim can be broken: an image need carry no
+/// `ip`. Its port is the first from 4799 up that no tunnel of the claim's
+/// is at: a tunnel's port would count the VXLAN's socket as that
+/// interface's, and the claim would hold while broken. The device taken
+/// away by the daemon's own `unlink` to mend it.
 fn unowned_socket(fields: &[&str]) -> Result<ByItsKind, String> {
     let tunnels = crate::sockets::tunnels(fields)?;
     let port = (4799..=u16::MAX)
@@ -511,21 +514,17 @@ fn unowned_socket(fields: &[&str]) -> Result<ByItsKind, String> {
             "--collect",
             "--wait",
             &unit,
-            "ip",
-            "link",
-            "add",
-            "atomos-broken",
-            "up",
-            "type",
+            "/usr/lib/atomos/atomos-testd",
             "vxlan",
-            "id",
+            "atomos-broken",
             "4242",
-            "dstport",
             &dstport,
-            "local",
-            "127.0.0.1",
         ])],
-        mends: vec![owned(&["ip", "link", "del", "atomos-broken"])],
+        mends: vec![owned(&[
+            "/usr/lib/atomos/atomos-testd",
+            "unlink",
+            "atomos-broken",
+        ])],
     })
 }
 
@@ -2252,17 +2251,12 @@ mod tests {
     // of a tunnel's port never counts it as that interface's and the claim
     // fails as it must (roadmap M3.170; the review's finding 4).
     // Technique: boundary (no tunnel; a tunnel at 4799; tunnels at 4799 and
-    // 4800; fields that are no pairs). Oracle: the device's `dstport`.
+    // 4800; fields that are no pairs). Oracle: the device's port, the last
+    // word of the daemon's own `vxlan <name> <identifier> <port>`.
     #[test]
     fn an_unowned_socket_is_made_at_a_port_no_tunnel_of_the_claim_s_is_at() {
         let port = |fields: &[&str]| match by_its_kind("sockets-attributed", fields) {
-            Ok(ByItsKind::Commanded { breaks, .. }) => {
-                let at = breaks[0]
-                    .iter()
-                    .position(|word| word == "dstport")
-                    .expect("a port");
-                breaks[0][at + 1].clone()
-            }
+            Ok(ByItsKind::Commanded { breaks, .. }) => breaks[0].last().expect("a port").clone(),
             _ => panic!("an unowned socket's plan"),
         };
         assert_eq!(port(&[]), "4799");
@@ -2334,16 +2328,21 @@ mod tests {
             ])
         );
         assert!(breaks[0].ends_with(&owned(&[
-            "type",
+            "/usr/lib/atomos/atomos-testd",
             "vxlan",
-            "id",
+            "atomos-broken",
             "4242",
-            "dstport",
-            "4799",
-            "local",
-            "127.0.0.1"
+            "4799"
         ])));
-        assert_eq!(mends, [owned(&["ip", "link", "del", "atomos-broken"])]);
+        assert_eq!(
+            mends,
+            [owned(&[
+                "/usr/lib/atomos/atomos-testd",
+                "unlink",
+                "atomos-broken"
+            ])],
+            "the daemon's own verbs: an image need carry no ip"
+        );
 
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let mark = directory.path().join("broken");

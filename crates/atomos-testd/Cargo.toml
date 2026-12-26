@@ -129,6 +129,11 @@ atomos-version = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
+# The route netlink family's link messages, which the daemon asks the
+# kernel with to make and take away the device the breaker of
+# `sockets-attributed` leaves a socket of (roadmap M3.170), as the Network
+# Manager builds its writes (decision 0121): an image need carry no `ip`.
+netlink-packet-route = { workspace = true }
 # A page's answer read as JSON for a test's query, and the journal's
 # entries as `journalctl --output=json` writes them, a line each; and the
 # lines `serve-scanners` and `ask-scanner` say, and a call's parameters and

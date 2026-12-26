@@ -394,6 +394,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // How long a connection to the machine takes, as a client waits for
         // it (Q-256).
         Some("time-connections") => probe::timing::time_connections(rest),
+        // The device the breaker of `sockets-attributed` makes, whose
+        // socket no process holds, and takes away (roadmap M3.170).
+        Some(verb @ ("vxlan" | "unlink")) => exited(verb, sockets::unowned::verb(verb, rest)),
         // A SYN from a source of the prober's choosing, what answers one,
         // and a flood of them while a client connects beside it.
         Some("send-syn") => probe::forged::send_syn(rest, probe::forged::raw_sender),
@@ -1071,6 +1074,8 @@ mod tests {
             "audit-tls",
             "air",
             "time-connections",
+            "vxlan",
+            "unlink",
             "send-syn",
             "watch-segments",
             "flood-syns",

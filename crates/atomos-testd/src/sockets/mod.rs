@@ -64,6 +64,7 @@
 //! line each, on the machine's console after each summary ([`said`]).
 
 pub(crate) mod machine;
+pub(crate) mod unowned;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
