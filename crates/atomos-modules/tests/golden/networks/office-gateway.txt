@@ -941,10 +941,10 @@ server:
     private-address: ::ffff:0.0.0.0/96
     private-address: fec0::/10
     # Every resolver asked over TLS proves its name against
-    # /etc/ssl/certs/ca-certificates.crt; its version, suites and groups are the machine's
+    # /etc/atomos/roots.pem; its version, suites and groups are the machine's
     # (/etc/ssl/openssl.cnf): tls-protocols and tls-ciphersuites hold only
     # the TLS Unbound serves.
-    tls-cert-bundle: "/etc/ssl/certs/ca-certificates.crt"
+    tls-cert-bundle: "/etc/atomos/roots.pem"
     # DNS over TLS on port 853 of every network this machine runs is
     # atomos-resolver-tls.service's (Q-634): it hands each query
     # here, the client's address before it (PROXY v2), which is answered
