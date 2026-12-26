@@ -336,7 +336,7 @@ where
 #[macro_export]
 macro_rules! delegate_output {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_output::WlOutput: $crate::output::Output] => $crate::output::Output);
     };
 }

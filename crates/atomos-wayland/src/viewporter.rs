@@ -389,9 +389,9 @@ fn destination(width: i32, height: i32) -> Result<Option<Size<Logical>>, BadValu
 #[macro_export]
 macro_rules! delegate_viewporter {
     ($state:ty) => {
-        wayland_server::delegate_global_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter: ()] => $crate::viewporter::ViewporterState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter: ()] => $crate::viewporter::ViewporterState);
-        wayland_server::delegate_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewport::WpViewport: $crate::viewporter::ViewportData] => $crate::viewporter::ViewporterState);
+        $crate::delegate_global_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter: ()] => $crate::viewporter::ViewporterState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewporter::WpViewporter: ()] => $crate::viewporter::ViewporterState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::viewporter::server::wp_viewport::WpViewport: $crate::viewporter::ViewportData] => $crate::viewporter::ViewporterState);
     };
 }
 

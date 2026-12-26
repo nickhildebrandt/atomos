@@ -44,23 +44,24 @@ crates/atomos-openssl/src/raw/foreign.rs	3	repetition: an OpenSSL type's owner a
 crates/atomos-openssl/src/raw/macros.rs	6	repetition: the DER and PEM readers and writers, one body for each type over its own OpenSSL function (adopted from rust-openssl, decision 0261)
 crates/atomos-output/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-syscall/src/drm/mod.rs	1	repetition: the test that holds each ioctl structure's fields to the kernel's header lists every field's name, offset and size, offset_of! taking a field by name alone
-crates/atomos-wayland/src/activation.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for xdg-activation's interfaces
-crates/atomos-wayland/src/compositor/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the compositor's interfaces, on the state type a compositor names
-crates/atomos-wayland/src/data_device.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the data device's interfaces
-crates/atomos-wayland/src/fractional_scale.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for fractional-scale's interfaces
-crates/atomos-wayland/src/input_method.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for input-method-v2's interfaces
-crates/atomos-wayland/src/linux_dmabuf/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for linux-dmabuf's interfaces and the wl_buffers made of them
-crates/atomos-wayland/src/output.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for wl_output
-crates/atomos-wayland/src/presentation.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for presentation-time's interfaces
-crates/atomos-wayland/src/primary_selection.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the primary selection's interfaces
-crates/atomos-wayland/src/seat/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for the seat's interfaces
-crates/atomos-wayland/src/security_context.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for security-context's interfaces
-crates/atomos-wayland/src/session_lock.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for ext-session-lock's interfaces
-crates/atomos-wayland/src/shell/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for atomos_shell_v1
-crates/atomos-wayland/src/shm.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for wl_shm and its pools
-crates/atomos-wayland/src/text_input.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for text-input-v3
-crates/atomos-wayland/src/viewporter.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for viewporter's interfaces
-crates/atomos-wayland/src/virtual_keyboard.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for virtual-keyboard-v1
-crates/atomos-wayland/src/xdg/mod.rs	1	generated: the dispatch delegations of wayland-server's delegate_dispatch! for xdg-shell
+crates/atomos-wayland/src/activation.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for xdg-activation's interfaces
+crates/atomos-wayland/src/clients/account.rs	2	repetition: the one Dispatch and the one GlobalDispatch impl written for each interface and its handlers, each request, destruction and bind counted in the account of the call under way -- wayland-server's delegate_dispatch! and delegate_global_dispatch! with the account, which clippy refuses in their place
+crates/atomos-wayland/src/compositor/mod.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for the compositor's interfaces, on the state type a compositor names
+crates/atomos-wayland/src/data_device.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for the data device's interfaces
+crates/atomos-wayland/src/fractional_scale.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for fractional-scale's interfaces
+crates/atomos-wayland/src/input_method.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for input-method-v2's interfaces
+crates/atomos-wayland/src/linux_dmabuf/mod.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for linux-dmabuf's interfaces and the wl_buffers made of them
+crates/atomos-wayland/src/output.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for wl_output
+crates/atomos-wayland/src/presentation.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for presentation-time's interfaces
+crates/atomos-wayland/src/primary_selection.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for the primary selection's interfaces
+crates/atomos-wayland/src/seat/mod.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for the seat's interfaces
+crates/atomos-wayland/src/security_context.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for security-context's interfaces
+crates/atomos-wayland/src/session_lock.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for ext-session-lock's interfaces
+crates/atomos-wayland/src/shell/mod.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for atomos_shell_v1
+crates/atomos-wayland/src/shm.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for wl_shm and its pools
+crates/atomos-wayland/src/text_input.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for text-input-v3
+crates/atomos-wayland/src/viewporter.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for viewporter's interfaces
+crates/atomos-wayland/src/virtual_keyboard.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for virtual-keyboard-v1
+crates/atomos-wayland/src/xdg/mod.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for xdg-shell
 crates/atomos-wayland/tests/common/server.rs	1	repetition: each of the crate's delegations on the tests' server state
 crates/atomos-yaml/src/de.rs	1	repetition: the deserializer methods of each integer type

@@ -257,6 +257,14 @@ type	ureq::unversioned::transport::WarnOnMissingTlsProvider	-	where-depended	an 
 # nothing.
 macro	tracing::warn	-	everywhere	a warning is an entry of the catalogue, said at the end (decision 0042, §6a)
 macro	log::warn	-	where-depended	a warning is an entry of the catalogue, said at the end (decision 0042, §6a)
+# Every interface the compositor serves is handed to its handlers by
+# atomos-wayland's own delegation, which counts each request, destruction
+# and bind in the account of the dispatch under way, and releases the
+# dispatch at the clean-up after clients gone (atomos_wayland::clients::
+# account; block panelbudget): wayland-server's delegation, which does
+# neither, is refused by its resolved path.
+macro	wayland_server::delegate_dispatch	-	where-depended	an interface is handed to its handlers by atomos_wayland::delegate_dispatch, which accounts each message (clients::account)
+macro	wayland_server::delegate_global_dispatch	-	where-depended	a global is handed to its handlers by atomos_wayland::delegate_global_dispatch, which accounts each bind (clients::account)
 # The licence exceptions above are kept where they were granted: every
 # crate excepted from the licence policy is denied but where its one
 # dependent in the workspace, atomos-manual-build, which builds the manual,

@@ -980,14 +980,22 @@ fn a_translucent_texture_drawn_in_pieces_or_over_itself_reads_as_drawn_whole() {
 /// [`on_softpipe`] starts.
 const ON_SOFTPIPE: &str = "ATOMOS_TEST_ON_SOFTPIPE";
 
+/// Where a test on softpipe runs.
+enum Softpipe {
+    /// In this process, which is the run on softpipe: its renderer.
+    Here(Renderer),
+    /// In a process of its own, which passed: what it wrote.
+    Elsewhere(String),
+}
+
 /// The renderer of the run on Mesa's softpipe, where this is that run;
 /// where not, the test named `test` runs again in a process of its own on
-/// softpipe, which must pass, and there is none. Mesa chooses its
+/// softpipe, which must pass, and what it said is answered. Mesa chooses its
 /// rasteriser once, from the environment, so one test of a process cannot
 /// choose another. The run's renderer is the one GL named softpipe: a run
 /// whose environment did not reach Mesa would draw on another rasteriser,
 /// or a GPU, and pass for the wrong reason.
-fn on_softpipe(test: &str) -> Option<Renderer> {
+fn on_softpipe(test: &str) -> Softpipe {
     if std::env::var_os(ON_SOFTPIPE).is_some() {
         let renderer = renderer();
         assert!(
@@ -995,10 +1003,16 @@ fn on_softpipe(test: &str) -> Option<Renderer> {
             "LIBGL_ALWAYS_SOFTWARE and GALLIUM_DRIVER chose softpipe, but GL renders with {:?}",
             renderer.name()
         );
-        return Some(renderer);
+        return Softpipe::Here(renderer);
     }
     let run = atomos_testkit::run::command(std::env::current_exe().expect("this test binary"))
-        .args(["--exact", test, "--nocapture", "--test-threads=1"])
+        .args([
+            "--exact",
+            test,
+            "--include-ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
         .env(ON_SOFTPIPE, "1")
         .env("LIBGL_ALWAYS_SOFTWARE", "1")
         .env("GALLIUM_DRIVER", "softpipe")
@@ -1010,7 +1024,7 @@ fn on_softpipe(test: &str) -> Option<Renderer> {
         String::from_utf8_lossy(&run.stdout),
         String::from_utf8_lossy(&run.stderr)
     );
-    None
+    Softpipe::Elsewhere(String::from_utf8_lossy(&run.stdout).into_owned())
 }
 
 /// A window's pixels of `size`, `seed` apart from another's: light greys
@@ -1044,7 +1058,7 @@ fn a_frame_drawn_layer_by_layer_in_pieces_is_the_frame_drawn_whole() {
     // from the same drawn whole by a step at 20 translucent pixels. Drawn
     // layer by layer, each layer in the target's pixels before the next,
     // they are the same to the bit.
-    let Some(mut renderer) =
+    let Softpipe::Here(mut renderer) =
         on_softpipe("a_frame_drawn_layer_by_layer_in_pieces_is_the_frame_drawn_whole")
     else {
         return;
@@ -1180,4 +1194,73 @@ fn pixels_drawn_into_where_they_lie_are_the_texture_s_next_revision() {
             .map(Iterator::collect::<Vec<_>>),
         Some(vec![Rect::of(size)])
     );
+}
+
+/// Verifies: R22.33. Technique: measurement. Oracle: none but the count --
+/// what deleting a client's textures costs the compositor on softpipe, in
+/// the clean-up after a client gone (`Texture::drop`: its context made
+/// current, `glDeleteTextures`), by size and number: each texture uploaded
+/// and drawn once, as a surface's is, then all dropped together, the
+/// thread's processor time and the clock's said (roadmap M22.442).
+#[test]
+#[ignore = "a measurement: run it with --ignored when what deleting textures costs on softpipe is measured again (roadmap M22.442), in a release build, its figures said with --nocapture"]
+fn what_deleting_textures_costs_on_softpipe() {
+    let mut renderer = match on_softpipe("what_deleting_textures_costs_on_softpipe") {
+        Softpipe::Here(renderer) => renderer,
+        Softpipe::Elsewhere(output) => {
+            // The figures of the run on softpipe, said here too.
+            println!("{output}");
+            return;
+        }
+    };
+    let clock = atomos_syscall::time::ClockId::ThreadCpuTime(
+        atomos_syscall::thread::gettid().expect("own"),
+    );
+    let processor = || {
+        let read = atomos_syscall::time::clock_gettime(clock).expect("read");
+        u128::from(read.tv_sec.unsigned_abs()) * 1_000_000_000
+            + u128::from(read.tv_nsec.unsigned_abs())
+    };
+    let target = Size {
+        width: 64,
+        height: 64,
+    };
+    let mut output = renderer.offscreen(target).expect("an output");
+    for (width, height) in [(64, 64), (256, 256), (1280, 800), (1920, 1080)] {
+        for count in [1_usize, 16, 64] {
+            let size = Size { width, height };
+            let stride = usize::try_from(width * 4).expect("a stride");
+            let pixels = windowed(size, width);
+            let textures: Vec<_> = (0..count)
+                .map(|_| {
+                    renderer
+                        .upload(Format::Abgr8888, size, stride, &pixels)
+                        .expect("a texture")
+                })
+                .collect();
+            let mut frame = renderer.frame(&mut output).expect("a frame");
+            for texture in &textures {
+                frame.draw(
+                    texture,
+                    Rect::of(size),
+                    Rect::of(target),
+                    1.0,
+                    &[Rect::of(target)],
+                );
+            }
+            frame.finish().expect("the frame");
+            let (began, wall) = (processor(), std::time::Instant::now());
+            let dropped = textures.len();
+            drop(textures);
+            let used = processor().saturating_sub(began);
+            let passed = wall.elapsed();
+            assert_eq!(dropped, count);
+            println!(
+                "{count} texture(s) of {width}x{height} deleted: {} us of the thread's processor, \
+                 {} us of the clock",
+                used / 1000,
+                passed.as_micros()
+            );
+        }
+    }
 }

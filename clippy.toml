@@ -238,5 +238,13 @@ disallowed-macros = [
     # nothing.
     { path = "tracing::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)" },
     { path = "log::warn", reason = "a warning is an entry of the catalogue, said at the end (decision 0042, §6a)", allow-invalid = true },
+    # Every interface the compositor serves is handed to its handlers by
+    # atomos-wayland's own delegation, which counts each request, destruction
+    # and bind in the account of the dispatch under way, and releases the
+    # dispatch at the clean-up after clients gone (atomos_wayland::clients::
+    # account; block panelbudget): wayland-server's delegation, which does
+    # neither, is refused by its resolved path.
+    { path = "wayland_server::delegate_dispatch", reason = "an interface is handed to its handlers by atomos_wayland::delegate_dispatch, which accounts each message (clients::account)", allow-invalid = true },
+    { path = "wayland_server::delegate_global_dispatch", reason = "a global is handed to its handlers by atomos_wayland::delegate_global_dispatch, which accounts each bind (clients::account)", allow-invalid = true },
 ]
 # END ci/owners.tsv
