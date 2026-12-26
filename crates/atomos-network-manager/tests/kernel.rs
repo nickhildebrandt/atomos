@@ -888,7 +888,7 @@ fn a_veth_whose_peer_goes_down_loses_its_carrier_in_the_model_and_regains_it() {
         "a_veth_whose_peer_goes_down_loses_its_carrier_in_the_model_and_regains_it",
         || {
             cabled();
-            let mut kernel = Rtnetlink::new().expect("route netlink");
+            let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
             let mut transactions = Transactions::new(gateway(), true, Layers::default());
             let mut model = Model {
                 lineage: lineage(7),

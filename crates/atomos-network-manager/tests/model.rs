@@ -361,7 +361,7 @@ fn foreign(index: u32, name: &str, kind: KernelKind, master: Option<u32>) -> Ker
         master,
         parent: None,
         up: true,
-        carrier: Some(true),
+        carrier: true,
         state: OperationalState::Up,
         multicast: true,
         promote_secondaries: None,
@@ -1308,7 +1308,9 @@ fn a_link_another_changed_is_departed_and_says_what_departed() {
             kind: "bond".to_owned(),
             managed: true,
             up: true,
+            carrier: Some(false),
             master: None,
+            parent: None,
             state: LinkState::Departed,
             addresses: Vec::new(),
             departures: vec![

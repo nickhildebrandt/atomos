@@ -123,6 +123,7 @@ fn link_object(carrier: Option<bool>) -> Object {
         parent: None,
         state: LinkState::Held,
         addresses: vec!["203.0.113.10/24".to_owned()],
+        departures: Vec::new(),
     })
 }
 
@@ -465,10 +466,10 @@ fn a_kept_link_s_carrier_is_read_back_as_it_was_written() {
     // The interface's `carrier: ?bool`: a carrier, none, and none said, each
     // read back as itself.
     for carrier in [Some(true), Some(false), None] {
-        let kept = Kept::of(&model(
-            1,
-            vec![(Kind::Link, "uplink", link_object(carrier))],
-        ));
+        let kept = Kept::of(
+            &model(1, vec![(Kind::Link, "uplink", link_object(carrier))]),
+            &Retained::default(),
+        );
         assert_eq!(read(&kept.json()).expect("a kept model"), kept);
     }
 }
@@ -477,10 +478,10 @@ fn a_kept_link_s_carrier_is_read_back_as_it_was_written() {
 /// member replaced by `member`.
 fn with_carrier_member(member: &str) -> String {
     let written = String::from_utf8(
-        Kept::of(&model(
-            1,
-            vec![(Kind::Link, "uplink", link_object(Some(true)))],
-        ))
+        Kept::of(
+            &model(1, vec![(Kind::Link, "uplink", link_object(Some(true)))]),
+            &Retained::default(),
+        )
         .json(),
     )
     .expect("JSON");
