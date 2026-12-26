@@ -211,6 +211,7 @@ Each held entry's own impact:
 | [`unbuilt-password-policy`](unbuilt-password-policy.md) | medium |
 | [`unbuilt-workloads`](unbuilt-workloads.md) | medium |
 | [`unbuilt-roles`](unbuilt-roles.md) | low |
+| [`unbuilt-encrypted-home`](unbuilt-encrypted-home.md) | medium |
 | [`unbuilt-observation`](unbuilt-observation.md) | low |
 | [`below-recommended-memory`](below-recommended-memory.md) | medium |
 | [`below-recommended-processors`](below-recommended-processors.md) | low |
@@ -391,6 +392,7 @@ rather than left to answer nothing:
 | [`unbuilt-workloads`](unbuilt-workloads.md) | not built yet | What runs the project's workloads and their entries is not all there yet | held until acknowledged | -- |
 | [`unbuilt-observation`](unbuilt-observation.md) | not built yet | A service's metrics and dashboards are not observed yet | held until acknowledged | -- |
 | [`unbuilt-roles`](unbuilt-roles.md) | not built yet | The project's roles give nobody anything yet | held until acknowledged | -- |
+| [`unbuilt-encrypted-home`](unbuilt-encrypted-home.md) | not built yet | A person's home on an encrypted pool stays root's | held until acknowledged | -- |
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- |
 | [`systemd-walls-open`](systemd-walls-open.md) | security | The image's systemd leaves /run writable to the services it confines | operational | -- |
 | [`no-rescue-shell`](no-rescue-shell.md) | the run | The initramfs carries no rescue shell | operational | -- |
