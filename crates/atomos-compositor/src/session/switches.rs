@@ -1,21 +1,26 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What a session's signals switch while it runs ([`Switched`]): the check
-//! of every frame drawn against it drawn whole, and the diagnosis of
-//! clients' ends and of each frame, said at the journal's debug level --
-//! each off as the session starts, and said as it is switched.
+//! What a test asks of a session at its start ([`Switched`]): the check of
+//! every frame drawn against it drawn whole, and the compositor's debug
+//! detail -- each frame's record, and each client's end and each frame
+//! drawn diagnosed, said at the journal's debug priority -- each off unless
+//! the compositor's command line asks for it, and said as it is set. No
+//! signal switches either while the session runs (the coordinator's ruling
+//! of 2026-12-27, D-20261224-1421). The debug detail never holds a window's
+//! title or anything a client drew, and off, none of it is computed: a
+//! frame costs the test of a flag.
 
 use atomos_journal::Priority;
 use atomos_wayland::clients;
 
 use super::{Screen, Session};
+use crate::frame_record::Clocks;
 use crate::scene::Painted;
 
-/// What the session's signals switch on and off while it runs, each off
-/// as it starts: the check of every frame ([`super::CHECK_SIGNAL`],
-/// [`Session::set_checking`]) and the diagnosis of clients' ends and of
-/// each frame, said at the journal's debug level ([`super::DIAGNOSIS_SIGNAL`],
-/// [`Session::set_diagnosing`]).
+/// What a test asked of the session at its start, each off unless asked:
+/// the check of every frame ([`Session::set_checking`]) and the diagnosis
+/// of clients' ends and of each frame, part of the debug detail
+/// ([`Session::set_debug_detail`]).
 #[derive(Debug, Clone, Copy, Default)]
 pub(super) struct Switched {
     pub(super) checking: bool,
@@ -66,23 +71,37 @@ impl<S: Screen> Session<S> {
         ));
     }
 
-    /// Switches the diagnosis on or off, and says so: while it is on, each
-    /// client whose connection ended, the surfaces with a picture destroyed
-    /// in the same dispatch and every frame drawn -- its time, damage,
-    /// pixels drawn and elements -- are said at the journal's debug level.
-    /// Off, as it starts, it costs a frame one test of a flag.
-    pub fn set_diagnosing(&mut self, on: bool) {
+    /// Switches the compositor's debug detail on or off -- on at its start
+    /// where its command line asks (`--frame-records`), off as it gives
+    /// its screen up -- and says so. While it is on, each
+    /// frame's record ([`crate::frame_record`]), each client whose
+    /// connection ended, the surfaces with a picture destroyed in the same
+    /// dispatch and every frame drawn -- its time, damage, pixels drawn and
+    /// elements -- are said at the journal's debug priority; no frame's
+    /// record or diagnosis while the session is locked or in a greeter's
+    /// (`records_withheld`). Off, what was kept is said first,
+    /// the frames still on their way unreported, and nothing more is
+    /// computed: as it starts, it costs a frame one test of a flag.
+    pub fn set_debug_detail(&mut self, on: bool) {
+        if !on {
+            self.frames_on_their_way_unreported();
+        }
+        if let Some(lines) = self.frames.set_detail(on.then(Clocks::of_the_machine)) {
+            self.said.push((Priority::Debug, lines));
+        }
         self.switched.diagnosing = on;
-        let now = if on { "on" } else { "off" };
-        self.said.push((
-            Priority::Notice,
-            format!("the diagnosis of clients' ends and of each frame is {now}"),
-        ));
+        let now = if on {
+            "each frame's record and each client's end are said at debug priority"
+        } else {
+            "each frame's record and each client's end are no longer said"
+        };
+        self.said.push((Priority::Notice, now.to_owned()));
     }
 
-    /// Whether the diagnosis of clients' ends and of each frame is on.
+    /// Whether the compositor's debug detail is on: each frame's record and
+    /// the diagnosis of clients' ends and of each frame.
     #[must_use]
-    pub const fn is_diagnosing(&self) -> bool {
+    pub const fn is_debug_detailed(&self) -> bool {
         self.switched.diagnosing
     }
 
