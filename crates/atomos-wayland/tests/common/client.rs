@@ -3,6 +3,16 @@
 //! The client's side of a test: what it heard from the compositor, each
 //! event kept in the order it came.
 
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1::{
+    self, ExtDataControlDeviceV1,
+};
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_offer_v1::{
+    self, ExtDataControlOfferV1,
+};
+use atomos_wayland_protocols::ext_data_control::client::ext_data_control_source_v1::{
+    self, ExtDataControlSourceV1,
+};
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_v1::{
     self, WpFractionalScaleV1,
@@ -153,6 +163,13 @@ pub(crate) enum Event {
     PrimaryOffer(ObjectId, zwp_primary_selection_offer_v1::Event),
     /// Any of `zwp_primary_selection_source_v1`'s.
     PrimarySource(ObjectId, zwp_primary_selection_source_v1::Event),
+    /// Any of `ext_data_control_device_v1`'s.
+    ControlDevice(ObjectId, ext_data_control_device_v1::Event),
+    /// Any of `ext_data_control_offer_v1`'s.
+    ControlOffer(ObjectId, ext_data_control_offer_v1::Event),
+    /// Any of `ext_data_control_source_v1`'s: `send` with the descriptor to
+    /// write to.
+    ControlSource(ObjectId, ext_data_control_source_v1::Event),
 }
 
 /// The client's state: the globals it was told of and the events it heard.
@@ -444,6 +461,51 @@ impl Dispatch<ZwpPrimarySelectionSourceV1, ()> for Heard {
         _queue: &QueueHandle<Self>,
     ) {
         state.events.push(Event::PrimarySource(source.id(), event));
+    }
+}
+
+wayland_client::delegate_noop!(Heard: ExtDataControlManagerV1);
+
+impl Dispatch<ExtDataControlDeviceV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        device: &ExtDataControlDeviceV1,
+        event: ext_data_control_device_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::ControlDevice(device.id(), event));
+    }
+
+    wayland_client::event_created_child!(Heard, ExtDataControlDeviceV1, [
+        ext_data_control_device_v1::EVENT_DATA_OFFER_OPCODE => (ExtDataControlOfferV1, ()),
+    ]);
+}
+
+impl Dispatch<ExtDataControlOfferV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        offer: &ExtDataControlOfferV1,
+        event: ext_data_control_offer_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::ControlOffer(offer.id(), event));
+    }
+}
+
+impl Dispatch<ExtDataControlSourceV1, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        source: &ExtDataControlSourceV1,
+        event: ext_data_control_source_v1::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::ControlSource(source.id(), event));
     }
 }
 
