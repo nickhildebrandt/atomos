@@ -18,6 +18,7 @@ use std::os::unix::fs::FileExt as _;
 use std::os::unix::net::UnixDatagram;
 
 use atomos_compositor::desktop::Mode;
+use atomos_compositor::input::Event;
 use atomos_compositor::lock_record::{Handed, LOCKED, NAME, Record, UNLOCKED};
 use atomos_journal::Priority;
 use atomos_syscall::fs::SealFlags;
@@ -113,6 +114,99 @@ fn an_unlock_shows_the_windows_again_and_gives_them_the_keyboard() {
     assert!(
         heard.contains(&format!("keyboard enter {} []", id(&window.surface))),
         "{heard:?}"
+    );
+}
+
+#[test]
+fn a_key_typed_for_a_window_before_the_lock_never_reaches_the_lock_screen() {
+    // The seat's thread read A as it was typed for the window; the loop
+    // takes it only after the session locked (atomos_compositor::input::
+    // gate). Breaker: the same key typed after the lock reaches the lock
+    // screen.
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let window = world.shown(100, 80, RED);
+    let typed_us = world.now_us() - 1;
+    let mut locker = lock_client(&mut world);
+    let surface = lock_screen(&mut world, &mut locker);
+    world.told.take_heard();
+    let _said = world.session.take_said();
+    for (time_us, pressed) in [(typed_us, true), (typed_us, false)] {
+        world.input(Event::Key {
+            time_us,
+            code: KEY_A,
+            pressed,
+        });
+    }
+    let heard = heard_by(&mut world, &mut locker.guest);
+    assert!(
+        heard.contains(&format!("keyboard enter {} []", id(&surface))),
+        "{heard:?}"
+    );
+    assert!(
+        !heard.iter().any(|line| line.starts_with("key ")),
+        "{heard:?}"
+    );
+    assert!(world.session.take_said().contains(&(
+        Priority::Info,
+        String::from("2 input event(s) made before the session locked were not handed on")
+    )));
+    world.tap(KEY_A);
+    let heard = heard_by(&mut world, &mut locker.guest);
+    assert!(heard.contains(&"key 30 pressed".to_owned()), "{heard:?}");
+    world.pump();
+    assert!(
+        !world
+            .told
+            .take_heard()
+            .iter()
+            .any(|line| line.starts_with("key ")),
+        "the window {} heard a key",
+        id(&window.surface)
+    );
+}
+
+#[test]
+fn a_key_typed_into_the_lock_screen_before_the_unlock_never_reaches_the_window() {
+    // The thread read A as it was typed into the lock screen; the loop
+    // takes it only after the session unlocked. Breaker: the same key
+    // typed after the unlock reaches the window.
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let window = world.shown(100, 80, RED);
+    let mut locker = lock_client(&mut world);
+    let _surface = lock_screen(&mut world, &mut locker);
+    let typed_us = world.now_us() - 1;
+    unlock(&mut world, &mut locker);
+    drawn(&mut world, &window.surface);
+    world.told.take_heard();
+    let _said = world.session.take_said();
+    for (time_us, pressed) in [(typed_us, true), (typed_us, false)] {
+        world.input(Event::Key {
+            time_us,
+            code: KEY_A,
+            pressed,
+        });
+    }
+    world.pump();
+    assert!(
+        !world
+            .told
+            .take_heard()
+            .iter()
+            .any(|line| line.starts_with("key ")),
+        "the window heard a key typed into the lock screen"
+    );
+    assert!(world.session.take_said().contains(&(
+        Priority::Info,
+        String::from("2 input event(s) made before the session unlocked were not handed on")
+    )));
+    world.tap(KEY_A);
+    assert!(
+        world
+            .told
+            .take_heard()
+            .contains(&"key 30 pressed".to_owned())
     );
 }
 
