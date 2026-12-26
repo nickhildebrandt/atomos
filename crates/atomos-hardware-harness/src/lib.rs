@@ -26,12 +26,13 @@
 //! under load, the compositor drawing on the GPU, its renderer and Mesa's
 //! shader cache as its journal says them, a pointer's and a touchpad's
 //! input to latch (the fluidity harness's measure, decision
-//! 0225), the lid, the camera, the sound card and Wi-Fi by SAE; the desktop at
-//! rest and its attack surface, measured the same way on atomos and on
-//! GNOME for their comparison ([`accounting`]); and each app's memory alone
-//! on the GPU against its budget -- the apps started by the person's own
-//! service manager, asked on its private socket ([`manager`]), and their
-//! memory read from the kernel's files ([`memory`]). Each reads
+//! 0225), the shell's animations and Files' grid resized a pixel a refresh
+//! at the display rate, the lid, the camera, the sound card and Wi-Fi by
+//! SAE; the desktop at rest and its attack surface, measured the same way on
+//! atomos and on GNOME for their comparison ([`accounting`]); and each app's
+//! memory alone on the GPU against its budget -- the apps started by the
+//! person's own service manager, asked on its private socket ([`manager`]),
+//! and their memory read from the kernel's files ([`memory`]). Each reads
 //! the kernel's files -- and the journal's -- through [`machine`], under a
 //! root a test lays out, and acts on the machine through a seam its tests
 //! replace. The claims that sleep the machine split each resume into its
