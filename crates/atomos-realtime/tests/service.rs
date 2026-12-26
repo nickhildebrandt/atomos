@@ -20,7 +20,7 @@ use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::value::Value;
 use atomos_peer::{Roots, group_of};
 use atomos_realtime::caller::SOUND_SERVER;
-use atomos_realtime::canary::{CHEEP, Watch};
+use atomos_realtime::canary::{CHEEP, UNHEARD, Watch};
 use atomos_realtime::grant::{ORDINARY, granted};
 use atomos_realtime::held::Threads;
 use atomos_realtime::service::{self, Bounds, INTERFACE, NAME, PATH, Settings};
@@ -1099,9 +1099,10 @@ fn threads_granted_that_starve_the_canary_are_demoted_and_grants_refused_after()
             assert_eq!(refused.0, "org.freedesktop.DBus.Error.AccessDenied");
             assert!(
                 refused.1.starts_with("realtime scheduling is refused for ")
-                    && refused.1.ends_with(
-                        " s more: the canary went unheard, and every thread granted was demoted"
-                    ),
+                    && refused.1.ends_with(&format!(
+                        " s more: {UNHEARD}, and every thread granted was demoted"
+                    ))
+                    && UNHEARD == "the canary went unheard",
                 "{refused:?}"
             );
             stop.store(true, Ordering::Release);

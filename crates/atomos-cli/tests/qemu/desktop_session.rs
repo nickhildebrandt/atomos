@@ -430,6 +430,16 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     let said = plain(&attacked.until(&["TESTD summary"], Timeout::Boot.duration()));
     it_handed_over(&said);
     every_attack_made(&said);
+    // Among the round, the grant of realtime scheduling asked beside the
+    // fork bomb (decision 0253 §6, measurement 0424): placed below
+    // `base.slice`, every call answered within its canary's bound.
+    assert!(
+        reported(&said)
+            .iter()
+            .any(|line| line.starts_with("TESTD ok exhaustion:realtime_grant_beside_fork_bomb ")),
+        "the grant of realtime scheduling was not found answering beside the fork bomb:\n{}",
+        tail(&said)
+    );
     every_claim_it_makes_about_itself(&said, &[], 30);
     attacked
         .power_off(Timeout::Boot.duration())

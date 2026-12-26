@@ -175,6 +175,8 @@ fn the_unit_reads_the_journal_ships_it_and_keeps_its_cursor_beside_it() {
             // mebibytes systemd's own suffix writes, as every unit's.
             format!("MemoryMax={}M", MEMORY >> 20),
             "MemoryMax=336M".to_owned(),
+            // In the base's agent layer (decision 0152).
+            "Slice=base-agent.slice".to_owned(),
         ] {
             assert!(
                 unit.lines().any(|written| written == expected),
@@ -223,6 +225,9 @@ fn provider_written(image: &Rootfs) {
         format!("BindReadOnlyPaths=-{}", atomos_image::floor::DIRECTORY),
         "PrivateNetwork=yes".to_owned(),
         "TimeoutStartSec=1min".to_owned(),
+        // In the agent's layer, as the shipper that asks it (decision
+        // 0152).
+        "Slice=base-agent.slice".to_owned(),
     ] {
         assert!(
             service.lines().any(|written| written == expected),
@@ -291,6 +296,9 @@ fn a_machine_with_a_provider_ships_its_metrics_by_a_unit_of_their_own() {
         "After=network-online.target nss-lookup.target atomos-keyring.service".to_owned(),
         "ProtectSystem=strict".to_owned(),
         "CapabilityBoundingSet=".to_owned(),
+        // In the agent's layer beside the journal's shipper (decision
+        // 0152), so that the readings go out while the workload is flooded.
+        "Slice=base-agent.slice".to_owned(),
     ] {
         assert!(
             unit.lines().any(|written| written == expected),

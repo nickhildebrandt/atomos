@@ -1491,6 +1491,9 @@ fn a_desktop_session_s_machine_grants_realtime_scheduling_by_a_service_of_its_ow
         "MemoryMax=96M\n",
         "StartLimitIntervalSec=0\n",
         "Restart=on-failure\nRestartSec=1s\nRestartSteps=6\nRestartMaxDelaySec=1min\n",
+        // In the base's agent layer, beside no flood of the workload's
+        // (decision 0152, measurement 0424).
+        "Slice=base-agent.slice\n",
     ] {
         assert!(unit.contains(line), "{line:?} in {unit}");
     }
@@ -1532,6 +1535,42 @@ fn a_desktop_session_s_machine_grants_realtime_scheduling_by_a_service_of_its_ow
     assert!(!bare.exists("/etc/systemd/system/atomos-realtime.service"));
     assert!(!bare.exists(REALTIME_POLICY));
     assert!(!bare.exists(REALTIME_BUS_FILE));
+}
+
+/// Requirement: the configuration claims the grant of realtime scheduling
+/// (`exhaustion:realtime_grant_beside_fork_bomb`) where, and as, the desktop
+/// module lays it: on a machine with a desktop session and on no other, by
+/// the name, object and interface the program owns and answers on, and
+/// within the bound its canary goes unheard for before it demotes, by the
+/// words its journal says a starvation with.
+/// Technique: the one value each, from each side; a desktop session and
+/// none. Oracle: the program's own constants, `atomos_realtime::service`
+/// and `atomos_realtime::canary::{STARVED, UNHEARD}`.
+#[test]
+fn the_grant_is_where_and_as_the_configuration_claims_it() {
+    use atomos_config::expectations::GRANT_ANSWERS_WITHIN_MS;
+    use atomos_config::schema::desktop::{
+        REALTIME_BUS_NAME, REALTIME_CANARY_UNHEARD, REALTIME_OBJECT, realtime,
+    };
+
+    assert_eq!(REALTIME_CANARY_UNHEARD, atomos_realtime::canary::UNHEARD);
+    assert_eq!(REALTIME_BUS_NAME, atomos_realtime::service::NAME);
+    assert_eq!(REALTIME_BUS_NAME, atomos_realtime::service::INTERFACE);
+    assert_eq!(REALTIME_OBJECT, atomos_realtime::service::PATH);
+    assert_eq!(
+        std::time::Duration::from_millis(u64::from(GRANT_ANSWERS_WITHIN_MS)),
+        atomos_realtime::canary::STARVED
+    );
+    for (source, runs) in [(desktop(""), true), (String::new(), false)] {
+        let config = common::alone(&source);
+        let image = common::build_config(&config, &Recording::default());
+        assert_eq!(realtime(&config), runs, "{source}");
+        assert_eq!(
+            image.exists("/etc/systemd/system/atomos-realtime.service"),
+            runs,
+            "{source}"
+        );
+    }
 }
 
 #[test]

@@ -88,8 +88,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("zfs-zed.service", true, Layer::Storage),
     ("atomos-zfs-arc.service", true, Layer::Storage),
     // The network: the firewall, the size of its connection table and its
-    // sets, links, the ingress program, DHCP, the resolver and the clock
-    // taken from the network.
+    // sets, links, the ingress program, DHCP, the resolver, the reflection
+    // of multicast DNS and SSDP between the networks a router provides, and
+    // the clock taken from the network.
     ("nftables.service", true, Layer::Network),
     ("atomos-connection-table.service", true, Layer::Network),
     ("atomos-feeds-sets.service", true, Layer::Network),
@@ -102,6 +103,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-kea@", false, Layer::Network),
     ("atomos-lease-names.service", true, Layer::Network),
     ("unbound.service", true, Layer::Network),
+    ("atomos-reflect@", false, Layer::Network),
     ("atomos-time.service", true, Layer::Network),
     ("atomos-time-wait.service", true, Layer::Network),
     ("atomos-time-serve.service", true, Layer::Network),
@@ -112,14 +114,16 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-ask-password-serial.service", true, Layer::Trust),
     ("atomos-ssh-host-key", false, Layer::Trust),
     // The agent: logins, the journal's retention and shipping, the
-    // machine's health, its updates, its backups, its domain and the feeds
-    // it fetches.
+    // machine's health -- the grant of realtime scheduling among it, whose
+    // canary guards the processors against realtime threads --, its
+    // updates, its backups, its domain and the feeds it fetches.
     ("ssh.service", true, Layer::Agent),
     ("sshd-keygen.service", true, Layer::Agent),
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
     ("atomos-sensors.service", true, Layer::Agent),
     ("atomos-memory-errors.service", true, Layer::Agent),
+    ("atomos-realtime.service", true, Layer::Agent),
     ("smartmontools.service", true, Layer::Agent),
     ("atomos-update", false, Layer::Agent),
     ("atomos-backup-", false, Layer::Agent),

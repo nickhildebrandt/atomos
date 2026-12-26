@@ -249,7 +249,7 @@ StartLimitIntervalSec=0
 
 [Service]
 Type=notify
-Slice=workload.slice
+Slice=base-agent.slice
 ExecStart=/usr/lib/atomos/atomos-realtime
 Restart=on-failure
 RestartSec=1s

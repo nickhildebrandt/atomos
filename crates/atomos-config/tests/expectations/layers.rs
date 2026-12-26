@@ -669,10 +669,27 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
     // one after the other, at the longest: an attack that waits for its
     // bound while its attacker advances, `$outer` seconds at most, runs its
     // units `$outer` and more; one that waits a time, that time and more.
-    for claim in layered(POOLED)
+    // A machine with a desktop session as well, whose grant of realtime
+    // scheduling is asked beside the catalogue's fork bomb: each of its
+    // waits bounded, and its calls by a deadline (the review of 2026-12-26:
+    // busctl ran 17.4 s past its own bound beside the bomb, measurement
+    // 0424).
+    let desktop = format!(
+        "{POOLED}users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+         desktop:\n  users: [ada]\n"
+    );
+    let attacks: Vec<_> = derive(&built(&desktop))
         .into_iter()
         .filter(|claim| claim.id.starts_with("exhaustion:"))
-    {
+        .collect();
+    assert!(
+        attacks
+            .iter()
+            .any(|claim| claim.id == "exhaustion:realtime_grant_beside_fork_bomb"),
+        "{:?}",
+        attacks.iter().map(|claim| &claim.id).collect::<Vec<_>>()
+    );
+    for claim in attacks {
         let (Check::CommandSucceeds { argv } | Check::Attack { argv }) = &claim.check else {
             panic!("{:?}", claim.check);
         };
@@ -710,7 +727,20 @@ fn every_attack_runs_on_while_its_bound_is_waited_for_and_the_base_judged() {
             })
             .collect();
         assert!(!runs.is_empty(), "{} attacks", claim.id);
-        let waited: u32 = [after("within"), after("timeout")].concat().iter().sum();
+        // A deadline the script sets itself, `<what>_end=$((SECONDS + N))`,
+        // past which it begins nothing more -- not the time of the next
+        // spawn the wait schedules (`next=`), which waits for nothing: the
+        // prelude's `within` counts its own by its first argument, above.
+        let deadlines: Vec<u32> = script
+            .split("_end=$((SECONDS + ")
+            .skip(1)
+            .filter_map(|rest| rest.split_once("))"))
+            .filter_map(|(seconds, _)| seconds.parse().ok())
+            .collect();
+        let waited: u32 = [after("within"), after("timeout"), deadlines]
+            .concat()
+            .iter()
+            .sum();
         for (outer, runtime) in runs {
             if outer {
                 assert!(

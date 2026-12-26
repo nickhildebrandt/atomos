@@ -297,7 +297,16 @@ app's Help opens, and **the browser** it opens in, offline.
     `RestrictRealtime=` -- setting another user's thread's realtime policy
     is its work -- and `ProtectProc=` -- it reads the caller's
     `/proc/<pid>/limits` and task list -- (`Exception::RealtimeGrant`),
-    reaching local sockets alone;
+    reaching local sockets alone, in the base's agent layer,
+    `base-agent.slice` ([decision 0152](../decisions/0152-layer-isolation.md)):
+    its canary guards the machine's processors and has to see realtime
+    threads alone, where in the workload the exhaustion catalogue's fork
+    bomb kept the canary unheard past its 750 ms in 10 of 20 storms
+    ([measurement 0424](../measurements/0424-the-realtime-grant-s-canary-beside-a-fork-bomb.md));
+    the claim `exhaustion:realtime_grant_beside_fork_bomb` holds it, while that
+    bomb is at its bound, below `base.slice` as the kernel says of its
+    process, answering within the canary's 750 ms, the same run, its canary
+    never said starved;
   - the system bus starts it for its name's first call
     (`/usr/share/dbus-1/system-services/org.freedesktop.RealtimeKit1.service`,
     through systemd), and its policy

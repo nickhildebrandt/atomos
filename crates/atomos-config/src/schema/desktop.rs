@@ -130,6 +130,32 @@ pub fn scans(config: &crate::schema::Config) -> bool {
 /// The scan service's unit, which its socket starts (decision 0224).
 pub const SCAND_UNIT: &str = "atomos-scand.service";
 
+/// Whether `config`'s machine runs the grant of realtime scheduling
+/// (decision 0253): it declares a desktop session, and the Desktop root
+/// takes the grant (`atomos_programs::desktop`). The desktop module lays
+/// its unit and its bus policy, and the claims ask it, on this one fact.
+#[must_use]
+pub fn realtime(config: &crate::schema::Config) -> bool {
+    config.desktop.is_some() && atomos_programs::desktop().contains(&&atomos_programs::REALTIME)
+}
+
+/// The name the grant of realtime scheduling owns on the system bus,
+/// RealtimeKit's, which its one object and its interface are named after:
+/// the program's own `service::NAME`, written here again because the
+/// configuration depends on no program of the machine's, and held equal to
+/// it by the desktop module's test.
+pub const REALTIME_BUS_NAME: &str = "org.freedesktop.RealtimeKit1";
+
+/// The grant's one object on the system bus: the program's own
+/// `service::PATH`, held equal to it as [`REALTIME_BUS_NAME`] is.
+pub const REALTIME_OBJECT: &str = "/org/freedesktop/RealtimeKit1";
+
+/// The words the grant's journal finds a starvation of its canary by -- its
+/// warning as it demotes, and each refusal during the time it refuses: the
+/// program's own `canary::UNHEARD`, held equal to it as
+/// [`REALTIME_BUS_NAME`] is.
+pub const REALTIME_CANARY_UNHEARD: &str = "the canary went unheard";
+
 /// Where the scan service's socket listens, the one place an app connects
 /// to: the program's own `serving::SOCKET`, written here again because the
 /// configuration depends on no program of the machine's, and held equal to

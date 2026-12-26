@@ -744,8 +744,9 @@ enum Refusal {
     /// The canary went unheard, every thread granted was demoted, and
     /// grants are refused for a while.
     #[error(
-        "realtime scheduling is refused for {left} s more: the canary went unheard, and every \
-         thread granted was demoted"
+        "realtime scheduling is refused for {left} s more: {unheard}, and every thread granted \
+         was demoted",
+        unheard = crate::canary::UNHEARD
     )]
     Starved {
         /// The seconds left, rounded up.

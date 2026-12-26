@@ -29,7 +29,10 @@
 //!   for systemd's notification and IPv4's alone, as atomos's networks are
 //!   IPv4 alone (Q-570) -- a card's index is asked over an IPv4 socket, so
 //!   no netlink either -- no call only a capability makes (`@privileged`),
-//!   no device, and a small budget.
+//!   no device, and a small budget. They stand in the network's layer of
+//!   the base (decision 0152), beside the resolver whose protocol mDNS is
+//!   and DHCP: what a router provides between its networks never depends on
+//!   what runs above its base.
 //!   Each tells systemd it is ready and that it is alive, and is started
 //!   again after it failed or hung, never given up on: the program ends
 //!   with `EX_TEMPFAIL`, 75 ([`atomos_reflect::serving::RESTART`]),
@@ -48,6 +51,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::error::Location;
+use atomos_config::layers::Layer;
 use atomos_config::openings::REFLECTOR_SEARCH_PORT;
 use atomos_config::reflection::{self, MDNS_UNIT, SSDP_UNIT, TABLE};
 use atomos_config::schema::firewall::Protocol;
@@ -116,7 +120,7 @@ const INSTANCES: [(&str, &str, &str); 2] = [
 ];
 
 /// The unit of the instance `word`, called `unit`: what it reflects, its
-/// table read-only, and no more than it needs.
+/// table read-only, and no more than it needs, in the network's layer.
 fn unit(word: &str, unit: &str, description: &str) -> Service {
     let mut service = Service::declared(ProgramManifest {
         kind: Kind::Notify,
@@ -138,6 +142,7 @@ fn unit(word: &str, unit: &str, description: &str) -> Service {
             .program(&atomos_programs::REFLECT, &[word, TABLE])
             .reaching(Network::Ipv4)
     })
+    .in_layer(Layer::Network)
     .wanted_by("multi-user.target");
     // Once the networks it provides are up with their addresses, which
     // it binds and joins by: a card not there yet is left out, and its

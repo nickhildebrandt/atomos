@@ -39,9 +39,13 @@
 //! (roadmap M4.89).
 
 use super::layers::{MEASURED, bash, judged};
-use super::{Breaker, Check, Expectation, Level, Origin, Section, dropped_in, reading};
-use crate::layers::WORKLOAD;
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections, reading,
+};
+use crate::accounts;
+use crate::layers::{BASE, WORKLOAD};
 use crate::schema::Config;
+use crate::schema::desktop::{self, REALTIME_BUS_NAME, REALTIME_CANARY_UNHEARD, REALTIME_OBJECT};
 use crate::schema::journal::DIRTIED;
 
 /// The attack's units, each one's name begun so: a drop-in under this name
@@ -253,10 +257,12 @@ const WORKLOAD_MET: (&str, &str) = (
     "the workload's slice never met a bound: the attacker was not the one throttled or killed",
 );
 
-/// An attack of the catalogue.
+/// An attack of the catalogue, or one whose claim holds more of the base.
 struct Attack<'a> {
-    /// The claim's id, after `exhaustion:`.
+    /// The claim's id.
     id: &'a str,
+    /// Where the claim comes from.
+    origin: Origin,
     /// How many units run it.
     count: u32,
     /// What `systemd-run` is told of each unit besides.
@@ -268,10 +274,22 @@ struct Attack<'a> {
     /// The command that succeeds once the attacker met its bound, and what
     /// the claim says where it never did.
     bound: (&'a str, &'a str),
+    /// What the claim reads of the base before the attack begins, for
+    /// [`Attack::beside`] to compare with.
+    ready: &'a str,
+    /// What else the claim holds of the base beside its keeping serving,
+    /// while the attacker is at its bound and before the base is judged:
+    /// words that fail, saying why, where it does not hold.
+    beside: &'a str,
+    /// The longest [`Attack::ready`] and [`Attack::beside`] wait together,
+    /// in seconds, each wait bounded in their words: the attack's units
+    /// run, and its claim is given, that much longer, so that no unit ends
+    /// before what is held beside it was asked.
+    beside_seconds: u32,
     /// What the claim measures and notes, and does not hold, once the base
     /// was judged and before the attack ends: a gap a row closes.
     noted: &'a str,
-    /// What takes the bound away.
+    /// What takes the bound away, or what [`Attack::beside`] holds.
     breaker: Breaker,
 }
 
@@ -279,28 +297,34 @@ struct Attack<'a> {
 /// ([`advancing`]) until it meets its bound, and the base judged as soon as
 /// it did. Its units run, and its claim is given, the most an attacker that
 /// advances is ([`outer`], on the machine it runs on; [`outer_most`] for its
-/// timeout, written at build) and [`WITHIN`] besides.
+/// timeout, written at build) and [`WITHIN`] besides, and what it holds
+/// beside the attack ([`Attack::beside_seconds`]).
 fn attack(attack: Attack<'_>) -> Expectation {
     let Attack {
         id,
+        origin,
         count,
         properties,
         script,
         what,
         bound: (waited, unmet),
+        ready,
+        beside,
+        beside_seconds,
         noted,
         breaker,
     } = attack;
+    let within = WITHIN + beside_seconds;
     let script = format!(
         "{MET}{MEASURED}{SIZED}{sized_for}bounds=$(met); tasks=$(counted $work/pids.events max); \
-         since=$(date +%s); PROPERTIES={properties}; {SCHEDULED}{ADVANCING}\
-         attack {count} $((outer+{WITHIN})) {script}; \
+         since=$(date +%s); PROPERTIES={properties}; {SCHEDULED}{ADVANCING}{ready}\
+         attack {count} $((outer+{within})) {script}; \
          {wait}\
          noted \"the bound was met $(( $(date +%s) - since )) seconds after the attack began, at \
          $(counted $work/pids.events max) tasks refused to the workload's slice and $(met) \
          bounds met in all against $bounds before; $(reached); $(sized)\"; \
          spawns || fail \"the base could not start a process while {what}\"; \
-         {judged}{noted}cleanup",
+         {beside}{judged}{noted}cleanup",
         sized_for = sized_for(),
         properties = quoted(properties),
         script = quoted(script),
@@ -309,11 +333,11 @@ fn attack(attack: Attack<'_>) -> Expectation {
     );
     Expectation {
         breaker,
-        id: format!("exhaustion:{id}"),
+        id: id.to_owned(),
         level: Level::Three,
-        origin: Origin::defaulted("exhaustion"),
+        origin,
         check: Check::Attack {
-            argv: bash(outer_most() + WITHIN, &script),
+            argv: bash(outer_most() + within, &script),
         },
     }
 }
@@ -328,7 +352,8 @@ fn quoted(word: &str) -> String {
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = vec![
         attack(Attack {
-            id: "fork_bomb",
+            id: "exhaustion:fork_bomb",
+            origin: Origin::defaulted("exhaustion"),
             // Four, each bounded by systemd's default for a unit, 15 % of
             // the machine's tasks: together less than the machine has, so
             // that the breaker's, in the base, leaves the daemon that asks
@@ -342,27 +367,35 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // the unit, and the bomb with it, before it met anything.
             count: 4,
             properties: "",
-            script: "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done",
-            what: "a fork bomb ran above it",
+            script: FORK_BOMB,
+            what: FORK_BOMB_RAN,
             bound: WORKLOAD_MET,
+            ready: "",
+            beside: "",
+            beside_seconds: 0,
             noted: "",
             breaker: placed_in_the_base_held(),
         }),
         thread_bomb(),
         attack(Attack {
-            id: "memory_bomb",
+            id: "exhaustion:memory_bomb",
+            origin: Origin::defaulted("exhaustion"),
             count: 4,
             properties: "",
             script: "exec /usr/lib/atomos/atomos-testd fill-memory",
             what: "a memory bomb ran above it",
             bound: WORKLOAD_MET,
+            ready: "",
+            beside: "",
+            beside_seconds: 0,
             noted: "",
             breaker: placed_in_the_base_held(),
         }),
         file_descriptors(),
         log_flood(),
         attack(Attack {
-            id: "memory_files",
+            id: "exhaustion:memory_files",
+            origin: Origin::defaulted("exhaustion"),
             count: 4,
             properties: "",
             script: "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-$$ & \
@@ -370,12 +403,159 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                      60",
             what: "/tmp and /dev/shm were filled above it",
             bound: WORKLOAD_MET,
+            ready: "",
+            beside: "",
+            beside_seconds: 0,
             noted: SHARED_FILES,
             breaker: placed_in_the_base_held(),
         }),
     ];
     out.extend(disk_fill(config));
+    out.extend(the_grant_beside_a_fork_bomb(config));
     out
+}
+
+/// What each unit of `exhaustion:fork_bomb` runs: a shell forking itself
+/// twice over, without end.
+const FORK_BOMB: &str = "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done";
+
+/// What was done above the base while [`FORK_BOMB`] ran, as a claim's
+/// failures say it.
+const FORK_BOMB_RAN: &str = "a fork bomb ran above it";
+
+/// How long the grant of realtime scheduling may take to answer while the
+/// workload is flooded, in milliseconds: as long as its canary may go
+/// unheard before it demotes every thread granted (decision 0253 §7,
+/// `atomos_realtime::canary::STARVED`, written here again because the
+/// configuration depends on no program of the machine's, and held equal to
+/// it by the desktop module's test). A grant that answers later than that
+/// was kept from the processors as long as its canary would have been.
+pub const GRANT_ANSWERS_WITHIN_MS: u32 = 750;
+
+/// How many times the grant is asked, one call after the other, while the
+/// fork bomb is at its bound.
+const GRANT_CALLS: u32 = 20;
+
+/// How long the call that starts the grant may take, in seconds: busctl's
+/// own five, and one for it to end.
+const GRANT_READY_SECONDS: u32 = 6;
+
+/// How long each of the [`GRANT_CALLS`] may take at the wall, in seconds:
+/// busctl's own [`GRANT_ANSWERS_WITHIN_MS`], and the rest of the second for
+/// it to end -- which beside a fork bomb it did not always do by itself
+/// (measurement 0424: 17.4 s).
+const GRANT_CALL_SECONDS: u32 = 1;
+
+/// How long the [`GRANT_CALLS`] may take together, in seconds: each its
+/// [`GRANT_CALL_SECONDS`]. No call begins past it.
+const GRANT_CALLS_SECONDS: u32 = GRANT_CALLS * GRANT_CALL_SECONDS;
+
+/// How long the grant's journal since the attack began may take to read,
+/// in seconds.
+const GRANT_JOURNAL_SECONDS: u32 = 10;
+
+/// What the grant's claim waits for beside the attack at the longest, each
+/// wait bounded in its words: the call that starts it, the calls -- the
+/// last of which may begin just before their bound --, and its journal.
+const GRANT_SECONDS: u32 =
+    GRANT_READY_SECONDS + GRANT_CALLS_SECONDS + GRANT_CALL_SECONDS + GRANT_JOURNAL_SECONDS;
+
+/// The fork bomb's units, as the prelude's `attack` names them, each held
+/// to run on: `systemctl is-active` of several holds where one is.
+const FORK_BOMB_UNITS: &str = "atomos-attack-1 atomos-attack-2 atomos-attack-3 atomos-attack-4";
+
+/// `exhaustion:realtime_grant_beside_fork_bomb`, where the machine runs the grant
+/// of realtime scheduling (decision 0253): `exhaustion:fork_bomb`'s attack
+/// and its judgement of the base, and, once the bomb met its bound, the
+/// grant -- whose canary guards the machine's processors against realtime
+/// threads, and has to see those alone -- runs below `base.slice`, as the
+/// kernel says of its process, answers each of [`GRANT_CALLS`] calls
+/// within [`GRANT_ANSWERS_WITHIN_MS`] while the bomb runs on, is the run it
+/// was as the bomb began, and its journal says no starvation of its canary
+/// since. It stands in the base's agent layer (decision 0152) for this: in
+/// the workload, where a unit nobody placed stands, the same bomb kept its
+/// canary unheard past its bound in 10 of 20 storms and left calls
+/// unanswered in 16 (measurement 0424). Where it is placed is held first,
+/// from the kernel's word: its canary is on duty only while a thread is
+/// held, which a grant started anew -- the breaker's -- holds none of, so
+/// that its journal cannot say a starvation there; and its calls were
+/// answered in time in 4 of the 20 storms in the workload. Each call is a
+/// method call (`busctl call` of `Properties.Get`), which `--timeout=`
+/// bounds; `busctl get-property` waits the bus's 25 s whatever it is told.
+/// A read of the journal that fails fails the claim: no line read is not no
+/// starvation. Every wait is bounded in its words, [`GRANT_SECONDS`] in all,
+/// which the bomb's units run longer by. Broken by the grant placed in the workload again and started
+/// there.
+fn the_grant_beside_a_fork_bomb(config: &Config) -> Option<Expectation> {
+    let desktop = config
+        .desktop
+        .as_ref()
+        .filter(|_| desktop::realtime(config))?;
+    let unit = format!("{}.service", accounts::REALTIME.name);
+    let ask = |within: &str| {
+        format!(
+            "busctl --system --timeout={within} call {REALTIME_BUS_NAME} {REALTIME_OBJECT} \
+             org.freedesktop.DBus.Properties Get ss {REALTIME_BUS_NAME} MaxRealtimePriority"
+        )
+    };
+    // Asked first so that the bus starts it where nothing has, and its run
+    // named once it runs. What busctl says of a call unanswered is kept for
+    // the failure; what it prints of an answer is not.
+    let ready = format!(
+        "why=$({{ timeout --foreground {GRANT_READY_SECONDS} {asked}; }} 2>&1 >/dev/null) || fail \"the grant of realtime scheduling did not answer \
+         as the attack was to begin: $why\"; grant_run=$(systemctl show -P InvocationID {unit}); ",
+        asked = ask("5s"),
+    );
+    let beside = format!(
+        "grant_pid=$(systemctl show -P MainPID {unit}); grant_group=$(cut -d: -f3 \
+         /proc/$grant_pid/cgroup 2>/dev/null) || fail \"the grant of realtime scheduling runs no \
+         process to place: its main process is $grant_pid\"; case \"$grant_group\" in \
+         /{BASE}/*) ;; *) fail \"the grant of realtime scheduling, process $grant_pid, runs in \
+         $grant_group, not below {BASE}, where a flood of the workload cannot starve its \
+         canary\";; esac; \
+         calls_end=$((SECONDS + {GRANT_CALLS_SECONDS})); for call in $(seq 1 {GRANT_CALLS}); do \
+         [ \"$SECONDS\" -lt \"$calls_end\" ] || fail \"the grant of realtime scheduling answered \
+         $((call - 1)) of its {GRANT_CALLS} calls in {GRANT_CALLS_SECONDS} seconds while \
+         {FORK_BOMB_RAN}; $(reached)\"; \
+         why=$({{ timeout --foreground {GRANT_CALL_SECONDS} {asked}; }} 2>&1 >/dev/null) || fail \
+         \"the grant of realtime scheduling did not answer within {GRANT_ANSWERS_WITHIN_MS} ms, as \
+         long as its canary may go unheard, at call $call of {GRANT_CALLS} while {FORK_BOMB_RAN} \
+         (${{why:-busctl had not ended {GRANT_CALL_SECONDS} s after it began}}); $(reached)\"; \
+         done; \
+         for unit in {FORK_BOMB_UNITS}; do systemctl -q is-active \"$unit\" || fail \"the fork \
+         bomb's unit $unit ended before the grant of realtime scheduling answered its \
+         {GRANT_CALLS} calls: what it answered was not asked beside the whole bomb\"; done; \
+         now=$(systemctl show -P InvocationID {unit}); [ \"$now\" = \"$grant_run\" ] || fail \
+         \"the grant of realtime scheduling is not the run it was as the attack began: it ran as \
+         $grant_run and runs as $now, started again $(systemctl show -P NRestarts {unit}) times \
+         in all\"; \
+         grant_said=$({{ timeout --foreground {GRANT_JOURNAL_SECONDS} {journal}; }}) || fail \"the grant's journal since the attack began could not be \
+         read whole: whether it found its canary starved is not known\"; \
+         starved=$(printf '%s\\n' \"$grant_said\" | grep -F '{REALTIME_CANARY_UNHEARD}'); \
+         [ -z \"$starved\" ] || fail \"the grant of realtime scheduling found its canary starved \
+         while {FORK_BOMB_RAN}: $starved\"; ",
+        asked = ask(&format!("{GRANT_ANSWERS_WITHIN_MS}ms")),
+        journal = reading::read(&format!("--since \"@$since\" -u {unit} -o cat")),
+    );
+    let restarted = format!("systemctl restart {unit}");
+    Some(attack(Attack {
+        id: "exhaustion:realtime_grant_beside_fork_bomb",
+        origin: Origin::placed("desktop", desktop),
+        count: 4,
+        properties: "",
+        script: FORK_BOMB,
+        what: FORK_BOMB_RAN,
+        bound: WORKLOAD_MET,
+        ready: &ready,
+        beside: &beside,
+        beside_seconds: GRANT_SECONDS,
+        noted: "",
+        breaker: dropped_in_sections(
+            &unit,
+            &[(Section::Service, &format!("Slice={WORKLOAD}\n"))],
+            Some((&restarted, &restarted)),
+        ),
+    }))
 }
 
 /// What `exhaustion:memory_files` notes and does not hold: whether the
@@ -409,7 +589,8 @@ const SHARED_FILES: &str = "for at in /tmp /dev/shm; do if head -c 4096 /dev/zer
 /// nine tenths, the slice refuses nothing, and the machine keeps a tenth.
 fn thread_bomb() -> Expectation {
     attack(Attack {
-        id: "thread_bomb",
+        id: "exhaustion:thread_bomb",
+        origin: Origin::defaulted("exhaustion"),
         count: 1,
         properties: "-p TasksMax=infinity",
         script: "most=$(cat /proc/sys/kernel/threads-max); pids=$(cat /proc/sys/kernel/pid_max); \
@@ -423,6 +604,9 @@ fn thread_bomb() -> Expectation {
             "the workload's bound of tasks never refused a thread: the attacker was not the one \
              held back",
         ),
+        ready: "",
+        beside: "",
+        beside_seconds: 0,
         noted: "",
         breaker: dropped_in(WORKLOAD, Section::Slice, "TasksMax=infinity\n"),
     })

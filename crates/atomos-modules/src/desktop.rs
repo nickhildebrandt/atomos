@@ -121,7 +121,9 @@
 //!   policy that lets its account alone own the name and everybody call it.
 //!   It grants a bounded `SCHED_RR` to a thread of the compositor of the
 //!   session at the screen and of that person's sound server, and to nobody
-//!   else.
+//!   else. It stands in the base, in the agent's layer (decision 0152): its
+//!   canary guards the machine's processors, and a guard in the workload
+//!   starves with what it guards against.
 //!
 //! ## What stands in for what is not built yet
 //!
@@ -170,6 +172,7 @@
 use std::num::NonZeroU8;
 
 use atomos_config::error::Location;
+use atomos_config::layers::Layer;
 use atomos_config::memory::Shares;
 use atomos_config::schema::desktop::{
     ALARMS_BUS_NAME, ALARMS_UNIT, BROWSER, CLOCKS, CONSOLES_UNIT, CONSOLES_WORD, RESCUE_UNITS,
@@ -537,7 +540,7 @@ impl Module for Desktop {
                     taken(&atomos_programs::CLOCKS_ALARMS)
                         .then(|| alarms_step(&person.value, declared)),
                     Some(secrets_step(&person.value, declared)),
-                    taken(&atomos_programs::REALTIME)
+                    atomos_config::schema::desktop::realtime(config)
                         .then(|| realtime_step(&person.value, declared)),
                     taken(&atomos_programs::SCAND).then(|| scans_step(&person.value, declared)),
                     Some(drawing_step(&person.value, declared)),
@@ -1071,6 +1074,20 @@ pub fn broker() -> Service {
 /// wait that grows, never given up on ([`Restart::Recovering`]): the sound
 /// server asks each time it starts, and a grant stopped for good would
 /// leave every later one unanswered.
+///
+/// **It stands in the base, in the agent's layer** (decision 0152, what
+/// looks after the machine): its canary is the machine's guard against
+/// realtime threads that keep the processors from ordinary ones, and it is
+/// to see those threads alone. Left in the workload, where a unit nobody
+/// placed stands, it shared the workload's processors, tasks and memory
+/// with whatever floods them: beside the exhaustion claims' fork bomb its
+/// canary went unheard past its 750 ms in 10 of 20 storms -- which demotes
+/// every thread granted and refuses grants for five minutes, with no
+/// realtime thread at fault -- and it left 265 of 400 calls unanswered
+/// within that bound; in the base it answered every call within 67 ms and
+/// its canary waited 4.2 ms at most (measurement 0424). Nothing below it waits for
+/// it: its callers, the compositor and the sound server, ask it over the
+/// system bus, and the bus starts it.
 #[must_use]
 pub fn realtime() -> Service {
     Service::declared(ProgramManifest {
@@ -1092,6 +1109,7 @@ pub fn realtime() -> Service {
         .reaching(Network::Unix)
         .excepted(atomos_program_manifest::Exception::RealtimeGrant)
     })
+    .in_layer(Layer::Agent)
 }
 
 /// The waits before the grant is started again after a failure: from a

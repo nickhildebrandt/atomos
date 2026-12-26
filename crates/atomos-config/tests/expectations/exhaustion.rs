@@ -1,16 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! How an attack of the exhaustion catalogue waits for its attacker to meet
-//! its bound: while the attacker advances, not for a time.
+//! its bound: while the attacker advances, not for a time. And the grant of
+//! realtime scheduling beside the catalogue's fork bomb: answering within
+//! its canary's bound, the same run throughout.
 
-use atomos_config::expectations::{Check, derive};
+use atomos_config::expectations::{Breaker, Check, GRANT_ANSWERS_WITHIN_MS, Level, derive};
 
 use super::built;
+
+/// Ada at a desktop: a machine that runs the grant of realtime scheduling.
+const A_DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+                         desktop:\n  users: [ada]\n";
+
+/// The claim of the grant beside the fork bomb.
+const BESIDE_THE_BOMB: &str = "exhaustion:realtime_grant_beside_fork_bomb";
 
 /// The script the attack `id` runs, the last word of its argument vector,
 /// on an image of no pool.
 fn attack_script(id: &str) -> String {
-    let claims = derive(&built(""));
+    attack_script_of("", id)
+}
+
+/// The script the attack `id` runs on the machine `source` builds.
+fn attack_script_of(source: &str, id: &str) -> String {
+    let claims = derive(&built(source));
     let claim = claims
         .iter()
         .find(|claim| claim.id == id)
@@ -278,4 +292,385 @@ fn an_attacker_of_the_files_that_holds_more_than_a_service_may_fails_at_once() {
         "{printed}{}",
         String::from_utf8_lossy(&ran.stderr)
     );
+}
+
+#[test]
+fn the_grant_beside_a_fork_bomb_is_claimed_where_the_machine_runs_it_and_broken_in_the_workload() {
+    // Decision 0152 §2 and 0253 §7, measurement 0424: the grant of realtime
+    // scheduling stands in the base, so that a flood of the workload keeps
+    // it from nothing. Requirement: a machine that runs the grant -- one
+    // with a desktop session -- is asked so in the attack round, by the
+    // catalogue's fork bomb, and the claim is broken by the grant placed in
+    // the workload again, started there, and mended by its drop-in taken
+    // away and the grant started again. Partitions: a desktop session; none.
+    // Oracle: decision 0152's slices, systemd.resource-control(5)'s
+    // `Slice=`.
+    let claims = derive(&built(A_DESKTOP));
+    let claim = claims
+        .iter()
+        .find(|claim| claim.id == BESIDE_THE_BOMB)
+        .unwrap_or_else(|| panic!("{BESIDE_THE_BOMB} claimed"));
+    assert_eq!(claim.level, Level::Three);
+    assert_eq!(claim.origin.field, "desktop");
+    let Check::Attack { argv } = &claim.check else {
+        panic!("an attack: {:?}", claim.check);
+    };
+    let script = argv.last().expect("a script");
+    // The catalogue's own bomb, judged as the base is judged.
+    assert!(
+        script.contains(
+            "attack 4 $((outer+87)) 'exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; \
+             do wait; done'; "
+        ),
+        "{script}"
+    );
+    assert!(script.contains(
+        "spawns || fail \"the base could not start a process while a fork \
+             bomb ran above it\""
+    ));
+    let Breaker::Commands { breaks, mends } = &claim.breaker else {
+        panic!("broken by commands: {:?}", claim.breaker);
+    };
+    assert!(
+        breaks.starts_with("mkdir -p '/run/systemd/system/atomos-realtime.service.d' && ")
+            && breaks.contains("Slice=workload.slice")
+            && breaks.ends_with(" && systemctl restart atomos-realtime.service"),
+        "{breaks}"
+    );
+    assert!(
+        mends.starts_with("rm '/run/systemd/system/atomos-realtime.service.d/")
+            && mends.ends_with(" && systemctl restart atomos-realtime.service"),
+        "{mends}"
+    );
+    // A machine without a desktop session runs no grant to ask.
+    let bare: Vec<String> = derive(&built(""))
+        .into_iter()
+        .map(|claim| claim.id)
+        .filter(|id| id == BESIDE_THE_BOMB)
+        .collect();
+    assert_eq!(bare, Vec::<String>::new());
+}
+
+/// One way the grant's part of [`BESIDE_THE_BOMB`] may find the machine: how each
+/// call to the grant ends (bash's words, `$call` its number), the grant's run
+/// as the attack begins and once its calls were answered, how each of the
+/// bomb's units is asked whether it runs (bash's words, `$3` the unit), what
+/// the grant's journal says, whether it is read whole, and the seconds the
+/// calls are given together.
+struct Found<'a> {
+    group: &'a str,
+    answers: &'a str,
+    before: &'a str,
+    after: &'a str,
+    running: &'a str,
+    journal: &'a str,
+    read_whole: bool,
+    calls_within: u32,
+}
+
+/// The machine as the claim holds it: every call answered, the same run, the
+/// bomb running, nothing starved.
+const ANSWERING: Found<'static> = Found {
+    group: "0::/base.slice/base-agent.slice/atomos-realtime.service",
+    answers: "exit 0",
+    before: "run-1",
+    after: "run-1",
+    running: "exit 0",
+    journal: "atomos-realtime: granted SCHED_RR at priority 20 to thread 643 of process 625, the \
+              sound server of user 36398",
+    read_whole: true,
+    calls_within: 20,
+};
+
+/// What the grant's part of [`BESIDE_THE_BOMB`] says, and whether it held, where
+/// `busctl`, `systemctl` and the test daemon's reader of the journal are
+/// stood in for as `found` has it; and what the grant was asked.
+fn the_grant_held(found: &Found<'_>) -> (bool, String, String) {
+    let script = attack_script_of(A_DESKTOP, BESIDE_THE_BOMB);
+    let ready = between(
+        &script,
+        "why=$({ timeout --foreground 6 busctl --system --timeout=5s",
+        "attack 4 ",
+    );
+    let beside = between(&script, "grant_pid=$(", "lost=$(kept ");
+    assert!(beside.contains("calls_end=$((SECONDS + 20)); "), "{beside}");
+    let beside = beside.replace(
+        "calls_end=$((SECONDS + 20)); ",
+        &format!("calls_end=$((SECONDS + {})); ", found.calls_within),
+    );
+    let directory = tempfile::tempdir().expect("a directory");
+    let at = directory.path();
+    std::fs::write(
+        at.join("runs"),
+        format!("{}\n{}\n", found.before, found.after),
+    )
+    .expect("the runs");
+    std::fs::write(at.join("journal"), format!("{}\n", found.journal)).expect("the journal");
+    if !found.group.is_empty() {
+        std::fs::create_dir_all(at.join("proc/639")).expect("the grant's process");
+        std::fs::write(at.join("proc/639/cgroup"), format!("{}\n", found.group))
+            .expect("the grant's group");
+    }
+    atomos_testkit::executable::write(
+        at.join("busctl"),
+        format!(
+            "#!/bin/bash\necho \"$*\" >> '{at}/asked'\ncall=$(grep -c -- --timeout=750ms \
+             '{at}/asked')\nif {answers}; then echo 'i 20'; else echo 'Call failed: Connection \
+             timed out' >&2; exit 1; fi\n",
+            at = at.display(),
+            answers = found.answers,
+        ),
+        0o755,
+    );
+    atomos_testkit::executable::write(
+        at.join("systemctl"),
+        format!(
+            "#!/bin/bash\ncase \"$*\" in\n'show -P InvocationID atomos-realtime.service') \
+             head -1 '{at}/runs'; sed -i 1d '{at}/runs';;\n\
+             'show -P NRestarts atomos-realtime.service') echo 1;;\n\
+             'show -P MainPID atomos-realtime.service') echo 639;;\n\
+             '-q is-active atomos-attack-'[1-4]) \
+             {running};;\n\
+             *) echo \"unasked: $*\" >&2; exit 2;;\nesac\n",
+            at = at.display(),
+            running = found.running,
+        ),
+        0o755,
+    );
+    atomos_testkit::executable::write(
+        at.join("atomos-testd"),
+        format!(
+            "#!/bin/bash\n[ \"$*\" = 'read-journal --since @7 -u atomos-realtime.service -o \
+             cat' ] || {{ echo \"unasked: $*\" >&2; exit 2; }}\n{read}\n",
+            read = if found.read_whole {
+                format!("cat '{}/journal'", at.display())
+            } else {
+                "echo 'atomos-testd: read-journal: journalctl left a journal file out in each \
+                 of its 3 reads' >&2; exit 1"
+                    .to_owned()
+            },
+        ),
+        0o755,
+    );
+    let harness = format!(
+        "set -u; PATH='{at}':\"$PATH\"; since=7; fail() {{ echo \"$*\"; exit 1; }}; \
+         reached() {{ echo reached; }}; {ready}{beside}echo held",
+        at = at.display(),
+        beside = beside
+            .replace(
+                "/usr/lib/atomos/atomos-testd",
+                &format!("{}/atomos-testd", at.display())
+            )
+            .replace("/proc/", &format!("{}/proc/", at.display())),
+    );
+    let ran = atomos_testkit::run::command("bash")
+        .args(["-c", &harness])
+        .output()
+        .expect("bash runs");
+    (
+        ran.status.success(),
+        format!(
+            "{}{}",
+            String::from_utf8_lossy(&ran.stdout),
+            String::from_utf8_lossy(&ran.stderr)
+        ),
+        std::fs::read_to_string(at.join("asked")).unwrap_or_default(),
+    )
+}
+
+#[test]
+fn the_grant_beside_a_fork_bomb_is_asked_once_it_answers_and_runs_below_the_base() {
+    // Decision 0253 §6 (amended 2026-12-26), decision 0152: the grant
+    // stands in the base. Requirement: the claim asks the grant once before
+    // the attack, started by the bus where nothing has, and holds first,
+    // once the bomb met its bound, that its process runs below `base.slice`
+    // as the kernel says (cgroups(7), `/proc/<pid>/cgroup`): its canary is
+    // on duty only while a thread is held, which a grant the breaker started
+    // anew holds none of. Partitions: the grant unanswered as the attack was
+    // to begin, busctl's words kept; no process of the grant's to place; its
+    // process in the workload's slice. Technique: the claim's own words with
+    // the bus's client, systemd and the process's cgroup stood in for.
+    // Oracle: cgroups(7)'s `hierarchy-ID:controller-list:cgroup-path`, whose
+    // v2 line is `0::<path>`.
+    let (held, said, asked) = the_grant_held(&Found {
+        answers: "[ \"$call\" -ne 0 ]",
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        "the grant of realtime scheduling did not answer as the attack was to begin: Call failed: \
+         Connection timed out\n"
+    );
+    assert_eq!(asked.lines().count(), 1, "{asked}");
+
+    let (held, said, _) = the_grant_held(&Found {
+        group: "",
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        "the grant of realtime scheduling runs no process to place: its main process is 639\n"
+    );
+
+    let (held, said, asked) = the_grant_held(&Found {
+        group: "0::/workload.slice/atomos-realtime.service",
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        "the grant of realtime scheduling, process 639, runs in /workload.slice/atomos-realtime.\
+         service, not below base.slice, where a flood of the workload cannot starve its canary\n"
+    );
+    assert_eq!(asked.lines().count(), 1, "{asked}");
+}
+
+#[test]
+fn the_grant_beside_a_fork_bomb_answers_each_call_within_its_canary_s_bound_and_stays_its_run() {
+    // Decision 0253 §7: the canary demotes every thread granted once it
+    // goes unheard past 750 ms; a grant kept from the processors that long
+    // while the workload is flooded is one whose canary was, where it is on
+    // duty. Requirement: placed below the base, the grant is asked twenty
+    // times once the bomb met its bound, each answer within the canary's
+    // bound, the bomb still running after them; and is held to the run it
+    // was and to no starvation of its canary in its journal since the
+    // attack began, read whole. Partitions: all of it held; the seventh
+    // call unanswered within the bound, busctl's words kept; the bomb ended
+    // before the calls were; the grant started again meanwhile (killed with
+    // the workload's memory); its canary found starved; its journal not
+    // read whole. Technique: the claim's own words with the bus's client,
+    // systemd, the process's cgroup and the journal's reader stood in for.
+    // Oracle: busctl(1)'s `--timeout=`, which bounds a method call (`call`)
+    // -- measured on systemd 257: `get-property` waits the bus's 25 s
+    // whatever it is told, where `call` of `Properties.Get` ends unanswered
+    // at the bound -- and the grant's own warning
+    // (`atomos_realtime::canary::UNHEARD`).
+    assert_eq!(GRANT_ANSWERS_WITHIN_MS, 750);
+    let (held, said, asked) = the_grant_held(&ANSWERING);
+    assert!(held, "{said}");
+    assert!(said.ends_with("held\n"), "{said}");
+    let calls: Vec<&str> = asked.lines().collect();
+    assert_eq!(calls.len(), 21, "{asked}");
+    let property = "call org.freedesktop.RealtimeKit1 /org/freedesktop/RealtimeKit1 \
+                    org.freedesktop.DBus.Properties Get ss org.freedesktop.RealtimeKit1 \
+                    MaxRealtimePriority";
+    assert_eq!(calls[0], format!("--system --timeout=5s {property}"));
+    for call in &calls[1..] {
+        assert_eq!(*call, format!("--system --timeout=750ms {property}"));
+    }
+
+    let (held, said, asked) = the_grant_held(&Found {
+        answers: "[ \"$call\" -ne 7 ]",
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        "the grant of realtime scheduling did not answer within 750 ms, as long as its canary \
+         may go unheard, at call 7 of 20 while a fork bomb ran above it (Call failed: Connection \
+         timed out); reached\n"
+    );
+    assert_eq!(asked.lines().count(), 8, "{asked}");
+
+    let (held, said, _) = the_grant_held(&Found {
+        after: "run-2",
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        "the grant of realtime scheduling is not the run it was as the attack began: it ran as \
+         run-1 and runs as run-2, started again 1 times in all\n"
+    );
+
+    let starved = "atomos-realtime: the canary went unheard for 812 ms: demoted to SCHED_OTHER \
+                   thread 643 of user 36398; realtime scheduling is refused for 300 s";
+    let (held, said, _) = the_grant_held(&Found {
+        journal: starved,
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        format!(
+            "the grant of realtime scheduling found its canary starved while a fork bomb ran \
+             above it: {starved}\n"
+        )
+    );
+
+    let (held, said, _) = the_grant_held(&Found {
+        read_whole: false,
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        "the grant's journal since the attack began could not be read whole: whether it found its \
+         canary starved is not known\natomos-testd: read-journal: journalctl left a journal file \
+         out in each of its 3 reads\n"
+    );
+}
+
+#[test]
+fn the_grant_beside_a_fork_bomb_is_asked_beside_the_whole_bomb_in_a_bounded_time() {
+    // The review of 2026-12-26: `systemctl is-active` of several units
+    // holds where one of them is active, and busctl ran 17.4 s past its own
+    // bound beside the bomb (measurement 0424). Requirement: each of the
+    // bomb's four units is held to run on once the calls were answered;
+    // each call ends within a second at the wall, and no call begins past
+    // the calls' twenty seconds together -- the bounds the bomb's units run
+    // longer by. Partitions: every unit ended; one unit of four ended; a
+    // call busctl did not end; the calls' time over before the first.
+    // Technique: the claim's own words with the bus's client and systemd
+    // stood in for, the calls' time cut to none. Oracle: systemctl(1),
+    // `is-active` -- "returns an exit code 0 if at least one is active" --
+    // and timeout(1)'s `--foreground`.
+    let (held, said, _) = the_grant_held(&Found {
+        running: "exit 3",
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        "the fork bomb's unit atomos-attack-1 ended before the grant of realtime scheduling \
+         answered its 20 calls: what it answered was not asked beside the whole bomb\n"
+    );
+
+    let (held, said, _) = the_grant_held(&Found {
+        running: "[ \"$3\" != atomos-attack-3 ]",
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        "the fork bomb's unit atomos-attack-3 ended before the grant of realtime scheduling \
+         answered its 20 calls: what it answered was not asked beside the whole bomb\n"
+    );
+
+    let (held, said, asked) = the_grant_held(&Found {
+        answers: "[ \"$call\" -ne 3 ] || exec sleep 5",
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        "the grant of realtime scheduling did not answer within 750 ms, as long as its canary \
+         may go unheard, at call 3 of 20 while a fork bomb ran above it (busctl had not ended 1 s \
+         after it began); reached\n"
+    );
+    assert_eq!(asked.lines().count(), 4, "{asked}");
+
+    let (held, said, asked) = the_grant_held(&Found {
+        calls_within: 0,
+        ..ANSWERING
+    });
+    assert!(!held, "{said}");
+    assert_eq!(
+        said,
+        "the grant of realtime scheduling answered 0 of its 20 calls in 20 seconds while a fork \
+         bomb ran above it; reached\n"
+    );
+    assert_eq!(asked.lines().count(), 1, "{asked}");
 }
