@@ -965,6 +965,8 @@ pub const GEN_URI: i32 = 6;
 pub const GEN_IPADD: i32 = 7;
 /// OpenSSL's `EXFLAG_CA`, defined in `<openssl/x509v3.h>`.
 pub const EXFLAG_CA: i32 = 16;
+/// OpenSSL's `KU_KEY_CERT_SIGN`, defined in `<openssl/x509v3.h>`.
+pub const KU_KEY_CERT_SIGN: i32 = 4;
 /// OpenSSL's `XKU_SSL_SERVER`, defined in `<openssl/x509v3.h>`.
 pub const XKU_SSL_SERVER: i32 = 1;
 /// OpenSSL's `XKU_SSL_CLIENT`, defined in `<openssl/x509v3.h>`.
@@ -2173,6 +2175,8 @@ unsafe extern "C" {
     );
     /// OpenSSL's `X509_gmtime_adj`, declared in `<openssl/x509.h>`.
     pub fn X509_gmtime_adj(s: *mut ASN1_TIME, adj: ::core::ffi::c_long) -> *mut ASN1_TIME;
+    /// OpenSSL's `X509_get_pathlen`, declared in `<openssl/x509.h>`.
+    pub fn X509_get_pathlen(x: *mut X509) -> ::core::ffi::c_long;
     /// OpenSSL's `d2i_PUBKEY`, declared in `<openssl/x509.h>`.
     pub fn d2i_PUBKEY(
         a: *mut *mut EVP_PKEY,
@@ -2819,6 +2823,10 @@ unsafe extern "C" {
     ) -> *mut X509_EXTENSION;
     /// OpenSSL's `X509_get_extension_flags`, declared in `<openssl/x509v3.h>`.
     pub fn X509_get_extension_flags(x: *mut X509) -> u32;
+    /// OpenSSL's `X509_get_key_usage`, declared in `<openssl/x509v3.h>`.
+    pub fn X509_get_key_usage(x: *mut X509) -> u32;
     /// OpenSSL's `X509_get_extended_key_usage`, declared in `<openssl/x509v3.h>`.
     pub fn X509_get_extended_key_usage(x: *mut X509) -> u32;
+    /// OpenSSL's `X509_get0_subject_key_id`, declared in `<openssl/x509v3.h>`.
+    pub fn X509_get0_subject_key_id(x: *mut X509) -> *const ASN1_OCTET_STRING;
 }

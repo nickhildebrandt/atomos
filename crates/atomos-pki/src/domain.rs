@@ -24,6 +24,7 @@
 
 use std::fmt;
 
+use atomos_cryptography::der::{Reader, Value};
 use atomos_dns::name::Name;
 
 /// The longest a label is (RFC 1035, 2.3.4).
@@ -184,6 +185,272 @@ impl fmt::Display for ProjectDomain {
     }
 }
 
+/// The tag of a `GeneralName`'s `dNSName` [2], IMPLICIT `IA5String`.
+const DNS: u8 = 0x82;
+/// The tag of a `GeneralName`'s `uniformResourceIdentifier` [6].
+const URI: u8 = 0x86;
+/// The tag of a `GeneralName`'s `iPAddress` [7], an address and its mask.
+const ADDRESS: u8 = 0x87;
+/// The tag of `NameConstraints`' `permittedSubtrees` [0], constructed.
+const PERMITTED: u8 = 0xa0;
+/// The tag of `NameConstraints`' `excludedSubtrees` [1], constructed.
+const EXCLUDED: u8 = 0xa1;
+/// `SEQUENCE`'s tag, constructed.
+const SEQUENCE: u8 = 0x30;
+/// The host no URI has: a name that never exists (RFC 6761, 6.4).
+const NO_HOST: &str = "invalid";
+
+/// Why an authority's own name constraints hold it to no name of the
+/// project's domain, or are none to read.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unheld {
+    /// The extension's value is not RFC 5280's `NameConstraints`
+    /// (4.2.1.10): a sequence of permitted and excluded subtrees, each a
+    /// sequence of `GeneralSubtree`s.
+    #[error("its name constraints do not read as RFC 5280's NameConstraints (4.2.1.10)")]
+    Unread,
+    /// No name of the domain lies within the authority's own permitted
+    /// subtrees of DNS names: the two hold nothing in common.
+    #[error(
+        "its own name constraints permit no name within {domain}: the two leave nothing it could \
+         be trusted for"
+    )]
+    Outside {
+        /// The domain.
+        domain: String,
+    },
+}
+
+/// What an organisation's authority is held to under the project's domain
+/// (D-20261224-1413-11): the domain's subtree, or the narrower subtrees of
+/// it the authority's own name constraints permit -- their intersection --
+/// and the `NameConstraints` that say so, which its cross-certificate
+/// carries ([`ProjectDomain::held`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Held {
+    names: Vec<String>,
+    der: Vec<u8>,
+}
+
+impl Held {
+    /// The DNS subtrees it counts for, each the domain or a subtree within
+    /// it, as RFC 5280 writes a `dNSName` constraint: a leading dot for the
+    /// names below one alone.
+    #[must_use]
+    pub fn names(&self) -> &[String] {
+        &self.names
+    }
+
+    /// The `NameConstraints` (RFC 5280, 4.2.1.10) that hold it there, in
+    /// DER.
+    #[must_use]
+    pub fn der(&self) -> &[u8] {
+        &self.der
+    }
+}
+
+/// One `GeneralSubtree` as written: its name's tag, the name's bytes, and
+/// the whole subtree's DER.
+struct Subtree<'a> {
+    tag: u8,
+    name: &'a [u8],
+    whole: &'a [u8],
+}
+
+/// The next value of `reader`, read by the workspace's one reader of DER
+/// ([`atomos_cryptography::der::Reader`]).
+///
+/// # Errors
+///
+/// [`Unheld::Unread`] where what follows is no value DER writes.
+fn next<'a>(reader: &mut Reader<'a>) -> Result<Value<'a>, Unheld> {
+    reader.any().map_err(|_| Unheld::Unread)
+}
+
+/// The `GeneralSubtree`s of a `GeneralSubtrees`' contents, one at least.
+///
+/// # Errors
+///
+/// [`Unheld::Unread`] where they are none, or not subtrees.
+fn subtrees(contents: &[u8]) -> Result<Vec<Subtree<'_>>, Unheld> {
+    let mut reader = Reader::new(contents);
+    let mut read = Vec::new();
+    while !reader.is_empty() {
+        let subtree = next(&mut reader)?;
+        if subtree.tag != SEQUENCE {
+            return Err(Unheld::Unread);
+        }
+        // Its name first; a minimum or a maximum after it is no name.
+        let name = next(&mut Reader::new(subtree.contents))?;
+        read.push(Subtree {
+            tag: name.tag,
+            name: name.contents,
+            whole: subtree.whole,
+        });
+    }
+    if read.is_empty() {
+        return Err(Unheld::Unread);
+    }
+    Ok(read)
+}
+
+/// The permitted and the excluded subtrees of a `NameConstraints`' DER.
+///
+/// # Errors
+///
+/// [`Unheld::Unread`] where it is no `NameConstraints`.
+fn constraints(der: &[u8]) -> Result<(Vec<Subtree<'_>>, Vec<Subtree<'_>>), Unheld> {
+    let mut outer = Reader::new(der);
+    let read = next(&mut outer)?;
+    if read.tag != SEQUENCE || !outer.is_empty() {
+        return Err(Unheld::Unread);
+    }
+    let mut contents = Reader::new(read.contents);
+    let (mut permitted, mut excluded) = (Vec::new(), Vec::new());
+    for (wanted, list) in [(PERMITTED, &mut permitted), (EXCLUDED, &mut excluded)] {
+        if let Some(trees) = contents.optional(wanted).map_err(|_| Unheld::Unread)? {
+            *list = subtrees(trees.contents)?;
+        }
+    }
+    if !contents.is_empty() || (permitted.is_empty() && excluded.is_empty()) {
+        return Err(Unheld::Unread);
+    }
+    Ok((permitted, excluded))
+}
+
+impl ProjectDomain {
+    /// What an organisation's authority is held to under this domain,
+    /// where `theirs` is the DER of its own `NameConstraints`, if it
+    /// carries any: every DNS name of the domain's subtree that its own
+    /// permitted `dNSName` subtrees take too -- the domain where one of
+    /// them holds it, each of them that lies within the domain otherwise
+    /// -- URIs of the domain's host, where its own permit that host, else
+    /// those of its own within the domain, else none; no address at all;
+    /// its own subtrees of every other form, and everything it excludes but
+    /// addresses, kept as written. Without constraints of its
+    /// own, the domain's subtree, as an internal root's (RFC 5280,
+    /// 4.2.1.10).
+    ///
+    /// # Errors
+    ///
+    /// [`Unheld`] where `theirs` does not read, or permits no DNS name of
+    /// the domain.
+    pub fn held(&self, theirs: Option<&[u8]>) -> Result<Held, Unheld> {
+        let (permitted, excluded) = theirs.map(constraints).transpose()?.unwrap_or_default();
+        let of = |tag: u8| {
+            permitted
+                .iter()
+                .filter(move |subtree| subtree.tag == tag)
+                .map(|subtree| String::from_utf8_lossy(subtree.name).to_ascii_lowercase())
+        };
+        let names: Vec<String> = if of(DNS).next().is_none() {
+            vec![self.as_str().to_owned()]
+        } else {
+            let mut names: Vec<String> = of(DNS)
+                .filter_map(|subtree| self.common(&subtree))
+                .collect();
+            names.sort();
+            names.dedup();
+            names
+        };
+        if names.is_empty() {
+            return Err(Unheld::Outside {
+                domain: self.as_str().to_owned(),
+            });
+        }
+        // A URI's host is matched whole, or, written with a leading dot,
+        // any host below it (RFC 5280, 4.2.1.10): the domain's host alone
+        // is what this domain permits, where its own take that host; else
+        // those of its own within the domain; else none -- a host that
+        // never exists, `invalid` (RFC 6761, 6.4), as a constraint names
+        // no "none" of a form it holds.
+        let uris: Vec<String> =
+            if of(URI).next().is_none() || of(URI).any(|subtree| self.is_host_of(&subtree)) {
+                vec![self.as_str().to_owned()]
+            } else {
+                let within: Vec<String> = of(URI)
+                    .filter(|subtree| self.permits(subtree.strip_prefix('.').unwrap_or(subtree)))
+                    .collect();
+                if within.is_empty() {
+                    vec![NO_HOST.to_owned()]
+                } else {
+                    within
+                }
+            };
+        let name = |tag: u8, text: &str| {
+            atomos_cryptography::der::tagged(
+                SEQUENCE,
+                &atomos_cryptography::der::tagged(tag, text.as_bytes()),
+            )
+        };
+        let mut allowed: Vec<Vec<u8>> = names.iter().map(|text| name(DNS, text)).collect();
+        allowed.extend(uris.iter().map(|text| name(URI, text)));
+        allowed.extend(
+            permitted
+                .iter()
+                .filter(|subtree| ![DNS, URI, ADDRESS].contains(&subtree.tag))
+                .map(|subtree| subtree.whole.to_vec()),
+        );
+        // Every address of either family, 0.0.0.0/0 and ::/0.
+        let every = |bytes: usize| {
+            atomos_cryptography::der::tagged(
+                SEQUENCE,
+                &atomos_cryptography::der::tagged(ADDRESS, &vec![0; bytes]),
+            )
+        };
+        let mut refused = vec![every(8), every(32)];
+        refused.extend(
+            excluded
+                .iter()
+                .filter(|subtree| subtree.tag != ADDRESS)
+                .map(|subtree| subtree.whole.to_vec()),
+        );
+        let der = atomos_cryptography::der::tagged(
+            SEQUENCE,
+            &[
+                atomos_cryptography::der::tagged(PERMITTED, &allowed.concat()),
+                atomos_cryptography::der::tagged(EXCLUDED, &refused.concat()),
+            ]
+            .concat(),
+        );
+        Ok(Held { names, der })
+    }
+
+    /// What this domain and one permitted `dNSName` subtree hold in common:
+    /// the domain, where the subtree holds it; the subtree, where it lies
+    /// within the domain; else nothing. A subtree written with a leading
+    /// dot holds the names below it alone; one that is no host's name, or
+    /// empty -- every name -- is taken as written.
+    fn common(&self, subtree: &str) -> Option<String> {
+        if subtree.is_empty() {
+            return Some(self.as_str().to_owned());
+        }
+        let (below, bare) = match subtree.strip_prefix('.') {
+            Some(bare) => (true, bare),
+            None => (false, subtree),
+        };
+        let bare = HostName::read(bare).ok()?;
+        let domain = &self.name;
+        if domain.is_within(&bare) && !(below && *domain == bare) {
+            Some(self.as_str().to_owned())
+        } else if bare.is_within(domain) {
+            Some(subtree.to_owned())
+        } else {
+            None
+        }
+    }
+
+    /// Whether a URI subtree holds the domain's own host: written whole,
+    /// that host; written with a leading dot, a name the host lies below.
+    fn is_host_of(&self, subtree: &str) -> bool {
+        match subtree.strip_prefix('.') {
+            Some(above) => HostName::read(above)
+                .is_ok_and(|above| self.name.is_within(&above) && self.name != above),
+            None => subtree == self.as_str(),
+        }
+    }
+}
+
 /// Proofs of the matcher for Kani (decision 0259: on the router's VM, in
 /// no stage; `cargo kani -p atomos-pki`), beside the tests' exhaustive
 /// enumeration: every pair of a domain and a name up to its bound, each
@@ -246,7 +513,186 @@ mod proofs {
 
 #[cfg(test)]
 mod tests {
-    use super::{HostName, ProjectDomain, Unnamed};
+    use atomos_cryptography::der::tagged;
+
+    use super::{HostName, ProjectDomain, Unheld, Unnamed};
+
+    /// A `GeneralSubtree` of the name of `tag` written `text`.
+    fn subtree(tag: u8, text: &[u8]) -> Vec<u8> {
+        tagged(0x30, &tagged(tag, text))
+    }
+
+    /// A `NameConstraints` of `permitted` and `excluded` subtrees, each
+    /// list left out where it is empty.
+    fn constraints(permitted: &[Vec<u8>], excluded: &[Vec<u8>]) -> Vec<u8> {
+        let mut parts = Vec::new();
+        if !permitted.is_empty() {
+            parts.extend(tagged(0xa0, &permitted.concat()));
+        }
+        if !excluded.is_empty() {
+            parts.extend(tagged(0xa1, &excluded.concat()));
+        }
+        tagged(0x30, &parts)
+    }
+
+    /// Every address of either family, as the domain's own constraint
+    /// excludes them.
+    fn every_address() -> Vec<Vec<u8>> {
+        vec![subtree(0x87, &[0; 8]), subtree(0x87, &[0; 32])]
+    }
+
+    /// Verifies: without constraints of its own, an authority is held to
+    /// the domain's subtree, byte for byte the constraint an internal root
+    /// of the domain carries. Technique: specification-based. Oracle: RFC
+    /// 5280, 4.2.1.10, written out.
+    #[test]
+    fn an_authority_of_no_constraints_is_held_to_the_domain_s_subtree() {
+        let domain = ProjectDomain::read("office.example.com").expect("a domain");
+        let held = domain.held(None).expect("held");
+        assert_eq!(held.names(), ["office.example.com"]);
+        assert_eq!(
+            held.der(),
+            constraints(
+                &[
+                    subtree(0x82, b"office.example.com"),
+                    subtree(0x86, b"office.example.com"),
+                ],
+                &every_address(),
+            )
+        );
+    }
+
+    /// Verifies: an authority's own constraints narrow what it is held to,
+    /// never widen it: a DNS subtree that holds the domain leaves the
+    /// domain; one within it is kept, a leading dot as written; one beside
+    /// it is no name in common, and where none is left it is refused; its
+    /// URIs are the domain's host where they take it, else those within
+    /// it, else a host that never exists; addresses it permits go, and
+    /// every address is excluded; every other form, and all it excludes
+    /// but addresses, is kept as written. Technique: equivalence classes of
+    /// a subtree against the domain. Oracle: RFC 5280, 4.2.1.10, written
+    /// out.
+    #[test]
+    fn an_authority_s_own_constraints_narrow_what_it_is_held_to() {
+        let domain = ProjectDomain::read("office.example.com").expect("a domain");
+        let held = |permitted: &[Vec<u8>], excluded: &[Vec<u8>]| {
+            domain.held(Some(&constraints(permitted, excluded)))
+        };
+        for (theirs, names) in [
+            ("example.com", vec!["office.example.com"]),
+            (".example.com", vec!["office.example.com"]),
+            ("OFFICE.example.com", vec!["office.example.com"]),
+            (".office.example.com", vec![".office.example.com"]),
+            ("dev.office.example.com", vec!["dev.office.example.com"]),
+            ("", vec!["office.example.com"]),
+        ] {
+            let read = held(&[subtree(0x82, theirs.as_bytes())], &[]).expect(theirs);
+            assert_eq!(read.names(), names, "{theirs}");
+        }
+        let two = held(
+            &[
+                subtree(0x82, b"b.office.example.com"),
+                subtree(0x82, b"a.office.example.com"),
+                subtree(0x82, b"elsewhere.org"),
+            ],
+            &[],
+        )
+        .expect("two in common");
+        assert_eq!(
+            two.names(),
+            ["a.office.example.com", "b.office.example.com"]
+        );
+        for (theirs, refused) in [
+            ("example.net", "beside it"),
+            ("office.example.com.evil", "a suffix of its text"),
+            ("*.example.com", "no host's name"),
+        ] {
+            assert_eq!(
+                held(&[subtree(0x82, theirs.as_bytes())], &[]),
+                Err(Unheld::Outside {
+                    domain: "office.example.com".to_owned(),
+                }),
+                "{refused}"
+            );
+        }
+
+        // URIs: the domain's host where theirs take it, else theirs within
+        // the domain, else none.
+        let mail = subtree(0x81, b"example.com");
+        let hr = subtree(0x82, b"hr.office.example.com");
+        let network = subtree(0x87, &[10, 0, 0, 0, 255, 0, 0, 0]);
+        for (theirs, uri) in [
+            (&b".example.com"[..], &b"office.example.com"[..]),
+            (b"office.example.com", b"office.example.com"),
+            (b"api.office.example.com", b"api.office.example.com"),
+            (b"example.com", b"invalid"),
+        ] {
+            let read = held(
+                &[subtree(0x86, theirs), mail.clone(), network.clone()],
+                &[hr.clone(), network.clone()],
+            )
+            .expect("held");
+            let mut refused = every_address();
+            refused.push(hr.clone());
+            assert_eq!(
+                read.der(),
+                constraints(
+                    &[
+                        subtree(0x82, b"office.example.com"),
+                        subtree(0x86, uri),
+                        mail.clone(),
+                    ],
+                    &refused,
+                ),
+                "{}",
+                String::from_utf8_lossy(theirs)
+            );
+        }
+    }
+
+    /// Verifies: what is no `NameConstraints` in DER is refused as unread,
+    /// never taken for none. Technique: error guessing over the structure
+    /// -- each element missing, mistagged, cut short, followed by more, or
+    /// its length not in DER's fewest bytes.
+    /// Oracle: RFC 5280, 4.2.1.10's ASN.1.
+    #[test]
+    fn what_is_no_name_constraints_is_refused_as_unread() {
+        let domain = ProjectDomain::read("office.example.com").expect("a domain");
+        let dns = subtree(0x82, b"example.com");
+        let whole = constraints(std::slice::from_ref(&dns), &[]);
+        assert!(domain.held(Some(&whole)).is_ok());
+        let mut trailing = whole.clone();
+        trailing.push(0);
+        let long = [&[0x30, 0x85, 0, 0, 0, 0, 1][..], &[0]].concat();
+        for unread in [
+            Vec::new(),
+            vec![0x30],
+            vec![0x30, 0x00],
+            tagged(0x31, &tagged(0xa0, &dns)),
+            tagged(0x30, &tagged(0xa0, &[])),
+            tagged(0x30, &tagged(0xa0, &tagged(0x31, &tagged(0x82, b"x")))),
+            tagged(0x30, &tagged(0xa2, &dns)),
+            whole[..whole.len() - 1].to_vec(),
+            trailing,
+            long,
+            vec![0x30, 0x81],
+            tagged(0x30, &tagged(0xa0, &tagged(0x30, &[]))),
+        ] {
+            assert_eq!(
+                domain.held(Some(&unread)),
+                Err(Unheld::Unread),
+                "{unread:?}"
+            );
+        }
+        // A length under 128 written in its long form is no DER (X.690
+        // section 10.1): refused as unread, never read as the short one.
+        let spelt = [
+            &[0x30, 0x81, u8::try_from(whole.len() - 2).expect("short")][..],
+            &whole[2..],
+        ]
+        .concat();
+        assert_eq!(domain.held(Some(&spelt)), Err(Unheld::Unread));
+    }
 
     #[test]
     fn a_domain_is_held_to_a_host_s_name_and_put_in_lower_case() {

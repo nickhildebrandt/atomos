@@ -321,6 +321,7 @@ pub(crate) mod tests {
                 usage: Some(ExtendedKeyUsage::Client),
                 names: &[AlternativeName::Uri(asked.principal)],
                 permitted: None,
+                cross: None,
             },
             &key.public()?,
             Issuer::Named(asked.administrator, &authority),

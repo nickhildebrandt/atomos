@@ -285,7 +285,7 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // plus the hardening no configuration asks for and every image gets.
     assert_eq!(
         plan.len(),
-        26,
+        27,
         "the root laid, hostname, identity, the kernel, keyboard, locale, \
          timezone, hardening, the firewall, the clock, the journal, the manual pages, the \
          system bus, the machine's OpenSSL configuration, compressed memory, the layers' \
@@ -293,8 +293,8 @@ fn the_base_module_contributes_nothing_on_its_own() {
          version's boots counted, atomos Setup: its install program's libraries and its \
          target, the way to sleep and back held in memory, as a machine that provides \
          nothing may sleep, the machine's status: atomos-node's libraries and its agent, \
-         and the one loader of the enforced AppArmor profiles, the resident's and the status \
-         agent's among them"
+         the one loader of the enforced AppArmor profiles, the resident's and the status \
+         agent's among them, and the roots trusted with atomos's own store"
     );
 }
 
@@ -783,7 +783,6 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
         ("identity", Box::new(atomos_modules::identity::Identity)),
         ("dyndns", Box::new(atomos_modules::dyndns::Dyndns)),
         ("telemetry", Box::new(atomos_modules::telemetry::Telemetry)),
-        ("trust", Box::new(atomos_modules::trust::TrustModule)),
         ("journal", Box::new(atomos_modules::journal::Journal)),
         ("wireguard", Box::new(atomos_modules::wireguard::WireGuard)),
         ("desktop", Box::new(atomos_modules::desktop::Desktop)),
