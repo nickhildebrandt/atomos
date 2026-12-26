@@ -8,6 +8,37 @@
 //! frame traces of the fluidity harness (decision 0225) need a test's
 //! tracer.
 //!
+//! **One record of each frame** ([`Drawn`]) goes with the frame from its
+//! dispatch to its presentation: what waited for it, when its drawing
+//! began and its commit was made, whether the GPU failed it and when its
+//! buffer's fences said the GPU finished it -- and, once shown, the blank
+//! it was shown at ([`Shown`]). What each output counts below is taken
+//! from that record as the frame is shown; while detail is asked for, the
+//! same record also holds what desktop-quality FL-15 names of a frame
+//! ([`Detail`]), and is said whole, a line at debug priority, as
+//! FL-15's object: switched by `SIGRTMIN+22` and `SIGRTMIN+23` as
+//! `systemd(1)` takes them ([`crate::session::log_level_signals`]), and
+//! said a line of the journal for every [`BOUND`] frames settled. None
+//! is kept while the session is locked or a greeter holds the screen
+//! (decision 0256).
+//!
+//! **Switched and read** by the compositor's process, never its unit: the
+//! session's unit opens it through PAM (`PAMName=`), which moves the
+//! process into logind's scope of the session, and the shell's components
+//! left in the unit's cgroup take the signals' default action, which ends
+//! a process. So, as root or the session's person:
+//! `pid=$(systemctl show --property=MainPID --value atomos-desktop.service)`,
+//! `/proc/$pid/comm` read as `atomos-composit`, then `kill -s RTMIN+22
+//! $pid` -- the compositor says "each frame's record is said at debug
+//! priority" -- and `kill -s RTMIN+23 $pid` to end, after which every line
+//! kept is in the journal. They are read by the program and its name:
+//! `journalctl _EXE=/usr/lib/atomos/atomos-compositor
+//! --identifier=atomos-compositor --priority=debug..debug --output=cat`.
+//! Not by the unit (`--unit=`), whose cgroup the process left; and not by
+//! `_EXE=` alone, since what systemd says at debug priority as it readies
+//! the unit's process may already carry the program's `_EXE`, and the
+//! harness's reader refuses any line that is no record.
+//!
 //! **What is counted, per output.** Each frame shown, and each refresh at
 //! which something waited to be shown that a frame could have carried --
 //! a *missed* refresh. What a frame shows waited from its first change (a
@@ -84,10 +115,14 @@
 //! **What waits for others:** thermal and power limits as a cause need the
 //! hardware's throttling read at the same moment, which no program of a
 //! machine reads yet; direct scan-out lost, a cause once scan-out exists
-//! (roadmap M22.9, M22.70); and the ring of the last frames written around
-//! a drop at debug detail, once the machine's switch for detail exists
-//! (M7.73; M7.78 carries it). Variable refresh is not ported to the frame
-//! clock, so every output says a fixed refresh.
+//! (roadmap M22.9, M22.70); the ring of the last 4,096 frames' records on
+//! the debug interface (M22.6), which replaces the journal's lines and
+//! their switch once it exists; and those records kept around a drop at
+//! debug detail, once the machine's switch for detail exists (M7.73;
+//! M7.78 carries it). Variable refresh is not ported to the frame clock,
+//! so every output says a fixed refresh.
+
+mod detail;
 
 use std::collections::VecDeque;
 use std::panic::Location;
@@ -97,9 +132,13 @@ use atomos_journal::message::{FRAME_RATE_FELL, FRAMES_PRESENTED, Message};
 use atomos_journal::{Journal, Priority};
 
 use crate::desktop::WindowNumber;
-use crate::frame_clock::{FALLBACK_REFRESH_MILLIHERTZ, interval_of};
+use crate::frame_clock::{FALLBACK_REFRESH_MILLIHERTZ, Target, interval_of};
+use crate::logind::DeviceNumber;
 use crate::session::Head;
-use crate::statistics::Histogram;
+use crate::statistics::{Histogram, is_late};
+use detail::{Settled, line};
+
+pub use detail::{BOUND, Clocks, Detail, Profile, thread_time_us};
 
 /// How often each output's frames are said, in microseconds: ten minutes.
 pub const PERIOD_US: i64 = 600_000_000;
@@ -303,8 +342,8 @@ pub struct Carried {
     pub budget_us: i64,
 }
 
-/// A frame drawn for an output, as it waits for its presentation
-/// ([`FrameRecord::drawn`]).
+/// The record of a frame drawn for an output, which goes with it to its
+/// presentation ([`FrameRecord::drawn`], [module docs](self)).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Drawn {
     /// What it carries: what waited for it.
@@ -315,6 +354,14 @@ pub struct Drawn {
     pub committed_us: i64,
     /// Whether the GPU failed to draw it, as its flip said.
     pub failed: bool,
+    /// When the GPU finished drawing it, as its buffer's fences said once
+    /// its flip was read; none where they said nothing, or a time before
+    /// its drawing began -- the kernel's stub fence of a buffer the
+    /// processor drew, signalled once for good.
+    pub fenced_us: Option<i64>,
+    /// What FL-15 names of it beside, read only while detail is asked for
+    /// ([`FrameRecord::detail`]).
+    pub detail: Option<Detail>,
 }
 
 /// A frame shown on an output, as the session hands it on.
@@ -324,9 +371,22 @@ pub struct Shown {
     pub drawn: Drawn,
     /// When it turned into light.
     pub at_us: i64,
-    /// When its drawing ended: the GPU's, where its buffer's fences said,
-    /// its commit where they did not.
+    /// When its drawing ended: the GPU's, where its buffer's fences said
+    /// it before it was shown, its commit where they did not.
     pub finished_us: i64,
+    /// The output's vertical retrace counter at the blank it latched at,
+    /// as its page flip's event said; none where it was shown without
+    /// one.
+    pub sequence: Option<u64>,
+}
+
+/// The frames' records said while detail is asked for: where the
+/// profiles' clocks are read, and the lines of the frames settled since
+/// they were last said.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Lines {
+    clocks: Clocks,
+    kept: Vec<String>,
 }
 
 /// Why a frame shown missed its first chance.
@@ -394,6 +454,10 @@ struct Output {
     name: String,
     serial: u64,
     refresh_millihertz: u32,
+    /// Its CRTC's index ([`Head::crtc`]).
+    crtc: u32,
+    /// Its GPU's device ([`Head::device`]).
+    device: Option<DeviceNumber>,
     /// Since when it was watched without a pause: a rate is judged only
     /// over time it was, and a frame drawn before is not counted.
     watched_us: i64,
@@ -429,6 +493,8 @@ impl Output {
             name: head.name.clone(),
             serial: head.serial,
             refresh_millihertz: head.refresh_millihertz,
+            crtc: head.crtc,
+            device: head.device,
             watched_us: now_us,
             frames: VecDeque::new(),
             spans: VecDeque::new(),
@@ -810,6 +876,8 @@ pub struct FrameRecord {
     /// a rate judged.
     active: bool,
     said: Vec<Said>,
+    /// Each frame's record said, while detail is asked for.
+    lines: Option<Lines>,
 }
 
 impl FrameRecord {
@@ -823,6 +891,78 @@ impl FrameRecord {
             period_ends_us: now_us.saturating_add(PERIOD_US),
             active: true,
             said: Vec::new(),
+            lines: None,
+        }
+    }
+
+    /// Whether each frame's record is said ([module docs](self)).
+    #[must_use]
+    pub const fn is_detailed(&self) -> bool {
+        self.lines.is_some()
+    }
+
+    /// Asks for each frame's record, its profile's clocks read from
+    /// `clocks`, or, with none, for none: what was kept is then taken to
+    /// say ([`FrameRecord::take_lines`]).
+    pub fn set_detail(&mut self, clocks: Option<Clocks>) -> Option<String> {
+        let said = self.take_lines(true);
+        self.lines = clocks.map(|clocks| Lines {
+            clocks,
+            kept: Vec::new(),
+        });
+        said
+    }
+
+    /// What the record of the frame the clock of the output at `index`
+    /// dispatched for `target` holds beside its drawing, where detail is
+    /// asked for: dispatched at the time `now` reads, `ready_us` the
+    /// clock's ready time before it dispatched. Nothing is read otherwise.
+    pub fn detail(
+        &self,
+        index: usize,
+        target: &Target,
+        ready_us: Option<i64>,
+        now: impl FnOnce() -> i64,
+    ) -> Option<Detail> {
+        self.lines.as_ref()?;
+        let output = self.outputs.get(index)?;
+        let dispatch_us = now();
+        Some(Detail {
+            output: output.crtc,
+            count: target.count,
+            target_us: target.presentation_time_us,
+            deadline_us: target.deadline_us,
+            dispatch_us,
+            lateness_us: dispatch_us - ready_us.unwrap_or(dispatch_us),
+            thread_us: thread_time_us(),
+            profile: None,
+        })
+    }
+
+    /// The lines of the frames settled, taken: every one kept where `all`
+    /// are asked, else once [`BOUND`] are kept; none where there is
+    /// nothing to say.
+    pub fn take_lines(&mut self, all: bool) -> Option<String> {
+        let lines = self.lines.as_mut()?;
+        if lines.kept.is_empty() || !(all || lines.kept.len() >= BOUND) {
+            return None;
+        }
+        Some(std::mem::take(&mut lines.kept).join("\n"))
+    }
+
+    /// The presentation of the frame `drawn` will not be reported: its
+    /// monitor went before it was shown, the screen another session's
+    /// dropped it, or detail is switched off or the screen given up while
+    /// it is on its way. Said so, where its record holds detail.
+    pub fn unreported(&mut self, drawn: &Drawn) {
+        self.settle(drawn.detail.as_ref(), Settled::Unreported(*drawn));
+    }
+
+    /// Keeps the line of a frame with `detail`, settled as `settled`, where
+    /// detail is still asked for.
+    fn settle(&mut self, detail: Option<&Detail>, settled: Settled) {
+        if let (Some(lines), Some(detail)) = (self.lines.as_mut(), detail) {
+            lines.kept.push(line(detail, settled));
         }
     }
 
@@ -850,6 +990,8 @@ impl FrameRecord {
                         kept.refresh_millihertz = head.refresh_millihertz;
                         kept.mode_changed_us = Some(now_us);
                     }
+                    kept.crtc = head.crtc;
+                    kept.device = head.device;
                     kept
                 }
                 None => Output::of(head, now_us),
@@ -899,19 +1041,27 @@ impl FrameRecord {
         }
     }
 
-    /// The frame of the output at `index` drew nothing: what waited was
-    /// nothing it shows.
-    pub fn unchanged(&mut self, index: usize) {
+    /// The frame of the output at `index`, of `detail` where detail is
+    /// asked for, drew nothing: what waited was nothing it shows.
+    pub fn unchanged(&mut self, index: usize, detail: Option<Detail>) {
         if let Some(output) = self.outputs.get_mut(index) {
             output.waiting = None;
         }
+        self.settle(detail.as_ref(), Settled::Unchanged);
     }
 
     /// A frame was drawn for the output at `index`, begun at `started_us`
-    /// and committed at `committed_us`: it carries what waited -- or, where
-    /// nothing was said to, what changed as it began -- to its
-    /// presentation ([`FrameRecord::presented`]).
-    pub fn drawn(&mut self, index: usize, started_us: i64, committed_us: i64) -> Drawn {
+    /// and committed at `committed_us`: its record carries what waited --
+    /// or, where nothing was said to, what changed as it began -- to its
+    /// presentation ([`FrameRecord::presented`]), and its `detail`, where
+    /// detail is asked for, with its profile read now.
+    pub fn drawn(
+        &mut self,
+        index: usize,
+        started_us: i64,
+        committed_us: i64,
+        detail: Option<Detail>,
+    ) -> Drawn {
         let unwaited = Carried {
             changed_us: started_us,
             budget_us: 0,
@@ -928,11 +1078,29 @@ impl FrameRecord {
             }
             None => unwaited,
         };
+        let device = self.outputs.get(index).and_then(|output| output.device);
+        let detail = detail.zip(self.lines.as_ref()).map(|(detail, lines)| {
+            let cpu = atomos_syscall::thread::processor().ok();
+            Detail {
+                profile: Some(Profile {
+                    cpu,
+                    run_us: thread_time_us()
+                        .zip(detail.thread_us)
+                        .map(|(now, then)| now - then),
+                    render_us: committed_us - started_us,
+                    cpu_khz: cpu.and_then(|cpu| lines.clocks.cpu_khz(cpu)),
+                    gpu_mhz: device.and_then(|device| lines.clocks.gpu_mhz(device)),
+                }),
+                ..detail
+            }
+        });
         Drawn {
             carried,
             started_us,
             committed_us,
             failed: false,
+            fenced_us: None,
+            detail,
         }
     }
 
@@ -949,13 +1117,29 @@ impl FrameRecord {
     /// A frame was shown on the output at `index`, as `shown` says, at
     /// `now_us`: counted, and its output's last second judged. A frame
     /// drawn before the output was last watched from -- before the session
-    /// came back to the front -- is not counted.
+    /// came back to the front -- is not counted. Its record is said, where
+    /// it holds detail: shown, or, without the blank its flip latched at,
+    /// as one whose presentation was never reported.
     pub fn presented(&mut self, index: usize, shown: &Shown, now_us: i64) {
         let software = self.renderer == Renderer::Software;
+        let interval_us = self.outputs.get(index).map(Output::interval_us);
+        let drawn = shown.drawn;
+        let settled = match (shown.sequence, interval_us) {
+            (Some(sequence), Some(interval_us)) => Settled::Shown {
+                drawn,
+                sequence,
+                at_us: shown.at_us,
+                missed: drawn
+                    .detail
+                    .and_then(|detail| detail.target_us)
+                    .is_some_and(|target_us| is_late(target_us, shown.at_us, interval_us)),
+            },
+            _ => Settled::Unreported(drawn),
+        };
+        self.settle(drawn.detail.as_ref(), settled);
         let Some(output) = self.outputs.get_mut(index) else {
             return;
         };
-        let drawn = shown.drawn;
         if output
             .in_flight
             .is_some_and(|(committed, _)| committed == drawn.committed_us)
@@ -1244,12 +1428,14 @@ mod tests {
     use atomos_journal::{Journal, Priority};
     use proptest::prelude::{prop_assert, proptest};
 
+    use super::detail::tests::{detail, drawn_of};
     use super::{
-        Cause, Evidence, FrameRecord, PERIOD_US, RECHECK_US, Record, Renderer, Shown, WINDOW_US,
-        cause_of, counted, hertz,
+        BOUND, Cause, Clocks, Detail, Evidence, FrameRecord, PERIOD_US, RECHECK_US, Record,
+        Renderer, Settled, Shown, WINDOW_US, cause_of, counted, hertz, line,
     };
     use crate::desktop::WindowNumber;
-    use crate::frame_clock::interval_of;
+    use crate::frame_clock::{Target, interval_of};
+    use crate::logind::DeviceNumber;
     use crate::session::Head;
 
     /// When every test's record begins.
@@ -1277,6 +1463,8 @@ mod tests {
             vblank_duration_us: 0,
             scale: Scale::ONE,
             serial,
+            crtc: 0,
+            device: None,
         }
     }
 
@@ -1296,7 +1484,7 @@ mod tests {
         at_us: i64,
         failed: bool,
     ) {
-        let mut drawn = record.drawn(0, started_us, started_us + processor_us);
+        let mut drawn = record.drawn(0, started_us, started_us + processor_us, None);
         drawn.failed = failed;
         record.presented(
             0,
@@ -1304,6 +1492,7 @@ mod tests {
                 drawn,
                 at_us,
                 finished_us: started_us + processor_us + gpu_us,
+                sequence: None,
             },
             at_us,
         );
@@ -1365,7 +1554,7 @@ mod tests {
         for frame in 0..seconds * 10 {
             record.changed(0, at, ESTIMATE);
             let started = at + late_us;
-            let mut drawn = record.drawn(0, started, started + processor_us);
+            let mut drawn = record.drawn(0, started, started + processor_us, None);
             drawn.failed = failed && frame == 0;
             // The animation asks for its next frame as this one is drawn.
             record.changed(0, started, ESTIMATE);
@@ -1376,6 +1565,7 @@ mod tests {
                     drawn,
                     at_us: at,
                     finished_us: started + processor_us + gpu_us,
+                    sequence: None,
                 },
                 at,
             );
@@ -1778,14 +1968,15 @@ mod tests {
         // Two frames drawn, the first shown, the second never: the GPU
         // hangs on it.
         record.changed(0, at + 1_000, ESTIMATE);
-        let first = record.drawn(0, at + 2_000, at + 3_000);
-        let _second = record.drawn(0, at + 3_000, at + 4_000);
+        let first = record.drawn(0, at + 2_000, at + 3_000, None);
+        let _second = record.drawn(0, at + 3_000, at + 4_000, None);
         record.presented(
             0,
             &Shown {
                 drawn: first,
                 at_us: at + I,
                 finished_us: at + 3_000,
+                sequence: None,
             },
             at + I,
         );
@@ -1980,9 +2171,9 @@ mod tests {
         );
         // An output the record does not have is no output of its.
         record.changed(5, at, ESTIMATE);
-        record.unchanged(5);
+        record.unchanged(5, None);
         record.committed(5, at, WindowNumber(1));
-        let drawn = record.drawn(5, at, at + 1);
+        let drawn = record.drawn(5, at, at + 1, None);
         assert_eq!(drawn.carried.changed_us, at);
         record.presented(
             5,
@@ -1990,6 +2181,7 @@ mod tests {
                 drawn,
                 at_us: at + I,
                 finished_us: at + 1,
+                sequence: None,
             },
             at + I,
         );
@@ -2001,8 +2193,8 @@ mod tests {
         let mut record = record(Renderer::Gpu);
         record.changed(0, T0 + 1, ESTIMATE);
         assert!(record.deadline() < Some(T0 + PERIOD_US));
-        record.unchanged(0);
-        let drawn = record.drawn(0, T0 + 50, T0 + 60);
+        record.unchanged(0, None);
+        let drawn = record.drawn(0, T0 + 50, T0 + 60, None);
         assert_eq!(drawn.carried.changed_us, T0 + 50, "nothing waited");
         assert_eq!(drawn.carried.budget_us, 0);
     }
@@ -2102,7 +2294,7 @@ mod tests {
         // A frame on its way as the session leaves, shown -- answered --
         // ten minutes later, as it comes back.
         record.changed(0, at + 1_000, ESTIMATE);
-        let drawn = record.drawn(0, at + 2_000, at + 3_000);
+        let drawn = record.drawn(0, at + 2_000, at + 3_000, None);
         record.set_active(false, at + 4_000);
         let back = at + PERIOD_US / 2;
         record.set_active(true, back);
@@ -2112,6 +2304,7 @@ mod tests {
                 drawn,
                 at_us: back,
                 finished_us: at + 3_000,
+                sequence: None,
             },
             back,
         );
@@ -2167,6 +2360,284 @@ mod tests {
         assert_eq!(Renderer::of(false), Renderer::Gpu);
         assert_eq!(Renderer::of(true), Renderer::Software);
         assert_eq!(Renderer::Gpu.word(), "gpu");
+    }
+
+    /// A record of one 60 Hz monitor, each frame's record said, its
+    /// profiles' clocks read under `root`.
+    fn detailed(root: &std::path::Path) -> FrameRecord {
+        let mut record = record(Renderer::Gpu);
+        assert_eq!(record.set_detail(Some(Clocks::under(root))), None);
+        record
+    }
+
+    /// Verifies: FL-15. Technique: state-transition. Oracle: specification.
+    ///
+    /// Off, nothing of a frame is kept, and what was kept is said as
+    /// detail is switched off, once.
+    #[test]
+    fn nothing_is_kept_while_off_and_what_was_kept_is_said_when_switched_off() {
+        let mut record = record(Renderer::Gpu);
+        assert!(!record.is_detailed());
+        record.unchanged(0, Some(detail(1)));
+        assert_eq!(record.take_lines(true), None);
+        let root = tempfile::tempdir().expect("a directory");
+        assert_eq!(record.set_detail(Some(Clocks::under(root.path()))), None);
+        assert!(record.is_detailed());
+        record.unchanged(0, Some(detail(2)));
+        assert_eq!(record.take_lines(false), None);
+        assert_eq!(
+            record.set_detail(None),
+            Some(line(&detail(2), Settled::Unchanged))
+        );
+        assert!(!record.is_detailed());
+        assert_eq!(record.set_detail(None), None);
+        assert_eq!(record.set_detail(Some(Clocks::under(root.path()))), None);
+        assert_eq!(record.take_lines(true), None);
+    }
+
+    /// Verifies: FL-15. Technique: decision-table -- shown at its blank,
+    /// half a refresh past it, aimed at none, shown without a flip's
+    /// blank. Oracle: specification -- late as the statistics count late.
+    ///
+    /// Each frame is said with its presentation and whether it missed the
+    /// blank it was aimed at, in the order each was settled.
+    #[test]
+    fn each_frame_is_said_with_its_presentation_and_whether_it_missed_its_blank() {
+        let root = tempfile::tempdir().expect("a directory");
+        let mut record = detailed(root.path());
+        record.unchanged(0, Some(detail(1)));
+        let mut untargeted = detail(4);
+        untargeted.target_us = None;
+        let show = |record: &mut FrameRecord, detail: Detail, at_us, sequence| {
+            record.presented(
+                0,
+                &Shown {
+                    drawn: drawn_of(detail),
+                    at_us,
+                    finished_us: at_us,
+                    sequence,
+                },
+                at_us,
+            );
+        };
+        show(&mut record, detail(2), 50_001, Some(7));
+        show(&mut record, detail(3), 66_668 + 8_333, Some(8));
+        show(&mut record, untargeted, 100_002, Some(9));
+        show(&mut record, detail(5), 116_669, None);
+        let said = record.take_lines(true).expect("said");
+        let shown = |detail: Detail, sequence, at_us, missed| {
+            line(
+                &detail,
+                Settled::Shown {
+                    drawn: drawn_of(detail),
+                    sequence,
+                    at_us,
+                    missed,
+                },
+            )
+        };
+        assert_eq!(
+            said.lines().collect::<Vec<&str>>(),
+            [
+                line(&detail(1), Settled::Unchanged),
+                shown(detail(2), 7, 50_001, false),
+                shown(detail(3), 8, 66_668 + 8_333, true),
+                shown(untargeted, 9, 100_002, false),
+                line(&detail(5), Settled::Unreported(drawn_of(detail(5)))),
+            ]
+        );
+        assert_eq!(record.take_lines(true), None);
+    }
+
+    /// Verifies: FL-15. Technique: boundary -- one record below the bound
+    /// and at it. Oracle: specification.
+    ///
+    /// The frames settled are said once [`BOUND`] are kept, not before:
+    /// a frame whose presentation will never be reported among them; a
+    /// frame without detail is none.
+    #[test]
+    fn at_the_bound_a_frame_whose_presentation_will_never_be_reported_is_said() {
+        let root = tempfile::tempdir().expect("a directory");
+        let mut record = detailed(root.path());
+        let count = u64::try_from(BOUND).expect("small");
+        record.unreported(&drawn_of(detail(0)));
+        let mut undetailed = drawn_of(detail(0));
+        undetailed.detail = None;
+        record.unreported(&undetailed);
+        for count in 1..count - 1 {
+            record.unchanged(0, Some(detail(count)));
+        }
+        assert_eq!(record.take_lines(false), None);
+        record.unchanged(0, Some(detail(count - 1)));
+        let said = record.take_lines(false).expect("said at the bound");
+        assert_eq!(said.lines().count(), BOUND);
+        assert!(said.starts_with(&line(&detail(0), Settled::Unreported(drawn_of(detail(0))))));
+        assert_eq!(record.take_lines(false), None);
+    }
+
+    /// Verifies: FL-15. Technique: state-transition. Oracle: specification.
+    ///
+    /// At the bound, the frames whose fate is known are said; a frame on
+    /// its way stays with its frame, outside the record's lines, and is
+    /// said once it is shown.
+    #[test]
+    fn at_the_bound_the_frames_whose_fate_is_known_are_said_and_those_on_their_way_kept() {
+        let root = tempfile::tempdir().expect("a directory");
+        let mut record = detailed(root.path());
+        let count = u64::try_from(BOUND).expect("small");
+        // Drawn before the record's outputs were watched from, so that its
+        // presentation counts nothing but its line.
+        let dispatched = detail(count);
+        let on_its_way = record.drawn(
+            0,
+            dispatched.dispatch_us + 900,
+            dispatched.dispatch_us + 2_100,
+            Some(dispatched),
+        );
+        for count in 0..count {
+            record.unchanged(0, Some(detail(count)));
+        }
+        let said = record.take_lines(false).expect("said at the bound");
+        assert_eq!(said.lines().count(), BOUND);
+        assert!(
+            said.lines().all(|line| line.contains("\"submit_us\":null")),
+            "{said}"
+        );
+        // Shown at the blank it was aimed at.
+        let aimed = on_its_way.detail.expect("its detail");
+        let at_us = aimed.target_us.expect("a target");
+        let shown = Shown {
+            drawn: on_its_way,
+            at_us,
+            finished_us: dispatched.dispatch_us + 2_100,
+            sequence: Some(3),
+        };
+        record.presented(0, &shown, at_us);
+        assert_eq!(record.take_lines(false), None);
+        assert_eq!(
+            record.take_lines(true),
+            Some(line(
+                &aimed,
+                Settled::Shown {
+                    drawn: on_its_way,
+                    sequence: 3,
+                    at_us,
+                    missed: false,
+                }
+            ))
+        );
+    }
+
+    /// Verifies: FL-15. Technique: state-transition -- a monitor gone with
+    /// a frame on its way, and a frame of the same count of the monitor
+    /// set anew. Oracle: specification.
+    ///
+    /// A frame whose monitor went is said unreported, and is never taken
+    /// for a later frame of its count: the record of each goes with its
+    /// own frame.
+    #[test]
+    fn a_frame_whose_monitor_went_is_never_taken_for_a_later_frame_of_its_count() {
+        let root = tempfile::tempdir().expect("a directory");
+        let mut record = detailed(root.path());
+        let gone = drawn_of(detail(5));
+        record.unreported(&gone);
+        let later = drawn_of(detail(5));
+        record.presented(
+            0,
+            &Shown {
+                drawn: later,
+                at_us: 100_002,
+                finished_us: 95_000,
+                sequence: Some(3),
+            },
+            100_002,
+        );
+        let said = record.take_lines(true).expect("said");
+        assert_eq!(
+            said.lines().collect::<Vec<&str>>(),
+            [
+                line(&detail(5), Settled::Unreported(gone)),
+                line(
+                    &detail(5),
+                    Settled::Shown {
+                        drawn: later,
+                        sequence: 3,
+                        at_us: 100_002,
+                        missed: false,
+                    }
+                ),
+            ]
+        );
+        assert!(
+            said.lines()
+                .next()
+                .is_some_and(|gone| gone.contains("\"presented\":null"))
+        );
+    }
+
+    /// Verifies: FL-15. Technique: state-transition. Oracle: specification
+    /// -- off, nothing of a frame is read: the time of its dispatch is not
+    /// asked for.
+    ///
+    /// The detail of a frame is read only while asked for: its output's
+    /// CRTC, its clock's count, aim and deadline, its dispatch and its
+    /// lateness against its clock's ready time; and its profile as it is
+    /// drawn, its GPU's clock read from its output's device.
+    #[test]
+    fn a_frame_s_detail_is_read_only_while_asked_for_and_its_profile_as_it_is_drawn() {
+        let target = Target {
+            count: 7,
+            presentation_time_us: Some(T0 + I),
+            is_target: true,
+            deadline_us: Some(T0 + 15_000),
+        };
+        let mut gpu = head("eDP-1", 1, 60_000);
+        gpu.crtc = 2;
+        gpu.device = Some(DeviceNumber {
+            major: 226,
+            minor: 1,
+        });
+        let mut record = FrameRecord::new(&[gpu], Renderer::Gpu, T0);
+        let unread = || -> i64 { panic!("read while off") };
+        assert_eq!(record.detail(0, &target, Some(T0), unread), None);
+        let root = tempfile::tempdir().expect("a directory");
+        let file = root.path().join("dev/char/226:1/gt_act_freq_mhz");
+        std::fs::create_dir_all(file.parent().expect("a parent")).expect("made");
+        std::fs::write(&file, "1300\n").expect("written");
+        assert_eq!(record.set_detail(Some(Clocks::under(root.path()))), None);
+        let read = record
+            .detail(0, &target, Some(T0 - 60), || T0)
+            .expect("read");
+        assert_eq!(
+            (
+                read.output,
+                read.count,
+                read.target_us,
+                read.deadline_us,
+                read.dispatch_us,
+                read.lateness_us
+            ),
+            (2, 7, Some(T0 + I), Some(T0 + 15_000), T0, 60)
+        );
+        // A clock not yet ready is no lateness.
+        let first = record.detail(0, &target, None, || T0).expect("read");
+        assert_eq!(first.lateness_us, 0);
+        assert_eq!(record.detail(1, &target, None, || T0), None);
+        let drawn = record.drawn(0, T0 + 100, T0 + 1_300, Some(read));
+        let profile = drawn
+            .detail
+            .and_then(|detail| detail.profile)
+            .expect("a profile");
+        assert_eq!((profile.render_us, profile.gpu_mhz), (1_200, Some(1_300)));
+        assert!(profile.cpu.is_some(), "{profile:?}");
+        assert!(
+            profile.run_us.is_some_and(|run_us| run_us >= 0),
+            "{profile:?}"
+        );
+        // Switched off between its dispatch and its drawing: no profile.
+        assert!(record.set_detail(None).is_none());
+        let off = record.drawn(0, T0 + 100, T0 + 1_300, Some(read));
+        assert_eq!(off.detail, None);
     }
 
     proptest! {

@@ -514,3 +514,61 @@ LGPL and this crate Apache-2.0, so no line comes from it. FFmpeg 7.1.6's
 printed figures are the test oracle only -- data, not code -- matched to
 four places on six geometries; where the papers leave a point open or
 the figures depart from them, the module's documentation names each.
+
+## Amended 2026-12-25: an animation is judged over its own desktop's durations
+
+Block overviewframes (roadmap M22.401). The `overview` and
+`window-switcher` rows above say 250 ms and 100 ms: gnome-shell's
+`ANIMATION_TIME` and `POPUP_FADE_OUT_TIME`. atomos's compositor takes the
+desktop's one duration for both, 200 ms (decision 0257), and starts a
+passage at the presentation of its own first frame. Judged over 250 ms, an
+atomos overview's run counted the blanks after its passage had ended,
+where nothing of it changes, as dropped frames unless a client happened to
+draw there: on the GNOME comparison night (2026-12-25, ten windows) five
+of a hundred passages lost a frame or fell short by one blank, and each
+fits, by the arithmetic of its first frame, a frame lost within the 50 ms
+after its passage's end -- consistent, not proven: their traces were not
+kept, and the night's image showed first frames sooner than a refresh
+after the trigger, which the headless tests of the line built on do not.
+The switcher's 100 ms lay within its 200 ms fade, so its drops are drops.
+
+The claims now judge each desktop by its own compositor's durations, from
+a table of the desktops they know, each found by its compositor's program
+among the machine's processes: atomos's, `atomos_motion`'s one duration,
+read from that crate and never copied. A machine that runs no compositor
+the table knows, or those of several, is not judged (`unmet`, said why,
+nothing pressed): no animation is held to a duration its desktop was not
+said to take. The record says the desktop, the duration and where it is
+from.
+
+**GNOME's row is open.** The GNOME baseline's harness (gnomebaseline,
+committed as c75d75f017 on 2026-12-24, before this table) judges GNOME by
+the `OVERVIEW` and `FADE` constants this block takes away, and owes no row.
+Until the row is added, a GNOME machine is judged `unmet` ("0 run"), and
+the GNOME comparison has no animation figures. The row and its test are
+added on the rebase of this block onto gnomebaseline's line, whichever of
+the two lands second: `Desktop { name: "GNOME", compositor:
+session::GNOME_SHELL, overview: 250 ms, fade: 100 ms, source:
+"gnome-shell's ANIMATION_TIME and POPUP_FADE_OUT_TIME (measurement 0337)",
+start: run::Start::Trigger }` -- its start rule the trigger, until a
+measurement says mutter's -- and `DESKTOPS` of two.
+
+**Where a duration starts** is each desktop's rule, a field of its row
+(`atomos-frametrace`'s `run::Start`). atomos's compositor starts a
+passage at the presentation of its first frame, which shows the start and
+changes nothing (Clutter's rule, M22.355), so its runs are judged from
+the blank before the first new frame to the first blank at or after the
+duration past it: the passage's last changed frame (the coordinator's
+ruling of 2026-12-25 on this block's review, option b). A window from the
+trigger left the passage's last blank or two unjudged wherever its first
+frame came a refresh or two after the trigger -- a wider allowance in
+effect --, and a frame dropped there now fails the claim (the judge's and
+the harness's breakers). A first new frame a refresh late moves the end a
+refresh later with it: the blank added after the passage counts as the
+one dropped at its start, which no window judges. The claims' allowances
+are unchanged: no dropped frame, the first within two refreshes at the
+95th percentile.
+
+The night's atomos overview records were judged over the wrong length;
+their traces were not kept, so they are not judged again, and the
+prepared laptop run, which keeps its traces, replaces them.

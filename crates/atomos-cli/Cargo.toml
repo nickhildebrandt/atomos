@@ -261,6 +261,10 @@ atomos-config = { features = ["recommended"], workspace = true }
 # CycloneDX's own JSON Schema, as published and pinned by its hashes
 # (decisions 0046 and 0119).
 atomos-cyclonedx = { workspace = true }
+# Each frame's record a booted desktop's compositor says, read by the
+# fluidity harness's own reader of them (FL-15, roadmap M22.401), as the
+# laptop's prepared run reads them.
+atomos-frametrace = { workspace = true }
 # A DRM descriptor's fdinfo read by the one reader of drm-usage-stats, and
 # which engine of a driver draws: whether the desktop's processes drew on a
 # GPU, in the desktop's memory budgets (measurement 0186).

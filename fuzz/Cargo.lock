@@ -927,6 +927,7 @@ dependencies = [
  "atomos-error",
  "atomos-frametrace",
  "atomos-journal",
+ "atomos-motion",
  "atomos-mounts",
  "atomos-node",
  "atomos-statistics",

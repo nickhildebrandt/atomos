@@ -1475,10 +1475,14 @@ impl Screen for Kms {
         now_us()
     }
 
+    /// Each head running, drawn by this device's GPU.
     fn heads(&self) -> Vec<Head> {
         self.heads
             .iter()
-            .map(|running| running.head.clone())
+            .map(|running| Head {
+                device: Some(self.number),
+                ..running.head.clone()
+            })
             .collect()
     }
 
@@ -2476,6 +2480,8 @@ mod tests {
                             vblank_duration_us: 500,
                             scale: Scale::ONE,
                             serial: u64::try_from(index).unwrap_or_default() + 1,
+                            crtc: u32::try_from(index).unwrap_or_default(),
+                            device: None,
                         },
                         renewing: false,
                         mode_set_us: None,

@@ -46,6 +46,12 @@ pub(crate) fn gettid() -> i32 {
     unsafe { libc::gettid() }
 }
 
+/// `sched_getcpu(3)`, which the C library answers by `getcpu(2)`'s vDSO.
+pub(crate) fn sched_getcpu() -> Result<libc::c_int, Errno> {
+    // SAFETY: SC-16 -- no argument.
+    checked(unsafe { libc::sched_getcpu() })
+}
+
 /// `prctl(2)` with integer arguments alone: the bounding set, the
 /// `no_new_privs` bit, whether the process may be dumped.
 pub(crate) fn prctl(option: libc::c_int, argument: libc::c_ulong) -> Result<libc::c_int, Errno> {

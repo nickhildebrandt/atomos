@@ -7,6 +7,9 @@
 //! -- in a ring of the last 4,096 frames on its debug Varlink interface,
 //! which roadmap M22.6 builds -- and the harness saves what the ring holds
 //! after a run, one JSON object a line, the object as Varlink carries it.
+//! Until that ring is built, the compositor says the same objects in its
+//! journal at debug priority, switched on at run time (decision 0256,
+//! amended 2026-12-25), and a run reads them from there.
 //! Its fields are the frame clock's own (`atomos-compositor`'s
 //! `frame_clock::Target` and `frame_clock::Presentation`), all times in
 //! microseconds of `CLOCK_MONOTONIC`, the trace's clock:
@@ -23,15 +26,23 @@
 //! | `cpu_us` | how long drawing it took on the processor |
 //! | `gpu_us` | how long on the GPU, where a timer query said, or `null` |
 //! | `submit_us` | when its commit was submitted, or `null` where nothing changed and nothing was committed |
+//! | `drawn_us` | when the GPU finished drawing it, as its buffer's fences said once it was shown; `null` where they said nothing or a time before its drawing began (a processor-drawn buffer's stub fence) |
 //! | `presented` | the page flip's report, or `null` where it was not shown |
 //! | `missed` | whether it was shown later than the blank it aimed at, or `null` where it was not shown |
 //! | `planes` | the KMS planes it was shown on, by object id, or `null` |
 //! | `rejected` | why each element was refused a plane of its own and composited, or `null` |
+//! | `profile` | how a frame drawn was drawn, or `null` where it was not |
 //!
 //! and `presented` holds `sequence`, the blank it latched at as the flip's
 //! event said it, `time_us`, the blank's time (`Presentation::time_us`),
 //! `vsync` and `zero_copy` as the presentation reported them -- the fields
-//! desktop-quality FL-15 decides for a frame's statistics. A field
+//! desktop-quality FL-15 decides for a frame's statistics; and `profile`
+//! holds `cpu`, the processor its commit was made on, `run_us`, how long
+//! the compositor's thread ran from its dispatch to its commit -- the rest
+//! of `cpu_us` it waited --, `render_us`, how much of `cpu_us` its drawing
+//! and commit took, and `cpu_khz` and `gpu_mhz`, the processor's and the
+//! GPU's clocks as it was committed, each `null` where nothing said it
+//! (decision 0225, amended 2026-12-25). A field
 //! another than these is refused, as one missing is -- a `null` is written
 //! out, never left out: the compositor writes
 //! its records by its own copy of this definition, held to this crate's
@@ -79,6 +90,12 @@ pub struct Record {
     /// was committed.
     #[serde(deserialize_with = "Option::deserialize")]
     pub submit_us: Option<i64>,
+    /// When the GPU finished drawing it, in microseconds, as its buffer's
+    /// fences said; none where they said nothing, or a time before its
+    /// drawing began, which is no GPU's end of it (a buffer the processor
+    /// drew has the kernel's stub fence, signalled once at boot).
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub drawn_us: Option<i64>,
     /// What its page flip reported; none where it was not shown.
     #[serde(deserialize_with = "Option::deserialize")]
     pub presented: Option<Presented>,
@@ -92,6 +109,30 @@ pub struct Record {
     /// Why each element refused a plane of its own was composited.
     #[serde(deserialize_with = "Option::deserialize")]
     pub rejected: Option<Vec<String>>,
+    /// How it was drawn, where it was.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub profile: Option<Profile>,
+}
+
+/// How a frame drawn was drawn.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Profile {
+    /// The processor its commit was made on.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub cpu: Option<u32>,
+    /// How long the compositor's thread ran from its dispatch to its
+    /// commit, in microseconds.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub run_us: Option<i64>,
+    /// How long its drawing and commit took, in microseconds.
+    pub render_us: i64,
+    /// The processor's clock as it was committed, in kHz.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub cpu_khz: Option<u32>,
+    /// The GPU's clock as it was committed, in MHz.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub gpu_mhz: Option<u32>,
 }
 
 /// A page flip's report.

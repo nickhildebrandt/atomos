@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A session served: the signals that stop it, the loop that turns it and
-//! the sources it reads -- the clients' sockets, the seat's devices and
-//! logind's bus, the sandboxes' listening sockets -- and the turns, which
-//! tell systemd the session is alive.
+//! A session served: the signals that stop it or switch what it does,
+//! the loop that turns it and the sources it reads -- the clients'
+//! sockets, the seat's devices and logind's bus, the sandboxes' listening
+//! sockets -- and the turns, which tell systemd the session is alive.
 
 use std::io;
 use std::time::{Duration, Instant};
@@ -23,24 +23,56 @@ use crate::time::now_us;
 pub const CHECK_SIGNAL: Signal = Signal::USR1;
 
 /// SIGTERM, SIGINT and SIGHUP, which stop the session, and
-/// [`CHECK_SIGNAL`], blocked in the calling thread and read from a
-/// descriptor: made before any other thread starts -- Mesa starts its own
-/// with the screen -- so that every thread inherits the block, and no
-/// signal can end the process by its default action or go unread. SIGHUP
-/// is how a session ends as much as SIGTERM: logind's scope of a session
-/// sends it right after SIGTERM (`SendSIGHUP=yes`), and its default action
-/// ended the compositor before it could give anything back.
+/// [`CHECK_SIGNAL`] and the [`log_level_signals`], blocked in the calling
+/// thread and read from a descriptor: made before any other thread starts
+/// -- Mesa starts its own with the screen -- so that every thread inherits
+/// the block, and no signal can end the process by its default action or
+/// go unread. SIGHUP is how a session ends as much as SIGTERM: logind's
+/// scope of a session sends it right after SIGTERM (`SendSIGHUP=yes`), and
+/// its default action ended the compositor before it could give anything
+/// back.
 ///
 /// # Errors
 ///
 /// When the signals cannot be blocked or their descriptor made.
 pub fn signals() -> Result<Signals, Error> {
+    let [debug, configured] = log_level_signals();
     Ok(Signals::new(&[
         Signal::TERM,
         Signal::INT,
         Signal::HUP,
         CHECK_SIGNAL,
+        debug,
+        configured,
     ])?)
+}
+
+/// The signals that set the compositor's log level as `systemd(1)` takes
+/// them: `SIGRTMIN+22` to debug, which says each frame's record
+/// ([`crate::frame_record`]), and `SIGRTMIN+23` back to the level
+/// configured, info, which says none (decision 0256: a switch at run time,
+/// as systemd's own services take one).
+#[must_use]
+pub fn log_level_signals() -> [Signal; 2] {
+    [Signal::realtime(22), Signal::realtime(23)]
+}
+
+impl<S: Screen> Session<S> {
+    /// Does what `signal`, one of [`signals`], asks: the check switched
+    /// ([`CHECK_SIGNAL`]), the log level set ([`log_level_signals`]), or
+    /// the session asked to stop.
+    pub fn signalled(&mut self, signal: Signal) {
+        if signal == CHECK_SIGNAL {
+            self.set_checking(!self.checking);
+        } else if let Some(level) = log_level_signals()
+            .iter()
+            .position(|level| *level == signal)
+        {
+            self.set_frame_records(level == 0);
+        } else {
+            self.ask_to_stop(&signal.to_string());
+        }
+    }
 }
 
 /// Adds the sources of `session`'s clients to the loop of `handle`, each
@@ -95,11 +127,7 @@ pub fn event_loop<S: Screen + 'static>(
     let handle = event_loop.handle();
     serve_clients(&handle, session)?;
     handle.insert_source(signals, |signal, session: &mut Session<S>| {
-        if signal == CHECK_SIGNAL {
-            session.set_checking(!session.checking);
-            return;
-        }
-        session.ask_to_stop(&signal.to_string());
+        session.signalled(signal);
     })?;
     session.screen.register(&handle)?;
     watch_read_backs(&handle, session)?;

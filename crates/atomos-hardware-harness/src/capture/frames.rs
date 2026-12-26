@@ -26,7 +26,7 @@ use atomos_syscall_process::Errno;
 
 use super::Captured;
 use super::archive::Archive;
-use crate::claims::animation::{self, Animation};
+use crate::claims::animation::{self, Animation, Desktop};
 use crate::claims::latency as latency_claim;
 use crate::command::Settings;
 use crate::injection::{self, Device, Drive, Hardware, Pointing, Recording, Typing};
@@ -107,14 +107,22 @@ impl<D: Recording> Recording for Kept<D> {
 #[must_use]
 pub fn captured(machine: &Machine, settings: &Settings) -> Captured {
     let mut drive = Kept::new(Hardware::new(machine, Uinput::of(machine), Wall));
-    measured(&mut drive, settings, atomos_syscall_process::random::fill)
+    let desktop = animation::desktop(machine);
+    measured(
+        &mut drive,
+        settings,
+        desktop.as_ref(),
+        atomos_syscall_process::random::fill,
+    )
 }
 
-/// The four claims asked through `drive`, their phases drawn from `fill`:
-/// what the capture holds of each.
+/// The four claims asked through `drive`, their phases drawn from `fill`,
+/// the animations' of `desktop` where the claims know it: what the capture
+/// holds of each.
 pub fn measured<D: Pointing + Typing + Recording>(
     drive: &mut Kept<D>,
     settings: &Settings,
+    desktop: Result<&Desktop, &animation::Error>,
     mut fill: impl FnMut(&mut [u8]) -> Result<(), Errno>,
 ) -> Captured {
     let mut archive = Archive::default();
@@ -128,7 +136,10 @@ pub fn measured<D: Pointing + Typing + Recording>(
         kept += put(&mut archive, &mut evidence, &record, &drive.taken(), true);
     }
     for kind in [Animation::Overview, Animation::WindowSwitcher] {
-        let record = animation::measured(kind, runs, drive);
+        let record = match desktop {
+            Ok(desktop) => animation::measured(kind, desktop, runs, drive),
+            Err(error) => animation::refused(kind, error),
+        };
         kept += put(&mut archive, &mut evidence, &record, &drive.taken(), false);
     }
     let unmet = (kept == 0).then(|| "no claim recorded a trace".to_owned());
@@ -190,7 +201,8 @@ mod tests {
     use atomos_frametrace::marker::Marker;
     use atomos_frametrace::scene::{CURSOR, Scene};
 
-    use super::{Kept, measured};
+    use super::{Kept, animation, measured};
+    use crate::claims::animation::ATOMOS;
     use crate::command::Settings;
     use crate::injection::{self, Device, Drive, Pointing, Recording, Typing};
 
@@ -307,7 +319,7 @@ mod tests {
             seconds: None,
             samples: Some(100),
         };
-        let captured = measured(&mut drive, &settings, |bytes| {
+        let captured = measured(&mut drive, &settings, Ok(&ATOMOS), |bytes| {
             bytes.fill(0);
             Ok(())
         });
@@ -373,5 +385,48 @@ mod tests {
             ]
         );
         assert_eq!(drive.taken(), Vec::<String>::new());
+    }
+
+    /// Verifies: M22.401. Technique: partition. Oracle: specification.
+    ///
+    /// A desktop whose durations the claims do not know: its animations
+    /// are not asked -- no key is typed for them, no trace kept -- and
+    /// their records say why; the latency claims are asked as ever.
+    #[test]
+    fn the_animations_of_a_desktop_the_claims_do_not_know_are_not_asked() {
+        let mut drive = Kept::new(Scripted {
+            traces: vec![idle(), idle(), idle(), idle()],
+            asked: Vec::new(),
+        });
+        let settings = Settings {
+            cycles: Some(2),
+            seconds: None,
+            samples: Some(1),
+        };
+        let unknown = animation::Error::NotOneKnown { running: 0 };
+        let captured = measured(&mut drive, &settings, Err(&unknown), |bytes| {
+            bytes.fill(0);
+            Ok(())
+        });
+        assert_eq!(
+            captured.evidence[2..],
+            [
+                "overview unmet, 0 traces kept",
+                "window-switcher unmet, 0 traces kept"
+            ]
+        );
+        assert_eq!(
+            drive.drive.asked,
+            ["attach pointer", "attach touchpad"],
+            "{:?}",
+            drive.drive.asked
+        );
+        let overview = captured
+            .archive
+            .members()
+            .find(|(name, _)| *name == "capture/frames/overview/record.json")
+            .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
+            .expect("the overview's record");
+        assert!(overview.contains(&unknown.to_string()), "{overview}");
     }
 }

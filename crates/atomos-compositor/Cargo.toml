@@ -101,6 +101,10 @@ atomos-bus = { workspace = true }
 # A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
 # rule 32).
 atomos-desktop-testkit = { workspace = true }
+# The frame records the compositor says read by the fluidity harness's
+# own reader of them (FL-15), which the compositor's copy of their
+# definition is held to.
+atomos-frametrace = { workspace = true }
 # The categories a test waits by (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The client sides of the protocols the compositor serves, for the tests'

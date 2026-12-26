@@ -1808,6 +1808,73 @@ fn the_overview_s_passage_runs_to_its_end_with_nothing_else_to_wake_the_session(
     assert_eq!(progress(&leaving), passage(1.0, 0.0));
 }
 
+/// Verifies: FL-15, M22.401. Technique: scenario on the test's clock, the
+/// records read back by the fluidity harness's reader. Oracle: the frames
+/// the passage drew, by their predicted presentations.
+///
+/// The GNOME comparison night (2026-12-25) opened the overview over ten
+/// windows: what the compositor's frame records say of such a passage.
+#[test]
+fn with_ten_windows_each_frame_of_the_overview_s_passage_is_recorded_and_said() {
+    let (mut world, _seat) = with_seat();
+    let _windows: Vec<Window> = (0..10_u32)
+        .map(|index| {
+            let grow = i32::try_from(index).expect("small") * 6;
+            world.shown(60 + grow, 40 + grow, 0xff00_0000 | (index * 0x0019_1919))
+        })
+        .collect();
+    settled(&mut world);
+    world.session.set_frame_records(true);
+    let _ = world.session.take_said();
+    super_alone(&mut world);
+    let opening = passage_alone(&mut world, 1.0, None);
+    // Below the bound, the passage is said as the records are switched
+    // off: one line.
+    world.session.set_frame_records(false);
+    let said: Vec<(atomos_journal::Priority, String)> = world
+        .session
+        .take_said()
+        .into_iter()
+        .filter(|(priority, _)| *priority == atomos_journal::Priority::Debug)
+        .collect();
+    println!("the overview opening: {opening:?}, said: {said:?}");
+    assert_eq!(said.len(), 1, "{said:?}");
+    let records = atomos_frametrace::compositor::read(&said[0].1).expect("FL-15's records");
+    // A record for every frame the passage drew, each aimed at the
+    // presentation the passage was drawn for, its count the next.
+    assert_eq!(
+        records
+            .iter()
+            .map(|record| record.target_us)
+            .collect::<Vec<_>>(),
+        opening
+            .iter()
+            .map(|frame| Some(frame.at_us))
+            .collect::<Vec<_>>(),
+        "{records:?}"
+    );
+    assert!(
+        records
+            .windows(2)
+            .all(|pair| pair[1].frame == pair[0].frame + 1),
+        "{records:?}"
+    );
+    // Its first frame shows its start, which the screen shows already:
+    // nothing changed and nothing was committed. Every later frame, to
+    // the passage's end, changed the screen and was committed: no frame
+    // within it moved the windows by less than shows.
+    let (first, moving) = records.split_first().expect("frames");
+    assert_eq!(
+        (first.submit_us, first.presented),
+        (None, None),
+        "{first:?}"
+    );
+    assert!(
+        moving.iter().all(|record| record.submit_us.is_some()),
+        "{records:?}"
+    );
+}
+
 /// A headless screen on a stepped clock whose drawing of a frame takes the
 /// time `costs` names, frame by frame -- none once they are used up --,
 /// as a GPU slower than a refresh draws: each frame is presented at the

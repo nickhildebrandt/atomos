@@ -396,6 +396,10 @@ mod tests {
             // tests' own (decision 0200); `unshare` and the card's index and
             // flags read moved beneath beside it, their `unsafe` unchanged.
             "set_interface_flags",
+            // the processor a thread runs on, `sched_getcpu(3)`: the
+            // compositor's frame records' profile (decision 0256's
+            // amendment of 2026-12-25, roadmap M22.401).
+            "sched_getcpu",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the

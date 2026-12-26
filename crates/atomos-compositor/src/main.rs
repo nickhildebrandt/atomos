@@ -48,9 +48,11 @@
 //! profile builds it, or, as a warning, the whole compositor where it was
 //! built to abort. SIGUSR1 switches the check of every frame drawn by its
 //! damage against it drawn whole on, and off again
-//! (`atomos_compositor::compose`). It serves its privileged interfaces on
-//! the session's bus `--bus ADDRESS` names, where it names one
-//! (`interfaces`), which comes after the screen; and once it serves and its
+//! (`atomos_compositor::compose`); SIGRTMIN+22 sets its log level to debug,
+//! where it says each frame's record (`atomos_compositor::frame_record`),
+//! and SIGRTMIN+23 back to info, as `systemd(1)` takes both. It serves its
+//! privileged interfaces on the session's bus `--bus ADDRESS` names, where
+//! it names one (`interfaces`), which comes after the screen; and once it serves and its
 //! first frame is on every monitor, as its session's display server, a
 //! desktop's starts on that bus the session's target `--session-target
 //! UNIT` names, which comes after the bus (`starting`). A desktop's keeps whether its session is locked in its
@@ -448,8 +450,9 @@ fn machine_keyboard() -> Result<Keyboard, Error> {
 
 /// What every screen is served with, whichever the command line asked for.
 struct Serving {
-    /// SIGTERM, SIGINT and SIGHUP, and the check's SIGUSR1, blocked before
-    /// the screen's driver starts its threads.
+    /// SIGTERM, SIGINT and SIGHUP, the check's SIGUSR1 and the log level's
+    /// SIGRTMIN+22 and +23, blocked before the screen's driver starts its
+    /// threads.
     signals: Signals,
     /// The machine's keyboard layout.
     keyboard: Keyboard,

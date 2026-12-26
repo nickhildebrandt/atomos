@@ -2429,6 +2429,8 @@ inherited from the workspace, each by the crate it is:
   0095) -- its `renderer` claim reads the compositor's lines with (decision
   0263, amended 2026-12-23), on `atomos-statistics`, whose confidence
   sequence its latency claims measure until their samples decide, on
+  `atomos-motion`, a leaf, whose one duration its animation claims judge
+  atomos's compositor by, never a copy of it (decision 0257), on
   `atomos-syscall-process`, `atomos-version`
   and `atomos-error`, as every program does; nothing depends on it but its
   fuzz targets and its media program. It is a program of its own, not a task of `atomos-ci`,

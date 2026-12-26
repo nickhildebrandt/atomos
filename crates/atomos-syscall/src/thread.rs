@@ -134,6 +134,16 @@ pub fn gettid() -> Result<Pid, Errno> {
     Pid::from_raw(raw::thread::gettid()).ok_or(Errno::INVAL)
 }
 
+/// `sched_getcpu(3)`: the processor the calling thread runs on, as it
+/// asks -- the scheduler may move it the moment after.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn processor() -> Result<u32, Errno> {
+    raw::thread::sched_getcpu().and_then(|cpu| u32::try_from(cpu).map_err(|_| Errno::INVAL))
+}
+
 /// `prctl(PR_GET_NO_NEW_PRIVS)`: whether the thread may gain no privileges
 /// by executing a program.
 ///
@@ -335,6 +345,20 @@ mod tests {
         ] {
             assert_eq!(ours.bits(), 1 << theirs);
         }
+    }
+
+    /// Verifies: SC-16. Technique: partition -- the processor the calling
+    /// thread runs on. Oracle: specification -- the kernel's list of the
+    /// processors online, which the one a thread runs on is among.
+    #[test]
+    fn a_thread_runs_on_a_processor_online() {
+        let cpu = super::processor().expect("its processor");
+        let online = std::fs::read_to_string("/sys/devices/system/cpu/online").expect("online");
+        let among = online.trim().split(',').any(|range| {
+            let (first, last) = range.split_once('-').unwrap_or((range, range));
+            (first.parse().expect("a number")..=last.parse().expect("a number")).contains(&cpu)
+        });
+        assert!(among, "{cpu} of {online}");
     }
 
     #[test]

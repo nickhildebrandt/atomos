@@ -182,6 +182,7 @@ impl Screen for Pair {
         let mut heads = vec![left];
         if seen.plugged {
             let mut right = named(self.inner.heads().remove(0), "RIGHT-1", seen.serials[1]);
+            right.crtc = 1;
             right.refresh_millihertz = 75_000;
             right.scale = seen.right_scale;
             heads.push(right);
@@ -988,6 +989,108 @@ fn a_monitor_unplugged_takes_its_output_and_brings_its_windows_onto_the_primary(
         .hotplugged(world.now_us())
         .expect("nothing to read again");
     assert_eq!(world.session.desktop().areas(), before);
+}
+
+/// Pumps `world` until the second monitor drew more than `drawn` frames,
+/// within the harness's patience -- its frames on their way released
+/// where `releasing`, for its clock draws no frame while two wait.
+#[track_caller]
+fn until_right_drew(world: &mut World<Pair>, drawn: usize, releasing: bool) {
+    let started = std::time::Instant::now();
+    loop {
+        if releasing {
+            world.session.screen().released.push(1);
+            world
+                .session
+                .flipped(world.now_us())
+                .expect("the flip read");
+        }
+        world.pump();
+        if world.session.screen().drawn[1] > drawn {
+            return;
+        }
+        assert!(
+            started.elapsed() < Timeout::Answer.duration(),
+            "the second monitor never drew: {:?}",
+            world.session.clock_of("RIGHT-1")
+        );
+        world.rest();
+    }
+}
+
+/// Verifies: FL-15. Technique: state-transition -- a monitor unplugged
+/// with a frame on its way and plugged in again on the same CRTC, its
+/// frame clock counting from the start again. Oracle: the frames the test
+/// released, by their dispatch.
+///
+/// Each frame's record says its own frame's presentation (decision 0256
+/// amended).
+#[test]
+fn a_frame_on_its_way_as_its_monitor_goes_is_never_taken_for_a_frame_of_the_monitor_set_anew() {
+    let mut world = pair();
+    world.until(|told| outputs(told) == 2, "both outputs");
+    world.session.set_frame_records(true);
+    // A window on the second monitor, whose frames wait for flips the test
+    // releases.
+    world.session.screen().held_right = true;
+    world.point(480.0, 100.0);
+    let drawn = world.session.screen().drawn[1];
+    let _window = world.shown(40, 30, 0xff00_00ff);
+    until_right_drew(&mut world, drawn, false);
+    // Unplugged with its frame on its way, and plugged in again.
+    world.session.screen().wiring.plugged = false;
+    let unplugged_us = world.now_us();
+    world.session.hotplugged(unplugged_us).expect("read again");
+    world.until(|told| outputs(told) == 1, "the output gone");
+    world.session.screen().wiring.plugged = true;
+    let plugged_us = world.now_us();
+    world.session.hotplugged(plugged_us).expect("read again");
+    world.until(|told| outputs(told) == 2, "the output back");
+    // The window went onto the primary; one mapped where the pointer is,
+    // on the monitor set anew, draws there.
+    world.point(480.0, 100.0);
+    let window = world.shown(40, 30, 0xff00_ff00);
+    // The monitor set anew draws, a frame each round, each released once
+    // drawn, until its clock has counted past the frame its predecessor
+    // left on its way.
+    for pixel in 0..12 {
+        let drawn = world.session.screen().drawn[1];
+        let buffer = world.buffer(40, 30, 0xff00_0000 | pixel);
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, 40, 30);
+        window.surface.commit();
+        until_right_drew(&mut world, drawn, true);
+    }
+    // The last frames released too.
+    for _ in 0..2 {
+        world.session.screen().released.push(1);
+    }
+    world
+        .session
+        .flipped(world.now_us())
+        .expect("the flip read");
+    world.session.set_frame_records(false);
+    let records: Vec<atomos_frametrace::compositor::Record> = world
+        .session
+        .take_said()
+        .into_iter()
+        .filter(|(priority, _)| *priority == Priority::Debug)
+        .flat_map(|(_, line)| atomos_frametrace::compositor::read(&line).expect("records"))
+        .filter(|record| record.output == 1 && record.submit_us.is_some())
+        .collect();
+    let (before, after): (Vec<_>, Vec<_>) = records
+        .iter()
+        .partition(|record| record.dispatch_us < unplugged_us);
+    // The frame the unplugged monitor left on its way was never shown.
+    let left = before.last().expect("the frame left on its way");
+    assert_eq!(left.presented, None, "{records:?}");
+    // The frame of the monitor set anew of the same count was released,
+    // and is shown as its own.
+    let anew = after
+        .iter()
+        .find(|record| record.dispatch_us >= plugged_us && record.frame == left.frame)
+        .unwrap_or_else(|| panic!("{records:?}"));
+    assert!(anew.presented.is_some(), "{records:?}");
 }
 
 #[test]

@@ -1166,6 +1166,91 @@ fn frame_times_on_the_headless_renderer() {
     assert_eq!(times.len(), FRAMES);
 }
 
+/// Verifies: FL-15, M22.401. Technique: scenario -- the same frames with
+/// each frame's record off and on, in alternating blocks, so that a drift
+/// of the machine falls on both alike. Oracle: the thread's processor time.
+///
+/// What each frame's record costs (decision 0256 amended): one small
+/// window on 1920x1080, its buffer committed again each frame, drawn by
+/// the headless renderer; the processor time of the test's one thread --
+/// the session's turns and the client's requests alike -- from each
+/// commit to its frame's answer. Prints each mode's distribution and the
+/// difference of their medians; asserts only that every frame was
+/// measured.
+#[test]
+#[ignore = "a measurement: run it with --ignored when what each frame's record costs is in question, alone, in a release build"]
+fn the_processor_time_each_frame_s_record_costs() {
+    const WARM_UP: usize = 60;
+    const BLOCK: usize = 50;
+    const BLOCKS: usize = 24;
+    let mut world = World::sized(1920, 1080, 60_000);
+    let handle = world.handle();
+    let window = world.window();
+    let buffers = [
+        world.buffer(64, 64, 0xff20_4060),
+        world.buffer(64, 64, 0xff60_4020),
+    ];
+    let mut done = 0;
+    let mut frame = |world: &mut World<_>| -> i64 {
+        let before = atomos_compositor::frame_record::thread_time_us().expect("the thread's time");
+        window.surface.attach(Some(&buffers[done % 2]), 0, 0);
+        window.surface.damage_buffer(0, 0, 64, 64);
+        let _frame = window.surface.frame(&handle, ());
+        window.surface.commit();
+        done += 1;
+        world.until(|told| told.done.len() >= done, "a frame");
+        atomos_compositor::frame_record::thread_time_us().expect("the thread's time") - before
+    };
+    for _ in 0..WARM_UP {
+        frame(&mut world);
+    }
+    let (mut off, mut on) = (Vec::new(), Vec::new());
+    for block in 0..BLOCKS {
+        let recording = block % 2 == 1;
+        world.session.set_frame_records(recording);
+        let _ = world.session.take_said();
+        let times = if recording { &mut on } else { &mut off };
+        for _ in 0..BLOCK {
+            times.push(frame(&mut world));
+        }
+    }
+    world.session.set_frame_records(false);
+    let said: usize = world
+        .session
+        .take_said()
+        .iter()
+        .map(|(_, line)| line.lines().count())
+        .sum();
+    let described = |times: &mut Vec<i64>| {
+        times.sort_unstable();
+        let at = |share: usize| times[(times.len() - 1) * share / 100];
+        let mean = times.iter().sum::<i64>() / i64::try_from(times.len()).expect("a count");
+        (
+            at(50),
+            format!(
+                "p50 {} us, p90 {} us, p99 {} us, mean {mean} us",
+                at(50),
+                at(90),
+                at(99)
+            ),
+        )
+    };
+    let (off_median, off_said) = described(&mut off);
+    let (on_median, on_said) = described(&mut on);
+    println!(
+        "renderer {:?}: {} frames a mode, the processor time from a commit to its frame's \
+         answer: records off {off_said}; records on {on_said}; the medians differ by {} us",
+        world.session.screen().renderer_name(),
+        off.len(),
+        on_median - off_median
+    );
+    println!("the records said at the last switch: {said} line(s)");
+    assert_eq!(
+        (off.len(), on.len()),
+        (BLOCK * BLOCKS / 2, BLOCK * BLOCKS / 2)
+    );
+}
+
 /// Measurement 0155, its headless half: one 800x600 window on 1920x1080,
 /// each frame changing what a typed line changes -- a band of 200x20
 /// pixels -- drawn as damage tracking draws it and, for comparison, drawn

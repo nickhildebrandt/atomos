@@ -284,6 +284,12 @@ impl Input {
         self.keys = keys;
     }
 
+    /// The keys it keeps: the desktop's, a kiosk's or a greeter's.
+    #[must_use]
+    pub const fn keys(&self) -> Keys {
+        self.keys
+    }
+
     /// The keyboard.
     #[must_use]
     pub const fn keyboard(&self) -> &Keyboard {

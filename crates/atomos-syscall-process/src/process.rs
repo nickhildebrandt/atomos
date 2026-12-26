@@ -67,6 +67,15 @@ impl Signal {
     /// `SIGUSR1`: the first signal left to the program to give a meaning.
     pub const USR1: Self = Self(libc::SIGUSR1);
 
+    /// `SIGRTMIN+offset`: a real-time signal, counted from the first the C
+    /// library leaves to programs, as `systemd(1)` names the ones it takes
+    /// -- `SIGRTMIN+22` sets its log level to debug, `SIGRTMIN+23` restores
+    /// it.
+    #[must_use]
+    pub fn realtime(offset: i32) -> Self {
+        Self(libc::SIGRTMIN() + offset)
+    }
+
     /// The signal of a number the kernel said.
     #[must_use]
     pub const fn from_raw(raw: i32) -> Self {
@@ -378,6 +387,18 @@ mod tests {
                 "signal 12"
             ]
         );
+    }
+
+    /// Verifies: M22.401. Technique: boundary -- the first real-time
+    /// signal and systemd's two. Oracle: specification (glibc's
+    /// `SIGRTMIN`, `systemd(1)`).
+    #[test]
+    fn a_real_time_signal_is_counted_from_the_first_the_c_library_leaves() {
+        // glibc keeps the kernel's first two real-time signals, 32 and 33,
+        // for its threads: systemd's SIGRTMIN+22 is 56 there.
+        assert_eq!(Signal::realtime(0).as_raw(), libc::SIGRTMIN());
+        assert_eq!(Signal::realtime(22).as_raw(), 56);
+        assert_eq!(Signal::realtime(23).to_string(), "signal 57");
     }
 
     #[test]
