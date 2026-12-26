@@ -334,7 +334,10 @@ const NO_WORLD: &str = "the world past the way out, which only the unbound `exte
 /// Why the clock's claims, and those of what waits for it, cannot: only a
 /// server past the way out sets it, and the updater's writer waits for it at
 /// every start -- `updates:units` two minutes -- its raise holding its
-/// privilege meanwhile.
+/// privilege meanwhile; and the raise of the minimum, which waits five
+/// minutes for it and is then skipped, so that both halves of the minimum
+/// stay what the boot read, the epoch's day, and their claims wait those
+/// five minutes for it before they fail.
 const NO_CLOCK: &str = "no server sets the clock, which the updater's units wait for";
 
 /// The claims of the gateway built without its settings that it cannot
@@ -389,6 +392,8 @@ const UNBOUND: &[(&str, &str)] = &[
     ("dns:threats/feodo/version", NO_WORLD),
     ("firewall:blocked/drop", NO_WORLD),
     ("firewall:blocked/feodo", NO_WORLD),
+    ("updates:floor", NO_CLOCK),
+    ("updates:recorded", NO_CLOCK),
     ("updates:writer_unreached", NO_CLOCK),
     ("updates:writer_alone", NO_CLOCK),
     ("updates:writer_dev_read_only", NO_CLOCK),
