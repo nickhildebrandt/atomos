@@ -3,7 +3,8 @@
 //! Files's application: an activation and a new window before the command
 //! line is read, the one run of the command line with the folders given,
 //! an item activated in a view, a folder a launcher hands over the bus,
-//! and translations refused.
+//! the program started by the bus as its unit starts it, and translations
+//! refused.
 
 use std::cell::RefCell;
 use std::path::Path;
@@ -46,7 +47,36 @@ pub(crate) fn application_tests() -> Vec<Test> {
             "application_refused_translations_leave_the_messages",
             translations,
         ),
+        Test::new(
+            "application_started_by_the_bus_shows_the_one_window_asked",
+            started_by_the_bus,
+        ),
     ]
+}
+
+/// Verifies: R22.63. Technique: partition. Oracle: observation, the
+/// windows GTK exports on the bus.
+///
+/// The program started by the bus as its unit starts it, a `GApplication`
+/// service (decision 0239), for each request a launcher makes: asked to
+/// `Open` a folder, or to `Activate`, it shows exactly the one window
+/// asked, and ends once asked to quit, saying nothing.
+fn started_by_the_bus() {
+    let project = AtHome::project();
+    let folder = gio::File::for_path(project.path()).uri().to_string();
+    for request in [
+        Request::Open(std::slice::from_ref(&folder)),
+        Request::Activate,
+    ] {
+        let served = activation::started_by_the_bus(
+            Path::new(env!("CARGO_BIN_EXE_atomos-files")),
+            application::PROGRAM.identifier,
+            request,
+            |_| {},
+        );
+        assert_eq!(served.windows, ["1"], "{request:?}: {}", served.errors);
+        assert_eq!(served.exit, Some(0), "{request:?}: {}", served.errors);
+    }
 }
 
 /// A window closed at a size leaves it in the settings, and the window
@@ -105,8 +135,7 @@ fn before_the_command_line() {
 /// parses a command line once): each folder given opens in a window of its
 /// own; an activation opens the home folder; a new window shows the place
 /// of the window active; an item activated in a view opens it; a folder a
-/// launcher hands over the bus opens in a window of its own, but for the
-/// first after a start, which the start's home window takes.
+/// launcher hands over the bus opens in a window of its own.
 fn folders_given() {
     let project = AtHome::project();
     let folder = project.path().to_path_buf();
@@ -177,7 +206,6 @@ fn folders_given() {
                     .count()
                     == 2
             });
-            start_taken_by_open(application, &top);
             closed_all(application);
         },
     );
@@ -190,60 +218,6 @@ fn folders_given() {
     with_home.push(Location::Folder(home));
     with_home.sort_by_key(|place| format!("{place:?}"));
     assert_eq!(seen.get(1), Some(&with_home));
-}
-
-/// Started by the bus for an Open, Files activates first: the home window
-/// that made, gone nowhere yet, takes the folder `top`; the next Open opens
-/// a window of its own, and so does one later than a launcher waits.
-fn start_taken_by_open(application: &adw::Application, top: &Path) {
-    let launched = Location::Folder(top.to_path_buf());
-    let kept = application.hold();
-    for shown in application.windows() {
-        shown.close();
-    }
-    until("no window", || windows(application).is_empty());
-    application.activate();
-    until("the start's window", || windows(application).len() == 1);
-    assert_eq!(places(application), [Location::Folder(glib::home_dir())]);
-    let uri = gio::File::for_path(top).uri().to_string();
-    let asked = |what| {
-        activation::ask(
-            application::PROGRAM.identifier.word(),
-            Request::Open(std::slice::from_ref(&uri)),
-            Some(activation::TOKEN),
-        )
-        .unwrap_or_else(|error| panic!("{what}: {}", atomos_error::said(&error)));
-    };
-    asked("the first Open");
-    until("the start's window at the folder", || {
-        places(application) == [launched.clone()]
-    });
-    asked("the second Open");
-    until("a window of its own", || {
-        places(application) == [launched.clone(), launched.clone()]
-    });
-    // An Open later than a launcher waits is no start's: the window the
-    // start made stays where the person has it.
-    for shown in application.windows() {
-        shown.close();
-    }
-    until("no window", || windows(application).is_empty());
-    application.activate();
-    let started = std::time::Instant::now();
-    until("the start's window", || windows(application).len() == 1);
-    // The launcher's wait run out, the case's subject: a window in which
-    // its timer is dispatched, which no event of the test's tells.
-    atomos_desktop_testkit::wait::ran_for(
-        application::LAUNCHER_WAIT.saturating_sub(started.elapsed()),
-    );
-    asked("the late Open");
-    let home = Location::Folder(glib::home_dir());
-    let mut both = vec![home, launched.clone()];
-    both.sort_by_key(|place| format!("{place:?}"));
-    until("the late Open's window of its own", || {
-        places(application) == both
-    });
-    drop(kept);
 }
 
 /// Runs the application with `arguments`, and calls `body` once its first

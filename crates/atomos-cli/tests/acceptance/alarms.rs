@@ -347,7 +347,8 @@ pub(crate) fn asked_for(line: &str) -> f64 {
 }
 
 /// The Clocks app's unit of the person's service manager, which the
-/// session starts with every other app of the kit.
+/// session bus starts when the Clocks are opened -- by a launcher, or by
+/// the alarm service for an alarm that rings -- and nothing else starts.
 fn clocks() -> String {
     atomos_peer::unit::app_unit(atomos_config::schema::desktop::CLOCKS.word())
 }
@@ -368,8 +369,8 @@ fn clocks_state(desktop: &Desktop) -> String {
         .to_owned()
 }
 
-/// The Clocks closed, as a person closes them -- stopped, which no restart
-/// of the session's follows -- and the person's bus watched for the
+/// The Clocks closed, as a person closes them -- stopped, and never started
+/// again until they are opened -- and the person's bus watched for the
 /// notification a timer rings with: the alarm service stopped first, so
 /// that the name it takes when the timer starts it is in the capture, and
 /// the watch known to see the bus before anything is asked.
