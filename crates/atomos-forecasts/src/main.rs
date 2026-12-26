@@ -11,8 +11,7 @@
 
 use std::process::ExitCode;
 
-use atomos_forecasts::accounts::PASSWD;
-use atomos_forecasts::journal::Journal;
+use atomos_forecasts::journal::{Journal, PROGRAM};
 use atomos_forecasts::program::{SERVING, handed, run};
 use atomos_journal::Priority;
 
@@ -24,7 +23,7 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    let journal = Journal::new(atomos_journal::Process);
+    let journal = Journal::new(PROGRAM, atomos_journal::Process);
     if !arguments.is_empty() {
         journal.say(
             Priority::Error,
