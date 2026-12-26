@@ -20,6 +20,13 @@ use crate::{
 /// The agent's unit, as the keyring module writes it.
 const AGENT: &str = "atomos-ask-password-serial.service";
 
+/// Its path unit, which starts it while a question is there.
+const WATCH: &str = "atomos-ask-password-serial.path";
+
+/// How long the question waits for its answer, in seconds: past the
+/// manager's questions asked while the agent waits.
+const ASKED_FOR: u32 = 600;
+
 /// What the test asks through systemd's password agents, once the agent is
 /// the one left that answers.
 const QUESTION: &str = "the question of the serial line agent";
@@ -32,18 +39,21 @@ const ANSWER: &str = "typed-on-the-serial-line";
 /// well, by systemd's agent in its unit of root's: no capability, the line
 /// its one device, local sockets alone, a read-only system, and of `/run`
 /// one of its own with the questions and the keyring's answering sockets
-/// in it (decision 0327). Technique:
-/// scenario -- the passphrase machine booted, its passphrase typed, then the
-/// agent alone asked a question through systemd's password protocol and
-/// answered on the line. A test image's console is the serial line, where
-/// the agent's condition (`!console=ttyS0`) keeps it stopped, so its
-/// condition is lifted by a drop-in of the test's and the console's own
-/// agents stopped: what is exercised is its confinement, which the unit
-/// builder writes. Oracle: systemd's password agent protocol
+/// in it (decision 0327); started by its path unit while a question is
+/// there, it answers the questions there are and ends (Q-499, `--query`).
+/// Technique: scenario -- the passphrase machine booted, its passphrase
+/// typed, then a question asked through systemd's password protocol with
+/// the agent the one left that answers. A test image's console is the
+/// serial line, where the path unit's condition (`!console=ttyS0`) keeps it
+/// stopped, so its condition is lifted by a drop-in of the test's and the
+/// console's own agents stopped: what is exercised is the agent's
+/// confinement, which the unit builder writes. While the agent waits on the
+/// line, the manager is asked out of its reach and the keyring's, below;
+/// then the answer is typed. Oracle: systemd's password agent protocol
 /// (systemd-ask-password(1)): the asking process is given what was typed,
-/// and the agent's unit is still active, so neither its sandbox nor its
+/// and the agent's unit ended with success, so neither its sandbox nor its
 /// device policy refused the line, the question's socket or the asker's
-/// process. And then the manager asked out of reach of both, below.
+/// process.
 #[test]
 fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     let at = workspace();
@@ -93,35 +103,9 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
 
     let key = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &key);
-    // The console's agents and any login on the line stopped, so that the
-    // serial line's agent is the one left that reads it; its condition
-    // lifted, and it started.
-    let (started, why) = logged_in_as(
-        "root",
-        port,
-        &key,
-        &format!(
-            "systemctl stop systemd-ask-password-console.path \
-             systemd-ask-password-console.service systemd-ask-password-wall.path \
-             systemd-ask-password-wall.service serial-getty@ttyS0.service 2>/dev/null; \
-             mkdir -p /run/systemd/system/{AGENT}.d && \
-             printf '[Unit]\\nConditionKernelCommandLine=\\n' \
-             >/run/systemd/system/{AGENT}.d/10-test.conf && \
-             systemctl daemon-reload && systemctl start {AGENT} && \
-             systemctl is-active {AGENT} && \
-             systemd-run --unit=atomos-test-question --description=atomos-test-question \
-             --property=Type=oneshot --no-block \
-             /bin/sh -c 'systemd-ask-password --no-tty --timeout=120 \"{QUESTION}\" \
-             >/run/atomos-test-answer'"
-        ),
-    );
-    assert!(started, "the agent was not started:\n{why}");
-    let said = said_times(&machine, QUESTION, 1, Timeout::Boot.duration());
-    assert!(
-        said.contains(QUESTION),
-        "the agent did not ask on the serial line:\n{}",
-        tail(&said)
-    );
+    asked_with_the_agent_watching(&machine, port, &key);
+    // Asked while the agent waits on the line: it runs only then.
+    the_manager_is_out_of_reach_of_the_agent_and_the_keyring(port, &key);
     #[expect(
         clippy::disallowed_methods,
         reason = "the agent asks before it reads the serial line, and no line says it reads: the answer is typed a second after the question"
@@ -144,12 +128,87 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     assert_eq!(
         answered.trim(),
         ANSWER,
-        "the asker was not given what was typed:\n{}",
-        tail(&plain(&machine.said()))
+        "the asker was not given what was typed:\n{}\n{}",
+        tail(&plain(&machine.said())),
+        unit_said(port, &key, AGENT)
     );
-    let (active, state) = logged_in_as("root", port, &key, &format!("systemctl is-active {AGENT}"));
-    assert!(active, "the agent did not stay active: {state}");
-    the_manager_is_out_of_reach_of_the_agent_and_the_keyring(port, &key);
+    let (_, result) = logged_in_as(
+        "root",
+        port,
+        &key,
+        &format!("systemctl show -p Result --value {AGENT}"),
+    );
+    assert_eq!(
+        result.trim(),
+        "success",
+        "the agent did not end with success:\n{}",
+        unit_said(port, &key, AGENT)
+    );
+}
+
+/// The serial line's agent made the one left that reads the line, its path
+/// unit's condition lifted and the path unit started, and a question asked
+/// that it asks on the line.
+fn asked_with_the_agent_watching(machine: &Machine, port: u16, key: &std::path::Path) {
+    // The console's agents and any login on the line stopped, so that the
+    // serial line's agent is the one left that reads it; its path unit's
+    // condition lifted, and the path unit started.
+    let (watching, why) = logged_in_as(
+        "root",
+        port,
+        key,
+        &format!(
+            "systemctl stop systemd-ask-password-console.path \
+             systemd-ask-password-console.service systemd-ask-password-wall.path \
+             systemd-ask-password-wall.service serial-getty@ttyS0.service 2>/dev/null; \
+             mkdir -p /run/systemd/system/{WATCH}.d && \
+             printf '[Unit]\\nConditionKernelCommandLine=\\n' \
+             >/run/systemd/system/{WATCH}.d/10-test.conf && \
+             systemctl daemon-reload && systemctl start {WATCH} && \
+             systemctl is-active {WATCH}"
+        ),
+    );
+    assert!(
+        watching,
+        "the agent's path unit was not started:\n{why}\n{}",
+        unit_said(port, key, WATCH)
+    );
+    let (asked, why) = logged_in_as(
+        "root",
+        port,
+        key,
+        &format!(
+            "systemd-run --unit=atomos-test-question --description=atomos-test-question \
+             --property=Type=oneshot --no-block \
+             /bin/sh -c 'systemd-ask-password --no-tty --timeout={ASKED_FOR} \"{QUESTION}\" \
+             >/run/atomos-test-answer'"
+        ),
+    );
+    assert!(asked, "the question was not asked:\n{why}");
+    let said = said_times(machine, QUESTION, 1, Timeout::Boot.duration());
+    assert!(
+        said.contains(QUESTION),
+        "the agent did not ask on the serial line:\n{}\n{}",
+        tail(&said),
+        unit_said(port, key, AGENT)
+    );
+}
+
+/// What the machine says of `unit`, for a message where it is not as the
+/// test wants it: its result, its main process's exit status and its
+/// states, and its journal of this start -- so that a unit that is not
+/// running says why.
+fn unit_said(port: u16, key: &std::path::Path, unit: &str) -> String {
+    let (_, said) = logged_in_as(
+        "root",
+        port,
+        key,
+        &format!(
+            "systemctl show -p Result,ExecMainStatus,ActiveState,SubState {unit}; \
+             journalctl -b -u {unit} --no-pager -n 40"
+        ),
+    );
+    format!("{unit}:\n{said}")
 }
 
 /// Requirement: decision 0327 -- no unit of root's that may open a local
