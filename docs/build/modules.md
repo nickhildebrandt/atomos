@@ -511,10 +511,18 @@ for the device of a network's interface -- `After=` or `BindsTo=` it, or a
 socket's `BindToDevice=`, itself or through the units it waits for -- holds
 them all where the card is not there, until the device's job times out a
 minute and a half later. The build refuses such a unit, of any writer's,
-with every drop-in over it. A socket's default dependencies order it before
-`sockets.target`, so a socket bound to a card writes them out without that
-order (`DefaultDependencies=no`), and its card's device starts it once the
-card is there.
+with every drop-in over it, wherever the image starts it -- read as the
+firewall's rule below reads what an image starts: links, aliases, buses,
+what each of those starts, a device's drop-in as the device appears, and
+udev's rules. A unit file nothing starts holds no boot: Debian's
+`wpa_supplicant-nl80211@.service`, a template for an administrator to
+enable on one card, lies unused in every image with wireless networks. An
+instance started by hand, which no file says, is not seen; an instance any
+file starts is refused, and one udev starts for each card by its kernel's
+name is read as its template. A socket's default dependencies order it
+before `sockets.target`, so a socket bound to a card writes them out
+without that order (`DefaultDependencies=no`), and its card's device
+starts it once the card is there.
 
 **Every card waits for the firewall.** The services that listen on a
 card -- the clock's, SSH, the resolver, each network's DHCP server -- are
