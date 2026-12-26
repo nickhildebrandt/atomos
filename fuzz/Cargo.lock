@@ -1255,6 +1255,7 @@ dependencies = [
  "atomos-pam",
  "atomos-password-policy",
  "atomos-peer",
+ "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
