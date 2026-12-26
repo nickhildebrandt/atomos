@@ -183,6 +183,88 @@ fn util_linux_s_config_log_holds_every_switch_its_recipe_asks() {
     );
 }
 
+/// Requirement: kbd's build took every switch its recipe asks -- no
+/// compressed data and no library to read it, no vlock, no XKB conversion,
+/// translations kept (roadmap M24.19, D-20261220-2110) -- and a build that
+/// sees a library of its host is refused: the build declares no libbz2, and
+/// configure looks for one with `AC_CHECK_LIB` whatever `--without-bzip2`
+/// says (configure.ac:295-301@v2.10.0), so on a host that has it the
+/// switch's record is not what the recipe asks (the coordinator, fix round
+/// 1: the cause is the host, which the hermetic sandbox takes away; no
+/// switch of ours covers it). Technique: integration over the whole
+/// `config.log` of the plan's own `./configure` in two build roots, one
+/// without libbz2 and one with the host's, and breakers of a conditional
+/// and a definition. Oracle: the upstream records themselves, both of
+/// atomos-build12 (2026-12-26, Clang 19): the first in a mount namespace
+/// where libbz2's files read empty, standing in for the sandbox; the second
+/// on the host as it is, whose summary said "with dlopen libbz2: yes".
+#[test]
+fn kbd_s_config_log_holds_every_switch_its_recipe_asks() {
+    let build = line_build("kbd");
+    let log = record("kbd/config.log");
+    let effective = line_held(&build, &log).expect("taken as asked");
+    for (entry, value) in [
+        ("conditional VLOCK", "false"),
+        ("conditional ENABLE_COMPRESS", "false"),
+        ("conditional USE_ZLIB", "false"),
+        ("conditional USE_BZIP2", "false"),
+        ("conditional USE_LZMA", "false"),
+        ("conditional USE_ZSTD", "false"),
+        ("conditional USE_XKB", "false"),
+        ("conditional TESTS_MEMCHECK", "false"),
+        ("conditional BUILD_TESTS", "true"),
+        ("conditional OPTIONAL_PROGS", "false"),
+        ("conditional BUILD_LIBKEYMAP", "false"),
+        ("conditional BUILD_LIBKFONT", "false"),
+        ("define ENABLE_NLS", "1"),
+    ] {
+        assert_eq!(
+            effective.entries.get(entry).map(String::as_str),
+            Some(value),
+            "{entry}"
+        );
+    }
+    // The same configure on the host as it is: libbz2 found by the check the
+    // switch does not reach, and that alone refused.
+    assert_eq!(
+        differences(line_held(&build, &record("kbd/config-host-libbz2.log"))),
+        ["--without-bzip2: requested false, effective true"]
+    );
+    // Compression left to its default: configure takes the host's gzip and
+    // installs every keymap and font compressed.
+    let compressed = log
+        .replace("ENABLE_COMPRESS_FALSE=''", "ENABLE_COMPRESS_FALSE='#'")
+        .replace("ENABLE_COMPRESS_TRUE='#'", "ENABLE_COMPRESS_TRUE=''");
+    assert_ne!(compressed, log, "the fixture's lines");
+    assert_eq!(
+        differences(line_held(&build, &compressed)),
+        ["--disable-compress: requested false, effective true"]
+    );
+    // The translations dropped: no ENABLE_NLS defined.
+    let untranslated = log.replace("#define ENABLE_NLS 1\n", "");
+    assert_ne!(untranslated, log, "the fixture's lines");
+    assert_eq!(
+        differences(line_held(&build, &untranslated)),
+        ["--enable-nls: requested 1, effective not defined"]
+    );
+    // Its run-checks -- whether it cross-compiles, and six checks
+    // of the C library -- each ran its program.
+    let runs = ran(Log::Autoconf, &log).expect("every program ran");
+    let checks: Vec<&str> = runs.iter().map(|run| run.check.as_str()).collect();
+    assert_eq!(
+        checks,
+        [
+            "whether we are cross compiling",
+            "for working chown",
+            "for working fork",
+            "whether lstat correctly handles trailing slash",
+            "whether stat accepts an empty string",
+            "whether malloc (0) returns nonnull",
+            "whether realloc (0, 0) returns nonnull",
+        ]
+    );
+}
+
 /// Requirement: glibc's one configure took every switch its recipe asks,
 /// each held by the definition or the output variable it names, with the
 /// text config.log records of it -- and a switch the build ignored fails
