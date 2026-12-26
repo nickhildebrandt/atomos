@@ -6,7 +6,8 @@
 
 use atomos_hardware::asked::{BOOT_COPIES, MEMORY_STEP};
 use atomos_hardware::capability::Capability;
-use atomos_hardware::fitness::{self, Running};
+use atomos_hardware::fact::Reading;
+use atomos_hardware::fitness::{self, Running, Uses};
 use atomos_hardware::level::BASELINE;
 use atomos_layer_memory::Own;
 
@@ -507,10 +508,17 @@ fn each_socket_named_is_a_port_and_a_bond_its_sockets() {
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(derived(&wired, &image()).minimum.ports, 3);
+    // The build's record carries them, a bond's each, the shared one
+    // once: what `atomos doctor` holds the machine's drivers to.
+    assert_eq!(
+        super::configuration(&wired).sockets,
+        ["pci-0000:01:00.0", "pci-0000:01:00.1", "pci-0000:02:00.0"]
+    );
     // A wired network whose socket the settings name: one port at least.
     let unnamed = crate::recommended::on(lans, "networks:\n  - network: lan\n")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(derived(&unnamed, &image()).minimum.ports, 1);
+    assert_eq!(super::configuration(&unnamed).sockets, Vec::<String>::new());
 }
 
 /// A machine as its hardware's record says it, read as the writer reads
@@ -542,8 +550,13 @@ fn recorded(
 
 /// An image that takes the processors' microcode.
 const TAKEN: Option<&fitness::Image> = Some(&fitness::Image {
-    configuration: Configuration { microcode: true },
+    configuration: &Configuration {
+        microcode: true,
+        uses: Uses::NONE,
+        sockets: Vec::new(),
+    },
     running: Running::Another,
+    drivers: &Reading::Host,
 });
 
 #[test]
@@ -720,12 +733,13 @@ fn a_processor_s_flaw_is_held_until_acknowledged_and_its_microcode_is_the_image_
     let mut virtual_machine = config("");
     virtual_machine.target.value = crate::schema::Target::Vm;
     let without = super::configuration(&virtual_machine);
-    assert_eq!(without, Configuration { microcode: false });
+    assert_eq!((without.microcode, without.uses), (false, Uses::NONE));
     let judgement = judged(
         &needs,
         Some(&fitness::Image {
-            configuration: without,
+            configuration: &without,
             running: Running::Another,
+            drivers: &Reading::Host,
         }),
         &vulnerable,
     );
@@ -736,10 +750,8 @@ fn a_processor_s_flaw_is_held_until_acknowledged_and_its_microcode_is_the_image_
         "{}",
         said[0].warning.text
     );
-    assert_eq!(
-        super::configuration(&config("")),
-        Configuration { microcode: true }
-    );
+    let with = super::configuration(&config(""));
+    assert_eq!((with.microcode, with.uses), (true, Uses::NONE));
 }
 
 /// Requirement: D-20261224-0220 item 4 and decision 0308 (detect and
@@ -779,6 +791,213 @@ fn a_processor_s_flaws_unread_are_warned_of_and_never_held() {
         said[0].warning.text,
         "the processor's flaws, for processor-vulnerable: could not be read: sys/x cannot be \
          read"
+    );
+}
+
+/// Requirement: M8.46 (Q-466; the study hardwarefitness §4.2) -- the
+/// functions a configuration uses are derived from what it contains: a
+/// person's session uses a screen, sound and a camera, a kiosk a screen,
+/// each hardware category its own; Bluetooth only by its category
+/// (decision 0226); nothing else. Technique: equivalence partitioning
+/// over what a configuration contains. Oracle: §4.2's "Used where"
+/// column.
+#[test]
+fn what_a_configuration_uses_is_derived_from_what_it_contains() {
+    assert_eq!(super::uses(&config("")), Uses::NONE);
+    let session = config(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: \
+         [ada]\n",
+    );
+    assert_eq!(
+        super::uses(&session),
+        Uses {
+            display: true,
+            sound: true,
+            camera: true,
+            ..Uses::NONE
+        }
+    );
+    let kiosk = config(
+        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+         https://example.com/\n",
+    );
+    assert_eq!(
+        super::uses(&kiosk),
+        Uses {
+            display: true,
+            ..Uses::NONE
+        }
+    );
+    // Wi-Fi's category needs a site whose country is known: the
+    // machine's integration test
+    // (`a_machine_that_joins_a_wireless_network_uses_wi_fi`).
+    for (category, used) in [
+        (
+            "audio",
+            Uses {
+                sound: true,
+                ..Uses::NONE
+            },
+        ),
+        (
+            "bluetooth",
+            Uses {
+                bluetooth: true,
+                ..Uses::NONE
+            },
+        ),
+        (
+            "amd_graphics",
+            Uses {
+                display: true,
+                ..Uses::NONE
+            },
+        ),
+    ] {
+        assert_eq!(
+            super::uses(&config(&format!("hardware: [{category}]\n"))),
+            used,
+            "{category}"
+        );
+    }
+    assert_eq!(super::configuration(&session).uses, super::uses(&session));
+}
+
+/// The devices of a machine whose one card, a Wi-Fi controller at PCI
+/// 0000:03:00.0, no module of the running kernel's matches, as the
+/// sysfs-bus-pci ABI's files and the kernel's `modules.alias` say them.
+fn a_wi_fi_card_without_a_driver()
+-> atomos_hardware::fact::Reading<atomos_hardware::devices::Devices> {
+    let root = tempfile::tempdir().expect("a directory");
+    let put = |path: &str, said: &str| {
+        let at = root.path().join(path);
+        std::fs::create_dir_all(at.parent().expect("a parent")).expect("made");
+        std::fs::write(at, said).expect("written");
+    };
+    put("proc/sys/kernel/osrelease", "6.12.63+deb13-amd64\n");
+    put("usr/lib/modules/6.12.63+deb13-amd64/modules.alias", "");
+    for (file, said) in [
+        ("class", "0x028000\n"),
+        ("vendor", "0x14c3\n"),
+        ("device", "0x0616\n"),
+        ("revision", "0x00\n"),
+        (
+            "modalias",
+            "pci:v000014C3d00000616sv000014C3sd0000E0CCbc02sc80i00\n",
+        ),
+    ] {
+        put(&format!("sys/bus/pci/devices/0000:03:00.0/{file}"), said);
+    }
+    atomos_hardware::devices::read(root.path())
+}
+
+/// Requirement: M8.46 and decision 0154 (one acknowledgement a subject)
+/// -- a device without a driver is held until the machine's file
+/// acknowledges that device, by where it sits; an acknowledgement of
+/// another device answers nothing of it. Technique: decision table over
+/// the acknowledgement's subject; golden file of the refusal as the
+/// installer says it (`tests/golden/device-without-driver/held.txt`,
+/// `ATOMOS_BLESS=1` writes it again). Oracle: the catalogue's entry and
+/// decision 0154.
+#[test]
+fn a_device_without_a_driver_is_held_until_that_device_is_acknowledged() {
+    use atomos_hardware::judged::{held, judged};
+
+    let drivers = a_wi_fi_card_without_a_driver();
+    let judged_for = fitness::Image {
+        configuration: &Configuration {
+            microcode: true,
+            uses: Uses {
+                wireless: true,
+                ..Uses::NONE
+            },
+            sockets: Vec::new(),
+        },
+        running: Running::TheImage,
+        drivers: &drivers,
+    };
+    let needs = derived(&config(""), &image());
+    let machine = recorded(4 * GIB, 4, ("none", "known"));
+    let judgement = judged(&needs, Some(&judged_for), &machine);
+    let unmet = held(
+        &judgement,
+        &machine,
+        &super::acknowledged_findings(&config("")),
+    )
+    .expect_err("held");
+    let refused = unmet.to_string();
+    assert!(
+        refused.ends_with("right anyway: device-without-driver of \"0000:03:00.0\""),
+        "{refused}"
+    );
+    // The acknowledgement names the device it answers for, as data.
+    assert_eq!(
+        unmet.acknowledgements(),
+        [(
+            "device-without-driver".to_owned(),
+            Some("0000:03:00.0".to_owned())
+        )]
+    );
+    atomos_testkit::golden::held(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/golden/device-without-driver/held.txt"),
+        format!("{refused}\n"),
+    );
+    // Another device acknowledged: still held.
+    let another = config(
+        "acknowledge:\n  - warning: device-without-driver\n    subject: 0000:04:00.0\n    \
+         because: its card is taken out\n",
+    );
+    assert!(
+        held(
+            &judgement,
+            &machine,
+            &super::acknowledged_findings(&another)
+        )
+        .is_err()
+    );
+    // That device acknowledged: answered, and said with its reason.
+    let acknowledging = config(
+        "acknowledge:\n  - warning: device-without-driver\n    subject: 0000:03:00.0\n    \
+         because: the machine is on a wire\n",
+    );
+    let acknowledged = super::acknowledged(&acknowledging);
+    assert_eq!(
+        acknowledged
+            .reasons
+            .get("device-without-driver of 0000:03:00.0")
+            .map(String::as_str),
+        Some("the machine is on a wire")
+    );
+    let answered = held(
+        &judgement,
+        &machine,
+        &super::acknowledged_findings(&acknowledging),
+    )
+    .expect("acknowledged");
+    assert_eq!(answered.findings.len(), 1);
+    assert_eq!(answered.findings[0].subject(), Some("0000:03:00.0"));
+    let said = super::said(&acknowledged, &judgement);
+    let device = said
+        .iter()
+        .find(|said| said.warning.id() == "device-without-driver")
+        .expect("said");
+    assert_eq!(device.warning.subject.as_deref(), Some("0000:03:00.0"));
+    assert_eq!(device.because.as_deref(), Some("the machine is on a wire"));
+    assert_eq!(
+        device.warning.text,
+        "the image has no driver for the Wi-Fi controller 14c3:0616 at PCI 0000:03:00.0: no \
+         module of its kernel matches it, so Wi-Fi does not work on this machine -- a limit \
+         of the kernel's support for the hardware, not of this machine"
+    );
+    // Never stale: a driver a later image brings mends it.
+    assert_eq!(
+        held(
+            &judged(&needs, TAKEN, &machine),
+            &machine,
+            &super::acknowledged_findings(&acknowledging),
+        ),
+        Ok(atomos_hardware::judged::Held::default())
     );
 }
 
