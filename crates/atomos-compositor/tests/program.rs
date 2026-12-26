@@ -655,6 +655,37 @@ fn the_state_directory_s_record_is_read_as_it_starts_and_one_unread_is_set_aside
     );
 }
 
+/// Requirement: a state the unit handed that is not the person's own
+/// directory is neither read nor written, that is said, and the program
+/// serves (decision 0361, the person's own places). Technique: `--state`
+/// naming a file. Oracle: the error the program says, and the file as it
+/// was, nothing made beside it.
+#[test]
+fn a_state_that_is_no_directory_is_said_and_kept_no_window_s_place() {
+    let place = tempfile::tempdir().expect("a directory");
+    let state = place.path().join("state");
+    std::fs::write(&state, b"a file").expect("written");
+    let program = started_on(&[OsStr::new("--state"), state.as_os_str()], &[]);
+    let before = program.before.clone();
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    let all = format!("{before}{said}");
+    assert!(
+        all.contains(&format!(
+            "<3>the state handed at {} is not the person's own directory (",
+            state.display()
+        )),
+        "{all}"
+    );
+    assert!(all.contains("so no window's place is kept\n"), "{all}");
+    assert_eq!(std::fs::read(&state).expect("the file"), b"a file");
+    let beside: Vec<_> = std::fs::read_dir(place.path())
+        .expect("the directory")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    assert_eq!(beside, [OsStr::new("state")]);
+}
+
 #[test]
 fn a_cursor_theme_without_the_pointer_s_image_is_said_and_the_program_serves() {
     let empty = tempfile::tempdir().expect("a directory of no themes");
