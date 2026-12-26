@@ -238,6 +238,17 @@ pub enum Starts {
     /// However often it is asked (`StartLimitIntervalSec=0`): for a oneshot
     /// each of several others starts again before it runs.
     Unlimited,
+    /// At most `starts` times within `seconds` (`StartLimitBurst=`,
+    /// `StartLimitIntervalSec=`), its own restarts among them, and failed
+    /// at the next: for a service whose failure another unit is to follow
+    /// (`OnFailure=`) once it fails again and again rather than at its
+    /// first end -- the login screen, three starts in a minute (DQ-18).
+    AtMost {
+        /// The starts the window holds, at least one.
+        starts: u32,
+        /// The window, in seconds, at least one.
+        seconds: u32,
+    },
 }
 
 /// What a condition checks, `value`, as the unit says it: a `%` the value
@@ -355,6 +366,12 @@ fn what_it_is(out: &mut String, service: &Service) {
     }
     if service.program.restart == Restart::OnceABoot {
         let _ = writeln!(out, "StartLimitIntervalSec=infinity\nStartLimitBurst=1");
+    }
+    if let Starts::AtMost { starts, seconds } = service.starts {
+        let _ = writeln!(
+            out,
+            "StartLimitIntervalSec={seconds}\nStartLimitBurst={starts}"
+        );
     }
     if let Some(then) = &service.then_starts {
         let _ = writeln!(out, "OnSuccess={then}.service");
@@ -529,8 +546,12 @@ fn restarting(out: &mut String, service: &Service) {
     let _ = writeln!(out, "Restart={}", service.program.restart.directive());
     // What fails for good alone starts [`Service::on_failure`]: a crash a
     // restart answers passes no failed state (`RestartMode=direct`), and
-    // so starts none of them.
-    if !service.on_failure.is_empty() && !matches!(service.program.restart, Restart::Never) {
+    // so starts none of them; and a client that restarts alone
+    // ([`Restart::OnFailureAfter`]) restarts no unit bound to it with it.
+    if (matches!(service.program.restart, Restart::OnFailureAfter(_))
+        || !service.on_failure.is_empty())
+        && !matches!(service.program.restart, Restart::Never)
+    {
         let _ = writeln!(out, "RestartMode=direct");
     }
     let waits = match service.program.restart {
@@ -541,8 +562,15 @@ fn restarting(out: &mut String, service: &Service) {
         Restart::Recovering(recovery) | Restart::Persisting(recovery) => {
             Some((recovery.first, recovery.steps, recovery.last))
         }
-        Restart::Never | Restart::OnceABoot | Restart::Always | Restart::OnFailure => None,
+        Restart::Never
+        | Restart::OnceABoot
+        | Restart::Always
+        | Restart::OnFailure
+        | Restart::OnFailureAfter(_) => None,
     };
+    if let Restart::OnFailureAfter(wait) = service.program.restart {
+        let _ = writeln!(out, "RestartSec={wait}");
+    }
     if let Some((first, steps, last)) = waits {
         let _ = writeln!(out, "RestartSec={first}");
         let _ = writeln!(out, "RestartSteps={steps}");
