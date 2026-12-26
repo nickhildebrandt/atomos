@@ -22,6 +22,7 @@
 pub mod administration;
 mod allowances;
 mod assemble;
+pub mod authorities;
 mod backups;
 mod check;
 mod cluster;
