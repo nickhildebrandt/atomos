@@ -35,7 +35,7 @@ fn the_vaulted_machine_booted(
     name: &str,
     own: &str,
     (memory, floored): (u64, bool),
-) -> String {
+) -> atomos_testkit::qemu::Answered {
     let here = at.join(name);
     std::fs::create_dir_all(&here).expect("a directory for the machine");
     let provider = its_provider(&here, Proof::Pap);

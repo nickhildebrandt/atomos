@@ -1246,7 +1246,7 @@ fn the_image_s_date(at: &Path) -> SystemTime {
 fn saved_started(
     (at, prober_at, workspace): (&Path, &Path, &Path),
     clock: &Moment,
-) -> (Machine, u16, PathBuf, String) {
+) -> (Machine, u16, PathBuf, atomos_testkit::qemu::Answered) {
     let own = vault_secret(at, "machines/saved/passphrase");
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
@@ -1754,7 +1754,12 @@ const PAST_ITS_END: Duration = Duration::from_hours(60 * 24);
 fn kept_by_the_world(
     servers: &str,
     off: Off,
-) -> (String, String, SystemTime, (SystemTime, SystemTime)) {
+) -> (
+    String,
+    atomos_testkit::qemu::Answered,
+    SystemTime,
+    (SystemTime, SystemTime),
+) {
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SKEWED_CONFIGURATION, |fixture| fixture);
@@ -1890,7 +1895,7 @@ fn the_time_service_s(said: &str) -> String {
 
 /// That each claim of `claims` was answered held in what a machine's daemon
 /// `answered` on its own line.
-fn each_held(answered: &str, claims: &[&str]) {
+fn each_held(answered: &atomos_testkit::qemu::Answered, claims: &[&str]) {
     for claim in claims {
         assert!(
             reported(answered)
