@@ -36,7 +36,8 @@ use atomos_config::expectations::world::CLOCKS;
 /// the claims' own, so that what they ask and what answers are one list.
 use atomos_config::expectations::world::NAMES;
 use atomos_cryptography::certificate::{Certificate, Issuer};
-use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::tls::trust::Hashed;
 use atomos_dns::name::Name;
 use atomos_pki::profile::{self, Profile};
@@ -335,7 +336,7 @@ fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
     }
     let signer = clock_key()?;
     let issued_by = certified_authority()?;
-    let key = PrivateKey::generate(Kind::Ed25519).map_err(failed("making the clock's key"))?;
+    let key = PrivateKey::made(KeyKind::TestWorld).map_err(failed("making the clock's key"))?;
     let since = |moment: SystemTime| {
         i64::try_from(
             moment
