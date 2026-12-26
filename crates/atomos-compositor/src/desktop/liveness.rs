@@ -593,7 +593,7 @@ impl Desktop {
     }
 
     /// A window of the client of the identity `client`, where one is held.
-    fn window_of_client(&self, client: &ClientId) -> Option<&super::Window> {
+    pub(super) fn window_of_client(&self, client: &ClientId) -> Option<&super::Window> {
         self.windows.iter().find(|window| {
             window
                 .toplevel

@@ -22,7 +22,9 @@ use std::process::ExitCode;
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, Source};
 use atomos_desktop_kit::shortcuts::Shortcut;
-use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation, window_state};
+use atomos_desktop_kit::{
+    about, help, layout, menu, pointer, settings, toast, translation, window_state,
+};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{accessibility, keys, picture, translations};
 use atomos_gettext::Message;
@@ -186,6 +188,10 @@ fn main() -> ExitCode {
         Test::new(
             "quitting_closes_every_window_through_its_close_request",
             quitting,
+        ),
+        Test::new(
+            "every_window_of_an_app_has_the_stopper_of_the_motion_gtk_makes_up",
+            motion_stopped,
         ),
         Test::new(
             "a_window_s_size_is_remembered_when_it_closes",
@@ -1089,6 +1095,30 @@ fn quitting() {
     // A window that refuses to close keeps itself, and the application.
     assert!(refusing.is_visible());
     refusing.destroy();
+}
+
+/// Verifies: M22.426, R22.11. Technique: example, an app's window and a
+/// plain GTK window of it. Oracle: the window's own list of controllers.
+/// That the controller stops GTK's own motion is the compositor's test
+/// `a_page_whose_values_change_under_a_resting_pointer_shows_no_scrollbar`,
+/// which has a pointer to rest.
+fn motion_stopped() {
+    let application = registered();
+    let shown = window(&application);
+    let plain = gtk::Window::builder().application(&application).build();
+    for window in [shown.upcast_ref::<gtk::Window>(), &plain] {
+        let stoppers: Vec<gtk::PropagationPhase> = window
+            .observe_controllers()
+            .iter::<glib::Object>()
+            .flatten()
+            .filter_map(|object| object.downcast::<gtk::EventController>().ok())
+            .filter(|controller| controller.name().as_deref() == Some(pointer::CONTROLLER))
+            .map(|controller| controller.propagation_phase())
+            .collect();
+        assert_eq!(stoppers, [gtk::PropagationPhase::Capture]);
+    }
+    shown.destroy();
+    plain.destroy();
 }
 
 fn window_remembered() {

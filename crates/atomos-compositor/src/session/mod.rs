@@ -47,6 +47,7 @@
 //! loop has no listening socket at all ([`event_loop`] makes none; only
 //! [`listen`] adds one, which greeter mode never calls).
 
+mod attributed;
 mod captures;
 mod switches;
 
@@ -63,7 +64,7 @@ use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_graphics::{Readbacks, Rect, Renderer, Ticket};
-use atomos_journal::Priority;
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
@@ -86,6 +87,7 @@ use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
+use crate::attribution::{Outcome, Summary};
 use crate::capture::{Delivery, Flash};
 use crate::compose::Check;
 use crate::cursor;
@@ -656,6 +658,8 @@ pub struct Session<S> {
     statistics: Statistics,
     switched: Switched,
     said: Vec<(Priority, String)>,
+    /// The attribution's summaries not said yet.
+    attributed: Vec<Summary>,
     stopping: bool,
     /// When the session began giving the screen up, asked to stop: the
     /// handover frame conceals the content from then on, within
@@ -726,6 +730,7 @@ impl<S: Screen> Session<S> {
             statistics: Statistics::new(),
             switched: Switched::default(),
             said: untold,
+            attributed: Vec::new(),
             stopping: false,
             stop_asked_us: None,
             in_front: true,
@@ -1726,6 +1731,7 @@ impl<S: Screen> Session<S> {
             .chain(self.blank_deadline())
             .chain(self.desktop.handover_deadline())
             .chain(self.desktop.bar_deadline())
+            .chain(self.desktop.attribution_deadline())
             .chain(
                 self.stop_asked_us
                     .map(|asked| asked.saturating_add(STOP_BOUND_US)),
@@ -1835,6 +1841,7 @@ impl<S: Screen> Session<S> {
         }
         self.follow_darkness(now_us);
         self.desktop.advance(now_us);
+        self.attributed.extend(self.desktop.take_attributed(now_us));
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
         // away from the front, the deadline is past all the same.
@@ -2077,6 +2084,7 @@ impl<S: Screen> Session<S> {
         }
         self.desktop
             .set_outputs(&self.display.handle(), outputs, now_us);
+        self.desktop.attribution_laid_out(self.heads.len());
         // The pointer is placed on the heads as they are now.
         self.desktop.mark_cursor_changed();
         self.place_cursor(None);
@@ -2097,13 +2105,16 @@ impl<S: Screen> Session<S> {
     fn answered(
         &mut self,
         index: usize,
+        outcome: Outcome,
         now_us: i64,
     ) -> (Vec<WlCallback>, Vec<WpPresentationFeedback>) {
         let feedback = self.feedback_of(index);
         if index != 0 {
+            self.desktop.attribute_frame(index, outcome, now_us);
             return (Vec::new(), feedback);
         }
         self.desktop.update_occlusion(now_us);
+        self.desktop.attribute_frame(index, outcome, now_us);
         (self.desktop.take_callbacks(), feedback)
     }
 
@@ -2140,7 +2151,7 @@ impl<S: Screen> Session<S> {
         self.flash_for(index, frame);
         let head = &self.heads[index];
         if concealed || (!head.dirty && !self.desktop.is_damaged()) {
-            let (callbacks, feedback) = self.answered(index, now_us);
+            let (callbacks, feedback) = self.answered(index, Outcome::Unchanged, now_us);
             self.unchanged(index, callbacks, feedback, false, presented_us, now_us);
             return Ok(());
         }
@@ -2163,7 +2174,7 @@ impl<S: Screen> Session<S> {
                 // frame with nothing new, which shows what a lock waits
                 // for already.
                 self.heads[index].dirty = false;
-                let (callbacks, feedback) = self.answered(index, now_us);
+                let (callbacks, feedback) = self.answered(index, Outcome::Unchanged, now_us);
                 self.unchanged(index, callbacks, feedback, locking, presented_us, now_us);
                 return Ok(());
             }
@@ -2175,7 +2186,7 @@ impl<S: Screen> Session<S> {
         };
         self.heads[index].drawn_alone = neutral;
         let done_us = self.screen.now_us()?;
-        let (callbacks, feedback) = self.answered(index, now_us);
+        let (callbacks, feedback) = self.answered(index, Outcome::Drawn, now_us);
         let head = &mut self.heads[index];
         head.dirty = false;
         head.before = Before::Pending {
@@ -2652,10 +2663,17 @@ pub const CHECK_SIGNAL: Signal = Signal::USR1;
 /// (`VT_LOCKSWITCH`) never makes it.
 pub const SWITCH_WAIT_US: i64 = 2_000_000;
 
-/// The signal that switches the diagnosis of clients' ends and of each
-/// frame on, and off again ([`Session::set_diagnosing`]): lines at the
-/// journal's debug level, off as the session starts: detail switched at
-/// run time, as systemd's own services switch theirs, never by a rebuild.
+/// The signal that switches the compositor's detail on, and off again:
+/// the diagnosis of clients' ends and of each frame
+/// ([`Session::set_diagnosing`]) and the attribution of frames to whom
+/// they are for ([`Session::set_attributing`], [`crate::attribution`]),
+/// both at the journal's debug level and off as the session starts:
+/// detail switched at run time, as systemd's own services switch theirs,
+/// never by a rebuild, and one switch for all of it until the machine's
+/// one switch for detail (roadmap M7.73) takes its place. It is what is
+/// sent to the compositor, as the person whose session it is, to learn
+/// who draws: a QEMU test of the desktop at rest, or whoever reads a
+/// machine's journal.
 pub const DIAGNOSIS_SIGNAL: Signal = Signal::USR2;
 
 /// SIGTERM, SIGINT and SIGHUP, which stop the session, [`CHECK_SIGNAL`]
@@ -2733,7 +2751,9 @@ pub fn event_loop<S: Screen + 'static>(
             return;
         }
         if signal == DIAGNOSIS_SIGNAL {
-            session.set_diagnosing(!session.switched.diagnosing);
+            let on = !session.switched.diagnosing;
+            session.set_attributing(on);
+            session.set_diagnosing(on);
             return;
         }
         session.ask_to_stop(&signal.to_string());
@@ -2866,6 +2886,7 @@ pub fn serve<S: Screen + 'static>(
     session: &mut Session<S>,
     event_loop: &mut EventLoop<Session<S>>,
     mut say: impl FnMut(Priority, &str),
+    journal: &mut impl Journal,
     systemd: &mut impl atomos_journal::notify::Supervisor,
 ) -> Result<(), Error> {
     // Half the time watched, a millisecond at the least, so that a watchdog
@@ -2884,6 +2905,9 @@ pub fn serve<S: Screen + 'static>(
         if stopping {
             session.give_up_screen();
         }
+        // A switch's summary before the line that says it was switched:
+        // whoever reads that line finds the summary in the journal.
+        session.record_attributed(journal);
         session.say_said(&mut say);
         if stopping {
             break;
@@ -2904,6 +2928,11 @@ pub fn serve<S: Screen + 'static>(
     }
     session.stop_greeter();
     say(Priority::Info, &session.statistics().said());
+    if session.desktop.is_attributing() {
+        session.set_attributing(false);
+    }
+    session.record_attributed(journal);
+    session.say_said(&mut say);
     Ok(())
 }
 
@@ -2936,53 +2965,4 @@ pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_F
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
 
 #[cfg(test)]
-mod tests {
-    use atomos_journal::Priority;
-    use atomos_wayland::output::Scale;
-
-    use super::{Head, Output, laid_out};
-
-    /// A head of `name` and `model`, 320x240 at 60 Hz.
-    fn head(name: &str, model: &str, serial: u64) -> Head {
-        Head {
-            name: name.to_owned(),
-            description: format!("{name}'s screen"),
-            make: "atomos".to_owned(),
-            model: model.to_owned(),
-            size_millimetres: (0, 0),
-            size: atomos_graphics::Size {
-                width: 320,
-                height: 240,
-            },
-            refresh_millihertz: 60_000,
-            vblank_duration_us: 0,
-            scale: Scale::ONE,
-            serial,
-        }
-    }
-
-    #[test]
-    fn a_head_whose_text_holds_a_nul_is_drawn_told_of_to_no_client_and_said() {
-        // Partition: a head of texts the wire carries, and one whose model
-        // holds a NUL, which no Wayland string can carry. Oracle: the wire's
-        // grammar -- the head is driven and laid out in its place, no output
-        // tells it as some other text, and a line says why.
-        let (driven, outputs, untold) =
-            laid_out(&[head("LEFT-1", "left", 1), head("RIGHT-1", "ri\0ght", 2)]);
-        assert_eq!(driven.len(), 2);
-        assert_eq!(driven[1].view.origin.x, 320);
-        assert_eq!(
-            outputs.iter().map(Output::name).collect::<Vec<_>>(),
-            ["LEFT-1"]
-        );
-        assert_eq!(
-            untold,
-            [(
-                Priority::Warning,
-                "the head \"RIGHT-1\" is drawn and told of to no client: the text holds a NUL \
-                 at byte 2, which no Wayland string can carry"
-                    .to_owned()
-            )]
-        );
-    }
-}
+mod tests;

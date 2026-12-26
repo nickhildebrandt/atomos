@@ -20,10 +20,11 @@
 //! session bus reads (decision 0242); the pointer on a virtio GPU's
 //! cursor plane, moved without a frame (decision 0289); the scan
 //! service finding ten scanners behind the machine, scanning, cancelling
-//! and outliving a lost network (decision 0224, roadmap M22.96); and an app's
-//! unsaved work holding the session's end (decision 0209). And a file made
-//! in the person's home found by the shell's search provider (decision
-//! 0205, roadmap M22.48).
+//! and outliving a lost network (decision 0224, roadmap M22.96); an app's
+//! unsaved work holding the session's end (decision 0209); the desktop
+//! with every app open drawing nothing it need not at rest (M22.426). And
+//! a file made in the person's home found by the shell's search provider
+//! (decision 0205, roadmap M22.48).
 
 use std::path::Path;
 use std::time::Duration;
@@ -712,6 +713,28 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
     acceptance::pointer::the_pointer_moves_on_its_plane(&machine, port, &key);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
+#[test]
+fn the_desktop_with_every_app_open_draws_nothing_it_need_not_at_rest() {
+    // Roadmap M22.426, on a virtio GPU, whose cursor plane keeps the
+    // pointer out of the frames as the laptop's does: every app the
+    // session starts open and the System Monitor raised on its Resources
+    // page under the resting pointer, the compositor's attribution of its
+    // frames counts, over a rest between two turns of the bar's minute,
+    // none but the bar's clock's minute and the System Monitor's samples
+    // where its window is seen -- the overview opened before it counted as
+    // the compositor's animation.
+    let at = workspace();
+    let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
+    acceptance::desktop_rest::the_desktop_draws_nothing_it_need_not_at_rest(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

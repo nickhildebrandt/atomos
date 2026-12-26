@@ -18,6 +18,7 @@ pub(crate) mod desktop_logout;
 pub(crate) mod desktop_memory;
 pub(crate) mod desktop_menus;
 pub(crate) mod desktop_overview;
+pub(crate) mod desktop_rest;
 pub(crate) mod desktop_shell;
 pub(crate) mod disclosure;
 pub(crate) mod frames;

@@ -335,3 +335,30 @@ Debian's journald, in namespaces of the test's own, takes an entry by its
 socket with every field, a two-line message in its binary form, and
 `journalctl -x` explains it from the catalogue the image carries. The
 journal module's test that every machine carries the catalogue.
+
+## Amendment of 2026-12-25: the first entry below info, switched at run time
+
+**Waiting for the owner's answer ([Q-703](../QUESTIONS.md)).** How a
+program's detail is switched at run time is the owner's open item above;
+this amendment records what the compositor does until it is answered,
+and it is not settled by it.
+
+§4 said that no program had lines below info. The compositor has one now
+(roadmap M22.426, block idleframes): the attribution of its frames to whom
+they are for -- each client's surface by its damage or its frame
+callbacks, and the compositor's own pointer, animation and scene -- said
+once an interval of ten seconds as the catalogue's `frames-attributed`, at
+debug priority, its counts as fields. It is the detail §"Open" foresaw,
+and it follows the standard set there: a switch at run time, never a
+rebuild and never on by default. SIGUSR2 switches it on and off again,
+together with the compositor's diagnosis of clients' ends and of each
+frame (roadmap M22.320) -- one switch for the compositor's detail --, as
+SIGUSR1 already switches the compositor's check of every frame; switched
+off, nothing is counted, and what was counted is said. A signal and not
+systemd's `LogControl1`: the compositor serves no interface on the bus
+its unit's manager speaks on (its unit is the system's, its interfaces are
+on the person's bus, decision 0219), so `systemctl service-log-level`
+could not reach it. While on, an interval in which nothing was drawn and
+nothing committed says nothing, so that a desktop at rest stays asleep and
+its journal quiet. Nothing else changes: the priorities a program says
+unasked stay critical to info, and logging at them is never off.

@@ -55,6 +55,7 @@
 //! it, its icon drawn there (`transfer`).
 
 mod activation;
+mod attributed;
 mod bar;
 mod chrome;
 mod expose;
@@ -128,6 +129,7 @@ use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
 use wayland_server::backend::{ClientId, GlobalId, ObjectId};
 use wayland_server::{Client, DisplayHandle, Resource};
 
+use crate::attribution::Attribution;
 use crate::cursor;
 use crate::scene::Opaque;
 use crate::scene::region::Region as Covered;
@@ -453,6 +455,9 @@ pub struct Desktop {
     /// When the clients' requests now read were read, in microseconds of
     /// `CLOCK_MONOTONIC`: the time a frame callback answered at once says.
     pub(crate) dispatched_us: i64,
+    /// Whom the frames are for, counted while the attribution is switched
+    /// on ([`Desktop::set_attributing`]).
+    attribution: Option<Attribution<ObjectId>>,
     /// `zwp_linux_dmabuf_v1`, once served, and the importer of clients'
     /// DMA-BUFs it is served with: the one never without the other, so a
     /// client's buffer is only ever made while the importer is held.
@@ -653,6 +658,7 @@ impl Desktop {
             handover: handover::Screen::default(),
             bar: bar::Room::default(),
             dispatched_us: 0,
+            attribution: None,
             dmabuf: None,
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
@@ -820,6 +826,9 @@ impl Desktop {
         });
         if composed {
             self.changed = self.changed.max(Changed::Pixels);
+            if let Some(attribution) = &mut self.attribution {
+                attribution.pointer_changed();
+            }
         }
     }
 
@@ -1972,6 +1981,26 @@ fn committed_size(buffer: Option<&BufferAssignment>, shown: Size<Buffer>) -> Siz
     }
 }
 
+impl Desktop {
+    /// What a commit of `surface` does for its role beyond a window's: a
+    /// popup's, a lock surface's, the cursor's and a drag's icon's.
+    fn role_committed(&mut self, surface: &WlSurface) {
+        match role(surface) {
+            Some(Role::XdgPopup) => self.popup_committed(surface),
+            Some(Role::LockSurface) => self.lock_committed(surface),
+            Some(Role::Cursor) => {
+                let delta = with_state(surface, |state| state.buffer_delta.take()).flatten();
+                self.cursor_committed(surface, delta);
+            }
+            Some(Role::DragIcon) => {
+                let delta = with_state(surface, |state| state.buffer_delta.take()).flatten();
+                self.drag_icon_committed(surface, delta);
+            }
+            _ => {}
+        }
+    }
+}
+
 impl CompositorHandler for Desktop {
     fn commit(&mut self, surface: &WlSurface) {
         // A surface is always the compositor's own here: the module calls
@@ -1990,7 +2019,12 @@ impl CompositorHandler for Desktop {
         // A committing surface's client is alive; the key holds it as the
         // module hands it.
         let client = surface.client().map(|client| client.id());
+        let asked = !callbacks.is_empty();
         self.hold_for_frame(surface, client.as_ref(), callbacks, feedback);
+        // What this commit changes, reckoned from nothing and joined to
+        // what changed before it once reckoned: the commit's own, for the
+        // attribution of the frame it wants.
+        let before = mem::replace(&mut self.changed, Changed::Nothing);
         // This commit unmaps a window that showed a buffer: Mutter answers
         // the commit after it, not this one.
         let unmapping = matches!(buffer, Some(BufferAssignment::Removed))
@@ -2078,23 +2112,14 @@ impl CompositorHandler for Desktop {
                 self.window_committed(index, drew);
             }
         }
-        match role(surface) {
-            Some(Role::XdgPopup) => self.popup_committed(surface),
-            Some(Role::LockSurface) => self.lock_committed(surface),
-            Some(Role::Cursor) => {
-                let delta = with_state(surface, |state| state.buffer_delta.take()).flatten();
-                self.cursor_committed(surface, delta);
-            }
-            Some(Role::DragIcon) => {
-                let delta = with_state(surface, |state| state.buffer_delta.take()).flatten();
-                self.drag_icon_committed(surface, delta);
-            }
-            _ => {}
-        }
+        self.role_committed(surface);
+        let changed = self.changed != Changed::Nothing;
+        self.changed = self.changed.max(before);
         if self.changed == Changed::Places {
             // What is under the pointer may have moved with what was drawn.
             self.pointer.stale = true;
         }
+        self.attribute_commit(surface, changed, asked);
     }
 
     fn subsurface_destroyed(&mut self, surface: &WlSurface) {
@@ -2112,6 +2137,7 @@ impl CompositorHandler for Desktop {
 
     fn destroyed(&mut self, surface: &WlSurface) {
         self.pointer_lost(surface);
+        self.attribution_forgets(surface);
         for shown in &self.outputs {
             shown.output.forget(surface);
         }

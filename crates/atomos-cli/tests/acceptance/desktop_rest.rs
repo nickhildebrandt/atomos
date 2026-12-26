@@ -1,0 +1,647 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The desktop at rest, every app of the session open and nobody at the
+//! seat (roadmap M22.426), in the test laptop's case (image r7): the System
+//! Monitor raised on its Resources page, its values changing each sample,
+//! and the pointer resting over it. The compositor's own attribution of its
+//! frames (`atomos_compositor::attribution`, switched on by SIGUSR2, said as
+//! the catalogue's `frames-attributed` at debug priority) counts, over a
+//! rest between two turns of the bar's minute that follow each other, the
+//! caret's blink off ([`CARET_BLINK`]), no frame but those an app must show
+//! -- the bar's clock at the turn of a minute, the System Monitor's window
+//! at each of its samples where any of it is seen -- and no frame of the
+//! compositor's own. Before it, the attribution is held to what it
+//! must see: the overview opened by Super is counted as the compositor's
+//! animation.
+//!
+//! The rest begins and ends at an event, the bar's frame at the turn of its
+//! minute as the attribution says it, and each allowance is computed from
+//! the intervals the compositor measured: no verdict waits on the wall
+//! clock. The rest's verdict ([`drawn_past_what_must_be_shown`]) and its
+//! bounds ([`rest_between_turns`]) are functions of the entries alone, so
+//! that what they refuse is shown by their own tests: a source past its
+//! allowance, any other source, any frame of the compositor's own. What
+//! breaks the test is the mend it holds: without the kit's stopper of the
+//! motion GTK makes up (`atomos_desktop_kit::pointer`), the System
+//! Monitor's scrollbar fades in and out under the resting pointer at every
+//! sample, and the rest is refused.
+
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
+use std::io::BufRead as _;
+use std::path::Path;
+use std::process::Stdio;
+
+use atomos_palette::BACKDROP;
+use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::screen::Picture;
+use atomos_testkit::timeout::Timeout;
+
+use super::desktop::{
+    SCREEN, Setting, as_ada, first_screen_that, her_setting, the_session_s_apps_run,
+};
+use super::frames::{said_after, signalled};
+use super::pooled::as_root;
+
+/// The catalogue's `frames-attributed`, as the journal names it
+/// (`atomos_journal::message::FRAMES_ATTRIBUTED`, written again here: this
+/// crate depends on no program of the desktop's).
+const FRAMES_ATTRIBUTED: &str = "996d947018984783ae239a1c3580746d";
+
+/// The compositor's signal that switches the attribution on and off
+/// with the diagnosis (`atomos_compositor::session::DIAGNOSIS_SIGNAL`).
+const ATTRIBUTION_SIGNAL: &str = "USR2";
+
+/// What the compositor says as the attribution is switched.
+const SWITCHED: &str = "the attribution of frames to whom they are for is ";
+
+/// GTK's caret blink, which `ada` has off for the rest:
+/// `org.gnome.desktop.interface`'s `cursor-blink`. Blinking, the caret of
+/// the field the overview's closing gives the focus back to draws each
+/// frame of its fades for ten seconds (`gtk-cursor-blink-timeout`; the
+/// Calculator's field drew 1079 frames in them, QEMU, 2026-12-25): a cost
+/// of a person's last key and focus, not of the desktop at rest. Off, the
+/// test hides that cost: its "nothing at rest" holds for no focused text
+/// field in its first ten seconds, whose blink is roadmap M22.428's.
+const CARET_BLINK: &str = "/org/gnome/desktop/interface/cursor-blink";
+
+/// The System Monitor, by the application's id its window gives.
+const MONITOR: &str = "de.ts13.atomos.SystemMonitor";
+
+/// The bar, by the role of the shell's it was granted, as the attribution
+/// says a part of the shell's: no app's id can read as it.
+const BAR: &str = "shell:panel";
+
+/// The System Monitor's page, `current-tab`, by its dconf path.
+const MONITOR_PAGE: &str = "/de/ts13/atomos/SystemMonitor/current-tab";
+
+/// The Resources page's colours of memory and of swap, as the System
+/// Monitor's settings give them (`memory-colour`, `swap-colour`): its legend
+/// and its graph show them, and nothing else the session shows does both.
+const MONITOR_COLOURS: [[u8; 3]; 2] = [[0xe0, 0x1b, 0x24], [0x33, 0xd1, 0x7a]];
+
+/// The least share of the screen each of [`MONITOR_COLOURS`] covers where
+/// the Resources page shows: a legend's swatch and a graph's line, some
+/// 200 pixels of the screen's million.
+const MONITOR_SHOWN: f64 = 0.0002;
+
+/// Where the pointer rests: the screen's centre, which the System
+/// Monitor's window -- 800 x 720, centred in the work area beneath the bar
+/// -- covers with its page.
+const RESTING: (u32, u32) = (SCREEN.0 / 2, SCREEN.1 / 2);
+
+/// The System Monitor's sampling intervals as they come: its graphs'
+/// (`graph-update-interval`, a second), its processes' (`update-interval`,
+/// three) and its file systems' (`disks-interval`, five). Each sample's new
+/// values lay the window out, a hidden page's too, and may draw it once:
+/// mostly in the graphs' frame, but a sampler whose tick falls apart from
+/// it draws a frame of its own (QEMU, 2026-12-25: 62 frames in 60.05 s).
+const MONITOR_INTERVALS_US: [i64; 3] = [1_000_000, 3_000_000, 5_000_000];
+
+/// One `frames-attributed` entry, as the journal holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub(crate) struct Attributed {
+    /// Its interval, in microseconds.
+    pub(crate) interval_us: i64,
+    /// The compositor's own frames: the pointer's, animations', the
+    /// scene's.
+    pub(crate) own: [u64; 3],
+    /// Each surface counted: its client, whether it was seen, and its
+    /// frames whatever their cause.
+    pub(crate) sources: Vec<Source>,
+}
+
+/// One surface of an entry.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Source {
+    /// Its client.
+    pub(crate) client: String,
+    /// Its surface.
+    pub(crate) surface: String,
+    /// Whether it was seen.
+    pub(crate) seen: bool,
+    /// Its frames, drawn and found unchanged, for its damage and its
+    /// callbacks.
+    pub(crate) frames: u64,
+}
+
+impl Source {
+    /// The surface a line of `ATOMOS_FRAME_SOURCE` names, as the
+    /// compositor writes it (`Counted::word`): `name=value` words.
+    fn read(line: &str) -> Option<Self> {
+        let word = |name: &str| {
+            line.split(' ')
+                .find_map(|word| word.strip_prefix(name)?.strip_prefix('='))
+        };
+        let count = |name: &str| word(name)?.parse::<u64>().ok();
+        Some(Self {
+            client: word("client")?.to_owned(),
+            surface: word("surface")?.to_owned(),
+            seen: word("seen")? == "1",
+            frames: count("damage-drawn")?
+                + count("damage-unchanged")?
+                + count("callback-drawn")?
+                + count("callback-unchanged")?,
+        })
+    }
+}
+
+impl Attributed {
+    /// The entry `-o json` writes as `line`: each field a string, a field
+    /// said more than once an array of them.
+    fn read(line: &str) -> Option<Self> {
+        let entry: serde_json::Value = serde_json::from_str(line).ok()?;
+        let number = |name: &str| entry.get(name)?.as_str()?.parse::<u64>().ok();
+        let sources = match entry.get("ATOMOS_FRAME_SOURCE") {
+            None => Vec::new(),
+            Some(serde_json::Value::String(one)) => vec![Source::read(one)?],
+            Some(serde_json::Value::Array(many)) => many
+                .iter()
+                .map(|line| Source::read(line.as_str()?))
+                .collect::<Option<Vec<_>>>()?,
+            Some(_) => return None,
+        };
+        Some(Self {
+            interval_us: i64::try_from(number("ATOMOS_INTERVAL_US")?).ok()?,
+            own: [
+                number("ATOMOS_COMPOSITOR_POINTER")?,
+                number("ATOMOS_COMPOSITOR_ANIMATION")?,
+                number("ATOMOS_COMPOSITOR_SCENE")?,
+            ],
+            sources,
+        })
+    }
+}
+
+/// What the desktop drew past what it must show, over entries that
+/// together count `rest_us` -- the bar's frames past a frame for each turn
+/// of the minute the rest can hold and one more, the System Monitor's past
+/// one for each sample of each of its samplers the rest can hold and one
+/// more for each ([`MONITOR_INTERVALS_US`]) where it was seen and none
+/// where it was not, any frame of any other source, any of the
+/// compositor's own --, each said; none where the rest held.
+pub(crate) fn drawn_past_what_must_be_shown(entries: &[Attributed], rest_us: i64) -> Vec<String> {
+    let minutes = u64::try_from(rest_us / 60_000_000).unwrap_or(0) + 1;
+    let samples: u64 = MONITOR_INTERVALS_US
+        .iter()
+        .map(|interval| u64::try_from(rest_us / interval).unwrap_or(0) + 1)
+        .sum();
+    let mut by_client: Vec<(String, bool, u64)> = Vec::new();
+    let mut own = [0_u64; 3];
+    for entry in entries {
+        for (sum, frames) in own.iter_mut().zip(entry.own) {
+            *sum += frames;
+        }
+        for source in &entry.sources {
+            match by_client
+                .iter_mut()
+                .find(|(client, _, _)| *client == source.client)
+            {
+                Some((_, seen, frames)) => {
+                    *seen |= source.seen;
+                    *frames += source.frames;
+                }
+                None => by_client.push((source.client.clone(), source.seen, source.frames)),
+            }
+        }
+    }
+    let mut past = Vec::new();
+    for (client, seen, frames) in by_client {
+        let allowed = match client.as_str() {
+            BAR => minutes,
+            MONITOR if seen => samples,
+            _ => 0,
+        };
+        if frames > allowed {
+            past.push(format!(
+                "{client} ({}) had {frames} frames, {allowed} allowed",
+                if seen { "seen" } else { "not seen" }
+            ));
+        }
+    }
+    for (cause, frames) in ["pointer", "animation", "scene"].into_iter().zip(own) {
+        if frames > 0 {
+            past.push(format!(
+                "the compositor drew {frames} frames for its {cause}"
+            ));
+        }
+    }
+    past
+}
+
+/// Whether the bar drew in `entry`: the turn of its minute.
+fn turned(entry: &Attributed) -> bool {
+    entry
+        .sources
+        .iter()
+        .any(|source| source.client == BAR && source.frames > 0)
+}
+
+/// The rest in `entries`, taken as they come: from after the first entry in
+/// which the bar drew, a turn of its minute, to the next such entry, which
+/// ends it and is taken with it -- a rest between two turns that follow
+/// each other, begun and ended by an event. None where `entries` end first.
+pub(crate) fn rest_between_turns(
+    entries: impl IntoIterator<Item = Attributed>,
+) -> Option<Vec<Attributed>> {
+    let mut entries = entries.into_iter();
+    entries.by_ref().find(turned)?;
+    let mut rest = Vec::new();
+    for entry in entries {
+        let ends = turned(&entry);
+        rest.push(entry);
+        if ends {
+            return Some(rest);
+        }
+    }
+    None
+}
+
+/// The journal's cursor now, as root reads it, once journald has stored
+/// every entry sent before: the compositor's entries are datagrams, which
+/// journald may not have read when the cursor is asked.
+fn cursor(port: u16, root: &Path) -> String {
+    let said = as_root(
+        port,
+        root,
+        "journalctl --sync && journalctl -n 0 --show-cursor --quiet",
+    );
+    said.lines()
+        .find_map(|line| line.strip_prefix("-- cursor: "))
+        .unwrap_or_else(|| panic!("the journal named no cursor: {said}"))
+        .trim()
+        .to_owned()
+}
+
+/// An entry of frames-attributed as `-o json` writes it, read.
+fn entry(line: &str) -> Attributed {
+    Attributed::read(line)
+        .unwrap_or_else(|| panic!("an entry of frames-attributed did not read: {line}"))
+}
+
+/// Every `frames-attributed` entry after `cursor`, once journald has stored
+/// every entry sent before.
+fn attributed_after(port: u16, root: &Path, cursor: &str) -> Vec<Attributed> {
+    let said = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl --sync && journalctl --no-pager --quiet -o json \
+             --after-cursor='{cursor}' MESSAGE_ID={FRAMES_ATTRIBUTED}"
+        ),
+    );
+    said.lines().map(entry).collect()
+}
+
+/// The rest after `cursor` ([`rest_between_turns`]): the journal's
+/// `frames-attributed` followed over one login, each entry read as journald
+/// writes it, until the second turn of the bar's minute; the follow ended
+/// by the machine's own `timeout` at [`Timeout::Boot`], a liveness bound,
+/// should the turns not come.
+fn followed_between_turns(port: u16, root: &Path, cursor: &str) -> Vec<Attributed> {
+    let within = Timeout::Boot.duration();
+    let mut follow = super::login::ssh_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "timeout {} journalctl --no-pager --quiet -o json --after-cursor='{cursor}' \
+             --follow MESSAGE_ID={FRAMES_ATTRIBUTED}",
+            within.as_secs()
+        ),
+    )
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .spawn()
+    .expect("ssh runs; the effect stage checks that it is installed");
+    let said = follow.stdout.take().expect("its output");
+    let mut seen = Vec::new();
+    let rest = rest_between_turns(
+        std::io::BufReader::new(said)
+            .lines()
+            .map_while(Result::ok)
+            .map(|line| entry(&line))
+            .inspect(|entry| seen.push(entry.clone())),
+    );
+    let _killed = follow.kill();
+    let _ = follow.wait();
+    rest.unwrap_or_else(|| {
+        panic!("the bar's minute did not turn twice within {within:?}: {seen:?}")
+    })
+}
+
+/// Whether `picture` shows the System Monitor's Resources page: each of
+/// [`MONITOR_COLOURS`] over [`MONITOR_SHOWN`] of the screen.
+fn shows_the_resources(picture: &Picture) -> bool {
+    MONITOR_COLOURS
+        .iter()
+        .all(|&colour| picture.share_of(colour, 2) > MONITOR_SHOWN)
+}
+
+/// The laptop's case: the System Monitor raised on its Resources page, the
+/// pointer resting over it. Stopped and started again, its window is the
+/// newest, raised and focused, on the page `ada`'s setting names; the
+/// pointer is moved to [`RESTING`] and let rest there.
+fn the_monitor_raised_under_the_resting_pointer(machine: &Machine, port: u16, key: &Path) {
+    let unit = atomos_peer::unit::app_unit(MONITOR);
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop '{unit}'"),
+        "the System Monitor could not be stopped",
+    );
+    first_screen_that(machine, "the System Monitor gone", |now| {
+        !shows_the_resources(now)
+    });
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user start '{unit}'"),
+        "the System Monitor could not be started",
+    );
+    first_screen_that(
+        machine,
+        "the System Monitor raised on its Resources page",
+        shows_the_resources,
+    );
+    atomos_testkit::screen::point(&mut machine.monitor().expect("QMP"), RESTING, SCREEN)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// The attribution switched by `ada`, through `port` with `key`, and the
+/// compositor's line that says it is now `now` -- `on` or `off` -- waited
+/// for on the console; switched off, its summary is in the journal before
+/// that line.
+fn switched(machine: &Machine, port: u16, key: &Path, now: &str) {
+    let before = plain(&machine.said()).len();
+    signalled(port, key, ATTRIBUTION_SIGNAL);
+    let line = format!("{SWITCHED}{now}");
+    said_after(
+        machine,
+        before,
+        |said| said.contains(&line),
+        Timeout::Answer.duration(),
+    );
+}
+
+/// The desktop at rest, every app the session started running: the
+/// attribution held to the overview's animation, then the System Monitor
+/// raised under the resting pointer, and a rest between two turns of the
+/// bar's minute in which the desktop draws nothing it need not
+/// ([`drawn_past_what_must_be_shown`]).
+pub(crate) fn the_desktop_draws_nothing_it_need_not_at_rest(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    let units = the_session_s_apps_run(machine, port, key);
+    her_setting(port, key, CARET_BLINK, Setting::Boolean(false));
+    her_setting(port, key, MONITOR_PAGE, Setting::String("resources"));
+    // The attribution sees what moves: the overview opened by Super is the
+    // compositor's animation.
+    let opened = cursor(port, root);
+    switched(machine, port, key, "on");
+    machine
+        .press(&["meta_l"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // Wholly open, the overview's own colour covers the output round its
+    // workspace: a fifth of it and more (the overview's test).
+    first_screen_that(machine, "the overview open", |now| {
+        now.share_of(BACKDROP, 2) > 0.15
+    });
+    switched(machine, port, key, "off");
+    let control = attributed_after(port, root, &opened);
+    println!("the overview opened: {control:?}");
+    assert!(
+        control.iter().any(|entry| entry.own[1] > 0),
+        "the overview's passage was not counted as the compositor's animation: {control:?}"
+    );
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    first_screen_that(machine, "the overview closed", |now| {
+        now.share_of(BACKDROP, 2) < 0.01
+    });
+    the_monitor_raised_under_the_resting_pointer(machine, port, key);
+    // The rest: counted from nothing once the pointer rests, between the
+    // two turns of the bar's minute that come first -- the first ends an
+    // interval of ten seconds counted after the pointer moved, so the
+    // scrollbar its motion rightly showed has faded before the rest begins.
+    let resting = cursor(port, root);
+    switched(machine, port, key, "on");
+    let rest = followed_between_turns(port, root, &resting);
+    switched(machine, port, key, "off");
+    let rest_us: i64 = rest.iter().map(|entry| entry.interval_us).sum();
+    println!(
+        "at rest with {} open, {} s counted: {rest:?}",
+        units.join(", "),
+        rest_us / 1_000_000
+    );
+    let past = drawn_past_what_must_be_shown(&rest, rest_us);
+    assert!(
+        past.is_empty(),
+        "the desktop drew at rest what it need not:\n{}\nevery entry: {rest:?}",
+        past.join("\n")
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Attributed, Source, drawn_past_what_must_be_shown, rest_between_turns};
+
+    /// A source of `client`, `seen` or not, with `frames`.
+    fn source(client: &str, seen: bool, frames: u64) -> Source {
+        Source {
+            client: client.to_owned(),
+            surface: "xdg_toplevel_wl_surface@3".to_owned(),
+            seen,
+            frames,
+        }
+    }
+
+    /// An entry of ten seconds with `sources` and the compositor's `own`.
+    fn entry(sources: Vec<Source>, own: [u64; 3]) -> Attributed {
+        Attributed {
+            interval_us: 10_000_000,
+            own,
+            sources,
+        }
+    }
+
+    /// Verifies: M22.426. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_rest_holds_with_the_bar_s_minute_and_the_monitor_s_samples_where_it_is_seen() {
+        let rest = [
+            entry(
+                vec![
+                    source("shell:panel", true, 1),
+                    source("de.ts13.atomos.SystemMonitor", true, 30),
+                ],
+                [0; 3],
+            ),
+            entry(
+                vec![source("de.ts13.atomos.SystemMonitor", true, 31)],
+                [0; 3],
+            ),
+        ];
+        assert_eq!(
+            drawn_past_what_must_be_shown(&rest, 60_000_000),
+            Vec::<String>::new()
+        );
+    }
+
+    /// The breakers: each departure from the rest refused, by name.
+    ///
+    /// Verifies: M22.426. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_rest_is_refused_for_any_frame_past_what_must_be_shown() {
+        let refused = |entries: &[Attributed]| drawn_past_what_must_be_shown(entries, 60_000_000);
+        // A client nobody needs to see draw.
+        assert_eq!(
+            refused(&[entry(
+                vec![source("de.ts13.atomos.Clocks", false, 1)],
+                [0; 3]
+            )]),
+            ["de.ts13.atomos.Clocks (not seen) had 1 frames, 0 allowed"]
+        );
+        // The monitor at the refresh, and the monitor drawing unseen.
+        assert_eq!(
+            refused(&[entry(
+                vec![source("de.ts13.atomos.SystemMonitor", true, 600)],
+                [0; 3]
+            )]),
+            ["de.ts13.atomos.SystemMonitor (seen) had 600 frames, 95 allowed"]
+        );
+        assert_eq!(
+            refused(&[entry(
+                vec![source("de.ts13.atomos.SystemMonitor", false, 2)],
+                [0; 3]
+            )]),
+            ["de.ts13.atomos.SystemMonitor (not seen) had 2 frames, 0 allowed"]
+        );
+        // The bar past its minutes.
+        assert_eq!(
+            refused(&[entry(vec![source("shell:panel", true, 3)], [0; 3])]),
+            ["shell:panel (seen) had 3 frames, 2 allowed"]
+        );
+        // An app whose window's id is the bar's role's word is no bar.
+        assert_eq!(
+            refused(&[entry(vec![source("panel", true, 1)], [0; 3])]),
+            ["panel (seen) had 1 frames, 0 allowed"]
+        );
+        // The compositor's own.
+        assert_eq!(
+            refused(&[entry(Vec::new(), [1, 2, 3])]),
+            [
+                "the compositor drew 1 frames for its pointer",
+                "the compositor drew 2 frames for its animation",
+                "the compositor drew 3 frames for its scene"
+            ]
+        );
+    }
+
+    /// The allowances follow the rest the compositor measured: a rest
+    /// longer than a minute allows the monitor a sample more for each second
+    /// more, and one shorter fewer.
+    ///
+    /// Verifies: M22.426. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_allowances_follow_the_rest_measured() {
+        let monitor = |frames| {
+            [entry(
+                vec![source("de.ts13.atomos.SystemMonitor", true, frames)],
+                [0; 3],
+            )]
+        };
+        // 62 s: 63 graphs' samples, 21 processes', 13 file systems'.
+        assert_eq!(
+            drawn_past_what_must_be_shown(&monitor(97), 62_000_000),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            drawn_past_what_must_be_shown(&monitor(98), 62_000_000),
+            ["de.ts13.atomos.SystemMonitor (seen) had 98 frames, 97 allowed"]
+        );
+        // 50 s: 51, 17 and 11.
+        assert_eq!(
+            drawn_past_what_must_be_shown(&monitor(80), 50_000_000),
+            ["de.ts13.atomos.SystemMonitor (seen) had 80 frames, 79 allowed"]
+        );
+    }
+
+    /// The rest's bounds: after the first entry in which the bar drew, up
+    /// to and with the next; none where the entries end before.
+    ///
+    /// Verifies: M22.426. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_rest_lies_between_two_turns_of_the_bar_s_minute_that_follow_each_other() {
+        let bar = |frames| entry(vec![source("shell:panel", true, frames)], [0; 3]);
+        let monitor = |frames| {
+            entry(
+                vec![source("de.ts13.atomos.SystemMonitor", true, frames)],
+                [0; 3],
+            )
+        };
+        let entries = [
+            monitor(10),
+            bar(1),
+            monitor(11),
+            bar(0),
+            monitor(9),
+            bar(1),
+            monitor(10),
+        ];
+        assert_eq!(
+            rest_between_turns(entries.clone()),
+            Some(vec![monitor(11), bar(0), monitor(9), bar(1)])
+        );
+        // One turn, or none: no rest.
+        assert_eq!(rest_between_turns(entries[..5].to_vec()), None);
+        assert_eq!(rest_between_turns([monitor(10)]), None);
+        // An app posing as the bar turns no minute.
+        assert_eq!(
+            rest_between_turns([
+                entry(vec![source("panel", true, 1)], [0; 3]),
+                bar(1),
+                monitor(10),
+                bar(1),
+            ]),
+            Some(vec![monitor(10), bar(1)])
+        );
+    }
+
+    /// Verifies: M22.426. Technique: example. Oracle: the compositor's
+    /// fields as its own test writes them.
+    #[test]
+    fn an_entry_reads_from_the_journal_s_json_with_one_source_or_several() {
+        let one = r#"{"ATOMOS_INTERVAL_US":"10000000","ATOMOS_FRAMES_DRAWN":"3","ATOMOS_COMPOSITOR_POINTER":"0","ATOMOS_COMPOSITOR_ANIMATION":"2","ATOMOS_COMPOSITOR_SCENE":"1","ATOMOS_FRAME_SOURCE":"client=panel surface=xdg_toplevel_wl_surface@3 seen=1 commits=1 damage-drawn=1 damage-unchanged=0 callback-drawn=0 callback-unchanged=0"}"#;
+        assert_eq!(
+            Attributed::read(one),
+            Some(Attributed {
+                interval_us: 10_000_000,
+                own: [0, 2, 1],
+                sources: vec![Source {
+                    client: "panel".to_owned(),
+                    surface: "xdg_toplevel_wl_surface@3".to_owned(),
+                    seen: true,
+                    frames: 1,
+                }],
+            })
+        );
+        let several = r#"{"ATOMOS_INTERVAL_US":"5","ATOMOS_COMPOSITOR_POINTER":"0","ATOMOS_COMPOSITOR_ANIMATION":"0","ATOMOS_COMPOSITOR_SCENE":"0","ATOMOS_FRAME_SOURCE":["client=a surface=s seen=0 commits=2 damage-drawn=1 damage-unchanged=1 callback-drawn=1 callback-unchanged=1","client=b surface=t seen=1 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 callback-unchanged=0"]}"#;
+        let read = Attributed::read(several).expect("read");
+        assert_eq!(
+            read.sources
+                .iter()
+                .map(|source| (source.client.as_str(), source.frames))
+                .collect::<Vec<_>>(),
+            [("a", 4), ("b", 0)]
+        );
+        // An entry without its counts is no entry of the compositor's.
+        assert_eq!(Attributed::read(r#"{"ATOMOS_INTERVAL_US":"5"}"#), None);
+    }
+}
