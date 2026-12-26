@@ -379,9 +379,9 @@ pub enum Fault {
 
 impl Fault {
     /// [`Fault::Folder`] for `path`, which could not be `what`, as the
-    /// kernel answered `source`.
-    fn folder(path: &Path, what: &'static str, source: Errno) -> Self {
-        Self::Folder {
+    /// kernel answered.
+    fn folder<'a>(path: &'a Path, what: &'static str) -> impl Fn(Errno) -> Self + 'a {
+        move |source| Self::Folder {
             path: path.to_path_buf(),
             what,
             source: source.into(),
@@ -432,9 +432,15 @@ pub fn run(resize: Resize, machine: &Machine, settings: &Settings) -> Record {
             runs: settings.samples.unwrap_or(RUNS),
         },
         &mut drive,
-        &mut || standing(machine, person.pid, ANSWER),
+        &mut standing_of(machine, person.pid),
     );
-    match removed(machine, &person) {
+    taken_away(record, removed(machine, &person))
+}
+
+/// The claim's `record`, once the `removal` of its folder ended: as it is
+/// where the folder went, invalid and saying so where it stays.
+fn taken_away(record: Record, removal: Result<(), Fault>) -> Record {
+    match removal {
         Ok(()) => record,
         Err(fault) => Record {
             verdict: Verdict::Invalid,
@@ -820,15 +826,7 @@ pub fn standing(machine: &Machine, pid: u32, patience: Duration) -> Front {
             .and_then(|get| get.with_interface(&format!("{LOGIND}.Manager")))
             .and_then(|get| get.with_destination(LOGIND))
             .and_then(|get| get.with_body(vec![pid.into()]))?;
-        let session = bus
-            .call(&get, patience)?
-            .body()?
-            .first()
-            .and_then(BusValue::string_or_path)
-            .map(str::to_owned)
-            .ok_or(connection::Error::Unexpected {
-                method: "GetSessionByPID",
-            })?;
+        let session = session_of(&bus.call(&get, patience)?)?;
         let interface = format!("{LOGIND}.Session");
         let mut truth = |property: &'static str| {
             bus.property(LOGIND, &session, &interface, property, patience)
@@ -846,6 +844,30 @@ pub fn standing(machine: &Machine, pid: u32, patience: Duration) -> Front {
         Ok((false, false)) => Front::Behind,
         Err(error) => Front::Unknown(atomos_error::said(&error)),
     }
+}
+
+/// The session's path logind answered `GetSessionByPID` with in `reply`.
+///
+/// # Errors
+///
+/// [`connection::Error::Message`] for a body that does not read as its
+/// signature says, [`connection::Error::Unexpected`] for one that holds no
+/// path.
+fn session_of(reply: &Message) -> Result<String, connection::Error> {
+    reply
+        .body()?
+        .first()
+        .and_then(BusValue::string_or_path)
+        .map(str::to_owned)
+        .ok_or(connection::Error::Unexpected {
+            method: "GetSessionByPID",
+        })
+}
+
+/// Where the session of the process `pid` stands on `machine`, asked of
+/// logind each time it is called, each answer waited for [`ANSWER`].
+fn standing_of(machine: &Machine, pid: u32) -> impl FnMut() -> Front + '_ {
+    move || standing(machine, pid, ANSWER)
 }
 
 /// Nothing where `front` says the person's session is in front and
@@ -1261,17 +1283,24 @@ pub fn laid_out(machine: &Machine, person: &Person) -> Result<(), Fault> {
     match fs::mkdirat(&home, FOLDER, Mode::from_bits_truncate(0o755)) {
         Ok(()) => {}
         Err(Errno::EXIST) => return Err(Fault::There(folder)),
-        Err(source) => return Err(Fault::folder(&folder, "made", source)),
+        Err(source) => return Err(Fault::folder(&folder, "made")(source)),
     }
     let Err(fault) = filled(&home, person, &folder) else {
         return Ok(());
     };
-    match removed(machine, person) {
-        Ok(()) => Err(fault),
-        Err(left) => Err(Fault::Left {
+    Err(unfilled(fault, removed(machine, person)))
+}
+
+/// What a folder whose filling failed with `fault` says, once `removal`
+/// of what was made of it ended: the fault, and what stays where the
+/// removal failed too.
+fn unfilled(fault: Fault, removal: Result<(), Fault>) -> Fault {
+    match removal {
+        Ok(()) => fault,
+        Err(left) => Fault::Left {
             made: Box::new(fault),
             left: Box::new(left),
-        }),
+        },
     }
 }
 
@@ -1288,7 +1317,7 @@ fn filled(home: &OwnedFd, person: &Person, folder: &Path) -> Result<(), Fault> {
         })
     };
     let inside = fs::openat(home, FOLDER, opened_folder(), Mode::empty())
-        .map_err(|source| Fault::folder(folder, "opened without a symbolic link", source))?;
+        .map_err(Fault::folder(folder, "opened without a symbolic link"))?;
     given(&inside, folder)?;
     (0..FILES).try_for_each(|index| {
         let name = name(index);
@@ -1299,7 +1328,7 @@ fn filled(home: &OwnedFd, person: &Person, folder: &Path) -> Result<(), Fault> {
             OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::from_bits_truncate(0o644),
         )
-        .map_err(|source| Fault::folder(&path, "made", source))?;
+        .map_err(Fault::folder(&path, "made"))?;
         given(&file, &path)
     })
 }
@@ -1320,9 +1349,9 @@ fn opened_folder() -> OFlags {
 /// [`Fault::Folder`] where it is not reached so, [`Fault::Home`] where
 /// another user owns it.
 pub fn home(machine: &Machine, person: &Person) -> Result<OwnedFd, Fault> {
-    let reached = |source| Fault::folder(&person.home, "reached without a symbolic link", source);
+    let reached = Fault::folder(&person.home, "reached without a symbolic link");
     let root =
-        fs::open(machine.path("/").as_path(), opened_folder(), Mode::empty()).map_err(reached)?;
+        fs::open(machine.path("/").as_path(), opened_folder(), Mode::empty()).map_err(&reached)?;
     let beneath = person
         .home
         .strip_prefix("/")
@@ -1334,8 +1363,8 @@ pub fn home(machine: &Machine, person: &Person) -> Result<OwnedFd, Fault> {
         Mode::empty(),
         ResolveFlags::NO_SYMLINKS,
     )
-    .map_err(reached)?;
-    let owner = fs::fstat(&home).map_err(reached)?.st_uid;
+    .map_err(&reached)?;
+    let owner = fs::fstat(&home).map_err(&reached)?.st_uid;
     if owner == person.uid {
         Ok(home)
     } else {
@@ -1366,19 +1395,18 @@ pub fn removed(machine: &Machine, person: &Person) -> Result<(), Fault> {
     let folder = person.home.join(FOLDER);
     let home = home(machine, person)?;
     let inside = fs::openat(&home, FOLDER, opened_folder(), Mode::empty())
-        .map_err(|source| Fault::folder(&folder, "opened without a symbolic link", source))?;
+        .map_err(Fault::folder(&folder, "opened without a symbolic link"))?;
     for index in 0..FILES {
         let name = name(index);
         match fs::unlinkat(&inside, &name, AtFlags::empty()) {
             Ok(()) | Err(Errno::NOENT) => {}
             Err(source) => {
-                return Err(Fault::folder(&folder.join(&name), "taken away", source));
+                return Err(Fault::folder(&folder.join(&name), "taken away")(source));
             }
         }
     }
     drop(inside);
-    fs::unlinkat(&home, FOLDER, AtFlags::REMOVEDIR)
-        .map_err(|source| Fault::folder(&folder, "taken away", source))
+    fs::unlinkat(&home, FOLDER, AtFlags::REMOVEDIR).map_err(Fault::folder(&folder, "taken away"))
 }
 
 #[cfg(test)]
@@ -1387,7 +1415,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::time::Duration;
 
-    use atomos_dbus::connection::Connection;
+    use atomos_dbus::connection::{self, Connection};
     use atomos_dbus::message::{Kind as MessageKind, Message};
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::value::Value as BusValue;
@@ -1395,6 +1423,7 @@ mod tests {
     use atomos_frametrace::scene::{PERIOD_US, Scene as Recorded};
     use atomos_frametrace::trace;
     use atomos_namespace::{ReverseDomainName, Standard};
+    use atomos_node::journal::file::File;
     use atomos_syscall::uinput::{
         KEY_2, KEY_ENTER, KEY_HOME, KEY_LEFT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT,
         KEY_RIGHT, KEY_W,
@@ -1403,11 +1432,13 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        BORDER, FILES, FOLDER, FOLDER_KEYS, Fault, Front, LEAD_NS, Person, REQUIREMENTS, Resize,
-        Scene, Screen, blank_period, edge, in_120ths, introduced, laid_out, latest_blank, measured,
-        name, off_phase, person, removed, run, screen, standing, step_times, sweep,
+        BORDER, FILES, FOLDER, FOLDER_KEYS, Fault, Front, LEAD_NS, LOGIND_PATH, Person,
+        REQUIREMENTS, Resize, Scene, Screen, blank_period, edge, in_120ths, introduced, laid_out,
+        latest_blank, measured, name, off_phase, person, record, removed, run, said, screen,
+        session_of, standing, standing_of, step_times, sweep, taken_away, unfilled,
     };
     use crate::capture::identifiers::BUS;
+    use crate::claims::renderer::{BOOT_ID, JOURNALS, MACHINE_ID};
     use crate::command::Settings;
     use crate::injection::{self, Drive, Placing, Recording, Timing, Typing, Watching};
     use crate::machine::Machine;
@@ -1926,6 +1957,23 @@ mod tests {
         );
     }
 
+    /// A run whose scene failed is said with its number and each reason
+    /// its judge gave.
+    #[test]
+    fn a_run_whose_scene_failed_is_said_with_why() {
+        use atomos_frametrace::run::{Run, Unmet, Verdict as Judged};
+        let failed = Run {
+            handler: None,
+            refresh_ns: None,
+            verdict: Judged::Failed(vec![Unmet::Untriggered, Unmet::Triggers(2)]),
+        };
+        assert_eq!(
+            said(3, &failed),
+            "run 3's scene failed: no trigger is marked in the trace; 2 triggers are marked in \
+             the trace, and a run has one"
+        );
+    }
+
     /// The folder never listed: the claim is invalid, saying who was to
     /// open it, and no run is made; the window's keys still close.
     #[test]
@@ -2061,6 +2109,55 @@ mod tests {
         assert!(matches!(
             standing(&machine, 2999, PATIENCE),
             Front::Unknown(why) if why.contains("system_bus_socket")
+        ));
+        // Asked again each time, as the claim asks it between its steps.
+        let mut front = standing_of(&machine, 2999);
+        for _ in 0..2 {
+            assert!(matches!(
+                front(),
+                Front::Unknown(why) if why.contains("system_bus_socket")
+            ));
+        }
+    }
+
+    /// logind's answer to `GetSessionByPID` read: the session's path; a
+    /// body of another type holds none, and a string where the signature
+    /// says a path does not read.
+    #[test]
+    fn the_session_is_read_from_logind_s_answer_and_another_body_refused() {
+        let answer = |body| {
+            Message::signal(LOGIND_PATH, "org.freedesktop.login1.Manager", "Answer")
+                .and_then(|answer| answer.with_body(body))
+                .expect("a message")
+        };
+        let path = "/org/freedesktop/login1/session/_32";
+        assert_eq!(
+            session_of(&answer(vec![BusValue::ObjectPath(
+                ObjectPath::read(path).expect("a path")
+            )]))
+            .expect("read"),
+            path
+        );
+        assert!(matches!(
+            session_of(&answer(vec![7_u32.into()])),
+            Err(connection::Error::Unexpected {
+                method: "GetSessionByPID"
+            })
+        ));
+        // The signature's field, `g` "s", made "o": the string is then read
+        // as a path, which it is not.
+        let mut bytes = answer(vec![BusValue::from("not a path")])
+            .encode(std::num::NonZeroU32::MIN)
+            .expect("encoded");
+        let field = bytes
+            .windows(7)
+            .position(|window| window == b"\x08\x01g\0\x01s\0")
+            .expect("its signature");
+        bytes[field + 5] = b'o';
+        let read = Message::read(&bytes).expect("a message");
+        assert!(matches!(
+            session_of(&read),
+            Err(connection::Error::Message(_))
         ));
     }
 
@@ -2464,6 +2561,152 @@ mod tests {
         assert!(!machine.path("/home/ada/filesgrid").exists());
     }
 
+    /// A machine whose compositor runs as process `pid` of the person ada,
+    /// at home in `/home/ada`, its journal the file `written` journald
+    /// wrote, which says `message`: the process and boot are that entry's.
+    fn journalled(written: &[u8], message: &str) -> (tempfile::TempDir, Machine) {
+        let mut file = File::open(written).expect("a journal file");
+        let (pid, boot) = (0..file.entries())
+            .map(|index| file.entry(index).expect("an entry"))
+            .find_map(|entry| {
+                if !entry.field("MESSAGE")?.starts_with(message.as_bytes()) {
+                    return None;
+                }
+                let pid: u32 = std::str::from_utf8(entry.field("_PID")?)
+                    .ok()?
+                    .parse()
+                    .ok()?;
+                Some((pid, entry.boot_id))
+            })
+            .expect("a process's message");
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = Machine::under(directory.path());
+        let process = machine.path(&format!("/proc/{pid}"));
+        std::fs::create_dir_all(&process).expect("laid out");
+        std::os::unix::fs::symlink(COMPOSITOR, process.join("exe")).expect("linked");
+        std::fs::create_dir_all(machine.path("/home/ada")).expect("laid out");
+        let ada = ours(directory.path(), "/home/ada");
+        std::fs::write(
+            process.join("status"),
+            format!(
+                "Uid:\t{0}\t{0}\t{0}\t{0}\nGid:\t{1}\t{1}\t{1}\t{1}\n",
+                ada.uid, ada.gid
+            ),
+        )
+        .expect("written");
+        std::fs::write(process.join("environ"), "HOME=/home/ada\0").expect("written");
+        // The boot id as the kernel writes it, in groups.
+        let hex = hex::encode(boot);
+        let grouped = format!(
+            "{}-{}-{}-{}-{}\n",
+            &hex[..8],
+            &hex[8..12],
+            &hex[12..16],
+            &hex[16..20],
+            &hex[20..]
+        );
+        let random = machine.path(BOOT_ID);
+        std::fs::create_dir_all(random.parent().expect("a directory")).expect("laid out");
+        std::fs::write(random, grouped).expect("written");
+        let identity = "0fec05e2f2524efb82411d5b5587b4a5";
+        std::fs::create_dir_all(machine.path("/etc")).expect("laid out");
+        std::fs::write(machine.path(MACHINE_ID), format!("{identity}\n")).expect("written");
+        let journal = machine.path(&format!("{}/{identity}", JOURNALS[0]));
+        std::fs::create_dir_all(&journal).expect("laid out");
+        std::fs::write(journal.join("system.journal"), written).expect("written");
+        (directory, machine)
+    }
+
+    /// A session whose journal holds no line of a monitor the compositor
+    /// shows: the claim is unmet, and lays out nothing.
+    #[test]
+    fn a_session_whose_journal_names_no_monitor_leaves_the_claim_unmet() {
+        let (_directory, machine) = journalled(atomos_testkit::journal_files::ARCHIVED, "");
+        let record = run(Resize::Files, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
+        assert_eq!(record.evidence, [atomos_error::said(&Fault::Unshown)]);
+        assert!(!machine.path("/home/ada/filesgrid").exists());
+    }
+
+    /// A session whose journal names its monitor, on a machine without
+    /// uinput: the folder is laid out, the devices are not attached, the
+    /// claim is unmet, and the folder is taken away again.
+    #[test]
+    fn a_machine_without_uinput_lays_out_the_folder_and_takes_it_away() {
+        let (_directory, machine) =
+            journalled(atomos_testkit::journal_files::MONITOR, "Virtual-1: ");
+        let record = run(Resize::Files, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
+        assert!(
+            record
+                .evidence
+                .iter()
+                .any(|said| said.starts_with("the virtual devices were not attached: ")),
+            "{record:?}"
+        );
+        assert!(!machine.path("/home/ada/filesgrid").exists());
+        assert!(machine.path("/home/ada").is_dir());
+    }
+
+    /// A folder that cannot be laid out runs nothing: one there already
+    /// leaves the claim unmet, and is left as it is; a home that is not
+    /// there makes it invalid.
+    #[test]
+    fn a_folder_not_laid_out_runs_nothing() {
+        let (_directory, machine) =
+            journalled(atomos_testkit::journal_files::MONITOR, "Virtual-1: ");
+        let there = machine.path("/home/ada/filesgrid");
+        std::fs::create_dir(&there).expect("made");
+        let record = run(Resize::Files, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Unmet, "{record:?}");
+        assert_eq!(
+            record.evidence,
+            [atomos_error::said(&Fault::There(
+                Path::new("/home/ada").join(FOLDER)
+            ))]
+        );
+        assert!(there.is_dir());
+        std::fs::remove_dir(&there).expect("removed");
+        std::fs::remove_dir(machine.path("/home/ada")).expect("removed");
+        let record = run(Resize::Files, &machine, &Settings::default());
+        assert_eq!(record.verdict, Verdict::Invalid, "{record:?}");
+        assert_eq!(record.evidence.len(), 1, "{record:?}");
+        assert!(
+            record
+                .evidence
+                .iter()
+                .all(|said| said
+                    .starts_with("/home/ada could not be reached without a symbolic link")),
+            "{record:?}"
+        );
+    }
+
+    /// A record whose folder went is kept as it is; one whose folder
+    /// stays is invalid, and says so after what it said.
+    #[test]
+    fn a_folder_left_behind_makes_the_record_invalid() {
+        let measured = record(
+            Resize::Files,
+            Verdict::Held,
+            Vec::new(),
+            vec!["run 1: held".to_owned()],
+        );
+        assert_eq!(taken_away(measured.clone(), Ok(())), measured);
+        let folder = Path::new("/home/ada").join(FOLDER);
+        let left = taken_away(measured, Err(Fault::There(folder.clone())));
+        assert_eq!(left.verdict, Verdict::Invalid);
+        assert_eq!(
+            left.evidence,
+            [
+                "run 1: held".to_owned(),
+                format!(
+                    "the folder was not taken away: {}",
+                    atomos_error::said(&Fault::There(folder))
+                )
+            ]
+        );
+    }
+
     /// The folder is made of the person's own files, refused where it is
     /// there already, and taken away to nothing -- but what another put
     /// in it, which stays, said.
@@ -2505,6 +2748,18 @@ mod tests {
             "the note alone"
         );
         std::fs::remove_file(made.join("a note.txt")).expect("removed");
+        // A folder another made under a file's name is not taken away as
+        // the file would be: said, and kept with what is in it.
+        std::fs::create_dir_all(made.join(name(18)).join("inside")).expect("made");
+        let refused = removed(&machine, &ada).expect_err("the folder stays");
+        assert!(
+            atomos_error::said(&refused)
+                .starts_with("/home/ada/filesgrid/file 00018.txt could not be taken away"),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert!(made.join(name(18)).join("inside").is_dir());
+        std::fs::remove_dir_all(made.join(name(18))).expect("removed");
         removed(&machine, &ada).expect("taken away");
         assert!(!made.exists());
         assert_eq!(
@@ -2513,11 +2768,17 @@ mod tests {
                 .count(),
             0
         );
+        // A filling that failed is said alone where the removal after it
+        // took everything away, and with what stays where it did not.
+        assert!(matches!(
+            unfilled(Fault::There(folder.clone()), Ok(())),
+            Fault::There(there) if there == folder
+        ));
         assert_eq!(
-            Fault::Left {
-                made: Box::new(Fault::There(folder.clone())),
-                left: Box::new(Fault::There(folder.clone())),
-            }
+            unfilled(
+                Fault::There(folder.clone()),
+                Err(Fault::There(folder.clone()))
+            )
             .to_string(),
             "/home/ada/filesgrid is there already: an earlier run's, or the person's own; nothing of it was touched; take it away and run the claim again; and what was made of it stays: /home/ada/filesgrid is there already: an earlier run's, or the person's own; nothing of it was touched; take it away and run the claim again"
         );
