@@ -350,6 +350,7 @@ dependencies = [
  "atomos-error",
  "atomos-feeds",
  "atomos-grafana",
+ "atomos-graph",
  "atomos-hardware",
  "atomos-https",
  "atomos-ingress-definition",

@@ -27,9 +27,13 @@ fn exercise(data: &[u8]) {
         }
         Err(error) => panic!("a project read is written: {}", atomos_error::said(&error)),
     };
-    let again = atomos_openraster::read(&written, &Limits::default())
-        .unwrap_or_else(|error| panic!("a project written is read: {}", atomos_error::said(&error)));
-    assert_eq!(again.project, loaded.project, "a project written back reads the same");
+    let again = atomos_openraster::read(&written, &Limits::default()).unwrap_or_else(|error| {
+        panic!("a project written is read: {}", atomos_error::said(&error))
+    });
+    assert_eq!(
+        again.project, loaded.project,
+        "a project written back reads the same"
+    );
 }
 
 /// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.

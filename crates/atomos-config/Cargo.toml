@@ -43,6 +43,11 @@ atomos-feeds = { workspace = true }
 # a person's dashboard file is read and checked by their one reader
 # (roadmap M5.167).
 atomos-grafana = { workspace = true }
+# The one dependency model's engine (decision 0159): a project's workloads
+# and the entries they keep their data in, as a graph whose closure carries
+# a need by BSI 200-2's maximum principle and whose chain says through
+# what (roadmap M5.23) -- a pure leaf.
+atomos-graph = { workspace = true }
 # What an image needs of its hardware, as every check holds a machine to
 # it: the record each part of a machine contributes to (Q-318), a leaf.
 atomos-hardware = { workspace = true }

@@ -56,7 +56,10 @@ fn exercise(data: &[u8]) {
         }
     };
     let area = u64::from(header.width) * u64::from(header.height);
-    assert!(area > 0 && area <= MAXIMUM_PIXELS, "a header within the bound");
+    assert!(
+        area > 0 && area <= MAXIMUM_PIXELS,
+        "a header within the bound"
+    );
     if area > DECODED {
         return;
     }
@@ -75,9 +78,16 @@ fn exercise(data: &[u8]) {
         "rows whole"
     );
     let turned = decoded.rotated(turn);
-    assert_eq!(turned.samples.len(), decoded.samples.len(), "turned, its pixels kept");
+    assert_eq!(
+        turned.samples.len(),
+        decoded.samples.len(),
+        "turned, its pixels kept"
+    );
     if turn.sideways() {
-        assert_eq!((turned.width, turned.height), (decoded.height, decoded.width));
+        assert_eq!(
+            (turned.width, turned.height),
+            (decoded.height, decoded.width)
+        );
     }
     let middle = Rectangle {
         x: turned.width / 4,
@@ -86,10 +96,16 @@ fn exercise(data: &[u8]) {
         height: (turned.height / 2).max(1),
     };
     if let Some(cropped) = turned.cropped(middle) {
-        assert_eq!((cropped.width, cropped.height), (middle.width, middle.height));
+        assert_eq!(
+            (cropped.width, cropped.height),
+            (middle.width, middle.height)
+        );
     }
     let reduced = turned.reduced(16);
-    assert!(reduced.width <= 16 && reduced.height <= 16, "reduced to what was asked");
+    assert!(
+        reduced.width <= 16 && reduced.height <= 16,
+        "reduced to what was asked"
+    );
     assert_eq!(reduced.colour, turned.colour, "reduced, its colours kept");
 }
 

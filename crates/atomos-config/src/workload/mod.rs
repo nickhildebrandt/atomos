@@ -29,6 +29,8 @@
 //!   derivations every reference states, the four every entry states, and
 //!   the registry whose contract refuses a kind that leaves one unsaid;
 //! - [`findings`]: what a workload's lines raise, `local-state` among them;
+//! - [`objectives`]: the continuity objectives a workload states, and what
+//!   each workload and entry needs by the maximum principle (roadmap M5.23);
 //! - [`choices`]: the choices of the entries and the workloads, each where
 //!   it applies (D7);
 //! - [`shown`]: what `atomos validate` prints of them;
@@ -53,6 +55,7 @@ pub mod entry;
 pub mod findings;
 pub mod kept;
 pub mod names;
+pub mod objectives;
 pub mod objects;
 pub mod placement;
 pub mod reference;
@@ -415,7 +418,8 @@ impl<'a> Platform<'a> {
     /// reference that does not resolve or crosses what it may not, a
     /// placement written where it is a consequence or not shared by a
     /// workload's local entries, a choice written where it does not apply,
-    /// the standard written.
+    /// the standard written, a continuity objective weaker than what
+    /// depends on it needs.
     pub fn of(context: &Context<'a>, declared: &[Declared<'a>]) -> Result<Self, Error> {
         for one in declared {
             crate::schema::workloads::validate(one.file, one.workloads)?;
@@ -502,6 +506,7 @@ impl<'a> Platform<'a> {
             }
         }
         reference::resolved(&platform)?;
+        objectives::held(&platform)?;
         Ok(platform)
     }
 

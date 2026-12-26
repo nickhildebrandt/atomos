@@ -29,11 +29,11 @@
 
 use std::collections::BTreeSet;
 
+use atomos_pulseaudio::{self as pulse, Direction, Packet};
 use atomos_system_settings_model::keyboard::{self, Registry};
 use atomos_system_settings_model::network::{self, Networks};
 use atomos_system_settings_model::panel::{self, ALL, Searched};
 use atomos_system_settings_model::power;
-use atomos_pulseaudio::{self as pulse, Direction, Packet};
 use atomos_system_settings_model::sound::{self, Devices};
 use atomos_system_settings_model::view::View;
 

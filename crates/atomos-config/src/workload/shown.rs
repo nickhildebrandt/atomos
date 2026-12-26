@@ -4,9 +4,11 @@
 //! each, with what this part derives of it, each line with the line of the
 //! project file it follows from (decision 0100: "derived, and printed with
 //! the line it follows from"), the cluster that runs each workload and the
-//! objects it is given among them. What other rows derive -- the ingress,
-//! the login, the mail, the objectives, an entry's objects -- is said where
-//! they are built, and is absent here rather than a placeholder.
+//! objects it is given among them. The continuity objectives each resource
+//! needs, and the sites' working hours, are [`super::objectives`]'s. What
+//! other rows derive -- the ingress, the login, the mail, an entry's
+//! objects -- is said where they are built, and is absent here rather than
+//! a placeholder.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -52,7 +54,8 @@ impl fmt::Display for Said {
 /// What `validate` says of a project's workloads and entries.
 #[derive(Debug, Default)]
 pub struct Shown {
-    /// Every line, workloads first, then the entries, then the memory each
+    /// Every line, workloads first, then the entries, then what each needs
+    /// to continue and the sites' working hours, then the memory each
     /// machine is asked for.
     pub said: Vec<Said>,
     /// What their lines raise.
@@ -148,6 +151,8 @@ pub fn of(
             Some(named),
         ));
     }
+    said.extend(super::objectives::said(&platform));
+    said.extend(super::objectives::hours(project));
     said.extend(memory(&platform));
     Ok(Shown {
         said,

@@ -2122,3 +2122,7 @@ path = "targets/read_device_attestation.rs"
 [[bin]]
 name = "drive_acme_server"
 path = "targets/drive_acme_server.rs"
+
+[[bin]]
+name = "read_weekly_time"
+path = "targets/read_weekly_time.rs"

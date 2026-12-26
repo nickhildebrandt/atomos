@@ -13,7 +13,8 @@ use atomos_config::workload::shown;
 use super::{IMAGE, project_of_machines, taken_as_valid};
 
 /// A shop on two machines: a cluster, a store of each kind, a bucket, a
-/// volume, and a workload that refers to each, beside a mailer it uses.
+/// volume, and a workload that refers to each, beside a mailer it uses;
+/// the shop states its objectives, which what it depends on inherits.
 fn shop_with_mailer() -> String {
     project_of_machines(
         2,
@@ -52,6 +53,9 @@ workloads:
         path: /srv/uploads
     uses:
       - workload: mailer
+    tolerable_downtime: 4h
+    recovery_point: 15min
+    confidentiality: high
   - name: mailer
     image: {IMAGE}
     memory: 128MiB
@@ -63,9 +67,10 @@ workloads:
 
 /// Technique: golden comparison. Oracle: the copy reviewed when it was
 /// blessed -- every workload's copies, placement, identity and each
-/// reference's six derivations, every entry's four, the memory each
-/// machine is asked for, each with the line it follows from; no section of
-/// a later row (ingress, login, mail, objectives).
+/// reference's six derivations, every entry's four, what each needs to
+/// continue (roadmap M5.23), the memory each machine is asked for, each
+/// with the line it follows from; no section of a later row (ingress,
+/// login, mail).
 #[test]
 fn what_validate_prints_of_the_workloads_is_the_golden_copy() {
     let source = shop_with_mailer();
@@ -88,13 +93,7 @@ fn what_validate_prints_of_the_workloads_is_the_golden_copy() {
         )
         .expect("written to a string");
     }
-    for later in [
-        "ingress",
-        "login",
-        "mail_submission",
-        "objective",
-        "https://",
-    ] {
+    for later in ["ingress", "login", "mail_submission", "https://"] {
         assert!(!printed.contains(later), "{later}:\n{printed}");
     }
     atomos_testkit::golden::held(
@@ -105,7 +104,8 @@ fn what_validate_prints_of_the_workloads_is_the_golden_copy() {
 
 /// Technique: equivalence partitioning. Oracle: decision 0100 -- every
 /// line said of what the project writes names the line it follows from,
-/// but the sums per machine, which follow from several.
+/// but the sums per machine, which follow from several, and what rests on
+/// nothing written, which says so (rules.md, D5; decision 0084).
 #[test]
 fn every_line_said_names_the_line_it_follows_from() {
     let project = taken_as_valid(&shop_with_mailer());
@@ -114,7 +114,11 @@ fn every_line_said_names_the_line_it_follows_from() {
         let summed = said.subject.starts_with("machine ") || said.subject == "the scheduler";
         let spread = said.said.starts_with("spread by the scheduler")
             || said.said.starts_with("across the object storage");
-        assert!(summed || spread || said.from.is_some(), "{said}");
+        let unwritten = said.said.starts_with("none:") || said.said.contains("absent");
+        assert!(
+            summed || spread || unwritten || said.from.is_some(),
+            "{said}"
+        );
     }
 }
 

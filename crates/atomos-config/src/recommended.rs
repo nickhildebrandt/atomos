@@ -208,6 +208,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, ImageFile)], fill
             position: None,
             rooms: Vec::new(),
             people: Some(nowhere(1)),
+            hours: None,
             cluster: None,
         }),
         Fill::People(index) => {
