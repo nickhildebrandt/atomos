@@ -9,9 +9,11 @@ rust-version.workspace = true
 description = "The microphones of the apps that record sound, the Sound Recorder and the Camera: one reader of what a source of the sound server is, one follower of the sources a device provider lists, and one choice of what a recording captures from -- the chosen source where it is connected, else the default"
 
 [dependencies]
-# The journal a provider that cannot start is said in, as every app of the
-# desktop says its failures.
-atomos-desktop-kit = { workspace = true }
+# A provider that cannot start, said with every cause under it (§5d rule
+# 39).
+atomos-error = { workspace = true }
+# The journal a provider that cannot start is said in, as a message of the
+# journal's catalogue (decision 0256).
 atomos-journal = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
@@ -19,8 +21,6 @@ gstreamer = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

@@ -16,7 +16,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_desktop_kit::operations::{Operation, Operations, Scope};
 use atomos_desktop_kit::worker;
 use atomos_files_model::conflict::{self, Appendix};
@@ -28,6 +27,7 @@ use atomos_files_model::trash::Trash;
 use atomos_files_model::undo::{self, Kept, Record};
 use atomos_gettext::Message;
 use atomos_journal::Priority;
+use atomos_journal::message::files::FILES_STARS_NOT_MOVED;
 
 use super::Window;
 use crate::browser::starred_file;
@@ -707,10 +707,13 @@ pub(crate) fn stars_moved(placed: &[Placed]) {
         }
     });
     if let Err(error) = carried {
-        journal::failed(
+        atomos_journal::say(
             Priority::Warning,
-            "the stars could not follow the files moved",
-            &error,
+            &FILES_STARS_NOT_MOVED,
+            format_args!(
+                "the stars could not follow the files moved: {}",
+                atomos_error::said(&error)
+            ),
         );
     }
 }

@@ -26,7 +26,9 @@ use std::time::Duration;
 use atomos_clocks_interface::files;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::schedule::Reading;
-use atomos_journal::Priority;
+use atomos_journal::message::clocks_alarms::{ALARMS_CLOCKS_REFUSED, ALARMS_ZONE_NOT_FOLLOWED};
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
@@ -34,8 +36,6 @@ use atomos_syscall_process::Errno;
 use gio::prelude::*;
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, Timestamp};
-
-use crate::journal;
 
 /// Where the machine's zone is configured.
 const LOCALTIME: &str = "/etc/localtime";
@@ -242,6 +242,7 @@ impl Clocks {
                     }),
                 };
                 said(
+                    &mut atomos_journal::Process,
                     atomos_syscall::time::timerfd_settime(
                         &system.wall,
                         TimerfdTimerFlags::ABSTIME | TimerfdTimerFlags::CANCEL_ON_SET,
@@ -250,6 +251,7 @@ impl Clocks {
                     "the wall clock's timer could not be set",
                 );
                 said(
+                    &mut atomos_journal::Process,
                     atomos_syscall::time::timerfd_settime(
                         &system.boot,
                         TimerfdTimerFlags::ABSTIME,
@@ -388,10 +390,13 @@ fn fired_by(read: Result<usize, Errno>) -> Fired {
         Ok(_) | Err(Errno::AGAIN) => Fired::Time,
         Err(Errno::CANCELED) => Fired::WallSet,
         Err(errno) => {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Warning,
-                "a clock's timer could not be read",
-                &std::io::Error::from(errno),
+                &ALARMS_CLOCKS_REFUSED,
+                format_args!(
+                    "a clock's timer could not be read: {}",
+                    atomos_error::said(&std::io::Error::from(errno))
+                ),
             );
             Fired::Time
         }
@@ -415,10 +420,13 @@ fn monitored(
             Some(monitor)
         }
         Err(error) => {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Warning,
-                "the zone of the machine is not watched",
-                &error,
+                &ALARMS_ZONE_NOT_FOLLOWED,
+                format_args!(
+                    "the machine's zone is not watched: {}",
+                    atomos_error::said(&error)
+                ),
             );
             None
         }
@@ -445,14 +453,18 @@ pub fn zone_read(
 ) {
     match read {
         Ok(Ok(zone)) => clocks.set_zone(zone),
-        Ok(Err(error)) => journal::failed(
+        Ok(Err(error)) => atomos_journal::say(
             Priority::Warning,
-            "the zone of the machine could not be read",
-            &error,
+            &ALARMS_ZONE_NOT_FOLLOWED,
+            format_args!(
+                "the machine's zone could not be read again: {}",
+                atomos_error::said(&error)
+            ),
         ),
-        Err(_) => journal::say(
-            Priority::Warning,
-            "the zone of the machine could not be read: its reader panicked",
+        Err(_) => atomos_journal::say(
+            Priority::Error,
+            &APP_WORK_PANICKED,
+            "the machine's zone was not read again: its reader panicked",
         ),
     }
 }
@@ -473,10 +485,17 @@ fn kernel(errno: Errno) -> Error {
     Error::Kernel(errno.into())
 }
 
-/// Says a failure of the kernel's to the journal, after `what`.
-fn said(result: Result<(), Errno>, what: &str) {
+/// Says a failure of the kernel's to `journal`, after `what`.
+fn said(journal: &mut dyn Journal, result: Result<(), Errno>, what: &str) {
     if let Err(errno) = result {
-        journal::failed(Priority::Warning, what, &std::io::Error::from(errno));
+        journal.say(
+            Priority::Warning,
+            &ALARMS_CLOCKS_REFUSED,
+            format_args!(
+                "{what}: {}",
+                atomos_error::said(&std::io::Error::from(errno))
+            ),
+        );
     }
 }
 
@@ -522,6 +541,8 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
+    use atomos_journal::Recording;
+    use atomos_journal::message::clocks_alarms::ALARMS_CLOCKS_REFUSED;
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
@@ -671,8 +692,14 @@ mod tests {
             atomos_error::said(&kernel(Errno::INVAL)),
             "the kernel's clock could not be used: Invalid argument (os error 22)"
         );
-        said(Ok(()), "nothing to say");
-        said(Err(Errno::INVAL), "a timer that could not be set is said");
+        let mut journal = Recording::default();
+        said(&mut journal, Ok(()), "nothing to say");
+        assert_eq!(journal.said(), Vec::<&str>::new());
+        said(&mut journal, Err(Errno::INVAL), "a timer could not be set");
+        assert_eq!(journal.said(), [ALARMS_CLOCKS_REFUSED.name]);
+        let text = &journal.entries[0].text;
+        assert!(text.starts_with("a timer could not be set"), "{text}");
+        assert!(text.ends_with("(os error 22)"), "{text}");
     }
 
     #[test]

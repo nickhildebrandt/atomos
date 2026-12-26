@@ -29,12 +29,14 @@ adw = { workspace = true }
 # and the about and shortcuts dialogs every app of the atomos Desktop is
 # built on.
 atomos-desktop-kit = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The desktop's one message type, and its one way of filling a translated
 # message's placeholders, upstream's printf style (`%s`, `%d`), so that every
 # translation taken over from GNOME Sound Recorder fills as it was written.
 atomos-gettext = { workspace = true }
-# A failure said whole, with every cause under it (§5d rule 39).
+# The journal's one say and the program's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # The sound server's sources, followed, and the one choice of what a
 # recording captures from, shared with the Camera.

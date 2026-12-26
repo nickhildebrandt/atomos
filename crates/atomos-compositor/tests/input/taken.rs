@@ -5,6 +5,7 @@
 //! and the next click: the property test of the input suite and the test of
 //! a client gone while it holds the pointer.
 
+use atomos_journal::message::compositor::{COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_STARTED};
 use atomos_wayland::serial::Serial;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_popup, xdg_surface, xdg_wm_base};
 use wayland_client::protocol::wl_data_device::WlDataDevice;
@@ -441,7 +442,7 @@ fn a_third_client_gone(world: &mut World, holding: Holding, at: (f64, f64)) -> b
                     .session
                     .take_said()
                     .iter()
-                    .any(|(_, line)| line == "a drag began");
+                    .any(|(_, message, _)| *message == &COMPOSITOR_DRAG_STARTED);
                 (began, Some(source))
             }
             Holding::Menu => {
@@ -492,15 +493,11 @@ fn a_client_gone_holding_a_press_a_drag_or_a_menu_leaves_the_next_click_to_its_w
             a_third_client_gone(&mut world, holding, (140.0, 100.0)),
             "{holding:?}: the third client held nothing"
         );
-        let said: Vec<String> = world
-            .session
-            .take_said()
-            .into_iter()
-            .map(|(_, line)| line)
-            .collect();
+        let said = world.session.take_said();
         assert_eq!(
             said.iter()
-                .any(|line| line == "a drag ended: its source went"),
+                .any(|(_, message, line)| *message == &COMPOSITOR_DRAG_ENDED
+                    && line == "a drag ended: its source went"),
             matches!(holding, Holding::Drag),
             "{holding:?}: {said:?}"
         );

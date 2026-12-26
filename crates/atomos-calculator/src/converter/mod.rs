@@ -404,7 +404,7 @@ impl Converter {
                 entry,
                 move |read| {
                     let buffer = entry.buffer();
-                    let pasted = crate::equation::pasted(read)
+                    let pasted = crate::equation::pasted(read, &mut atomos_journal::Process)
                         .map_err(Some)
                         .and_then(|text| {
                             let text = text.replace('\n', " ");

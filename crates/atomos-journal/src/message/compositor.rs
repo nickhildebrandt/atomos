@@ -1,0 +1,1665 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The messages of atomos-compositor, the atomos Desktop's compositor --
+//! the desktop's, the login screen's and a kiosk's -- and of its drawing
+//! step, `atomos-compositor --drawing` (`atomos-drawing.service`): its start
+//! and end, what it draws with, the monitors it shows, the screen it takes
+//! and gives up, the session it starts and ends, its clients and its
+//! privileged interfaces. Its serving loop's failures to accept are said as
+//! every program's are: [`super::journal::CONNECTION_NOT_ACCEPTED`] and
+//! [`super::journal::ACCEPTING_AGAIN`].
+
+use super::Message;
+use super::declaration::messages;
+use crate::entry::FieldName;
+
+messages! {
+    /// The compositor could not start, or stopped for a failure, and ended.
+    COMPOSITOR_FAILED = Message {
+        id: 0xdb1e_34c2_74fa_458d_9735_5945_934a_1089,
+        name: "compositor-failed",
+        subject: "The compositor could not start or failed, and ended",
+        explanation: "The compositor ended with a failure, for the reason the \
+                      entry says with every cause: an argument it does not \
+                      know, a runtime directory its unit did not name, a DRM \
+                      device that could not be read or taken through logind, \
+                      no keymap, no Wayland socket, a lock's record that could \
+                      not be kept, or a failure of its screen while it served. \
+                      Every client of it ends with it; a desktop's unit starts \
+                      it again, a greeter's and a kiosk's as their units say.",
+        remedy: "Where a person started it by hand, give it the arguments it \
+                 names. Otherwise read the cause and the entries just before \
+                 this one; a failure that comes again at every start is a \
+                 defect of atomos or of the machine's graphics: report it with \
+                 the entries of the boot.",
+        finding: None,
+    };
+
+    /// The filter that keeps the consoles' requests from the compositor is
+    /// in place.
+    COMPOSITOR_CONSOLE_SWITCHES_FILTERED = Message {
+        id: 0x93c3_3a47_72d2_45d7_8e4e_65be_e7e1_eaf4,
+        name: "compositor-console-switches-filtered",
+        subject: "The compositor leaves switching the consoles to logind",
+        explanation: "Before any thread or client, the compositor put itself \
+                      under a filter of system calls that ends it on a request \
+                      of the virtual console's own kind, VT_ACTIVATE among \
+                      them: a console is switched by logind alone, which asks \
+                      atomos's authority first (decision 0293).",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A failure in one client's request ends that client alone.
+    COMPOSITOR_CLIENT_FAILURES_CONTAINED = Message {
+        id: 0xafd8_c133_9df1_4141_be29_344d_2ddc_47dc,
+        name: "compositor-client-failures-contained",
+        subject: "A failure in serving one client ends that client alone",
+        explanation: "The compositor was built to unwind, as the \
+                      release-compositor profile builds it: where it fails in \
+                      one client's request, it disconnects that client and \
+                      serves every other on.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The compositor was built to abort: a failure in one client's
+    /// request ends it with every client.
+    COMPOSITOR_BUILT_TO_ABORT = Message {
+        id: 0x9672_a0fa_0562_47dc_817b_b070_1246_b8db,
+        name: "compositor-built-to-abort",
+        subject: "A failure in serving one client ends the whole compositor",
+        explanation: "The compositor was built to abort, not with the \
+                      release-compositor profile that builds it to unwind: \
+                      where it fails in one client's request, it ends, and \
+                      every window of the session with it.",
+        remedy: "An image builds the compositor with the release-compositor \
+                 profile; this one was built otherwise. Build the image again \
+                 as atomos builds it, and report the entry where it was.",
+        finding: None,
+    };
+
+    /// Descriptors systemd handed back at the start could not be taken.
+    COMPOSITOR_DESCRIPTORS_NOT_TAKEN = Message {
+        id: 0xdf8c_d734_b0bb_414a_9539_c68a_da16_b195,
+        name: "compositor-descriptors-not-taken",
+        subject: "Descriptors handed to the compositor could not be taken",
+        explanation: "systemd handed the compositor descriptors its unit kept \
+                      for it (LISTEN_FDS), and they could not be taken, for the \
+                      reason the entry says. None of them was the record of \
+                      the session's lock, so the compositor starts as at its \
+                      session's first start, unlocked.",
+        remedy: "Nothing, where the session was not locked. Report the entry \
+                 as a defect of atomos: the compositor's unit hands it no \
+                 descriptor but the lock's record.",
+        finding: None,
+    };
+
+    /// systemd could not be told the compositor is ready or stops.
+    COMPOSITOR_SYSTEMD_NOT_TOLD = Message {
+        id: 0xff2e_abaf_19da_42ea_8e10_5dc4_d585_a744,
+        name: "compositor-systemd-not-told",
+        subject: "systemd could not be told the compositor's state",
+        explanation: "The compositor tells systemd when it is ready and when \
+                      it stops, over the socket NOTIFY_SOCKET names. The \
+                      message the entry names could not be sent, for the \
+                      reason it says: systemd may take the compositor for not \
+                      started, and stop it at its unit's timeout, or start \
+                      the session's units late.",
+        remedy: "Report the entry as a defect of atomos, with the entries of \
+                 the compositor's unit around it.",
+        finding: None,
+    };
+
+    /// The compositor serves its clients.
+    COMPOSITOR_SERVING = Message {
+        id: 0xabe8_9981_e831_4f77_8197_a220_ba32_fc76,
+        name: "compositor-serving",
+        subject: "The compositor serves",
+        explanation: "The compositor is ready: it serves Wayland on the \
+                      socket the entry names -- a desktop's on the first free \
+                      wayland-N in its runtime directory, a kiosk's on \
+                      wayland-0 open to its group, a greeter's on the one \
+                      connection it made for the greeter -- on the monitors \
+                      it names, with their modes. systemd is told it is ready \
+                      right after.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// How a client's processor time is charged to it.
+    COMPOSITOR_CLIENT_CHARGING = Message {
+        id: 0x12cf_4684_9e77_43e5_8d7d_a958_282c_f901,
+        name: "compositor-client-charging",
+        subject: "How the compositor charges a client its processor time",
+        explanation: "A client is disconnected where its requests take too \
+                      much of the compositor's processor time. The time \
+                      charged to it is what its requests used, the \
+                      hypervisor's stolen time and memory stalls left out \
+                      where the machine says them; the entry names what was \
+                      read for each, or that it is not measured here.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// What the compositor drew, as its run ends.
+    COMPOSITOR_FRAME_STATISTICS = Message {
+        id: 0xfd6a_526d_e47e_480e_a9b8_0daf_3404_9d0e,
+        name: "compositor-frame-statistics",
+        subject: "The compositor's frames over its run",
+        explanation: "As it ends, the compositor says what it drew: how many \
+                      frames it drew, found unchanged, showed and showed late, \
+                      the time drawing took and the pixels drawn, and where \
+                      the pointer was shown on its own plane, the time from \
+                      the input to the screen.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The compositor was asked to stop, and stops.
+    COMPOSITOR_STOPPING = Message {
+        id: 0xaa2f_8407_f1e3_4deb_89e1_85df_2f51_b501,
+        name: "compositor-stopping",
+        subject: "The compositor stops, as it was asked",
+        explanation: "The compositor was asked to stop by the signal the \
+                      entry names -- as systemd sends it when the session \
+                      ends or the machine shuts down -- and stops cleanly: \
+                      its content concealed behind the handover frame, the \
+                      person's graphical session asked to end, and its \
+                      clients waited for.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The drawing step decided what the machine draws with.
+    COMPOSITOR_DRAWING_DECIDED = Message {
+        id: 0xe24f_c679_301f_49fb_8888_b690_f2eb_2172,
+        name: "compositor-drawing-decided",
+        subject: "What the machine draws with was decided",
+        explanation: "atomos-drawing.service decided, as the compositor \
+                      decides it, whether the machine draws on its GPU -- the \
+                      entry names the renderer and the render node -- or in \
+                      software, and why, and wrote the environment the \
+                      session's drawing units start with: none for the GPU, \
+                      Mesa's software rasteriser and GTK's Cairo renderer \
+                      otherwise.",
+        remedy: "Nothing, where the machine has no GPU. Where it has one and \
+                 draws in software, see why: a GPU Mesa has no driver for, or \
+                 a render node that could not be opened.",
+        finding: None,
+    };
+
+    /// The drawing step could not write the session's environment.
+    COMPOSITOR_DRAWING_NOT_WRITTEN = Message {
+        id: 0x65f2_768e_7335_4a77_bced_4694_ec75_34ea,
+        name: "compositor-drawing-not-written",
+        subject: "The drawing units' environment could not be written",
+        explanation: "atomos-drawing.service could not write the environment \
+                      the session's drawing units start with to the file the \
+                      entry names, for the reason it says, and failed: the \
+                      session does not start until it is written.",
+        remedy: "The file is in the unit's runtime directory, which systemd \
+                 makes: report the entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// The drawing step let go of the render node it held.
+    COMPOSITOR_RENDER_NODE_RELEASED = Message {
+        id: 0x9415_3bb6_7057_4ec6_ac03_bff1_70cf_d77d,
+        name: "compositor-render-node-released",
+        subject: "The drawing step let go of the render node",
+        explanation: "atomos-drawing.service holds the render node it opened \
+                      to decide what the machine draws with until the \
+                      compositor has the card open, so that its close is not \
+                      the device's last before then -- which would put the \
+                      console's picture on the screen. It let go of it once \
+                      the card the entry names was open, or held none, as it \
+                      opened none.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The drawing step let go of the render node before the compositor
+    /// had the card.
+    COMPOSITOR_RENDER_NODE_RELEASED_EARLY = Message {
+        id: 0x83b6_257d_7764_4e70_be02_b991_8527_c735,
+        name: "compositor-render-node-released-early",
+        subject: "The drawing step let go of the render node too early",
+        explanation: "atomos-drawing.service could not watch the opens of \
+                      the card, for the reason the entry says, and let go of \
+                      the render node at once: the console's picture may show \
+                      on the screen until the session draws.",
+        remedy: "Nothing for the session, which draws on. Report the entry as \
+                 a defect of atomos.",
+        finding: None,
+    };
+
+    /// The compositor draws otherwise than the drawing step found.
+    COMPOSITOR_DRAWING_DIFFERS = Message {
+        id: 0xe6d1_b96f_77a1_454e_ade3_129e_0a3a_c5f4,
+        name: "compositor-drawing-differs",
+        subject: "The compositor draws otherwise than the session's units were started for",
+        explanation: "atomos-drawing.service found the machine drawing on its \
+                      GPU or in software, and started the shell's parts for \
+                      that, but the compositor found the other, as the entry \
+                      says: a GPU that came or went between them. The parts \
+                      draw as they were started until the next session, which \
+                      starts both as the compositor found it.",
+        remedy: "Log out and in again, or start the machine again.",
+        finding: None,
+    };
+
+    /// A GPU's render node could not be drawn on: the compositor draws on
+    /// the card's own open.
+    COMPOSITOR_RENDER_NODE_FAILED = Message {
+        id: 0x12fc_210e_2bb3_43a6_96ed_7bd6_12ac_104a,
+        name: "compositor-render-node-failed",
+        subject: "The compositor could not draw on the GPU's render node",
+        explanation: "The machine has a GPU with a render node, the one the \
+                      compositor draws on, and it could not be opened or no \
+                      renderer could be made on it, for the reason the entry \
+                      says. The compositor draws on the card it shows on \
+                      instead, which may be the software rasteriser's.",
+        remedy: "Read the cause: a GPU whose firmware or driver did not load \
+                 is named in the kernel's log. Where the machine's GPU is \
+                 meant to draw, report the entry with the kernel's log.",
+        finding: None,
+    };
+
+    /// Mesa has no driver for the GPU: the software rasteriser draws.
+    COMPOSITOR_GPU_WITHOUT_DRIVER = Message {
+        id: 0xd109_528e_c011_4d3b_8c3a_3999_c95e_d0f1,
+        name: "compositor-gpu-without-driver",
+        subject: "Mesa has no driver for the GPU, so the processor draws",
+        explanation: "The render node the entry names belongs to a GPU Mesa \
+                      has no driver of its own for -- a virtual GPU without \
+                      3D, as QEMU's -- and only Mesa's software rasteriser \
+                      answered for it. The compositor draws on the card's own \
+                      open, in software.",
+        remedy: "Nothing on a virtual machine. On a machine with a GPU that \
+                 should draw, its driver is missing from the image: report \
+                 the entry with the GPU's name.",
+        finding: None,
+    };
+
+    /// The compositor draws on a GPU's own driver.
+    COMPOSITOR_DRAWS_ON_THE_GPU = Message {
+        id: 0x9b46_257f_a9d6_44dc_aea6_4479_9095_ce78,
+        name: "compositor-draws-on-the-gpu",
+        subject: "The compositor draws on the GPU",
+        explanation: "The compositor made its renderer on a GPU's own driver: \
+                      the entry names the renderer and the DRM node it draws \
+                      on, in its text and in its fields \
+                      ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The compositor draws in software: every frame costs the processor.
+    COMPOSITOR_DRAWS_IN_SOFTWARE = Message {
+        id: 0x1b93_588e_c870_4686_81fc_d531_50ee_436b,
+        name: "compositor-draws-in-software",
+        subject: "The compositor draws in software",
+        explanation: "The compositor's renderer is one of Mesa's software \
+                      rasterisers, as on a machine without a GPU: every frame \
+                      costs the processor, and drawing is slower and takes \
+                      more power than on a GPU. The entry names the renderer \
+                      and the DRM node, in its text and in its fields \
+                      ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE; \
+                      the entries before it say why.",
+        remedy: "Nothing, where the machine has no GPU. Where it has one, \
+                 read the entries before this one: a render node that failed, \
+                 or a GPU Mesa has no driver for.",
+        finding: None,
+    };
+
+    /// Clients may share buffers with the compositor by DMA-BUF.
+    COMPOSITOR_DMABUF_SERVED = Message {
+        id: 0x9894_a5c8_8582_4cac_9f4f_7b4b_bd06_44ed,
+        name: "compositor-dmabuf-served",
+        subject: "The compositor takes clients' buffers by DMA-BUF",
+        explanation: "The compositor serves zwp_linux_dmabuf_v1 with every \
+                      format and modifier its renderer imports, so that a \
+                      client draws on the GPU into buffers the compositor \
+                      shows without a copy. The entry names the protocol's \
+                      version, how many formats and modifiers, and the device \
+                      they are sampled on.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// Clients cannot share buffers by DMA-BUF and draw into shared
+    /// memory.
+    COMPOSITOR_DMABUF_NOT_SERVED = Message {
+        id: 0x7291_a90b_5305_4ecf_8e44_b7ee_1189_258a,
+        name: "compositor-dmabuf-not-served",
+        subject: "Clients draw in software, into shared memory",
+        explanation: "The compositor's renderer imports no DMA-BUF buffer, \
+                      for the reason the entry says, so it serves no \
+                      zwp_linux_dmabuf_v1: every client draws in software \
+                      into shared memory, which costs the processor.",
+        remedy: "Nothing, where the compositor draws in software. Otherwise \
+                 report the entry with the compositor's drawing entries.",
+        finding: None,
+    };
+
+    /// A monitor's frames are timed by their buffers' fences.
+    COMPOSITOR_FRAMES_TIMED_BY_FENCES = Message {
+        id: 0xd27b_ae78_d7bb_4025_b6a0_dc41_028a_3dfa,
+        name: "compositor-frames-timed-by-fences",
+        subject: "A monitor's frames are timed by their buffers' fences",
+        explanation: "The compositor reads the fences of each frame's buffer \
+                      on the monitor the entry names: the time the GPU takes \
+                      to draw a frame is counted, and a frame shown before it \
+                      was drawn is found.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A monitor's frames are timed by their commits alone.
+    COMPOSITOR_FRAMES_TIMED_BY_COMMITS = Message {
+        id: 0xcabe_6709_3ac2_43e1_97f2_963d_8e78_987e,
+        name: "compositor-frames-timed-by-commits",
+        subject: "A monitor's frames are timed by their commits alone",
+        explanation: "The fences of the frames' buffers on the monitor the \
+                      entry names cannot be read -- a kernel without sync \
+                      files -- so the time a GPU takes to draw a frame is not \
+                      counted, and the frames are paced by their commits \
+                      alone.",
+        remedy: "Nothing for the session. A kernel of atomos has sync files: \
+                 report the entry where it is one.",
+        finding: None,
+    };
+
+    /// The keyboard's layout the compositor compiled.
+    COMPOSITOR_KEYBOARD_LAYOUT = Message {
+        id: 0x7c53_a45d_ffde_447f_badf_d828_8886_cbc9,
+        name: "compositor-keyboard-layout",
+        subject: "The keyboard's layout",
+        explanation: "The compositor compiled the keyboard's layout the entry \
+                      names -- the machine's, as /etc/default/keyboard says \
+                      it, with the desktop's compose key -- and every client \
+                      types with it.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The machine's keyboard layout could not be used: another is.
+    COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED = Message {
+        id: 0xc8cd_f11f_6b41_4edd_846f_99b5_397a_c820,
+        name: "compositor-keyboard-layout-not-used",
+        subject: "The machine's keyboard layout is not used",
+        explanation: "The compositor types with the machine's layout, as \
+                      /etc/default/keyboard names it. That file named none, \
+                      could not be read, or named one XKB could not compile, \
+                      for the reason the entry says, and the layout the entry \
+                      names is used instead: keys may type other characters \
+                      than their caps show.",
+        remedy: "Set the machine's keyboard layout in its configuration to one \
+                 XKB knows, and build and update the image.",
+        finding: None,
+    };
+
+    /// The input devices' keys could not be read: the compose key is Menu.
+    COMPOSITOR_COMPOSE_KEY_DEFAULTED = Message {
+        id: 0xbbdd_af89_7c16_4430_bca0_3190_1020_33ea,
+        name: "compositor-compose-key-defaulted",
+        subject: "The compose key is Menu, as the keyboards could not be read",
+        explanation: "The compositor chooses the compose key by the keys the \
+                      machine's keyboards have, read from the kernel's list of \
+                      input devices. The list could not be read, for the \
+                      reason the entry says, and the compose key is Menu, \
+                      which a keyboard without that key cannot reach.",
+        remedy: "Report the entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// An input device of the seat is the session's.
+    COMPOSITOR_INPUT_DEVICE_ADDED = Message {
+        id: 0x0ac3_5705_1a61_4385_8aa8_e3cc_7d8c_647a,
+        name: "compositor-input-device-added",
+        subject: "An input device is the session's",
+        explanation: "logind opened an input device of the seat for the \
+                      session -- the entry names it and its kernel name -- \
+                      and the compositor reads it.",
+        remedy: "Nothing, where the device works. Where a keyboard, a \
+                 pointer or a touchpad does nothing, look for its entry: \
+                 one missing means the seat never handed the device over, \
+                 and an entry of compositor-input-device-refused says why.",
+        finding: None,
+    };
+
+    /// An input device of the seat could not be had.
+    COMPOSITOR_INPUT_DEVICE_REFUSED = Message {
+        id: 0x9b47_4616_eec8_4f0f_94fc_492f_0fb9_a576,
+        name: "compositor-input-device-refused",
+        subject: "An input device could not be opened for the session",
+        explanation: "The compositor asked logind to open the input device \
+                      the entry names, and it was refused, for the reason it \
+                      says: the session does not read that device.",
+        remedy: "Nothing, where the session was away from the front then. \
+                 Otherwise report the entry with logind's entries.",
+        finding: None,
+    };
+
+    /// A virtual keyboard named a keymap that is not the seat's.
+    COMPOSITOR_VIRTUAL_KEYMAP_REFUSED = Message {
+        id: 0x92f1_ddf1_4bb7_4ff0_ad39_9a0e_1ed8_46cb,
+        name: "compositor-virtual-keymap-refused",
+        subject: "A virtual keyboard's keymap was refused",
+        explanation: "A client typing through a virtual keyboard -- an input \
+                      method, an on-screen keyboard -- named a keymap that is \
+                      not the seat's, which the compositor does not take: \
+                      that keyboard types nothing.",
+        remedy: "Report the entry against the program that types.",
+        finding: None,
+    };
+
+    /// The session starts unlocked.
+    COMPOSITOR_STARTS_UNLOCKED = Message {
+        id: 0x7ba3_c08f_aaf3_4988_8b24_2f13_bed4_6518,
+        name: "compositor-starts-unlocked",
+        subject: "The session starts unlocked",
+        explanation: "A desktop's compositor starts its session unlocked: at \
+                      the session's first start, or where the compositor \
+                      before this one in the session left it unlocked, as the \
+                      entry says.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The session starts locked, as the compositor before left it.
+    COMPOSITOR_STARTS_LOCKED = Message {
+        id: 0x0f6f_c9f7_35c5_4d53_8d57_e3f1_08c7_6795,
+        name: "compositor-starts-locked",
+        subject: "The session starts locked",
+        explanation: "The compositor before this one in the session ended \
+                      with the session locked, or not known to be unlocked, \
+                      and this one starts it locked, before any client is \
+                      served or frame drawn: a crash never unlocks a session.",
+        remedy: "Nothing; the person unlocks the session. Read the entries \
+                 before this one for why the compositor before ended.",
+        finding: None,
+    };
+
+    /// The session's lock is not kept across a restart.
+    COMPOSITOR_LOCK_NOT_KEPT = Message {
+        id: 0xe27e_2f97_8f68_47a9_9eec_6050_1313_3a6c,
+        name: "compositor-lock-not-kept",
+        subject: "The session's lock is not kept across a restart",
+        explanation: "A desktop's compositor keeps whether its session is \
+                      locked in its unit's store of descriptors, so that a \
+                      compositor started again after a crash starts locked. \
+                      Its unit keeps no such store, or tells no service \
+                      manager, as the entry says: a compositor started again \
+                      in this session starts unlocked.",
+        remedy: "Nothing, where the compositor was started by hand. \
+                 Otherwise report the entry as a defect of atomos: the \
+                 desktop's unit keeps the store.",
+        finding: None,
+    };
+
+    /// The record of the session's lock could not be written.
+    COMPOSITOR_LOCK_RECORD_NOT_WRITTEN = Message {
+        id: 0x4cde_e3e9_bdb1_4b8c_9f43_b7b7_9a6d_8b5c,
+        name: "compositor-lock-record-not-written",
+        subject: "The record of the session's lock could not be written",
+        explanation: "The compositor writes whether its session is locked \
+                      into the record its unit keeps, before a lock engages \
+                      and once it is released. The write the entry names \
+                      failed, for the reason it says: a compositor started \
+                      again after a crash may start the session as it was \
+                      before that change.",
+        remedy: "Report the entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// The state directory the compositor was handed is not the person's.
+    COMPOSITOR_STATE_NOT_HERS = Message {
+        id: 0x43c6_5aeb_dc19_4ab2_8abd_bed7_26bf_6a30,
+        name: "compositor-state-not-hers",
+        subject: "The windows' state directory is not the person's own",
+        explanation: "The compositor keeps each window's last layout in the \
+                      person's state directory, which its unit hands it. The \
+                      directory the entry names is not one the person owns, \
+                      or no directory, for the reason it says: it is neither \
+                      read nor written, and no window's place is kept.",
+        remedy: "Look at the directory the entry names in the person's home: \
+                 something that is not the person's own lies there, put by \
+                 another account or a link. Remove it; the directory is made \
+                 again at the next login.",
+        finding: None,
+    };
+
+    /// The session's bus the compositor was handed is not the person's.
+    COMPOSITOR_BUS_NOT_HERS = Message {
+        id: 0x3970_cda6_b62e_4c45_8742_a8a7_ae16_4669,
+        name: "compositor-bus-not-hers",
+        subject: "The session's bus handed to the compositor is not the person's",
+        explanation: "The compositor's unit is handed the person's session \
+                      bus. The socket bound there is not the person's own \
+                      socket, for the reason the entry says: the compositor \
+                      serves its privileged interfaces on no bus and, where \
+                      it was to, starts no session's target, so none of the \
+                      session's apps starts.",
+        remedy: "Log out and in again. Where it stays, something put another \
+                 socket in the person's runtime directory: report the entry \
+                 with the session's entries.",
+        finding: None,
+    };
+
+    /// The windows' layouts could not be read: the windows open as new.
+    COMPOSITOR_LAYOUTS_NOT_READ = Message {
+        id: 0x6ca8_fcb6_a71d_4064_87d6_a2d5_371d_58c0,
+        name: "compositor-layouts-not-read",
+        subject: "The windows' last layouts could not be read",
+        explanation: "The compositor gives each window back the place and \
+                      size it last had, from a record in the person's state \
+                      directory. The record the entry names could not be \
+                      read, or was no record and was set aside, as it says: \
+                      the windows open as new ones.",
+        remedy: "Nothing; the record is written anew. A record set aside may \
+                 be removed.",
+        finding: None,
+    };
+
+    /// The windows' layouts could not be written: they are kept for the
+    /// session alone.
+    COMPOSITOR_LAYOUTS_NOT_WRITTEN = Message {
+        id: 0xfc95_98cc_8667_4876_9001_0d58_d698_13bc,
+        name: "compositor-layouts-not-written",
+        subject: "The windows' layouts could not be written",
+        explanation: "The compositor writes each window's layout to a record \
+                      in the person's state directory. It could not be \
+                      written, for the reason the entry says: the layouts are \
+                      kept for this session alone, and the windows open as \
+                      new ones at the next.",
+        remedy: "See that the person's home has room and is writable. The \
+                 next write tries again.",
+        finding: None,
+    };
+
+    /// The compositor's privileged interfaces are served.
+    COMPOSITOR_INTERFACES_SERVED = Message {
+        id: 0xbccf_4da0_e197_4074_9548_4017_3780_351b,
+        name: "compositor-interfaces-served",
+        subject: "The compositor's privileged interfaces are served",
+        explanation: "The compositor owns its name on the session's bus, \
+                      which the entry names, and answers there what only the \
+                      desktop's own programs may ask: a screenshot, and the \
+                      like.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The compositor's privileged interfaces are not served.
+    COMPOSITOR_INTERFACES_NOT_SERVED = Message {
+        id: 0x3708_b0db_efe8_48b5_b392_63c4_5a11_466c,
+        name: "compositor-interfaces-not-served",
+        subject: "The compositor's privileged interfaces are not served",
+        explanation: "The compositor serves no interface on the session's \
+                      bus, for the reason the entry says: it is a greeter's, \
+                      which answers its greeter alone; no bus was named, as \
+                      for a compositor run outside a session; or its name \
+                      could not be owned or its connection opened. What asks \
+                      them -- a screenshot -- is not answered.",
+        remedy: "Nothing, for a greeter's compositor or outside a session. \
+                 Within a person's session, report the entry with the \
+                 session's bus's entries.",
+        finding: None,
+    };
+
+    /// The compositor's privileged interfaces stopped.
+    COMPOSITOR_INTERFACES_STOPPED = Message {
+        id: 0xe782_4b96_5d5d_4c4f_815a_04cd_1010_87c8,
+        name: "compositor-interfaces-stopped",
+        subject: "The compositor's privileged interfaces stopped",
+        explanation: "The connection the compositor served its interfaces on \
+                      failed, for the reason the entry says, and is closed: \
+                      the compositor serves on without them until it is \
+                      started again.",
+        remedy: "Where the session's bus ended, nothing. Otherwise log out \
+                 and in again, and report the entry.",
+        finding: None,
+    };
+
+    /// A screenshot was taken for a program that asked.
+    COMPOSITOR_SCREENSHOT_TAKEN = Message {
+        id: 0xc9f2_7094_2a26_4e6d_8072_bcab_c0a8_d63f,
+        name: "compositor-screenshot-taken",
+        subject: "A screenshot was taken",
+        explanation: "A program allowed to ask -- the screenshot portal, on \
+                      the person's word -- asked for a picture of the screen, \
+                      and was handed one. The entry names its size, the \
+                      program's connection and how long it took.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A screenshot asked for was not taken.
+    COMPOSITOR_SCREENSHOT_NOT_TAKEN = Message {
+        id: 0xb53f_e1b4_7701_431f_a5f9_9d37_108b_2a84,
+        name: "compositor-screenshot-not-taken",
+        subject: "A screenshot was not taken",
+        explanation: "A program asked for a picture of the screen and was \
+                      handed none, for the reason the entry says: the screen \
+                      could not be read, or the picture not handed over.",
+        remedy: "Ask again. Where it stays, report the entry.",
+        finding: None,
+    };
+
+    /// A call to the privileged interfaces was refused.
+    COMPOSITOR_CALL_REFUSED = Message {
+        id: 0x4698_58e3_cdf7_4f41_98c2_1f06_6538_f532,
+        name: "compositor-call-refused",
+        subject: "A call to the compositor's privileged interfaces was refused",
+        explanation: "A program called the compositor's privileged \
+                      interfaces and was refused, for the reason the entry \
+                      says: it is not one of the desktop's own programs, too \
+                      many of its calls were waiting, or who it is could not \
+                      be judged in time.",
+        remedy: "Nothing, where the program has no business asking. Where \
+                 one of the desktop's own programs is refused, report the \
+                 entry.",
+        finding: None,
+    };
+
+    /// The person's graphical session was started.
+    COMPOSITOR_SESSION_STARTED = Message {
+        id: 0x12cc_fba1_8d73_4d6b_8243_3154_2272_3724,
+        name: "compositor-session-started",
+        subject: "The person's graphical session starts",
+        explanation: "Once it serves, a desktop's compositor asks the \
+                      person's service manager to start the session's target \
+                      the entry names, which starts the shell and the \
+                      session's apps.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The session ended before its target was started.
+    COMPOSITOR_SESSION_START_ABANDONED = Message {
+        id: 0x3801_f6ed_e59b_4964_975e_1f6d_fecb_7f07,
+        name: "compositor-session-start-abandoned",
+        subject: "The graphical session ended before it was started",
+        explanation: "The compositor was asked to stop before the person's \
+                      service manager was asked to start the session's target \
+                      the entry names, which is not started.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The person's graphical session could not be started.
+    COMPOSITOR_SESSION_NOT_STARTED = Message {
+        id: 0xf500_e9f6_34ac_4def_8e37_f34a_adfb_043d,
+        name: "compositor-session-not-started",
+        subject: "The person's graphical session could not be started",
+        explanation: "The compositor could not have the person's service \
+                      manager start the session's target the entry names, \
+                      for the reason it says -- the manager never came to the \
+                      session's bus, or refused -- and none of the session's \
+                      apps runs.",
+        remedy: "Log out and in again. Where it stays, read the person's \
+                 service manager's entries, and report them with this one.",
+        finding: None,
+    };
+
+    /// The compositor waits for the person's service manager.
+    COMPOSITOR_MANAGER_AWAITED = Message {
+        id: 0x736c_36b0_dd09_41a2_8407_991c_5030_e9a6,
+        name: "compositor-manager-awaited",
+        subject: "The compositor waits for the person's service manager",
+        explanation: "The person's service manager is not on the session's \
+                      bus yet: the session's target the entry names starts \
+                      once it is, for up to 90 seconds.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The compositor is not its session's display server.
+    COMPOSITOR_NESTED = Message {
+        id: 0x4ed4_2a01_a7dd_4bba_ade4_5912_be49_ab33,
+        name: "compositor-nested",
+        subject: "The compositor is nested in a session",
+        explanation: "The compositor runs without its own seat -- headless, \
+                      or started from a terminal in another session -- and is \
+                      not its session's display server: it neither starts nor \
+                      ends the person's graphical session.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The person's graphical session ends.
+    COMPOSITOR_SESSION_ENDING = Message {
+        id: 0x169e_dcf8_cf00_4dbd_8afa_3ce4_79f1_1694,
+        name: "compositor-session-ending",
+        subject: "The person's graphical session ends",
+        explanation: "As it stops, a desktop's compositor asked the person's \
+                      service manager to stop the graphical session's target \
+                      the entry names, and waits for its clients to leave.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The person's graphical session could not be asked to end.
+    COMPOSITOR_SESSION_END_NOT_ASKED = Message {
+        id: 0x8c1d_6fb3_ab99_458b_baea_8732_ad2d_f246,
+        name: "compositor-session-end-not-asked",
+        subject: "The person's graphical session could not be asked to end",
+        explanation: "As it stops, the compositor could not ask the person's \
+                      service manager to end the graphical session, for the \
+                      reason the entry says: its clients end with the \
+                      compositor, without saving what they were asked to.",
+        remedy: "Nothing, where the session's bus ended first. Otherwise \
+                 report the entry.",
+        finding: None,
+    };
+
+    /// The person's service manager did not answer the session's end.
+    COMPOSITOR_MANAGER_SILENT = Message {
+        id: 0x6623_3c57_6899_485b_a916_da9b_da60_fe63,
+        name: "compositor-manager-silent",
+        subject: "The person's service manager did not answer in time",
+        explanation: "As it stops, the compositor asked the person's service \
+                      manager to end the graphical session, and no answer came \
+                      within the seconds the entry names: the compositor ends, \
+                      and its clients with it.",
+        remedy: "Read the person's service manager's entries: it was busy or \
+                 stuck. Report them where it stays.",
+        finding: None,
+    };
+
+    /// Every client left once the graphical session ended.
+    COMPOSITOR_CLIENTS_LEFT = Message {
+        id: 0x618c_836d_0fea_478a_8518_018b_6ad0_afdc,
+        name: "compositor-clients-left",
+        subject: "Every client left as the compositor stopped",
+        explanation: "As it stops, the compositor asks the session manager \
+                      to end the graphical session and waits for its \
+                      clients to leave. The manager answered, and every one \
+                      of them left: the entry names how many there were and \
+                      within how many milliseconds of the question they had \
+                      gone.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// Clients still connected as the compositor ends.
+    COMPOSITOR_CLIENTS_LEFT_CONNECTED = Message {
+        id: 0xea1f_af4f_18cd_48a5_91ce_11e9_8073_b731,
+        name: "compositor-clients-left-connected",
+        subject: "Clients were still connected as the compositor ended",
+        explanation: "As it stops, the compositor waits for its clients to \
+                      leave once the graphical session ends. The entry names \
+                      how many of them were still connected when the wait was \
+                      over: they end with the compositor, without saving what \
+                      they were asked to.",
+        remedy: "Nothing, where an app was asked something and waited. An app \
+                 that never leaves is a defect of that app.",
+        finding: None,
+    };
+
+    /// What the handover frame shows of the firmware's logo.
+    COMPOSITOR_FIRMWARE_LOGO = Message {
+        id: 0xbf7a_9101_f88e_42de_aaa9_1158_e17e_dd54,
+        name: "compositor-firmware-logo",
+        subject: "The handover frame's logo",
+        explanation: "The compositor takes the screen through the handover \
+                      frame, which shows the firmware's logo where the \
+                      firmware drew it, as its BGRT describes it. The entry \
+                      names the logo's size and place, or that the firmware \
+                      describes none and the frame is black.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A picture of the compositor's own is not drawn.
+    COMPOSITOR_IMAGE_NOT_DRAWN = Message {
+        id: 0x9855_de15_4a2a_45df_884d_6f63_3bab_c87f,
+        name: "compositor-image-not-drawn",
+        subject: "A picture of the compositor's own is not drawn",
+        explanation: "A picture the compositor draws itself -- the \
+                      firmware's logo, the pointer, the overview's close \
+                      button, as the entry names it -- could not be read or \
+                      uploaded to the GPU, for the reason it says, and is not \
+                      drawn: the handover frame is black, or the pointer or \
+                      the button is missing.",
+        remedy: "Where the pointer's theme is missing, the image is damaged: \
+                 update it. Otherwise report the entry with the compositor's \
+                 drawing entries.",
+        finding: None,
+    };
+
+    /// The content is revealed from the first frame: nothing to wait for.
+    COMPOSITOR_REVEALED_WITHOUT_WAITING = Message {
+        id: 0x6d1f_9bc8_5c49_421a_8bad_45eb_3bdc_df79,
+        name: "compositor-revealed-without-waiting",
+        subject: "The screen is revealed from its first frame",
+        explanation: "The compositor starts no client of its own -- a \
+                      kiosk's, whose program is no shell -- so nothing is \
+                      coming that is worth a wait: the handover frame reveals \
+                      the content from the first frame on.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A client drew: the content is revealed.
+    COMPOSITOR_REVEALED_BY_A_CLIENT = Message {
+        id: 0xdab7_dbab_9b32_47f7_8636_5593_6bf6_a4eb,
+        name: "compositor-revealed-by-a-client",
+        subject: "A client drew, and the screen is revealed",
+        explanation: "The handover frame covered the content until a client \
+                      drew -- the shell or the greeter -- and a frame now \
+                      shows a client's surface: the content is revealed.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// No client drew in time: the content is revealed as it is.
+    COMPOSITOR_REVEALED_AT_THE_DEADLINE = Message {
+        id: 0x46ad_13c4_d0d6_4026_a54f_c0c4_b9d3_0dc1,
+        name: "compositor-revealed-at-the-deadline",
+        subject: "No client drew in time, and the screen is revealed as it is",
+        explanation: "The handover frame waits for the shell or the greeter \
+                      to draw, at most the milliseconds the entry names from \
+                      the first frame. None drew by then, and the content is \
+                      revealed as it is: the background, without the top bar.",
+        remedy: "Read the entries of the shell's parts or the greeter: one of \
+                 them failed or started slowly.",
+        finding: None,
+    };
+
+    /// How a passage of the handover frame is drawn.
+    COMPOSITOR_PASSAGE_JUDGED = Message {
+        id: 0xbde8_a3b6_fe13_439c_bf32_374e_dc58_da92,
+        name: "compositor-passage-judged",
+        subject: "How the handover frame's passage is drawn",
+        explanation: "The handover frame reveals and conceals the content \
+                      through a passage, which fades where the screen draws \
+                      fast enough for it, and is drawn at once where it does \
+                      not. The entry says which, and what the screen's pace \
+                      was judged by.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The content was revealed through the passage.
+    COMPOSITOR_CONTENT_REVEALED = Message {
+        id: 0x5308_2d63_0f37_4396_b5a1_1578_df67_c976,
+        name: "compositor-content-revealed",
+        subject: "The content was revealed",
+        explanation: "The handover frame's passage revealed the content: the \
+                      entry names over how many milliseconds and in how many \
+                      frames, two of which are a cut and three or more a \
+                      fade.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The content was concealed through the passage.
+    COMPOSITOR_CONTENT_CONCEALED = Message {
+        id: 0x4e7f_2058_56f0_47a2_b530_6678_baa0_1661,
+        name: "compositor-content-concealed",
+        subject: "The content was concealed",
+        explanation: "The handover frame's passage concealed the content as \
+                      the compositor gives the screen up: the entry names over \
+                      how many milliseconds and in how many frames, two of \
+                      which are a cut and three or more a fade.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The content was not concealed in time: the screen is given up.
+    COMPOSITOR_CONCEALED_LATE = Message {
+        id: 0x3a6e_842a_38ed_47c4_9abf_eb24_8cfe_2cce,
+        name: "compositor-concealed-late",
+        subject: "The screen was given up before its content was concealed",
+        explanation: "As it stops, the compositor conceals its content behind \
+                      the handover frame before it gives the screen up. The \
+                      screen did not show it concealed within the \
+                      milliseconds the entry names, and is given up as it is: \
+                      the next holder of the screen may show a window of this \
+                      session for a moment.",
+        remedy: "Nothing, where the machine was busy. Where it comes again, \
+                 report it with the compositor's frame entries.",
+        finding: None,
+    };
+
+    /// The handover frame is left on the screen.
+    COMPOSITOR_HANDOVER_FRAME_LEFT = Message {
+        id: 0xb3b6_6476_820e_49ac_9d4f_dd59_f12d_b629,
+        name: "compositor-handover-frame-left",
+        subject: "The handover frame is left on the screen",
+        explanation: "As it ends, the compositor leaves the handover frame on \
+                      the screen for its next holder -- the greeter's \
+                      compositor, or the console -- so that nothing of this \
+                      session shows in between.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The handover frame could not be left on the screen.
+    COMPOSITOR_HANDOVER_FRAME_NOT_LEFT = Message {
+        id: 0x6379_9331_d7f2_400b_9ec6_56fe_ca2d_f935,
+        name: "compositor-handover-frame-not-left",
+        subject: "The handover frame could not be left on the screen",
+        explanation: "As it ends, the compositor could not leave the handover \
+                      frame on the screen, for the reason the entry says: the \
+                      kernel may show the console's picture before the next \
+                      holder draws.",
+        remedy: "Report the entry with the machine's GPU and kernel.",
+        finding: None,
+    };
+
+    /// The top bar was not shown in time: the windows are placed without
+    /// its room.
+    COMPOSITOR_BAR_LATE = Message {
+        id: 0x33da_5875_68fc_4792_a5aa_08c2_4114_582e,
+        name: "compositor-bar-late",
+        subject: "No top bar was shown in time",
+        explanation: "A session that took its screen from the firmware holds \
+                      an application's window until the top bar is shown, so \
+                      that no window moves under a click as the bar comes. \
+                      No bar was shown within the milliseconds the entry \
+                      names, and the windows are placed without its room.",
+        remedy: "Read the top bar's entries: it failed or started slowly.",
+        finding: None,
+    };
+
+    /// A monitor is shown.
+    COMPOSITOR_MONITOR_SHOWN = Message {
+        id: 0x58f3_c162_2ae1_4ae3_ae7c_2d8d_7f57_601d,
+        name: "compositor-monitor-shown",
+        subject: "A monitor is shown",
+        explanation: "The compositor shows a monitor connected to the GPU: \
+                      the entry names its connector, whether it is built in, \
+                      its make and model, its mode and its scale.",
+        remedy: "Nothing, where the picture is right. Where a monitor shows \
+                 the wrong resolution or size, this entry says the mode and \
+                 scale the compositor chose from its EDID: report it with \
+                 the monitor's make and model.",
+        finding: None,
+    };
+
+    /// A monitor connected is not shown.
+    COMPOSITOR_MONITOR_NOT_SHOWN = Message {
+        id: 0xf059_5998_e790_4eac_bc81_e06b_4f5a_30cb,
+        name: "compositor-monitor-not-shown",
+        subject: "A monitor connected is not shown",
+        explanation: "A monitor is connected and the compositor does not \
+                      show it, for the reason the entry says: it lists no \
+                      mode, no CRTC or plane of the GPU is free to drive it, \
+                      or the GPU refused its mode.",
+        remedy: "Connect the monitor to another port, or fewer monitors to \
+                 the GPU. A monitor that lists no mode has a fault of its own \
+                 or of its cable.",
+        finding: None,
+    };
+
+    /// No monitor can be shown.
+    COMPOSITOR_NO_MONITOR_SHOWN = Message {
+        id: 0x94f0_460b_e11c_47a3_a0b8_13ee_d682_43cc,
+        name: "compositor-no-monitor-shown",
+        subject: "No monitor can be shown",
+        explanation: "The compositor read the GPU's monitors again and found \
+                      none it can show: the monitors shown last are kept.",
+        remedy: "Connect a monitor, or see the entries before this one for \
+                 why the connected ones are not shown.",
+        finding: None,
+    };
+
+    /// A monitor's EDID could not be read.
+    COMPOSITOR_EDID_NOT_READ = Message {
+        id: 0x26de_7854_5249_416b_98ca_0790_bcc7_a802,
+        name: "compositor-edid-not-read",
+        subject: "A monitor's EDID could not be read",
+        explanation: "A monitor's EDID -- its make, model, size and modes -- \
+                      could not be read, for the reason the entry says: the \
+                      monitor is shown with what the kernel says of it, and \
+                      may be given a scale that does not fit it.",
+        remedy: "Nothing, where the monitor shows well. A monitor whose EDID \
+                 never reads has a fault of its own or of its cable.",
+        finding: None,
+    };
+
+    /// The monitors shown after a hot plug.
+    COMPOSITOR_MONITORS_LAID_OUT = Message {
+        id: 0xb5f5_eac8_db0f_4dcd_91f2_6461_fb62_bab8,
+        name: "compositor-monitors-laid-out",
+        subject: "The monitors shown changed",
+        explanation: "A monitor was plugged in or out, and the compositor \
+                      lays its windows out on the monitors the entry names.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A monitor is drawn on and told of to no client.
+    COMPOSITOR_OUTPUT_NOT_TOLD = Message {
+        id: 0xb219_c2d7_6020_4061_93f8_cef7_c494_74a4,
+        name: "compositor-output-not-told",
+        subject: "A monitor is not told to the clients",
+        explanation: "The compositor draws on the monitor the entry names, \
+                      and could not describe it to the clients as a Wayland \
+                      output, for the reason it says: no client can place a \
+                      window there by its own choice.",
+        remedy: "Report the entry with the monitor's make and model.",
+        finding: None,
+    };
+
+    /// How the pointer is shown.
+    COMPOSITOR_POINTER_PLANES = Message {
+        id: 0x66c4_582c_d4e1_4234_88e3_043a_56dd_db41,
+        name: "compositor-pointer-planes",
+        subject: "How the pointer is shown",
+        explanation: "The compositor shows the pointer on each monitor's \
+                      cursor plane, where the GPU has one that fits it, so \
+                      that it moves without a frame; or draws it into the \
+                      frames, as the entry says and why.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The cursor planes were given up: the pointer is drawn into the
+    /// frames.
+    COMPOSITOR_POINTER_PLANES_GIVEN_UP = Message {
+        id: 0xe21a_bf42_edd6_4a75_9670_e3ae_64c6_be80,
+        name: "compositor-pointer-planes-given-up",
+        subject: "The pointer is drawn into the frames from now on",
+        explanation: "The GPU refused the pointer on its cursor plane, for \
+                      the reason the entry says, and the compositor gives the \
+                      cursor planes up for the rest of the session: the \
+                      pointer is drawn into the frames, and moves with them.",
+        remedy: "Report the entry with the machine's GPU and kernel.",
+        finding: None,
+    };
+
+    /// The screen failed in a way the compositor goes on without.
+    COMPOSITOR_SCREEN_FAILURE = Message {
+        id: 0xb315_da69_dfa0_4484_bca8_cce1_08aa_b969,
+        name: "compositor-screen-failure",
+        subject: "The screen failed, and the compositor goes on",
+        explanation: "The screen failed in what the entry names -- reading \
+                      the monitors again, moving the pointer -- for the \
+                      reason it says; the compositor serves on as it was.",
+        remedy: "Where it comes again, report the entry with the machine's GPU \
+                 and kernel.",
+        finding: None,
+    };
+
+    /// A frame was shown wrongly by the GPU.
+    COMPOSITOR_FRAME_FAULT = Message {
+        id: 0xf3b1_1744_785a_4fdd_b486_e4f3_1ffe_86f2,
+        name: "compositor-frame-fault",
+        subject: "A frame was shown before the GPU drew it",
+        explanation: "A frame of the monitor the entry names was shown before \
+                      the GPU finished drawing it, or though the GPU failed to \
+                      draw it, as the entry says: the monitor may have shown a \
+                      torn or wrong picture. It is said once a monitor until \
+                      its frames are right again.",
+        remedy: "Report the entry with the machine's GPU and kernel: the \
+                 driver did not wait for the buffer's fences, or reset the \
+                 GPU.",
+        finding: None,
+    };
+
+    /// A frame waits for its page flip past its time.
+    COMPOSITOR_FLIP_OVERDUE = Message {
+        id: 0x4db6_12b9_a62b_4dad_8f92_0f83_90f5_6605,
+        name: "compositor-flip-overdue",
+        subject: "A frame waits for its page flip",
+        explanation: "A frame of the monitor the entry names has waited the \
+                      milliseconds it names for its page flip: the GPU has not \
+                      finished drawing it, or the display has not shown it. \
+                      Nothing more is drawn there until it has.",
+        remedy: "Where the monitor stays frozen, report the entry with the \
+                 kernel's log: the GPU hung.",
+        finding: None,
+    };
+
+    /// A frame was dropped: the screen is another session's.
+    COMPOSITOR_FRAME_DROPPED = Message {
+        id: 0xcad1_2301_5dd5_4933_8337_5c51_cdab_6af8,
+        name: "compositor-frame-dropped",
+        subject: "A frame was dropped, as the screen is another session's",
+        explanation: "The GPU refused a frame for want of its master, which \
+                      logind gave another session before it told this one: \
+                      the frame is dropped, and the session draws again once \
+                      it is in front.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The check of every frame against it drawn whole was switched.
+    COMPOSITOR_DAMAGE_CHECK = Message {
+        id: 0x14d1_42a2_0afd_4854_8b7f_41dc_f275_16e9,
+        name: "compositor-damage-check",
+        subject: "The check of every frame was switched on or off",
+        explanation: "SIGUSR1 switched the check of every frame drawn by its \
+                      damage against it drawn whole on or off, as the entry \
+                      says. While it is on, each frame is drawn twice.",
+        remedy: "Nothing; send SIGUSR1 again to switch it back.",
+        finding: None,
+    };
+
+    /// A frame drawn by its damage differs from it drawn whole.
+    COMPOSITOR_DAMAGE_DIFFERS = Message {
+        id: 0xe68f_274b_8805_4c73_9d6f_1410_a699_1b97,
+        name: "compositor-damage-differs",
+        subject: "A frame drawn by its damage was wrong",
+        explanation: "The check of every frame found a frame drawn by its \
+                      damage that differs from it drawn whole, in the pixels \
+                      and the rectangle the entry names: the compositor drew \
+                      too little, and the next frame is drawn whole.",
+        remedy: "Report the entry as a defect of atomos, with what was on the \
+                 screen.",
+        finding: None,
+    };
+
+    /// Every monitor is turned off for want of input.
+    COMPOSITOR_SCREEN_OFF = Message {
+        id: 0x291e_a8e6_d4c1_40f1_9c44_30b3_74e8_cb28,
+        name: "compositor-screen-off",
+        subject: "The screen is off for want of input",
+        explanation: "A kiosk turns every monitor off after the seconds \
+                      without input the entry names, as its configuration \
+                      says.",
+        remedy: "Nothing; any input turns it on.",
+        finding: None,
+    };
+
+    /// Every monitor is turned on again.
+    COMPOSITOR_SCREEN_ON = Message {
+        id: 0x2dc7_34fb_aefc_4e31_afe5_e198_da14_6867,
+        name: "compositor-screen-on",
+        subject: "The screen is on again",
+        explanation: "The monitors turned off for want of input are on again, \
+                      for the reason the entry says: input woke them, or the \
+                      session is in front again.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The monitors could not be turned off.
+    COMPOSITOR_SCREEN_NOT_OFF = Message {
+        id: 0x5b39_8d16_8e4d_45b5_95c3_7291_58fb_67d7,
+        name: "compositor-screen-not-off",
+        subject: "The screen could not be turned off",
+        explanation: "The monitors were to be turned off for want of input, \
+                      and the GPU refused, for the reason the entry says: \
+                      they stay on, and it is tried again after the same time.",
+        remedy: "Report the entry with the machine's GPU and kernel.",
+        finding: None,
+    };
+
+    /// The session is in front again.
+    COMPOSITOR_SESSION_IN_FRONT = Message {
+        id: 0xd932_d723_2cad_401f_9d2b_e460_bdae_c64a,
+        name: "compositor-session-in-front",
+        subject: "The session is in front again",
+        explanation: "logind gave the screen and the seat back to this \
+                      session: the compositor draws again and reads the input \
+                      devices.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The session is away from the front.
+    COMPOSITOR_SESSION_AWAY = Message {
+        id: 0x12db_426a_b32a_419f_9892_bcb4_64b6_29cd,
+        name: "compositor-session-away",
+        subject: "The session is away from the front",
+        explanation: "Another session or the console has the screen and the \
+                      seat, since logind switched to it or as this session \
+                      started, as the entry says: the compositor draws nothing \
+                      and reads no input until it is in front again.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A switch of the virtual terminal was not made.
+    COMPOSITOR_SWITCH_NOT_MADE = Message {
+        id: 0xb7d5_3912_2ad9_4465_8400_f8a7_5095_edeb,
+        name: "compositor-switch-not-made",
+        subject: "A switch of the virtual terminal was not made",
+        explanation: "A switch to the virtual terminal the entry names was \
+                      asked -- Ctrl+Alt+F1 to F12, or a kiosk's \
+                      administrator's chord -- and logind did not make it, \
+                      for the reason the entry says: the session has no seat, \
+                      or logind or atomos's authority refused.",
+        remedy: "Nothing, where the switch was not allowed. Otherwise read \
+                 logind's entries.",
+        finding: None,
+    };
+
+    /// logind accepted a switch, but the session stayed in front.
+    COMPOSITOR_SWITCH_NOT_DONE = Message {
+        id: 0x5d6e_7077_4b9a_4fda_a34e_d227_8cc2_34ab,
+        name: "compositor-switch-not-done",
+        subject: "A switch of the virtual terminal was accepted but not done",
+        explanation: "logind accepted a switch of the virtual terminal, and \
+                      the session was still in front the milliseconds the \
+                      entry names later: the compositor draws its screen \
+                      again rather than leave it dark.",
+        remedy: "Read logind's entries for why the switch was not done.",
+        finding: None,
+    };
+
+    /// A client's connection could not be served.
+    COMPOSITOR_CLIENT_NOT_SERVED = Message {
+        id: 0x359e_3a93_b306_48da_a087_cc78_1bb5_c196,
+        name: "compositor-client-not-served",
+        subject: "A client could not be served",
+        explanation: "A client connected and the compositor could not serve \
+                      it, for the reason the entry says: its connection is \
+                      closed.",
+        remedy: "Start the program again. Where it stays, report the entry.",
+        finding: None,
+    };
+
+    /// A client was disconnected for what it did.
+    COMPOSITOR_CLIENT_DISCONNECTED = Message {
+        id: 0x25a5_c778_2caf_4fc9_b1eb_c5a7_30bd_a3f6,
+        name: "compositor-client-disconnected",
+        subject: "A client was disconnected for what it did",
+        explanation: "The compositor disconnected the client the entry names, \
+                      for the reason it says: the compositor failed in serving \
+                      it, its requests kept the compositor longer than a \
+                      client may, or it held more objects than a client may. \
+                      Its windows are gone; every other client goes on.",
+        remedy: "Start the program again. Where it comes again, report the \
+                 entry against the program, or against atomos where the \
+                 compositor failed.",
+        finding: None,
+    };
+
+    /// A sandbox's socket was given up.
+    COMPOSITOR_SANDBOX_SOCKET_LOST = Message {
+        id: 0x7ab7_a741_c274_4776_b31d_9323_43a7_1cdf,
+        name: "compositor-sandbox-socket-lost",
+        subject: "A sandboxed app's socket was given up",
+        explanation: "A sandboxed app's own Wayland socket could not be \
+                      listened on, for the reason the entry says, and is given \
+                      up: the app the entry names connects to the compositor \
+                      no more.",
+        remedy: "Start the app again.",
+        finding: None,
+    };
+
+    /// A client's buffer was refused.
+    COMPOSITOR_BUFFER_REFUSED = Message {
+        id: 0xa3e1_eb8a_2ea7_47ce_90ae_3bfd_8ab6_5e35,
+        name: "compositor-buffer-refused",
+        subject: "A client's buffer was refused",
+        explanation: "A client attached a buffer the compositor could not \
+                      take or read -- a DMA-BUF it could not import, or a \
+                      buffer it could not show -- for the reason the entry \
+                      says: the surface keeps its last picture. A DMA-BUF \
+                      that could not be imported is said once for its \
+                      client, any other refusal once for each surface and \
+                      reason.",
+        remedy: "Report the entry against the program whose window shows \
+                 nothing new.",
+        finding: None,
+    };
+
+    /// A window is not told to the shell.
+    COMPOSITOR_WINDOW_NOT_TOLD = Message {
+        id: 0x2382_f9b5_f7b9_4608_bad6_2e10_bff6_27b3,
+        name: "compositor-window-not-told",
+        subject: "A window is not told to the shell",
+        explanation: "The compositor tells the shell's parts every window, \
+                      with its title and application. The window the entry \
+                      names could not be told, for the reason it says: it is \
+                      missing from the overview, the switcher or the dock.",
+        remedy: "Report the entry against the program whose window it is.",
+        finding: None,
+    };
+
+    /// A part of the shell is served as one.
+    COMPOSITOR_SHELL_PART_SERVED = Message {
+        id: 0xd9ed_7e9e_f70a_4bcd_8077_46db_6f2f_b6a7,
+        name: "compositor-shell-part-served",
+        subject: "A part of the shell connected",
+        explanation: "A client connected from a unit of the shell's own -- \
+                      the top bar, the overview, the dock and the like -- and \
+                      is served as that part, with what only it may do. The \
+                      entry names the part, its process and its unit.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A client's unit could not be told: it is served as a public one.
+    COMPOSITOR_CLIENT_UNIT_UNKNOWN = Message {
+        id: 0xbd51_283c_8e93_44e5_b355_f46d_9a54_c378,
+        name: "compositor-client-unit-unknown",
+        subject: "A client's unit could not be told",
+        explanation: "The compositor tells a part of the shell by the unit \
+                      its process runs in, which could not be read for a \
+                      client that connected, for the reason the entry says: \
+                      it is served as a public client. Where it was a part of \
+                      the shell, that part does not work.",
+        remedy: "Where a part of the shell is missing, log out and in again, \
+                 and report the entry.",
+        finding: None,
+    };
+
+    /// A client did not answer a ping.
+    COMPOSITOR_CLIENT_NOT_RESPONDING = Message {
+        id: 0xae38_7cd7_d482_41df_805e_e104_358d_11a0,
+        name: "compositor-client-not-responding",
+        subject: "A program does not respond",
+        explanation: "The program the entry names did not answer the \
+                      compositor's ping within the milliseconds it names. An \
+                      application's window is shown as not responding, and \
+                      the person may wait or end it; a kiosk's program is \
+                      shown as it is; a privileged client is asked again at \
+                      its next input.",
+        remedy: "Wait for the program, or end it from its window. A program \
+                 that often stops responding has a defect of its own.",
+        finding: None,
+    };
+
+    /// A part of the shell did not answer and was ended.
+    COMPOSITOR_SHELL_PART_ENDED = Message {
+        id: 0x3361_c56f_500c_4590_9167_a859_0476_e8ad,
+        name: "compositor-shell-part-ended",
+        subject: "A part of the shell did not respond and was ended",
+        explanation: "The part of the shell the entry names did not answer \
+                      the compositor's ping in time, and was ended through the \
+                      pidfd its connection carries: its unit starts it again. \
+                      The entry says how it was ended; at the error level, \
+                      its process may be left running.",
+        remedy: "Nothing, where it came back. Where it comes again, report \
+                 the part's entries.",
+        finding: None,
+    };
+
+    /// A client that did not answer answers again.
+    COMPOSITOR_CLIENT_RESPONDING = Message {
+        id: 0x8c38_c219_7c08_48b7_a7fe_8a7d_28e7_fcd3,
+        name: "compositor-client-responding",
+        subject: "A program responds again",
+        explanation: "A program shown as not responding answered its ping, \
+                      the milliseconds the entry names after it was sent: it \
+                      is shown as responding again.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The person chose to wait for a program.
+    COMPOSITOR_CLIENT_WAITED_FOR = Message {
+        id: 0xa966_aaf5_1663_4ec3_9558_3f99_668d_6f68,
+        name: "compositor-client-waited-for",
+        subject: "The person waits for a program",
+        explanation: "The person chose to wait for the program the entry \
+                      names, which did not respond: it is asked again.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The person ended a program that did not respond.
+    COMPOSITOR_CLIENT_ENDED = Message {
+        id: 0xe8af_8f0d_2341_4ed3_8784_a51d_4990_a524,
+        name: "compositor-client-ended",
+        subject: "The person ended a program that did not respond",
+        explanation: "The person chose to end the program the entry names, \
+                      which did not respond, and it was ended through the \
+                      pidfd its connection carries. The entry says how; at \
+                      the error level, its process may be left running.",
+        remedy: "Nothing. Where its process was left running, end it from a \
+                 terminal.",
+        finding: None,
+    };
+
+    /// A popup's grab was refused.
+    COMPOSITOR_GRAB_REFUSED = Message {
+        id: 0xb8b5_bd47_8205_47ad_aee5_1809_f43b_38b8,
+        name: "compositor-grab-refused",
+        subject: "A menu's grab was refused",
+        explanation: "A client asked a grab for a popup -- a menu -- with an \
+                      input event that does not allow one: the serial the \
+                      entry names is not the last press of its client while \
+                      it had the focus. The popup is dismissed, as Mutter \
+                      dismisses it.",
+        remedy: "Nothing, where no menu was opened. A menu that never opens \
+                 is a defect of its program.",
+        finding: None,
+    };
+
+    /// A drag was refused.
+    COMPOSITOR_DRAG_REFUSED = Message {
+        id: 0xa28f_18fa_0cb7_4b04_984f_8e32_b3e1_292b,
+        name: "compositor-drag-refused",
+        subject: "A drag was refused",
+        explanation: "A client asked to start a drag with an input event that \
+                      does not allow one: the entry names the serial it named, \
+                      the last press of a button, the buttons held and \
+                      whether the pointer's grab is on its window.",
+        remedy: "Nothing, where no drag was begun. A drag that never starts \
+                 is a defect of its program.",
+        finding: None,
+    };
+
+    /// A drag began.
+    COMPOSITOR_DRAG_STARTED = Message {
+        id: 0x2de8_74ee_6eaf_4f2e_ac6b_6b30_a1de_e7d3,
+        name: "compositor-drag-started",
+        subject: "A drag began",
+        explanation: "A client began a drag and drop: the pointer carries it \
+                      until it is let go.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A drag ended.
+    COMPOSITOR_DRAG_ENDED = Message {
+        id: 0xa1ec_7eb9_c19d_4f64_9051_cd11_f5c9_c2f7,
+        name: "compositor-drag-ended",
+        subject: "A drag ended",
+        explanation: "A drag and drop ended, as the entry says: dropped, \
+                      cancelled over no window or a target that took nothing \
+                      of it, or ended as its source went.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// An application's window was presented the first time.
+    COMPOSITOR_WINDOW_FIRST_PRESENTED = Message {
+        id: 0x77f7_0322_fd42_4052_b63d_17a8_a6c9_68a6,
+        name: "compositor-window-first-presented",
+        subject: "An application's window was shown the first time",
+        explanation: "The frame that first showed an application's window was \
+                      presented. The entry names the window's process, the \
+                      application's ID, the presentation's time in \
+                      microseconds of CLOCK_MONOTONIC and the processor time \
+                      the process had spent by then: what an app's start is \
+                      measured by.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The greeter was started.
+    COMPOSITOR_GREETER_STARTED = Message {
+        id: 0xe5c8_6960_abca_4906_998c_bf50_6f4c_06a9,
+        name: "compositor-greeter-started",
+        subject: "The login screen's greeter was started",
+        explanation: "A greeter's compositor started the greeter from the \
+                      program the entry names, on the connection it made for \
+                      it, and serves it alone.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The greeter could not be started.
+    COMPOSITOR_GREETER_NOT_STARTED = Message {
+        id: 0x20b3_5f30_c533_48bb_b1d9_930a_13de_9ce6,
+        name: "compositor-greeter-not-started",
+        subject: "The login screen's greeter could not be started",
+        explanation: "A greeter's compositor could not start the greeter from \
+                      the program the entry names, for the reason it says, \
+                      and ends: nobody can log in at the screen until the \
+                      login daemon starts it again.",
+        remedy: "The greeter is part of the image: where it is missing or \
+                 cannot run, the image is damaged -- update it. Report the \
+                 entry where it stays.",
+        finding: None,
+    };
+
+    /// The greeter ended, and the compositor with it.
+    COMPOSITOR_GREETER_ENDED = Message {
+        id: 0x50d5_f236_ba8a_45f6_8151_cd24_fad1_4919,
+        name: "compositor-greeter-ended",
+        subject: "The login screen's greeter ended",
+        explanation: "The greeter ended as the entry says -- with its exit \
+                      status, or by a signal -- and its compositor ends with \
+                      it, with the greeter's status as its own.",
+        remedy: "Nothing, where a person logged in. Where it ended by a \
+                 signal or a failure, read the greeter's entries.",
+        finding: None,
+    };
+
+    /// A second client of the kiosk was refused.
+    COMPOSITOR_KIOSK_CLIENT_REFUSED = Message {
+        id: 0x45ae_6d39_4f47_492b_846f_6052_b61c_5f35,
+        name: "compositor-kiosk-client-refused",
+        subject: "A second client of the kiosk was refused",
+        explanation: "A kiosk's compositor serves one client at a time, its \
+                      program. Another connected while the program is \
+                      connected, and was refused.",
+        remedy: "Nothing, where the kiosk's program shows. Otherwise see \
+                 what else connects to the kiosk's socket.",
+        finding: None,
+    };
+
+    /// The kiosk's program connected.
+    COMPOSITOR_KIOSK_PROGRAM_CONNECTED = Message {
+        id: 0x566f_2d54_26e4_45f3_8d75_d745_c61c_5078,
+        name: "compositor-kiosk-program-connected",
+        subject: "The kiosk's program connected",
+        explanation: "The program of the kiosk's own unit connected to the \
+                      kiosk's compositor, which shows it full screen on the \
+                      primary monitor.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The kiosk's program left.
+    COMPOSITOR_KIOSK_PROGRAM_LEFT = Message {
+        id: 0xc794_9849_3254_4efd_8bea_2fd7_3d8f_6092,
+        name: "compositor-kiosk-program-left",
+        subject: "The kiosk's program left",
+        explanation: "The kiosk's program closed its connection: the screen \
+                      shows the background until its unit starts it again \
+                      and it connects.",
+        remedy: "Nothing, where it comes back. Otherwise read the entries of \
+                 the kiosk's program's unit.",
+        finding: None,
+    };
+
+    /// The kiosk's program showed its first frame.
+    COMPOSITOR_KIOSK_FIRST_FRAME = Message {
+        id: 0x29ff_0878_aab8_4d5f_a333_d411_ae5b_4562,
+        name: "compositor-kiosk-first-frame",
+        subject: "The kiosk's program showed its first frame",
+        explanation: "A frame of the primary monitor showed the kiosk's \
+                      program's window the first time since it connected: the \
+                      entry names how many milliseconds after.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+}
+
+/// The field of [`COMPOSITOR_DRAWS_ON_THE_GPU`] and
+/// [`COMPOSITOR_DRAWS_IN_SOFTWARE`] that names the renderer the frames are
+/// drawn with, as Mesa names it: what the hardware harness's driver and its
+/// `renderer` claim read.
+pub const RENDERER: FieldName = FieldName::new("ATOMOS_COMPOSITOR_RENDERER");
+
+/// The field of the same entries that names the DRM node the renderer
+/// draws on.
+pub const NODE: FieldName = FieldName::new("ATOMOS_COMPOSITOR_NODE");
+
+/// The field of [`COMPOSITOR_SERVING`] that names the Wayland socket its
+/// clients connect to; none where it serves a greeter alone, on a
+/// connection of its own.
+pub const SOCKET: FieldName = FieldName::new("ATOMOS_COMPOSITOR_SOCKET");
+
+/// The field of [`COMPOSITOR_SERVING`] that names a monitor it serves on,
+/// as DRM names its connector: one for each.
+pub const OUTPUT: FieldName = FieldName::new("ATOMOS_COMPOSITOR_OUTPUT");
+
+/// The field of [`COMPOSITOR_SERVING`] that gives a monitor's size in
+/// pixels, `1280x800`: one for each, in the order of [`OUTPUT`].
+pub const OUTPUT_SIZE: FieldName = FieldName::new("ATOMOS_COMPOSITOR_OUTPUT_SIZE");
+
+/// The field of [`COMPOSITOR_CLIENT_CHARGING`] that names the file the
+/// processors' steal is read from; none where it is not measured.
+pub const STEAL_FROM: FieldName = FieldName::new("ATOMOS_COMPOSITOR_STEAL_FROM");
+
+/// The field of [`COMPOSITOR_CLIENT_CHARGING`] that names the control
+/// group's `memory.pressure` its stalls are read from; none where they are
+/// not measured.
+pub const STALLS_FROM: FieldName = FieldName::new("ATOMOS_COMPOSITOR_STALLS_FROM");
+
+/// The field of [`COMPOSITOR_CLIENT_DISCONNECTED`] that names the client's
+/// process, where the compositor knew it.
+pub const CLIENT_PID: FieldName = FieldName::new("ATOMOS_COMPOSITOR_CLIENT_PID");
+
+/// The field of [`COMPOSITOR_CLIENT_DISCONNECTED`] that names the bound
+/// the client passed, as a word: `failure`, `dispatch`, `window` or
+/// `objects`.
+pub const BOUND: FieldName = FieldName::new("ATOMOS_COMPOSITOR_BOUND");
+
+/// The field of [`COMPOSITOR_SCREENSHOT_TAKEN`] and
+/// [`COMPOSITOR_CALL_REFUSED`] that names the caller on the bus, by its
+/// unique name.
+pub const CALLER: FieldName = FieldName::new("ATOMOS_COMPOSITOR_CALLER");
+
+/// The field of [`COMPOSITOR_SCREENSHOT_TAKEN`] that gives the picture's
+/// size in pixels, `640x400`.
+pub const PICTURE_SIZE: FieldName = FieldName::new("ATOMOS_COMPOSITOR_PICTURE_SIZE");
+
+/// The field of [`COMPOSITOR_CALL_REFUSED`] that says why, as a word: the
+/// judgment's own (`atomos_compositor::interfaces::callers::Error::word`),
+/// `busy` or `unjudged`.
+pub const REFUSAL: FieldName = FieldName::new("ATOMOS_COMPOSITOR_REFUSAL");
+
+/// Every field of the compositor's entries, each named once: what a reader
+/// of the journal asks for by name.
+pub const FIELDS: [FieldName; 12] = [
+    RENDERER,
+    NODE,
+    SOCKET,
+    OUTPUT,
+    OUTPUT_SIZE,
+    STEAL_FROM,
+    STALLS_FROM,
+    CLIENT_PID,
+    BOUND,
+    CALLER,
+    PICTURE_SIZE,
+    REFUSAL,
+];
+
+#[cfg(test)]
+mod tests {
+    use super::FIELDS;
+
+    /// Requirement: every field of the compositor's entries is its own
+    /// (decision 0256 §2), each named once, so that a reader asking for
+    /// them by name reads each once. Oracle: the names written out.
+    #[test]
+    fn every_field_is_the_compositor_s_and_named_once() {
+        let fields = FIELDS;
+        let mut names: Vec<&str> = fields.iter().map(super::FieldName::word).collect();
+        assert!(
+            names
+                .iter()
+                .all(|name| name.starts_with("ATOMOS_COMPOSITOR_")),
+            "{names:?}"
+        );
+        names.sort_unstable();
+        names.dedup();
+        assert_eq!(names.len(), fields.len());
+    }
+}

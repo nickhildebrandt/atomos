@@ -18,6 +18,10 @@ use std::process::{Child, ExitStatus, Stdio};
 use std::sync::mpsc;
 use std::time::Instant;
 
+use atomos_journal::message::Message;
+use atomos_journal::message::settingsd::{
+    SETTINGSD_ENDED, SETTINGSD_IDLENESS_UNWATCHED, SETTINGSD_NOT_STARTED, SETTINGSD_SERVING,
+};
 use atomos_syscall::io::FdFlags;
 use atomos_testkit::run::Run;
 use atomos_testkit::said_lines;
@@ -58,9 +62,20 @@ fn the_program_without_its_system_bus_says_so_and_ends() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
-        said.starts_with("<3>atomos-settingsd: the daemon could not start: the system bus failed"),
+        said.starts_with(&entry(
+            3,
+            &SETTINGSD_NOT_STARTED,
+            "the daemon could not start: the system bus failed"
+        )),
         "{said}"
     );
+}
+
+/// How a line of the program's journal on a stream begins: the priority's
+/// level, the name of the catalogue's `message` it is an instance of, and
+/// the first words of its text.
+fn entry(level: u8, message: &Message, text: &str) -> String {
+    format!("<{level}>[{}] {text}", message.name)
 }
 
 /// The program started for the test to drive while it runs: its end waited
@@ -165,7 +180,11 @@ fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed(
     );
     seen(
         &said,
-        "<6>atomos-settingsd: serving de.ts13.atomos.SettingsDaemon for the session /org/freedesktop/login1/session/c1: dim, lock, blank, warning and suspend after 150 s",
+        &entry(
+            6,
+            &SETTINGSD_SERVING,
+            "serving de.ts13.atomos.SettingsDaemon for the session /org/freedesktop/login1/session/c1: dim, lock, blank, warning and suspend after 150 s",
+        ),
     );
     systemd.set_nonblocking(true).expect("not waiting");
     let mut heard = [0_u8; 16];
@@ -180,7 +199,11 @@ fn the_program_serves_on_the_buses_named_and_the_compositor_s_connection_handed(
     system.stop();
     seen(
         &said,
-        "<3>atomos-settingsd: the daemon ends: the system bus failed",
+        &entry(
+            3,
+            &SETTINGSD_ENDED,
+            "the daemon ends: the system bus failed",
+        ),
     );
     assert_eq!(
         child
@@ -214,17 +237,29 @@ fn the_public_display_is_never_asked_for_the_idle_notifier() {
     );
     seen(
         &said,
-        "<5>atomos-settingsd: the compositor handed the daemon no connection (WAYLAND_SOCKET)",
+        &entry(
+            5,
+            &SETTINGSD_IDLENESS_UNWATCHED,
+            "the compositor handed the daemon no connection (WAYLAND_SOCKET)",
+        ),
     );
     seen(
         &said,
-        "<6>atomos-settingsd: serving de.ts13.atomos.SettingsDaemon",
+        &entry(
+            6,
+            &SETTINGSD_SERVING,
+            "serving de.ts13.atomos.SettingsDaemon",
+        ),
     );
     assert!(listener.accept().is_err(), "the public display asked");
     system.stop();
     seen(
         &said,
-        "<3>atomos-settingsd: the daemon ends: the system bus failed",
+        &entry(
+            3,
+            &SETTINGSD_ENDED,
+            "the daemon ends: the system bus failed",
+        ),
     );
     assert_eq!(
         child
@@ -248,9 +283,11 @@ fn the_program_with_a_socket_named_but_not_handed_says_so_and_ends() {
     assert_eq!(out.status.code(), Some(1), "{out:?}");
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
-        said.starts_with(
-            "<3>atomos-settingsd: the daemon could not start: WAYLAND_SOCKET=wayland-0 names no socket"
-        ),
+        said.starts_with(&entry(
+            3,
+            &SETTINGSD_NOT_STARTED,
+            "the daemon could not start: WAYLAND_SOCKET=wayland-0 names no socket"
+        )),
         "{said}"
     );
 }

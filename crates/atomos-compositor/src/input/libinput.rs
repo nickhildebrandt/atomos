@@ -33,7 +33,10 @@ use std::os::fd::{AsFd, AsRawFd, OwnedFd, RawFd};
 use std::path::Path;
 use std::rc::Rc;
 
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_INPUT_DEVICE_ADDED, COMPOSITOR_INPUT_DEVICE_REFUSED,
+};
+use atomos_journal::{Priority, Said};
 use atomos_wayland::seat::{AxisFrame, AxisValue};
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use input::event::keyboard::{KeyState, KeyboardEventTrait};
@@ -128,14 +131,18 @@ pub fn glide(value: Option<f64>, natural: bool) -> AxisValue {
     }
 }
 
-/// The line said of the device at `path`, which logind did not open for
+/// The entry said of the device at `path`, which logind did not open for
 /// the session: libinput goes on without it.
 #[must_use]
-pub fn refused(path: &Path, error: &logind::Error) -> String {
-    format!(
-        "the input device {} is not the session's: {}",
-        path.display(),
-        atomos_error::said(error)
+pub fn refused(path: &Path, error: &logind::Error) -> Said {
+    (
+        Priority::Warning,
+        &COMPOSITOR_INPUT_DEVICE_REFUSED,
+        format!(
+            "the input device {} is not the session's: {}",
+            path.display(),
+            atomos_error::said(error)
+        ),
     )
 }
 
@@ -150,12 +157,12 @@ pub fn lights(leds: Leds) -> Led {
 }
 
 /// The lines said, shared by the context and the opener inside it.
-type Said = Rc<RefCell<Vec<(Priority, String)>>>;
+type Shared = Rc<RefCell<Vec<Said>>>;
 
 /// The devices of the seat, read through libinput.
 pub struct Context {
     libinput: Libinput,
-    said: Said,
+    said: Shared,
     keyboards: Vec<input::Device>,
     leds: Leds,
     seen: HashSet<String>,
@@ -175,7 +182,7 @@ impl std::fmt::Debug for Context {
 struct Opener {
     logind: Rc<RefCell<Logind>>,
     taken: HashMap<RawFd, DeviceNumber>,
-    said: Said,
+    said: Shared,
 }
 
 impl LibinputInterface for Opener {
@@ -184,9 +191,7 @@ impl LibinputInterface for Opener {
         // non-blocking, no controlling terminal.
         let taken = self.logind.borrow_mut().take_device(path);
         let (fd, device) = taken.map_err(|error| {
-            self.said
-                .borrow_mut()
-                .push((Priority::Warning, refused(path, &error)));
+            self.said.borrow_mut().push(refused(path, &error));
             atomos_syscall_process::Errno::PERM.raw_os_error()
         })?;
         self.taken.insert(fd.as_raw_fd(), device);
@@ -210,7 +215,7 @@ impl Context {
     ///
     /// When libinput cannot take the seat.
     pub fn new(logind: Rc<RefCell<Logind>>, seat: &str) -> Result<Self, Error> {
-        let said = Said::default();
+        let said = Shared::default();
         let mut libinput = Libinput::new_with_udev(Opener {
             logind,
             taken: HashMap::new(),
@@ -239,6 +244,7 @@ impl Context {
         if self.seen.insert(device.sysname().to_owned()) {
             self.said.borrow_mut().push((
                 Priority::Info,
+                &COMPOSITOR_INPUT_DEVICE_ADDED,
                 format!(
                     "the input device {} ({}) is the session's",
                     device.name(),
@@ -300,7 +306,7 @@ impl Devices for Context {
         self.libinput.as_fd().try_clone_to_owned()
     }
 
-    fn take_said(&mut self) -> Vec<(Priority, String)> {
+    fn take_said(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.said.borrow_mut())
     }
 }
@@ -407,6 +413,8 @@ fn set(device: &mut input::Device) {
 mod tests {
     use std::path::Path;
 
+    use atomos_journal::Priority;
+    use atomos_journal::message::compositor::COMPOSITOR_INPUT_DEVICE_REFUSED;
     use input::Led;
 
     use super::{
@@ -419,8 +427,14 @@ mod tests {
         let error = logind::Error::NotADevice {
             path: String::from("/dev/input/event7"),
         };
+        let (priority, message, line) = refused(Path::new("/dev/input/event7"), &error);
         assert_eq!(
-            refused(Path::new("/dev/input/event7"), &error),
+            (priority, message.name),
+            (Priority::Warning, COMPOSITOR_INPUT_DEVICE_REFUSED.name)
+        );
+        // The device, and why, with every cause.
+        assert_eq!(
+            line,
             "the input device /dev/input/event7 is not the session's: \
              /dev/input/event7 is no character device"
         );

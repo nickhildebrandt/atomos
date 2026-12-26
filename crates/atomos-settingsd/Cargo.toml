@@ -25,7 +25,8 @@ atomos-bluetooth = { workspace = true }
 atomos-dbus = { workspace = true }
 # A failure said whole (§5d rule 39).
 atomos-error = { workspace = true }
-# The journal's priorities, and systemd told the daemon is ready.
+# The journal's one say and the daemon's messages of its catalogue (§5d rule 27,
+# decision 0256), and systemd told the daemon is ready.
 atomos-journal = { workspace = true }
 # The power service's interface and socket, named from atomos's namespace
 # (decision 0319).

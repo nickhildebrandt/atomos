@@ -16,6 +16,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_VIRTUAL_KEYMAP_REFUSED;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_keyboard_grab_v2::ZwpInputMethodKeyboardGrabV2;
 use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2::ZwpInputMethodManagerV2;
@@ -596,10 +597,11 @@ fn a_virtual_keyboard_of_another_keymap_types_nothing_and_one_that_goes_lets_its
     hand.handed(&other, b"xkb_keymap { another };\0");
     other.key(1, 30, KeyState::Pressed.into());
     hand.typed(31, true);
-    let said = hand.world.session.take_said();
+    let said = common::named(hand.world.session.take_said());
     assert!(
         said.contains(&(
             Priority::Warning,
+            COMPOSITOR_VIRTUAL_KEYMAP_REFUSED.name,
             "a virtual keyboard named a keymap that is not the seat's, and types nothing"
                 .to_owned()
         )),

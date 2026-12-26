@@ -27,6 +27,11 @@ use atomos_compositor::starting;
 use atomos_compositor::time::Monotonic;
 use atomos_event_loop::{EventLoop, RegistrationToken};
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENTS_LEFT, COMPOSITOR_CLIENTS_LEFT_CONNECTED, COMPOSITOR_MANAGER_SILENT,
+    COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING,
+};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
@@ -119,10 +124,21 @@ fn a_paired_client(serving: &mut Serving) -> UnixStream {
     client
 }
 
-/// `serving` ended on `bus`: what it said of its end -- the lines after
-/// the session's own, from the first of the graphical session on -- and how
-/// long it took.
-fn the_end_said(mut serving: Serving, bus: &Bus) -> (Vec<(Priority, String)>, std::time::Duration) {
+/// What `serving` said of its end on `bus`, how long it took, and how many
+/// apps were still connected once it was over.
+struct Ended {
+    /// The entries of its end -- those after the session's own, from the
+    /// first of the graphical session's on -- each its priority, the name
+    /// of its message and its text.
+    said: Vec<(Priority, &'static str, String)>,
+    /// How long the end took.
+    took: std::time::Duration,
+    /// The apps connected once it was over.
+    left: usize,
+}
+
+/// `serving` ended on `bus`.
+fn the_end_said(mut serving: Serving, bus: &Bus) -> Ended {
     let mut said = Vec::new();
     let started = Instant::now();
     ending::end(
@@ -130,15 +146,25 @@ fn the_end_said(mut serving: Serving, bus: &Bus) -> (Vec<(Priority, String)>, st
         &mut serving.event_loop,
         Some(serving.listening),
         (Some(bus.address()), &starting::Interlock::new()),
-        |priority, line| said.push((priority, line.to_owned())),
+        |entry: &Entry<'_>| said.push(common::entry_named(entry)),
     )
     .expect("the end");
     let took = started.elapsed();
+    let ending = [
+        COMPOSITOR_SESSION_ENDING.name,
+        COMPOSITOR_SESSION_END_NOT_ASKED.name,
+        COMPOSITOR_MANAGER_SILENT.name,
+        COMPOSITOR_CLIENTS_LEFT_CONNECTED.name,
+    ];
     let first = said
         .iter()
-        .position(|(_, line)| line.contains("graphical session"))
+        .position(|(_, message, _)| ending.contains(message))
         .unwrap_or_else(|| panic!("nothing said of the graphical session: {said:?}"));
-    (said.split_off(first), took)
+    Ended {
+        said: said.split_off(first),
+        took,
+        left: serving.session.app_count(),
+    }
 }
 
 /// The manager's first call, once it came.
@@ -164,7 +190,7 @@ fn its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_wai
     let client = a_paired_client(&mut serving);
     let bus = Bus::start("compositor-ending");
     let asked = manager(&bus, socket.clone(), client);
-    let (said, _took) = the_end_said(serving, &bus);
+    let Ended { said, took, left } = the_end_said(serving, &bus);
     let Asked { call, socket_there } = first_asked(&asked);
     // The graphical session stopped, the job replacing any other of it;
     // asked once the socket was gone, so that nothing starts it again.
@@ -181,23 +207,24 @@ fn its_display_server_ends_the_graphical_session_once_its_socket_is_gone_and_wai
         "the socket was still there when the manager was asked"
     );
     assert!(!socket.exists(), "the socket is still there");
-    // Only then did the session end: once its client left.
-    assert_eq!(said.len(), 2, "{said:?}");
+    // Only then did the session end: once its client left, before the
+    // bound, nothing said of a client left connected.
     assert_eq!(
-        said[0],
-        (
-            Priority::Info,
-            String::from(
-                "the person's graphical session ends: graphical-session.target stops in their \
-                 service manager"
-            )
-        )
+        said.iter()
+            .map(|(priority, message, line)| (*priority, *message, line.contains(ending::TARGET)))
+            .collect::<Vec<_>>(),
+        [
+            (Priority::Info, COMPOSITOR_SESSION_ENDING.name, true),
+            (Priority::Info, COMPOSITOR_CLIENTS_LEFT.name, false)
+        ]
     );
-    assert_eq!(said[1].0, Priority::Info, "{said:?}");
+    // How many left, within how long.
     assert!(
-        said[1].1.starts_with("its 1 client(s) left within ") && said[1].1.ends_with(" ms"),
+        said[1].2.starts_with("its 1 client(s) left within ") && said[1].2.ends_with(" ms"),
         "{said:?}"
     );
+    assert_eq!(left, 0, "{said:?}");
+    assert!(took < ending::ENDING, "{took:?}: {said:?}");
 }
 
 #[test]
@@ -209,15 +236,19 @@ fn a_client_that_stays_ends_with_the_display_server_at_the_bound() {
     let _client = a_paired_client(&mut serving);
     let bus = Bus::start("compositor-ending");
     let asked = manager(&bus, serving.socket.clone(), ());
-    let (said, took) = the_end_said(serving, &bus);
+    let Ended { said, took, left } = the_end_said(serving, &bus);
     first_asked(&asked);
     assert!(took >= ending::ENDING, "{took:?}: {said:?}");
+    assert_eq!(left, 1);
+    let (priority, message, line) = said.last().unwrap_or_else(|| panic!("nothing said"));
     assert_eq!(
-        said.last(),
-        Some(&(
-            Priority::Notice,
-            String::from("1 of its 1 client(s) still connected after 5 s end with the compositor")
-        )),
+        (*priority, *message),
+        (Priority::Notice, COMPOSITOR_CLIENTS_LEFT_CONNECTED.name),
+        "{said:?}"
+    );
+    // How many of how many, after the bound.
+    assert!(
+        line.starts_with("1 of its 1 client(s) ") && line.contains(" 5 s "),
         "{said:?}"
     );
 }
@@ -230,14 +261,18 @@ fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
     let mut serving = a_display_server();
     let _client = a_paired_client(&mut serving);
     let bus = Bus::start("compositor-ending");
-    let (said, took) = the_end_said(serving, &bus);
+    let Ended { said, took, .. } = the_end_said(serving, &bus);
     assert!(took < ending::ENDING, "{took:?}: {said:?}");
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Notice, "{said:?}");
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Notice, COMPOSITOR_SESSION_END_NOT_ASKED.name),
+        "{said:?}"
+    );
+    // The bus's refusal, with its name.
     assert!(
-        said[0].1.starts_with(
-            "the person's graphical session could not be asked to end, and its clients end \
-             with the compositor: the session's bus failed: the call was refused as \
+        said[0].2.contains(
+            "the session's bus failed: the call was refused as \
              org.freedesktop.DBus.Error.ServiceUnknown"
         ),
         "{said:?}"
@@ -249,7 +284,8 @@ fn without_a_manager_the_display_server_s_clients_end_with_it_at_once() {
 /// compositor says it stops (`STOPPING=1`) (roadmap M0.209;
 /// D-20261222-2030, the coordinator's ruling of 2026-12-23 22:15). Technique:
 /// a component that never leaves beside an app the manager stops. Oracle:
-/// the end's own line, counting the app alone, within the bound.
+/// the end's entries -- the graphical session's end and the app alone
+/// counted as left -- within the bound, no app connected after.
 #[test]
 fn a_component_of_the_shell_is_not_waited_for_and_the_app_is() {
     if !in_its_child("a_component_of_the_shell_is_not_waited_for_and_the_app_is") {
@@ -265,13 +301,22 @@ fn a_component_of_the_shell_is_not_waited_for_and_the_app_is() {
     assert_eq!(serving.session.app_count(), 1);
     let bus = Bus::start("compositor-ending");
     let asked = manager(&bus, serving.socket.clone(), app);
-    let (said, took) = the_end_said(serving, &bus);
+    let Ended { said, took, left } = the_end_said(serving, &bus);
     first_asked(&asked);
     assert!(took < ending::ENDING, "{took:?}: {said:?}");
-    assert_eq!(said.len(), 2, "{said:?}");
-    assert_eq!(said[1].0, Priority::Info, "{said:?}");
+    assert_eq!(
+        said.iter()
+            .map(|(priority, message, _)| (*priority, *message))
+            .collect::<Vec<_>>(),
+        [
+            (Priority::Info, COMPOSITOR_SESSION_ENDING.name),
+            (Priority::Info, COMPOSITOR_CLIENTS_LEFT.name)
+        ]
+    );
+    // The app alone counted.
     assert!(
-        said[1].1.starts_with("its 1 client(s) left within ") && said[1].1.ends_with(" ms"),
+        said[1].2.starts_with("its 1 client(s) left within ") && said[1].2.ends_with(" ms"),
         "{said:?}"
     );
+    assert_eq!(left, 0, "the app left, the component still connected");
 }

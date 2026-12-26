@@ -36,10 +36,11 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_activation::{self as activation, Request};
-use atomos_desktop_kit::journal;
 use atomos_files_model::listing::{self, Kind};
 use atomos_files_model::search::{self, Hit, Query, SearchBounds};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_SEARCH_PROVIDER_NOT_SERVED;
+use atomos_journal::message::files::FILES_SEARCH_RESULT_NOT_OPENED;
 use gio::prelude::{DBusMethodCall, IconExt};
 
 use crate::browser;
@@ -197,10 +198,13 @@ pub fn registered(
 ) -> Option<gio::RegistrationId> {
     register(connection?, application, home)
         .inspect_err(|error| {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the search provider could not be served",
-                error,
+                &APP_SEARCH_PROVIDER_NOT_SERVED,
+                format_args!(
+                    "the search provider could not be served: {}",
+                    atomos_error::said(error)
+                ),
             );
         })
         .ok()
@@ -441,9 +445,10 @@ async fn metas(
 /// journal says.
 async fn activated(application: &adw::Application, home: PathBuf, identifier: &str) {
     let Some(path) = path_of(&home, identifier) else {
-        journal::say(
+        atomos_journal::say(
             Priority::Warning,
-            &format!("the search's result {identifier:?} names no file of the home folder"),
+            &FILES_SEARCH_RESULT_NOT_OPENED,
+            format_args!("the search's result {identifier:?} names no file of the home folder"),
         );
         return;
     };
@@ -463,21 +468,26 @@ async fn activated(application: &adw::Application, home: PathBuf, identifier: &s
             Some((_, bus_name)) => {
                 let uris = [identifier.to_owned()];
                 if let Err(error) = activation::ask(&bus_name, Request::Open(&uris), None).await {
-                    journal::failed(
+                    atomos_journal::say(
                         Priority::Warning,
-                        "the search's result could not be opened",
-                        &error,
+                        &FILES_SEARCH_RESULT_NOT_OPENED,
+                        format_args!(
+                            "the search's result {identifier:?} could not be opened: {}",
+                            atomos_error::said(&error)
+                        ),
                     );
                 }
             }
-            None => journal::say(
+            None => atomos_journal::say(
                 Priority::Warning,
-                &format!("no app opens the search's result {identifier:?} ({content_type})"),
+                &FILES_SEARCH_RESULT_NOT_OPENED,
+                format_args!("no app opens the search's result {identifier:?} ({content_type})"),
             ),
         },
-        Ok(None) | Err(_) => journal::say(
+        Ok(None) | Err(_) => atomos_journal::say(
             Priority::Warning,
-            &format!("the search's result {identifier:?} is gone"),
+            &FILES_SEARCH_RESULT_NOT_OPENED,
+            format_args!("the search's result {identifier:?} is gone"),
         ),
     }
 }

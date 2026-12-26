@@ -13,12 +13,13 @@
 
 use std::path::Path;
 
+use atomos_journal::message::compositor::COMPOSITOR_GRAB_REFUSED;
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::Picture;
 
+use super::compositor;
 use super::desktop::{PARKED, SCREEN, SLACK, as_ada, first_screen_that, settled};
-use super::login::logged_in_as;
 
 /// Where the Calculator, alone on the screen as its reference shows it,
 /// has its primary menu's button.
@@ -172,7 +173,7 @@ pub(crate) fn a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
     the_menu_after_a_drag(machine, &before);
     let refused = refused_grabs(port, root);
     println!(
-        "READ the compositor's lines of a refused popup grab: {} before the menus, {} after",
+        "READ the compositor's entries of a refused popup grab: {} before the menus, {} after",
         refused_before.len(),
         refused.len()
     );
@@ -190,19 +191,14 @@ pub(crate) fn a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
     let _ = settled(machine, "the app gone");
 }
 
-/// The compositor's lines of this boot that say a popup's grab refused,
-/// read from the journal as root (`root` its key), by its program: its
-/// process leaves the unit for logind's scope of the session.
+/// The texts of the compositor's entries of this boot that say a popup's
+/// grab refused ([`COMPOSITOR_GRAB_REFUSED`]), read from the journal as
+/// root (`root` its key), by its program: its process leaves the unit for
+/// logind's scope of the session.
 fn refused_grabs(port: u16, root: &Path) -> Vec<String> {
-    let (read, said) = logged_in_as(
-        "root",
-        port,
-        root,
-        "journalctl -b -q --no-pager -o cat _EXE=/usr/lib/atomos/atomos-compositor",
-    );
-    assert!(read, "the compositor's journal could not be read: {said}");
-    said.lines()
-        .filter(|line| line.starts_with("a popup's grab was refused"))
-        .map(str::to_owned)
+    compositor::read_by_root(port, root, &[&COMPOSITOR_GRAB_REFUSED])
+        .unwrap_or_else(|| panic!("the compositor's journal could not be read"))
+        .into_iter()
+        .map(|entry| entry.text)
         .collect()
 }

@@ -15,6 +15,9 @@ mod autosave;
 mod imp;
 
 use adw::prelude::*;
+use atomos_journal::message::text_editor::{
+    TEXT_EDITOR_DOCUMENT_NOT_PRINTED, TEXT_EDITOR_DOCUMENT_NOT_SAVED,
+};
 use atomos_text_editor_model::arguments::Target;
 use atomos_text_editor_model::{path, position};
 use gtk::subclass::prelude::*;
@@ -714,10 +717,14 @@ impl Page {
                 true
             }
             Err(error) => {
-                atomos_desktop_kit::journal::failed(
+                atomos_journal::say(
                     atomos_journal::Priority::Warning,
-                    "saving a document",
-                    &error,
+                    &TEXT_EDITOR_DOCUMENT_NOT_SAVED,
+                    format_args!(
+                        "{} could not be saved: {}",
+                        self.document().title(),
+                        atomos_error::said(&error)
+                    ),
                 );
                 let dialog = adw::AlertDialog::new(
                     Some(&translated(messages::SAVE_FAILED)),
@@ -784,10 +791,14 @@ impl Page {
             return;
         };
         if let Err(error) = crate::print::print(&window, self).await {
-            atomos_desktop_kit::journal::failed(
+            atomos_journal::say(
                 atomos_journal::Priority::Warning,
-                "printing a document",
-                &error,
+                &TEXT_EDITOR_DOCUMENT_NOT_PRINTED,
+                format_args!(
+                    "printing {}: {}",
+                    self.document().title(),
+                    atomos_error::said(&error)
+                ),
             );
             let dialog =
                 adw::AlertDialog::new(Some(&translated(error.heading())), Some(&error.told()));

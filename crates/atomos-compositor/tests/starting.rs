@@ -20,8 +20,13 @@ use atomos_compositor::session::Session;
 use atomos_compositor::starting::{self, Interlock, MANAGER_COMES};
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection, REPLY_TIMEOUT};
 use atomos_dbus::matching::MatchRule;
-use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::message::{Kind, Message as Call};
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_MANAGER_AWAITED, COMPOSITOR_NESTED, COMPOSITOR_SESSION_NOT_STARTED,
+    COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED,
+};
 use atomos_testkit::bus::{Bus, CLOSED};
 use atomos_testkit::timeout::Timeout;
 
@@ -33,37 +38,46 @@ use common::screen::headless;
 /// The session's target the desktop's unit names.
 const TARGET: &str = "atomos-desktop.target";
 
+/// An entry the start said: its priority, the name of its message and its
+/// text.
+type Heard = (Priority, &'static str, String);
+
+/// `heard` by its priority and message, and whether its text names the
+/// session's target: the datum each of the start's entries carries.
+fn of(heard: &Heard) -> (Priority, &'static str, bool) {
+    (heard.0, heard.1, heard.2.contains(TARGET))
+}
+
 /// What the start said, once it ended.
-fn said_by_the_start(address: &str) -> Vec<(Priority, String)> {
+fn said_by_the_start(address: &str) -> Vec<Heard> {
     let mut said = Vec::new();
     starting::start(
         address,
         TARGET,
         &Interlock::new(),
         MANAGER_COMES,
-        |priority, line| {
-            said.push((priority, line.to_owned()));
+        |entry: &Entry<'_>| {
+            said.push(common::entry_named(entry));
         },
     );
     said
 }
 
 /// The manager's next `StartUnit`, once it came.
-fn the_start_asked(asked: &mpsc::Receiver<Message>) -> Message {
+fn the_start_asked(asked: &mpsc::Receiver<Call>) -> Call {
     asked
         .recv_timeout(Timeout::Answer.duration())
         .expect("the manager was asked")
 }
 
-/// The line that says the session starts.
-fn starts() -> (Priority, String) {
-    (
-        Priority::Info,
-        String::from(
-            "the person's graphical session starts: atomos-desktop.target starts in their service \
-             manager",
-        ),
-    )
+/// The entry that says the session starts, naming its target.
+fn starts() -> (Priority, &'static str, bool) {
+    (Priority::Info, COMPOSITOR_SESSION_STARTED.name, true)
+}
+
+/// The entry that says the start waits for the manager, naming the target.
+fn waits() -> (Priority, &'static str, bool) {
+    (Priority::Notice, COMPOSITOR_MANAGER_AWAITED.name, true)
 }
 
 #[test]
@@ -84,7 +98,7 @@ fn the_session_s_target_is_started_in_the_person_s_manager_and_said() {
         call.body().expect("its body"),
         [TARGET.into(), "replace".into()]
     );
-    assert_eq!(said, [starts()]);
+    assert_eq!(said.iter().map(of).collect::<Vec<_>>(), [starts()]);
 }
 
 #[test]
@@ -98,8 +112,8 @@ fn a_manager_not_yet_on_the_bus_is_waited_for_and_asked_once_it_came() {
             TARGET,
             &Interlock::new(),
             MANAGER_COMES,
-            |priority, line| {
-                let _sent = lines.send((priority, line.to_owned()));
+            |entry: &Entry<'_>| {
+                let _sent = lines.send(common::entry_named(entry));
             },
         );
     });
@@ -108,16 +122,7 @@ fn a_manager_not_yet_on_the_bus_is_waited_for_and_asked_once_it_came() {
     let waiting = said
         .recv_timeout(Timeout::Answer.duration())
         .expect("the wait said");
-    assert_eq!(
-        waiting,
-        (
-            Priority::Notice,
-            String::from(
-                "the person's service manager is not on the session's bus: atomos-desktop.target \
-                 starts once it is"
-            )
-        )
-    );
+    assert_eq!(of(&waiting), waits(), "{waiting:?}");
     let asked = starter(&bus, Answer::Job);
     let call = the_start_asked(&asked);
     assert_eq!(
@@ -125,8 +130,9 @@ fn a_manager_not_yet_on_the_bus_is_waited_for_and_asked_once_it_came() {
         [TARGET.into(), "replace".into()]
     );
     assert_eq!(
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("the start said"),
+        of(&said
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the start said")),
         starts()
     );
     start.join().expect("the start ended");
@@ -181,33 +187,28 @@ fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_e
             TARGET,
             &Interlock::new(),
             BOUND,
-            |priority, line| {
-                let _sent = lines.send((priority, line.to_owned()));
+            |entry: &Entry<'_>| {
+                let _sent = lines.send(common::entry_named(entry));
             },
         );
     });
     let waiting_one = the_next_connection(&mut watcher);
     assert_eq!(
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("the wait said"),
-        (
-            Priority::Notice,
-            String::from(
-                "the person's service manager is not on the session's bus: atomos-desktop.target \
-                 starts once it is"
-            )
-        )
+        of(&said
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the wait said")),
+        waits()
     );
     // Traffic of other names to the waiting start until it says its next
     // line: a message each time 50 ms passed without one, for twenty
     // bounds at the most. A bound counted again at each message would not
     // run out while the traffic lasts.
-    let other = Message::signal("/org/example/Other", "org.example.Other", "Changed")
+    let other = Call::signal("/org/example/Other", "org.example.Other", "Changed")
         .and_then(|signal| signal.with_destination(&waiting_one))
         .expect("a signal");
     let began = Instant::now();
     let mut sent = 0_usize;
-    let error = loop {
+    let unstarted = loop {
         assert!(
             began.elapsed() < BOUND * 20,
             "the bound did not run out in twenty of it, {sent} messages of other names sent"
@@ -223,15 +224,15 @@ fn a_manager_that_never_comes_is_said_at_error_once_the_bound_ran_out_whatever_e
     start.join().expect("the start ended");
     assert!(sent >= 2, "only {sent} messages were sent in the wait");
     assert_eq!(
-        error,
-        (
-            Priority::Error,
-            String::from(
-                "the person's graphical session could not be started, and none of its apps runs: \
-                 atomos-desktop.target was not started: the person's service manager did not \
-                 come onto the session's bus within 2 s"
-            )
-        )
+        of(&unstarted),
+        (Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.name, true)
+    );
+    // Why: the bound ran out.
+    assert!(
+        unstarted.2.ends_with(
+            "the person's service manager did not come onto the session's bus within 2 s"
+        ),
+        "{unstarted:?}"
     );
     // Exactly the two lines: nothing after the error.
     assert_eq!(said.try_iter().collect::<Vec<_>>(), []);
@@ -250,31 +251,28 @@ fn a_start_the_manager_refuses_is_said_at_error_with_its_word() {
     let said = said_by_the_start(bus.address());
     the_start_asked(&asked);
     assert_eq!(
-        said,
-        [(
-            Priority::Error,
-            String::from(
-                "the person's graphical session could not be started, and none of its apps runs: \
-                 atomos-desktop.target was not started: the session's bus failed: the call was \
-                 refused as org.freedesktop.systemd1.NoSuchUnit: Unit atomos-desktop.target not \
-                 found."
-            )
-        )]
+        said.iter().map(of).collect::<Vec<_>>(),
+        [(Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.name, true)]
+    );
+    // The manager's word, with every cause.
+    assert!(
+        said[0].2.ends_with(
+            "the session's bus failed: the call was refused as \
+             org.freedesktop.systemd1.NoSuchUnit: Unit atomos-desktop.target not found."
+        ),
+        "{said:?}"
     );
 }
 
 #[test]
 fn a_bus_that_cannot_be_reached_is_said_at_error() {
     let said = said_by_the_start(CLOSED);
-    assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Error, "{said:?}");
-    assert!(
-        said[0].1.starts_with(
-            "the person's graphical session could not be started, and none of its apps runs: \
-             atomos-desktop.target was not started: the session's bus failed: "
-        ),
-        "{said:?}"
+    assert_eq!(
+        said.iter().map(of).collect::<Vec<_>>(),
+        [(Priority::Error, COMPOSITOR_SESSION_NOT_STARTED.name, true)]
     );
+    // Why: the bus.
+    assert!(said[0].2.contains("the session's bus failed: "), "{said:?}");
 }
 
 #[test]
@@ -290,8 +288,8 @@ fn its_session_s_display_server_begins_the_start_on_a_thread_of_its_own() {
         &session,
         (bus.address().to_owned(), TARGET.to_owned()),
         Interlock::new(),
-        move |priority, line| {
-            let _sent = lines.send((priority, line.to_owned()));
+        move |entry: &Entry<'_>| {
+            let _sent = lines.send(common::entry_named(entry));
         },
     )
     .expect("begun");
@@ -300,8 +298,9 @@ fn its_session_s_display_server_begins_the_start_on_a_thread_of_its_own() {
         [TARGET.into(), "replace".into()]
     );
     assert_eq!(
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("the start said"),
+        of(&said
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the start said")),
         starts()
     );
 }
@@ -327,8 +326,8 @@ fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked
         &session,
         (bus.address().to_owned(), TARGET.to_owned()),
         Interlock::new(),
-        move |priority, line| {
-            let _sent = lines.send((priority, line.to_owned()));
+        move |entry: &Entry<'_>| {
+            let _sent = lines.send(common::entry_named(entry));
         },
     )
     .expect("begun");
@@ -337,8 +336,9 @@ fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked
         [TARGET.into(), "replace".into()]
     );
     assert_eq!(
-        said.recv_timeout(Timeout::Answer.duration())
-            .expect("the start said"),
+        of(&said
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the start said")),
         starts()
     );
     assert!(session.desktop().is_locked(), "the lock stays up");
@@ -354,14 +354,18 @@ fn a_session_nested_in_another_s_starts_nothing_of_it_and_says_so() {
         &session,
         (String::from(CLOSED), TARGET.to_owned()),
         Interlock::new(),
-        move |priority, line| {
-            let _sent = lines.send((priority, line.to_owned()));
+        move |entry: &Entry<'_>| {
+            let _sent = lines.send(common::entry_named(entry));
         },
     )
     .expect("begun");
     assert_eq!(
         said.try_iter().collect::<Vec<_>>(),
-        [(Priority::Info, String::from(starting::NESTED))]
+        [(
+            Priority::Info,
+            COMPOSITOR_NESTED.name,
+            String::from(starting::NESTED)
+        )]
     );
 }
 
@@ -379,19 +383,7 @@ fn a_manager_gone_with_the_call_in_flight_is_waited_for_again_and_asked_once_it_
             [TARGET.into(), "replace".into()]
         );
     }
-    assert_eq!(
-        said,
-        [
-            (
-                Priority::Notice,
-                String::from(
-                    "the person's service manager is not on the session's bus: \
-                     atomos-desktop.target starts once it is"
-                )
-            ),
-            starts()
-        ]
-    );
+    assert_eq!(said.iter().map(of).collect::<Vec<_>>(), [waits(), starts()]);
 }
 
 #[test]
@@ -406,17 +398,16 @@ fn a_start_its_end_closed_first_asks_nothing_and_says_so() {
         TARGET,
         &interlock,
         MANAGER_COMES,
-        |priority, line| {
-            said.push((priority, line.to_owned()));
+        |entry: &Entry<'_>| {
+            said.push(common::entry_named(entry));
         },
     );
     assert_eq!(
-        said,
+        said.iter().map(of).collect::<Vec<_>>(),
         [(
             Priority::Info,
-            String::from(
-                "the person's graphical session ends before atomos-desktop.target was started"
-            )
+            COMPOSITOR_SESSION_START_ABANDONED.name,
+            true
         )]
     );
     // The manager's first call is the test's own, made once the start had

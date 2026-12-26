@@ -37,7 +37,10 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::Message as Catalogued;
 use atomos_journal::notify::Supervisor;
+use atomos_journal::{Priority, Recording};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_session_manager::ending::{ASKED_AT_MOST, DIALOG, DIALOG_PATH, SHELL};
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
@@ -67,17 +70,18 @@ pub(crate) const SUSPEND: u32 = 4;
 /// GTK's `IDLE`.
 pub(crate) const IDLE: u32 = 8;
 
-/// What the service says, kept for the test to read, each write told.
+/// What the service says, kept for the test to read by the messages'
+/// identities (decision 0256), each entry told.
 #[derive(Clone, Default)]
 pub(crate) struct Journal {
-    /// Everything said so far.
-    said: Arc<Mutex<Vec<u8>>>,
-    /// Told with each write.
+    /// Every entry said so far.
+    said: Arc<Mutex<Recording>>,
+    /// Told with each entry.
     changed: Changed,
 }
 
 impl Journal {
-    /// A journal whose writes are told to `changed`.
+    /// A journal whose entries are told to `changed`.
     pub(crate) fn telling(changed: &Changed) -> Self {
         Self {
             said: Arc::default(),
@@ -85,33 +89,44 @@ impl Journal {
         }
     }
 
-    /// Everything said so far.
-    pub(crate) fn text(&self) -> String {
-        String::from_utf8_lossy(&self.said.lock().expect("the journal")).into_owned()
-    }
-
-    /// Waits until `words` have been said, looked at again with each write,
-    /// within [`Timeout::Answer`].
-    #[track_caller]
-    pub(crate) fn awaited(&self, words: &str) {
-        self.changed.awaited(words, Timeout::Answer.duration(), || {
-            self.text().contains(words)
-        });
-    }
-}
-
-impl std::io::Write for Journal {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+    /// The texts of the entries of `message` said so far, in order.
+    pub(crate) fn of(&self, message: &Catalogued) -> Vec<String> {
         self.said
             .lock()
             .expect("the journal")
-            .extend_from_slice(bytes);
-        self.changed.tell();
-        Ok(bytes.len())
+            .of(message)
+            .into_iter()
+            .map(|entry| entry.text.clone())
+            .collect()
     }
 
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+    /// The priorities of the entries of `message` said so far, in order.
+    pub(crate) fn priorities_of(&self, message: &Catalogued) -> Vec<Priority> {
+        self.said
+            .lock()
+            .expect("the journal")
+            .of(message)
+            .into_iter()
+            .map(|entry| entry.priority)
+            .collect()
+    }
+
+    /// Waits until an entry of `message` that names `datum` has been said,
+    /// looked at again with each entry, within [`Timeout::Answer`].
+    #[track_caller]
+    pub(crate) fn awaited(&self, message: &Catalogued, datum: &str) {
+        self.changed.awaited(
+            &format!("{} naming {datum:?}", message.name),
+            Timeout::Answer.duration(),
+            || self.of(message).iter().any(|text| text.contains(datum)),
+        );
+    }
+}
+
+impl atomos_journal::Journal for Journal {
+    fn record(&mut self, entry: &Entry<'_>) {
+        atomos_journal::Journal::record(&mut *self.said.lock().expect("the journal"), entry);
+        self.changed.tell();
     }
 }
 

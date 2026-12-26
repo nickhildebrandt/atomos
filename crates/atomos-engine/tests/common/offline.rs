@@ -143,7 +143,7 @@ impl Served {
                         }
                     },
                     std::thread::sleep,
-                    |_, line| eprintln!("{line}"),
+                    |_, _, line| eprintln!("{line}"),
                 );
             }
         });

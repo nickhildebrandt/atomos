@@ -10,6 +10,8 @@ use std::time::Duration;
 
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::compositor::COMPOSITOR_FRAME_STATISTICS;
 use atomos_syscall_process::process::Signal;
 use atomos_wayland::security_context::ContextAccepted;
 use atomos_wayland::socket::ListeningSocketSource;
@@ -214,8 +216,8 @@ pub fn turn<S: Screen + 'static>(
 
 /// Serves Wayland on `event_loop` -- [`event_loop`]'s, whose sources
 /// include SIGTERM, SIGINT and SIGHUP from the moment it is made -- until
-/// one of them asks the session to stop, saying each line with `say`, and
-/// saying last the frame statistics;
+/// one of them asks the session to stop, saying each entry through
+/// `record`, and saying last the frame statistics;
 /// and telling `systemd` that it is alive (`WATCHDOG=1`) every half of the
 /// time it watches for, where it watches: from the loop itself, so that a
 /// loop that stands still -- the process stopped by a signal, or caught in
@@ -228,7 +230,7 @@ pub fn turn<S: Screen + 'static>(
 pub fn serve<S: Screen + 'static>(
     session: &mut Session<S>,
     event_loop: &mut EventLoop<Session<S>>,
-    mut say: impl FnMut(Priority, &str),
+    mut record: impl FnMut(&Entry<'_>),
     systemd: &mut impl atomos_journal::notify::Supervisor,
 ) -> Result<(), Error> {
     // Half the time watched, a millisecond at the least, so that a watchdog
@@ -247,7 +249,7 @@ pub fn serve<S: Screen + 'static>(
         if stopping {
             session.give_up_screen();
         }
-        session.say_said(&mut say);
+        session.say_said(&mut record);
         if stopping {
             break;
         }
@@ -266,7 +268,11 @@ pub fn serve<S: Screen + 'static>(
         turn(event_loop, session, longest)?;
     }
     session.stop_greeter();
-    say(Priority::Info, &session.statistics().said());
+    record(&Entry::new(
+        Priority::Info,
+        &COMPOSITOR_FRAME_STATISTICS,
+        &session.statistics().said(),
+    ));
     Ok(())
 }
 

@@ -4,8 +4,8 @@
 //! compiled in and read once, the first time a place is looked up (after
 //! the window's first frame where no clock is kept).
 
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_PLACES_NOT_READ;
 use atomos_places::{Error as TableError, Place, Table};
 
 /// The table; none, said to the journal, where it does not read -- which
@@ -25,10 +25,13 @@ pub fn place(identifier: &str) -> Option<&'static Place> {
 fn read(table: Result<&'static Table, TableError>) -> Option<&'static Table> {
     table
         .inspect_err(|error| {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the table of places could not be read",
-                error,
+                &CLOCKS_PLACES_NOT_READ,
+                format_args!(
+                    "the table of places could not be read: {}",
+                    atomos_error::said(error)
+                ),
             );
         })
         .ok()

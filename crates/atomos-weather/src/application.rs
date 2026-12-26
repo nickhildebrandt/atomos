@@ -24,8 +24,9 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, Source};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{settings, translation};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::{APP_RESOURCES_NOT_REGISTERED, APP_TRANSLATIONS_NOT_BOUND};
 use atomos_weather_model::search::Found;
 
 use crate::clock::Clock;
@@ -131,10 +132,11 @@ pub fn run() -> glib::ExitCode {
 /// English.
 pub fn translate_from(directory: &Path) {
     if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
+        // The kit's error says what could not be bound, and why.
+        atomos_journal::say(
             Priority::Warning,
-            "the translations could not be bound",
-            &error,
+            &APP_TRANSLATIONS_NOT_BOUND,
+            atomos_error::said(&error),
         );
     }
 }
@@ -219,7 +221,14 @@ fn local_options(options: &glib::VariantDict) -> ControlFlow<glib::ExitCode, gio
 pub fn started(registered: Result<(), glib::Error>) {
     match registered {
         Ok(()) => resources::icons(),
-        Err(error) => journal::failed(Priority::Error, "the icons could not be registered", &error),
+        Err(error) => atomos_journal::say(
+            Priority::Error,
+            &APP_RESOURCES_NOT_REGISTERED,
+            format_args!(
+                "the icons could not be registered: {}",
+                atomos_error::said(&error)
+            ),
+        ),
     }
 }
 

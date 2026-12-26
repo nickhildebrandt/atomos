@@ -19,6 +19,8 @@ use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
+use atomos_journal::message::shell::SHELL_BUS_NOT_REACHED;
+use atomos_journal::{Priority, Recording};
 use atomos_label_colour::Colour;
 use atomos_shell::application;
 use atomos_shell::connection::Request;
@@ -1088,15 +1090,33 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
 
 fn each_component_reaches_the_providers_its_own_way() {
     let (state, _) = state();
-    application::providers_on(&state, Role::Switcher, &installed(), Ok(bus()));
+    let mut journal = Recording::default();
+    application::providers_on(
+        &state,
+        Role::Switcher,
+        &installed(),
+        Ok(bus()),
+        &mut journal,
+    );
     assert_eq!(state.provided().providers().len(), 2);
-    application::providers_on(&state, Role::Panel, &installed(), Ok(bus()));
+    application::providers_on(&state, Role::Panel, &installed(), Ok(bus()), &mut journal);
     assert_eq!(state.provided().providers().len(), 2);
+    assert_eq!(journal, Recording::default(), "a bus reached says nothing");
+    // A bus not reached is said, with why.
     application::providers_on(
         &State::new(),
         Role::Overview,
         &installed(),
         Err(glib::Error::new(gio::IOErrorEnum::NotConnected, "no bus")),
+        &mut journal,
+    );
+    assert_eq!(journal.said(), ["shell-bus-not-reached"]);
+    let unreached = &journal.of(&SHELL_BUS_NOT_REACHED)[0];
+    assert_eq!(unreached.priority, Priority::Warning);
+    assert!(
+        unreached.text.contains("session bus") && unreached.text.contains("no bus"),
+        "{}",
+        unreached.text
     );
     // The program's own components reach the bus by themselves.
     let started = application::start(

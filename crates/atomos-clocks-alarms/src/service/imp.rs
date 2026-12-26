@@ -5,13 +5,11 @@
 use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
-use atomos_journal::Priority;
 use atomos_shell_interface::serving::Served;
 use gio::subclass::prelude::*;
 
 use super::Setup;
 use crate::engine::Engine;
-use crate::journal;
 
 /// The service's subclass of `GApplication`.
 #[derive(Debug, Default)]
@@ -62,9 +60,9 @@ impl ApplicationImpl for Service {
         if let Some(connection) = self.connection.take()
             && let Some(registration) = self.registration.take()
         {
-            journal::failed_if(
+            super::told(
+                &mut atomos_journal::Process,
                 connection.unregister_object(registration),
-                Priority::Warning,
                 "the interface could not be withdrawn",
             );
         }

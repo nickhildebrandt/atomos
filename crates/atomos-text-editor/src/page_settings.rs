@@ -18,6 +18,9 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::time::Duration;
 
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::message::text_editor::TEXT_EDITOR_EDITORCONFIG_NOT_READ;
+use atomos_journal::{Journal, Priority};
 use atomos_text_editor_model::modeline::{self, Modeline};
 use atomos_text_editor_model::settings::{
     self, Font, IndentWidth, Layer, Layers, MarginPosition, Resolution, Settings, Source, Width,
@@ -491,7 +494,7 @@ impl PageSettings {
         let weak = self.downgrade();
         glib::spawn_future_local(async move {
             let answer = gio::spawn_blocking(move || editorconfig_read(&path)).await;
-            let (layer, written_with) = editorconfig_answered(answer);
+            let (layer, written_with) = editorconfig_answered(answer, &mut atomos_journal::Process);
             // The answer of page settings gone, or of a read the next one
             // overtook, is dropped.
             let _ = weak
@@ -644,29 +647,41 @@ fn read_as_latin1(document: &Document) {
 
 /// The layer the worker reading the `.editorconfig` files answered, and
 /// what they say the document is written with, matched three ways (R12.2):
-/// what it read, each file it passed over said to the journal whole
+/// what it read, each file it passed over said to `journal` whole
 /// (R13.2); or, where the files could not be matched or the worker
 /// panicked, none -- the page keeps its other settings, the document its
-/// line ends and encoding -- the journal saying why.
+/// line ends and encoding -- `journal` saying why.
 fn editorconfig_answered(
     answer: Result<Result<EditorconfigRead, std::io::Error>, Box<dyn std::any::Any + Send>>,
+    journal: &mut dyn Journal,
 ) -> (Layer, WrittenWith) {
-    match crate::worker::joined(answer) {
-        Ok(read) => {
+    match answer {
+        Ok(Ok(read)) => {
             for unread in &read.passed_over {
-                atomos_desktop_kit::journal::failed(
-                    atomos_journal::Priority::Warning,
-                    "reading an .editorconfig file",
-                    unread,
+                journal.say(
+                    Priority::Warning,
+                    &TEXT_EDITOR_EDITORCONFIG_NOT_READ,
+                    atomos_error::said(unread),
                 );
             }
             (read.layer, read.written_with)
         }
-        Err(error) => {
-            atomos_desktop_kit::journal::failed(
-                atomos_journal::Priority::Warning,
-                "reading the .editorconfig files",
-                &error,
+        Ok(Err(error)) => {
+            journal.say(
+                Priority::Warning,
+                &TEXT_EDITOR_EDITORCONFIG_NOT_READ,
+                format_args!(
+                    "the .editorconfig files could not be matched: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            (Layer::default(), WrittenWith::default())
+        }
+        Err(_) => {
+            journal.say(
+                Priority::Error,
+                &APP_WORK_PANICKED,
+                "a reading of the .editorconfig files above a document panicked",
             );
             (Layer::default(), WrittenWith::default())
         }
@@ -841,6 +856,9 @@ mod tests {
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
 
+    use atomos_journal::message::desktop::APP_WORK_PANICKED;
+    use atomos_journal::message::text_editor::TEXT_EDITOR_EDITORCONFIG_NOT_READ;
+    use atomos_journal::{Priority, Recording};
     use atomos_text_editor_model::editorconfig;
     use atomos_text_editor_model::settings::{IndentWidth, Layer, Width};
 
@@ -885,17 +903,37 @@ mod tests {
                 source: std::io::Error::from(std::io::ErrorKind::PermissionDenied),
             }],
         };
-        assert_eq!(editorconfig_answered(Ok(Ok(read))), (layer, written_with));
+        let mut journal = Recording::default();
+        assert_eq!(
+            editorconfig_answered(Ok(Ok(read)), &mut journal),
+            (layer, written_with)
+        );
         let unmatched = editorconfig_read(Path::new("relative/notes.txt"));
         assert!(unmatched.is_err(), "a relative path was matched");
         assert_eq!(
-            editorconfig_answered(Ok(unmatched)),
+            editorconfig_answered(Ok(unmatched), &mut journal),
             (Layer::default(), WrittenWith::default())
         );
         assert_eq!(
-            editorconfig_answered(Err(Box::new("the worker panicked"))),
+            editorconfig_answered(Err(Box::new("the worker panicked")), &mut journal),
             (Layer::default(), WrittenWith::default())
         );
+        assert_eq!(
+            journal.said(),
+            [
+                TEXT_EDITOR_EDITORCONFIG_NOT_READ.name,
+                TEXT_EDITOR_EDITORCONFIG_NOT_READ.name,
+                APP_WORK_PANICKED.name,
+            ]
+        );
+        assert!(
+            journal.entries[0]
+                .text
+                .starts_with("/nowhere/.editorconfig could not be read: "),
+            "the file passed over is named: {}",
+            journal.entries[0].text
+        );
+        assert_eq!(journal.entries[2].priority, Priority::Error);
     }
 
     /// Requirement: M12.22, `EditorConfig` in full: every `end_of_line` and

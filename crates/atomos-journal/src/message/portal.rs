@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The messages of atomos-portal, atomos's own portal front end (decision
+//! 0227): its end, the Settings portal and the person's settings it reads
+//! from dconf, the messages its connection let go, and each file an app
+//! asked it to move to the trash.
+
+use super::Message;
+use super::declaration::messages;
+
+messages! {
+    /// The portal could not serve, or its session bus failed, and it ended.
+    PORTAL_ENDED = Message {
+        id: 0xdc4b_b999_8b69_4030_a5d8_0499_8e04_a168,
+        name: "portal-ended",
+        subject: "The portal ended",
+        explanation: "atomos-portal, the person's atomos-portal.service, \
+                      ended with a failure, for the reason the entry says: \
+                      DBUS_SESSION_BUS_ADDRESS names no session bus, the \
+                      bus could not be reached, dconf's notices could not be \
+                      followed, org.freedesktop.portal.Desktop is held by \
+                      another program or could not be taken, or the bus \
+                      failed while it served. Until an app asks the bus for \
+                      the portal again, which starts it, apps read the \
+                      person's settings themselves and move no file to the \
+                      trash through it.",
+        remedy: "Where another program holds org.freedesktop.portal.Desktop \
+                 -- another portal front end, as xdg-desktop-portal -- end \
+                 it: one front end serves a session. Where the bus failed, \
+                 read dbus-broker's entries just before this one.",
+        finding: None,
+    };
+
+    /// The compiled schemas could not be read: the Settings portal is not
+    /// served at all.
+    PORTAL_SETTINGS_NOT_SERVED = Message {
+        id: 0x0d36_1b4e_c3d4_484a_919a_8609_6548_af39,
+        name: "portal-settings-not-served",
+        subject: "The Settings portal is not served",
+        explanation: "The portal reads the person's settings through the \
+                      desktop's compiled GSettings schemas, \
+                      /usr/share/glib-2.0/schemas/gschemas.compiled, which \
+                      could not be read or are damaged, for the reason the \
+                      entry says. The Settings portal is not served at all, \
+                      so that a toolkit reads the person's settings itself \
+                      rather than taking a setting the portal leaves out as \
+                      its own default; the Trash portal is served still.",
+        remedy: "The image lays the schemas: where they are missing or \
+                 damaged, the image is -- update it or install it again.",
+        finding: None,
+    };
+
+    /// The dconf profile could not be read: the person's settings are
+    /// served as the schemas' defaults.
+    PORTAL_SETTINGS_DEFAULTS = Message {
+        id: 0x5cbd_07b2_a1e3_4cbe_ac76_929b_0731_40a7,
+        name: "portal-settings-defaults",
+        subject: "The person's settings are served as the schemas' defaults",
+        explanation: "The portal reads the person's settings from the \
+                      databases the dconf profile names, as GSettings does. \
+                      The profile could not be read, or names what the \
+                      portal does not read, for the reason the entry says, \
+                      and every setting is served as its schema's default: \
+                      apps show the desktop's defaults, not what the person \
+                      chose. It is said once, and again only after the \
+                      profile was read in between.",
+        remedy: "See the profile the entry names -- DCONF_PROFILE, or \
+                 /etc/dconf/profile/user -- and mend it; the portal reads it \
+                 again when dconf next says it wrote the person's settings.",
+        finding: None,
+    };
+
+    /// A dconf database could not be read, and is taken as empty.
+    PORTAL_SETTINGS_DATABASE_UNREAD = Message {
+        id: 0xc6fc_dea9_9636_4b95_9bd7_877d_98a1_6e80,
+        name: "portal-settings-database-unread",
+        subject: "A dconf database is read as empty",
+        explanation: "One of the databases the dconf profile names -- the \
+                      person's own, a site's or a lock's -- could not be \
+                      read, is larger than the portal reads, or is damaged, \
+                      as the entry says, and is taken as empty: the settings \
+                      it holds are served from the databases beneath it or \
+                      the schemas' defaults. It is said once, and again only \
+                      after the database was read in between.",
+        remedy: "Where the person's own database, ~/.config/dconf/user, is \
+                 damaged, move it aside: the person's settings start anew \
+                 from the defaults. A site's database is the image's: \
+                 update it or install it again.",
+        finding: None,
+    };
+
+    /// Messages were let go while the portal waited for an answer: it asks
+    /// again who holds dconf's name and reads the settings again.
+    PORTAL_MESSAGES_LET_GO = Message {
+        id: 0x28c2_ca54_cb25_4ac1_a615_dbf1_81f4_1650,
+        name: "portal-messages-let-go",
+        subject: "Messages to the portal were let go while it waited",
+        explanation: "While the portal waited for an answer on the session \
+                      bus, more came than its connection keeps, and the \
+                      number of messages the entry names was let go: a \
+                      call among them is never answered, and the caller's \
+                      own time ends it. What was let go may have been \
+                      dconf's notice or its name changing hands, so the \
+                      portal asks again who holds dconf's name and reads the \
+                      settings again.",
+        remedy: "Nothing, where it happens now and then. Where it happens \
+                 often, a program on the session bus sends the portal more \
+                 than it asks: find it in dbus-broker's entries.",
+        finding: None,
+    };
+
+    /// A file was not moved to the trash: who asked could not be told.
+    PORTAL_TRASH_CALLER_UNKNOWN = Message {
+        id: 0x6b74_d6e4_b6de_4abd_845f_4a0f_71aa_900d,
+        name: "portal-trash-caller-unknown",
+        subject: "A file was not trashed, as the caller could not be told",
+        explanation: "The portal moves a file to the trash in the name of \
+                      the app that asks, which it tells by the unit the \
+                      caller runs in, as the bus and the kernel say it. That \
+                      could not be told, for the reason the entry says: the \
+                      bus did not answer, the caller runs as another user, \
+                      or it runs in no app's unit -- a login's process, or a \
+                      unit of the apps' slice that is no app. The call was \
+                      refused as AccessDenied, and the file stays where it \
+                      is.",
+        remedy: "Start the app as the desktop starts it -- from the \
+                 overview, or by its desktop file -- so that it runs in a \
+                 unit of its own.",
+        finding: None,
+    };
+
+    /// A file was moved to the person's trash.
+    PORTAL_FILE_TRASHED = Message {
+        id: 0x510d_cbb7_b30f_452f_b133_67a8_a8a5_93b8,
+        name: "portal-file-trashed",
+        subject: "A file was moved to the trash",
+        explanation: "The app the entry names handed the portal a file, and \
+                      the portal moved it to the person's trash under the \
+                      name the entry says, from which the person may put it \
+                      back.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A file an app asked to be trashed was not.
+    PORTAL_FILE_NOT_TRASHED = Message {
+        id: 0x9c9a_c8e6_f5ae_43b6_993f_d47c_e1f2_4bf0,
+        name: "portal-file-not-trashed",
+        subject: "A file an app asked to be trashed was not",
+        explanation: "The app the entry names handed the portal a file to \
+                      move to the trash, and it was not, for the reason the \
+                      entry says: the descriptor names no file the portal \
+                      may move -- one opened for writing alone, a link, a \
+                      file the app may not write, one that is no longer at \
+                      its path -- or the trash could not be made, is on \
+                      another file system, or has no free name. The app was \
+                      answered that nothing was trashed, and the file stays \
+                      where it is.",
+        remedy: "Where the trash is on another file system, delete the file \
+                 instead, or move it to that disk's own trash. Otherwise read \
+                 the reason: a file the app may not write is not the app's \
+                 to trash.",
+        finding: None,
+    };
+}

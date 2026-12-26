@@ -150,8 +150,9 @@ worked example for every step.
    with the model's budget and is cancelled when it no longer matters
    (rules §12). Work that tells the main thread as it goes -- batches of
    results, progress -- runs through the kit's `worker`, and holds no
-   GObject (R12.5). Errors reach the journal through `journal::failed` and the
-   person through a toast, a banner or an alert (rules §13).
+   GObject (R12.5). Errors reach the journal as messages of its catalogue
+   (R13.2) and the person through a toast, a banner or an alert (rules
+   §13).
 5. **Write the command line.** It runs through GApplication's options and
    prints through `print_literal`.
 

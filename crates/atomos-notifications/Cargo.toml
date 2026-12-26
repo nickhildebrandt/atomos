@@ -25,7 +25,8 @@ atomos-error = { workspace = true }
 # from a signalfd, so that what waits to be written is written before it
 # ends -- the compositor's loop, calloop adopted (decision 0149).
 atomos-event-loop = { workspace = true }
-# The priority of a line the journal is told.
+# The journal's one say and the daemon's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # Its names asked of the bus -- the specification's, GLib's and its own,
 # built from atomos's namespace -- each by construction (decision 0319).

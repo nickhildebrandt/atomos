@@ -38,6 +38,12 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken};
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::compositor::{
+    CALLER, COMPOSITOR_CALL_REFUSED, COMPOSITOR_INTERFACES_NOT_SERVED,
+    COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN,
+    COMPOSITOR_SCREENSHOT_TAKEN, PICTURE_SIZE, REFUSAL,
+};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::{Roots, UserUnit, group_of};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -185,6 +191,10 @@ struct Place {
     directory: tempfile::TempDir,
 }
 
+/// An entry said, as [`Place::said`] gives it, and its fields, each a name
+/// and its value.
+type SaidWithFields = ((Priority, &'static str, String), Vec<(String, String)>);
+
 impl Place {
     /// The test's process in `unit`, which the manager says is installed.
     fn in_unit(unit: &UserUnit<'_>) -> Self {
@@ -313,9 +323,31 @@ impl Place {
         }
     }
 
-    /// The lines said, as their priority and text.
-    fn said(&mut self) -> Vec<(Priority, String)> {
-        self.interfaces.take_said()
+    /// The entries said, as their priority, the name of their message and
+    /// their text.
+    fn said(&mut self) -> Vec<(Priority, &'static str, String)> {
+        self.said_with_fields()
+            .into_iter()
+            .map(|(said, _)| said)
+            .collect()
+    }
+
+    /// The entries said, each as [`Place::said`] gives it and its fields,
+    /// each a name and its value.
+    fn said_with_fields(&mut self) -> Vec<SaidWithFields> {
+        self.interfaces
+            .take_said()
+            .into_iter()
+            .map(|((priority, message, text), fields)| {
+                (
+                    (priority, message.name, text),
+                    fields
+                        .into_iter()
+                        .map(|(name, value)| (name.word().to_owned(), value))
+                        .collect(),
+                )
+            })
+            .collect()
     }
 }
 
@@ -479,15 +511,31 @@ fn a_caller_in_a_unit_allowed_takes_the_screen_as_it_shows() {
         pixels == shown,
         "the picture is the screen, the pointer in it"
     );
-    let said = place.said();
+    let noted = place.said_with_fields();
+    let said: Vec<_> = noted.iter().map(|(said, _)| said.clone()).collect();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Info);
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Info, COMPOSITOR_SCREENSHOT_TAKEN.name)
+    );
+    // Its size, and whose call it answered.
     assert!(
         said[0]
-            .1
+            .2
             .starts_with(&format!("took a picture of {WIDTH}x{HEIGHT} for :1.")),
         "{said:?}"
     );
+    // And each in a field of its own, which a reader reads.
+    let fields = &noted[0].1;
+    assert_eq!(
+        fields
+            .iter()
+            .map(|(name, _)| name.as_str())
+            .collect::<Vec<_>>(),
+        [CALLER.word(), PICTURE_SIZE.word()]
+    );
+    assert!(fields[0].1.starts_with(":1."), "{fields:?}");
+    assert_eq!(fields[1].1, format!("{WIDTH}x{HEIGHT}"));
 
     // Without the pointer: the same wherever the pointer is not.
     flash_waited_out(&mut place.world);
@@ -578,14 +626,25 @@ fn a_caller_outside_the_units_allowed_is_denied_and_it_is_said() {
         text.ends_with(&format!("may not call: {process}")),
         "{text}"
     );
-    let said = place.said();
+    let noted = place.said_with_fields();
+    let [(said, fields)] = noted.as_slice() else {
+        panic!("one entry: {noted:?}");
+    };
     assert_eq!(
         said,
-        vec![(
+        &(
             Priority::Notice,
+            COMPOSITOR_CALL_REFUSED.name,
             format!("refused a call judged in 0.000 ms: {text}")
-        )]
+        )
     );
+    // Why, as a word of its own, and the caller.
+    assert_eq!(
+        fields[1],
+        (REFUSAL.word().to_owned(), "outside-the-units".to_owned())
+    );
+    assert_eq!(fields[0].0, CALLER.word());
+    assert!(fields[0].1.starts_with(":1."), "{fields:?}");
     assert_eq!(place.interfaces.judging(), 0);
 }
 
@@ -610,10 +669,19 @@ fn an_area_off_the_screen_and_a_capture_too_soon_are_refused() {
         "a capture was taken 0 microseconds ago and its flash still shows"
     );
     let said = place.said();
-    assert_eq!(said.len(), 3, "{said:?}");
-    assert!(said[0].1.starts_with("took no picture for :1."), "{said:?}");
-    assert_eq!(said[1].0, Priority::Info);
-    assert_eq!(said[2].0, Priority::Notice);
+    assert_eq!(
+        said.iter()
+            .map(|(priority, message, _)| (*priority, *message))
+            .collect::<Vec<_>>(),
+        [
+            (Priority::Notice, COMPOSITOR_SCREENSHOT_NOT_TAKEN.name),
+            (Priority::Info, COMPOSITOR_SCREENSHOT_TAKEN.name),
+            (Priority::Notice, COMPOSITOR_SCREENSHOT_NOT_TAKEN.name)
+        ],
+        "{said:?}"
+    );
+    // Whose call it did not answer.
+    assert!(said[0].2.starts_with("took no picture for :1."), "{said:?}");
 }
 
 #[test]
@@ -809,6 +877,15 @@ fn what_the_object_does_not_have_is_answered_by_the_standard_errors() {
     assert_eq!(place.interfaces.judging(), 0);
 }
 
+/// How many of `lines`, each its priority, the name of its message and its
+/// text, say the interfaces stopped.
+fn stops_said(lines: &[(Priority, &str, String)]) -> usize {
+    lines
+        .iter()
+        .filter(|(_, message, _)| *message == COMPOSITOR_INTERFACES_STOPPED.name)
+        .count()
+}
+
 /// Verifies: REQ-NAMESPACE-7. Technique: state-transition, the name
 /// held by another connection, then a bus that ends. Oracle: observation,
 /// the bus's answer to `RequestName`.
@@ -840,9 +917,13 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
     let lines = Rc::new(RefCell::new(Vec::new()));
     let heard = Rc::clone(&lines);
-    interfaces::register(&event_loop.handle(), interfaces, move |priority, line| {
-        heard.borrow_mut().push((priority, line.to_owned()));
-    })
+    interfaces::register(
+        &event_loop.handle(),
+        interfaces,
+        move |entry: &Entry<'_>| {
+            heard.borrow_mut().push(common::entry_named(entry));
+        },
+    )
     .expect("registered");
     let sender = client.unique_name().to_string();
     let _first = client.send(&screen(false), PATIENCE).expect("sent");
@@ -864,6 +945,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     assert!(
         lines.borrow().contains(&(
             Priority::Notice,
+            COMPOSITOR_CALL_REFUSED.name,
             format!("refused a call of {sender}: {why}")
         )),
         "{:?}",
@@ -886,11 +968,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
     // bring the end, said once.
     bus.stop();
     let start = Instant::now();
-    while !lines
-        .borrow()
-        .iter()
-        .any(|(priority, _)| *priority == Priority::Error)
-    {
+    while stops_said(&lines.borrow()) == 0 {
         assert!(start.elapsed() < PATIENCE, "the end was not said");
         // The loop waits for the bus's end on its socket.
         event_loop
@@ -905,19 +983,15 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
             .dispatch(Some(Duration::ZERO), &mut world.session)
             .expect("a turn");
     }
-    let ends = lines
-        .borrow()
-        .iter()
-        .filter(|(priority, _)| *priority == Priority::Error)
-        .count();
-    assert_eq!(ends, 1, "{:?}", lines.borrow());
+    assert_eq!(stops_said(&lines.borrow()), 1, "{:?}", lines.borrow());
     let last = lines.borrow().last().cloned();
     // The socket's end read, or an answer written to it: either is the
     // bus's failure.
     assert!(
         last.as_ref()
-            .is_some_and(|(priority, line)| *priority == Priority::Error
-                && line.starts_with("the privileged interfaces stop: the session's bus failed: ")),
+            .is_some_and(|(priority, message, line)| *priority == Priority::Error
+                && *message == COMPOSITOR_INTERFACES_STOPPED.name
+                && line.contains("the session's bus failed: ")),
         "{last:?}"
     );
     // Nothing of theirs is left in the loop: the sources removed, the
@@ -1000,9 +1074,13 @@ fn in_the_session_s_loop_a_capture_is_answered_at_the_turn_its_read_back_brings(
     let _answering = manager_in_the_loop(&event_loop.handle(), &manager);
     let lines = Rc::new(RefCell::new(Vec::new()));
     let heard = Rc::clone(&lines);
-    interfaces::register(&event_loop.handle(), interfaces, move |priority, line| {
-        heard.borrow_mut().push((priority, line.to_owned()));
-    })
+    interfaces::register(
+        &event_loop.handle(),
+        interfaces,
+        move |entry: &Entry<'_>| {
+            heard.borrow_mut().push(common::entry_named(entry));
+        },
+    )
     .expect("registered");
     let serial = client.send(&screen(true), PATIENCE).expect("sent");
     let answer = Rc::new(RefCell::new(None));
@@ -1034,8 +1112,11 @@ fn in_the_session_s_loop_a_capture_is_answered_at_the_turn_its_read_back_brings(
     );
     let said = lines.borrow();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Info);
-    let line = &said[0].1;
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Info, COMPOSITOR_SCREENSHOT_TAKEN.name)
+    );
+    let line = &said[0].2;
     assert!(
         line.starts_with(&format!("took a picture of {WIDTH}x{HEIGHT} for :1.")),
         "{line}"
@@ -1069,9 +1150,10 @@ fn a_picture_s_line_says_how_long_its_read_back_took_from_the_turn_that_started_
     assert_eq!((width, height), (WIDTH, HEIGHT));
     let said = place.said();
     assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].1, COMPOSITOR_SCREENSHOT_TAKEN.name, "{said:?}");
     assert!(
         said[0]
-            .1
+            .2
             .ends_with(", judged in 0.000 ms, read back in 1234.567 ms"),
         "{said:?}"
     );
@@ -1096,8 +1178,8 @@ fn a_bus_that_ends_while_a_capture_is_read_back_leaves_nothing_of_the_interfaces
     let handle = event_loop.handle();
     let lines = Rc::new(RefCell::new(Vec::new()));
     let heard = Rc::clone(&lines);
-    interfaces::register(&handle, interfaces, move |priority, line| {
-        heard.borrow_mut().push((priority, line.to_owned()));
+    interfaces::register(&handle, interfaces, move |entry: &Entry<'_>| {
+        heard.borrow_mut().push(common::entry_named(entry));
     })
     .expect("registered");
     // The manager answers at the turn its socket brings. The read back's
@@ -1136,7 +1218,7 @@ fn a_bus_that_ends_while_a_capture_is_read_back_leaves_nothing_of_the_interfaces
         lines
             .borrow()
             .iter()
-            .any(|(priority, _)| *priority == Priority::Error)
+            .any(|(_, message, _)| *message == COMPOSITOR_INTERFACES_STOPPED.name)
     });
     // Ended, their turn is held by the capture's ping alone.
     assert_eq!(Rc::strong_count(&lines), 2, "{:?}", lines.borrow());
@@ -1150,7 +1232,7 @@ fn a_bus_that_ends_while_a_capture_is_read_back_leaves_nothing_of_the_interfaces
         lines
             .borrow()
             .iter()
-            .all(|(_, line)| !line.starts_with("took a picture")),
+            .all(|(_, message, _)| *message != COMPOSITOR_SCREENSHOT_TAKEN.name),
         "{:?}",
         lines.borrow()
     );
@@ -1235,7 +1317,11 @@ fn a_caller_in_a_unit_made_at_run_time_or_read_from_outside_usr_is_denied() {
         assert_eq!(text, format!("{sender}'s unit atomos-asking.service {why}"));
         assert_eq!(
             place.said(),
-            vec![(Priority::Notice, format!("refused a call judged in 0.000 ms: {text}"))]
+            vec![(
+                Priority::Notice,
+                COMPOSITOR_CALL_REFUSED.name,
+                format!("refused a call judged in 0.000 ms: {text}")
+            )]
         );
         // The manager was asked by its own name for the unit's object.
         let asked = place.manager().asked.pop().expect("the manager asked");
@@ -1350,6 +1436,7 @@ fn a_judgment_not_done_in_time_is_refused_at_the_next_turn_whatever_comes_late()
         place.said(),
         vec![(
             Priority::Notice,
+            COMPOSITOR_CALL_REFUSED.name,
             format!("refused a call judged in 12000.001 ms: {text}")
         )]
     );
@@ -1364,7 +1451,7 @@ fn a_judgment_not_done_in_time_is_refused_at_the_next_turn_whatever_comes_late()
 fn judged_by_a_stalled_manager(
     unit: Unit,
     stalled: Duration,
-) -> (Message, Vec<(Priority, String)>) {
+) -> (Message, Vec<(Priority, &'static str, String)>) {
     let stalled_us = i64::try_from(stalled.as_micros()).expect("microseconds");
     let mut place = Place::managed(&ASKING, Some(unit));
     let at_us = place.world.now_us();
@@ -1409,9 +1496,10 @@ fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
     let (width, height, _) = picture(answer);
     assert_eq!((width, height), (WIDTH, HEIGHT));
     assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].1, COMPOSITOR_SCREENSHOT_TAKEN.name, "{said:?}");
     assert!(
         said[0]
-            .1
+            .2
             .ends_with(", judged in 1500.000 ms, read back in 0.000 ms"),
         "{said:?}"
     );
@@ -1432,6 +1520,7 @@ fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
         said,
         vec![(
             Priority::Notice,
+            COMPOSITOR_CALL_REFUSED.name,
             format!("refused a call judged in 1500.000 ms: {text}")
         )]
     );
@@ -1440,7 +1529,7 @@ fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
 /// The answer to a call of the client in a unit the manager says is
 /// `unit`, every answer in within milliseconds but read only at the
 /// bound, by a turn of a loaded machine; and the lines it said.
-fn judged_by_a_late_turn(unit: Unit) -> (Message, Vec<(Priority, String)>) {
+fn judged_by_a_late_turn(unit: Unit) -> (Message, Vec<(Priority, &'static str, String)>) {
     let mut place = Place::managed(&ASKING, Some(unit));
     let at_us = place.world.now_us();
     place.manager().answering = false;
@@ -1467,9 +1556,10 @@ fn answers_come_in_time_but_read_late_by_a_loaded_turn_still_judge() {
     let (width, height, _) = picture(answer);
     assert_eq!((width, height), (WIDTH, HEIGHT));
     assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].1, COMPOSITOR_SCREENSHOT_TAKEN.name, "{said:?}");
     assert!(
         said[0]
-            .1
+            .2
             .ends_with(", judged in 12000.000 ms, read back in 0.000 ms"),
         "{said:?}"
     );
@@ -1487,6 +1577,7 @@ fn answers_come_in_time_but_read_late_by_a_loaded_turn_still_judge() {
         said,
         vec![(
             Priority::Notice,
+            COMPOSITOR_CALL_REFUSED.name,
             format!("refused a call judged in 12000.000 ms: {text}")
         )]
     );
@@ -1712,7 +1803,9 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
         &event_loop.handle(),
         bus.address().to_owned(),
         Callers::new(own_uid(), Roots::machine(), ALLOWED),
-        move |priority, line: &str| heard.borrow_mut().push((priority, line.to_owned())),
+        move |entry: &Entry<'_>| {
+            heard.borrow_mut().push(common::entry_named(entry));
+        },
     )
     .expect("started");
     dispatched_until(&mut event_loop, &mut world, || !lines.borrow().is_empty());
@@ -1720,6 +1813,7 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
         lines.borrow().first().cloned(),
         Some((
             Priority::Info,
+            COMPOSITOR_INTERFACES_SERVED.name,
             format!("the privileged interfaces are served as {NAME} on the session's bus")
         ))
     );
@@ -1736,7 +1830,9 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
         &event_loop.handle(),
         bus.address().to_owned(),
         Callers::new(own_uid(), Roots::machine(), ALLOWED),
-        move |priority, line: &str| heard.borrow_mut().push((priority, line.to_owned())),
+        move |entry: &Entry<'_>| {
+            heard.borrow_mut().push(common::entry_named(entry));
+        },
     )
     .expect("started");
     dispatched_until(&mut event_loop, &mut world, || {
@@ -1744,11 +1840,10 @@ fn started_on_their_own_thread_the_interfaces_leave_nothing_in_the_loop_once_don
     });
     let said = lines.borrow();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(said[0].0, Priority::Warning);
-    assert!(
-        said[0]
-            .1
-            .starts_with("the privileged interfaces are not served: the session's bus failed"),
-        "{said:?}"
+    assert_eq!(
+        (said[0].0, said[0].1),
+        (Priority::Warning, COMPOSITOR_INTERFACES_NOT_SERVED.name)
     );
+    // Why: the bus.
+    assert!(said[0].2.contains("the session's bus failed"), "{said:?}");
 }

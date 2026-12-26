@@ -22,8 +22,10 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{settings, translation};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
+use atomos_journal::message::system_settings::SYSTEM_SETTINGS_NOT_SHOWN;
 use atomos_system_settings_model::keyboard;
 use atomos_system_settings_model::panel::{ALL, Panel};
 
@@ -77,10 +79,10 @@ pub fn run() -> glib::ExitCode {
 pub fn translate_from(directory: &Path) {
     for domain in [DOMAIN, keyboard::DOMAIN] {
         if let Err(error) = translation::bind(domain, directory) {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Warning,
-                "the translations could not be bound",
-                &error,
+                &APP_TRANSLATIONS_NOT_BOUND,
+                atomos_error::said(&error),
             );
         }
     }
@@ -125,12 +127,12 @@ pub fn application(sources: Sources) -> adw::Application {
     );
     application.connect_handle_local_options(|_, options| local_options(options));
     application.connect_startup(|_| {
-        resources::registered(resources::register());
+        resources::registered(resources::register(), &mut atomos_journal::Process);
         resources::icons();
     });
     application.connect_activate({
         let sources = sources.clone();
-        move |application| shown(window(application, &sources))
+        move |application| shown(window(application, &sources), &mut atomos_journal::Process)
     });
     application
         .connect_command_line(move |application, line| commanded(application, line, &sources));
@@ -140,12 +142,19 @@ pub fn application(sources: Sources) -> adw::Application {
 /// What an activation -- a launcher's `Activate` on the bus, the dock's
 /// (decision 0239) -- shows: the `window`, made where none was open,
 /// presented, as upstream's activation presents it; where the settings a
-/// window needs are not installed, which of them is missing, said to the
-/// journal.
-pub fn shown(window: Result<Window, settings::Error>) {
+/// window needs are not installed, which of them is missing, said to
+/// `journal`.
+pub fn shown(window: Result<Window, settings::Error>, journal: &mut dyn atomos_journal::Journal) {
     match window {
         Ok(window) => window.present(),
-        Err(error) => journal::failed(Priority::Error, "the Settings could not be shown", &error),
+        Err(error) => journal.say(
+            Priority::Error,
+            &SYSTEM_SETTINGS_NOT_SHOWN,
+            format_args!(
+                "the Settings could not be shown: {}",
+                atomos_error::said(&error)
+            ),
+        ),
     }
 }
 

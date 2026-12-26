@@ -32,7 +32,8 @@ atomos-desktop-kit = { workspace = true }
 atomos-error = { workspace = true }
 # The desktop's one message type and its one printf-style filler.
 atomos-gettext = { workspace = true }
-# The journal's priorities.
+# The journal's one say and the program's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # The agent's own session as logind keeps it, found the one way a process
 # of a session is found (decision 0216).

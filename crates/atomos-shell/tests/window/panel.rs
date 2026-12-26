@@ -6,6 +6,8 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_journal::message::shell::{SHELL_COMPONENT_NOT_STARTED, SHELL_SETTINGS_NOT_OWN};
+use atomos_journal::{Priority, Recording};
 use atomos_shell::application;
 use atomos_shell::calendar::Calendar;
 use atomos_shell::connection::Request;
@@ -319,16 +321,30 @@ fn started() {
 /// own here, as the part judges the object and never what it names --
 /// runs on the settings' defaults; one that is hers reads them.
 /// Technique: state against the harness's settings, changed before the
-/// start. Oracle: the clock shows no seconds though her setting says so;
-/// handed her own directory, the settings are hers.
+/// start. Oracle: the clock shows no seconds though her setting says so,
+/// and the journal is told once, naming the place; handed her own
+/// directory, the settings are hers, and nothing is said.
 fn started_on_the_defaults_where_her_settings_are_not_hers() {
     let directory = tempfile::tempdir().expect("a test's directory");
     let link = directory.path().join("dconf");
     std::os::unix::fs::symlink(directory.path(), &link).expect("a link");
     let own = atomos_syscall::process::geteuid();
-    assert_eq!(Handed::of(directory.path(), own), Handed::HERS);
-    let handed = Handed::of(&link, own);
+    let mut journal = Recording::default();
+    assert_eq!(
+        Handed::of(directory.path(), own, &mut journal),
+        Handed::HERS
+    );
+    assert_eq!(journal, Recording::default(), "hers, nothing is said");
+    let handed = Handed::of(&link, own, &mut journal);
     assert_ne!(handed, Handed::HERS);
+    assert_eq!(journal.said(), ["shell-settings-not-own"]);
+    let foreign = &journal.of(&SHELL_SETTINGS_NOT_OWN)[0];
+    assert_eq!(foreign.priority, Priority::Warning);
+    assert!(
+        foreign.text.contains(&link.display().to_string()),
+        "{}",
+        foreign.text
+    );
     let interface = gio::Settings::new("org.gnome.desktop.interface");
     interface
         .set_boolean("clock-show-seconds", true)
@@ -361,25 +377,40 @@ fn a_refused_clock_ends_the_panel() {
     let application = crate::quitting();
     let state = State::new();
     let refused = wall_clock::Error::Timer(std::io::Error::from_raw_os_error(24));
+    let cause = atomos_error::said(&refused);
+    let mut journal = Recording::default();
     application::panel(
         &application,
         &state,
         None,
         Err(refused),
         atomos_shell::handed::Handed::HERS,
+        &mut journal,
     );
     assert!(application.windows().is_empty(), "a panel without a clock");
+    // The component did not start, which is said with why.
+    assert_eq!(journal.said(), ["shell-component-not-started"]);
+    let unstarted = &journal.of(&SHELL_COMPONENT_NOT_STARTED)[0];
+    assert_eq!(unstarted.priority, Priority::Error);
+    assert!(unstarted.text.contains(&cause), "{}", unstarted.text);
     // Without the desktop's calendar settings, weeks are not numbered.
     let calendar = application::calendar_of(&clock(), None);
     assert!(!calendar.show_weeks());
     assert_eq!(calendar.date(), "March 5 2024");
     // Without the desktop's settings, the clock keeps its format.
+    let mut journal = Recording::default();
     application::panel(
         &application,
         &state,
         None,
         Ok(clock()),
         atomos_shell::handed::Handed::HERS,
+        &mut journal,
+    );
+    assert_eq!(
+        journal,
+        Recording::default(),
+        "a panel started says nothing"
     );
     let windows = application.windows();
     assert_eq!(windows.len(), 1);

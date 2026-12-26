@@ -20,8 +20,8 @@
 
 use std::cell::RefCell;
 
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_BELL_NOT_RUNG;
 use gtk::prelude::*;
 
 use crate::resources;
@@ -91,7 +91,11 @@ impl Bell {
 /// GTK resets it (`gtk_media_stream_stream_unprepared`).
 fn said(error: Option<&glib::Error>, ringer: &dyn Fn()) {
     if let Some(error) = error {
-        journal::failed(Priority::Warning, "a bell could not ring", error);
+        atomos_journal::say(
+            Priority::Warning,
+            &CLOCKS_BELL_NOT_RUNG,
+            format_args!("a sound could not be played: {}", atomos_error::said(error)),
+        );
         ringer();
     }
 }

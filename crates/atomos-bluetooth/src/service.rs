@@ -67,7 +67,13 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::names::ObjectPath;
 use atomos_error::said;
-use atomos_journal::Priority;
+use atomos_journal::message::settingsd::{
+    SETTINGSD_BLUETOOTH_CALLER_UNPLACED, SETTINGSD_BLUETOOTH_CONNECTION_ENDED,
+    SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN, SETTINGSD_BLUETOOTH_CONNECTION_REFUSED,
+    SETTINGSD_BLUETOOTH_PAIRING_ALLOWED, SETTINGSD_BLUETOOTH_PAIRING_WITHHELD,
+    SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED,
+};
+use atomos_journal::{Priority, Said};
 use atomos_syscall::event::PollFlags;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Call, Message, Reply};
@@ -145,8 +151,9 @@ pub struct Service {
     /// The digits the person is shown to type on a device, until its
     /// pairing ends: the client says them once, as [`Event::Shown`].
     shown: Option<Notice>,
-    /// What happened that the journal is to hear.
-    notes: Vec<(Priority, String)>,
+    /// What happened that the journal is to hear: entries of the settings
+    /// daemon's messages, which hosts the service.
+    notes: Vec<Said>,
 }
 
 /// One connection.
@@ -257,15 +264,19 @@ impl Service {
     pub fn lock(&mut self, locked: bool, bluetooth: &mut Bluetooth) -> Result<(), client::Error> {
         let newly = locked && !self.locked;
         if locked != self.locked {
-            self.notes.push((
-                Priority::Info,
-                if locked {
-                    "the session is held as locked: nothing pairs"
-                } else {
-                    "the session is held as unlocked: pairing may be asked again"
-                }
-                .to_owned(),
-            ));
+            self.notes.push(if locked {
+                (
+                    Priority::Info,
+                    &SETTINGSD_BLUETOOTH_PAIRING_WITHHELD,
+                    "the session is held as locked: nothing pairs".to_owned(),
+                )
+            } else {
+                (
+                    Priority::Info,
+                    &SETTINGSD_BLUETOOTH_PAIRING_ALLOWED,
+                    "the session is held as unlocked: pairing may be asked again".to_owned(),
+                )
+            });
         }
         self.locked = locked;
         if newly {
@@ -275,7 +286,7 @@ impl Service {
     }
 
     /// What happened that the journal is to hear, since the last call.
-    pub fn notes(&mut self) -> Vec<(Priority, String)> {
+    pub fn notes(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.notes)
     }
 
@@ -375,7 +386,11 @@ impl Service {
                 Ok(Some(taken)) => taken,
                 Ok(None) => return,
                 Err(error) => {
-                    self.notes.push((Priority::Error, said(&error)));
+                    self.notes.push((
+                        Priority::Error,
+                        &SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN,
+                        said(&error),
+                    ));
                     return;
                 }
             };
@@ -386,6 +401,7 @@ impl Service {
                     if let Some(refusal) = unplaced {
                         self.notes.push((
                             Priority::Notice,
+                            &SETTINGSD_BLUETOOTH_CALLER_UNPLACED,
                             format!(
                                 "a caller's unit could not be read, and it may not pair: {}",
                                 said(&refusal)
@@ -407,6 +423,7 @@ impl Service {
             };
             self.notes.push((
                 Priority::Warning,
+                &SETTINGSD_BLUETOOTH_CONNECTION_REFUSED,
                 format!("a connection was ended at once: {}", said(&rejection)),
             ));
         }
@@ -447,6 +464,7 @@ impl Service {
             if let Err(error) = outcome {
                 self.notes.push((
                     Priority::Notice,
+                    &SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED,
                     format!(
                         "the search on {adapter} could not be {verb}: {}",
                         said(&error)
@@ -462,8 +480,11 @@ impl Service {
         for (id, why) in ended {
             self.callers.remove(id);
             if let Some(why) = why {
-                self.notes
-                    .push((Priority::Notice, format!("a connection was ended: {why}")));
+                self.notes.push((
+                    Priority::Notice,
+                    &SETTINGSD_BLUETOOTH_CONNECTION_ENDED,
+                    format!("a connection was ended: {why}"),
+                ));
             }
         }
     }

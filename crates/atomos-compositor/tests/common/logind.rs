@@ -18,7 +18,7 @@ use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection, PROPERTIES};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
-use atomos_journal::Priority;
+use atomos_journal::Said;
 use atomos_testkit::bus::{Call, Record};
 use atomos_testkit::logind::{
     self as stand_in, Departure, MANAGER as MANAGER_INTERFACE, SESSION as SESSION_INTERFACE, State,
@@ -464,7 +464,7 @@ pub(crate) fn libinput_seat(bus: &Bus) -> Seat {
 }
 
 /// What `session` said once it read what logind said.
-pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<(Priority, String)> {
+pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<Said> {
     let started = Instant::now();
     loop {
         session

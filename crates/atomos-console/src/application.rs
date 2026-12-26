@@ -22,8 +22,9 @@ use adw::prelude::*;
 use atomos_console_model::command_line::{self, Refusal};
 use atomos_console_model::zoom::Scale;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{settings, translation};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::{APP_RESOURCES_NOT_REGISTERED, APP_TRANSLATIONS_NOT_BOUND};
 
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
@@ -118,10 +119,10 @@ pub fn arguments_of(arguments: &[String]) -> Result<Vec<String>, Refusal> {
 /// Binds the Console's messages to the catalogues under `directory`.
 pub fn translate_from(directory: &Path) {
     if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
+        atomos_journal::say(
             Priority::Warning,
-            "the translations could not be bound",
-            &error,
+            &APP_TRANSLATIONS_NOT_BOUND,
+            atomos_error::said(&error),
         );
     }
 }
@@ -131,10 +132,13 @@ pub fn translate_from(directory: &Path) {
 pub fn started(registered: Result<(), glib::Error>) {
     match registered {
         Ok(()) => resources::icons(),
-        Err(error) => journal::failed(
+        Err(error) => atomos_journal::say(
             Priority::Error,
-            "the status icons could not be registered",
-            &error,
+            &APP_RESOURCES_NOT_REGISTERED,
+            format_args!(
+                "the status icons could not be registered: {}",
+                atomos_error::said(&error)
+            ),
         ),
     }
 }

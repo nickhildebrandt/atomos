@@ -50,6 +50,12 @@ use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::session_manager::{
+    SESSION_END_ALLOWANCE_UNKNOWN, SESSION_END_ASKED, SESSION_END_CONFIRMED,
+    SESSION_END_DIALOG_NOT_CLOSED, SESSION_END_MADE, SESSION_END_NOT_CONFIRMED,
+    SESSION_END_NOT_MADE, SESSION_INHIBITION_HELD, SESSION_INHIBITION_NOT_FORWARDED,
+    SESSION_INHIBITION_REFUSED, SESSION_INHIBITION_RELEASED, SESSION_MANAGER_SERVING,
+};
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
@@ -213,9 +219,9 @@ impl Service {
                 name: interface::NAME.word(),
             });
         }
-        say(
-            journal,
+        journal.say(
             Priority::Info,
+            &SESSION_MANAGER_SERVING,
             format_args!(
                 "serving {} for the person {}: the apps' inhibitions forwarded to logind",
                 interface::NAME,
@@ -351,9 +357,9 @@ impl Service {
         let cookie = match self.held.hold(inhibition) {
             Ok(cookie) => cookie,
             Err(refusal) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &SESSION_INHIBITION_REFUSED,
                     format_args!("an inhibition of {who} refused: {refusal}"),
                 );
                 return Ok(interface::refusal(call, &refusal.to_string())?);
@@ -366,9 +372,9 @@ impl Service {
                     format!("held at logind as {what}")
                 }
                 Err(error) => {
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Warning,
+                        &SESSION_INHIBITION_NOT_FORWARDED,
                         format_args!(
                             "logind holds no {what} for {who}, the session's end is asked still: {}",
                             said(&error)
@@ -379,9 +385,9 @@ impl Service {
             },
             None => "held by the session alone".to_owned(),
         };
-        say(
-            journal,
+        journal.say(
             Priority::Info,
+            &SESSION_INHIBITION_HELD,
             format_args!(
                 "inhibition {cookie} of {who} ({:#x}, {reason:?}): {forwarded}",
                 flags.bits()
@@ -420,9 +426,9 @@ impl Service {
         for (cookie, inhibition) in gone {
             // The descriptor closed: logind lets go of its inhibitor.
             self.forwarded.remove(cookie);
-            say(
-                journal,
+            journal.say(
                 Priority::Info,
+                &SESSION_INHIBITION_RELEASED,
                 format_args!("inhibition {cookie} of {} let go", named(inhibition)),
             );
             let signal = interface::inhibitor_signal("InhibitorRemoved", *cookie)?;
@@ -479,11 +485,6 @@ impl Service {
         let before = self.held.inhibited();
         let gone = self.held.left(name);
         if !gone.is_empty() {
-            say(
-                journal,
-                Priority::Info,
-                format_args!("{name} left the bus holding {} inhibition(s)", gone.len()),
-            );
             self.released(&gone, before, journal)?;
         }
         if let Some(asking) = self.asking.take_if(|asking| asking.shell == name) {
@@ -501,31 +502,23 @@ impl Service {
         journal: &mut dyn atomos_journal::Journal,
     ) {
         match answer {
-            Answer::Kept => say(
-                journal,
+            Answer::Kept => journal.say(
                 Priority::Notice,
+                &SESSION_END_NOT_CONFIRMED,
                 format_args!(
                     "the {} was not confirmed: the session goes on",
                     asking.end.word()
                 ),
             ),
             Answer::Confirmed(end) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Notice,
+                    &SESSION_END_CONFIRMED,
                     format_args!("the {} confirmed", end.word()),
                 );
-                if let Err(why) = self.ended(end, journal) {
-                    say(
-                        journal,
-                        Priority::Error,
-                        format_args!(
-                            "the {} confirmed could not be made: {}",
-                            end.word(),
-                            said(&why)
-                        ),
-                    );
-                }
+                // An end not made is said where it is found, as an error:
+                // the person confirmed it, and no call waits for its answer.
+                let _unmade = self.ended(end, Priority::Error, journal);
             }
         }
     }
@@ -533,9 +526,9 @@ impl Service {
     /// The question to the person closed unanswered in its time: the
     /// dialog told to close, and the session kept.
     fn closed(&mut self, asking: &Asking, journal: &mut dyn atomos_journal::Journal) {
-        say(
-            journal,
+        journal.say(
             Priority::Notice,
+            &SESSION_END_NOT_CONFIRMED,
             format_args!(
                 "the person did not answer about the {} in time: the dialog closed, the session goes on",
                 asking.end.word()
@@ -552,9 +545,9 @@ impl Service {
             .map_err(connection::Error::from)
             .and_then(|call| self.session.call(&call, ANSWER));
         if let Err(error) = closed {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &SESSION_END_DIALOG_NOT_CLOSED,
                 format_args!("the shell's dialog could not be closed: {}", said(&error)),
             );
         }
@@ -575,7 +568,7 @@ impl Service {
             )?);
         }
         match ending::course(mode, self.held.holding(Flags::LOGOUT)) {
-            Course::Now => Ok(match self.ended(end, journal) {
+            Course::Now => Ok(match self.ended(end, Priority::Warning, journal) {
                 Ok(()) => interface::answered(call, Vec::new())?,
                 Err(why) => interface::refusal(call, &said(&why))?,
             }),
@@ -605,13 +598,13 @@ impl Service {
             .map_err(session_bus)?
         else {
             if busy.is_empty() {
-                return Ok(self.ended(end, journal));
+                return Ok(self.ended(end, Priority::Warning, journal));
             }
             let why = Unmade::NoShell {
                 end: end.word(),
                 apps: names.join(", "),
             };
-            say(journal, Priority::Warning, said(&why));
+            journal.say(Priority::Warning, &SESSION_END_NOT_MADE, said(&why));
             return Ok(Err(why));
         };
         let paths = busy
@@ -631,9 +624,9 @@ impl Service {
             .with_body(body)?;
         match self.session.call(&open, ANSWER) {
             Ok(_) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Notice,
+                    &SESSION_END_ASKED,
                     format_args!(
                         "the {} asked of the person, the busy apps listed: {}",
                         end.word(),
@@ -651,7 +644,7 @@ impl Service {
             // dialog that opens after its call gave up is closed.
             Err(error) => {
                 let why = Unmade::NotAsked(error);
-                say(journal, Priority::Warning, said(&why));
+                journal.say(Priority::Warning, &SESSION_END_NOT_MADE, said(&why));
                 self.close(&shell, journal);
                 Ok(Err(why))
             }
@@ -660,8 +653,15 @@ impl Service {
 
     /// The session's `end` made: `Err` with logind's words where it was
     /// refused or could not be asked -- a bus gone fails the next read,
-    /// which ends the service.
-    fn ended(&mut self, end: End, journal: &mut dyn atomos_journal::Journal) -> Result<(), Unmade> {
+    /// which ends the service -- said at `unmade`: an error where the
+    /// person confirmed the end and no call answers them, a warning where
+    /// the call that asked is refused with it.
+    fn ended(
+        &mut self,
+        end: End,
+        unmade: Priority,
+        journal: &mut dyn atomos_journal::Journal,
+    ) -> Result<(), Unmade> {
         let asked = match end {
             End::Logout => self.graphical_session().and_then(|session| {
                 let session = session.ok_or(connection::Error::Unexpected { method: "Display" })?;
@@ -673,9 +673,9 @@ impl Service {
         };
         match asked {
             Ok(_) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Notice,
+                    &SESSION_END_MADE,
                     format_args!("the {} asked of logind", end.word()),
                 );
                 Ok(())
@@ -685,7 +685,7 @@ impl Service {
                     end: end.word(),
                     source,
                 };
-                say(journal, Priority::Warning, said(&why));
+                journal.say(unmade, &SESSION_END_NOT_MADE, said(&why));
                 Err(why)
             }
         }
@@ -720,9 +720,9 @@ impl Service {
                 .and_then(|body| body.first().and_then(Value::string).map(str::to_owned))
         });
         if let Err(error) = &asked {
-            say(
-                journal,
+            journal.say(
                 Priority::Warning,
+                &SESSION_END_ALLOWANCE_UNKNOWN,
                 format_args!(
                     "logind did not say whether the machine may end: {}",
                     said(error)
@@ -782,21 +782,4 @@ fn session_bus(source: connection::Error) -> Error {
         bus: "session",
         source,
     }
-}
-
-/// Says `text` to the journal at `priority`, as the service's line.
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(
-    journal: &mut dyn atomos_journal::Journal,
-    priority: Priority,
-    text: impl std::fmt::Display,
-) {
-    journal.record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-session-manager: {text}"),
-    ));
 }

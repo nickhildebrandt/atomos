@@ -20,9 +20,9 @@ use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_desktop_kit::operations::launcher;
 use atomos_journal::Priority;
+use atomos_journal::message::system_settings::SYSTEM_SETTINGS_PICTURE_NOT_READ;
 use atomos_system_settings_model::panel::Panel;
 use atomos_system_settings_model::sound;
 use atomos_system_settings_model::view::{Kind, View};
@@ -336,10 +336,13 @@ fn picture(item: &glib::Object) -> gtk::Widget {
                     if item.property::<String>("value") == file {
                         avatar.set_custom_image(read.as_ref().ok().and_then(Option::as_ref));
                         if let Err(error) = read {
-                            journal::failed(
+                            atomos_journal::say(
                                 Priority::Notice,
-                                "the person's picture could not be read",
-                                &error,
+                                &SYSTEM_SETTINGS_PICTURE_NOT_READ,
+                                format_args!(
+                                    "the person's picture {file} could not be read: {}",
+                                    atomos_error::said(&error)
+                                ),
                             );
                         }
                     }

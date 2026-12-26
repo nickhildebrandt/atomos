@@ -177,6 +177,19 @@ impl Machine {
         }
     }
 
+    /// The file the processors' steal is read from, where it is measured.
+    #[must_use]
+    pub fn steal_from(&self) -> Option<&Path> {
+        self.processors.as_deref()
+    }
+
+    /// The control group's `memory.pressure` its stalls are read from,
+    /// where they are measured.
+    #[must_use]
+    pub fn stalls_from(&self) -> Option<&Path> {
+        self.stall.as_deref()
+    }
+
     /// What the dispatch budget leaves out, as the compositor says it at
     /// its start.
     #[must_use]
@@ -340,6 +353,11 @@ mod tests {
             }
         );
         assert_eq!(read.on(), Some(1));
+        assert_eq!(machine.steal_from(), Some(at.join("stat").as_path()));
+        assert_eq!(
+            machine.stalls_from(),
+            Some(at.join("memory.pressure").as_path())
+        );
         assert_eq!(
             machine.said(),
             format!(
@@ -366,6 +384,10 @@ mod tests {
             let read = machine.sample(own());
             assert_eq!(read, Sample::default());
             assert_eq!(read.on(), None);
+            assert_eq!(
+                (machine.steal_from().is_some(), machine.stalls_from()),
+                (machine.processors.is_some(), machine.stall.as_deref())
+            );
             assert_eq!(
                 machine.said(),
                 "a client is charged only the processor time its requests used: the \

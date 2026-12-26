@@ -526,7 +526,7 @@ fn conversing(
             });
         },
         std::thread::sleep,
-        crate::say,
+        crate::said_accepting(&mut atomos_journal::Process),
     );
 }
 

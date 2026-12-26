@@ -24,6 +24,7 @@ use atomos_compositor::input::Event;
 use atomos_compositor::paint::{self, View};
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
 use atomos_compositor::time::{Monotonic, now_us};
+use atomos_journal::message::compositor::COMPOSITOR_SCREEN_FAILURE;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
@@ -439,10 +440,10 @@ fn a_move_the_device_fails_is_said_and_the_session_goes_on() {
     let _said = world.session.take_said();
     world.session.screen().committing = Committing::Failing;
     settle(&mut world);
-    let said = world.session.take_said();
+    let said = common::named(world.session.take_said());
     assert!(
-        said.iter()
-            .any(|(_, line)| line == "the pointer could not be moved: the display's file descriptor failed: the card is gone"),
+        said.iter().any(|(_, message, line)| *message == COMPOSITOR_SCREEN_FAILURE.name
+            && line == "the pointer could not be moved: the display's file descriptor failed: the card is gone"),
         "{said:?}"
     );
     assert!(world.session.screen().active.is_empty(), "still in front");

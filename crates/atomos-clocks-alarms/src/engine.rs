@@ -31,13 +31,17 @@ use atomos_clocks_model::alarm::State;
 use atomos_clocks_model::record::{self, Record};
 use atomos_clocks_model::schedule::{self, Event, Reading, Schedule};
 use atomos_clocks_model::sound::TIMER_SOUND;
-use atomos_journal::Priority;
+use atomos_error::said;
+use atomos_journal::message::clocks_alarms::{
+    ALARMS_BELL_SILENT, ALARMS_CLOCKS_REFUSED, ALARMS_KEPT_LEFT_OUT, ALARMS_SCHEDULE_NOT_WRITTEN,
+};
+use atomos_journal::{Journal, Priority};
 
-use crate::bell::Bell;
+use crate::bell::{self, Bell};
 use crate::clocks::{Clocks, Fired};
 use crate::live;
 use crate::wake::Waker;
-use crate::{journal, messages, store};
+use crate::{messages, store};
 
 /// The identifier of the notification of a timer that ended, one for all
 /// timers, as Clocks had it.
@@ -353,7 +357,11 @@ impl Engine {
         self.clocks
             .reading()
             .map_err(|error| {
-                journal::failed(Priority::Error, "the clocks could not be read", &error);
+                atomos_journal::say(
+                    Priority::Error,
+                    &ALARMS_CLOCKS_REFUSED,
+                    format_args!("the clocks could not be read: {}", said(&error)),
+                );
             })
             .ok()
     }
@@ -485,10 +493,9 @@ impl Engine {
             return;
         }
         match next {
-            Some((rung, file)) => journal::failed_if(
+            Some((rung, file)) => silent(
+                &mut atomos_journal::Process,
                 self.bell.ring(file, rung != Rung::Timer, rung.fade()),
-                Priority::Warning,
-                "the bell could not ring",
             ),
             None => self.bell.stop(),
         }
@@ -503,10 +510,10 @@ impl Engine {
         };
         let value = store::schedule_value(&self.schedule.borrow(), &now.moment);
         if let Err(error) = store::write(path, &value) {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the alarms and timers could not be kept",
-                &error,
+                &ALARMS_SCHEDULE_NOT_WRITTEN,
+                format_args!("the alarms and timers could not be kept: {}", said(&error)),
             );
         }
     }
@@ -557,10 +564,13 @@ fn kept(path: &std::path::Path, clocks: &Clocks) -> Result<Schedule, Error> {
         Ok(Some(value)) => value,
         Ok(None) => return Ok(Schedule::default()),
         Err(error @ store::Error::NotNormal { .. }) => {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the alarms and timers kept are written anew",
-                &error,
+                &ALARMS_KEPT_LEFT_OUT,
+                format_args!(
+                    "the alarms and timers kept are written anew: {}",
+                    said(&error)
+                ),
             );
             return Ok(Schedule::default());
         }
@@ -569,11 +579,51 @@ fn kept(path: &std::path::Path, clocks: &Clocks) -> Result<Schedule, Error> {
     let now = clocks.reading().map_err(Error::Clocks)?;
     let (schedule, refused) = store::schedule(&value, &now.moment);
     for error in &refused {
-        journal::failed(
+        atomos_journal::say(
             Priority::Warning,
-            "a kept alarm or timer was left out",
-            error,
+            &ALARMS_KEPT_LEFT_OUT,
+            format_args!("a kept alarm or timer was left out: {}", said(error)),
         );
     }
     Ok(schedule)
+}
+
+/// Says in `journal` that the bell could not ring, where `rung` failed: a
+/// failure the engine only reports, which no test's silent sink makes.
+#[track_caller]
+fn silent(journal: &mut dyn Journal, rung: Result<(), bell::Error>) {
+    if let Err(error) = rung {
+        journal.say(
+            Priority::Warning,
+            &ALARMS_BELL_SILENT,
+            format_args!("the bell could not ring: {}", said(&error)),
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_journal::Recording;
+    use atomos_journal::message::clocks_alarms::ALARMS_BELL_SILENT;
+
+    use super::silent;
+    use crate::bell;
+
+    /// Equivalence: a bell that rang says nothing; one that could not ring
+    /// says why, as an instance of its message.
+    #[test]
+    fn a_bell_that_could_not_ring_is_said() {
+        let mut journal = Recording::default();
+        silent(&mut journal, Ok(()));
+        assert_eq!(journal.said(), Vec::<&str>::new());
+        let error = bell::Error::Incomplete { part: "bus" };
+        let cause = atomos_error::said(&error);
+        silent(&mut journal, Err(error));
+        assert_eq!(journal.said(), [ALARMS_BELL_SILENT.name]);
+        assert!(
+            journal.entries[0].text.ends_with(&cause),
+            "{}",
+            journal.entries[0].text
+        );
+    }
 }

@@ -18,6 +18,11 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::Recording;
+use atomos_journal::message::console_host::{
+    CONSOLE_HOST_CALL_REFUSED, CONSOLE_HOST_SHELL_ENDED, CONSOLE_HOST_SHELL_STARTED,
+    CONSOLE_HOST_SHELL_STATE_UNKNOWN,
+};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
@@ -190,6 +195,16 @@ fn a_shell_starts_as_the_person_on_a_terminal_that_works() {
         "-ixon\r\n-ixoff\r\n"
     );
     drop(terminal);
+    // Said as started, the unit's name and the caller's.
+    assert!(
+        world
+            .said
+            .of(&CONSOLE_HOST_SHELL_STARTED)
+            .iter()
+            .any(|text| text.contains(&unit) && text.contains(CONSOLE)),
+        "{:?}",
+        world.said.of(&CONSOLE_HOST_SHELL_STARTED)
+    );
     world.end().expect("the service ends with its bus");
 }
 
@@ -647,7 +662,7 @@ fn a_shell_s_end_is_said_though_a_job_it_left_holds_its_terminal_open() {
     terminal.showing("left");
     assert_eq!(
         world.exited(PATIENCE),
-        Some((unit, interface::EXITED, 3)),
+        Some((unit.clone(), interface::EXITED, 3)),
         "the end of the shell, with its status"
     );
     // The job it left holds the terminal: no end of it has come.
@@ -658,7 +673,17 @@ fn a_shell_s_end_is_said_though_a_job_it_left_holds_its_terminal_open() {
         ),
         "the terminal is still open"
     );
+    // Said in the journal too, with its code and status, once the
+    // service is done.
+    let said = world.said.clone();
     world.end().expect("the service ends with its bus");
+    assert!(
+        said.of(&CONSOLE_HOST_SHELL_ENDED)
+            .iter()
+            .any(|text| text.contains(&unit) && text.ends_with("code 1, status 3")),
+        "{:?}",
+        said.of(&CONSOLE_HOST_SHELL_ENDED)
+    );
 }
 
 #[test]
@@ -873,6 +898,12 @@ fn what_is_no_method_of_the_service_s_is_refused_and_signals_are_passed_over() {
             .expect("a body"),
         nothing_runs()
     );
+    // Each refusal said, by the method refused.
+    let refused = world.said.of(&CONSOLE_HOST_CALL_REFUSED);
+    assert!(
+        refused.iter().any(|text| text.contains("Close")),
+        "{refused:?}"
+    );
     world.end().expect("the service ends with its bus");
 }
 
@@ -908,7 +939,7 @@ fn the_service_ends_when_idle_and_refuses_a_name_another_holds() {
         kernel: atomos_console_host::inspect::Kernel::default(),
         idle: Timeout::Answer.duration(),
     };
-    let taken = service::run(&mut second, &settings).expect_err("taken");
+    let taken = service::run(&mut second, &settings, &mut Recording::default()).expect_err("taken");
     assert!(matches!(taken, service::Error::Taken));
     assert_eq!(
         taken.to_string(),
@@ -1060,6 +1091,16 @@ fn a_shell_s_end_the_manager_cannot_say_is_asked_again() {
     let (_terminal, unit) = Terminal::of(&mut answer);
     assert_eq!(world.exited(Duration::from_millis(900)), None);
     assert!(!world.service.as_ref().expect("the service").is_finished());
+    // Said as unknown, and asked again.
+    assert!(
+        world
+            .said
+            .of(&CONSOLE_HOST_SHELL_STATE_UNKNOWN)
+            .iter()
+            .any(|text| text.contains(&unit)),
+        "{:?}",
+        world.said.of(&CONSOLE_HOST_SHELL_STATE_UNKNOWN)
+    );
     world.systemd.state.lock().expect("the state").fault = Fault::Quiet;
     assert_eq!(world.exited(PATIENCE), Some((unit, interface::EXITED, 4)));
     world.end().expect("the service ends with its bus");
@@ -1209,7 +1250,8 @@ fn a_manager_that_cannot_list_its_shells_keeps_the_service_from_starting() {
         kernel: atomos_console_host::inspect::Kernel::default(),
         idle: Timeout::Answer.duration(),
     };
-    let refused = service::run(&mut connection, &settings).expect_err("refused");
+    let refused =
+        service::run(&mut connection, &settings, &mut Recording::default()).expect_err("refused");
     assert!(
         matches!(
             &refused,

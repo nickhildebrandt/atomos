@@ -47,8 +47,8 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_calculator_model::text::Text;
 use atomos_calculator_model::workspace::worksheet::{KeptWindow, MOST_TABS, Worksheet};
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
 use gtk::gdk::Key;
 
 use crate::messages::{self, translated};
@@ -592,7 +592,10 @@ impl Window {
         if split_view.is_collapsed() {
             split_view.set_show_sidebar(shown);
         } else {
-            written(self.settings().set_boolean(keys::SHOW_HISTORY, shown));
+            written(
+                keys::SHOW_HISTORY,
+                self.settings().set_boolean(keys::SHOW_HISTORY, shown),
+            );
             self.place_history();
         }
     }
@@ -908,9 +911,16 @@ fn titled(tab_view: &adw::TabView, page: &adw::TabPage) {
     page.set_title(&free);
 }
 
-/// Says in the journal a setting that could not be written.
-fn written(result: Result<(), glib::BoolError>) {
+/// Says in the journal the setting `key` where it could not be written.
+fn written(key: &str, result: Result<(), glib::BoolError>) {
     if let Err(error) = result {
-        journal::failed(Priority::Warning, "a setting could not be written", &error);
+        atomos_journal::say(
+            Priority::Warning,
+            &APP_SETTING_NOT_WRITTEN,
+            format_args!(
+                "the setting {key} could not be written: {}",
+                atomos_error::said(&error)
+            ),
+        );
     }
 }

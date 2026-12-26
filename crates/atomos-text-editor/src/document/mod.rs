@@ -21,6 +21,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
+use atomos_journal::message::text_editor::TEXT_EDITOR_DRAFT_NOT_DELETED;
 use atomos_text_editor_model::position::Position;
 use atomos_text_editor_model::session::{
     Language as SessionLanguage, Position as SessionPosition, Selection,
@@ -1596,10 +1597,14 @@ async fn deleted(draft: &gio::File) {
     if let Err(error) = draft.delete_future(glib::Priority::DEFAULT).await
         && !error.matches(gio::IOErrorEnum::NotFound)
     {
-        atomos_desktop_kit::journal::failed(
+        atomos_journal::say(
             atomos_journal::Priority::Warning,
-            "deleting a draft",
-            &error,
+            &TEXT_EDITOR_DRAFT_NOT_DELETED,
+            format_args!(
+                "the draft {} could not be deleted: {}",
+                draft.uri(),
+                atomos_error::said(&error)
+            ),
         );
     }
 }

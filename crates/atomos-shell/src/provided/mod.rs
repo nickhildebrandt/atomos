@@ -26,8 +26,9 @@ mod imp;
 
 use std::collections::BTreeMap;
 
-use atomos_desktop_kit::{journal, translation};
+use atomos_desktop_kit::translation;
 use atomos_journal::Priority;
+use atomos_journal::message::shell::{SHELL_PROVIDER_ACTION_FAILED, SHELL_PROVIDER_NOT_ANSWERED};
 use atomos_shell_interface::interface::ITEMS_CHANGED;
 use atomos_shell_interface::items;
 use atomos_shell_model::clock::{self, Format};
@@ -213,10 +214,13 @@ impl Provided {
             async move {
                 match providers::items_of(&bus, &provider, kind.interface()).await {
                     Ok(items) => model.set_items(kind, &provider.bus_name, items),
-                    Err(error) => journal::failed(
+                    Err(error) => atomos_journal::say(
                         Priority::Notice,
-                        "a provider's items were not taken",
-                        &error,
+                        &SHELL_PROVIDER_NOT_ANSWERED,
+                        format_args!(
+                            "a provider's items were not taken: {}",
+                            atomos_error::said(&error)
+                        ),
                     ),
                 }
             }
@@ -245,10 +249,13 @@ impl Provided {
         };
         match read {
             Ok(items) => self.set_items(kind, provider, items),
-            Err(error) => journal::failed(
+            Err(error) => atomos_journal::say(
                 Priority::Notice,
-                "a provider's items were not taken",
-                &error,
+                &SHELL_PROVIDER_NOT_ANSWERED,
+                format_args!(
+                    "the items {provider} announced were not taken: {}",
+                    atomos_error::said(&error)
+                ),
             ),
         }
     }
@@ -359,7 +366,11 @@ impl Provided {
         if let (Some(action), Some((bus, provider))) = (action, self.reach(&item.provider())) {
             glib::spawn_future_local(async move {
                 if let Err(error) = providers::activate_action(&bus, &provider, &action).await {
-                    journal::failed(Priority::Warning, "a provider's action failed", &error);
+                    atomos_journal::say(
+                        Priority::Warning,
+                        &SHELL_PROVIDER_ACTION_FAILED,
+                        format_args!("a provider's action failed: {}", atomos_error::said(&error)),
+                    );
                 }
             });
         }
@@ -414,7 +425,14 @@ impl Provided {
                     let found = match found {
                         Ok(found) => found,
                         Err(error) => {
-                            journal::failed(Priority::Notice, "a search provider failed", &error);
+                            atomos_journal::say(
+                                Priority::Notice,
+                                &SHELL_PROVIDER_NOT_ANSWERED,
+                                format_args!(
+                                    "a search provider's results could not be asked for: {}",
+                                    atomos_error::said(&error)
+                                ),
+                            );
                             return;
                         }
                     };
@@ -439,7 +457,14 @@ impl Provided {
                             }
                         }
                         Err(error) => {
-                            journal::failed(Priority::Notice, "a search provider failed", &error);
+                            atomos_journal::say(
+                                Priority::Notice,
+                                &SHELL_PROVIDER_NOT_ANSWERED,
+                                format_args!(
+                                    "a search provider did not describe its results: {}",
+                                    atomos_error::said(&error)
+                                ),
+                            );
                         }
                     }
                 }
@@ -485,10 +510,13 @@ impl Provided {
                 )
                 .await;
                 if let Err(error) = opened {
-                    journal::failed(
+                    atomos_journal::say(
                         Priority::Warning,
-                        "a search result could not be opened",
-                        &error,
+                        &SHELL_PROVIDER_ACTION_FAILED,
+                        format_args!(
+                            "a search result could not be opened: {}",
+                            atomos_error::said(&error)
+                        ),
                     );
                 }
             });

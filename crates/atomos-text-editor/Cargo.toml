@@ -33,12 +33,14 @@ adw = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The desktop's one way of filling a translated message's placeholders,
 # upstream's printf style (`%s`, `%d`, `%N$s`), so that every translation
 # taken over from GNOME Text Editor fills as it was written.
 atomos-gettext = { workspace = true }
-# A failure said whole, with every cause under it (§5d rule 39).
+# The journal's one say and the program's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # The desktop's one matching: the open popover's search, and what of a row
 # it highlights (decision 0205).

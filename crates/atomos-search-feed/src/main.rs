@@ -16,26 +16,14 @@ use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 
 use atomos_journal::Priority;
+use atomos_journal::message::search_feed::{
+    SEARCH_FEED_CONNECTION_NOT_SERVED, SEARCH_FEED_NOT_STARTED,
+};
 use atomos_search_feed::service::{self, Scope};
 
 /// What the program is asked, where it is asked anything else.
 const USAGE: &str =
     "usage: atomos-search-feed (its socket unit runs it, a connection on standard input)";
-
-/// Says `text` to the journal at `priority`, through the process's
-/// journal (decision 0256), from the line that calls it: the one place the
-/// program writes a line (§5d rule 27).
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-fn say(priority: Priority, text: impl std::fmt::Display) {
-    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-search-feed: {text}"),
-    ));
-}
 
 fn main() -> ExitCode {
     // It ends when its work is done, often right after its last line:
@@ -48,13 +36,20 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     if !arguments.is_empty() {
-        say(Priority::Error, USAGE);
+        atomos_journal::say(Priority::Error, &SEARCH_FEED_NOT_STARTED, USAGE);
         return ExitCode::from(2);
     }
     match served() {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            say(Priority::Warning, atomos_error::said(&error));
+            atomos_journal::say(
+                Priority::Warning,
+                &SEARCH_FEED_CONNECTION_NOT_SERVED,
+                format_args!(
+                    "the connection was not served: {}",
+                    atomos_error::said(&error)
+                ),
+            );
             ExitCode::FAILURE
         }
     }

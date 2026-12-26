@@ -24,6 +24,7 @@ role = "service"
 # and the session's bus, which the privileged interfaces are served on
 # (decision 0219).
 atomos-dbus = { workspace = true }
+# A failure said whole, with every cause under it (section 5d rule 39).
 atomos-error = { workspace = true }
 # The event loop the display, the listening socket, the DRM device, the
 # seat's devices and logind's bus, and SIGTERM and SIGINT by signalfd, are
@@ -32,7 +33,8 @@ atomos-event-loop = { workspace = true }
 # The pixels: EGL, GLES and GBM behind a safe interface, the graphics
 # exception of CONTRIBUTING section 3 (decision 0113).
 atomos-graphics = { workspace = true }
-# A failure said whole, with every cause under it (section 5d rule 39).
+# The journal's one say and the compositor's messages of its catalogue (section 5d
+# rule 27, decision 0256).
 atomos-journal = { workspace = true }
 # A kiosk's administrator's chord and the longest its screen stays lit, in
 # the one form its configuration writes them.

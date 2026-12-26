@@ -21,6 +21,11 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::Priority;
+use atomos_journal::message::notifications::{
+    NOTIFICATIONS_NOT_SERVED, NOTIFICATIONS_RECORD_NOT_READ, NOTIFICATIONS_RECORD_NOT_WRITTEN,
+    NOTIFICATIONS_RECORD_WRITTEN_AGAIN, NOTIFICATIONS_SERVING, NOTIFICATIONS_STOPPING,
+};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_notifications::pacing::{INTERVAL, TURN};
 use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
@@ -35,8 +40,55 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-notifications");
 /// How long the bus, the daemon and each answer are waited for.
 const PATIENCE: Duration = Timeout::Answer.duration();
 
-/// The line the daemon ends with when its bus goes away.
-const BUS_GONE: &str = "<3>the bus closed the connection";
+/// What begins a line the daemon says on its standard error as an entry of
+/// `message` at `priority`, `<6>[notifications-serving] `: how its entries
+/// are read, by their identity, never by their prose (decision 0256).
+fn entry_of(priority: Priority, message: &atomos_journal::message::Message) -> String {
+    format!("<{}>[{}] ", priority.level(), message.name)
+}
+
+/// Holds `line` an entry of `message` at `priority`; what it says after.
+#[track_caller]
+fn said_as(line: &str, priority: Priority, message: &atomos_journal::message::Message) -> String {
+    line.strip_prefix(&entry_of(priority, message))
+        .unwrap_or_else(|| {
+            panic!(
+                "no entry of {} at {}: {line}",
+                message.name,
+                priority.word()
+            )
+        })
+        .to_owned()
+}
+
+/// Holds `line` the daemon's word that it serves `count` notifications
+/// from `record`.
+#[track_caller]
+fn serving(line: &str, count: usize, record: &Path) {
+    let said = said_as(line, Priority::Info, &NOTIFICATIONS_SERVING);
+    assert!(
+        said.split_whitespace()
+            .any(|word| word == count.to_string())
+            && said.contains(&record.display().to_string()),
+        "{line}"
+    );
+}
+
+/// Holds `line` the daemon's word that it stops, as `signal` asked.
+#[track_caller]
+fn stopping(line: &str, signal: &str) {
+    let said = said_as(line, Priority::Notice, &NOTIFICATIONS_STOPPING);
+    assert!(said.contains(signal), "{line}");
+}
+
+/// Holds `line` the daemon's end as its bus goes away: the bus's error.
+#[track_caller]
+fn bus_gone(line: &str) {
+    assert_eq!(
+        said_as(line, Priority::Error, &NOTIFICATIONS_NOT_SERVED),
+        "the bus closed the connection"
+    );
+}
 
 /// A connection to `bus` that owns the shell's name, as the shell's does.
 fn the_shell(bus: &Bus) -> Connection {
@@ -241,10 +293,7 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     let record = state.path().join("atomos/notifications");
     let bus = Bus::start("notifications");
     let (daemon, line) = Daemon::start(&bus, state.path());
-    assert_eq!(
-        line,
-        format!("<6>serving 0 notification(s) from {}", record.display())
-    );
+    serving(&line, 0, &record);
     let mut client = bus.connect();
     let mut shell = the_shell(&bus);
     assert_eq!(notify(&mut client, "First"), 1);
@@ -257,13 +306,10 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     );
     // Both on disk within a second.
     on_disk(&record, 2);
-    assert_eq!(daemon.end(bus), BUS_GONE);
+    bus_gone(&daemon.end(bus));
     let bus = Bus::start("notifications");
     let (daemon, line) = Daemon::start(&bus, state.path());
-    assert_eq!(
-        line,
-        format!("<6>serving 2 notification(s) from {}", record.display())
-    );
+    serving(&line, 2, &record);
     let mut client = bus.connect();
     let mut shell = the_shell(&bus);
     assert_eq!(summaries(&mut shell), ["First", "Second"]);
@@ -271,7 +317,7 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     // -- and written as the bus goes.
     assert_eq!(notify(&mut client, "Third"), 3);
     assert_eq!(notify(&mut client, "Fourth"), 4);
-    assert_eq!(daemon.end(bus), BUS_GONE);
+    bus_gone(&daemon.end(bus));
     assert_eq!(recorded(&record), 4);
 }
 
@@ -291,7 +337,7 @@ fn a_burst_is_written_whole_without_a_stop() {
     // last change, as the pacer's own tests hold it, and waited for here
     // as long as the bus is.
     on_disk(&record, PER_APP);
-    assert_eq!(daemon.end(bus), BUS_GONE);
+    bus_gone(&daemon.end(bus));
 }
 
 #[test]
@@ -307,16 +353,13 @@ fn sigterm_right_after_a_burst_leaves_every_notification_on_disk() {
     // The first written at once, the rest waiting for their second.
     let (succeeded, said) = daemon.stop();
     assert!(succeeded, "{said}");
-    assert_eq!(said, "<5>stopping, as SIGTERM asked");
+    stopping(&said, "SIGTERM");
     assert_eq!(recorded(&record), 20);
     let (daemon, line) = Daemon::start(&bus, state.path());
-    assert_eq!(
-        line,
-        format!("<6>serving 20 notification(s) from {}", record.display())
-    );
+    serving(&line, 20, &record);
     let mut shell = the_shell(&bus);
     assert_eq!(summaries(&mut shell).len(), 20);
-    assert_eq!(daemon.end(bus), BUS_GONE);
+    bus_gone(&daemon.end(bus));
 }
 
 /// The members of the shell's interface's signals that came to `bus`,
@@ -406,7 +449,7 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
         Vec::new(),
     );
     assert_eq!(shell_signals(&mut bystander), Vec::<String>::new());
-    assert_eq!(daemon.end(bus), BUS_GONE);
+    bus_gone(&daemon.end(bus));
 }
 
 #[test]
@@ -417,13 +460,10 @@ fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
     std::fs::write(&record, "not a record\n").expect("written");
     let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
-    assert!(line.starts_with("<4>"), "{line}");
-    assert!(line.ends_with("; starting with no notifications"), "{line}");
-    assert_eq!(
-        daemon.line(),
-        format!("<6>serving 0 notification(s) from {}", record.display())
-    );
-    assert_eq!(daemon.end(bus), BUS_GONE);
+    let said = said_as(&line, Priority::Warning, &NOTIFICATIONS_RECORD_NOT_READ);
+    assert!(said.contains(&record.display().to_string()), "{line}");
+    serving(&daemon.line(), 0, &record);
+    bus_gone(&daemon.end(bus));
 }
 
 #[test]
@@ -433,7 +473,9 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
     let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
-    assert!(line.starts_with("<4>"), "{line}");
+    let record = state.path().join("atomos/notifications");
+    let said = said_as(&line, Priority::Warning, &NOTIFICATIONS_RECORD_NOT_READ);
+    assert!(said.contains(&record.display().to_string()), "{line}");
     let _serving = daemon.line();
     let mut client = bus.connect();
     let mut shell = the_shell(&bus);
@@ -442,8 +484,8 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     }
     // Said once, however often it is tried again.
     let refused = daemon.line();
-    assert!(refused.starts_with("<3>"), "{refused}");
-    assert!(refused.ends_with("; tried again each second"), "{refused}");
+    let said = said_as(&refused, Priority::Error, &NOTIFICATIONS_RECORD_NOT_WRITTEN);
+    assert!(said.contains(&record.display().to_string()), "{refused}");
     assert_eq!(summaries(&mut shell).len(), 20);
     // A second try or more, each failing unsaid.
     #[expect(
@@ -453,10 +495,12 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     std::thread::sleep(2 * INTERVAL);
     // The disk is given back: the next try writes what waited.
     std::fs::remove_file(state.path().join("atomos")).expect("the file removed");
-    assert_eq!(daemon.line(), "<6>the record is written again");
-    assert_eq!(recorded(&state.path().join("atomos/notifications")), 20);
+    let again = daemon.line();
+    let said = said_as(&again, Priority::Info, &NOTIFICATIONS_RECORD_WRITTEN_AGAIN);
+    assert!(said.contains(&record.display().to_string()), "{again}");
+    assert_eq!(recorded(&record), 20);
     // Nothing waits as the bus goes: the next line is its going.
-    assert_eq!(daemon.end(bus), BUS_GONE);
+    bus_gone(&daemon.end(bus));
 }
 
 #[test]
@@ -469,16 +513,16 @@ fn a_record_it_cannot_write_is_tried_once_more_as_it_stops() {
     let mut client = bus.connect();
     assert_eq!(notify(&mut client, "Kept in memory"), 1);
     let refused = daemon.line();
-    assert!(refused.starts_with("<3>"), "{refused}");
+    said_as(&refused, Priority::Error, &NOTIFICATIONS_RECORD_NOT_WRITTEN);
     // Still waiting: tried as it stops, and said again, since what that
     // last try does not write is lost.
     let pid = Pid::from_raw(i32::try_from(daemon.child.id()).expect("a pid")).expect("a pid");
     kill_process(pid, Signal::TERM).expect("SIGTERM sent");
     let again = daemon.line();
-    assert!(again.starts_with("<3>"), "{again}");
+    said_as(&again, Priority::Error, &NOTIFICATIONS_RECORD_NOT_WRITTEN);
     let (succeeded, said) = daemon.stop();
     assert!(succeeded, "{said}");
-    assert_eq!(said, "<5>stopping, as SIGTERM asked");
+    stopping(&said, "SIGTERM");
 }
 
 #[test]
@@ -525,7 +569,7 @@ fn a_flood_of_calls_holds_back_neither_a_stop_nor_its_write() {
         4 * TURN
     );
     assert_eq!(recorded(&record), PER_APP);
-    assert_eq!(daemon.end(bus), BUS_GONE);
+    bus_gone(&daemon.end(bus));
 }
 
 #[test]
@@ -549,9 +593,21 @@ fn another_owner_of_its_name_ends_it() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!out.status.success(), "{out:?}");
     assert_eq!(
-        String::from_utf8_lossy(&out.stderr),
-        "<3>org.freedesktop.Notifications has another owner on the session bus\n"
+        ended_saying(&out.stderr),
+        "org.freedesktop.Notifications has another owner on the session bus"
     );
+}
+
+/// What the daemon said on `stderr` as it ended failed: its one line, an
+/// entry of [`NOTIFICATIONS_NOT_SERVED`], and the why it says.
+#[track_caller]
+fn ended_saying(stderr: &[u8]) -> String {
+    let said = String::from_utf8_lossy(stderr);
+    let line = said
+        .strip_suffix('\n')
+        .filter(|line| !line.contains('\n'))
+        .unwrap_or_else(|| panic!("not one line: {said:?}"));
+    said_as(line, Priority::Error, &NOTIFICATIONS_NOT_SERVED)
 }
 
 #[test]
@@ -562,8 +618,8 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!no_bus.status.success(), "{no_bus:?}");
     assert_eq!(
-        String::from_utf8_lossy(&no_bus.stderr),
-        "<3>DBUS_SESSION_BUS_ADDRESS names no session bus\n"
+        ended_saying(&no_bus.stderr),
+        "DBUS_SESSION_BUS_ADDRESS names no session bus"
     );
     let no_state = Run::new(PROGRAM)
         .env("DBUS_SESSION_BUS_ADDRESS", atomos_testkit::bus::CLOSED)
@@ -573,8 +629,8 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!no_state.status.success(), "{no_state:?}");
     assert_eq!(
-        String::from_utf8_lossy(&no_state.stderr),
-        "<3>neither XDG_STATE_HOME nor HOME is set: there is no place to keep the notifications\n"
+        ended_saying(&no_state.stderr),
+        "neither XDG_STATE_HOME nor HOME is set: there is no place to keep the notifications"
     );
     // A bus that is not there: the client's failure, said whole.
     let home = tempfile::tempdir().expect("a home");
@@ -585,10 +641,7 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!gone.status.success(), "{gone:?}");
-    assert!(
-        String::from_utf8_lossy(&gone.stderr).starts_with("<3>"),
-        "{gone:?}"
-    );
+    assert!(!ended_saying(&gone.stderr).is_empty(), "{gone:?}");
 }
 
 #[test]

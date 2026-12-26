@@ -30,8 +30,8 @@ use atomos_clocks_model::alarm::{Alarm, State};
 use atomos_clocks_model::record;
 use atomos_clocks_model::span;
 use atomos_clocks_model::text::Text;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_ALARM_RECORD_LEFT_OUT;
 use jiff::Timestamp;
 
 use crate::alarm_item::AlarmItem;
@@ -132,7 +132,11 @@ impl AlarmFace {
             .filter_map(|kept| {
                 record::alarm(kept)
                     .inspect_err(|error| {
-                        journal::failed(Priority::Warning, "an alarm is left out", error);
+                        atomos_journal::say(
+                            Priority::Warning,
+                            &CLOCKS_ALARM_RECORD_LEFT_OUT,
+                            format_args!("an alarm is left out: {}", atomos_error::said(error)),
+                        );
                     })
                     .ok()
             })

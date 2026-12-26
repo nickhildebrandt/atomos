@@ -27,6 +27,7 @@ use atomos_event_loop::{
 };
 use atomos_journal::Priority;
 use atomos_journal::accepting::FIRST_PAUSE;
+use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_syscall::process::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource, Unbound};
@@ -321,8 +322,9 @@ fn a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on() {
             assert_eq!(said, &None);
         } else {
             {
-                let (priority, line) = said.as_ref().expect("the failure said");
+                let (priority, message, line) = said.as_ref().expect("the failure said");
                 assert_eq!(*priority, Priority::Error);
+                assert_eq!(*message, &CONNECTION_NOT_ACCEPTED);
                 let times = number + 1;
                 assert!(
                     line.starts_with(&format!(
@@ -344,8 +346,8 @@ fn a_refused_accept_is_waited_out_and_said_and_the_loop_goes_on() {
     let failed = refusals(&seen);
     let ended = &seen[seen.len() - 2];
     assert!(
-        matches!(ended, Accepted::Resumed((Priority::Info, line))
-            if *line == format!("atomos-0: accepting again, after {failed} failure(s) in a row")),
+        matches!(ended, Accepted::Resumed((Priority::Info, message, line))
+            if *message == &ACCEPTING_AGAIN && *line == format!("atomos-0: accepting again, after {failed} failure(s) in a row")),
         "{ended:?}"
     );
     // And the next client is taken as any is.
@@ -386,12 +388,13 @@ fn a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting
     dispatched(&mut event_loop, &mut seen, |seen| refusals(seen) == 1);
     let Accepted::Refused {
         pause,
-        said: Some((Priority::Error, line)),
+        said: Some((Priority::Error, message, line)),
     } = &seen[1]
     else {
         panic!("the refusal said: {seen:?}");
     };
     assert_eq!(*pause, FIRST_PAUSE);
+    assert_eq!(*message, &CONNECTION_NOT_ACCEPTED);
     assert!(
         line.starts_with("atomos-0: a connection could not be accepted, 1 time(s) in a row: "),
         "{line}"
@@ -400,8 +403,8 @@ fn a_connection_taken_with_the_last_descriptor_is_handed_over_and_only_a_waiting
     drop(exhausted);
     dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 2);
     assert!(
-        matches!(&seen[2], Accepted::Resumed((Priority::Info, line))
-            if line == "atomos-0: accepting again, after 1 failure(s) in a row"),
+        matches!(&seen[2], Accepted::Resumed((Priority::Info, message, line))
+            if *message == &ACCEPTING_AGAIN && line == "atomos-0: accepting again, after 1 failure(s) in a row"),
         "{seen:?}"
     );
     assert!(matches!(seen[3], Accepted::Client { .. }), "{seen:?}");
@@ -423,8 +426,8 @@ fn a_socket_taken_out_of_the_loop_while_it_waits_waits_on_when_put_back() {
     event_loop.handle().enable(token).expect("put back");
     dispatched(&mut event_loop, &mut seen, |seen| clients(seen) == 1);
     assert!(
-        matches!(&seen[1], Accepted::Resumed((Priority::Info, line))
-            if line == "atomos-0: accepting again, after 1 failure(s) in a row"),
+        matches!(&seen[1], Accepted::Resumed((Priority::Info, message, line))
+            if *message == &ACCEPTING_AGAIN && line == "atomos-0: accepting again, after 1 failure(s) in a row"),
         "{seen:?}"
     );
 }
@@ -600,7 +603,7 @@ fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
     let Accepted::Refused { said, .. } = &seen[0] else {
         panic!("a refusal expected: {seen:?}");
     };
-    let (_, line) = said.as_ref().expect("the first failure said");
+    let (_, _, line) = said.as_ref().expect("the first failure said");
     assert!(
         line.starts_with(
             "the sandbox's socket of an unnamed app: a connection could not be accepted"

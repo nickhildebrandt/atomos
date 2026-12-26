@@ -807,10 +807,18 @@ fn identity(remote: &Remote, connect: Duration, within: Duration) -> Result<Iden
 fn renderer_of(remote: &Remote, boot: &str) -> String {
     let boot = format!("--boot={boot}");
     let unit = format!("--unit={}", record::SESSION_UNIT);
+    let fields = format!("--output-fields={}", record::FIELDS);
     step(
         remote,
         CONNECT,
-        &["journalctl", "--quiet", &boot, &unit, "--output=cat"],
+        &[
+            "journalctl",
+            "--quiet",
+            &boot,
+            &unit,
+            "--output=export",
+            &fields,
+        ],
         None,
         STEP,
     )

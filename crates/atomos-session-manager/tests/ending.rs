@@ -18,6 +18,12 @@ use std::time::Duration;
 
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::Priority;
+use atomos_journal::message::session_manager::{
+    SESSION_END_ALLOWANCE_UNKNOWN, SESSION_END_ASKED, SESSION_END_CONFIRMED,
+    SESSION_END_DIALOG_NOT_CLOSED, SESSION_END_MADE, SESSION_END_NOT_CONFIRMED,
+    SESSION_END_NOT_MADE,
+};
 use atomos_session_manager::interface::GENERAL_ERROR;
 use atomos_testkit::timeout::Timeout;
 
@@ -110,6 +116,7 @@ fn a_held_end_with_no_shell_to_ask_is_refused_and_the_session_kept() {
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
     assert_eq!(session.logind.calls("PowerOff"), Vec::<Vec<Value>>::new());
     session.journal.awaited(
+        &SESSION_END_NOT_MADE,
         "busy apps hold the logout off (de.ts13.atomos.Files), and no shell is there to ask the person",
     );
 }
@@ -162,9 +169,9 @@ fn a_question_unanswered_in_its_time_is_closed_and_the_session_kept() {
     session.awaited("the dialog closed", || {
         dialog.calls("Close") == [Vec::<Value>::new()]
     });
-    session.journal.awaited(
-        "the person did not answer about the logout in time: the dialog closed, the session goes on",
-    );
+    session
+        .journal
+        .awaited(&SESSION_END_NOT_CONFIRMED, "logout");
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
     // The person may ask again.
     session
@@ -199,7 +206,7 @@ fn a_held_logout_opens_the_shell_s_dialog_with_the_busy_apps_and_a_cancel_keeps_
     dialog.emit(dialog_signal("Canceled"));
     session
         .journal
-        .awaited("the logout was not confirmed: the session goes on");
+        .awaited(&SESSION_END_NOT_CONFIRMED, "logout");
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
     // Asked again, as the person may.
     session
@@ -215,10 +222,15 @@ fn a_confirmed_logout_ends_the_graphical_session() {
     let dialog = shell(&session, false);
     session.inhibit("de.ts13.atomos.Files", "Copying 3 files", LOGOUT);
     session.call("Logout", vec![0_u32.into()]).expect("asked");
+    session
+        .journal
+        .awaited(&SESSION_END_ASKED, "de.ts13.atomos.Files");
     dialog.emit(dialog_signal("ConfirmedLogout"));
     session.awaited("the session terminated", || {
         session.logind.paths("Terminate") == [SESSION]
     });
+    session.journal.awaited(&SESSION_END_CONFIRMED, "logout");
+    session.journal.awaited(&SESSION_END_MADE, "logout");
 }
 
 /// Verifies: R23.15. Technique: state-transition. Oracle: specification.
@@ -272,7 +284,7 @@ fn only_the_shell_that_was_asked_answers_for_the_person() {
     dialog.emit(dialog_signal("Closed"));
     session
         .journal
-        .awaited("the logout was not confirmed: the session goes on");
+        .awaited(&SESSION_END_NOT_CONFIRMED, "logout");
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
 }
 
@@ -286,7 +298,7 @@ fn the_shell_gone_while_it_asks_keeps_the_session() {
     dialog.stop();
     session
         .journal
-        .awaited("the logout was not confirmed: the session goes on");
+        .awaited(&SESSION_END_NOT_CONFIRMED, "logout");
     assert_eq!(session.logind.paths("Terminate"), Vec::<String>::new());
 }
 
@@ -297,12 +309,12 @@ fn a_shell_that_refuses_to_ask_refuses_the_end() {
     let dialog = shell(&session, true);
     session.inhibit("de.ts13.atomos.Files", "Copying 3 files", LOGOUT);
     assert_eq!(refused(session.call("Reboot", Vec::new())), GENERAL_ERROR);
-    session.journal.awaited("the shell did not ask the person");
-    assert_eq!(session.logind.calls("Reboot"), Vec::<Vec<Value>>::new());
-    // A dialog that opened after all is told to close.
     session
         .journal
-        .awaited("the shell's dialog could not be closed");
+        .awaited(&SESSION_END_NOT_MADE, "the shell did not ask the person");
+    assert_eq!(session.logind.calls("Reboot"), Vec::<Vec<Value>>::new());
+    // A dialog that opened after all is told to close.
+    session.journal.awaited(&SESSION_END_DIALOG_NOT_CLOSED, "");
     assert_eq!(dialog.calls("Close"), [Vec::<Value>::new()]);
 }
 
@@ -318,7 +330,9 @@ fn logind_s_refusal_of_an_end_is_the_call_s_answer() {
         GENERAL_ERROR
     );
     assert_eq!(refused(session.call("Shutdown", Vec::new())), GENERAL_ERROR);
-    session.journal.awaited("logind refused the power-off");
+    session
+        .journal
+        .awaited(&SESSION_END_NOT_MADE, "logind refused the power-off");
 }
 
 /// Verifies: R23.15. Technique: state-transition. Oracle: specification.
@@ -382,7 +396,14 @@ fn a_logout_logind_cannot_name_the_person_for_is_refused() {
         refused(session.call("Logout", vec![2_u32.into()])),
         GENERAL_ERROR
     );
-    session.journal.awaited("logind refused the logout");
+    session
+        .journal
+        .awaited(&SESSION_END_NOT_MADE, "logind refused the logout");
+    // Refused with the call that asked: a warning.
+    assert_eq!(
+        session.journal.priorities_of(&SESSION_END_NOT_MADE),
+        [Priority::Warning]
+    );
 }
 
 /// Verifies: R23.15. Technique: state-transition. Oracle: specification.
@@ -396,9 +417,15 @@ fn a_confirmed_end_logind_refuses_is_said_and_the_session_goes_on() {
     session.inhibit("de.ts13.atomos.Files", "Copying 3 files", LOGOUT);
     session.call("Shutdown", Vec::new()).expect("asked");
     dialog.emit(dialog_signal("ConfirmedShutdown"));
+    session.journal.awaited(&SESSION_END_CONFIRMED, "power-off");
     session
         .journal
-        .awaited("the power-off confirmed could not be made: logind refused the power-off");
+        .awaited(&SESSION_END_NOT_MADE, "logind refused the power-off");
+    // Confirmed by the person, and no call to answer them: an error.
+    assert_eq!(
+        session.journal.priorities_of(&SESSION_END_NOT_MADE),
+        [Priority::Error]
+    );
     // The session goes on, the machine's sleep held off still.
     assert!(!let_go(
         &session.inhibitors.lock().expect("the inhibitors")[0]
@@ -416,7 +443,5 @@ fn whether_the_machine_may_end_is_false_where_logind_cannot_say() {
         value(session.call("CanReboot", Vec::new())),
         Value::Boolean(false)
     );
-    session
-        .journal
-        .awaited("logind did not say whether the machine may end");
+    session.journal.awaited(&SESSION_END_ALLOWANCE_UNKNOWN, "");
 }

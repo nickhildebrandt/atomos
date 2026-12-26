@@ -9,6 +9,7 @@ use std::thread::JoinHandle;
 
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_journal::Recording;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_portal::call::PATH;
 use atomos_portal::dconf;
@@ -89,7 +90,7 @@ pub(crate) fn places(home: &Path) -> Places {
 /// name taken before this returns, as the program does both before it
 /// serves: its thread hands back what it said to the journal when the bus
 /// stops.
-pub(crate) fn serving(bus: &Bus, places: Places) -> JoinHandle<String> {
+pub(crate) fn serving(bus: &Bus, places: Places) -> JoinHandle<Recording> {
     serving_after(bus, places, || {})
 }
 
@@ -99,8 +100,8 @@ pub(crate) fn serving_after(
     bus: &Bus,
     places: Places,
     between: impl FnOnce(),
-) -> JoinHandle<String> {
-    let mut journal = Vec::new();
+) -> JoinHandle<Recording> {
+    let mut journal = Recording::default();
     let mut portal = Portal::new(places, &mut journal);
     between();
     let mut connection = bus.connect();
@@ -122,8 +123,18 @@ pub(crate) fn serving_after(
         portal
             .serve(&mut connection, &mut journal)
             .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
-        String::from_utf8(journal).expect("text")
+        journal
     })
+}
+
+/// The texts of the entries of `message` in `journal`, in order: what the
+/// portal said, read by its messages' identities (decision 0256).
+pub(crate) fn said(journal: &Recording, message: &atomos_journal::message::Message) -> Vec<String> {
+    journal
+        .of(message)
+        .into_iter()
+        .map(|entry| entry.text.clone())
+        .collect()
 }
 
 /// A call of `member` of `interface` on the portal's object, holding `body`.

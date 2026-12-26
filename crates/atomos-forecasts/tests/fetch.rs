@@ -20,6 +20,10 @@ use std::thread::JoinHandle;
 use atomos_forecasts::fetch::{Error, Fetched, Fetcher, LARGEST_TRANSFER, configuration};
 use atomos_forecasts::interface::{Cause, Request};
 use atomos_forecasts::service::{Answer, Service};
+use atomos_journal::Priority;
+use atomos_journal::message::forecasts::{
+    FORECASTS_FETCHED, FORECASTS_NOT_FETCHED, FORECASTS_PRODUCT_DEPRECATED,
+};
 
 use common::{MODIFIED, Moved, NOW, PATH, Said, cache_in, oslo, oslo_answer, packed};
 
@@ -209,10 +213,11 @@ fn met_s_lifetime_is_followed_by_the_machine_s_clock_and_a_deprecation_said_once
         "\r\nDate: Mon, 21 Dec 2026 01:07:13 GMT\r\nExpires: Mon, 21 Dec 2026 01:37:13 GMT",
     );
     assert_eq!(forecast.expires, NOW + 1_800);
-    assert!(said.lines().contains(
-        "<6>atomos-forecasts: MET answered 203, a forecast current for 1800 s
-"
-    ));
+    assert!(
+        said.carried(&FORECASTS_FETCHED, Priority::Info, &["203", " 1800 s"]),
+        "{:?}",
+        said.recording()
+    );
     // The clock two hours slow: half an hour from now, not two and a half.
     clock.to(1_800);
     let (forecast, heard) = current(
@@ -221,9 +226,11 @@ fn met_s_lifetime_is_followed_by_the_machine_s_clock_and_a_deprecation_said_once
     assert_eq!(heard.header("if-modified-since"), Some(MODIFIED));
     assert_eq!(forecast.expires, NOW + 1_800 + 1_800);
     // Each 203 said once that day.
-    let warned = "<4>atomos-forecasts: MET answered 203: locationforecast 2.0 is deprecated, \
-                  and the service is to move to its successor\n";
-    assert_eq!(said.lines().matches(warned).count(), 1, "{}", said.lines());
+    let warned = || {
+        said.texts(&FORECASTS_PRODUCT_DEPRECATED, Priority::Warning)
+            .len()
+    };
+    assert_eq!(warned(), 1, "{:?}", said.recording());
     // An Expires of 0, one that is no date, and one before Date: none,
     // and a minute.
     for (at, expires) in [
@@ -247,7 +254,7 @@ fn met_s_lifetime_is_followed_by_the_machine_s_clock_and_a_deprecation_said_once
     clock.to(86_400 + 3_780);
     let (forecast, _) = current("");
     assert_eq!(forecast.expires, NOW + 86_400 + 3_780 + 1_800);
-    assert_eq!(said.lines().matches(warned).count(), 2, "{}", said.lines());
+    assert_eq!(warned(), 2, "{:?}", said.recording());
 }
 
 #[test]
@@ -273,11 +280,15 @@ fn an_answer_that_is_no_forecast_is_not_asked_again_before_its_lifetime() {
         Answer::Unavailable(Cause::Malformed)
     );
     server.join().expect("heard");
+    // Said with its wait, the answer's own lifetime, and its cause.
     assert!(
-        said.lines()
-            .contains("and is asked again in 600 s: MET's answer is no forecast"),
-        "{}",
-        said.lines()
+        said.carried(
+            &FORECASTS_NOT_FETCHED,
+            Priority::Warning,
+            &[" 600 s: ", "MET's answer is no forecast"]
+        ),
+        "{:?}",
+        said.recording()
     );
     // The server is gone: a request would be a failure of the network.
     clock.to(599);

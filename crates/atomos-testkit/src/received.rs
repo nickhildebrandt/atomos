@@ -247,7 +247,7 @@ fn serving(
             answered(&current, shared, connection);
         },
         pause,
-        |_, _| {},
+        |_, _, _| {},
     );
 }
 

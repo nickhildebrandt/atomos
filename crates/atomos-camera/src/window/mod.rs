@@ -44,8 +44,11 @@ use atomos_camera_model::mode::Wanted;
 use atomos_camera_model::path::{self, Drawing, Path, Unit};
 use atomos_camera_model::{camera, mode, orientation};
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::camera::{
+    CAMERA_CAMERAS_NOT_LISTED, CAMERA_DECODER_REPLACED, CAMERA_FAILED, CAMERA_FRAME_PATH,
+    CAMERA_PORTAL_ABSENT, CAMERA_PORTAL_APPEARED, CAMERA_PORTAL_NOT_ASKED, CAMERA_WINDOW_STATE,
+};
 use atomos_microphones::Microphones;
 use gstreamer::prelude::DeviceExt as _;
 use gstreamer::prelude::*;
@@ -259,10 +262,10 @@ impl Window {
     /// page of its own; the portal that comes on the bus is asked -- by a
     /// window still open: one closed while the bus was asked awaits none.
     fn unserved(&self, connection: &gio::DBusConnection, error: &portal::Error) {
-        journal::failed(
+        atomos_journal::say(
             error.priority(),
-            "the camera is shown once the system has a camera portal",
-            error,
+            &CAMERA_PORTAL_ABSENT,
+            atomos_error::said(error),
         );
         self.happen(Event::Unserved);
         if !self.is_visible() {
@@ -284,8 +287,9 @@ impl Window {
     /// A Camera portal came on the bus of `connection`: it is asked.
     fn served(&self, connection: &gio::DBusConnection) {
         self.imp().appearance.take();
-        journal::say(
+        atomos_journal::say(
             Priority::Notice,
+            &CAMERA_PORTAL_APPEARED,
             "a camera portal came on the session bus: it is asked for the camera",
         );
         self.happen(Event::Served);
@@ -295,10 +299,10 @@ impl Window {
     /// The portal could not be asked: said, and the failure's page shown,
     /// its sentence the missing bus's where there is none to ask it on.
     fn unreachable(&self, error: &portal::Error) {
-        journal::failed(
+        atomos_journal::say(
             error.priority(),
-            "the camera portal could not be asked",
-            error,
+            &CAMERA_PORTAL_NOT_ASKED,
+            atomos_error::said(error),
         );
         self.imp()
             .failed_page
@@ -330,9 +334,10 @@ impl Window {
                 match started {
                     Ok((Ok(provider), remote)) => window.follow(provider, remote),
                     Ok((Err(why), _)) => {
-                        journal::say(
+                        atomos_journal::say(
                             Priority::Error,
-                            &format!("the cameras could not be listed: {why}"),
+                            &CAMERA_CAMERAS_NOT_LISTED,
+                            format_args!("the cameras could not be listed: {why}"),
                         );
                         window.happen(Event::Failure);
                     }
@@ -372,7 +377,14 @@ impl Window {
             Ok(watch) => watch,
             Err(error) => {
                 // A bus takes one watch: another window's still on it.
-                journal::failed(Priority::Error, "the cameras cannot be followed", &error);
+                atomos_journal::say(
+                    Priority::Error,
+                    &CAMERA_CAMERAS_NOT_LISTED,
+                    format_args!(
+                        "the cameras cannot be followed: {}",
+                        atomos_error::said(&error)
+                    ),
+                );
                 provider.stop();
                 self.happen(Event::Failure);
                 return;
@@ -456,7 +468,14 @@ impl Window {
             if matches!(error, pipeline::Error::Decoding(_)) && self.decoded_again(&error) {
                 return;
             }
-            journal::failed(Priority::Error, "the camera could not be shown", &error);
+            atomos_journal::say(
+                Priority::Error,
+                &CAMERA_FAILED,
+                format_args!(
+                    "the camera could not be shown: {}",
+                    atomos_error::said(&error)
+                ),
+            );
             imp.failed.replace(Some(listed.camera.key.clone()));
             self.stop_camera();
             self.happen(Event::Failure);
@@ -597,10 +616,13 @@ impl Window {
         let Some(listed) = listed else {
             return false;
         };
-        journal::failed(
+        atomos_journal::say(
             Priority::Notice,
-            "the graphics processor's decoder of JPEG failed before the first frame; the processor decodes this camera",
-            error,
+            &CAMERA_DECODER_REPLACED,
+            format_args!(
+                "the graphics processor's decoder of JPEG failed before the first frame; the processor decodes this camera: {}",
+                atomos_error::said(error)
+            ),
         );
         imp.decoded_by_processor
             .borrow_mut()
@@ -632,7 +654,7 @@ impl Window {
         self.forget_first_frame();
         imp.decoding.set(None);
         // The way the frames take is said once, as the first is shown.
-        journal::say(pipeline::priority(&path), &path.said());
+        atomos_journal::say(pipeline::priority(&path), &CAMERA_FRAME_PATH, path.said());
         imp.failed.replace(None);
         let _ = self.settings().set_string(keys::LAST_CAMERA, key);
         // From its first frame on, a camera that stops sending frames
@@ -707,7 +729,7 @@ impl Window {
         let state = states::after(before, self.mode(), event);
         imp.state.set(state);
         if state != before {
-            journal::say(Priority::Info, &said_state(state));
+            atomos_journal::say(Priority::Info, &CAMERA_WINDOW_STATE, said_state(state));
         }
         self.rested();
         self.shown();
@@ -853,12 +875,13 @@ impl Window {
     }
 }
 
-/// What the window says in the journal as it comes to `state`: `the
-/// window's state: <word>` ([`State::word`]). The page each state shows
-/// follows from it alone, so a reader of the journal knows the window's
-/// screen without looking at it -- the first screen of a camera answered
-/// or refused, absent or failed, which a test of the whole machine waits
-/// for by this line before it looks.
+/// What the window says in the journal, as
+/// [`CAMERA_WINDOW_STATE`], as it comes to `state`: `the window's state:
+/// <word>` ([`State::word`]). The page each state shows follows from it
+/// alone, so a reader of the journal knows the window's screen without
+/// looking at it -- the first screen of a camera answered or refused,
+/// absent or failed, which a test of the whole machine waits for by this
+/// entry before it looks.
 #[must_use]
 pub fn said_state(state: State) -> String {
     format!("the window's state: {}", state.word())

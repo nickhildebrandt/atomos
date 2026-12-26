@@ -28,6 +28,7 @@
 use std::collections::BTreeMap;
 
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_WINDOW_NOT_TOLD;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::shell::{self as protocol, ShellHandler, ShellState, Switching, Untold};
 use atomos_wayland_protocols::WireString;
@@ -496,6 +497,7 @@ impl Desktop {
             {
                 self.said.push((
                     Priority::Warning,
+                    &COMPOSITOR_WINDOW_NOT_TOLD,
                     format!("window {window} is not told to the shell: {untold}"),
                 ));
                 self.management.untold_said.push((client, untold));
@@ -671,6 +673,7 @@ mod tests {
     use std::sync::Arc;
 
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::COMPOSITOR_WINDOW_NOT_TOLD;
     use atomos_wayland::shell::{
         ShellState, TOLD_WINDOWS, TOLD_WINDOWS_PER_CLIENT, Untold, Window,
     };
@@ -760,24 +763,28 @@ mod tests {
             workspace: 0,
         };
         let past = 2 * per_client + 1;
-        let said = |window: u32| {
-            [(
-                Priority::Warning,
-                format!(
-                    "window {window} is not told to the shell: the shell is told of \
-                     {TOLD_WINDOWS_PER_CLIENT} windows of its client already"
-                ),
-            )]
+        // What was said, by message, with the window and the bound it names.
+        let said = |desktop: &mut Desktop, window: u32| -> Vec<(Priority, &str, bool)> {
+            desktop
+                .take_said()
+                .into_iter()
+                .map(|(priority, message, text)| {
+                    let named = text.starts_with(&format!("window {window} "))
+                        && text.contains(&format!(" {TOLD_WINDOWS_PER_CLIENT} windows"));
+                    (priority, message.name, named)
+                })
+                .collect()
         };
+        let untold = [(Priority::Warning, COMPOSITOR_WINDOW_NOT_TOLD.name, true)];
         desktop.tell_changes(vec![change(past, &flooding, "One")]);
-        assert_eq!(desktop.take_said(), said(past));
+        assert_eq!(said(&mut desktop, past), untold);
         desktop.tell_changes(vec![
             change(past, &flooding, "Two"),
             change(past + 1, &flooding, "One"),
         ]);
         assert_eq!(desktop.take_said(), []);
         desktop.tell_changes(vec![change(past + 2, &second, "One")]);
-        assert_eq!(desktop.take_said(), said(past + 2));
+        assert_eq!(said(&mut desktop, past + 2), untold);
         // The first client's windows closed, the refused ones first, so that
         // none is told in a place a told one frees.
         let closed: Vec<ShellChange> = [past, past + 1]
@@ -794,7 +801,7 @@ mod tests {
                 .map(|window| change(window, &flooding, "Again"))
                 .collect(),
         );
-        assert_eq!(desktop.take_said(), said(again + per_client));
+        assert_eq!(said(&mut desktop, again + per_client), untold);
     }
 
     #[test]

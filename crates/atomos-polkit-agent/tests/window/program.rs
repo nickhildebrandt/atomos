@@ -10,6 +10,10 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use atomos_desktop_testkit::harness::Test;
+use atomos_journal::message::desktop::APP_TOOLKIT_NOT_STARTED;
+use atomos_journal::message::polkit_agent::{
+    POLKIT_AGENT_ENDED, POLKIT_AGENT_NOT_UNREGISTERED, POLKIT_AGENT_REGISTERED,
+};
 use atomos_polkit_agent::agent::Settings;
 use atomos_polkit_agent::program;
 use atomos_testkit::run::Run;
@@ -77,12 +81,11 @@ fn the_program_serves_its_session_until_it_is_ended() {
     assert_eq!(polkitd.registered.borrow().len(), 1);
     assert_eq!(polkitd.unregistered.borrow().len(), 1);
     assert!(
-        said.lines().iter().any(|line| line.ends_with(&format!(
-            "the polkit agent of session {} is registered",
-            fakes::SESSION
-        ))),
+        said.of(&POLKIT_AGENT_REGISTERED)
+            .iter()
+            .any(|text| text.contains(&format!(" session {} ", fakes::SESSION))),
         "{:?}",
-        said.lines()
+        said.all()
     );
     // polkitd refusing the unregistration at the end: said, and no failure.
     let refusing = polkitd.refusing.clone();
@@ -90,11 +93,9 @@ fn the_program_serves_its_session_until_it_is_ended() {
     polkitd.refusing.set(false);
     assert_eq!(code, ExitCode::SUCCESS);
     assert!(
-        said.lines()
-            .iter()
-            .any(|line| line.contains("the agent ends unregistered by polkitd")),
+        !said.of(&POLKIT_AGENT_NOT_UNREGISTERED).is_empty(),
         "{:?}",
-        said.lines()
+        said.all()
     );
 }
 
@@ -125,15 +126,16 @@ fn the_program_ends_unavailable_without_a_session_a_bus_or_polkitd() {
     polkitd.refusing.set(true);
     let refused = served(settings(&world, &said), async {});
     assert_eq!(refused, unavailable);
-    let lines = said.lines();
+    // Each end said as the agent's, with its cause.
+    let ended = said.of(&POLKIT_AGENT_ENDED);
     for expected in [
-        "the polkit agent has no session to serve",
+        "the agent is in no open desktop session",
         "the system bus cannot be reached: no bus here",
-        "the agent could not register",
+        "polkitd did not take the agent's registration",
     ] {
         assert!(
-            lines.iter().any(|line| line.contains(expected)),
-            "{expected}: {lines:?}"
+            ended.iter().any(|text| text.contains(expected)),
+            "{expected}: {ended:?}"
         );
     }
 }
@@ -153,11 +155,11 @@ fn a_polkitd_that_comes_back_refusing_ends_the_program() {
     });
     assert_eq!(code, ExitCode::from(program::UNAVAILABLE));
     assert!(
-        said.lines().iter().any(|line| line.contains(
-            "the agent could not register: polkitd did not take the agent's registration"
-        )),
+        said.of(&POLKIT_AGENT_ENDED)
+            .iter()
+            .any(|text| text.contains("polkitd did not take the agent's registration")),
         "{:?}",
-        said.lines()
+        said.all()
     );
 }
 
@@ -192,8 +194,9 @@ fn the_built_program_without_a_session_or_a_display_ends_saying_why() {
         Some(i32::from(program::UNAVAILABLE)),
         "{said}"
     );
+    // Said on the stream as a stream shows an entry of the catalogue.
     assert!(
-        said.contains("<3>the polkit agent has no session to serve"),
+        said.contains(&format!("<3>[{}] ", POLKIT_AGENT_ENDED.name)),
         "{said}"
     );
     // No display to show a dialog on.
@@ -210,7 +213,10 @@ fn the_built_program_without_a_session_or_a_display_ends_saying_why() {
         Some(i32::from(program::SOFTWARE)),
         "{said}"
     );
-    assert!(said.contains("<2>GTK could not start"), "{said}");
+    assert!(
+        said.contains(&format!("<2>[{}] ", APP_TOOLKIT_NOT_STARTED.name)),
+        "{said}"
+    );
 }
 
 fn the_machine_s_settings_are_polkit_s_own() {

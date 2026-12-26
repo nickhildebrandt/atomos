@@ -11,6 +11,9 @@
 //! size and whether it is maximised are the compositor's to keep, not the
 //! app's (decision 0361).
 
+use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
+use atomos_journal::{Journal, Priority};
+
 /// The schema's identifier: the application's.
 pub const SCHEMA: &str = "de.ts13.atomos.Camera";
 
@@ -42,16 +45,22 @@ pub mod keys {
 /// Says in the journal a setting the settings refused to write: the
 /// choice is kept until the window closes, and not after.
 pub fn written(result: Result<(), glib::BoolError>) {
-    if let Some(said) = unwritten(result.err().as_ref()) {
-        atomos_desktop_kit::journal::say(atomos_journal::Priority::Warning, &said);
-    }
+    unwritten(&mut atomos_journal::Process, result.err().as_ref());
 }
 
-/// What [`written`] says of `refused`, the settings' refusal, where they
-/// refused.
-fn unwritten(refused: Option<&glib::BoolError>) -> Option<String> {
-    refused
-        .map(|error| atomos_desktop_kit::journal::failure("a setting could not be written", error))
+/// Says in `journal` the settings' refusal `refused`, where they refused,
+/// as [`APP_SETTING_NOT_WRITTEN`].
+fn unwritten(journal: &mut dyn Journal, refused: Option<&glib::BoolError>) {
+    if let Some(error) = refused {
+        journal.say(
+            Priority::Warning,
+            &APP_SETTING_NOT_WRITTEN,
+            format_args!(
+                "a setting could not be written: {}",
+                atomos_error::said(error)
+            ),
+        );
+    }
 }
 
 /// The sound server's name of the microphone the settings choose, empty
@@ -64,8 +73,14 @@ pub fn microphone(settings: &gio::Settings) -> (String, String) {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
+    use atomos_journal::{Priority, Recording};
+
     use super::{unwritten, written};
 
+    /// Requirement: a setting the settings refuse is said as
+    /// `app-setting-not-written`, at warning, with the refusal; one written
+    /// says nothing. Technique: equivalence -- written and refused.
     #[test]
     fn a_setting_not_written_is_said_and_one_written_is_not() {
         let refused = glib::BoolError::new(
@@ -74,10 +89,16 @@ mod tests {
             "a_setting_not_written_is_said_and_one_written_is_not",
             line!(),
         );
-        assert_eq!(unwritten(None), None);
-        assert_eq!(
-            unwritten(Some(&refused)).as_deref(),
-            Some("a setting could not be written: the key is not writable")
+        let mut journal = Recording::default();
+        unwritten(&mut journal, None);
+        assert_eq!(journal.said(), Vec::<&str>::new());
+        unwritten(&mut journal, Some(&refused));
+        let said = journal.of(&APP_SETTING_NOT_WRITTEN);
+        assert_eq!(said.len(), 1, "{journal:?}");
+        assert_eq!(said[0].priority, Priority::Warning);
+        assert!(
+            said[0].text.ends_with(": the key is not writable"),
+            "{said:?}"
         );
         // Said through the function held above, on the test's standard
         // error, which the runner keeps.

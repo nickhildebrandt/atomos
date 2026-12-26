@@ -4834,10 +4834,10 @@ an `expect` on the one function that writes it. A stream's handle that is no
 output -- a channel handed to a child, a descriptor duplicated -- says why
 in an `expect` on its item. An app of the atomos
 Desktop is a program inside an image too, started by the session rather
-than run by a person at a terminal: it says its journal line through
-`atomos-desktop-kit`'s `journal::say` (§5d rule 27), over atomos-journal's
-journal of the process, whose one file writes text on standard error where
-no journald listens (decision 0256), and answers on its command line
+than run by a person at a terminal: it says each journal entry as a
+message of the journal's catalogue through `atomos_journal::say` (§5d rule
+27), the process's journal, whose one file writes text on standard error
+where no journald listens (decision 0256), and answers on its command line
 through GApplication's own `print_literal`, which the session's terminal
 shows.
 

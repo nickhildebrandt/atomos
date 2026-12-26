@@ -10,6 +10,10 @@
 
 use std::path::PathBuf;
 
+use atomos_ci::hardware::record;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_SERVING, NODE, RENDERER,
+};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -31,9 +35,9 @@ const NEW: &str = "22222222-2222-4222-8222-222222222222";
 /// the status its program ended with, and a status file per step that is
 /// to fail (`remove`, set, the connection lost as a capture's archive is
 /// taken away); `record.<claim>`, where there is one, is what that claim
-/// wrote; `journal`, the session unit's lines of the boot asked for, none
-/// where there is no such file, and `journal.status` the status that look
-/// ends with.
+/// wrote; `journal`, the session unit's entries of the boot asked for, as
+/// `journalctl --output=export` writes them, none where there is no such
+/// file, and `journal.status` the status that look ends with.
 const SSH: &str = r#"#!/bin/sh
 for command; do :; done
 printf '%s\n' "ssh $*" >> "$FAKE_DIR/log"
@@ -98,7 +102,8 @@ case "$command" in
     echo "install: read-only file system" >&2
     exit "$(status write)" ;;
   "systemctl daemon-reload"|"systemctl restart "*) ;;
-  "journalctl --quiet --boot="*" --unit=atomos-desktop.service --output=cat")
+  "journalctl --quiet --boot="*" --unit=atomos-desktop.service --output=export \
+--output-fields=MESSAGE_ID,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE")
     cat "$FAKE_DIR/journal" 2>/dev/null
     exit "$(status journal.status)" ;;
   "systemctl reboot")
@@ -272,7 +277,8 @@ fn a_claim_is_asked_as_a_unit_of_the_machine_and_its_record_kept_in_the_trend() 
             "root@192.0.2.7 rm -f -- /run/atomos-hardware-harness/suspend.out \
              /run/atomos-hardware-harness/suspend.err",
             "root@192.0.2.7 journalctl --quiet --boot=11111111-1111-4111-8111-111111111111 \
-             --unit=atomos-desktop.service --output=cat",
+             --unit=atomos-desktop.service --output=export \
+             --output-fields=MESSAGE_ID,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE",
         ]
     );
     assert!(
@@ -608,22 +614,47 @@ fn latency_record(claim: &str, verdict: &str) -> String {
     )
 }
 
+/// The compositor's entry of the message `identity` names, as
+/// `journalctl --output=export` writes it with the fields the driver asks
+/// for: `fields` its own beside the identity, each `NAME=value`.
+fn exported(identity: &str, fields: &[&str]) -> String {
+    format!(
+        "__CURSOR=s=1\n__REALTIME_TIMESTAMP=1\nMESSAGE_ID={identity}\n{}\n\n",
+        fields.join("\n")
+    )
+}
+
+/// Verifies: decision 0256 §2 (one owner of a message's identity and its
+/// fields). Technique: example -- the driver's copies of the compositor's
+/// identities and fields, which atomos-ci writes again as it links nothing
+/// of the product. Oracle: the catalogue, `atomos_journal::message::compositor`.
+#[test]
+fn the_driver_s_copies_of_the_compositor_s_identities_and_fields_are_the_catalogue_s() {
+    assert_eq!(record::DRAWS_ON_THE_GPU, COMPOSITOR_DRAWS_ON_THE_GPU.id());
+    assert_eq!(record::DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_IN_SOFTWARE.id());
+    assert_eq!(record::RENDERER_FIELD, RENDERER.word());
+    assert_eq!(record::NODE_FIELD, NODE.word());
+    assert_eq!(
+        record::FIELDS,
+        format!("MESSAGE_ID,{},{}", RENDERER.word(), NODE.word())
+    );
+}
+
 /// Verifies: decision 0289's figures are a GPU's. Technique: decision
 /// table -- what the session's journal last said of its renderer (a GPU's
-/// driver, a software rasteriser, a line of another form, nothing, a
-/// journal that cannot be read) against a claim that judges a GPU and one
-/// that does not; oracle: the row's renderer, the record's verdict and the
-/// run's status, and the harness's own status still held to the verdict it
+/// driver, a software rasteriser, an entry of the message that names no
+/// node after one in its words that is of no message, nothing, a journal
+/// that cannot be read) against a claim that judges a GPU and one that
+/// does not; oracle: the row's renderer, the record's verdict and the run's
+/// status, and the harness's own status still held to the verdict it
 /// wrote.
 #[test]
 fn a_latency_claim_is_judged_by_what_drew_the_frames() {
-    let gpu = "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU";
-    let software =
-        "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor";
+    let (gpu, software, nameless) = renderer_journals();
     for (claim, journal, failing, renderer, verdict, expected) in [
         (
             "pointer-latency",
-            Some(format!("serving wayland-1\n{gpu}\n")),
+            Some(format!("{}{gpu}", exported(&COMPOSITOR_SERVING.id(), &[]))),
             false,
             "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU",
             "held",
@@ -631,7 +662,7 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
         ),
         (
             "touchpad-latency",
-            Some(format!("{gpu}\n{software}\n")),
+            Some(format!("{gpu}{software}")),
             false,
             "softpipe on /dev/dri/card1, in software",
             "failed",
@@ -639,7 +670,7 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
         ),
         (
             "pointer-latency",
-            Some(format!("{gpu}\ndraws with something new\n")),
+            Some(nameless.clone()),
             false,
             "unknown",
             "invalid",
@@ -648,7 +679,7 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
         ("pointer-latency", None, false, "unknown", "invalid", 75),
         (
             "pointer-latency",
-            Some(gpu.to_owned()),
+            Some(gpu.clone()),
             true,
             "unknown",
             "invalid",
@@ -656,7 +687,7 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
         ),
         (
             "camera",
-            Some(format!("{software}\n")),
+            Some(software.clone()),
             false,
             "softpipe on /dev/dri/card1, in software",
             "held",
@@ -700,6 +731,35 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
             _ => assert_eq!(evidence, "[\"300 motions\"]"),
         }
     }
+}
+
+/// The journals a renderer's claims are judged by: one that drew on a GPU,
+/// one that drew in software, and one whose last entry names no node after
+/// one in its words that is of no message.
+fn renderer_journals() -> (String, String, String) {
+    let gpu = exported(
+        &COMPOSITOR_DRAWS_ON_THE_GPU.id(),
+        &[
+            "ATOMOS_COMPOSITOR_RENDERER=Mesa Intel(R) Graphics (ADL GT2)",
+            "ATOMOS_COMPOSITOR_NODE=/dev/dri/renderD128",
+        ],
+    );
+    let software = exported(
+        &COMPOSITOR_DRAWS_IN_SOFTWARE.id(),
+        &[
+            "ATOMOS_COMPOSITOR_RENDERER=softpipe",
+            "ATOMOS_COMPOSITOR_NODE=/dev/dri/card1",
+        ],
+    );
+    let nameless = format!(
+        "__CURSOR=s=2\nMESSAGE=draws with Mesa Intel(R) Graphics (ADL GT2) on \
+         /dev/dri/renderD128, on the GPU\n\n{}",
+        exported(
+            &COMPOSITOR_DRAWS_ON_THE_GPU.id(),
+            &["ATOMOS_COMPOSITOR_RENDERER=something new"]
+        )
+    );
+    (gpu, software, nameless)
 }
 
 /// `reboot` of the case's machine, given `more`.
@@ -758,7 +818,8 @@ fn a_reboot_comes_back_with_its_key_and_image_and_its_runtime_files_written_back
             "root@192.0.2.7 systemctl daemon-reload",
             "root@192.0.2.7 systemctl restart atomos-desktop.service",
             "root@192.0.2.7 journalctl --quiet --boot=22222222-2222-4222-8222-222222222222 \
-             --unit=atomos-desktop.service --output=cat",
+             --unit=atomos-desktop.service --output=export \
+             --output-fields=MESSAGE_ID,ATOMOS_COMPOSITOR_RENDERER,ATOMOS_COMPOSITOR_NODE",
         ]
     );
     assert_eq!(

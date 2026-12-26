@@ -27,8 +27,9 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{settings, translation};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 
 use crate::devices;
 use crate::keys;
@@ -102,10 +103,10 @@ pub fn run() -> glib::ExitCode {
 /// messages stay English.
 pub fn translate_from(directory: &Path) {
     if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
+        atomos_journal::say(
             Priority::Warning,
-            "the translations could not be bound",
-            &error,
+            &APP_TRANSLATIONS_NOT_BOUND,
+            atomos_error::said(&error),
         );
     }
 }

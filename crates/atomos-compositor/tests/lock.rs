@@ -20,6 +20,9 @@ use std::os::unix::net::UnixDatagram;
 use atomos_compositor::desktop::Mode;
 use atomos_compositor::lock_record::{Handed, LOCKED, NAME, Record, UNLOCKED};
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_LOCK_NOT_KEPT, COMPOSITOR_LOCK_RECORD_NOT_WRITTEN, COMPOSITOR_SWITCH_NOT_MADE,
+};
 use atomos_syscall::fs::SealFlags;
 use atomos_syscall::net::RecvFlags;
 use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_v1::ExtSessionLockV1;
@@ -243,8 +246,9 @@ fn while_locked_no_binding_but_the_virtual_terminals_is_taken() {
     world.tap(KEY_F2);
     world.key(KEY_LEFTALT, false);
     world.key(KEY_LEFTCTRL, false);
-    assert!(world.session.take_said().contains(&(
+    assert!(common::named(world.session.take_said()).contains(&(
         Priority::Info,
+        COMPOSITOR_SWITCH_NOT_MADE.name,
         "no switch to virtual terminal 2: the session has no seat".to_owned()
     )));
 }
@@ -692,9 +696,10 @@ fn where_nothing_is_kept_that_is_said_and_the_session_starts_unlocked() {
     ] {
         let mut record = Record::kept(socket, store, Handed::default()).expect("kept");
         assert_eq!(
-            record.take_said(),
+            common::named(record.take_said()),
             [(
                 Priority::Notice,
+                COMPOSITOR_LOCK_NOT_KEPT.name,
                 format!("the lock is not kept across a restart: {why}")
             )],
             "{socket:?} {store:?}"
@@ -769,11 +774,14 @@ fn a_record_that_cannot_be_written_is_said() {
     assert_eq!(record.take_said(), []);
     for (locked, said) in [(true, "locked"), (false, "unlocked")] {
         record.record(locked);
-        let lines = record.take_said();
+        let lines = common::named(record.take_said());
         assert_eq!(lines.len(), 1, "{lines:?}");
-        assert_eq!(lines[0].0, Priority::Error);
+        assert_eq!(
+            (lines[0].0, lines[0].1),
+            (Priority::Error, COMPOSITOR_LOCK_RECORD_NOT_WRITTEN.name)
+        );
         assert!(
-            lines[0].1.starts_with(&format!(
+            lines[0].2.starts_with(&format!(
                 "the lock's record could not be written ({said}): "
             )),
             "{lines:?}"

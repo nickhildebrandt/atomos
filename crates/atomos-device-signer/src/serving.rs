@@ -110,7 +110,7 @@ impl Signer {
         while self.called_within(idle)? {
             match accept() {
                 Ok(stream) => {
-                    if let Some((priority, line)) = backoff.accepted(atomos_signer::SOCKET) {
+                    if let Some((priority, _, line)) = backoff.accepted(atomos_signer::SOCKET) {
                         journal(Served { priority, line });
                     }
                     journal(self.answered(stream));
@@ -121,7 +121,7 @@ impl Signer {
                 }
                 Err(error) => {
                     let (waited, said) = backoff.failed(atomos_signer::SOCKET, &error);
-                    if let Some((priority, line)) = said {
+                    if let Some((priority, _, line)) = said {
                         journal(Served { priority, line });
                     }
                     pause(waited.min(idle));

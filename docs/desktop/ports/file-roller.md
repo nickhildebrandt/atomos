@@ -60,7 +60,7 @@ documentation is right and this page is the record of what was planned.
 | dlg-update.c (419), update.ui | update archive after editing an opened file | dropped (D7) | |
 | dlg-open-with.c (172) | `GtkAppChooserDialog` | `GtkFileLauncher` with `always-ask` | |
 | dlg-package-installer.c (346), packages.match | PackageKit | dropped: nothing to install | |
-| gtk-utils.c (839) | `_gtk_dialog_run`, error dialogs | `adw::AlertDialog`, kit `journal::failed` | |
+| gtk-utils.c (839) | `_gtk_dialog_run`, error dialogs | `adw::AlertDialog`, the journal's `archive-manager-operation-failed` (decision 0256) | |
 | progress-dialog.ui, request-dialog.ui | progress, questions | the kit's operations indicator, each operation with Cancel (R23.5, decision 0140); `adw::AlertDialog` | |
 | help-overlay.ui (159) | shortcuts window | kit `shortcuts::dialog` from `keys.rs` | |
 | gears-menu.ui, menus.ui | main menu, context menus | `data/ui/window.ui` menus | |

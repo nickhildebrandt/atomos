@@ -37,6 +37,11 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr as _;
 use std::time::Duration;
 
+use atomos_journal::message::text_editor::{
+    TEXT_EDITOR_DRAFT_NOT_LISTED, TEXT_EDITOR_DRAFT_NOT_WRITTEN,
+    TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD, TEXT_EDITOR_SESSION_NOT_READ,
+    TEXT_EDITOR_SESSION_NOT_SET_ASIDE, TEXT_EDITOR_SESSION_NOT_WRITTEN,
+};
 use atomos_text_editor_model::arguments::Target;
 use atomos_text_editor_model::session::{
     self as model, Draft, DraftId, Encoding, Item, Language, Selection, State, Title, Uri,
@@ -103,6 +108,7 @@ impl Session {
         let _ = session.imp().directory.set(directory.to_owned());
         let _ = session.imp().privacy.set(privacy_settings(
             gio::SettingsSchemaSource::default().as_ref(),
+            &mut atomos_journal::Process,
         ));
         session
     }
@@ -295,16 +301,23 @@ impl Session {
             }
             Err(error) => Box::new(error),
         };
-        atomos_desktop_kit::journal::failed(
+        atomos_journal::say(
             atomos_journal::Priority::Warning,
-            "reading the session",
-            &*failure,
+            &TEXT_EDITOR_SESSION_NOT_READ,
+            format_args!(
+                "the session {} could not be read: {}",
+                file.uri(),
+                atomos_error::said(&*failure)
+            ),
         );
         if let Err(error) = self.set_aside().await {
-            atomos_desktop_kit::journal::failed(
+            atomos_journal::say(
                 atomos_journal::Priority::Warning,
-                "setting the refused session aside",
-                &error,
+                &TEXT_EDITOR_SESSION_NOT_SET_ASIDE,
+                format_args!(
+                    "the refused session could not be set aside as {REFUSED_FILE_NAME}: {}",
+                    atomos_error::said(&error)
+                ),
             );
             self.imp().refused_in_place.set(true);
         }
@@ -392,10 +405,13 @@ impl Session {
             }
         }
         if unlisted > 0 {
-            atomos_desktop_kit::journal::failed(
+            atomos_journal::say(
                 atomos_journal::Priority::Warning,
-                &format!("offering the drafts of a refused session, {unlisted} not listed"),
-                &model::Full,
+                &TEXT_EDITOR_DRAFT_NOT_LISTED,
+                format_args!(
+                    "{unlisted} drafts of a refused session are not offered: {}",
+                    atomos_error::said(&model::Full)
+                ),
             );
         }
     }
@@ -629,10 +645,14 @@ impl Session {
                 glib::spawn_future_local(async move {
                     session.list_first_draft(&document).await;
                     if let Err(error) = document.write_draft().await {
-                        atomos_desktop_kit::journal::failed(
+                        atomos_journal::say(
                             atomos_journal::Priority::Warning,
-                            "writing a draft",
-                            &error,
+                            &TEXT_EDITOR_DRAFT_NOT_WRITTEN,
+                            format_args!(
+                                "the draft of {} could not be written: {}",
+                                document.title(),
+                                atomos_error::said(&error)
+                            ),
                         );
                     }
                     drop(hold);
@@ -654,10 +674,13 @@ impl Session {
         }
         self.list_draft(document);
         if let Err(error) = self.write(false, None).await {
-            atomos_desktop_kit::journal::failed(
+            atomos_journal::say(
                 atomos_journal::Priority::Warning,
-                "writing the session",
-                &error,
+                &TEXT_EDITOR_SESSION_NOT_WRITTEN,
+                format_args!(
+                    "the session could not be written: {}",
+                    atomos_error::said(&error)
+                ),
             );
         }
     }
@@ -685,10 +708,14 @@ impl Session {
                 unlisted.remove(&document.draft_id());
             }
             Err(full) => {
-                atomos_desktop_kit::journal::failed(
+                atomos_journal::say(
                     atomos_journal::Priority::Warning,
-                    "listing a draft",
-                    &full,
+                    &TEXT_EDITOR_DRAFT_NOT_LISTED,
+                    format_args!(
+                        "the draft of {} is not listed: {}",
+                        document.title(),
+                        atomos_error::said(&full)
+                    ),
                 );
                 unlisted.insert(document.draft_id());
             }
@@ -837,10 +864,13 @@ impl Session {
                 }
             }
             if let Err(error) = session.write(true, None).await {
-                atomos_desktop_kit::journal::failed(
+                atomos_journal::say(
                     atomos_journal::Priority::Error,
-                    "writing the session",
-                    &error,
+                    &TEXT_EDITOR_SESSION_NOT_WRITTEN,
+                    format_args!(
+                        "the session could not be written as the program quit: {}",
+                        atomos_error::said(&error)
+                    ),
                 );
                 unkept.push(error.told());
             }
@@ -863,10 +893,14 @@ impl Session {
         use crate::messages::{self, filled, translated};
         let told = |why: &str| filled(messages::DRAFT_UNKEPT, &[&document.title(), why]);
         if let Err(error) = document.write_draft().await {
-            atomos_desktop_kit::journal::failed(
+            atomos_journal::say(
                 atomos_journal::Priority::Warning,
-                "writing a draft",
-                &error,
+                &TEXT_EDITOR_DRAFT_NOT_WRITTEN,
+                format_args!(
+                    "the draft of {} could not be written as the program quit: {}",
+                    document.title(),
+                    atomos_error::said(&error)
+                ),
             );
             return Some(told(&atomos_error::said(&error)));
         }
@@ -1013,10 +1047,13 @@ impl Session {
         let session = self.clone();
         glib::spawn_future_local(async move {
             if let Err(error) = session.write(shutdown, windows).await {
-                atomos_desktop_kit::journal::failed(
+                atomos_journal::say(
                     atomos_journal::Priority::Warning,
-                    "writing the session",
-                    &error,
+                    &TEXT_EDITOR_SESSION_NOT_WRITTEN,
+                    format_args!(
+                        "the session could not be written: {}",
+                        atomos_error::said(&error)
+                    ),
                 );
             }
             drop(hold);
@@ -1231,9 +1268,12 @@ fn discard_stale_draft(document: &Document) {
 }
 
 /// The desktop's privacy settings, their schema asked of `source` first
-/// (R8.2). A schema not installed is said to the journal, and a desktop
+/// (R8.2). A schema not installed is said to `journal`, and a desktop
 /// without it lets recent files be remembered, as upstream.
-fn privacy_settings(source: Option<&gio::SettingsSchemaSource>) -> Option<gio::Settings> {
+fn privacy_settings(
+    source: Option<&gio::SettingsSchemaSource>,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Option<gio::Settings> {
     let opened = match source {
         Some(source) => atomos_desktop_kit::settings::open_from(source, PRIVACY.0),
         None => Err(atomos_desktop_kit::settings::Error::NoSource),
@@ -1241,10 +1281,13 @@ fn privacy_settings(source: Option<&gio::SettingsSchemaSource>) -> Option<gio::S
     match opened {
         Ok(privacy) => Some(privacy),
         Err(error) => {
-            atomos_desktop_kit::journal::failed(
+            journal.say(
                 atomos_journal::Priority::Warning,
-                "opening the desktop's privacy settings",
-                &error,
+                &TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD,
+                format_args!(
+                    "the desktop's privacy settings could not be opened: {}",
+                    atomos_error::said(&error)
+                ),
             );
             None
         }
@@ -1266,6 +1309,8 @@ mod tests {
     use std::sync::{Mutex, PoisonError};
     use std::time::Instant;
 
+    use atomos_journal::message::text_editor::TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD;
+    use atomos_journal::{Priority, Recording};
     use atomos_testkit::timeout::Timeout;
     use atomos_text_editor_model::session::{
         Draft, DraftId, Language, LanguageId, Selection, State, Title, Uri,
@@ -1766,8 +1811,20 @@ mod tests {
             false,
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(privacy_settings(Some(&fixture)), None);
-        assert_eq!(privacy_settings(None), None);
+        let mut journal = Recording::default();
+        assert_eq!(privacy_settings(Some(&fixture), &mut journal), None);
+        assert_eq!(privacy_settings(None, &mut journal), None);
+        assert_eq!(
+            journal.said(),
+            [TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD.name; 2],
+            "each said"
+        );
+        assert!(
+            journal
+                .entries
+                .iter()
+                .all(|entry| entry.priority == Priority::Warning)
+        );
     }
 
     /// What a quit could not keep is told one failure after another, a

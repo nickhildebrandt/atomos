@@ -392,7 +392,7 @@ impl Serving {
                 std::thread::spawn(move || serving.connection(connection, &kept));
             },
             pause,
-            |_, _| {},
+            |_, _, _| {},
         );
     }
 

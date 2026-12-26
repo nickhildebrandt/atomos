@@ -417,6 +417,15 @@ fn say(priority: atomos_journal::Priority, line: &str) {
     atomos_journal::record(&atomos_journal::entry::Entry::unidentified(priority, line));
 }
 
+/// What a server the prober runs itself as could not accept, and its
+/// accepting again, said in `journal` as the messages
+/// [`atomos_journal::accepting`] names: the callback its `serve` takes.
+fn said_accepting(
+    journal: &mut dyn atomos_journal::Journal,
+) -> impl FnMut(atomos_journal::Priority, &'static atomos_journal::message::Message, &str) + '_ {
+    move |priority, message, line| journal.say(priority, message, line)
+}
+
 /// What came of breaking or mending the claim `id`, answered on the
 /// daemon's line ([`said`]).
 #[expect(
@@ -731,6 +740,9 @@ fn answering_told(arguments: &[String]) -> Option<(std::net::Ipv4Addr, String, C
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
+
+    use atomos_journal::Priority;
+    use atomos_journal::message::journal::CONNECTION_NOT_ACCEPTED;
 
     use crate::answer::Answer;
     use crate::settling::tests::Moved;
@@ -1080,5 +1092,17 @@ mod tests {
             exit(super::exited("serve-page", Err("no pages".to_owned()))),
             exit(std::process::ExitCode::FAILURE)
         );
+    }
+
+    /// Requirement: what an accept loop of the prober's says is the
+    /// message the loop names (decision 0256). Technique: example. Oracle:
+    /// the journal handed, which records the message.
+    #[test]
+    fn an_accept_loop_s_line_is_said_as_the_message_it_names() {
+        let mut recording = atomos_journal::Recording::default();
+        let mut said = super::said_accepting(&mut recording);
+        said(Priority::Warning, &CONNECTION_NOT_ACCEPTED, "not accepted");
+        drop(said);
+        assert_eq!(recording.said(), [CONNECTION_NOT_ACCEPTED.name]);
     }
 }

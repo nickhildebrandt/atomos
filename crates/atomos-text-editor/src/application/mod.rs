@@ -21,8 +21,9 @@ use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{settings, translation};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 use atomos_shell_interface::declaration;
 use atomos_text_editor_model::arguments::Arguments;
 
@@ -115,10 +116,10 @@ pub fn run() -> glib::ExitCode {
 /// English.
 pub fn translate_from(directory: &Path) {
     if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
+        atomos_journal::say(
             Priority::Warning,
-            "the translations could not be bound",
-            &error,
+            &APP_TRANSLATIONS_NOT_BOUND,
+            atomos_error::said(&error),
         );
     }
 }
@@ -250,7 +251,7 @@ fn local_options(
 /// actions.
 fn started(application: &adw::Application, windows: &Windows) {
     sourceview5::init();
-    resources::loaded(resources::register());
+    resources::loaded(resources::register(), &mut atomos_journal::Process);
     resources::prepend_search_paths();
     windows.session().set_application(application);
     actions(application, windows);

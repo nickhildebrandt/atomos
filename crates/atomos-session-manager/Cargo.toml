@@ -21,7 +21,8 @@ role = "service"
 atomos-dbus = { workspace = true }
 # A failure said whole (§5d rule 39).
 atomos-error = { workspace = true }
-# The journal's priorities, and systemd told the service is ready and alive.
+# The journal's one say and the service's messages of its catalogue (§5d rule 27,
+# decision 0256), and systemd told the service is ready and alive.
 atomos-journal = { workspace = true }
 # GNOME's name the service owns, built as every owner's is (decision 0319).
 atomos-namespace = { workspace = true }

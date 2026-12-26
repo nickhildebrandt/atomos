@@ -13,8 +13,8 @@
 //! lost on Ctrl+Q (gw#349), are not the app's to keep but the
 //! compositor's, as every window's (decision 0361).
 
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
 
 /// The schema's identifier: the application's.
 pub const SCHEMA: &str = "de.ts13.atomos.Weather";
@@ -36,7 +36,14 @@ pub mod keys {
 /// Says in the journal a setting that could not be written.
 pub fn written(result: Result<(), glib::BoolError>) {
     if let Err(error) = result {
-        journal::failed(Priority::Warning, "a setting could not be written", &error);
+        atomos_journal::say(
+            Priority::Warning,
+            &APP_SETTING_NOT_WRITTEN,
+            format_args!(
+                "a setting could not be written: {}",
+                atomos_error::said(&error)
+            ),
+        );
     }
 }
 

@@ -251,11 +251,13 @@ and no program started, one socket served, `wayland-0` in the kiosk's runtime
 directory, to one client at a time, a screen that never locks and blanks only
 after `blank_after`, no keyboard required, and `READY=1` told to systemd once
 it serves the screen and its socket (`Type=notify`), which starts the
-program's unit. It says `the kiosk's program connected`, `the kiosk's program
-left; waiting for it to connect again`, `refused a second client of the
-kiosk, while one is connected`, and `the kiosk's program showed its first
-frame, N ms after it connected` the first time each connection shows on the
-screen: what the time from power-on to the program is measured by. From its
+program's unit. It says, as messages of the journal's catalogue (decision
+0256; [the journal's messages](../warnings/journal/README.md)),
+`compositor-kiosk-program-connected`, `compositor-kiosk-program-left`,
+`compositor-kiosk-client-refused` for a second client while one is
+connected, and `compositor-kiosk-first-frame`, with the milliseconds since
+the program connected, the first time each connection shows on the screen:
+what the time from power-on to the program is measured by. From its
 loop it tells systemd it is alive every half of `WATCHDOG_USEC`, so that a
 loop that stands still falls silent and is started again.
 
@@ -506,7 +508,7 @@ prints nothing, with `administrator_key: Ctrl+Alt+F12` and `blank_after:
   reaches the console is the authority's claim (07-authority);
 - **a program killed comes back**: `kill -KILL` of the program, and a new one
   runs beside the same compositor; the program's unit says `Scheduled
-  restart job` and the compositor `the kiosk's program left` in the journal,
+  restart job` and the compositor `compositor-kiosk-program-left` in the journal,
   and the program fills the screen again;
 - **the program cannot reach the compositor**: the compositor's process is
   `atomos-kiosk-screen`'s, the program's the account's and number 1 in its

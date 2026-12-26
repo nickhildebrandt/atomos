@@ -18,6 +18,9 @@
 //!   told -- while the monitor did see the request, so it was watching.
 
 use atomos_desktop_testkit::harness::Test;
+use atomos_journal::message::polkit_agent::{
+    POLKIT_AGENT_CALLER_REFUSED, POLKIT_AGENT_REQUEST_REFUSED,
+};
 use atomos_polkit_agent::interface;
 use glib::prelude::*;
 
@@ -96,12 +99,9 @@ fn breaker_a_request_from_anyone_but_polkitd_is_refused() {
     refused(&rig, "a request after polkitd let its name go", &reply);
     assert!(rig.helper.heard().is_empty(), "the helper was never asked");
     assert!(
-        rig.said
-            .lines()
-            .iter()
-            .any(|line| line.contains("only polkitd may ask the agent")),
+        !rig.said.of(&POLKIT_AGENT_CALLER_REFUSED).is_empty(),
         "{:?}",
-        rig.said.lines()
+        rig.said.all()
     );
 }
 
@@ -159,12 +159,12 @@ fn breaker_a_request_for_another_session_is_refused() {
         &reply,
     );
     assert!(rig.helper.heard().is_empty(), "the helper was never asked");
+    let refusals = rig.said.of(&POLKIT_AGENT_REQUEST_REFUSED);
     assert!(
-        rig.said.lines().iter().any(|line| line.contains(&format!(
+        refusals.iter().any(|text| text.contains(&format!(
             "process {IN_OTHER_SESSION} is not of this session"
         ))),
-        "{:?}",
-        rig.said.lines()
+        "{refusals:?}"
     );
     // Each refusal is said as what it is: a group that reads, of no unit,
     // is no group that does not read.
@@ -175,17 +175,15 @@ fn breaker_a_request_for_another_session_is_refused() {
         format!("the groups of process {UNPLACED} do not read"),
     ] {
         assert!(
-            rig.said.lines().iter().any(|line| line.contains(&said)),
-            "{said}: {:?}",
-            rig.said.lines()
+            refusals.iter().any(|text| text.contains(&said)),
+            "{said}: {refusals:?}"
         );
     }
     assert!(
-        !rig.said.lines().iter().any(|line| line.contains(&format!(
+        !refusals.iter().any(|text| text.contains(&format!(
             "the groups of process {IN_A_MANAGER_S_SLICE} do not read"
         ))),
-        "{:?}",
-        rig.said.lines()
+        "{refusals:?}"
     );
 }
 
@@ -234,12 +232,15 @@ fn breaker_a_password_never_appears_on_the_bus_or_in_the_journal() {
             "an answer is on the bus"
         );
         assert!(
-            !rig.said.lines().iter().any(|line| line.contains(password)),
+            !rig.said
+                .all()
+                .iter()
+                .any(|(_, text)| text.contains(password)),
             "an answer is in the journal"
         );
     }
     assert!(
-        !rig.said.lines().is_empty(),
+        !rig.said.all().is_empty(),
         "the journal was told what happened"
     );
 }
@@ -264,10 +265,10 @@ fn a_request_the_model_refuses_is_refused() {
     refused(&rig, "a request with an empty cookie", &reply);
     assert!(
         rig.said
-            .lines()
+            .of(&POLKIT_AGENT_REQUEST_REFUSED)
             .iter()
-            .any(|line| line.contains("no user offered has an account here")),
+            .any(|text| text.contains("no user offered has an account here")),
         "{:?}",
-        rig.said.lines()
+        rig.said.all()
     );
 }

@@ -316,14 +316,14 @@ pub fn serve<D: Discovery + 'static>(
         }
         let stream = match listener.accept() {
             Ok((stream, _)) => {
-                if let Some((priority, line)) = backoff.accepted(SOCKET) {
+                if let Some((priority, _, line)) = backoff.accepted(SOCKET) {
                     service.say(priority, line);
                 }
                 stream
             }
             Err(error) => {
                 let (pause, line) = backoff.failed(SOCKET, &error);
-                if let Some((priority, line)) = line {
+                if let Some((priority, _, line)) = line {
                     service.say(priority, line);
                 }
                 #[expect(

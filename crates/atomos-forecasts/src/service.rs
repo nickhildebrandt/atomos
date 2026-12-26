@@ -73,6 +73,12 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::forecasts::{
+    FORECASTS_CACHE_NOT_SWEPT, FORECASTS_FETCH_REFUSED, FORECASTS_FETCHED,
+    FORECASTS_FORECAST_NOT_WRITTEN, FORECASTS_FORECAST_UNREAD, FORECASTS_MET_PAUSED,
+    FORECASTS_NOT_FETCHED, FORECASTS_PRODUCT_DEPRECATED, FORECASTS_STATE_NOT_KEPT,
+    FORECASTS_STATE_UNREAD, FORECASTS_SWEPT,
+};
 use atomos_varlink::message::Reply;
 
 use crate::cache::{Kept, Store};
@@ -80,7 +86,6 @@ use crate::cell::Cell;
 use crate::fetch::{Fetch, Fetched, Fetcher};
 use crate::forecast::Forecast;
 use crate::interface::{self, Cause, Request};
-use crate::journal::Journal;
 use crate::state::{Asked, Backoff, ENTRIES, State, Wait};
 use crate::time::{http_date, since_1970};
 
@@ -119,6 +124,33 @@ const DEPRECATION_SAID_EVERY: i64 = 86_400;
 
 /// Now, in seconds since 1970.
 pub type Clock = Arc<dyn Fn() -> i64 + Send + Sync>;
+
+/// The service's journal, shared by the program and the threads that
+/// answer its connections: the process's ([`atomos_journal::Process`]) on a
+/// machine, a test's elsewhere. Each entry is said by atomos-journal's one
+/// `say` (§5d rule 27) of the journal [`Journal::lock`] hands, an instance
+/// of a message of `atomos_journal::message::forecasts`.
+#[derive(Clone)]
+pub struct Journal(Arc<Mutex<Box<dyn atomos_journal::Journal + Send>>>);
+
+impl std::fmt::Debug for Journal {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Journal")
+    }
+}
+
+impl Journal {
+    /// A journal that says its entries to `journal`.
+    #[must_use]
+    pub fn new(journal: impl atomos_journal::Journal + Send + 'static) -> Self {
+        Self(Arc::new(Mutex::new(Box::new(journal))))
+    }
+
+    /// The journal, locked for the entry its caller says.
+    pub fn lock(&self) -> MutexGuard<'_, Box<dyn atomos_journal::Journal + Send>> {
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+}
 
 /// The machine's clock.
 #[must_use]
@@ -288,18 +320,20 @@ impl Service {
         match self.cache.sweep(now) {
             Ok(swept) => {
                 if swept.taken > 0 {
-                    self.journal.say(
+                    self.journal.lock().say(
                         Priority::Info,
-                        format!(
+                        &FORECASTS_SWEPT,
+                        format_args!(
                             "forecasts last asked a day ago or longer were taken away: {} files",
                             swept.taken
                         ),
                     );
                 }
                 if swept.gone > 0 {
-                    self.journal.say(
+                    self.journal.lock().say(
                         Priority::Info,
-                        format!(
+                        &FORECASTS_SWEPT,
+                        format_args!(
                             "the forecasts of accounts the machine no longer has were taken away: \
                              {} directories",
                             swept.gone
@@ -307,23 +341,26 @@ impl Service {
                     );
                 }
                 for error in swept.failed {
-                    self.journal.say(
+                    self.journal.lock().say(
                         Priority::Error,
-                        format!("an entry of the cache could not be swept: {}", said(&error)),
+                        &FORECASTS_CACHE_NOT_SWEPT,
+                        format_args!("an entry of the cache could not be swept: {}", said(&error)),
                     );
                 }
             }
-            Err(error) => self.journal.say(
+            Err(error) => self.journal.lock().say(
                 Priority::Error,
-                format!("the cache could not be swept: {}", said(&error)),
+                &FORECASTS_CACHE_NOT_SWEPT,
+                format_args!("the cache could not be swept: {}", said(&error)),
             ),
         }
         let (state, unkept) = match self.cache.state() {
             Ok(state) => (state, false),
             Err(error) => {
-                self.journal.say(
+                self.journal.lock().say(
                     Priority::Error,
-                    format!(
+                    &FORECASTS_STATE_UNREAD,
+                    format_args!(
                         "the state kept could not be read, so for an hour MET is asked nothing: {}",
                         said(&error)
                     ),
@@ -371,9 +408,10 @@ impl Service {
             Ok(Some(kept)) => Answer::Forecast(kept.forecast),
             Ok(None) => Answer::NotHeld,
             Err(error) => {
-                self.journal.say(
+                self.journal.lock().say(
                     Priority::Warning,
-                    format!("the forecast held could not be read: {}", said(&error)),
+                    &FORECASTS_FORECAST_UNREAD,
+                    format_args!("the forecast held could not be read: {}", said(&error)),
                 );
                 Answer::NotHeld
             }
@@ -407,9 +445,10 @@ impl Service {
     /// read, which is said.
     fn own(&self, uid: u32, cell: &Cell, now: i64) -> Option<(Kept, i64)> {
         self.cache.forecast(uid, cell, now).unwrap_or_else(|error| {
-            self.journal.say(
+            self.journal.lock().say(
                 Priority::Warning,
-                format!(
+                &FORECASTS_FORECAST_UNREAD,
+                format_args!(
                     "the forecast held could not be read, and is fetched again: {}",
                     said(&error)
                 ),
@@ -440,9 +479,10 @@ impl Service {
             return (result, Ok(()));
         };
         if let Err(error) = self.cache.keep_state(&state, now) {
-            self.journal.say(
+            self.journal.lock().say(
                 Priority::Error,
-                format!("the state could not be kept: {}", said(&error)),
+                &FORECASTS_STATE_NOT_KEPT,
+                format_args!("the state could not be kept: {}", said(&error)),
             );
             return (result, Err(Answer::Unavailable(Cause::State)));
         }
@@ -464,8 +504,9 @@ impl Service {
     /// requests to MET's `Expires`, so its share of them is none.
     fn forecast(&self, cell: &Cell, uid: u32) -> Answer {
         if !self.cache.holds(uid) {
-            self.journal.say(
+            self.journal.lock().say(
                 Priority::Notice,
+                &FORECASTS_FETCH_REFUSED,
                 "not fetched, as its caller has no account of the machine's",
             );
             return Answer::TooMany;
@@ -482,9 +523,10 @@ impl Service {
             let marked_lately =
                 asked.is_some_and(|asked| now.abs_diff(asked) < SHORTEST.unsigned_abs());
             if !marked_lately && let Err(error) = self.cache.asked(uid, cell, now) {
-                self.journal.say(
+                self.journal.lock().say(
                     Priority::Warning,
-                    format!(
+                    &FORECASTS_FORECAST_NOT_WRITTEN,
+                    format_args!(
                         "the forecast held could not be marked asked: {}",
                         said(&error)
                     ),
@@ -569,17 +611,19 @@ impl Service {
             .count()
             >= CELLS_A_USER_AN_HOUR
         {
-            self.journal.say(
+            self.journal.lock().say(
                 Priority::Notice,
-                format!(
+                &FORECASTS_FETCH_REFUSED,
+                format_args!(
                     "not fetched, as {CELLS_A_USER_AN_HOUR} cells were for its caller this hour"
                 ),
             );
             return Err(Answer::TooMany);
         } else if state.fetched.len() >= CELLS_AN_HOUR {
-            self.journal.say(
+            self.journal.lock().say(
                 Priority::Notice,
-                format!("not fetched, as {CELLS_AN_HOUR} cells were this hour"),
+                &FORECASTS_FETCH_REFUSED,
+                format_args!("not fetched, as {CELLS_AN_HOUR} cells were this hour"),
             );
             return Err(Answer::TooMany);
         }
@@ -615,9 +659,10 @@ impl Service {
                 } else {
                     200
                 };
-                self.journal.say(
+                self.journal.lock().say(
                     Priority::Info,
-                    format!("MET answered {status}, a forecast current for {lifetime} s"),
+                    &FORECASTS_FETCHED,
+                    format_args!("MET answered {status}, a forecast current for {lifetime} s"),
                 );
                 let kept = Kept {
                     forecast: answer.forecast(cell, now, now + lifetime),
@@ -628,9 +673,10 @@ impl Service {
             Ok(Fetched::Unchanged) => {
                 let Some(mut kept) = held else {
                     let wait = self.waiting(uid, cell, Cause::Malformed, lifetime, now);
-                    self.journal.say(
+                    self.journal.lock().say(
                         Priority::Warning,
-                        format!(
+                        &FORECASTS_NOT_FETCHED,
+                        format_args!(
                             "MET answered 304, unchanged, and nothing was held; it is \
                              asked again in {wait} s"
                         ),
@@ -639,9 +685,10 @@ impl Service {
                 };
                 kept.forecast.expires = now + lifetime;
                 kept.forecast.fetched = now;
-                self.journal.say(
+                self.journal.lock().say(
                     Priority::Info,
-                    format!("MET answered 304, the forecast held current for {lifetime} s"),
+                    &FORECASTS_FETCHED,
+                    format_args!("MET answered 304, the forecast held current for {lifetime} s"),
                 );
                 Ok(self.renewed(uid, cell, kept, now))
             }
@@ -656,9 +703,10 @@ impl Service {
             Err(error) => {
                 let cause = error.cause();
                 let wait = self.waiting(uid, cell, cause, lifetime, now);
-                self.journal.say(
+                self.journal.lock().say(
                     Priority::Warning,
-                    format!(
+                    &FORECASTS_NOT_FETCHED,
+                    format_args!(
                         "the forecast could not be fetched, and is asked again in {wait} \
                          s: {}",
                         said(&error)
@@ -673,9 +721,10 @@ impl Service {
     /// `uid`'s wait of the cell after a failure lifted: the answer it is.
     fn renewed(&self, uid: u32, cell: &Cell, kept: Kept, now: i64) -> Answer {
         if let Err(error) = self.cache.keep(uid, cell, &kept, now) {
-            self.journal.say(
+            self.journal.lock().say(
                 Priority::Error,
-                format!("the forecast could not be kept: {}", said(&error)),
+                &FORECASTS_FORECAST_NOT_WRITTEN,
+                format_args!("the forecast could not be kept: {}", said(&error)),
             );
         }
         let _ = self.changed(now, |state| {
@@ -735,9 +784,10 @@ impl Service {
                 until: now + seconds,
             });
         });
-        self.journal.say(
+        self.journal.lock().say(
             Priority::Warning,
-            format!("MET answered {status}, and is asked nothing for {seconds} s"),
+            &FORECASTS_MET_PAUSED,
+            format_args!("MET answered {status}, and is asked nothing for {seconds} s"),
         );
     }
 
@@ -753,8 +803,9 @@ impl Service {
             due
         });
         if due {
-            self.journal.say(
+            self.journal.lock().say(
                 Priority::Warning,
+                &FORECASTS_PRODUCT_DEPRECATED,
                 "MET answered 203: locationforecast 2.0 is deprecated, and the service is to \
                  move to its successor",
             );
@@ -764,15 +815,20 @@ impl Service {
 
 #[cfg(test)]
 mod tests {
-    use std::io::Write;
     use std::sync::{Arc, Mutex, PoisonError};
 
+    use atomos_journal::entry::Entry;
+    use atomos_journal::message::Message;
+    use atomos_journal::message::forecasts::{
+        FORECASTS_CACHE_NOT_SWEPT, FORECASTS_FETCH_REFUSED, FORECASTS_NOT_FETCHED,
+    };
+    use atomos_journal::{Priority, Recording};
     use atomos_testkit::published::{Document, Published};
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        Answer, CELLS_AN_HOUR, HOUR, LIFETIME, LONGEST_LIFETIME, REFUSED_FOR, SHORTEST, Service,
-        lifetime, waited,
+        Answer, CELLS_AN_HOUR, HOUR, Journal, LIFETIME, LONGEST_LIFETIME, REFUSED_FOR, SHORTEST,
+        Service, lifetime, waited,
     };
     use crate::accounts::Accounts;
     use crate::cache::Cache;
@@ -780,35 +836,49 @@ mod tests {
     use crate::fetch::{Fetch, Fetched, Fetcher, configuration};
     use crate::forecast::Forecast;
     use crate::interface::{Cause, Request};
-    use crate::journal::Journal;
     use crate::state::{Asked, Backoff, ENTRIES, State, Wait};
 
     /// A moment of the tests', in seconds since 1970.
     const NOW: i64 = 1_797_816_664;
 
-    /// A writer whose bytes a test reads back.
+    /// A journal a test reads back, by the messages' identities.
     #[derive(Clone, Default)]
-    struct Said(Arc<Mutex<Vec<u8>>>);
+    struct Said(Arc<Mutex<Recording>>);
 
-    impl Write for Said {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
+    impl atomos_journal::Journal for Said {
+        fn record(&mut self, entry: &Entry<'_>) {
+            let mut recording = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            atomos_journal::Journal::record(&mut *recording, entry);
         }
     }
 
     impl Said {
-        fn lines(&self) -> String {
-            String::from_utf8_lossy(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
-                .into_owned()
+        /// What was said.
+        fn recording(&self) -> Recording {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
         }
+
+        /// The texts of the entries of `message` said, each asserted said
+        /// at `priority`.
+        fn texts(&self, message: &Message, priority: Priority) -> Vec<String> {
+            self.recording()
+                .of(message)
+                .into_iter()
+                .map(|entry| {
+                    assert_eq!(entry.priority, priority, "{entry:?}");
+                    entry.text.clone()
+                })
+                .collect()
+        }
+    }
+
+    /// The service's journal names itself, and nothing it holds.
+    #[test]
+    fn the_journal_is_debugged_by_its_name() {
+        assert_eq!(format!("{:?}", Journal::new(Said::default())), "Journal");
     }
 
     /// A service of the cache in `directory`, asking `fetcher`, at
@@ -854,12 +924,10 @@ mod tests {
             service.settled(&oslo(), 1_000, None, unchanged),
             Err(Answer::Unavailable(Cause::Malformed))
         );
-        said.clone().flush().expect("flushed");
-        assert_eq!(
-            said.lines(),
-            "<4>atomos-forecasts: MET answered 304, unchanged, and nothing was \
-             held; it is asked again in 1800 s\n"
-        );
+        assert_eq!(said.recording().said(), [FORECASTS_NOT_FETCHED.name]);
+        // Its wait: the answer's lifetime, half an hour where MET gave none.
+        let texts = said.texts(&FORECASTS_NOT_FETCHED, Priority::Warning);
+        assert!(texts[0].ends_with(" 1800 s"), "{texts:?}");
         let state = Cache::new(
             directory.path().to_owned(),
             Accounts::read("user:x:1000:1000::/:/bin/sh\nother:x:2000:2000::/:/bin/sh\n"),
@@ -884,10 +952,13 @@ mod tests {
         let said = Said::default();
         let gone = directory.path().join("gone");
         let unswept = service(&gone, nowhere(), &said);
-        assert_eq!(
-            said.lines(),
-            "<3>atomos-forecasts: the cache could not be swept: the cache directory could not \
-             be read or written: entity not found\n"
+        assert_eq!(said.recording().said(), [FORECASTS_CACHE_NOT_SWEPT.name]);
+        // Said with its cause: the directory, and the kind of the fault.
+        let texts = said.texts(&FORECASTS_CACHE_NOT_SWEPT, Priority::Error);
+        assert!(
+            texts[0]
+                .ends_with(": the cache directory could not be read or written: entity not found"),
+            "{texts:?}"
         );
         assert_eq!(
             unswept.answer(Request::Held(oslo()), 1_000),
@@ -901,10 +972,12 @@ mod tests {
         )))
         .expect("a directory");
         let _ = service(directory.path(), nowhere(), &said);
-        assert_eq!(
-            said.lines(),
-            "<3>atomos-forecasts: an entry of the cache could not be swept: a file being \
-             written could not be read or written: is a directory\n"
+        assert_eq!(said.recording().said(), [FORECASTS_CACHE_NOT_SWEPT.name]);
+        let texts = said.texts(&FORECASTS_CACHE_NOT_SWEPT, Priority::Error);
+        assert!(
+            texts[0]
+                .ends_with(": a file being written could not be read or written: is a directory"),
+            "{texts:?}"
         );
     }
 
@@ -1008,9 +1081,12 @@ mod tests {
             Err(Answer::TooMany)
         );
         assert_eq!(state.fetched.len(), CELLS_AN_HOUR);
-        assert_eq!(
-            said.lines(),
-            "<5>atomos-forecasts: not fetched, as 60 cells were this hour\n"
+        assert_eq!(said.recording().said(), [FORECASTS_FETCH_REFUSED.name]);
+        // Said with the bound it met: the machine's, not the caller's.
+        let texts = said.texts(&FORECASTS_FETCH_REFUSED, Priority::Notice);
+        assert!(
+            texts[0].contains(&format!(" {CELLS_AN_HOUR} cells ")),
+            "{texts:?}"
         );
         // A user's cell asked before is asked again, its moment the
         // latest; another user's is not the user's.

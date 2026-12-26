@@ -30,6 +30,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_journal::message::compositor::COMPOSITOR_DMABUF_SERVED;
 use atomos_qemu::machine::{Display, Network};
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -75,11 +76,12 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
     // never run.
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine(&at);
-    let watched = from_power_on(&machine, std::time::Instant::now(), &at);
+    let root = at.join("keys/ssh-root");
+    let watched = from_power_on(&machine, std::time::Instant::now(), (port, &root), &at);
     handed_over_from_the_firmware(&watched, Display::Vga);
     the_screen_s_console_claimed(&machine);
-    the_compositor_s_cost(&watched, port, &at.join("keys/ssh-root"));
-    a_killed_compositor_takes_its_lock_s_record_back(&machine, port, &key);
+    the_compositor_s_cost(&watched, port, &root);
+    a_killed_compositor_takes_its_lock_s_record_back(&machine, port, (&key, &root));
     a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
     acceptance::desktop_shell::a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
         &machine,
@@ -104,11 +106,12 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
-    let watched = from_power_on(&machine, std::time::Instant::now(), &at);
+    let root = at.join("keys/ssh-root");
+    let watched = from_power_on(&machine, std::time::Instant::now(), (port, &root), &at);
     handed_over_from_the_firmware(&watched, Display::VirtioVga);
     the_screen_s_console_claimed(&machine);
-    the_compositor_s_cost(&watched, port, &at.join("keys/ssh-root"));
-    a_stopped_session_leaves_its_handover_frame(&machine, port, &key);
+    the_compositor_s_cost(&watched, port, &root);
+    a_stopped_session_leaves_its_handover_frame(&machine, port, (&key, &root));
     acceptance::desktop_shell::the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
         &machine,
         port,
@@ -209,7 +212,7 @@ fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
     // session's apps draw and a sentence is typed -- and none differs.
     let at = workspace();
     let (machine, port, key) = a_desktop_machine(&at);
-    frames_of_a_session(&machine, port, &key, true);
+    frames_of_a_session(&machine, port, (&key, &at.join("keys/ssh-root")), true);
 }
 
 #[test]
@@ -219,7 +222,7 @@ fn a_desktop_session_s_frames_measured() {
     // printed on lines that start with MEASURED 0155.
     let at = workspace();
     let (machine, port, key) = a_desktop_machine(&at);
-    frames_of_a_session(&machine, port, &key, false);
+    frames_of_a_session(&machine, port, (&key, &at.join("keys/ssh-root")), false);
 }
 
 #[test]
@@ -533,14 +536,14 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // The time is said for the reader of the run, and judged by nothing:
     // what a person waits is measured on a quiet machine (CONTRIBUTING.md
     // §5d rule 45), and this test shares its machine.
-    let after = served(&machine);
+    let after = served(&machine, port, &at.join("keys/ssh-root"));
     // From power-on to the first app's window, read from the screen only
     // once the compositor serves, so as not to slow the start measured
     // above: what the kiosk's power-on time is compared with.
     let first_app = acceptance::desktop::first_app_frame(&machine, powered_on, after);
     println!("the compositor served {after:?} after the kernel started");
     println!("the first app's window: {first_app:?} after power-on");
-    its_first_boot_holds_what_it_claims(&machine);
+    its_first_boot_holds_what_it_claims(&machine, port, &at.join("keys/ssh-root"));
     acceptance::journal::the_boot_said_no_error_and_its_sound_stack_no_warning(
         port,
         &at.join("keys/ssh-root"),
@@ -587,7 +590,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         &at.join("keys/ssh-root"),
     );
     acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, &key);
-    text_passes_between_two_apps(&machine, port, &key);
+    text_passes_between_two_apps(&machine, port, (&key, &at.join("keys/ssh-root")));
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::desktop::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
     acceptance::desktop::chromium_keeps_its_app_identity(port, &key);
@@ -638,28 +641,30 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
 
 /// What `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`'s
 /// machine says of its first boot, held: DMA-BUF served, frames timed by
-/// their fences, the screen handed over, no kiosk's login, the manual and
+/// their fences -- the compositor's entries, read by root through `port`
+/// with `root`'s key --, the screen handed over, no kiosk's login, the manual and
 /// its browser, every claim it makes about itself, nothing failed to start.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn its_first_boot_holds_what_it_claims(machine: &Machine) {
+fn its_first_boot_holds_what_it_claims(machine: &Machine, port: u16, root: &Path) {
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
     // Mesa's Wayland platform in each app finds none to draw on, starts
     // again in software and draws into shared memory, and every app draws
     // as before (`every_app_draws`).
-    let dmabuf = dmabuf_line(&said);
+    let (served_or_not, dmabuf) = dmabuf_line(port, root);
     assert!(
-        dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): ")
+        served_or_not == COMPOSITOR_DMABUF_SERVED.name
+            && dmabuf.contains("(zwp_linux_dmabuf_v1 version 5)")
             && dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:0"),
-        "{dmabuf}"
+        "[{served_or_not}] {dmabuf}"
     );
     // Its frames are timed by their buffers' fences (M22.241): read at each
     // flip, the end of each frame's drawing is the frame clock's.
-    timed_by_fences(&said);
+    timed_by_fences(port, root);
     it_handed_over(&said);
     // A machine with a session for people never carries the kiosk's login
     // (M22.15): its unit is no unit systemd knows, held by the machine itself.
@@ -771,7 +776,11 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     // laptop's i915 is stage 3's (measurement 0200).
     let at = workspace();
     let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
-    acceptance::pointer::the_pointer_moves_on_its_plane(&machine, port, &key);
+    acceptance::pointer::the_pointer_moves_on_its_plane(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
@@ -826,8 +835,8 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
         std::fs::copy(started_from(&at), started_from(&one))
             .expect("a copy of the disk not yet started from");
         for (boot, boots) in [("the first time", &mut first), ("again", &mut again)] {
-            let (mut machine, _) = a_desktop_started(&at, &one);
-            let took = served(&machine);
+            let (mut machine, port) = a_desktop_started(&at, &one);
+            let took = served(&machine, port, &at.join("keys/ssh-root"));
             let met = Contention::now();
             let stretch = atomos_testkit::timed::slowest(&plain(&machine.said()), took)
                 .map_or_else(|| "none".to_owned(), |stretch| stretch.to_string());

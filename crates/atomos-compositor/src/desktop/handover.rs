@@ -49,6 +49,11 @@
 
 use atomos_graphics::{Format, Rect, Renderer, Texture};
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CONTENT_CONCEALED, COMPOSITOR_CONTENT_REVEALED, COMPOSITOR_IMAGE_NOT_DRAWN,
+    COMPOSITOR_PASSAGE_JUDGED, COMPOSITOR_REVEALED_AT_THE_DEADLINE,
+    COMPOSITOR_REVEALED_BY_A_CLIENT, COMPOSITOR_REVEALED_WITHOUT_WAITING,
+};
 use atomos_motion::Curve;
 use atomos_wayland::geometry::{Logical, Point};
 
@@ -567,6 +572,7 @@ impl Desktop {
             screen.handover.reveal(duration_us);
             self.said.push((
                 Priority::Info,
+                &COMPOSITOR_REVEALED_WITHOUT_WAITING,
                 String::from(
                     "no client of the compositor's own to wait for: the screen is revealed from \
                      its first frame",
@@ -594,7 +600,11 @@ impl Desktop {
         let mut duration_us = self.animated(PASSAGE_US);
         if duration_us > 0 && !self.handover.handover.is_concealed() {
             let judged = self.handover.pace.judged(duration_us, None);
-            self.said.push((Priority::Info, judged.said(duration_us)));
+            self.said.push((
+                Priority::Info,
+                &COMPOSITOR_PASSAGE_JUDGED,
+                judged.said(duration_us),
+            ));
             if let Judged::AtOnce(_) = judged {
                 duration_us = 0;
             }
@@ -669,18 +679,20 @@ impl Desktop {
             if let Some(basis) = passed.cut {
                 self.said.push((
                     Priority::Info,
+                    &COMPOSITOR_PASSAGE_JUDGED,
                     Judged::AtOnce(basis).said(self.handover.handover.passage_us),
                 ));
             }
+            let (message, how) = if passed.revealed {
+                (&COMPOSITOR_CONTENT_REVEALED, "revealed")
+            } else {
+                (&COMPOSITOR_CONTENT_CONCEALED, "concealed")
+            };
             self.said.push((
                 Priority::Info,
+                message,
                 format!(
-                    "the content was {} over {} ms in {} frames",
-                    if passed.revealed {
-                        "revealed"
-                    } else {
-                        "concealed"
-                    },
+                    "the content was {how} over {} ms in {} frames",
                     passed.over_us / 1000,
                     passed.frames
                 ),
@@ -704,6 +716,7 @@ impl Desktop {
         self.changed = Changed::Places;
         self.said.push((
             Priority::Warning,
+            &COMPOSITOR_REVEALED_AT_THE_DEADLINE,
             format!(
                 "no client drew within {} ms of the first frame: the screen is revealed as \
                  it is",
@@ -740,6 +753,7 @@ impl Desktop {
                     screen.logo = None;
                     self.said.push((
                         Priority::Warning,
+                        &COMPOSITOR_IMAGE_NOT_DRAWN,
                         format!(
                             "the firmware's logo could not be uploaded: {}",
                             atomos_error::said(&error)
@@ -753,6 +767,7 @@ impl Desktop {
             self.handover.handover.reveal(duration_us);
             self.said.push((
                 Priority::Info,
+                &COMPOSITOR_REVEALED_BY_A_CLIENT,
                 String::from("a client's surface is drawn: the screen is revealed"),
             ));
         }

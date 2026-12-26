@@ -34,8 +34,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::rc::Rc;
 
-use atomos_desktop_kit::{journal, translation};
+use atomos_desktop_kit::translation;
 use atomos_journal::Priority;
+use atomos_journal::message::system_settings::{
+    SYSTEM_SETTINGS_LAYOUTS_NOT_READ, SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
+};
 use atomos_pulseaudio::{self as pulse, Direction, Request};
 use atomos_syscall::fs::{self, FileType, Mode, OFlags};
 use atomos_syscall_process::Errno;
@@ -197,10 +200,14 @@ fn gone(page: &Page, panel: Panel, error: &Error) {
         waiting::unreachable(panel)
     };
     if page.view() != away {
-        journal::failed(
+        atomos_journal::say(
             Priority::Notice,
-            "a setting's service could not be followed",
-            error,
+            &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
+            format_args!(
+                "the service of the page {} could not be followed: {}",
+                panel.word(),
+                atomos_error::said(error)
+            ),
         );
         page.show(away);
     }
@@ -511,7 +518,14 @@ async fn minutely(
         if let Err(error) = &asked
             && was != now
         {
-            journal::failed(Priority::Notice, "timedated could not be asked", error);
+            atomos_journal::say(
+                Priority::Notice,
+                &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
+                format_args!(
+                    "timedated could not be asked: {}",
+                    atomos_error::said(error)
+                ),
+            );
         }
         shown();
         let second = (sources.clock)().map_or(0, |now| now.second());
@@ -670,18 +684,26 @@ pub async fn bounded(path: &Path, limit: usize) -> Result<Vec<u8>, Error> {
 async fn registry(path: &Path) -> Registry {
     match bounded(path, keyboard::BYTES).await {
         Ok(bytes) => keyboard::read(&String::from_utf8_lossy(&bytes)).unwrap_or_else(|error| {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Notice,
-                "XKB's list of layouts is malformed",
-                &error,
+                &SYSTEM_SETTINGS_LAYOUTS_NOT_READ,
+                format_args!(
+                    "XKB's list of layouts {} is malformed: {}",
+                    path.display(),
+                    atomos_error::said(&error)
+                ),
             );
             Registry::default()
         }),
         Err(error) => {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Notice,
-                "XKB's list of layouts could not be read",
-                &error,
+                &SYSTEM_SETTINGS_LAYOUTS_NOT_READ,
+                format_args!(
+                    "XKB's list of layouts {} could not be read: {}",
+                    path.display(),
+                    atomos_error::said(&error)
+                ),
             );
             Registry::default()
         }
@@ -731,7 +753,14 @@ async fn keyboard_fed(page: Page, sources: Sources) {
             page.keep(proxy.upcast());
         }
         Err(error) => {
-            journal::failed(Priority::Notice, "localed could not be reached", &error);
+            atomos_journal::say(
+                Priority::Notice,
+                &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
+                format_args!(
+                    "localed could not be reached: {}",
+                    atomos_error::said(&error)
+                ),
+            );
             page.show(waiting::unreachable(Panel::Keyboard));
         }
     }
@@ -999,10 +1028,13 @@ async fn person_reread(proxy: gio::DBusProxy, page: Page, answer: std::time::Dur
                 proxy.set_cached_property(&name, Some(&value));
             }
         }
-        Err(error) => journal::failed(
+        Err(error) => atomos_journal::say(
             Priority::Notice,
-            "the person's properties could not be read again",
-            &Error::Bus(error),
+            &SYSTEM_SETTINGS_SERVICE_NOT_REACHED,
+            format_args!(
+                "AccountsService could not read the person's properties again: {}",
+                atomos_error::said(&Error::Bus(error))
+            ),
         ),
     }
     page.show(person_read(&proxy));

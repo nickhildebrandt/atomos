@@ -710,9 +710,13 @@ reader integration.)*
 - **R13.1** Every fallible operation returns `Result<_, Error>` with a
   `thiserror` enum. A handler calls one method that returns it, and the
   error is handled at one boundary per window.
-- **R13.2** At that boundary the error goes to the journal through
-  `atomos_desktop_kit::journal::failed`, which says it whole (§5d rules 27
-  and 39). It is shown to the person as the HIG says:
+- **R13.2** At that boundary the error goes to the journal as an entry of a
+  message of the journal's catalogue, said whole:
+  `atomos_journal::say(priority, &MESSAGE, atomos_error::said(&error))`
+  (§5d rules 27 and 39) -- the app's own message for its own kind of
+  failure (`atomos_journal::message::<app>`), or the one every app says
+  alike (`atomos_journal::message::desktop`: its translations, resources,
+  settings, search provider). It is shown to the person as the HIG says:
   - a toast for a failed action they took;
   - a banner for a state that lasts;
   - an alert for a decision they must make.
@@ -2119,7 +2123,7 @@ own test.
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named; roles and states; announcements; keyboard reach; the accessibility tree held to a golden; high contrast, dark style and large text |
 | R12.1-R12.5 | §14 | async on GLib's main context in desktop crates; `spawn_blocking` matched three ways; tasks cancelled; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker` |
-| R13.1-R13.4 | §6, §6b, §5d rules 27 and 39 | errors said once at the window's boundary, through the kit's journal; the command line through GApplication; what GTK and the libraries under it say, in the program's journal |
+| R13.1-R13.4 | §6, §6b, §5d rules 27 and 39 | errors said once at the window's boundary, as messages of the journal's catalogue; the command line through GApplication; what GTK and the libraries under it say, in the program's journal |
 | R14.1 | decision 0041 | a desktop process speaks D-Bus through GDBus on its main loop |
 | R14.2 | decision 0041 | proposed: the amendment that allows it |
 | R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target; `Test::ignored`; reference pictures looked at, then three unblessed runs; coverage by restructuring |

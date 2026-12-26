@@ -34,9 +34,11 @@ use atomos_bluetooth::client::Bluetooth;
 use atomos_bluetooth::service::{Askers, SETTINGS, Service};
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::settingsd::{
+    SETTINGSD_BLUETOOTH_NOT_SERVED, SETTINGSD_BLUETOOTH_PAIRING_NOT_WITHDRAWN,
+    SETTINGSD_BLUETOOTH_ROUND_FAILED, SETTINGSD_BLUETOOTH_SERVED,
+};
 use atomos_syscall::event::PollFlags;
-
-use crate::program::say;
 
 /// The socket, under the person's runtime directory.
 pub const SOCKET: &str = concat!(
@@ -100,9 +102,9 @@ impl Hosted {
             });
         match hosted {
             Ok(hosted) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Info,
+                    &SETTINGSD_BLUETOOTH_SERVED,
                     format_args!(
                         "serving {} at {}",
                         atomos_bluetooth::service::INTERFACE,
@@ -112,9 +114,9 @@ impl Hosted {
                 Some(hosted)
             }
             Err(why) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &SETTINGSD_BLUETOOTH_NOT_SERVED,
                     format_args!("Bluetooth is not served: {why}"),
                 );
                 None
@@ -152,7 +154,8 @@ impl Hosted {
             return;
         }
         let round = self.service.round(&mut self.bluetooth);
-        self.resting = failed(journal, "", round).then_some(now + REST);
+        self.resting =
+            failed(journal, &SETTINGSD_BLUETOOTH_ROUND_FAILED, "", round).then_some(now + REST);
         self.said(journal);
     }
 
@@ -162,6 +165,7 @@ impl Hosted {
         let withdrawn = self.service.lock(locked, &mut self.bluetooth);
         failed(
             journal,
+            &SETTINGSD_BLUETOOTH_PAIRING_NOT_WITHDRAWN,
             "a pairing could not be withdrawn as the session was locked: ",
             withdrawn,
         );
@@ -170,27 +174,30 @@ impl Hosted {
 
     /// What the service has to say, said.
     fn said(&mut self, journal: &mut dyn atomos_journal::Journal) {
-        for (priority, note) in self.service.notes() {
-            say(journal, priority, format_args!("Bluetooth: {note}"));
+        for (priority, message, note) in self.service.notes() {
+            journal.say(priority, message, format_args!("Bluetooth: {note}"));
         }
     }
 }
 
-/// Whether `outcome` failed, said to `journal` after `what` where it did.
+/// Whether `outcome` failed, said to `journal` where it did as `message`,
+/// after `what`.
+#[track_caller]
 fn failed(
     journal: &mut dyn atomos_journal::Journal,
+    message: &'static atomos_journal::message::Message,
     what: &str,
     outcome: Result<(), atomos_bluetooth::client::Error>,
 ) -> bool {
-    outcome
-        .map_err(|error| {
-            say(
-                journal,
-                Priority::Warning,
-                format_args!("Bluetooth: {what}{}", said(&error)),
-            );
-        })
-        .is_err()
+    let Err(error) = outcome else {
+        return false;
+    };
+    journal.say(
+        Priority::Warning,
+        message,
+        format_args!("Bluetooth: {what}{}", said(&error)),
+    );
+    true
 }
 
 /// A socket bound at `path`, in its directory made the person's alone: a

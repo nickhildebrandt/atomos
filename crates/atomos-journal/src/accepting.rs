@@ -13,17 +13,16 @@
 //! every failure; the next connection accepted ends the run, and says so.
 //!
 //! The decision is here, where every program of atomos's that serves a socket
-//! can reach it; the waiting and the saying are the program's own, handed in,
-//! so that a test decides both. A program that says messages of the
-//! catalogue says a failure as
-//! [`CONNECTION_NOT_ACCEPTED`](crate::message::journal::CONNECTION_NOT_ACCEPTED)
-//! and a run's end as
-//! [`ACCEPTING_AGAIN`](crate::message::journal::ACCEPTING_AGAIN), whichever
-//! program it is.
+//! can reach it, and with it the message each line is an instance of: a
+//! failure [`CONNECTION_NOT_ACCEPTED`], a run's end [`ACCEPTING_AGAIN`],
+//! whichever program it is. The waiting and the saying are the program's
+//! own, handed in, so that a test decides both.
 
 use std::time::Duration;
 
-use crate::Priority;
+use crate::message::Message;
+use crate::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+use crate::{Priority, Said};
 
 /// How long the first failure in a row waits.
 pub const FIRST_PAUSE: Duration = Duration::from_millis(10);
@@ -48,11 +47,7 @@ impl Backoff {
     /// The failure `error` to accept on `socket`: how long to wait before
     /// accepting again, and the line to say -- where this failure is one of
     /// a run's that are said.
-    pub fn failed(
-        &mut self,
-        socket: &str,
-        error: &std::io::Error,
-    ) -> (Duration, Option<(Priority, String)>) {
+    pub fn failed(&mut self, socket: &str, error: &std::io::Error) -> (Duration, Option<Said>) {
         self.failed = self.failed.saturating_add(1);
         let doublings = self.failed - 1;
         let pause = FIRST_PAUSE
@@ -69,6 +64,7 @@ impl Backoff {
         let said = self.failed.is_power_of_two().then(|| {
             (
                 priority,
+                &CONNECTION_NOT_ACCEPTED,
                 format!(
                     "{socket}: a connection could not be accepted, {} time(s) in a row: {}; \
                      asked again in {} ms",
@@ -83,11 +79,12 @@ impl Backoff {
 
     /// A connection accepted on `socket`: the line that says a run of
     /// failures ended, where there was one.
-    pub fn accepted(&mut self, socket: &str) -> Option<(Priority, String)> {
+    pub fn accepted(&mut self, socket: &str) -> Option<Said> {
         let failed = std::mem::take(&mut self.failed);
         (failed > 0).then(|| {
             (
                 Priority::Info,
+                &ACCEPTING_AGAIN,
                 format!("{socket}: accepting again, after {failed} failure(s) in a row"),
             )
         })
@@ -96,27 +93,28 @@ impl Backoff {
 
 /// Each of `connections` answered by `answer`, in turn, for as long as they
 /// come: one that could not be accepted waited for by `pause`, as
-/// [`Backoff`] has it, and said by `say`.
+/// [`Backoff`] has it, and said by `say` with the message it is an instance
+/// of.
 pub fn serve<S>(
     connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
     socket: &str,
     mut answer: impl FnMut(S),
     mut pause: impl FnMut(Duration),
-    mut say: impl FnMut(Priority, &str),
+    mut say: impl FnMut(Priority, &'static Message, &str),
 ) {
     let mut backoff = Backoff::default();
     for connection in connections {
         match connection {
             Ok(stream) => {
-                if let Some((priority, line)) = backoff.accepted(socket) {
-                    say(priority, &line);
+                if let Some((priority, message, line)) = backoff.accepted(socket) {
+                    say(priority, message, &line);
                 }
                 answer(stream);
             }
             Err(error) => {
                 let (waited, said) = backoff.failed(socket, &error);
-                if let Some((priority, line)) = said {
-                    say(priority, &line);
+                if let Some((priority, message, line)) = said {
+                    say(priority, message, &line);
                 }
                 pause(waited);
             }
@@ -130,6 +128,8 @@ mod tests {
 
     use super::{Backoff, FIRST_PAUSE, LONGEST_PAUSE, serve};
     use crate::Priority;
+    use crate::message::Message;
+    use crate::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 
     /// What a process out of descriptors is told.
     fn out_of_descriptors() -> std::io::Error {
@@ -163,8 +163,9 @@ mod tests {
         // Five lines for twenty failures: the first, second, fourth, eighth
         // and sixteenth.
         assert_eq!(said.len(), 5);
-        let (priority, line) = backoff.accepted("keep").expect("the run's end said");
+        let (priority, message, line) = backoff.accepted("keep").expect("the run's end said");
         assert_eq!(priority, Priority::Info);
+        assert_eq!(message, &ACCEPTING_AGAIN);
         assert_eq!(line, "keep: accepting again, after 20 failure(s) in a row");
         // Nothing to say of a connection after another.
         assert_eq!(backoff.accepted("keep"), None);
@@ -174,8 +175,9 @@ mod tests {
     fn wanting_a_descriptor_is_an_error_and_anything_else_a_warning() {
         let mut backoff = Backoff::default();
         let (_, said) = backoff.failed("/run/atomos-keyring/keep", &out_of_descriptors());
-        let (priority, line) = said.expect("the first is said");
+        let (priority, message, line) = said.expect("the first is said");
         assert_eq!(priority, Priority::Error);
+        assert_eq!(message, &CONNECTION_NOT_ACCEPTED);
         assert_eq!(
             line,
             format!(
@@ -187,11 +189,11 @@ mod tests {
         for code in [23, 12, 105] {
             let (_, said) =
                 Backoff::default().failed("keep", &std::io::Error::from_raw_os_error(code));
-            assert_eq!(said.map(|(priority, _)| priority), Some(Priority::Error));
+            assert_eq!(said.map(|(priority, ..)| priority), Some(Priority::Error));
         }
         let aborted = std::io::Error::from(std::io::ErrorKind::ConnectionAborted);
         let (_, said) = Backoff::default().failed("keep", &aborted);
-        assert_eq!(said.map(|(priority, _)| priority), Some(Priority::Warning));
+        assert_eq!(said.map(|(priority, ..)| priority), Some(Priority::Warning));
     }
 
     #[test]
@@ -213,24 +215,29 @@ mod tests {
             "keep",
             |stream| answered.push(stream),
             |pause: Duration| paused.push(pause.as_millis()),
-            |priority, line: &str| said.push((priority, line.to_owned())),
+            |priority, message: &'static Message, line: &str| {
+                said.push((priority, message.name, line.to_owned()));
+            },
         );
         assert_eq!(answered, [1, 2]);
         assert_eq!(paused, [10, 20, 40, 10]);
-        let priorities: Vec<Priority> = said.iter().map(|(priority, _)| *priority).collect();
+        let kinds: Vec<(Priority, &str)> = said
+            .iter()
+            .map(|(priority, message, _)| (*priority, *message))
+            .collect();
         assert_eq!(
-            priorities,
+            kinds,
             [
                 // The first and second of the first run, not its third.
-                Priority::Error,
-                Priority::Error,
-                Priority::Info,
-                Priority::Error,
-                Priority::Info,
+                (Priority::Error, "connection-not-accepted"),
+                (Priority::Error, "connection-not-accepted"),
+                (Priority::Info, "accepting-again"),
+                (Priority::Error, "connection-not-accepted"),
+                (Priority::Info, "accepting-again"),
             ]
         );
         assert!(
-            said[2].1.ends_with("after 3 failure(s) in a row"),
+            said[2].2.ends_with("after 3 failure(s) in a row"),
             "{said:?}"
         );
     }

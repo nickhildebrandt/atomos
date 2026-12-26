@@ -13,6 +13,8 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture};
+use atomos_journal::message::system_monitor::SYSTEM_MONITOR_PROCESS_UNREAD;
+use atomos_journal::{Priority, Recording};
 use atomos_system_monitor::messages::{self, Units};
 use atomos_system_monitor::process_dialog;
 use atomos_system_monitor::process_listing::{self, Listing, ProcessListing};
@@ -293,22 +295,31 @@ fn properties_late() {
 
 /// A failure is journalled once while the banner says it, as an open
 /// dialog reads its process again with every table; another, or the same
-/// once the banner was hidden, is said anew.
+/// once the banner was hidden, is said anew -- in the journal where it is a
+/// failure, never where the process ended.
 fn journalled_once() {
+    let mut journal = Recording::default();
     let banner = adw::Banner::new("");
     let refused = reader::Error::Refused { pid: 7 };
-    assert!(process_dialog::say(&banner, &refused));
-    assert!(!process_dialog::say(&banner, &refused));
+    assert!(process_dialog::say(&banner, &refused, &mut journal));
+    assert!(!process_dialog::say(&banner, &refused, &mut journal));
     assert_eq!(
         banner.title(),
         "The process cannot be read: Permission denied"
     );
+    assert_eq!(journal.said(), [SYSTEM_MONITOR_PROCESS_UNREAD.name]);
+    assert_eq!(journal.entries[0].priority, Priority::Warning);
     let gone = reader::Error::Gone { pid: 7 };
-    assert!(process_dialog::say(&banner, &gone));
+    assert!(process_dialog::say(&banner, &gone, &mut journal));
     assert_eq!(banner.title(), "The process has ended");
     banner.set_revealed(false);
-    assert!(process_dialog::say(&banner, &gone));
+    assert!(process_dialog::say(&banner, &gone, &mut journal));
     assert!(banner.is_revealed());
+    assert_eq!(
+        journal.said(),
+        [SYSTEM_MONITOR_PROCESS_UNREAD.name],
+        "an ended process is no failure to journal"
+    );
 }
 
 /// Details read after the process ended say that it has, though the table

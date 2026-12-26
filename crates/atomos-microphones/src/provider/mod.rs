@@ -26,6 +26,7 @@
 
 mod imp;
 
+use atomos_journal::message::microphones::MICROPHONES_NOT_LISTED;
 use glib::subclass::prelude::*;
 use gstreamer::prelude::*;
 
@@ -160,10 +161,13 @@ impl Microphones {
         if self.imp().stops.get() != stops {
             return;
         }
-        atomos_desktop_kit::journal::failed(
+        atomos_journal::say(
             atomos_journal::Priority::Notice,
-            "the microphones cannot be listed",
-            error,
+            &MICROPHONES_NOT_LISTED,
+            format_args!(
+                "the microphones cannot be listed: {}",
+                atomos_error::said(error)
+            ),
         );
         self.set_unlistable(true);
     }

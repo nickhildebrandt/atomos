@@ -253,6 +253,31 @@ pub enum Dropped {
     },
 }
 
+impl Dropped {
+    /// The client's process, where the compositor knew it.
+    #[must_use]
+    pub const fn pid(&self) -> Option<i32> {
+        match self {
+            Self::Failed { pid, .. }
+            | Self::Overran { pid, .. }
+            | Self::Hogged { pid, .. }
+            | Self::Objects { pid, .. } => *pid,
+        }
+    }
+
+    /// The bound it passed, as a word: `failure`, `dispatch`, `window` or
+    /// `objects`.
+    #[must_use]
+    pub const fn word(&self) -> &'static str {
+        match self {
+            Self::Failed { .. } => "failure",
+            Self::Overran { .. } => "dispatch",
+            Self::Hogged { .. } => "window",
+            Self::Objects { .. } => "objects",
+        }
+    }
+}
+
 impl fmt::Display for Dropped {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         let who = |pid: &Option<i32>| {
@@ -837,5 +862,49 @@ mod tests {
             "the client of process 7 was disconnected: it held 65537 objects, past the 65536 a \
              client may"
         );
+    }
+
+    /// Requirement: a disconnection's process and bound are read apart
+    /// from its words (decision 0256 §2), as the fields of the
+    /// compositor's entry. Technique: one case of each bound. Oracle: the
+    /// cases' own process and the bound each names.
+    #[test]
+    fn each_disconnection_names_its_process_and_its_bound_apart_from_its_words() {
+        // What a bound's judgement measured is no part of either.
+        let judged = Judged {
+            used: Duration::ZERO,
+            measured: Duration::ZERO,
+            own: Duration::ZERO,
+        };
+        let cases = [
+            (
+                Dropped::Failed {
+                    pid: Some(42),
+                    cause: "injected".to_owned(),
+                },
+                Some(42),
+                "failure",
+            ),
+            (Dropped::Overran { pid: None, judged }, None, "dispatch"),
+            (
+                Dropped::Hogged {
+                    pid: Some(9),
+                    judged,
+                },
+                Some(9),
+                "window",
+            ),
+            (
+                Dropped::Objects {
+                    pid: Some(7),
+                    objects: 65_537,
+                },
+                Some(7),
+                "objects",
+            ),
+        ];
+        for (dropped, pid, word) in cases {
+            assert_eq!((dropped.pid(), dropped.word()), (pid, word), "{dropped}");
+        }
     }
 }

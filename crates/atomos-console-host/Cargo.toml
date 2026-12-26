@@ -31,7 +31,8 @@ atomos-console-model = { workspace = true }
 atomos-dbus = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# A failure said whole, with every cause under it (§5d rule 39).
+# The journal's one say and the service's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # The unit the caller's process runs in, read by its pidfd as every
 # service reads it (decision 0216), and the name of a shell's unit, defined

@@ -18,8 +18,9 @@
 //! - [`cache`]: the forecasts held, one file a cell.
 //! - [`state`]: what the service keeps of its own beside them.
 //! - [`fetch`]: MET asked over HTTPS.
-//! - [`service`]: when MET is asked, and what is answered to whom.
-//! - [`journal`]: the lines the service says.
+//! - [`service`]: when MET is asked, what is answered to whom, and the
+//!   journal the service says it in, the messages of
+//!   `atomos_journal::message::forecasts`.
 //! - [`program`]: the socket, a thread for each connection, and the end once
 //!   idle.
 
@@ -32,7 +33,6 @@ pub mod cell;
 pub mod fetch;
 pub mod forecast;
 pub mod interface;
-pub mod journal;
 pub mod program;
 pub mod service;
 pub mod state;

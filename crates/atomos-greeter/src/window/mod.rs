@@ -37,6 +37,7 @@
 
 mod imp;
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -45,6 +46,7 @@ use atomos_greeter_model::conversation::{Page, Screen};
 use atomos_greeter_model::people::Person;
 use atomos_greeter_model::text;
 use atomos_journal::Priority;
+use atomos_journal::message::greeter::GREETER_POWER_ACTION_REFUSED;
 use atomos_login_client::prompt::Prompt;
 
 use crate::clock::{self, Now};
@@ -85,8 +87,10 @@ impl std::fmt::Debug for Handlers {
     }
 }
 
-/// Where the greeter says what happened: the journal on a machine.
-pub type Journal = Rc<dyn Fn(Priority, &str)>;
+/// Where the greeter says what happened, each entry a message of its
+/// catalogue's (`atomos_journal::message::greeter`): the process's journal
+/// on a machine, a test's `atomos_journal::Recording` in a test.
+pub type Journal = Rc<RefCell<dyn atomos_journal::Journal>>;
 
 /// The window's action group's name.
 pub const GROUP: &str = "greeter";
@@ -275,9 +279,10 @@ impl Window {
                         journal,
                         async move {
                             if let Err(error) = power::done(&bus, act).await {
-                                journal(
+                                journal.borrow_mut().say(
                                     Priority::Error,
-                                    &format!(
+                                    &GREETER_POWER_ACTION_REFUSED,
+                                    format_args!(
                                         "logind did not {}: {}",
                                         act.action(),
                                         atomos_error::said(&error)

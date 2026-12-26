@@ -40,7 +40,8 @@ atomos-error = { workspace = true }
 # message's placeholders, upstream's printf style (`%s`, `%d`), so that every
 # translation taken over from GNOME Document Scanner fills as it was written.
 atomos-gettext = { workspace = true }
-# The priority a failure is written to the journal with.
+# The journal's one say and the program's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # The scan service's client (decision 0224): the scanners listed, a key
 # confirmed, and a scan's pages read from the descriptors it hands over.

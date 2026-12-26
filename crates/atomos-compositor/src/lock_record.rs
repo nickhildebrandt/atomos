@@ -61,7 +61,11 @@ use std::io;
 use std::os::fd::AsFd as _;
 use std::os::unix::fs::FileExt as _;
 
-use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DESCRIPTORS_NOT_TAKEN, COMPOSITOR_LOCK_NOT_KEPT, COMPOSITOR_LOCK_RECORD_NOT_WRITTEN,
+};
+use atomos_journal::{Priority, Said};
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
 
 /// The name the record is stored under.
@@ -130,7 +134,7 @@ impl Start {
 pub struct Handed {
     start: Start,
     file: Option<File>,
-    said: Option<(Priority, String)>,
+    said: Option<Said>,
 }
 
 impl Handed {
@@ -162,10 +166,10 @@ impl Handed {
     /// could not be taken, none of them the record -- by the compositor at
     /// its start, whatever it serves.
     #[must_use]
-    pub fn said(&self) -> Option<(Priority, &str)> {
+    pub fn said(&self) -> Option<(Priority, &'static Message, &str)> {
         self.said
             .as_ref()
-            .map(|(priority, line)| (*priority, line.as_str()))
+            .map(|(priority, message, line)| (*priority, *message, line.as_str()))
     }
 }
 
@@ -198,7 +202,11 @@ pub fn handed(
             Err(Unkept::Taken(refused))
         }
         Err(refused) => Ok(Handed {
-            said: Some((Priority::Warning, atomos_error::said(&refused))),
+            said: Some((
+                Priority::Warning,
+                &COMPOSITOR_DESCRIPTORS_NOT_TAKEN,
+                atomos_error::said(&refused),
+            )),
             ..Handed::default()
         }),
     }
@@ -236,7 +244,7 @@ pub struct Record {
     /// How the compositor starts.
     start: Start,
     /// What was said since the last [`Record::take_said`].
-    said: Vec<(Priority, String)>,
+    said: Vec<Said>,
 }
 
 impl Record {
@@ -285,6 +293,7 @@ impl Record {
     fn unkept(&mut self, why: &str) {
         self.said.push((
             Priority::Notice,
+            &COMPOSITOR_LOCK_NOT_KEPT,
             format!("the lock is not kept across a restart: {why}"),
         ));
     }
@@ -305,6 +314,7 @@ impl Record {
         if let Err(error) = file.write_all_at(&[byte], 0) {
             self.said.push((
                 Priority::Error,
+                &COMPOSITOR_LOCK_RECORD_NOT_WRITTEN,
                 format!(
                     "the lock's record could not be written ({}): {}",
                     if locked { "locked" } else { "unlocked" },
@@ -315,7 +325,7 @@ impl Record {
     }
 
     /// The lines said since the last call, taken.
-    pub fn take_said(&mut self) -> Vec<(Priority, String)> {
+    pub fn take_said(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.said)
     }
 }
@@ -433,8 +443,15 @@ mod tests {
             super::handed(Some(&pid), Some("1000"), Some("other"), ours).expect("a first start");
         assert_eq!(handed.start(), Start::First);
         assert!(handed.file.is_none());
-        let (priority, line) = handed.said().expect("said");
-        assert_eq!(priority, atomos_journal::Priority::Warning);
+        let (priority, message, line) = handed.said().expect("said");
+        assert_eq!(
+            (priority, message.name),
+            (
+                atomos_journal::Priority::Warning,
+                atomos_journal::message::compositor::COMPOSITOR_DESCRIPTORS_NOT_TAKEN.name
+            )
+        );
+        // Why, with every cause.
         assert!(
             line.starts_with("the descriptors systemd handed in could not be taken: "),
             "{line}"

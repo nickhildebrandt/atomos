@@ -12,6 +12,12 @@ mod common;
 
 use std::time::{Duration, Instant};
 
+use atomos_journal::Priority;
+use atomos_journal::message::settingsd::{
+    SETTINGSD_BLUETOOTH_CALLER_UNPLACED, SETTINGSD_BLUETOOTH_NOT_SERVED,
+    SETTINGSD_BLUETOOTH_PAIRING_ALLOWED, SETTINGSD_BLUETOOTH_PAIRING_WITHHELD,
+    SETTINGSD_BLUETOOTH_ROUND_FAILED, SETTINGSD_BLUETOOTH_SERVED,
+};
 use atomos_settingsd::bluetooth::SOCKET;
 use atomos_syscall::process::geteuid;
 use atomos_testkit::timeout::Timeout;
@@ -48,7 +54,7 @@ fn served() -> Machine {
     .expect("the process's control group");
     machine
         .journal
-        .awaited("serving de.ts13.atomos.Bluetooth at ");
+        .awaited(&SETTINGSD_BLUETOOTH_SERVED, "de.ts13.atomos.Bluetooth at ");
     machine
 }
 
@@ -73,15 +79,6 @@ fn asked(machine: &Machine, method: &str, parameters: Value) -> Reply {
         .expect("answered")
         .reply
 }
-
-/// What the daemon says once Bluetooth is held as locked: every call
-/// answered after it is answered so.
-const HELD_LOCKED: &str =
-    "atomos-settingsd: Bluetooth: the session is held as locked: nothing pairs";
-
-/// What the daemon says once Bluetooth is held as unlocked again.
-const HELD_UNLOCKED: &str =
-    "atomos-settingsd: Bluetooth: the session is held as unlocked: pairing may be asked again";
 
 /// The machine made visible, answered the error named `expected`.
 fn visible_answered(machine: &Machine, expected: &str) {
@@ -134,18 +131,26 @@ fn nothing_pairs_while_the_session_is_locked_or_not_the_seat_s_active_one() {
     machine
         .logind
         .send(session_changed("LockedHint", true.into()));
-    machine.journal.heard(HELD_LOCKED, 1);
+    machine
+        .journal
+        .heard(&SETTINGSD_BLUETOOTH_PAIRING_WITHHELD, "", 1);
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.Locked");
     machine
         .logind
         .send(session_changed("LockedHint", false.into()));
-    machine.journal.heard(HELD_UNLOCKED, 1);
+    machine
+        .journal
+        .heard(&SETTINGSD_BLUETOOTH_PAIRING_ALLOWED, "", 1);
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.UnknownObject");
     machine.logind.send(session_changed("Active", false.into()));
-    machine.journal.heard(HELD_LOCKED, 2);
+    machine
+        .journal
+        .heard(&SETTINGSD_BLUETOOTH_PAIRING_WITHHELD, "", 2);
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.Locked");
     machine.logind.send(session_changed("Active", true.into()));
-    machine.journal.heard(HELD_UNLOCKED, 2);
+    machine
+        .journal
+        .heard(&SETTINGSD_BLUETOOTH_PAIRING_ALLOWED, "", 2);
     visible_answered(&machine, "de.ts13.atomos.Bluetooth.UnknownObject");
 }
 
@@ -170,12 +175,14 @@ fn a_socket_that_cannot_be_bound_is_said_and_the_rest_is_served() {
         &mut journal,
     );
     assert!(hosted.is_none());
-    assert!(
-        journal
-            .text()
-            .contains("Bluetooth is not served: its socket "),
-        "{}",
-        journal.text()
+    assert_eq!(
+        journal.count(
+            &SETTINGSD_BLUETOOTH_NOT_SERVED,
+            "Bluetooth is not served: its socket "
+        ),
+        1,
+        "{:?}",
+        journal.said()
     );
     // The socket bound, but no bus to reach BlueZ on.
     let hosted = atomos_settingsd::bluetooth::Hosted::start(
@@ -188,12 +195,14 @@ fn a_socket_that_cannot_be_bound_is_said_and_the_rest_is_served() {
         &mut journal,
     );
     assert!(hosted.is_none());
-    assert!(
-        journal
-            .text()
-            .contains("Bluetooth is not served: BlueZ's bus: "),
-        "{}",
-        journal.text()
+    assert_eq!(
+        journal.count(
+            &SETTINGSD_BLUETOOTH_NOT_SERVED,
+            "Bluetooth is not served: BlueZ's bus: "
+        ),
+        1,
+        "{:?}",
+        journal.said()
     );
 }
 
@@ -220,12 +229,16 @@ fn a_caller_whose_unit_cannot_be_read_is_said_and_may_not_pair() {
     let _caller =
         std::os::unix::net::UnixStream::connect(directory.path().join(SOCKET)).expect("connected");
     hosted.serve(Instant::now(), &mut journal);
+    let unplaced = journal.said();
     assert!(
-        journal
-            .text()
-            .contains("Bluetooth: a caller's unit could not be read, and it may not pair: "),
-        "{}",
-        journal.text()
+        unplaced
+            .of(&SETTINGSD_BLUETOOTH_CALLER_UNPLACED)
+            .iter()
+            .any(|entry| entry.priority == Priority::Notice
+                && entry.text.starts_with(
+                    "Bluetooth: a caller's unit could not be read, and it may not pair: "
+                )),
+        "{unplaced:?}"
     );
 }
 
@@ -259,15 +272,28 @@ fn a_round_whose_client_failed_is_said_and_the_next_rests() {
     assert_eq!(hosted.watched().len(), 2);
     bus.stop();
     hosted.serve(now, &mut journal);
-    assert!(journal.text().contains("Bluetooth: "), "{}", journal.text());
+    let failed = journal.said();
+    assert_eq!(
+        failed
+            .of(&SETTINGSD_BLUETOOTH_ROUND_FAILED)
+            .iter()
+            .map(|entry| entry.priority)
+            .collect::<Vec<_>>(),
+        [Priority::Warning],
+        "{failed:?}"
+    );
     assert!(hosted.watched().is_empty());
     assert_eq!(hosted.longest(now), Some(atomos_settingsd::bluetooth::REST));
-    let said = journal.text();
     hosted.serve(now, &mut journal);
-    assert_eq!(journal.text(), said, "a resting round is no round");
+    assert_eq!(journal.said(), failed, "a resting round is no round");
     // Locked with nothing to withdraw: the hold said, and no failure.
     hosted.lock(true, &mut journal);
-    assert_eq!(journal.text(), format!("{said}<6>{HELD_LOCKED}\n"));
+    let held = journal.said();
+    assert_eq!(held.entries[..failed.entries.len()], failed.entries[..]);
+    assert_eq!(
+        held.said()[failed.entries.len()..],
+        ["settingsd-bluetooth-pairing-withheld"]
+    );
     // A daemon started again finds the socket the one before left, and
     // takes its place.
     let again = common::bus::logind_and_systemd_s_bus();
@@ -284,7 +310,7 @@ fn a_round_whose_client_failed_is_said_and_the_next_rests() {
             &mut journal
         )
         .is_some(),
-        "{}",
-        journal.text()
+        "{:?}",
+        journal.said()
     );
 }

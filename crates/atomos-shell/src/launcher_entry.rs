@@ -9,8 +9,8 @@
 //! untrusted: the engine bounds and checks it, and a refused update is
 //! said to the journal and dropped.
 
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
+use atomos_journal::message::shell::SHELL_LAUNCHER_UPDATE_REFUSED;
+use atomos_journal::{Journal, Priority};
 use atomos_shell_model::launcher::Value;
 
 use crate::state::State;
@@ -62,7 +62,14 @@ pub fn listen(connection: &gio::DBusConnection, state: &State) -> Listening {
         glib::clone!(
             #[weak]
             state,
-            move |signal| heard(&state, signal.sender_name, signal.parameters)
+            move |signal| {
+                heard(
+                    &state,
+                    signal.sender_name,
+                    signal.parameters,
+                    &mut atomos_journal::Process,
+                );
+            }
         ),
     );
     let owners = connection.subscribe_to_signal(
@@ -103,12 +110,15 @@ pub fn left(parameters: &glib::Variant) -> Option<String> {
 }
 
 /// One update's parameters, which the bus name `sender` sent, merged into
-/// `state`, or said and dropped.
-pub fn heard(state: &State, sender: &str, parameters: &glib::Variant) {
+/// `state`, or said to `journal` and dropped.
+pub fn heard(state: &State, sender: &str, parameters: &glib::Variant, journal: &mut dyn Journal) {
     let Some((uri, properties)) = read(parameters) else {
-        journal::say(
+        journal.say(
             Priority::Notice,
-            "a launcher entry's update was not (s a{sv}), and was dropped",
+            &SHELL_LAUNCHER_UPDATE_REFUSED,
+            format_args!(
+                "a launcher entry's update from {sender} was not (s a{{sv}}), and was dropped"
+            ),
         );
         return;
     };
@@ -117,10 +127,13 @@ pub fn heard(state: &State, sender: &str, parameters: &glib::Variant) {
         .map(|(key, value)| (key.as_str(), *value))
         .collect();
     if let Err(refused) = state.launcher_update(sender, &uri, &named) {
-        journal::failed(
+        journal.say(
             Priority::Notice,
-            "a launcher entry's update was refused",
-            &refused,
+            &SHELL_LAUNCHER_UPDATE_REFUSED,
+            format_args!(
+                "a launcher entry's update from {sender} was refused: {}",
+                atomos_error::said(&refused)
+            ),
         );
     }
 }

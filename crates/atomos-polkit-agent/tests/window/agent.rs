@@ -7,6 +7,11 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_journal::message::polkit_agent::{
+    POLKIT_AGENT_AUTHENTICATION_ASKED, POLKIT_AGENT_AUTHENTICATION_ENDED,
+    POLKIT_AGENT_AUTHORITY_LEFT, POLKIT_AGENT_CONVERSATION_ENDED, POLKIT_AGENT_HELPER_UNREACHED,
+    POLKIT_AGENT_REGISTERED,
+};
 use atomos_polkit_agent::agent::WAITING_LIMIT;
 use atomos_polkit_agent::authentication::Authentication;
 use atomos_polkit_agent::dialog::Handlers;
@@ -159,6 +164,18 @@ fn the_right_password_authenticates_and_the_helper_alone_tells_polkitd() {
         &[Identity::User(uid())],
     );
     let dialog = rig.asked();
+    // Said as asked, of the action and the process it is for.
+    assert!(
+        rig.said
+            .of(&POLKIT_AGENT_AUTHENTICATION_ASKED)
+            .iter()
+            .any(
+                |text| text.contains("org.freedesktop.udisks2.filesystem-mount ")
+                    && text.ends_with(&format!(" process {IN_SESSION}"))
+            ),
+        "{:?}",
+        rig.said.all()
+    );
     assert_eq!(
         dialog.entry().placeholder_text().as_deref(),
         Some("Password")
@@ -178,11 +195,15 @@ fn the_right_password_authenticates_and_the_helper_alone_tells_polkitd() {
     assert_eq!(heard[0].answers, ["correct horse"]);
     until("the dialog closes", || rig.agent.shown().is_none());
     assert!(
-        rig.said.lines().iter().any(|line| line.ends_with(
-            "the authentication for org.freedesktop.udisks2.filesystem-mount ended authenticated"
-        )),
+        rig.said
+            .of(&POLKIT_AGENT_AUTHENTICATION_ENDED)
+            .iter()
+            .any(
+                |text| text.contains("org.freedesktop.udisks2.filesystem-mount ")
+                    && text.ends_with(" authenticated")
+            ),
         "{:?}",
-        rig.said.lines()
+        rig.said.all()
     );
 }
 
@@ -274,9 +295,11 @@ fn cancel_and_escape_answer_polkitd_cancelled() {
     );
     assert!(
         rig.said
-            .lines()
+            .of(&POLKIT_AGENT_AUTHENTICATION_ENDED)
             .iter()
-            .any(|line| line.ends_with("ended dismissed"))
+            .any(|text| text.ends_with(" dismissed")),
+        "{:?}",
+        rig.said.all()
     );
 }
 
@@ -379,9 +402,11 @@ fn polkitd_withdraws_a_request_shown_or_waiting() {
     until("the dialog closes", || rig.agent.shown().is_none());
     assert!(
         rig.said
-            .lines()
+            .of(&POLKIT_AGENT_AUTHENTICATION_ENDED)
             .iter()
-            .any(|line| line.ends_with("ended withdrawn"))
+            .any(|text| text.ends_with(" withdrawn")),
+        "{:?}",
+        rig.said.all()
     );
     // An identity chosen after the end opens nothing.
     shown.dialog().identity_list().set_selected(1);
@@ -412,12 +437,9 @@ fn a_helper_that_cannot_be_reached_leaves_only_the_cancel() {
     assert!(!dialog.authenticate_button().is_sensitive());
     crate::pictured(&dialog, "unavailable", "window");
     assert!(
-        rig.said
-            .lines()
-            .iter()
-            .any(|line| line.contains("the authentication helper could not be asked")),
+        !rig.said.of(&POLKIT_AGENT_HELPER_UNREACHED).is_empty(),
         "{:?}",
-        rig.said.lines()
+        rig.said.all()
     );
     dialog.cancel_button().emit_clicked();
     assert_eq!(
@@ -455,9 +477,12 @@ fn a_helper_that_closes_or_speaks_nonsense_is_a_failure() {
             );
         }
         assert!(
-            rig.said.lines().iter().any(|line| line.contains(said)),
+            rig.said
+                .of(&POLKIT_AGENT_CONVERSATION_ENDED)
+                .iter()
+                .any(|text| text.contains(said)),
             "{script:?}: {:?}",
-            rig.said.lines()
+            rig.said.all()
         );
         dialog.cancel_button().emit_clicked();
         settled();
@@ -465,12 +490,17 @@ fn a_helper_that_closes_or_speaks_nonsense_is_a_failure() {
 }
 
 fn an_answer_that_cannot_be_written_or_read_back_is_a_failure() {
-    for (script, said) in [
+    for (script, message, said) in [
         (
             Script::Deaf,
-            "the answer could not be given to the authentication helper",
+            &POLKIT_AGENT_HELPER_UNREACHED,
+            "could not be written to",
         ),
-        (Script::Reset, "could not be read"),
+        (
+            Script::Reset,
+            &POLKIT_AGENT_CONVERSATION_ENDED,
+            "could not be read",
+        ),
     ] {
         let rig = Rig::new(script);
         let _answer =
@@ -481,7 +511,7 @@ fn an_answer_that_cannot_be_written_or_read_back_is_a_failure() {
         until("the failure shows", || dialog.error_label().is_visible());
         assert_eq!(dialog.error_label().label(), text::FAILED.english(None));
         until("the journal says why", || {
-            rig.said.lines().iter().any(|line| line.contains(said))
+            rig.said.of(message).iter().any(|text| text.contains(said))
         });
         until("the conversation is tried again", || {
             rig.helper.heard().len() >= 2
@@ -540,10 +570,7 @@ fn another_identity_chosen_is_asked_for_from_the_start() {
     answer(&dialog, "too late");
     dialog.identity_list().set_selected(0);
     until("the answer to the closed conversation is said lost", || {
-        rig.said
-            .lines()
-            .iter()
-            .any(|line| line.contains("the answer could not be given to the authentication helper"))
+        !rig.said.of(&POLKIT_AGENT_HELPER_UNREACHED).is_empty()
     });
     let dialog = rig.asked();
     assert!(
@@ -726,12 +753,9 @@ fn a_polkitd_restarted_is_registered_with_again() {
         Err(interface::CANCELLED.to_owned())
     );
     assert!(
-        rig.said
-            .lines()
-            .iter()
-            .any(|line| line.contains("polkitd left the system bus")),
+        !rig.said.of(&POLKIT_AGENT_AUTHORITY_LEFT).is_empty(),
         "{:?}",
-        rig.said.lines()
+        rig.said.all()
     );
     // Another polkitd takes the name: the agent registers with it, and
     // answers it alone.
@@ -802,21 +826,13 @@ fn a_polkitd_the_agent_is_not_registered_with_leaves_unsaid() {
     rig.polkitd.release();
     let next = Polkitd::start();
     until("the follower registers with the next polkitd", || {
-        rig.said
-            .lines()
-            .iter()
-            .filter(|line| line.contains("is registered"))
-            .count()
-            == 2
+        rig.said.of(&POLKIT_AGENT_REGISTERED).len() == 2
     });
     assert_eq!(next.registered.borrow().len(), 1);
     assert!(
-        rig.said
-            .lines()
-            .iter()
-            .all(|line| !line.contains("polkitd left the system bus")),
+        rig.said.of(&POLKIT_AGENT_AUTHORITY_LEFT).is_empty(),
         "{:?}",
-        rig.said.lines()
+        rig.said.all()
     );
     assert_eq!(lost.borrow().len(), 1, "{:?}", lost.borrow());
     let unregistering = follower.clone();

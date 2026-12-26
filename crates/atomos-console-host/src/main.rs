@@ -16,6 +16,7 @@ use atomos_console_host::service::{self, Settings};
 use atomos_console_host::shell;
 use atomos_dbus::connection::Connection;
 use atomos_journal::Priority;
+use atomos_journal::message::console_host::CONSOLE_HOST_ENDED;
 
 fn main() -> ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
@@ -24,8 +25,9 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     let Some(address) = std::env::var_os("DBUS_SESSION_BUS_ADDRESS") else {
-        service::say(
+        atomos_journal::say(
             Priority::Error,
+            &CONSOLE_HOST_ENDED,
             "no session bus is named (DBUS_SESSION_BUS_ADDRESS)",
         );
         return ExitCode::FAILURE;
@@ -37,11 +39,17 @@ fn main() -> ExitCode {
     };
     let served = Connection::open(&address.to_string_lossy(), manager::PATIENCE)
         .map_err(service::Error::from)
-        .and_then(|mut connection| service::run(&mut connection, &settings));
+        .and_then(|mut connection| {
+            service::run(&mut connection, &settings, &mut atomos_journal::Process)
+        });
     match served {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
-            service::say(Priority::Error, &atomos_error::said(&error));
+            atomos_journal::say(
+                Priority::Error,
+                &CONSOLE_HOST_ENDED,
+                atomos_error::said(&error),
+            );
             ExitCode::FAILURE
         }
     }

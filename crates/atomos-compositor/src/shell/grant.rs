@@ -45,6 +45,9 @@ use std::os::unix::net::UnixStream;
 use std::path::Path;
 
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_SHELL_PART_SERVED,
+};
 use atomos_peer::unit::{Placement, session_part};
 use atomos_peer::{Caller, Refusal};
 use atomos_wayland::access::Access;
@@ -73,12 +76,13 @@ pub fn access(
     stream: &UnixStream,
     uid: u32,
     processes: &Path,
-) -> (Access, Option<(Priority, String)>) {
+) -> (Access, Option<atomos_journal::Said>) {
     match granted(stream, uid, processes) {
         Ok(Some((role, pid))) => (
             Access::Shell(role),
             Some((
                 Priority::Info,
+                &COMPOSITOR_SHELL_PART_SERVED,
                 format!(
                     "the shell's {} is served, process {pid} of its unit {}",
                     role.word(),
@@ -91,6 +95,7 @@ pub fn access(
             Access::Public,
             Some((
                 Priority::Warning,
+                &COMPOSITOR_CLIENT_UNIT_UNKNOWN,
                 format!(
                     "a client is served as a public one, as its unit could not be told: {}",
                     atomos_error::said(&refusal)
@@ -140,6 +145,9 @@ mod tests {
     use std::path::Path;
 
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::{
+        COMPOSITOR_CLIENT_UNIT_UNKNOWN, COMPOSITOR_SHELL_PART_SERVED,
+    };
     use atomos_peer::unit::Placement;
     use atomos_wayland::access::Access;
     use atomos_wayland_protocols::role::ShellRole;
@@ -198,7 +206,7 @@ mod tests {
     /// The access the test's own process is given on a socket pair, its
     /// `cgroup` file `group` under a directory of the test's own, judged
     /// for user `uid`.
-    fn judged(group: Option<&str>, uid: u32) -> (Access, Option<(Priority, String)>) {
+    fn judged(group: Option<&str>, uid: u32) -> (Access, Option<atomos_journal::Said>) {
         let processes =
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let pid = std::process::id().to_string();
@@ -221,8 +229,12 @@ mod tests {
         );
         let (access, said) = judged(Some(&group), uid);
         assert_eq!(access, Access::Shell(ShellRole::Panel));
-        let (priority, line) = said.unwrap_or_else(|| panic!("no line"));
-        assert_eq!(priority, Priority::Info);
+        let (priority, message, line) = said.unwrap_or_else(|| panic!("no line"));
+        assert_eq!(
+            (priority, message.name),
+            (Priority::Info, COMPOSITOR_SHELL_PART_SERVED.name)
+        );
+        // The part, its process and its unit.
         assert_eq!(
             line,
             format!(
@@ -255,8 +267,11 @@ mod tests {
         let uid = atomos_syscall::process::getuid().as_raw();
         let (access, said) = judged(None, uid);
         assert_eq!(access, Access::Public);
-        let (priority, line) = said.unwrap_or_else(|| panic!("no line"));
-        assert_eq!(priority, Priority::Warning);
+        let (priority, message, line) = said.unwrap_or_else(|| panic!("no line"));
+        assert_eq!(
+            (priority, message.name),
+            (Priority::Warning, COMPOSITOR_CLIENT_UNIT_UNKNOWN.name)
+        );
         assert!(
             line.starts_with("a client is served as a public one, as its unit could not be told: "),
             "{line}"

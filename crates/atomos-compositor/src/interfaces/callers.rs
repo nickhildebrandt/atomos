@@ -179,6 +179,27 @@ pub enum Error {
     },
 }
 
+impl Error {
+    /// Why, as a word: what the compositor's entry of the refusal names in
+    /// its field `REFUSAL` (`atomos_journal::message::compositor`).
+    #[must_use]
+    pub const fn word(&self) -> &'static str {
+        match self {
+            Self::Untold { .. } => "untold",
+            Self::Unexpected { .. } => "unexpected",
+            Self::NoProcessFd { .. } => "no-process-fd",
+            Self::OtherUser { .. } => "other-user",
+            Self::Refused { .. } => "outside-the-units",
+            Self::NoManager { .. } => "no-manager",
+            Self::Unsaid { .. } => "unsaid",
+            Self::Shapeless { .. } => "shapeless",
+            Self::Transient { .. } => "transient",
+            Self::Moved { .. } => "moved",
+            Self::Uninstalled { .. } => "uninstalled",
+        }
+    }
+}
+
 /// A sender judged by its pidfd: the unit allowed it is in, by its index,
 /// and the pidfd, which it is judged by again once the unit was asked
 /// about.
@@ -960,5 +981,77 @@ mod tests {
                 "{answer:?}"
             );
         }
+    }
+
+    /// Requirement: a refusal says why as a word of its own, read apart
+    /// from its words (decision 0256 §2). Technique: one case of each
+    /// reason, each word once. Oracle: the words written out.
+    #[test]
+    fn each_refusal_names_why_as_a_word_of_its_own() {
+        let sender = || SENDER.to_owned();
+        let unit = || PORTAL.name.to_owned();
+        let refusals = [
+            Error::Untold {
+                sender: sender(),
+                name: String::new(),
+                text: String::new(),
+            },
+            Error::Unexpected { sender: sender() },
+            Error::NoProcessFd { sender: sender() },
+            Error::OtherUser {
+                sender: sender(),
+                uid: 0,
+            },
+            Error::Refused {
+                sender: sender(),
+                source: atomos_peer::Refusal::Unnamable { unit: unit() },
+            },
+            Error::NoManager {
+                sender: sender(),
+                unit: unit(),
+                name: String::new(),
+                text: String::new(),
+            },
+            Error::Unsaid {
+                sender: sender(),
+                unit: unit(),
+                name: String::new(),
+                text: String::new(),
+            },
+            Error::Shapeless {
+                sender: sender(),
+                unit: unit(),
+            },
+            Error::Transient {
+                sender: sender(),
+                unit: unit(),
+            },
+            Error::Moved {
+                sender: sender(),
+                unit: unit(),
+            },
+            Error::Uninstalled {
+                sender: sender(),
+                unit: unit(),
+                path: String::new(),
+            },
+        ];
+        let words: Vec<&str> = refusals.iter().map(Error::word).collect();
+        assert_eq!(
+            words,
+            [
+                "untold",
+                "unexpected",
+                "no-process-fd",
+                "other-user",
+                "outside-the-units",
+                "no-manager",
+                "unsaid",
+                "shapeless",
+                "transient",
+                "moved",
+                "uninstalled"
+            ]
+        );
     }
 }

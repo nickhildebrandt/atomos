@@ -27,17 +27,22 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_journal::message::compositor::{
+    COMPOSITOR_POINTER_PLANES, COMPOSITOR_POINTER_PLANES_GIVEN_UP,
+};
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
+use super::compositor;
 use super::desktop::{
     SCREEN, as_ada, every_app_stopped, first_screen_that, served, settled, the_session_s_apps_run,
     timeless,
 };
-use super::frames::{COMMAND, said_after};
+use super::frames::{COMMAND, statistics_after, statistics_said};
+use super::pooled::as_root;
 
 /// Where the pointer is moved to, one after another: a grid over the
 /// screen of 1280x800, clear of its edges.
@@ -65,13 +70,11 @@ const CLEAR: u32 = 24;
 /// plane, before their number (`atomos_compositor::statistics`).
 const ON_ITS_PLANE: &str = "; the pointer on its plane: ";
 
-/// What the compositor says once it shows the pointer on the cursor planes
-/// (`atomos_compositor::kms::cursor`).
+/// How the compositor's entry of where it shows the pointer
+/// ([`COMPOSITOR_POINTER_PLANES`]) starts where it shows it on the cursor
+/// planes (`atomos_compositor::kms::cursor`): one message holds that and
+/// the pointer drawn into the frames, told apart by their text alone.
 const ON_THE_PLANES: &str = "the pointer is shown on the heads' cursor planes";
-
-/// What the compositor says where it gives the cursor plane up and draws
-/// the pointer into the frames (`atomos_compositor::kms::cursor`).
-const GIVEN_UP: &str = "the pointer is drawn into the frames, not on the cursor plane";
 
 /// Whether every pixel of `picture` within [`CLEAR`] of `point` is the
 /// compositor's background.
@@ -151,8 +154,12 @@ fn stopped(port: u16, key: &Path) {
 /// it enters, which the compositor draws into the plane's buffer -- and the
 /// compositor, stopped and waited for until it ended, says it showed at
 /// least the first moves on the plane, and it never gave the plane up.
-pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: &Path) {
-    served(machine);
+pub(crate) fn the_pointer_moves_on_its_plane(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    let _served = served(machine, port, root);
     let units = the_session_s_apps_run(machine, port, key);
     let bare = every_app_stopped(machine, port, key);
     let still = timeless(&bare);
@@ -206,31 +213,28 @@ pub(crate) fn the_pointer_moves_on_its_plane(machine: &Machine, port: u16, key: 
 
     // The statistics of the compositor stopped here: an earlier one of the
     // boot -- stopped as a claim killed the workload -- said its own.
-    let before = plain(&machine.said()).len();
+    let before = statistics_said(port, root);
     stopped(port, key);
-    let statistics = said_after(
-        machine,
-        before,
-        |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer.duration(),
-    );
+    let statistics = statistics_after(machine, (port, root), before);
     println!("{statistics}");
-    let console = plain(&machine.said());
-    for line in console
-        .lines()
-        .filter(|line| line.contains("the pointer is "))
-    {
-        println!("{line}");
-    }
+    let planes = compositor::read_through(
+        &|script| as_root(port, root, script),
+        &[
+            &COMPOSITOR_POINTER_PLANES,
+            &COMPOSITOR_POINTER_PLANES_GIVEN_UP,
+        ],
+    );
+    let shown = compositor::Listing(&planes);
+    println!("{shown}");
     assert!(
-        console.contains(ON_THE_PLANES),
-        "the compositor never said it shows the pointer on the cursor planes:\n{}",
-        tail(&console)
+        compositor::of(&planes, &COMPOSITOR_POINTER_PLANES)
+            .iter()
+            .any(|entry| entry.text.starts_with(ON_THE_PLANES)),
+        "the compositor never said it shows the pointer on the cursor planes:\n{shown}"
     );
     assert!(
-        !console.contains(GIVEN_UP),
-        "the compositor gave the cursor plane up:\n{}",
-        tail(&console)
+        compositor::first(&planes, &COMPOSITOR_POINTER_PLANES_GIVEN_UP).is_none(),
+        "the compositor gave the cursor plane up:\n{shown}"
     );
     let shown = moves_on_its_plane(&statistics);
     assert!(

@@ -27,11 +27,17 @@ use atomos_forecasts::interface::{Cause, Request};
 use atomos_forecasts::service::{
     Answer, CELLS_A_USER_AN_HOUR, CELLS_AN_HOUR, LIFETIME, REFUSED_FOR, Service, THROTTLED_FOR,
 };
+use atomos_journal::Priority;
+use atomos_journal::message::forecasts::{
+    FORECASTS_FETCH_REFUSED, FORECASTS_FETCHED, FORECASTS_FORECAST_NOT_WRITTEN,
+    FORECASTS_FORECAST_UNREAD, FORECASTS_MET_PAUSED, FORECASTS_NOT_FETCHED,
+    FORECASTS_STATE_NOT_KEPT, FORECASTS_STATE_UNREAD, FORECASTS_SWEPT,
+};
 use atomos_testkit::published::{Document, Published};
 
 use common::{
-    MODIFIED, Moved, NOW, PATH, Said, asked, cache_in, fetcher, forecast_document, oslo, path_of,
-    service, status,
+    MODIFIED, Moved, NOW, PATH, Said, asked, cache_in, carries, fetcher, forecast_document, oslo,
+    path_of, service, status,
 };
 
 /// The user whose program calls, by its number.
@@ -100,7 +106,11 @@ fn a_precise_position_never_reaches_met_and_the_test_would_see_one() {
     );
     assert_eq!(asked(&published), [format!("{PATH}?lat=59.92&lon=10.76")]);
     assert!(asked(&published).iter().all(|path| coarse(path)));
-    assert!(!said.lines().contains("59.913"), "{}", said.lines());
+    assert!(
+        !said.every_text().contains("59.913"),
+        "{}",
+        said.every_text()
+    );
     // The control: a request that carries a precise position is seen.
     let precise = atomos_forecasts::fetch::Fetcher::new(
         atomos_https::agent_trusting_only(
@@ -146,19 +156,16 @@ fn no_request_is_made_before_the_forecast_expires_and_one_after_asks_whether_it_
     clock.to(2 * LIFETIME - 1);
     assert_eq!(restarted.answer(Request::Forecast(oslo()), USER), extended);
     assert_eq!(published.heard().len(), 2);
+    // Each said with MET's status and the lifetime it gave.
     assert!(
-        said.lines()
-            .contains("<6>atomos-forecasts: MET answered 200, a forecast current for 1800 s\n"),
-        "{}",
-        said.lines()
+        said.carried(&FORECASTS_FETCHED, Priority::Info, &["200", " 1800 s"]),
+        "{:?}",
+        said.recording()
     );
     assert!(
-        said.lines().contains(
-            "<6>atomos-forecasts: MET answered 304, the forecast held current for \
-             1800 s\n"
-        ),
-        "{}",
-        said.lines()
+        said.carried(&FORECASTS_FETCHED, Priority::Info, &["304", " 1800 s"]),
+        "{:?}",
+        said.recording()
     );
     // The Last-Modified kept is MET's, in the user's own directory.
     let kept = std::fs::read(
@@ -184,13 +191,15 @@ fn a_cell_whose_request_failed_waits_longer_with_each_failure_across_a_start() {
     for (from, wait) in [(0, 60), (60, 120), (180, 240)] {
         clock.to(from);
         assert_eq!(serving.answer(Request::Forecast(oslo()), USER), unavailable);
+        // Said with its wait and its cause.
         assert!(
-            said.lines().contains(&format!(
-                "<4>atomos-forecasts: the forecast could not be fetched, and is \
-                 asked again in {wait} s: MET answered 500\n"
-            )),
-            "{}",
-            said.lines()
+            said.carried(
+                &FORECASTS_NOT_FETCHED,
+                Priority::Warning,
+                &[&format!(" {wait} s: "), "MET answered 500"]
+            ),
+            "{:?}",
+            said.recording()
         );
         let heard = published.heard().len();
         clock.to(from + wait - 1);
@@ -211,12 +220,14 @@ fn a_cell_whose_request_failed_waits_longer_with_each_failure_across_a_start() {
     let held = serving.answer(Request::Forecast(oslo()), USER);
     assert!(matches!(held, Answer::Forecast(_)));
     assert!(
-        said.lines().ends_with(
-            "<4>atomos-forecasts: the forecast could not be fetched, and is asked \
-             again in 60 s: MET answered 503\n"
-        ),
-        "{}",
-        said.lines()
+        said.last().is_some_and(|last| carries(
+            &last,
+            &FORECASTS_NOT_FETCHED,
+            Priority::Warning,
+            &[" 60 s: ", "MET answered 503"]
+        )),
+        "{:?}",
+        said.recording()
     );
     assert_eq!(published.heard().len(), 5);
     // An answer that is no forecast waits out its own lifetime: half an
@@ -237,12 +248,17 @@ fn a_cell_whose_request_failed_waits_longer_with_each_failure_across_a_start() {
         Answer::Unavailable(Cause::Malformed)
     );
     assert!(
-        said.lines().ends_with(
-            "<4>atomos-forecasts: the forecast could not be fetched, and is asked \
-             again in 1800 s: MET's answer is no forecast: answer.properties is missing\n"
-        ),
-        "{}",
-        said.lines()
+        said.last().is_some_and(|last| carries(
+            &last,
+            &FORECASTS_NOT_FETCHED,
+            Priority::Warning,
+            &[
+                " 1800 s: ",
+                "MET's answer is no forecast: answer.properties is missing"
+            ]
+        )),
+        "{:?}",
+        said.recording()
     );
     clock.to(LIFETIME - 1);
     assert_eq!(
@@ -270,13 +286,15 @@ fn a_429_and_a_403_are_waited_out_across_a_start_of_the_service() {
             service.answer(Request::Forecast(oslo()), USER),
             Answer::Unavailable(cause)
         );
+        // Said with MET's status and the wait.
         assert!(
-            said.lines().contains(&format!(
-                "<4>atomos-forecasts: MET answered {code}, and is asked nothing \
-                 for {waited} s\n"
-            )),
-            "{}",
-            said.lines()
+            said.carried(
+                &FORECASTS_MET_PAUSED,
+                Priority::Warning,
+                &[&code.to_string(), &format!(" {waited} s")]
+            ),
+            "{:?}",
+            said.recording()
         );
         // No request, for any cell, until it is waited out -- and a start
         // of the service does not lift it.
@@ -320,10 +338,13 @@ fn a_failure_with_a_forecast_held_answers_with_it_and_its_expiry_says_so() {
     clock.to(LIFETIME + 60);
     assert_eq!(holding.answer(Request::Forecast(oslo()), USER), held);
     assert!(
-        said.lines()
-            .contains("MET answered 403, and is asked nothing for 3600 s"),
-        "{}",
-        said.lines()
+        said.carried(
+            &FORECASTS_MET_PAUSED,
+            Priority::Warning,
+            &["403", " 3600 s"]
+        ),
+        "{:?}",
+        said.recording()
     );
     // Refused with it held: the held one, without a request.
     clock.to(LIFETIME + 1_000);
@@ -467,7 +488,7 @@ struct Seen {
     answers: Vec<Answer>,
     touched: Vec<Touched>,
     requests: Vec<(bool, bool)>,
-    said: String,
+    said: Vec<atomos_journal::Recorded>,
 }
 
 /// What `OTHER` sees calling `Held`, `Forecast` and `Held` for Oslo ten
@@ -482,7 +503,7 @@ fn seen_by_the_other(before: impl FnOnce(&Service)) -> (Seen, tempfile::TempDir)
     before(&service);
     clock.to(600);
     let heard = published.heard().len();
-    let lines = said.lines().len();
+    let mark = said.mark();
     taken(&touched);
     let answers = vec![
         service.answer(Request::Held(oslo()), OTHER),
@@ -497,7 +518,7 @@ fn seen_by_the_other(before: impl FnOnce(&Service)) -> (Seen, tempfile::TempDir)
         answers,
         touched: taken(&touched),
         requests,
-        said: said.lines()[lines..].to_owned(),
+        said: said.since(mark),
     };
     (seen, directory)
 }
@@ -527,9 +548,18 @@ fn a_person_s_fetch_after_another_s_is_a_miss_and_nothing_of_the_other_s_crosses
     assert_eq!(after.requests, [(false, false)]);
     assert_eq!(forecast(&after.answers[1]).fetched, NOW + 600);
     assert_eq!(after.answers[2], after.answers[1]);
-    assert_eq!(
-        after.said,
-        "<6>atomos-forecasts: MET answered 200, a forecast current for 1800 s\n"
+    // One entry: its own request's outcome, MET's status and the lifetime.
+    let [said] = after.said.as_slice() else {
+        panic!("one entry: {:?}", after.said);
+    };
+    assert!(
+        carries(
+            said,
+            &FORECASTS_FETCHED,
+            Priority::Info,
+            &["200", " 1800 s"]
+        ),
+        "{said:?}"
     );
     // Every file OTHER's calls touched is OTHER's, or the state's.
     assert!(
@@ -675,15 +705,18 @@ fn a_person_s_forecast_is_kept_a_day_after_it_last_asked_and_taken_away_by_a_sta
     // directory, and says so without naming either.
     let started = service_again(&directory, &published, &clock, &said);
     assert!(!person.exists());
+    // Said with how many files went.
     assert!(
-        said.lines().ends_with(
-            "<6>atomos-forecasts: forecasts last asked a day ago or longer were taken away: 1 \
-             files\n"
-        ),
-        "{}",
-        said.lines()
+        said.last().is_some_and(|last| carries(
+            &last,
+            &FORECASTS_SWEPT,
+            Priority::Info,
+            &[": 1 files"]
+        )),
+        "{:?}",
+        said.recording()
     );
-    assert!(!said.lines().contains(&USER.to_string()));
+    assert!(!said.every_text().contains(&USER.to_string()));
     assert_eq!(started.answer(Request::Held(oslo()), USER), Answer::NotHeld);
     // Nothing more is asked of MET for any of it.
     assert_eq!(published.heard().len(), 2);
@@ -728,13 +761,15 @@ fn a_user_is_asked_at_most_forty_cells_an_hour_and_held_counts_against_nothing()
         Answer::TooMany
     );
     assert_eq!(published.heard().len(), 1 + CELLS_A_USER_AN_HOUR);
+    // Said with the bound it met: the caller's.
     assert!(
-        said.lines().contains(
-            "<5>atomos-forecasts: not fetched, as 40 cells were for its caller this \
-             hour\n"
+        said.carried(
+            &FORECASTS_FETCH_REFUSED,
+            Priority::Notice,
+            &[" 40 cells ", " its caller "]
         ),
-        "{}",
-        said.lines()
+        "{:?}",
+        said.recording()
     );
     // Another user is not held to it.
     assert_eq!(
@@ -913,16 +948,21 @@ fn the_journal_names_no_cell_a_forecast_was_asked_for() {
     for index in 2..=CELLS_A_USER_AN_HOUR + 1 {
         let _ = service.answer(Request::Forecast(cell(index)), USER);
     }
-    let lines = said.lines();
-    for needed in [
-        "MET answered 200",
-        "MET answered 304",
-        "MET answered 500",
-        "MET answered 429",
-        "not fetched",
+    for (message, priority, status) in [
+        (&FORECASTS_FETCHED, Priority::Info, "200"),
+        (&FORECASTS_FETCHED, Priority::Info, "304"),
+        (&FORECASTS_NOT_FETCHED, Priority::Warning, "500"),
+        (&FORECASTS_MET_PAUSED, Priority::Warning, "429"),
+        (&FORECASTS_FETCH_REFUSED, Priority::Notice, ""),
     ] {
-        assert!(lines.contains(needed), "{needed}: {lines}");
+        assert!(
+            said.carried(message, priority, &[status]),
+            "{} {status}: {:?}",
+            message.name,
+            said.recording()
+        );
     }
+    let lines = said.every_text();
     for asked in [oslo(), cell(1), cell(2)] {
         assert!(!lines.contains(&asked.to_string()), "{asked}: {lines}");
     }
@@ -1017,11 +1057,11 @@ fn at_most_sixty_cells_are_asked_of_met_in_an_hour_across_a_start() {
         Answer::TooMany
     );
     assert_eq!(published.heard().len(), CELLS_AN_HOUR);
+    // Said with the bound it met: the machine's.
     assert!(
-        said.lines()
-            .contains("<5>atomos-forecasts: not fetched, as 60 cells were this hour\n"),
-        "{}",
-        said.lines()
+        said.carried(&FORECASTS_FETCH_REFUSED, Priority::Notice, &[" 60 cells "]),
+        "{:?}",
+        said.recording()
     );
     // A cell another user was asked for this hour is the other user's
     // count, not this one's: OTHER is not given USER's Oslo for free.
@@ -1102,14 +1142,17 @@ fn a_held_file_that_does_not_read_is_said_not_held_and_fetched_again() {
         .expect("its time");
     let service = service(directory.path(), &published, &clock, &said);
     assert!(file.exists());
-    assert_eq!(said.lines(), "");
+    assert_eq!(said.mark(), 0);
     // Held says it and leaves it; Forecast takes it away, says so, and
-    // fetches anew, without asking whether it changed.
+    // fetches anew, without asking whether it changed. Each said by the
+    // file's role and the fault, never by the person or the cell.
+    let unread = "a person's forecast holds nothing that reads: a value is no object";
     assert_eq!(service.answer(Request::Held(oslo()), USER), Answer::NotHeld);
-    assert_eq!(
-        said.lines(),
-        "<4>atomos-forecasts: the forecast held could not be read: a person's forecast holds \
-         nothing that reads: a value is no object\n"
+    assert_eq!(said.said(), [FORECASTS_FORECAST_UNREAD.name]);
+    assert!(
+        said.carried(&FORECASTS_FORECAST_UNREAD, Priority::Warning, &[unread]),
+        "{:?}",
+        said.recording()
     );
     assert!(file.exists());
     assert!(matches!(
@@ -1118,13 +1161,14 @@ fn a_held_file_that_does_not_read_is_said_not_held_and_fetched_again() {
     ));
     assert_eq!(published.heard().len(), 1);
     assert!(!published.heard()[0].conditional);
-    assert!(
-        said.lines().contains(
-            "<4>atomos-forecasts: the forecast held could not be read, and is fetched again: a \
-             person's forecast holds nothing that reads: a value is no object\n"
-        ),
-        "{}",
-        said.lines()
+    assert_eq!(
+        said.texts(&FORECASTS_FORECAST_UNREAD, Priority::Warning)
+            .iter()
+            .filter(|text| text.ends_with(unread))
+            .count(),
+        2,
+        "{:?}",
+        said.recording()
     );
     assert!(matches!(
         service.answer(Request::Held(oslo()), USER),
@@ -1148,13 +1192,16 @@ fn a_state_that_does_not_read_closes_the_way_to_met_for_an_hour_across_starts() 
     std::fs::write(directory.path().join(cache::STATE), b"[]").expect("written");
     let said = Said::default();
     let closed = service(directory.path(), &published, &clock, &said);
+    // Said first, with why.
+    assert_eq!(said.said().first(), Some(&FORECASTS_STATE_UNREAD.name));
     assert!(
-        said.lines().starts_with(
-            "<3>atomos-forecasts: the state kept could not be read, so for an hour MET is \
-             asked nothing: the state holds nothing that reads: a value is no object\n"
+        said.carried(
+            &FORECASTS_STATE_UNREAD,
+            Priority::Error,
+            &[": the state holds nothing that reads: a value is no object"]
         ),
-        "{}",
-        said.lines()
+        "{:?}",
+        said.recording()
     );
     // Nothing is fetched, for anyone; and so after a start within the
     // hour, since the hour is kept over what did not read. What is held is
@@ -1204,12 +1251,13 @@ fn a_state_that_cannot_be_kept_refuses_every_request_until_it_can() {
     );
     assert_eq!(published.heard().len(), 0);
     assert!(
-        said.lines().contains(
-            "<3>atomos-forecasts: the state could not be kept: a file being written could not \
-             be read or written: permission denied\n"
+        said.carried(
+            &FORECASTS_STATE_NOT_KEPT,
+            Priority::Error,
+            &[": a file being written could not be read or written: permission denied"]
         ),
-        "{}",
-        said.lines()
+        "{:?}",
+        said.recording()
     );
     // Once it can be kept, what the refused call counted is kept with the
     // next, and MET is asked.
@@ -1241,13 +1289,15 @@ fn a_forecast_that_cannot_be_kept_is_said_and_given() {
     let given = service.answer(Request::Forecast(oslo()), USER);
     permitted(0o700);
     assert!(matches!(given, Answer::Forecast(_)));
+    // Not kept: an error.
     assert!(
-        said.lines().contains(
-            "<3>atomos-forecasts: the forecast could not be kept: a file being written could \
-             not be read or written: permission denied\n"
+        said.carried(
+            &FORECASTS_FORECAST_NOT_WRITTEN,
+            Priority::Error,
+            &[": a file being written could not be read or written: permission denied"]
         ),
-        "{}",
-        said.lines()
+        "{:?}",
+        said.recording()
     );
     // Nothing is kept for the user, so Held tells nothing.
     assert_eq!(service.answer(Request::Held(oslo()), USER), Answer::NotHeld);
@@ -1267,14 +1317,17 @@ fn a_forecast_that_cannot_be_kept_is_said_and_given() {
         service.answer(Request::Forecast(oslo()), USER),
         Answer::Forecast(_)
     ));
-    // Said by the file's role and the fault's kind: no user, no cell.
+    // Not marked: a warning, said by the file's role and the fault's kind:
+    // no user, no cell.
     assert!(
-        said.lines().ends_with(
-            "<4>atomos-forecasts: the forecast held could not be marked asked: a person's \
-             forecast could not be read or written: permission denied\n"
-        ),
-        "{}",
-        said.lines()
+        said.last().is_some_and(|last| carries(
+            &last,
+            &FORECASTS_FORECAST_NOT_WRITTEN,
+            Priority::Warning,
+            &[": a person's forecast could not be read or written: permission denied"]
+        )),
+        "{:?}",
+        said.recording()
     );
     assert_eq!(published.heard().len(), 2);
 }
@@ -1308,10 +1361,10 @@ fn a_caller_of_no_account_is_fetched_nothing_and_nothing_is_written() {
         std::fs::read_dir(directory.path()).expect("listed").count(),
         0
     );
+    assert_eq!(said.said(), [FORECASTS_FETCH_REFUSED.name; 3]);
     assert_eq!(
-        said.lines(),
-        "<5>atomos-forecasts: not fetched, as its caller has no account of the machine's\n"
-            .repeat(3)
+        said.texts(&FORECASTS_FETCH_REFUSED, Priority::Notice).len(),
+        3
     );
     // A person of the machine is served beside it.
     assert!(matches!(

@@ -35,12 +35,14 @@ atomos-clocks-model = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The desktop's one message type, which the program names its messages and
 # its key table by (§5d rule 28); its catalogues' reader and writer make the
 # translations test's template and merge every catalogue with it (R9.4).
 atomos-gettext = { workspace = true }
-# A failure said whole, with every cause under it (§5d rule 39).
+# The journal's one say and the program's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # The label colours of the alarms, stopwatches and timers, and of a
 # stopwatch's live item (decisions 0262 and 0267).

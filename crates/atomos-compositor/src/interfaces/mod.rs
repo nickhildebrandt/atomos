@@ -62,7 +62,13 @@ use atomos_dbus::connection::{self, BUS, Connection, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
 use atomos_graphics::Ticket;
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::compositor::{
+    CALLER, COMPOSITOR_CALL_REFUSED, COMPOSITOR_INTERFACES_NOT_SERVED,
+    COMPOSITOR_INTERFACES_SERVED, COMPOSITOR_INTERFACES_STOPPED, COMPOSITOR_SCREENSHOT_NOT_TAKEN,
+    COMPOSITOR_SCREENSHOT_TAKEN, PICTURE_SIZE, REFUSAL,
+};
+use atomos_journal::{Priority, Said};
 use atomos_namespace::ReverseDomainName;
 
 use crate::capture::{self, Asked, Delivery, Picture, Taken};
@@ -275,7 +281,20 @@ pub struct Interfaces {
     /// are taken from: once the interfaces end, a picture still on its way
     /// is dropped with the send that fails.
     delivered: (mpsc::Sender<Taken>, mpsc::Receiver<Taken>),
-    said: Vec<(Priority, String)>,
+    said: Vec<Noted>,
+}
+
+/// An entry the interfaces said, held until their turn says it: [`Said`]
+/// and its fields of its own, each a name and its value.
+pub type Noted = (Said, Vec<(FieldName, String)>);
+
+/// Says `noted` through `record`, with its fields.
+fn record_noted(record: &mut impl FnMut(&Entry<'_>), ((priority, message, line), fields): &Noted) {
+    let fields: Vec<(FieldName, &str)> = fields
+        .iter()
+        .map(|(name, value)| (name.clone(), value.as_str()))
+        .collect();
+    record(&Entry::new(*priority, message, line).with(&fields));
 }
 
 impl Interfaces {
@@ -313,8 +332,8 @@ impl Interfaces {
         })
     }
 
-    /// The lines said since the last call, taken.
-    pub fn take_said(&mut self) -> Vec<(Priority, String)> {
+    /// The entries said since the last call, with their fields, taken.
+    pub fn take_said(&mut self) -> Vec<Noted> {
         std::mem::take(&mut self.said)
     }
 
@@ -404,22 +423,33 @@ impl Interfaces {
         let answer = match handed {
             Ok((answer, width, height)) => {
                 self.said.push((
-                    Priority::Info,
-                    format!(
-                        "took a picture of {width}x{height} for {sender}, judged in {}{read}",
-                        milliseconds(judged_in)
+                    (
+                        Priority::Info,
+                        &COMPOSITOR_SCREENSHOT_TAKEN,
+                        format!(
+                            "took a picture of {width}x{height} for {sender}, judged in {}{read}",
+                            milliseconds(judged_in)
+                        ),
                     ),
+                    vec![
+                        (CALLER, sender.clone()),
+                        (PICTURE_SIZE, format!("{width}x{height}")),
+                    ],
                 ));
                 answer
             }
             Err(unanswered) => {
                 let why = atomos_error::said(&unanswered);
                 self.said.push((
-                    Priority::Notice,
-                    format!(
-                        "took no picture for {sender}, judged in {}{read}: {why}",
-                        milliseconds(judged_in)
+                    (
+                        Priority::Notice,
+                        &COMPOSITOR_SCREENSHOT_NOT_TAKEN,
+                        format!(
+                            "took no picture for {sender}, judged in {}{read}: {why}",
+                            milliseconds(judged_in)
+                        ),
                     ),
+                    Vec::new(),
                 ));
                 Message::error(call, unanswered.error_name(), &why)?
             }
@@ -522,8 +552,12 @@ impl Interfaces {
         let sender = sender_of(&call);
         if let Some(why) = busy(&self.judging, &sender) {
             self.said.push((
-                Priority::Notice,
-                format!("refused a call of {sender}: {why}"),
+                (
+                    Priority::Notice,
+                    &COMPOSITOR_CALL_REFUSED,
+                    format!("refused a call of {sender}: {why}"),
+                ),
+                vec![(CALLER, sender.clone()), (REFUSAL, BUSY.to_owned())],
             ));
             let answer = Message::error(&call, LIMITS_EXCEEDED, &why)?;
             return self.send(&answer);
@@ -609,7 +643,11 @@ impl Interfaces {
             })),
             Err(error) => {
                 let judged_in = between(since_us, now_us);
-                self.refuse(&call, &atomos_error::said(&error), judged_in)?;
+                self.refuse(
+                    &call,
+                    (&atomos_error::said(&error), error.word()),
+                    judged_in,
+                )?;
                 Ok(None)
             }
         }
@@ -635,20 +673,34 @@ impl Interfaces {
                 milliseconds(between(judging.asked_us, now_us)),
                 milliseconds(between(judging.since_us, judging.asked_us)),
             );
-            self.refuse(&judging.call, &why, between(judging.since_us, now_us))?;
+            self.refuse(
+                &judging.call,
+                (&why, UNJUDGED),
+                between(judging.since_us, now_us),
+            )?;
         }
         Ok(())
     }
 
-    /// Answers `call`, judged in `judged_in`, `AccessDenied` for `why`, and
-    /// says so with the judgment's time.
-    fn refuse(&mut self, call: &Message, why: &str, judged_in: Duration) -> Result<(), Error> {
+    /// Answers `call`, judged in `judged_in`, `AccessDenied` for `why` --
+    /// its words and its word -- and says so with the judgment's time, the
+    /// caller and the word in fields of their own.
+    fn refuse(
+        &mut self,
+        call: &Message,
+        (why, word): (&str, &'static str),
+        judged_in: Duration,
+    ) -> Result<(), Error> {
         self.said.push((
-            Priority::Notice,
-            format!(
-                "refused a call judged in {}: {why}",
-                milliseconds(judged_in)
+            (
+                Priority::Notice,
+                &COMPOSITOR_CALL_REFUSED,
+                format!(
+                    "refused a call judged in {}: {why}",
+                    milliseconds(judged_in)
+                ),
             ),
+            vec![(CALLER, sender_of(call)), (REFUSAL, word.to_owned())],
         ));
         let refused = Message::error(call, ACCESS_DENIED, why)?;
         self.send(&refused)
@@ -674,7 +726,7 @@ impl AsFd for Interfaces {
 
 /// Opens the interfaces on the bus at `address`, answering `callers`, on a
 /// thread of their own, and serves them in the loop of `handle` once they
-/// are open ([`register`]); every line said through `say`. Where they
+/// are open ([`register`]); every entry said through `record`. Where they
 /// cannot be opened, that is said, and the compositor runs without them.
 ///
 /// # Errors
@@ -684,7 +736,7 @@ pub fn start<S: Screen + 'static>(
     handle: &LoopHandle<Session<S>>,
     address: String,
     callers: Callers,
-    mut say: impl FnMut(Priority, &str) + Clone + 'static,
+    mut record: impl FnMut(&Entry<'_>) + Clone + 'static,
 ) -> Result<(), session::Error> {
     // The thread sends what it opened, once, into a channel of one; its
     // sender dropped with it, the channel says it closed and its source
@@ -693,7 +745,7 @@ pub fn start<S: Screen + 'static>(
     let loop_handle = handle.clone();
     handle.insert_source(opened, move |received, _: &mut Session<S>| {
         if let Received::Value(opened) = received {
-            served_as_opened(opened, &loop_handle, &mut say);
+            served_as_opened(opened, &loop_handle, &mut record);
         }
     })?;
     std::thread::Builder::new()
@@ -707,28 +759,32 @@ pub fn start<S: Screen + 'static>(
 }
 
 /// Serves in the loop of `handle` what the thread `opened`, and says
-/// whether it is served through `say`.
+/// whether it is served through `record`.
 fn served_as_opened<S: Screen + 'static>(
     opened: Result<Interfaces, Error>,
     handle: &LoopHandle<Session<S>>,
-    say: &mut (impl FnMut(Priority, &str) + Clone + 'static),
+    record: &mut (impl FnMut(&Entry<'_>) + Clone + 'static),
 ) {
     let served = match opened {
-        Ok(interfaces) => register(handle, interfaces, say.clone()).map_err(Unserved::Registered),
+        Ok(interfaces) => {
+            register(handle, interfaces, record.clone()).map_err(Unserved::Registered)
+        }
         Err(error) => Err(Unserved::Unopened(error)),
     };
     match served {
-        Ok(()) => say(
+        Ok(()) => record(&Entry::new(
             Priority::Info,
+            &COMPOSITOR_INTERFACES_SERVED,
             &format!("the privileged interfaces are served as {NAME} on the session's bus"),
-        ),
-        Err(unserved) => say(
+        )),
+        Err(unserved) => record(&Entry::new(
             Priority::Warning,
+            &COMPOSITOR_INTERFACES_NOT_SERVED,
             &format!(
                 "the privileged interfaces are not served: {}",
                 atomos_error::said(&unserved)
             ),
-        ),
+        )),
     }
 }
 
@@ -736,13 +792,13 @@ fn served_as_opened<S: Screen + 'static>(
 /// when its socket says so, or when a turn left messages read and waiting,
 /// the calls judged run on the session, each capture answered at the turn
 /// its pixels' read back brings -- the session pings the interfaces then
-/// -- and every line said through `say`.
+/// -- and every entry said through `record`.
 /// A bus that fails ends the interfaces, not the compositor: it is said,
 /// the connection closed, and both sources leave the loop -- the socket's
 /// at once, the ping's at the next turn, its last [`Ping`] dropped, or,
 /// where a capture is still read back, once the session dropped the
 /// capture's (its picture dropped as it is delivered, nobody taking it) --
-/// and with them everything of the interfaces, `say` too. No source holds the
+/// and with them everything of the interfaces, `record` too. No source holds the
 /// loop's handle, so that nothing of the interfaces outlives them.
 ///
 /// The interfaces are handed to the turn only once both sources are in the
@@ -757,11 +813,14 @@ fn served_as_opened<S: Screen + 'static>(
 pub fn register<S: Screen + 'static>(
     handle: &LoopHandle<Session<S>>,
     interfaces: Interfaces,
-    say: impl FnMut(Priority, &str) + 'static,
+    record: impl FnMut(&Entry<'_>) + 'static,
 ) -> Result<(), session::Error> {
     let socket = interfaces.as_fd().try_clone_to_owned()?;
     let (again, waiting) = make_ping()?;
-    let turn = Rc::new(RefCell::new(Turn { serving: None, say }));
+    let turn = Rc::new(RefCell::new(Turn {
+        serving: None,
+        record,
+    }));
     let by_ping = Rc::clone(&turn);
     handle.insert_source(waiting, move |(), session: &mut Session<S>| {
         // A clock that does not read leaves what waits read to the next
@@ -792,10 +851,10 @@ pub fn register<S: Screen + 'static>(
 /// lines are said.
 struct Turn<F> {
     serving: Option<(Interfaces, Ping)>,
-    say: F,
+    record: F,
 }
 
-impl<F: FnMut(Priority, &str)> Turn<F> {
+impl<F: FnMut(&Entry<'_>)> Turn<F> {
     /// Serves the interfaces on `session` at `now_us`: whether their
     /// sources go on.
     fn served<S: Screen>(&mut self, session: &mut Session<S>, now_us: i64) -> PostAction {
@@ -803,8 +862,8 @@ impl<F: FnMut(Priority, &str)> Turn<F> {
             return PostAction::Remove;
         };
         let served = interfaces.serve(session, now_us);
-        for (priority, line) in interfaces.take_said() {
-            (self.say)(priority, &line);
+        for noted in interfaces.take_said() {
+            record_noted(&mut self.record, &noted);
         }
         match served {
             Ok(()) => {
@@ -820,13 +879,14 @@ impl<F: FnMut(Priority, &str)> Turn<F> {
                 // which holds a copy, hears the end too.
                 drop(again);
                 interfaces.end();
-                (self.say)(
+                (self.record)(&Entry::new(
                     Priority::Error,
+                    &COMPOSITOR_INTERFACES_STOPPED,
                     &format!(
                         "the privileged interfaces stop: {}",
                         atomos_error::said(&error)
                     ),
-                );
+                ));
                 PostAction::Remove
             }
         }
@@ -864,6 +924,13 @@ fn busy(judging: &BTreeMap<NonZeroU32, Judging>, sender: &str) -> Option<String>
 }
 
 /// The sender of `call`, as the bus named it.
+/// The word of a refusal of a caller whose earlier call still waits for
+/// its judgment ([`busy`]).
+const BUSY: &str = "busy";
+
+/// The word of a refusal of a call not judged within [`JUDGED_WITHIN`].
+const UNJUDGED: &str = "unjudged";
+
 fn sender_of(call: &Message) -> String {
     call.sender().map_or_default(ToString::to_string)
 }

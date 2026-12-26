@@ -32,8 +32,9 @@ use adw::prelude::*;
 use atomos_calculator_model::text::Text;
 use atomos_calculator_model::workspace::worksheet::Worksheet;
 use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{settings, translation};
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 
 use crate::command_line;
 use crate::keys;
@@ -129,10 +130,10 @@ pub fn run() -> glib::ExitCode {
 /// stay English.
 pub fn translate_from(directory: &Path) {
     if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
+        atomos_journal::say(
             Priority::Warning,
-            "the translations could not be bound",
-            &error,
+            &APP_TRANSLATIONS_NOT_BOUND,
+            atomos_error::said(&error),
         );
     }
 }
@@ -172,7 +173,7 @@ fn made(flags: gio::ApplicationFlags, session: Session) -> adw::Application {
     });
     application.connect_startup(|_| {
         sourceview5::init();
-        crate::resources::loaded(crate::resources::register());
+        crate::resources::loaded(crate::resources::register(), &mut atomos_journal::Process);
         // GTK's own startup, before this, ends the program where there is
         // no display: there is always the one.
         for display in gtk::gdk::DisplayManager::get().list_displays() {

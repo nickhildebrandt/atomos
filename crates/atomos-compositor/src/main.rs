@@ -35,9 +35,9 @@
 //! the directory systemd makes for its unit and names in `$RUNTIME_DIRECTORY`
 //! (`RuntimeDirectory=`), never the session's `XDG_RUNTIME_DIR`, which PAM
 //! sets last of all to a directory its confinement hides -- and names it in
-//! its line `<6>serving wayland-N on ...` -- a kiosk's `<6>serving the kiosk
-//! on ..., at PATH`, a greeter's `<6>serving the greeter alone on ...` -- said
-//! once it is ready, when it also tells systemd it is
+//! its entry `compositor-serving`, `serving wayland-N on ...` -- a kiosk's
+//! `serving the kiosk on ..., at PATH`, a greeter's `serving the greeter
+//! alone on ...` -- said once it is ready, when it also tells systemd it is
 //! (`READY=1`, where `NOTIFY_SOCKET` names where), and that it is alive
 //! (`WATCHDOG=1`, every half of `WATCHDOG_USEC`, where systemd watches it); it
 //! stops cleanly on SIGTERM, SIGINT or SIGHUP, telling systemd it stops
@@ -58,11 +58,12 @@
 //! (`restoration`, decision 0361); without it, the layouts are kept for the
 //! run alone. A desktop's keeps whether its session is locked in its
 //! unit's file descriptor store, and one that comes back after a crash
-//! starts locked where the session was locked (`lock_record`). It says
-//! its entries through atomos-journal (`journal`, decision 0256): by
-//! journald's native protocol where its standard error is journald's
-//! stream, as `sd-daemon(3)` text elsewhere; Mesa may write its own lines on
-//! that standard error before it.
+//! starts locked where the session was locked (`lock_record`). Every entry
+//! it says is a message of its catalogue, `atomos_journal::message::compositor`
+//! (decision 0256), said through atomos-journal: by journald's native
+//! protocol where its standard error is journald's stream, as `sd-daemon(3)`
+//! text elsewhere, the message's name before it; Mesa may write its own
+//! lines on that standard error before it.
 
 #![forbid(unsafe_code)]
 
@@ -82,7 +83,6 @@ use atomos_compositor::input::keyboard::{self, Keyboard};
 use atomos_compositor::input::{capabilities, layout};
 use atomos_compositor::interfaces;
 use atomos_compositor::interfaces::callers::Callers;
-use atomos_compositor::journal::say;
 use atomos_compositor::kiosk::{self, KIOSK_SOCKET, Kiosk};
 use atomos_compositor::kms::{self, Kms};
 use atomos_compositor::lock_record::{self, Record};
@@ -93,6 +93,17 @@ use atomos_compositor::starting;
 use atomos_compositor::time::Monotonic;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_BUILT_TO_ABORT, COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CLIENT_CHARGING,
+    COMPOSITOR_CLIENT_FAILURES_CONTAINED, COMPOSITOR_CONSOLE_SWITCHES_FILTERED,
+    COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWING_NOT_WRITTEN, COMPOSITOR_FAILED,
+    COMPOSITOR_INTERFACES_NOT_SERVED, COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED,
+    COMPOSITOR_STARTS_UNLOCKED, COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_SYSTEMD_NOT_TOLD, OUTPUT,
+    OUTPUT_SIZE, SOCKET, STALLS_FROM, STEAL_FROM,
+};
+use atomos_journal::{record, say};
 use atomos_kiosk_options::Chord;
 use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
@@ -293,7 +304,11 @@ fn main() -> ExitCode {
     match run() {
         Ok(status) => ExitCode::from(status),
         Err(error) => {
-            say(Priority::Error, &atomos_error::said(&error));
+            say(
+                Priority::Error,
+                &COMPOSITOR_FAILED,
+                atomos_error::said(&error),
+            );
             ExitCode::FAILURE
         }
     }
@@ -314,11 +329,16 @@ fn drawn_as_found(path: &Path) -> ExitCode {
     let watch = drawing::watched(Path::new(drawing::NODES));
     let uevents = kms::udev::open(kms::udev::DRM).ok();
     let found = drawing::decided(Path::new(drawing::CARD), drawing::AWAITED, uevents.as_ref());
-    say(Priority::Info, &found.drawing.said());
+    say(
+        Priority::Info,
+        &COMPOSITOR_DRAWING_DECIDED,
+        found.drawing.said(),
+    );
     if let Err(error) = drawing::write_environment(path, found.drawing.environment()) {
         say(
             Priority::Error,
-            &format!(
+            &COMPOSITOR_DRAWING_NOT_WRITTEN,
+            format_args!(
                 "{} could not be written: {}",
                 path.display(),
                 atomos_error::said(&error)
@@ -327,8 +347,8 @@ fn drawn_as_found(path: &Path) -> ExitCode {
         return ExitCode::FAILURE;
     }
     told("READY=1", "ready");
-    let (priority, line) = drawing::let_go(found, watch, Path::new(drawing::CARD));
-    say(priority, &line);
+    let (priority, message, line) = drawing::let_go(found, watch, Path::new(drawing::CARD));
+    say(priority, message, line);
     ExitCode::SUCCESS
 }
 
@@ -337,14 +357,16 @@ fn drawn_as_found(path: &Path) -> ExitCode {
 /// build -- the compositor catches it and ends that client alone
 /// (`atomos_wayland::clients`); built to abort, as the workspace's
 /// `release` profile is, the process ends with every client.
-const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
+const ISOLATION: (Priority, &Message, &str) = if cfg!(panic = "unwind") {
     (
         Priority::Info,
+        &COMPOSITOR_CLIENT_FAILURES_CONTAINED,
         "a failure in one client's request ends that client alone: built to unwind",
     )
 } else {
     (
         Priority::Warning,
+        &COMPOSITOR_BUILT_TO_ABORT,
         "a failure in one client's request ends the compositor: built to abort, not with the \
          release-compositor profile",
     )
@@ -355,8 +377,13 @@ const ISOLATION: (Priority, &str) = if cfg!(panic = "unwind") {
 fn run() -> Result<u8, Error> {
     // First, before any thread or client (decision 0293, rule 2).
     console::refuse_console_switches()?;
-    say(Priority::Info, console::REFUSED);
-    say(ISOLATION.0, ISOLATION.1);
+    say(
+        Priority::Info,
+        &COMPOSITOR_CONSOLE_SWITCHES_FILTERED,
+        console::REFUSED,
+    );
+    let (priority, message, line) = ISOLATION;
+    say(priority, message, line);
     // Undumpable before the lock's record is taken back or made: no other
     // process of the person's opens it anew through this process's
     // `/proc/<pid>/fd`, or changes its mode there, nor reads this process's
@@ -378,8 +405,8 @@ fn run() -> Result<u8, Error> {
     )?;
     // Whatever is served: a kiosk and a greeter keep no record, but what
     // they were handed and could not take is said all the same.
-    if let Some((priority, line)) = handed.said() {
-        say(priority, line);
+    if let Some((priority, message, line)) = handed.said() {
+        say(priority, message, line);
     }
     let asked = asked(
         std::env::args().skip(1),
@@ -435,9 +462,9 @@ fn run() -> Result<u8, Error> {
                 drawing::decided(&path, drawing::AWAITED, uevents.as_ref());
             let told = std::env::var(drawing::MESA_VARIABLE).ok();
             if matches!(serving.profile, Profile::Desktop)
-                && let Some((priority, line)) = drawing.differs_from(told.as_deref())
+                && let Some((priority, message, line)) = drawing.differs_from(told.as_deref())
             {
-                say(priority, &line);
+                say(priority, message, line);
             }
             let seat = Seat::new(Logind::connect(None)?)?;
             let (card, number) = seat.take_device(&path)?;
@@ -458,8 +485,8 @@ fn machine_keyboard() -> Result<Keyboard, Error> {
         std::fs::read_to_string(layout::PATH),
         capabilities::of_devices(Path::new(capabilities::DEVICES)),
     )?;
-    for (priority, line) in said {
-        say(priority, &line);
+    for (priority, message, line) in said {
+        say(priority, message, line);
     }
     Ok(keyboard)
 }
@@ -511,34 +538,39 @@ fn serve<S: session::Screen + 'static>(
         session_target,
         state,
         firmware,
-        record,
+        record: lock,
     } = serving;
-    let shown: Vec<String> = screen
+    // Each monitor as the entry that it serves says it, and its name and
+    // size as that entry's fields.
+    let (shown, outputs): (Vec<String>, Vec<(String, String)>) = screen
         .heads()
         .iter()
         .map(|head| {
-            format!(
-                "{}, {} at {}.{:03} Hz",
-                head.name,
-                head.size,
-                head.refresh_millihertz / 1000,
-                head.refresh_millihertz % 1000
+            (
+                format!(
+                    "{}, {} at {}.{:03} Hz",
+                    head.name,
+                    head.size,
+                    head.refresh_millihertz / 1000,
+                    head.refresh_millihertz % 1000
+                ),
+                (head.name.clone(), head.size.to_string()),
             )
         })
-        .collect();
+        .unzip();
     let mut session = Session::new(screen, keyboard, seat)?;
     // Before any client is served and any frame drawn: a desktop that comes
     // back to a session left locked starts locked.
-    if let Some(record) = record {
-        keep_lock(&mut session, record);
+    if let Some(lock) = lock {
+        keep_lock(&mut session, lock);
     }
     // Before any client: each window is given back its layout from its
     // first configure (decision 0361).
     if let Some(directory) = &state {
         keep_layouts(&mut session, directory);
     }
-    let (priority, line) = session.serve_dmabuf();
-    say(priority, &line);
+    let (priority, message, line) = session.serve_dmabuf();
+    say(priority, message, line);
     // The screen is taken through the handover frame (decision 0269), which
     // waits for the shell or the greeter -- the shell's components started
     // by their units once the compositor serves, the greeter by the
@@ -553,6 +585,7 @@ fn serve<S: session::Screen + 'static>(
         &locations.runtime_directory,
         &shown.join("; "),
     )?;
+    let socket_name = socket.as_ref().map(|socket| socket.name().to_owned());
     // The loop first: from here SIGTERM, SIGINT and SIGHUP are its own, and
     // stop the compositor cleanly, socket removed, however soon they come.
     let mut event_loop = session::event_loop(&mut session, signals)?;
@@ -566,19 +599,27 @@ fn serve<S: session::Screen + 'static>(
         session_target.as_deref(),
     )
     .unwrap_or_else(|not_hers| {
-        say(Priority::Error, &atomos_error::said(&not_hers));
+        say(
+            Priority::Error,
+            &COMPOSITOR_BUS_NOT_HERS,
+            atomos_error::said(&not_hers),
+        );
         None
     });
-    // A greeter's serves nobody but its greeter: no interface either.
-    if matches!(&profile, Profile::Greeter { .. }) {
-        say(Priority::Info, NO_INTERFACE_FOR_A_GREETER);
-    } else {
-        serve_interfaces(&event_loop.handle(), bus.clone())?;
-    }
-    say(Priority::Info, &session.machine().said());
-    // Said at once: what starts the compositor waits for this line, or for
-    // systemd to be told.
-    say(Priority::Info, &serving);
+    serve_interfaces(&event_loop.handle(), bus.clone(), &profile)?;
+    let machine = session.machine();
+    let steal = machine.steal_from().map(|path| path.display().to_string());
+    let stalls = machine.stalls_from().map(|path| path.display().to_string());
+    let charging: Vec<(FieldName, &str)> = [(STEAL_FROM, &steal), (STALLS_FROM, &stalls)]
+        .into_iter()
+        .filter_map(|(name, path)| Some((name, path.as_deref()?)))
+        .collect();
+    record(
+        &Entry::new(Priority::Info, &COMPOSITOR_CLIENT_CHARGING, &machine.said()).with(&charging),
+    );
+    // Said at once: what starts the compositor waits for this entry, or
+    // for systemd to be told.
+    say_serving(&serving, socket_name.as_deref(), &outputs);
     told("READY=1", "ready");
     // After the loop, which watches the greeter's pidfd from its first turn
     // on.
@@ -589,13 +630,13 @@ fn serve<S: session::Screen + 'static>(
     // Its end closes the start before it asks for the session's end.
     let start = starting::Interlock::new();
     if let (Some(address), Some(target)) = (bus.clone(), session_target) {
-        starting::begin(&session, (address, target), start.clone(), say)
+        starting::begin(&session, (address, target), start.clone(), record)
             .map_err(Error::Starting)?;
     }
     session::serve(
         &mut session,
         &mut event_loop,
-        say,
+        record,
         &mut atomos_journal::notify::Systemd::of_the_process(),
     )?;
     // Asked to stop, its content concealed: systemd is told it stops, so
@@ -608,11 +649,27 @@ fn serve<S: session::Screen + 'static>(
         &mut event_loop,
         listening,
         (bus.as_deref(), &start),
-        say,
+        record,
     )?;
     Ok(session
         .greeter_ended()
         .map_or(0, atomos_compositor::shell::greeter::Ended::status))
+}
+
+/// Says that the compositor serves, `serving` its words, with its socket,
+/// where it has one, and each monitor of `outputs` -- its name and its size
+/// -- in fields of their own, which a reader picks the entry by.
+fn say_serving(serving: &str, socket: Option<&str>, outputs: &[(String, String)]) {
+    let fields: Vec<(FieldName, &str)> = socket
+        .map(|name| (SOCKET, name))
+        .into_iter()
+        .chain(
+            outputs
+                .iter()
+                .flat_map(|(name, size)| [(OUTPUT, name.as_str()), (OUTPUT_SIZE, size.as_str())]),
+        )
+        .collect();
+    record(&Entry::new(Priority::Info, &COMPOSITOR_SERVING, serving).with(&fields));
 }
 
 /// The windows' layouts kept in `directory`, the one the unit handed as the
@@ -627,7 +684,8 @@ fn keep_layouts<S: session::Screen + 'static>(session: &mut Session<S>, director
         Ok(()) => session.keep_layouts_in(directory),
         Err(unfit) => say(
             Priority::Error,
-            &format!(
+            &COMPOSITOR_STATE_NOT_HERS,
+            format_args!(
                 "the state handed at {} is not the person's own directory ({}), so no window's \
                  place is kept",
                 directory.display(),
@@ -641,18 +699,16 @@ fn keep_layouts<S: session::Screen + 'static>(session: &mut Session<S>, director
 /// where the record says the session was left locked; says what was read
 /// of the record, and how the session starts.
 fn keep_lock<S: session::Screen + 'static>(session: &mut Session<S>, mut record: Record) {
-    for (priority, line) in record.take_said() {
-        say(priority, &line);
+    for (priority, message, line) in record.take_said() {
+        say(priority, message, line);
     }
     let start = record.start();
-    say(
-        if start.is_locked() {
-            Priority::Notice
-        } else {
-            Priority::Info
-        },
-        start.said(),
-    );
+    let (priority, message) = if start.is_locked() {
+        (Priority::Notice, &COMPOSITOR_STARTS_LOCKED)
+    } else {
+        (Priority::Info, &COMPOSITOR_STARTS_UNLOCKED)
+    };
+    say(priority, message, start.said());
     session.keep_lock(record);
 }
 
@@ -706,7 +762,8 @@ fn told(state: &str, what: &str) {
     if let Err(error) = atomos_journal::notify::notify(socket.as_deref(), state) {
         say(
             Priority::Warning,
-            &format!(
+            &COMPOSITOR_SYSTEMD_NOT_TOLD,
+            format_args!(
                 "systemd could not be told the compositor is {what}: {}",
                 atomos_error::said(&error)
             ),
@@ -776,21 +833,32 @@ struct NotHers {
 }
 
 /// Serves the privileged interfaces on the session's bus at `address`, in
-/// the loop of `handle`, once a thread of their own opened them. Without a
-/// bus -- a headless run outside a session -- the compositor runs without
-/// them, and says so.
-fn serve_interfaces<S: session::Screen + 'static>(
+/// the loop of `handle`, once a thread of their own opened them. A
+/// greeter's compositor (`profile`) serves nobody but its greeter: no
+/// interface either. Without a bus -- a headless run outside a session --
+/// the compositor runs without them. Either way it says so.
+fn serve_interfaces<S: session::Screen + 'static, Login>(
     handle: &LoopHandle<Session<S>>,
     address: Option<String>,
+    profile: &Profile<Login>,
 ) -> Result<(), Error> {
+    if matches!(profile, Profile::Greeter { .. }) {
+        say(
+            Priority::Info,
+            &COMPOSITOR_INTERFACES_NOT_SERVED,
+            NO_INTERFACE_FOR_A_GREETER,
+        );
+        return Ok(());
+    }
     let Some(address) = address else {
         say(
             Priority::Notice,
+            &COMPOSITOR_INTERFACES_NOT_SERVED,
             "no session bus (--bus): the privileged interfaces are not served",
         );
         return Ok(());
     };
-    interfaces::start(handle, address, Callers::machine(), say)?;
+    interfaces::start(handle, address, Callers::machine(), record)?;
     Ok(())
 }
 

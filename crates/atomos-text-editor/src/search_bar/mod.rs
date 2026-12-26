@@ -43,6 +43,7 @@ mod entry;
 mod imp;
 
 use atomos_gettext::Message;
+use atomos_journal::message::text_editor::TEXT_EDITOR_REPLACEMENT_REFUSED;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
@@ -243,10 +244,13 @@ impl SearchBar {
         };
         let replacement = self.replacement();
         if let Err(error) = context.replace(&mut start, &mut end, &replacement) {
-            atomos_desktop_kit::journal::failed(
+            atomos_journal::say(
                 atomos_journal::Priority::Warning,
-                "replacing a match",
-                &error,
+                &TEXT_EDITOR_REPLACEMENT_REFUSED,
+                format_args!(
+                    "a match could not be replaced: {}",
+                    atomos_error::said(&error)
+                ),
             );
             return;
         }
@@ -261,10 +265,13 @@ impl SearchBar {
             return;
         };
         if let Err(error) = context.replace_all(&self.replacement()) {
-            atomos_desktop_kit::journal::failed(
+            atomos_journal::say(
                 atomos_journal::Priority::Warning,
-                "replacing every match",
-                &error,
+                &TEXT_EDITOR_REPLACEMENT_REFUSED,
+                format_args!(
+                    "the matches could not be replaced: {}",
+                    atomos_error::said(&error)
+                ),
             );
         }
     }

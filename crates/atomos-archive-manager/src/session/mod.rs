@@ -29,6 +29,8 @@ use atomos_archive_manager_model::naming;
 use atomos_archive_manager_model::path::{EntryPath, Refusal};
 use atomos_archive_manager_model::reading::{self, Archive, Reader};
 use atomos_desktop_kit::operations::{Operation, Operations, Scope};
+use atomos_journal::message::archive_manager::ARCHIVE_MANAGER_OPERATION_FAILED;
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use gio::prelude::*;
 
 use crate::clock::Local;
@@ -214,10 +216,10 @@ impl Session {
             if let Err(failure) = &result
                 && !matches!(failure, Failure::Engine(Error::Cancelled))
             {
-                atomos_desktop_kit::journal::failed(
+                atomos_journal::say(
                     atomos_journal::Priority::Warning,
-                    message,
-                    failure,
+                    &ARCHIVE_MANAGER_OPERATION_FAILED,
+                    format_args!("{message}: {}", atomos_error::said(failure)),
                 );
             }
             return Err(Failure::Closed);
@@ -523,10 +525,13 @@ pub async fn probe<T: Send + 'static>(look: impl FnOnce() -> T + Send + 'static)
     gio::spawn_blocking(look)
         .await
         .inspect_err(|_| {
-            atomos_desktop_kit::journal::failed(
-                atomos_journal::Priority::Warning,
-                "a look at the file system failed",
-                &Failure::Panicked,
+            atomos_journal::say(
+                atomos_journal::Priority::Error,
+                &APP_WORK_PANICKED,
+                format_args!(
+                    "a look at the file system failed: {}",
+                    atomos_error::said(&Failure::Panicked)
+                ),
             );
         })
         .ok()

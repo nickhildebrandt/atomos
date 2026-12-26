@@ -187,12 +187,10 @@ sequence of commands; and a window test at 1.5 times the text size, which
 the Calculator has not either (R11.6).
 
 What waits for the standard of logging (decision 0256, M0.127), named in
-M12.93's note: the window test that sees the journal's line of a damaged
-waveform cache, as the window tests' harness keeps no test's standard
-error (the line's text is held by the list's own tests); that line's
-structured fields, as the kit's journal writes text on standard error;
-and its limit by the line of the source, where for now the cache read
-once a window for each recording is its bound.
+M12.93's note: the window test that sees the journal's entry of a damaged
+waveform cache, as the window tests' harness keeps no test's journal (the
+entry, `sound-recorder-waveform-cache-not-read`, is held by the list's
+own tests through a recording journal).
 
 ## 8. Translations
 

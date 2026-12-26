@@ -418,7 +418,6 @@ at the rates that measurement assumes.
 | crates/atomos-clocks-alarms/src/bell.rs | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | part of the alarm service; a fault is visible and recoverable |
 | crates/atomos-clocks-alarms/src/clocks.rs | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md); [0110](../decisions/0110-the-clocks-clock-is-the-kernel-s-timers.md) | the wall and boot clocks watched by timerfd; a fault is an alarm missed, said |
 | crates/atomos-clocks-alarms/src/engine.rs | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | part of the alarm service; a fault is visible and recoverable |
-| crates/atomos-clocks-alarms/src/journal.rs | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | part of the alarm service; a fault is visible and recoverable |
 | crates/atomos-clocks-alarms/src/lib.rs | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | part of the alarm service; a fault is visible and recoverable |
 | crates/atomos-clocks-alarms/src/live.rs | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | part of the alarm service; a fault is visible and recoverable |
 | crates/atomos-clocks-alarms/src/main.rs | major | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | part of the alarm service; a fault is visible and recoverable |
@@ -542,7 +541,6 @@ at the rates that measurement assumes.
 | crates/atomos-compositor/src/input/mod.rs | critical | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md); M22.5 | decides what each event is for, the lock's surface alone while locked; a fault hands input to the session under the lock |
 | crates/atomos-compositor/src/interfaces/ | critical | [0219](../decisions/0219-the-compositor-s-privileged-interfaces.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); M22.10 | the privileged D-Bus interfaces, their callers proved by pidfd and the screenshot sealed to the caller; a fault hands the screen to an unproven caller |
 | crates/atomos-compositor/src/interfaces/callers.rs | critical | REQ-PERM-98 | who may take the screen |
-| crates/atomos-compositor/src/journal.rs | major | CONTRIBUTING §12d | the compositor's journal lines |
 | crates/atomos-compositor/src/kiosk.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | one program shown and nothing else; a fault shows a wrong surface, visibly |
 | crates/atomos-compositor/src/kms/ | major | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | the DRM screen, mode and page flips; a fault is a black or torn screen, recoverable |
 | crates/atomos-compositor/src/lib.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | the crate's surface |
@@ -996,7 +994,6 @@ at the rates that measurement assumes.
 | crates/atomos-forecasts/src/fetch.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |
 | crates/atomos-forecasts/src/forecast.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |
 | crates/atomos-forecasts/src/interface.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md); [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | the one reader of what reaches the service on its Varlink socket; a misread is refused |
-| crates/atomos-forecasts/src/journal.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |
 | crates/atomos-forecasts/src/lib.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |
 | crates/atomos-forecasts/src/main.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |
 | crates/atomos-forecasts/src/program.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |

@@ -23,7 +23,28 @@ pub(crate) mod shell;
 pub(crate) mod transfer;
 pub(crate) mod world;
 
+use atomos_journal::entry::Entry;
+use atomos_journal::{Priority, Said};
 use atomos_wayland_protocols::WireString;
+
+/// Each entry of `said` as its priority, the name of the catalogue's
+/// message it is an instance of and its text: what a test compares, by the
+/// message first, never by its prose alone (decision 0256).
+pub(crate) fn named(said: Vec<Said>) -> Vec<(Priority, &'static str, String)> {
+    said.into_iter()
+        .map(|(priority, message, text)| (priority, message.name, text))
+        .collect()
+}
+
+/// `entry` as the tests compare it: its priority, the name of its message
+/// and its text.
+pub(crate) fn entry_named(entry: &Entry<'_>) -> (Priority, &'static str, String) {
+    (
+        entry.priority,
+        entry.identity.map_or("", |message| message.name),
+        entry.message.to_owned(),
+    )
+}
 
 /// `text` as a message sends it: a test's text, which holds no NUL.
 pub(crate) fn wire(text: &str) -> WireString {

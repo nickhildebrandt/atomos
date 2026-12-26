@@ -24,8 +24,8 @@ use std::time::Duration;
 use atomos_clocks_interface::interface::Call;
 use atomos_clocks_model::record;
 use atomos_clocks_model::timer::{self, State, Timer};
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_KERNEL_CLOCK_REFUSED;
 use atomos_label_colour::Colour;
 use glib::subclass::prelude::*;
 
@@ -268,7 +268,14 @@ fn change_before_end(change: Option<Duration>, end: Option<Duration>) -> Option<
 fn scheduled(result: Result<Schedule, Error>) -> Option<Schedule> {
     result
         .inspect_err(|error| {
-            journal::failed(Priority::Warning, "a timer could not be woken", error);
+            atomos_journal::say(
+                Priority::Warning,
+                &CLOCKS_KERNEL_CLOCK_REFUSED,
+                format_args!(
+                    "a timer's countdown could not be woken: {}",
+                    atomos_error::said(error)
+                ),
+            );
         })
         .ok()
 }

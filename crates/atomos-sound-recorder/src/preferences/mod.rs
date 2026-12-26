@@ -28,6 +28,7 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_journal::message::sound_recorder::SOUND_RECORDER_LEVEL_NOT_MEASURED;
 use atomos_microphones::Microphones;
 use atomos_sound_recorder_model::profile::Profile;
 use atomos_sound_recorder_model::text::Text;
@@ -354,10 +355,13 @@ impl Preferences {
                     Ok(meter) => {
                         imp.meter.replace(Some(meter));
                     }
-                    Err(error) => atomos_desktop_kit::journal::failed(
+                    Err(error) => atomos_journal::say(
                         atomos_journal::Priority::Warning,
-                        "a microphone's level cannot be measured",
-                        &error,
+                        &SOUND_RECORDER_LEVEL_NOT_MEASURED,
+                        format_args!(
+                            "a microphone's level cannot be measured: {}",
+                            atomos_error::said(&error)
+                        ),
                     ),
                 }
             }

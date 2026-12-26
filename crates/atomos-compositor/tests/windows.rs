@@ -19,6 +19,8 @@ use atomos_compositor::desktop::{
 use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{Head, Rendered, Screen, Session};
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::compositor::COMPOSITOR_WINDOW_FIRST_PRESENTED;
 use atomos_motion::Curve;
 use atomos_testkit::floats;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -2830,16 +2832,16 @@ fn an_application_s_window_is_said_once_at_its_first_presentation() {
         .done
         .last()
         .expect("its first frame callback answered");
-    // Said to the journal, at its information priority, as the program
-    // says the session's lines.
+    // Said to the journal as its message, at its information priority, as
+    // the program says the session's entries.
     let mut journal = Vec::new();
-    world
-        .session
-        .say_said(&mut |priority, line| journal.push((priority, line.to_owned())));
+    world.session.say_said(&mut |entry: &Entry<'_>| {
+        journal.push(common::entry_named(entry));
+    });
     let said: Vec<String> = journal
         .into_iter()
-        .filter(|(_, line)| line.starts_with("a window was first presented: "))
-        .map(|(priority, line)| {
+        .filter(|(_, message, _)| *message == COMPOSITOR_WINDOW_FIRST_PRESENTED.name)
+        .map(|(priority, _, line)| {
             assert_eq!(priority, Priority::Info, "{line}");
             line
         })

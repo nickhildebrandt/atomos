@@ -30,12 +30,13 @@ atomos-clocks-interface = { workspace = true }
 # The engine: the alarms, the timers, their records and the schedule that
 # says what a reading of the clocks brings about (decision 0138).
 atomos-clocks-model = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The desktop's one message type, which the service names its
 # notifications' texts by (§5d rule 28).
 atomos-gettext = { workspace = true }
-# A failure said whole, with every cause under it (§5d rule 39), and the
-# journal's priorities.
+# The journal's one say and the service's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # The shell's live items, served on the service's connection, and what an
 # item is (decision 0262).

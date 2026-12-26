@@ -21,26 +21,29 @@
 
 use std::path::Path;
 
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CONSOLE_SWITCHES_FILTERED, COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
+    COMPOSITOR_SWITCH_NOT_MADE,
+};
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::screen::Picture;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
+use super::compositor;
 use super::desktop::{as_ada, first_screen_that, settled};
 use super::login::logged_in_as;
+use super::pooled::as_root;
 
 /// The compositor's program, whose process name (`comm`, 15 bytes) the
 /// kernel keeps with each framebuffer it made.
 const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
 
-/// What the compositor says first, once it is under its filter against
-/// switching the consoles (`atomos_compositor::console::REFUSED`).
-const FILTERED: &str = "the consoles are switched by logind alone: ";
-
-/// What the compositor says when logind refuses it the second console, before
-/// logind's answer (`atomos_compositor::session`'s line of a switch not
-/// made).
-const NO_SWITCH: &str = "no switch to virtual terminal 2: ";
+/// The console the person's chord asks for, as the compositor's entry of
+/// a switch logind refused it ([`COMPOSITOR_SWITCH_NOT_MADE`]) names it
+/// before logind's answer (`atomos_compositor::session`).
+const NO_SWITCH: &str = "virtual terminal 2: ";
 
 /// Black, as a screen whose CRTC is off shows it.
 const BLACK: [u8; 3] = [0, 0, 0];
@@ -133,31 +136,29 @@ fn device_holds(port: u16, root: &Path) -> Held {
     read_held(&said)
 }
 
-/// What the compositor says once the session has left the front, its
-/// framebuffers removed (`atomos_compositor::session`).
-const LEFT: &str = "the session left the front";
-
-/// What the compositor says once the session is in front again.
-const BACK: &str = "the session is in front again";
-
-/// How many times the serial console has said `line` so far.
-fn times_said(machine: &Machine, line: &str) -> usize {
-    plain(&machine.said()).matches(line).count()
+/// How many entries of `message` the compositor said so far, as root
+/// reads them.
+fn times_said(port: u16, root: &Path, message: &Message) -> usize {
+    compositor::read_through(&|script| as_root(port, root, script), &[message]).len()
 }
 
-/// The compositor's `line`, said once more than the `before` times the
-/// console had said it, watched for on the console -- where the test
-/// image's journal is forwarded -- within the answer's bound.
-fn said_again(machine: &Machine, line: &str, before: usize) {
-    let said = plain(&machine.waiting_for(
-        &format!("{line:?} again"),
+/// The compositor's entry of `message`, said once more than the `before`
+/// times it had been, read again as the compositor's lines come on the
+/// console -- where the test image's journal is forwarded -- within the
+/// answer's bound.
+fn said_again(machine: &Machine, (port, root): (u16, &Path), message: &Message, before: usize) {
+    let said = compositor::awaited(
+        machine,
+        (port, root),
+        &[message],
         Timeout::Answer.duration(),
-        |said| plain(said).matches(line).count() > before,
-    ));
+        |entries| entries.len() > before,
+    );
     assert!(
-        said.matches(line).count() > before,
-        "the compositor never said {line:?} again:\n{}",
-        tail(&said)
+        said.len() > before,
+        "the compositor never said [{}] again:\n{}",
+        message.name,
+        compositor::Listing(&said)
     );
 }
 
@@ -201,15 +202,15 @@ fn cards_refused_to_ada(port: u16, key: &Path, when: &str) {
 }
 
 /// The person's own Control+Alt+F2, pressed on the machine's keyboard:
-/// logind's answer to the compositor, the compositor's line of it on the
-/// console and logind's journal, whether polkit's name is on the bus at
+/// logind's answer to the compositor, the compositor's entry of it
+/// ([`COMPOSITOR_SWITCH_NOT_MADE`]) and logind's journal, whether polkit's name is on the bus at
 /// all, and the screen while it was asked -- never dark, as it would be had
 /// the compositor let go of its picture before logind said yes.
 fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root: &Path) {
     let before = settled(machine, "the desktop before the chord");
     let (dark, _) = before.commonest();
     assert_ne!(dark, BLACK, "the desktop is shown before the chord");
-    let refused_before = plain(&machine.said()).matches(NO_SWITCH).count();
+    let refused_before = times_said(port, root, &COMPOSITOR_SWITCH_NOT_MADE);
     machine
         .press_together(&["ctrl", "alt", "f2"])
         .unwrap_or_else(|error| panic!("the chord: {}", atomos_error::said(&error)));
@@ -222,24 +223,28 @@ fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root:
             "the screen went dark after a chord logind refused"
         );
     }
-    // The compositor's lines of the refusal said since the chord, watched
-    // for on the console -- where the test image's journal is forwarded --
-    // until there is one.
-    let said = plain(&machine.waiting_for(
-        &format!("{NO_SWITCH:?} again"),
+    // The compositor's entries of the refusal said since the chord, read
+    // again as its lines come on the console -- where the test image's
+    // journal is forwarded -- until there is one.
+    let said = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_SWITCH_NOT_MADE],
         Timeout::Answer.duration(),
-        |said| plain(said).matches(NO_SWITCH).count() > refused_before,
-    ));
+        |entries| entries.len() > refused_before,
+    );
     let answered = said
-        .lines()
-        .filter(|line| line.contains(NO_SWITCH))
+        .iter()
         .skip(refused_before)
+        .map(|entry| entry.text.as_str())
+        .filter(|text| text.contains(NO_SWITCH))
         .collect::<Vec<_>>()
         .join("\n");
     assert!(
         !answered.is_empty(),
-        "the compositor said nothing of the chord:\n{}",
-        tail(&said)
+        "the compositor said nothing of the chord:\n{}\n{}",
+        compositor::Listing(&said),
+        tail(&plain(&machine.said()))
     );
     println!("the compositor's answer to the chord:\n{answered}");
     assert!(
@@ -280,13 +285,16 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
         "root",
         port,
         root,
-        "pid=$(systemctl show --value -p MainPID atomos-desktop.service) && \
+        &format!(
+            "pid=$(systemctl show --value -p MainPID atomos-desktop.service) && \
          echo \"exe $(readlink /proc/$pid/exe)\" && \
          echo \"comm $(cat /proc/$pid/comm)\" && \
          echo \"tty $(cut -d' ' -f7 /proc/$pid/stat)\" && \
          grep -E '^(Cap(Eff|Prm|Bnd|Amb)|NoNewPrivs|Seccomp(_filters)?):' /proc/$pid/status && \
          echo \"console $(stat -c '%U %a' /dev/tty1)\" && \
-         echo \"said $(journalctl -b -o cat _PID=$pid --grep '^the consoles are switched' | head -n 1)\"",
+         echo \"said $(journalctl -b -o cat _PID=$pid MESSAGE_ID={} | head -n 1)\"",
+            COMPOSITOR_CONSOLE_SWITCHES_FILTERED.id()
+        ),
     );
     assert!(
         read,
@@ -311,8 +319,10 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     }
     assert_eq!(field("NoNewPrivs:"), "1", "{process}");
     assert_eq!(field("Seccomp:"), "2", "{process}");
+    // Its entry that it is under its filter
+    // ([`COMPOSITOR_CONSOLE_SWITCHES_FILTERED`]), the first of its process.
     assert!(
-        field("said ").starts_with(FILTERED),
+        !field("said ").is_empty(),
         "the compositor never said it is under its filter: {process}"
     );
     let comm = field("comm ");
@@ -363,11 +373,15 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     // What this shows is that nothing of the session's stays, not that it
     // went first.
     // The compositor says it left the front once its framebuffers are
-    // removed; the device is read after that line.
+    // removed ([`COMPOSITOR_SESSION_AWAY`]); the device is read after that
+    // entry.
     let in_front = settled(machine, "the session in front");
-    let (left, back) = (times_said(machine, LEFT), times_said(machine, BACK));
+    let (left, back) = (
+        times_said(port, root, &COMPOSITOR_SESSION_AWAY),
+        times_said(port, root, &COMPOSITOR_SESSION_IN_FRONT),
+    );
     switch_to(port, root, 2);
-    said_again(machine, LEFT, left);
+    said_again(machine, (port, root), &COMPOSITOR_SESSION_AWAY, left);
     let away = device_holds(port, root);
     assert!(away.made_by(&comm).is_empty(), "{away:?}");
     assert_eq!(away.named, 0, "{away:?}");
@@ -378,7 +392,7 @@ pub(crate) fn the_graphics_device_is_the_compositor_s_alone(
     // Its first frame back is scanned out of a framebuffer of its own: the
     // device is read once the screen shows the session's picture again.
     switch_to(port, root, 1);
-    said_again(machine, BACK, back);
+    said_again(machine, (port, root), &COMPOSITOR_SESSION_IN_FRONT, back);
     first_screen_that(machine, "the session's picture again", |shown| {
         nearly(shown, &in_front)
     });

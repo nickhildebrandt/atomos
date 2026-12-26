@@ -16,8 +16,9 @@ use std::cell::RefCell;
 use std::os::fd::{AsRawFd as _, OwnedFd};
 use std::time::Duration;
 
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
+use atomos_journal::message::clocks::{CLOCKS_KERNEL_CLOCK_REFUSED, CLOCKS_ZONE_NOT_FOLLOWED};
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
@@ -100,7 +101,11 @@ impl Watch {
                 &setting,
             )
         });
-        said(set, "the wall clock's timer could not be set");
+        said(
+            &mut atomos_journal::Process,
+            set,
+            "the wall clock's timer could not be set",
+        );
     }
 
     /// Stops watching; stopped again, it does nothing.
@@ -132,6 +137,7 @@ fn fired(timer: &OwnedFd, clock: &glib::WeakRef<super::Clock>) -> glib::ControlF
 fn expired(timer: &OwnedFd) -> bool {
     let mut count = [0_u8; 8];
     said(
+        &mut atomos_journal::Process,
         match atomos_syscall::io::read(timer, &mut count) {
             Ok(_) | Err(Errno::CANCELED | Errno::AGAIN) => Ok(()),
             Err(errno) => Err(errno),
@@ -153,13 +159,25 @@ fn refused(errno: Errno) -> Error {
     Error::Timer(errno.into())
 }
 
-/// Says a failure of the kernel's to the journal, after `what`; whether
+/// Says a failure of the kernel's to `journal`, after `what`; whether
 /// there was one.
-fn said(result: Result<(), Errno>, what: &str) -> bool {
+fn said(journal: &mut dyn Journal, result: Result<(), Errno>, what: &str) -> bool {
     if let Err(errno) = result {
-        journal::failed(Priority::Warning, what, &std::io::Error::from(errno));
+        refusal_said(journal, errno, what);
     }
     result.is_err()
+}
+
+/// Says the kernel's refusal `errno` to `journal`, after `what`.
+fn refusal_said(journal: &mut dyn Journal, errno: Errno, what: &str) {
+    journal.say(
+        Priority::Warning,
+        &CLOCKS_KERNEL_CLOCK_REFUSED,
+        format_args!(
+            "{what}: {}",
+            atomos_error::said(&std::io::Error::from(errno))
+        ),
+    );
 }
 
 /// The monitor on the zone's file, watched for `clock`: every change makes
@@ -180,10 +198,13 @@ fn monitored(
             Some(monitor)
         }
         Err(error) => {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Warning,
-                "the zone of the machine is not watched",
-                &error,
+                &CLOCKS_ZONE_NOT_FOLLOWED,
+                format_args!(
+                    "the machine's zone is not watched: {}",
+                    atomos_error::said(&error)
+                ),
             );
             None
         }
@@ -214,14 +235,18 @@ pub(crate) fn zone_read(
 ) {
     match read {
         Ok(Ok(zone)) => clock.set_zone(zone),
-        Ok(Err(error)) => journal::failed(
+        Ok(Err(error)) => atomos_journal::say(
             Priority::Warning,
-            "the zone of the machine could not be read",
-            &error,
+            &CLOCKS_ZONE_NOT_FOLLOWED,
+            format_args!(
+                "the machine's zone could not be read again: {}",
+                atomos_error::said(&error)
+            ),
         ),
-        Err(_) => journal::say(
-            Priority::Warning,
-            "the zone of the machine could not be read: its reader panicked",
+        Err(_) => atomos_journal::say(
+            Priority::Error,
+            &APP_WORK_PANICKED,
+            "the machine's zone was not read again: its reader panicked",
         ),
     }
 }
@@ -231,18 +256,17 @@ pub(crate) fn zone_read(
 #[must_use]
 pub(crate) fn since_boot() -> Option<Duration> {
     known(
+        &mut atomos_journal::Process,
         atomos_syscall::time::clock_gettime(ClockId::Boottime),
         "the time since boot could not be read",
     )
 }
 
 /// `time` as a duration where the kernel said it; else none, and its
-/// failure said to the journal after `what`.
-fn known(time: Result<Timespec, Errno>, what: &str) -> Option<Duration> {
+/// failure said to `journal` after `what`.
+fn known(journal: &mut dyn Journal, time: Result<Timespec, Errno>, what: &str) -> Option<Duration> {
     time.map(|time| duration(&time))
-        .inspect_err(|errno| {
-            journal::failed(Priority::Warning, what, &std::io::Error::from(*errno));
-        })
+        .inspect_err(|errno| refusal_said(journal, *errno, what))
         .ok()
 }
 
@@ -301,6 +325,8 @@ mod tests {
     use std::time::Duration;
 
     use atomos_clocks_model::locale::Words;
+    use atomos_journal::Recording;
+    use atomos_journal::message::clocks::CLOCKS_KERNEL_CLOCK_REFUSED;
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
@@ -334,14 +360,25 @@ mod tests {
             tv_sec: 3,
             tv_nsec: 5,
         };
+        let mut journal = Recording::default();
         assert_eq!(
-            known(Ok(said), "the time since boot could not be read"),
+            known(
+                &mut journal,
+                Ok(said),
+                "the time since boot could not be read"
+            ),
             Some(Duration::new(3, 5))
         );
+        assert_eq!(journal.said(), Vec::<&str>::new());
         assert_eq!(
-            known(Err(Errno::INVAL), "the time since boot could not be read"),
+            known(
+                &mut journal,
+                Err(Errno::INVAL),
+                "the time since boot could not be read"
+            ),
             None
         );
+        assert_eq!(journal.said(), [CLOCKS_KERNEL_CLOCK_REFUSED.name]);
     }
 
     #[test]
@@ -364,8 +401,21 @@ mod tests {
         // A write-only descriptor refuses the read with EBADF, which the
         // journal is told of; the clock goes on.
         assert!(expired(&no_timer()));
-        assert!(said(Err(Errno::INVAL), "a test's timer could not be set"));
-        assert!(!said(Ok(()), "nothing"));
+        let mut journal = Recording::default();
+        assert!(!said(&mut journal, Ok(()), "nothing"));
+        assert_eq!(journal.said(), Vec::<&str>::new());
+        assert!(said(
+            &mut journal,
+            Err(Errno::INVAL),
+            "a test's timer could not be set"
+        ));
+        assert_eq!(journal.said(), [CLOCKS_KERNEL_CLOCK_REFUSED.name]);
+        assert!(
+            journal.entries[0]
+                .text
+                .starts_with("a test's timer could not be set: ")
+        );
+        assert!(journal.entries[0].text.ends_with("(os error 22)"));
     }
 
     #[test]

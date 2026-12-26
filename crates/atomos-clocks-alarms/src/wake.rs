@@ -25,9 +25,8 @@ use std::rc::{Rc, Weak};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
+use atomos_journal::message::clocks_alarms::ALARMS_WAKE_NOT_HELD;
 use gio::prelude::*;
-
-use crate::journal;
 
 /// Where the broker listens.
 pub const SOCKET: &str = "/run/atomos-wake/socket";
@@ -177,10 +176,13 @@ impl Waker {
                 }
                 Err(error) => {
                     if !self.absence_said.replace(true) {
-                        journal::failed(
+                        atomos_journal::say(
                             Priority::Notice,
-                            "the machine will not be woken for an alarm: the wake broker could not be reached",
-                            &error,
+                            &ALARMS_WAKE_NOT_HELD,
+                            format_args!(
+                                "the wake broker could not be reached: {}",
+                                atomos_error::said(&error)
+                            ),
                         );
                     }
                     self.unreached(now);
@@ -193,7 +195,14 @@ impl Waker {
             connected.socket.send(message(at), gio::Cancellable::NONE)
         });
         if let Some(Err(error)) = sent {
-            journal::failed(Priority::Warning, "the wake could not be asked for", &error);
+            atomos_journal::say(
+                Priority::Warning,
+                &ALARMS_WAKE_NOT_HELD,
+                format_args!(
+                    "the wake could not be asked for: {}",
+                    atomos_error::said(&error)
+                ),
+            );
             self.lost();
         }
     }
@@ -270,9 +279,10 @@ impl Waker {
         if received == Some(1) {
             self.answers.borrow_mut().push(answer[0]);
             if answer[0] != TAKEN {
-                journal::say(
+                atomos_journal::say(
                     Priority::Warning,
-                    &format!(
+                    &ALARMS_WAKE_NOT_HELD,
+                    format_args!(
                         "the wake broker refused the wake asked for, answering {}",
                         answer[0]
                     ),
@@ -280,8 +290,9 @@ impl Waker {
             }
             return glib::ControlFlow::Continue;
         }
-        journal::say(
+        atomos_journal::say(
             Priority::Notice,
+            &ALARMS_WAKE_NOT_HELD,
             "the wake broker ended the connection; the wake is asked again shortly",
         );
         self.lost();

@@ -24,6 +24,12 @@
 //! itself under first, against switching the consoles ([`console`]). The map
 //! of what follows, and of what of Mutter each part ports, is
 //! `docs/desktop/ports/compositor.md`.
+//!
+//! Every entry it says is an instance of a message of the journal's
+//! catalogue, `atomos_journal::message::compositor` (decision 0256, §5d rule
+//! 27): said at once where its code holds the process's journal, or kept as
+//! a [`atomos_journal::Said`] where a part of it runs inside the session's
+//! loop, and said once the loop comes round to it.
 
 #![forbid(unsafe_code)]
 
@@ -39,7 +45,6 @@ pub mod frame_clock;
 pub mod headless;
 pub mod input;
 pub mod interfaces;
-pub mod journal;
 pub mod kiosk;
 pub mod kms;
 pub mod lock_record;

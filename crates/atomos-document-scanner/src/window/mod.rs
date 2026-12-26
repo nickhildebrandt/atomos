@@ -26,7 +26,6 @@ use std::path::{Path, PathBuf};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
-use atomos_desktop_kit::journal;
 use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::book::Every;
 use atomos_document_scanner_model::draft;
@@ -36,6 +35,10 @@ use atomos_document_scanner_model::page::{self, CropChoice, Page};
 use atomos_document_scanner_model::pixels::Rectangle;
 use atomos_document_scanner_model::scanner::{Key, Refusal, Request, Scanner};
 use atomos_journal::Priority;
+use atomos_journal::message::document_scanner::{
+    DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED, DOCUMENT_SCANNER_DRAFT_NOT_RESTORED,
+    DOCUMENT_SCANNER_SCAN_REFUSED,
+};
 use atomos_scanner_interface::service::{self, Scan};
 
 use crate::drafting::{Drafted, Drafts};
@@ -794,7 +797,11 @@ impl Window {
         scanner: Option<&str>,
         retry: Option<(Request, ScanType)>,
     ) {
-        journal::failed(Priority::Warning, "the scan service refused", error);
+        atomos_journal::say(
+            Priority::Warning,
+            &DOCUMENT_SCANNER_SCAN_REFUSED,
+            format_args!("the scan service refused: {}", atomos_error::said(error)),
+        );
         match (error.refusal(), scanner) {
             (Some(Refusal::KeyUnconfirmed(key)), Some(scanner)) => {
                 self.confirm(scanner, key, false, retry);
@@ -1107,6 +1114,7 @@ impl Window {
         };
         let pages = self.pages();
         let version = self.imp().book.borrow().version();
+        let target = path.display().to_string();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -1114,10 +1122,13 @@ impl Window {
                 match scanning::save(pages, kind, path, saving).await {
                     Ok(_) => window.saved(version),
                     Err(error) => {
-                        journal::failed(
+                        atomos_journal::say(
                             Priority::Warning,
-                            "the document could not be saved",
-                            &error,
+                            &DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED,
+                            format_args!(
+                                "the document could not be saved as {target}: {}",
+                                atomos_error::said(&error)
+                            ),
                         );
                         window.alert(&advice::of_saving(&error));
                     }
@@ -1151,10 +1162,13 @@ impl Window {
                         window.update_actions();
                     }
                     Some(Err(error)) => {
-                        journal::failed(
+                        atomos_journal::say(
                             Priority::Warning,
-                            "the draft could not be read back",
-                            &error,
+                            &DOCUMENT_SCANNER_DRAFT_NOT_RESTORED,
+                            format_args!(
+                                "the draft could not be read back: {}",
+                                atomos_error::said(&error)
+                            ),
                         );
                     }
                     None => {}

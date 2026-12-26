@@ -39,7 +39,8 @@ atomos-files-model = { workspace = true }
 # message's placeholders, upstream's printf style (`%s`, `%d`), so that
 # every translation taken over from GNOME Files fills as it was written.
 atomos-gettext = { workspace = true }
-# A failure said whole, with every cause under it (§5d rule 39).
+# The journal's one say and the program's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).

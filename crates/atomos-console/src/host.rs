@@ -30,8 +30,8 @@ use std::path::Path;
 use atomos_console_model::interface;
 use atomos_console_model::status::Status;
 use atomos_console_model::unit;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::console::CONSOLE_DIRECTORY_NOT_UTF8;
 use atomos_peer::unit::Unit;
 use gio::prelude::*;
 
@@ -110,9 +110,10 @@ impl Request<'_> {
         if let Some(directory) = self.directory {
             match directory.to_str() {
                 Some(directory) => options.insert(interface::DIRECTORY, directory),
-                None => journal::say(
+                None => atomos_journal::say(
                     Priority::Notice,
-                    &format!(
+                    &CONSOLE_DIRECTORY_NOT_UTF8,
+                    format_args!(
                         "the shell starts in the home: the directory {} is named in no UTF-8, which the service manager cannot be told",
                         directory.display()
                     ),

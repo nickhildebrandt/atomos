@@ -35,7 +35,8 @@ atomos-error = { workspace = true }
 # its key table by (§5d rule 28); its catalogues' reader and writer make the
 # translations test's template and merge every catalogue with it (R9.4).
 atomos-gettext = { workspace = true }
-# A line for the journal, at its priority.
+# The journal's one say and the program's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # The forecast service's socket, named from atomos's namespace (decision
 # 0319).

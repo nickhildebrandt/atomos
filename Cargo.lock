@@ -1787,7 +1787,6 @@ dependencies = [
 name = "atomos-microphones"
 version = "0.1.0"
 dependencies = [
- "atomos-desktop-kit",
  "atomos-error",
  "atomos-journal",
  "atomos-testkit",
@@ -3574,6 +3573,7 @@ dependencies = [
  "atomos-ci",
  "atomos-error",
  "atomos-frametrace",
+ "atomos-journal",
  "atomos-testkit",
  "serde_json",
  "tempfile",

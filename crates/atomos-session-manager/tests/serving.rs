@@ -13,6 +13,7 @@ mod common;
 use std::time::Duration;
 
 use atomos_dbus::value::Value;
+use atomos_journal::message::session_manager::SESSION_MANAGER_SERVING;
 use atomos_session_manager::ending::ASKED_AT_MOST;
 use atomos_session_manager::interface::{INTERFACE, NAME, PATH};
 use atomos_session_manager::program::{Error, Places, Service};
@@ -101,9 +102,7 @@ fn a_bus_that_cannot_be_reached_ends_the_start() {
 #[test]
 fn the_service_ends_when_its_session_bus_goes() {
     let session = Session::serving(&Said::desktop());
-    session
-        .journal
-        .awaited("serving org.gnome.SessionManager for the person 1000");
+    session.journal.awaited(&SESSION_MANAGER_SERVING, "1000");
     assert!(matches!(
         session.ended(),
         Err(Error::Bus { bus: "session", .. })

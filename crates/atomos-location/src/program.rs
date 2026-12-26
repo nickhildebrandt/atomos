@@ -47,6 +47,11 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
+use atomos_journal::message::location::{
+    LOCATION_CALLER_REFUSED, LOCATION_LOOKUP_FAILED, LOCATION_LOOKUP_WITHOUT_SERVICE,
+    LOCATION_OFFSET_DRAWN_AFRESH, LOCATION_SERVICE_NOT_STARTED, LOCATION_SERVICE_STARTED,
+    LOCATION_SERVICE_STOPPED, LOCATION_SESSION_STARTED, LOCATION_SESSION_UNMEASURED,
+};
 use atomos_secret::SecretString;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
@@ -204,9 +209,9 @@ pub fn run(
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     let Some(listener) = listener else {
-        say(
-            journal,
+        journal.say(
             Priority::Error,
+            &LOCATION_SERVICE_NOT_STARTED,
             "it is started by its socket alone, and systemd handed it none",
         );
         return 1;
@@ -217,22 +222,25 @@ pub fn run(
     {
         Ok(settings) => settings,
         Err(why) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                format!("{} could not be read: {why}", places.settings.display()),
+                &LOCATION_SERVICE_NOT_STARTED,
+                format_args!("{} could not be read: {why}", places.settings.display()),
             );
             return 1;
         }
     };
-    say(journal, Priority::Info, settings.said());
     let mut look: Option<Look> = None;
     if let Some(lookup) = &settings.lookup {
         let key = if lookup.service.keyed() {
             match credential(places.credentials.as_deref()) {
                 Ok(key) => Some(key),
                 Err(unkeyed) => {
-                    say(journal, Priority::Error, said(&unkeyed));
+                    journal.say(
+                        Priority::Error,
+                        &LOCATION_SERVICE_NOT_STARTED,
+                        said(&unkeyed),
+                    );
                     return 1;
                 }
             }
@@ -250,10 +258,10 @@ pub fn run(
     let offset = match kept_offset(&places.offset, hour_of(SystemTime::now()), journal) {
         Ok(offset) => offset,
         Err(error) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Error,
-                format!(
+                &LOCATION_SERVICE_NOT_STARTED,
+                format_args!(
                     "the offset could not be kept at {}: {}",
                     places.offset.display(),
                     said(&error)
@@ -262,6 +270,8 @@ pub fn run(
             return 1;
         }
     };
+    // Said once nothing more can keep it from serving.
+    journal.say(Priority::Info, &LOCATION_SERVICE_STARTED, settings.said());
     let running = Running {
         offset: places.offset.clone(),
         look,
@@ -277,24 +287,6 @@ pub type Look = Arc<dyn Fn(&[u8]) -> Result<Answer, crate::asking::Error> + Send
 
 /// A lookup's answer, as its thread hands it to the loop.
 type Answered = (Ask, Result<Answer, crate::asking::Error>);
-
-/// A line for the journal, as every program of atomos says it.
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(
-    journal: &mut dyn atomos_journal::Journal,
-    priority: Priority,
-    text: impl std::fmt::Display,
-) {
-    // A journal that cannot be written to has nobody to tell.
-    journal.record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-location: {text}"),
-    ));
-}
 
 /// The offset kept at `path`, moved on to `hour` (hours since 1970), and
 /// written back there: drawn afresh where none is kept or what is kept
@@ -314,10 +306,10 @@ pub fn kept_offset(
         Ok(text) => match Offset::read(&text) {
             Ok(offset) => offset.at(hour, entropy),
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
-                    format!("the kept offset is drawn afresh: {}", said(&error)),
+                    &LOCATION_OFFSET_DRAWN_AFRESH,
+                    format_args!("the kept offset is drawn afresh: {}", said(&error)),
                 );
                 Offset::drawn(hour, entropy)
             }
@@ -445,7 +437,7 @@ pub fn serve(
     match served(listener, service, running, journal) {
         Ok(()) => 0,
         Err(stopped) => {
-            say(journal, Priority::Error, said(&stopped));
+            journal.say(Priority::Error, &LOCATION_SERVICE_STOPPED, said(&stopped));
             1
         }
     }
@@ -607,7 +599,11 @@ fn act(
                 // `Service::watch` refuses every session where no service
                 // is chosen (`Unwatched::NoSource`), so nothing is asked
                 // there; and the program is told a service where one is.
-                say(journal, Priority::Error, "a lookup was asked of no service");
+                journal.say(
+                    Priority::Error,
+                    &LOCATION_LOOKUP_WITHOUT_SERVICE,
+                    "a lookup was asked of no service",
+                );
                 let _ = answers.send((ask, Ok(Answer::NotFound)));
                 wake(waker);
                 return;
@@ -654,10 +650,10 @@ fn took(
             Ok(Answer::Found { position, .. }) => Outcome::Found(position),
             Ok(Answer::NotFound) => Outcome::Unknown,
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
-                    format!("a lookup failed: {}", said(&error)),
+                    &LOCATION_LOOKUP_FAILED,
+                    format_args!("a lookup failed: {}", said(&error)),
                 );
                 Outcome::Failed
             }
@@ -672,6 +668,30 @@ fn took(
 struct Accepting {
     backoff: Backoff,
     refused: u64,
+}
+
+impl Accepting {
+    /// A connection refused for `refusal`: counted, and said in `journal`
+    /// at the first refusal, the second, the fourth and on, so that a
+    /// caller that connects without end fills no journal.
+    fn refused(
+        &mut self,
+        refusal: &atomos_peer::Refusal,
+        journal: &mut dyn atomos_journal::Journal,
+    ) {
+        self.refused = self.refused.saturating_add(1);
+        if self.refused.is_power_of_two() {
+            journal.say(
+                Priority::Warning,
+                &LOCATION_CALLER_REFUSED,
+                format_args!(
+                    "a connection is refused, {} so far: {}",
+                    self.refused,
+                    said(refusal)
+                ),
+            );
+        }
+    }
 }
 
 /// The connections waiting on `listener`, each judged and taken while its
@@ -693,16 +713,16 @@ fn accepted(
     loop {
         let stream = match listener.accept() {
             Ok((stream, _)) => {
-                if let Some((priority, line)) = accepting.backoff.accepted(SOCKET) {
-                    say(journal, priority, line);
+                if let Some((priority, message, line)) = accepting.backoff.accepted(SOCKET) {
+                    journal.say(priority, message, line);
                 }
                 stream
             }
             Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => return,
             Err(error) => {
                 let (pause, line) = accepting.backoff.failed(SOCKET, &error);
-                if let Some((priority, line)) = line {
-                    say(journal, priority, line);
+                if let Some((priority, message, line)) = line {
+                    journal.say(priority, message, line);
                 }
                 #[expect(
                     clippy::disallowed_methods,
@@ -716,18 +736,7 @@ fn accepted(
         let judged = match judged(&stream, &running.peers, &callers) {
             Ok(judged) => judged,
             Err(refusal) => {
-                accepting.refused = accepting.refused.saturating_add(1);
-                if accepting.refused.is_power_of_two() {
-                    say(
-                        journal,
-                        Priority::Warning,
-                        format_args!(
-                            "a connection is refused, {} so far: {}",
-                            accepting.refused,
-                            said(&refusal)
-                        ),
-                    );
-                }
+                accepting.refused(&refusal, journal);
                 continue;
             }
         };
@@ -839,20 +848,20 @@ fn read(
                     match service.watch(id, connection.person, watch) {
                         Ok(()) => {
                             connection.role = Role::Watching;
-                            say(
-                                journal,
+                            journal.say(
                                 Priority::Info,
-                                format!("{application} asks where the machine is"),
+                                &LOCATION_SESSION_STARTED,
+                                format_args!("{application} asks where the machine is"),
                             );
                             continue;
                         }
                         Err(Unwatched::NoSource) => {
                             *unmeasured = unmeasured.saturating_add(1);
                             if unmeasured.is_power_of_two() {
-                                say(
-                                    journal,
+                                journal.say(
                                     Priority::Info,
-                                    format!(
+                                    &LOCATION_SESSION_UNMEASURED,
+                                    format_args!(
                                         "a session is refused, {unmeasured} so far: \
                                          {application} asks where the machine is, and nothing \
                                          measures it: the project chose no lookup service"
@@ -885,9 +894,11 @@ mod tests {
     use std::sync::Arc;
     use std::time::Duration;
 
+    use atomos_journal::message::location::LOCATION_CALLER_REFUSED;
+    use atomos_journal::{Priority, Recording};
     use atomos_varlink::connection::{Connection, Descriptors};
 
-    use super::{CONNECTIONS, Held, Role, Running, act, has_room};
+    use super::{Accepting, CONNECTIONS, Held, Role, Running, act, has_room};
     use crate::accuracy::{Accuracy, Grant};
     use crate::interface::LONGEST;
     use crate::service::Out;
@@ -944,7 +955,7 @@ mod tests {
         };
         let (answers, _answered) = std::sync::mpsc::channel();
         let (_wakes, waker) = std::io::pipe().expect("a pipe");
-        let mut journal = Vec::new();
+        let mut journal = Recording::default();
         act(
             Out::Uses {
                 person: 1_000,
@@ -966,6 +977,34 @@ mod tests {
         // The listeners of person 1000 alone: not its session, and not the
         // listener of another person.
         assert_eq!(queued, [true, false, false, true]);
-        assert_eq!(String::from_utf8_lossy(&journal), "");
+        assert_eq!(journal, Recording::default());
+    }
+
+    /// Requirement: a caller refused again and again fills no journal (the
+    /// module's comment, rulebook R22.35): its refusals are counted, and
+    /// said at the first, the second, the fourth, the eighth and on.
+    /// Technique: boundary values, a refusal before and after each power of
+    /// two up to the ninth. Oracle: the entries of the message a recording
+    /// kept after each refusal -- counted, never read for their prose -- each
+    /// a warning that names the refusal.
+    #[test]
+    fn refusals_are_said_at_the_first_the_second_the_fourth_and_on() {
+        let mut accepting = Accepting::default();
+        let mut journal = Recording::default();
+        let refusal = atomos_peer::Refusal::Unnamable {
+            unit: "no/unit".to_owned(),
+        };
+        let mut counted = Vec::new();
+        for _ in 0..9 {
+            accepting.refused(&refusal, &mut journal);
+            counted.push(journal.of(&LOCATION_CALLER_REFUSED).len());
+        }
+        assert_eq!(counted, [1, 2, 2, 3, 3, 3, 3, 4, 4]);
+        assert_eq!(journal.said(), [LOCATION_CALLER_REFUSED.name; 4]);
+        let named = atomos_error::said(&refusal);
+        for entry in &journal.entries {
+            assert_eq!(entry.priority, Priority::Warning);
+            assert!(entry.text.ends_with(&format!(": {named}")), "{entry:?}");
+        }
     }
 }

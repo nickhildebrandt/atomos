@@ -36,7 +36,8 @@ atomos-gettext = { workspace = true }
 # The login screen's state machine, the daemon's replies read and bounded,
 # the people's order and the messages, without a screen.
 atomos-greeter-model = { workspace = true }
-# The journal's priorities.
+# The journal's one say and the program's messages of its catalogue (§5d rule 27,
+# decision 0256).
 atomos-journal = { workspace = true }
 # The connection to the login daemon the compositor hands on, and the
 # prompt, which the lock screen shares.

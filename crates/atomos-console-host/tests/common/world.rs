@@ -7,6 +7,7 @@
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::Duration;
 
@@ -18,6 +19,9 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::Recording;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::Message as Catalogued;
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
@@ -48,6 +52,31 @@ pub(crate) fn in_the_manager(unit: &str) -> String {
     format!("/user.slice/user-{uid}.slice/user@{uid}.service/app.slice/{unit}")
 }
 
+/// What the service said, kept for a test to read by the messages'
+/// identities (decision 0256): one journal the service's thread and the
+/// test share.
+#[derive(Clone, Default)]
+pub(crate) struct Said(Arc<Mutex<Recording>>);
+
+impl Said {
+    /// The texts of the entries of `message` said so far, in order.
+    pub(crate) fn of(&self, message: &Catalogued) -> Vec<String> {
+        self.0
+            .lock()
+            .expect("the journal")
+            .of(message)
+            .into_iter()
+            .map(|entry| entry.text.clone())
+            .collect()
+    }
+}
+
+impl atomos_journal::Journal for Said {
+    fn record(&mut self, entry: &Entry<'_>) {
+        atomos_journal::Journal::record(&mut *self.0.lock().expect("the journal"), entry);
+    }
+}
+
 /// A world: the bus, the manager, the service and the client.
 pub(crate) struct World {
     /// The service manager.
@@ -58,6 +87,8 @@ pub(crate) struct World {
     pub(crate) client: Connection,
     /// Where the service reads the kernel's files.
     pub(crate) kernel: tempfile::TempDir,
+    /// What the service said.
+    pub(crate) said: Said,
     /// The bus, last to go.
     pub(crate) bus: Bus,
 }
@@ -115,9 +146,13 @@ impl World {
         };
         let address = bus.address().to_owned();
         let mut client = Connection::open(bus.address(), PATIENCE).expect("the client");
-        let service = std::thread::spawn(move || {
-            let mut connection = Connection::open(&address, PATIENCE)?;
-            service::run(&mut connection, &settings)
+        let said = Said::default();
+        let service = std::thread::spawn({
+            let mut said = said.clone();
+            move || {
+                let mut connection = Connection::open(&address, PATIENCE)?;
+                service::run(&mut connection, &settings, &mut said)
+            }
         });
         // Served once the name has an owner, as the bus says.
         assert!(
@@ -129,6 +164,7 @@ impl World {
             service: Some(service),
             client,
             kernel,
+            said,
             bus,
         }
     }

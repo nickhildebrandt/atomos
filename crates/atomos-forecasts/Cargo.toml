@@ -21,7 +21,8 @@ atomos-error = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the
 # machine's own trust store (Q-237).
 atomos-https = { workspace = true }
-# A line for the journal, at its priority.
+# The journal's one say and the service's messages of its catalogue (§5d rule 27,
+# decision 0256), and a serving loop's failures to accept waited out.
 atomos-journal = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
 # namespace (decision 0319).

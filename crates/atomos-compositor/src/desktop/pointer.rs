@@ -28,7 +28,8 @@
 //! and the last let go drops it; the session locked or away cancels it.
 
 use atomos_graphics::{Format, Renderer, Texture};
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_IMAGE_NOT_DRAWN;
+use atomos_journal::{Priority, Said};
 use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::output::Scale;
@@ -249,11 +250,7 @@ impl Pointer {
     /// Uploads the theme's images, once, for the first frame; where the
     /// renderer refuses one, a line to say goes to `said`, and the pointer
     /// shows only what clients set from then on.
-    pub(super) fn upload_image(
-        &mut self,
-        renderer: &mut Renderer,
-        said: &mut Vec<(Priority, String)>,
-    ) {
+    pub(super) fn upload_image(&mut self, renderer: &mut Renderer, said: &mut Vec<Said>) {
         if !self.textures.is_empty() {
             return;
         }
@@ -280,6 +277,7 @@ impl Pointer {
                 self.theme = None;
                 said.push((
                     Priority::Warning,
+                    &COMPOSITOR_IMAGE_NOT_DRAWN,
                     format!(
                         "the pointer's image could not be uploaded: {}",
                         atomos_error::said(&error)
@@ -1195,6 +1193,7 @@ pub(super) fn root_of(surface: &WlSurface) -> WlSurface {
 mod tests {
     use atomos_graphics::{Display, Renderer};
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::COMPOSITOR_IMAGE_NOT_DRAWN;
     use atomos_wayland::output::Scale;
     use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::ResizeEdge;
 
@@ -1247,13 +1246,12 @@ mod tests {
         let mut said = Vec::new();
         pointer.upload_image(&mut renderer, &mut said);
         assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(said[0].0, Priority::Warning);
-        assert!(
-            said[0]
-                .1
-                .starts_with("the pointer's image could not be uploaded: "),
-            "{said:?}"
+        assert_eq!(
+            (said[0].0, said[0].1.name),
+            (Priority::Warning, COMPOSITOR_IMAGE_NOT_DRAWN.name)
         );
+        // The picture it names.
+        assert!(said[0].2.contains("pointer's image"), "{said:?}");
         pointer.upload_image(&mut renderer, &mut said);
         assert_eq!(said.len(), 1, "tried once");
         pointer.used = true;

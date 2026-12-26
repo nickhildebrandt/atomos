@@ -33,9 +33,15 @@
 //! background colour no other part of the screen has, running a command
 //! that prints nothing: what fills the screen is the program, and only it.
 
+use std::cell::RefCell;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_FIRST_FRAME, COMPOSITOR_KIOSK_PROGRAM_LEFT,
+    COMPOSITOR_SCREEN_OFF, COMPOSITOR_SWITCH_NOT_MADE,
+};
 use atomos_qemu::machine::{self, Display};
 use atomos_testkit::qemu::{Machine, NETWORK_CARD, booted_from, card, described, plain};
 use atomos_testkit::timed::kernel_time;
@@ -45,6 +51,7 @@ use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{
     Starting, around, build_for_with_its_compositor, enrolled_firmware, output, say_what_was_built,
 };
+use super::compositor::{self, CompositorEntry, ON_THE_CONSOLE};
 use super::kept::with_ssh_forwarded;
 use super::login::logged_in_as;
 use crate::common::fixtures::{ROOT_OVER_SSH, lobby_kiosk_reached_as_root};
@@ -58,12 +65,6 @@ const PROGRAM_UNIT: &str = "atomos-kiosk-program.service";
 /// How long the screen stays lit with nobody touching it, as the
 /// configuration writes it and in seconds.
 const BLANK_AFTER: (&str, u64) = ("1min", 60);
-
-/// What the compositor says when a second client is refused.
-const REFUSED: &str = "refused a second client of the kiosk";
-
-/// What the compositor says when the program left.
-const LEFT: &str = "the kiosk's program left";
 
 /// The program's background, which nothing else on the screen is: a green
 /// no theme uses.
@@ -82,13 +83,10 @@ const FILLED: f64 = 0.99;
 /// presses it.
 const ADMINISTRATOR_KEY: (&str, &[&str]) = ("Ctrl+Alt+F12", &["ctrl", "alt", "f12"]);
 
-/// What the compositor says when logind refuses it the console the
-/// administrator's chord asks for, before logind's answer
-/// (`atomos_compositor::session`'s line of a switch not made).
-const NO_SWITCH: &str = "no switch to virtual terminal 2: ";
-
-/// What the compositor says once the program showed its first frame.
-const FIRST_FRAME: &str = "the kiosk's program showed its first frame";
+/// The console the administrator's chord asks for, as the compositor's
+/// entry of a switch logind refused it ([`COMPOSITOR_SWITCH_NOT_MADE`])
+/// names it before logind's answer (`atomos_compositor::session`).
+const NO_SWITCH: &str = "virtual terminal 2: ";
 
 /// The processes whose name is the first argument, one number a line: what
 /// `pidof` says, from `/proc` alone, which every image has -- and, unlike
@@ -139,6 +137,12 @@ impl OneProgram {
         let (ran, said) = logged_in_as("root", self.port, &self.root, script);
         assert!(ran, "root: {script}:\n{said}");
         said.trim().to_owned()
+    }
+
+    /// The compositor's entries of this boot of `message`, as root reads
+    /// them.
+    fn entries(&self, message: &Message) -> Vec<CompositorEntry> {
+        compositor::read_through(&|script| self.as_root(script), &[message])
     }
 }
 
@@ -200,32 +204,47 @@ pub(crate) fn reachable(kiosk: &OneProgram) {
     }
 }
 
-/// Waits until the compositor says the program showed its first frame,
-/// and answers when, by the kernel's clock as the console stamps the line,
-/// and by the host's from power-on to the line's arrival -- asked first,
-/// while the console is all that is watched.
+/// Waits until the compositor says the program showed its first frame
+/// ([`COMPOSITOR_KIOSK_FIRST_FRAME`]), and answers when, by the kernel's
+/// clock as the entry is stamped, and by the host's from power-on to the
+/// arrival of its line on the console -- the line of the compositor's
+/// stamped nearest it, which journald forwards with the entry's time; each
+/// of its lines' arrival noted as the console is watched, so that the
+/// entry, read over SSH once root logs in, is timed as it was said.
 pub(crate) fn first_frame(kiosk: &OneProgram) -> (Duration, Duration) {
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    loop {
-        let said = plain(&kiosk.machine.said());
-        if let Some(at) = said
-            .lines()
-            .find(|line| line.contains(FIRST_FRAME))
-            .and_then(kernel_time)
-        {
-            return (at, kiosk.powered_on.elapsed());
-        }
-        assert!(
-            Instant::now() < deadline,
-            "the compositor never said the program showed a frame\n{}",
-            tail(&said)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the compositor's journal read every 250 ms for the program's first frame; the event it should wait on instead: the line, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(250));
-    }
+    let arrived = RefCell::new(Vec::<(Duration, Duration)>::new());
+    let entries = compositor::awaited_watching(
+        &kiosk.machine,
+        (kiosk.port, &kiosk.root),
+        (&[&COMPOSITOR_KIOSK_FIRST_FRAME], Timeout::Boot.duration()),
+        |entries| !entries.is_empty(),
+        |said| {
+            let now = kiosk.powered_on.elapsed();
+            let mut arrived = arrived.borrow_mut();
+            let stamps: Vec<Duration> = plain(said)
+                .lines()
+                .filter(|line| line.contains(ON_THE_CONSOLE))
+                .filter_map(kernel_time)
+                .skip(arrived.len())
+                .collect();
+            arrived.extend(stamps.into_iter().map(|at| (at, now)));
+        },
+    );
+    let at = entries
+        .first()
+        .and_then(CompositorEntry::at)
+        .unwrap_or_else(|| {
+            panic!(
+                "the compositor never said the program showed a frame\n{}",
+                tail(&plain(&kiosk.machine.said()))
+            )
+        });
+    let power = arrived
+        .into_inner()
+        .into_iter()
+        .min_by_key(|(stamped, _)| stamped.abs_diff(at))
+        .map_or_else(|| kiosk.powered_on.elapsed(), |(_, arrival)| arrival);
+    (at, power)
 }
 
 /// Lights the screen, which may have blanked since the last key: Shift,
@@ -390,11 +409,8 @@ pub(crate) fn nothing_but_the_program(kiosk: &OneProgram, now: &Running) {
          /usr/bin/foot -- /usr/bin/true >/dev/null 2>&1; echo $?",
     );
     assert_ne!(second, "0", "a second client was served");
-    let said = kiosk.as_root(&format!(
-        "journalctl -b -o cat --no-pager | grep -cF \"{REFUSED}\" || true"
-    ));
-    assert_ne!(
-        said, "0",
+    assert!(
+        !kiosk.entries(&COMPOSITOR_KIOSK_CLIENT_REFUSED).is_empty(),
         "the compositor said nothing of the second client"
     );
     assert_eq!(&running(kiosk), now, "the second client changed the kiosk");
@@ -460,7 +476,7 @@ pub(crate) fn the_administrator_s_refused_key_leaves_the_screen_alone(
 ) {
     let (_, pressed) = ADMINISTRATOR_KEY;
     let _ = woken(kiosk);
-    let refused_before = plain(&kiosk.machine.said()).matches(NO_SWITCH).count();
+    let refused_before = kiosk.entries(&COMPOSITOR_SWITCH_NOT_MADE).len();
     kiosk
         .machine
         .press_together(pressed)
@@ -476,24 +492,28 @@ pub(crate) fn the_administrator_s_refused_key_leaves_the_screen_alone(
             picture.commonest()
         );
     }
-    // The compositor's lines of the refusal said since the chord, watched
-    // for on the console -- where the test image's journal is forwarded --
-    // until there is one.
-    let said = plain(&kiosk.machine.waiting_for(
-        &format!("{NO_SWITCH:?} again"),
+    // The compositor's entries of the refusal said since the chord, read
+    // again as its lines come on the console -- where the test image's
+    // journal is forwarded -- until there is one.
+    let said = compositor::awaited(
+        &kiosk.machine,
+        (kiosk.port, &kiosk.root),
+        &[&COMPOSITOR_SWITCH_NOT_MADE],
         Timeout::Answer.duration(),
-        |said| plain(said).matches(NO_SWITCH).count() > refused_before,
-    ));
+        |entries| entries.len() > refused_before,
+    );
     let refused = said
-        .lines()
-        .filter(|line| line.contains(NO_SWITCH))
+        .iter()
         .skip(refused_before)
+        .map(|entry| entry.text.as_str())
+        .filter(|text| text.contains(NO_SWITCH))
         .collect::<Vec<_>>()
         .join("\n");
     assert!(
         !refused.is_empty(),
-        "the compositor said nothing of the chord:\n{}",
-        tail(&said)
+        "the compositor said nothing of the chord:\n{}\n{}",
+        compositor::Listing(&said),
+        tail(&plain(&kiosk.machine.said()))
     );
     println!("the kiosk's answer to the administrator's chord:\n{refused}");
     assert!(
@@ -541,11 +561,8 @@ pub(crate) fn a_program_killed_comes_back(kiosk: &OneProgram, before: &Running) 
          || true"
     ));
     assert_ne!(restarted, "0", "the unit said nothing of starting it again");
-    let left = kiosk.as_root(&format!(
-        "journalctl -b -o cat --no-pager | grep -cF \"{LEFT}\" || true"
-    ));
-    assert_ne!(
-        left, "0",
+    assert!(
+        !kiosk.entries(&COMPOSITOR_KIOSK_PROGRAM_LEFT).is_empty(),
         "the compositor said nothing of the program leaving"
     );
     the_program_fills_the_screen(kiosk, "the program started again");
@@ -754,13 +771,13 @@ pub(crate) fn the_screen_blanks_and_wakes(kiosk: &OneProgram, before: &Running) 
         "dark {:?} after the last key, before its {seconds} s",
         pressed.elapsed()
     );
-    let said = kiosk.as_root(
-        "journalctl -b -o cat --no-pager | grep -cF 'the screen is off: 60 s without input' \
-         || true",
-    );
-    assert_ne!(
-        said, "0",
-        "the compositor said nothing of the screen going dark"
+    let off = format!("{seconds} s without input");
+    assert!(
+        kiosk
+            .entries(&COMPOSITOR_SCREEN_OFF)
+            .iter()
+            .any(|entry| entry.text.contains(&off)),
+        "the compositor said nothing of the screen going dark after {off}"
     );
     the_program_fills_the_screen(kiosk, "woken by a key");
     assert_eq!(&running(kiosk), before, "the kiosk, the same after waking");

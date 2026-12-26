@@ -15,6 +15,11 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::Recording;
+use atomos_journal::message::portal::{
+    PORTAL_FILE_NOT_TRASHED, PORTAL_FILE_TRASHED, PORTAL_SETTINGS_DATABASE_UNREAD,
+    PORTAL_SETTINGS_DEFAULTS, PORTAL_SETTINGS_NOT_SERVED, PORTAL_TRASH_CALLER_UNKNOWN,
+};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_portal::call::PATH;
 use atomos_portal::dconf::{self, Databases};
@@ -24,7 +29,7 @@ use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use common::bus::{Bus, PATIENCE, refusal};
-use common::portal::{call, directory, fixture, places, running_in, serving, serving_after};
+use common::portal::{call, directory, fixture, places, running_in, said, serving, serving_after};
 
 /// The Settings portal's interface.
 const SETTINGS: &str = "org.freedesktop.portal.Settings";
@@ -141,7 +146,10 @@ fn a_toolkit_is_told_exactly_the_portals_served_and_their_versions() {
         "org.freedesktop.DBus.Error.PropertyReadOnly"
     );
     bus.stop();
-    assert_eq!(portal.join().expect("the portal ended"), "");
+    assert_eq!(
+        portal.join().expect("the portal ended"),
+        Recording::default()
+    );
 }
 
 #[test]
@@ -175,7 +183,10 @@ fn a_request_s_or_a_session_s_path_finds_no_object_while_no_asking_portal_is_ser
         }
     }
     bus.stop();
-    assert_eq!(portal.join().expect("the portal ended"), "");
+    assert_eq!(
+        portal.join().expect("the portal ended"),
+        Recording::default()
+    );
 }
 
 #[test]
@@ -373,7 +384,10 @@ fn the_appearance_is_derived_and_a_toolkit_s_question_answered_whole() {
         ]
     );
     bus.stop();
-    assert_eq!(portal.join().expect("the portal ended"), "");
+    assert_eq!(
+        portal.join().expect("the portal ended"),
+        Recording::default()
+    );
 }
 
 /// A connection to `bus` that holds dconf's name, as dconf's service does.
@@ -627,19 +641,13 @@ fn a_database_that_cannot_be_read_holds_nothing_the_site_s_is_kept_and_said() {
     nothing_said(&mut client, &version);
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    assert_eq!(
-        journal.matches("a dconf database is read as empty").count(),
-        1,
-        "{journal}"
-    );
+    // Said once, at warning, naming the person's database.
+    let unread = journal.of(&PORTAL_SETTINGS_DATABASE_UNREAD);
+    assert_eq!(unread.len(), 1, "{journal:?}");
+    assert_eq!(unread[0].priority, atomos_journal::Priority::Warning);
     assert!(
-        journal
-            .contains("<4>atomos-portal: a dconf database is read as empty: the dconf database "),
-        "{journal}"
-    );
-    assert!(
-        journal.contains("/.config/dconf/user is damaged"),
-        "{journal}"
+        unread[0].text.contains("/.config/dconf/user is damaged"),
+        "{journal:?}"
     );
 }
 
@@ -662,8 +670,10 @@ fn a_profile_that_cannot_be_read_is_served_as_the_defaults_and_said() {
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     assert!(
-        journal.contains("<4>atomos-portal: the person's settings are served as the schemas' defaults: the dconf profile names \"service-db:elsewhere\""),
-        "{journal}"
+        said(&journal, &PORTAL_SETTINGS_DEFAULTS)
+            .iter()
+            .any(|text| text.contains("\"service-db:elsewhere\"")),
+        "{journal:?}"
     );
 }
 
@@ -713,11 +723,31 @@ fn without_its_schemas_the_settings_portal_is_not_served_at_all() {
     );
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    assert!(
-        journal.starts_with("<3>atomos-portal: the Settings portal is not served: "),
-        "{journal}"
+    assert_eq!(
+        journal.said().first(),
+        Some(&PORTAL_SETTINGS_NOT_SERVED.name),
+        "{journal:?}"
     );
-    assert!(journal.contains("nothing could not be read"), "{journal}");
+    assert!(
+        said(&journal, &PORTAL_SETTINGS_NOT_SERVED)
+            .iter()
+            .any(|text| text.contains("nothing could not be read")),
+        "{journal:?}"
+    );
+}
+
+/// Whether `journal` holds an entry of `message`, one of the Trash
+/// portal's, said of `app` -- the host, or an app by its identifier -- and
+/// naming `data`: the name the file was trashed as, or why it was not.
+fn trashed(
+    journal: &Recording,
+    message: &atomos_journal::message::Message,
+    app: &str,
+    data: &str,
+) -> bool {
+    said(journal, message)
+        .iter()
+        .any(|text| text.starts_with(&format!("{app} ")) && text.contains(data))
 }
 
 /// A file named `name` in `home`'s documents, holding `text`.
@@ -769,8 +799,13 @@ fn a_file_handed_over_is_moved_to_the_person_s_trash_with_its_record() {
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     assert!(
-        journal.contains("<6>atomos-portal: the host trashed a file, as report one.2.pdf"),
-        "{journal}"
+        trashed(
+            &journal,
+            &PORTAL_FILE_TRASHED,
+            "the host",
+            "report one.2.pdf"
+        ),
+        "{journal:?}"
     );
 }
 
@@ -797,11 +832,15 @@ fn a_file_that_cannot_be_told_or_removed_is_not_trashed_and_said() {
     assert_eq!(std::fs::read_to_string(&kept).expect("still there"), "text");
     bus.stop();
     let journal = portal.join().expect("the portal ended");
-    assert!(journal.contains("<5>atomos-portal: the host asked to trash a file, and it was not: the descriptor is opened for writing alone"), "{journal}");
-    assert!(
-        journal.contains("is no longer the file handed over"),
-        "{journal}"
-    );
+    for why in [
+        "the descriptor is opened for writing alone",
+        "is no longer the file handed over",
+    ] {
+        assert!(
+            trashed(&journal, &PORTAL_FILE_NOT_TRASHED, "the host", why),
+            "{why}: {journal:?}"
+        );
+    }
 }
 
 #[test]
@@ -824,8 +863,10 @@ fn a_caller_that_cannot_be_told_is_refused_and_said() {
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     assert!(
-        journal.contains("<4>atomos-portal: a file was not trashed: where :1."),
-        "{journal}"
+        said(&journal, &PORTAL_TRASH_CALLER_UNKNOWN)
+            .iter()
+            .any(|text| text.contains("where :1.")),
+        "{journal:?}"
     );
 }
 
@@ -855,12 +896,17 @@ fn a_caller_in_an_app_s_unit_is_that_app_and_trashes_only_what_it_may_write() {
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     assert!(
-        journal.contains("<5>atomos-portal: app org.x asked to trash a file, and it was not: app org.x may not write the file it handed over"),
-        "{journal}"
+        trashed(
+            &journal,
+            &PORTAL_FILE_NOT_TRASHED,
+            "app org.x",
+            "app org.x may not write the file it handed over"
+        ),
+        "{journal:?}"
     );
     assert!(
-        journal.contains("<6>atomos-portal: app org.x trashed a file, as written"),
-        "{journal}"
+        trashed(&journal, &PORTAL_FILE_TRASHED, "app org.x", "written"),
+        "{journal:?}"
     );
 }
 
@@ -887,8 +933,8 @@ fn a_program_started_from_a_terminal_is_the_host() {
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     assert!(
-        journal.contains("<6>atomos-portal: the host trashed a file, as notes"),
-        "{journal}"
+        trashed(&journal, &PORTAL_FILE_TRASHED, "the host", "notes"),
+        "{journal:?}"
     );
 }
 
@@ -916,8 +962,10 @@ fn a_caller_where_apps_run_as_no_app_is_refused_not_taken_for_the_host() {
     bus.stop();
     let journal = portal.join().expect("the portal ended");
     assert!(
-        journal.contains(" runs as no app where apps run: app.slice/app-org.x.slice/run-u7.scope is in the apps' slice"),
-        "{journal}"
+        said(&journal, &PORTAL_TRASH_CALLER_UNKNOWN).iter().any(|text| text.contains(
+            " runs as no app where apps run: app.slice/app-org.x.slice/run-u7.scope is in the apps' slice"
+        )),
+        "{journal:?}"
     );
 }
 
@@ -949,14 +997,16 @@ fn damaged_schemas_are_said_and_the_settings_portal_not_served() {
     let mut places = places(home.path());
     places.schemas = home.path().join("gschemas.compiled");
     std::fs::write(&places.schemas, "damaged").expect("written");
-    let mut journal = Vec::new();
+    let mut journal = Recording::default();
     let _portal = atomos_portal::service::Portal::new(places, &mut journal);
-    let journal = String::from_utf8(journal).expect("text");
+    let not_served = journal.of(&PORTAL_SETTINGS_NOT_SERVED);
+    assert_eq!(not_served.len(), 1, "{journal:?}");
+    assert_eq!(not_served[0].priority, atomos_journal::Priority::Error);
     assert!(
-        journal.starts_with(
-            "<3>atomos-portal: the Settings portal is not served: the compiled schemas are damaged"
-        ),
-        "{journal}"
+        not_served[0]
+            .text
+            .contains("the compiled schemas are damaged"),
+        "{journal:?}"
     );
 }
 

@@ -10,8 +10,9 @@
 
 use std::os::fd::{AsRawFd as _, OwnedFd};
 
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_WORK_PANICKED;
+use atomos_journal::message::shell::{SHELL_CLOCK_TIMER_FAILED, SHELL_ZONE_NOT_FOLLOWED};
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
@@ -51,24 +52,25 @@ impl Watch {
         let weak = clock.downgrade();
         let _source =
             glib_unix::unix_fd_add_local(read.as_raw_fd(), glib::IOCondition::IN, move |_, _| {
-                fired(&read, &weak)
+                fired(&read, &weak, &mut atomos_journal::Process)
             });
         let monitor = monitored(
             gio::File::for_path(LOCALTIME)
                 .monitor_file(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE),
             clock,
+            &mut atomos_journal::Process,
         );
         let watch = Self {
             timer,
             _monitor: monitor,
         };
-        watch.arm(clock.format().period());
+        watch.arm(clock.format().period(), &mut atomos_journal::Process);
         Ok(watch)
     }
 
     /// Sets the timer to the next whole `period` of seconds, cancelled
-    /// where the time is set.
-    pub(crate) fn arm(&self, period: i64) {
+    /// where the time is set; where the kernel refuses, said to `journal`.
+    pub(crate) fn arm(&self, period: i64, journal: &mut dyn Journal) {
         let set = atomos_syscall::time::clock_gettime(ClockId::Realtime).and_then(|now| {
             let setting = Itimerspec {
                 it_interval: Timespec {
@@ -87,32 +89,43 @@ impl Watch {
             )
         });
         if let Err(errno) = set {
-            journal::failed(
+            journal.say(
                 Priority::Warning,
-                "the clock's timer could not be set",
-                &std::io::Error::from(errno),
+                &SHELL_CLOCK_TIMER_FAILED,
+                format_args!(
+                    "the clock's timer could not be set: {}",
+                    atomos_error::said(&std::io::Error::from(errno))
+                ),
             );
         }
     }
 }
 
 /// The timer fired, or the time was set: it is read and set again, and the
-/// clock ticks; the watch ends with a clock that is gone.
-fn fired(timer: &OwnedFd, clock: &glib::WeakRef<super::WallClock>) -> glib::ControlFlow {
+/// clock ticks; the watch ends with a clock that is gone. What the kernel
+/// refuses is said to `journal`.
+fn fired(
+    timer: &OwnedFd,
+    clock: &glib::WeakRef<super::WallClock>,
+    journal: &mut dyn Journal,
+) -> glib::ControlFlow {
     let mut count = [0_u8; 8];
     match atomos_syscall::io::read(timer, &mut count) {
         Ok(_) | Err(Errno::CANCELED | Errno::AGAIN) => {}
-        Err(errno) => journal::failed(
+        Err(errno) => journal.say(
             Priority::Warning,
-            "the clock's timer could not be read",
-            &std::io::Error::from(errno),
+            &SHELL_CLOCK_TIMER_FAILED,
+            format_args!(
+                "the clock's timer could not be read: {}",
+                atomos_error::said(&std::io::Error::from(errno))
+            ),
         ),
     }
     let Some(clock) = clock.upgrade() else {
         return glib::ControlFlow::Break;
     };
     if let Some(super::imp::Source::System(watch)) = clock.imp_source() {
-        watch.arm(clock.format().period());
+        watch.arm(clock.format().period(), journal);
     }
     clock.tick();
     glib::ControlFlow::Continue
@@ -124,10 +137,11 @@ fn refused(errno: Errno) -> Error {
 }
 
 /// The zone file's monitor, which makes `clock` read its zone again on
-/// every change; none, said to the journal, where it cannot be made.
+/// every change; none, said to `journal`, where it cannot be made.
 fn monitored(
     monitor: Result<gio::FileMonitor, glib::Error>,
     clock: &super::WallClock,
+    journal: &mut dyn Journal,
 ) -> Option<gio::FileMonitor> {
     match monitor {
         Ok(monitor) => {
@@ -141,10 +155,13 @@ fn monitored(
             Some(monitor)
         }
         Err(error) => {
-            journal::failed(
+            journal.say(
                 Priority::Warning,
-                "the zone of the machine is not watched",
-                &error,
+                &SHELL_ZONE_NOT_FOLLOWED,
+                format_args!(
+                    "the zone of the machine is not watched: {}",
+                    atomos_error::said(&error)
+                ),
             );
             None
         }
@@ -161,24 +178,30 @@ pub(crate) fn reread_zone(clock: &super::WallClock) -> glib::JoinHandle<()> {
     glib::spawn_future_local(glib::clone!(
         #[weak]
         clock,
-        async move { zone_read(&clock, handle.await) }
+        async move { zone_read(&clock, handle.await, &mut atomos_journal::Process) }
     ))
 }
 
-/// Hands `clock` the zone read: matched three ways (R12.2).
+/// Hands `clock` the zone read: matched three ways (R12.2), a failure said
+/// to `journal`.
 pub(crate) fn zone_read(
     clock: &super::WallClock,
     read: Result<Result<jiff::tz::TimeZone, jiff::Error>, Box<dyn std::any::Any + Send>>,
+    journal: &mut dyn Journal,
 ) {
     match read {
         Ok(Ok(zone)) => clock.set_zone(zone),
-        Ok(Err(error)) => journal::failed(
+        Ok(Err(error)) => journal.say(
             Priority::Warning,
-            "the zone of the machine could not be read",
-            &error,
+            &SHELL_ZONE_NOT_FOLLOWED,
+            format_args!(
+                "the zone of the machine could not be read: {}",
+                atomos_error::said(&error)
+            ),
         ),
-        Err(_) => journal::say(
-            Priority::Warning,
+        Err(_) => journal.say(
+            Priority::Error,
+            &APP_WORK_PANICKED,
             "the zone of the machine could not be read: its reader panicked",
         ),
     }
@@ -188,6 +211,9 @@ pub(crate) fn zone_read(
 mod tests {
     use std::os::fd::OwnedFd;
 
+    use atomos_journal::message::desktop::APP_WORK_PANICKED;
+    use atomos_journal::message::shell::{SHELL_CLOCK_TIMER_FAILED, SHELL_ZONE_NOT_FOLLOWED};
+    use atomos_journal::{Priority, Recording};
     use atomos_shell_model::clock::Format;
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
@@ -214,22 +240,51 @@ mod tests {
         )
     }
 
+    /// Holds `journal` to have said, alone, `count` entries of the clock's
+    /// timer refused at a warning, each naming what was refused and the
+    /// kernel's `errno`.
+    #[track_caller]
+    fn timer_refused(journal: &Recording, count: usize, what: &str, errno: Errno) {
+        assert_eq!(
+            journal.said(),
+            vec!["shell-clock-timer-failed"; count],
+            "{journal:?}"
+        );
+        let cause = std::io::Error::from(errno).to_string();
+        for entry in journal.of(&SHELL_CLOCK_TIMER_FAILED) {
+            assert_eq!(entry.priority, Priority::Warning);
+            assert!(
+                entry.text.contains(what) && entry.text.contains(&cause),
+                "{}",
+                entry.text
+            );
+        }
+    }
+
     #[test]
     fn a_timer_of_a_clock_that_is_gone_ends_its_watch() {
         // The write-only descriptor refuses the read with EBADF, which the
         // journal is told of; the watch goes on as long as the clock lives.
         let gone = glib::WeakRef::<WallClock>::new();
-        assert_eq!(fired(&no_timer(), &gone), glib::ControlFlow::Break);
+        let mut journal = Recording::default();
+        assert_eq!(
+            fired(&no_timer(), &gone, &mut journal),
+            glib::ControlFlow::Break
+        );
+        timer_refused(&journal, 1, "read", Errno::BADF);
         let clock = clock();
         let notified = std::rc::Rc::new(std::cell::Cell::new(0));
         clock.connect_text_notify({
             let notified = notified.clone();
             move |_| notified.set(notified.get() + 1)
         });
+        let mut journal = Recording::default();
         assert_eq!(
-            fired(&no_timer(), &clock.downgrade()),
+            fired(&no_timer(), &clock.downgrade(), &mut journal),
             glib::ControlFlow::Continue
         );
+        // A fixed clock has no timer to set again.
+        timer_refused(&journal, 1, "read", Errno::BADF);
         assert_eq!(
             notified.get(),
             0,
@@ -244,7 +299,9 @@ mod tests {
             _monitor: None,
         };
         // EINVAL from timerfd_settime, which the journal is told of.
-        watch.arm(60);
+        let mut journal = Recording::default();
+        watch.arm(60, &mut journal);
+        timer_refused(&journal, 1, "set", Errno::INVAL);
         let error = refused(Errno::INVAL);
         let said = atomos_error::said(&error);
         assert!(
@@ -258,21 +315,38 @@ mod tests {
         let clock = clock();
         let berlin = TimeZone::get("Europe/Berlin")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        zone_read(&clock, Ok(Ok(berlin.clone())));
+        let mut journal = Recording::default();
+        zone_read(&clock, Ok(Ok(berlin.clone())), &mut journal);
         assert_eq!(clock.zone(), berlin);
         let unknown = TimeZone::get("Nowhere/Atlantis").map(|_| ());
         let error = unknown
             .err()
             .unwrap_or_else(|| panic!("Atlantis has a zone"));
-        zone_read(&clock, Ok(Err(error)));
-        zone_read(&clock, Err(Box::new("lost")));
+        let cause = atomos_error::said(&error);
+        zone_read(&clock, Ok(Err(error)), &mut journal);
+        zone_read(&clock, Err(Box::new("lost")), &mut journal);
         assert_eq!(clock.zone(), berlin, "a failed read keeps the zone");
+        // Read, nothing is said; a zone not read is said with why, and a
+        // reader's panic as every app's work's.
+        assert_eq!(
+            journal.said(),
+            ["shell-zone-not-followed", "app-work-panicked"]
+        );
+        let unread = &journal.of(&SHELL_ZONE_NOT_FOLLOWED)[0];
+        assert_eq!(unread.priority, Priority::Warning);
+        assert!(unread.text.contains(&cause), "{}", unread.text);
+        assert_eq!(journal.of(&APP_WORK_PANICKED)[0].priority, Priority::Error);
     }
 
     #[test]
     fn without_a_monitor_the_zone_is_kept() {
         let refused = glib::Error::new(gio::IOErrorEnum::NotSupported, "no inotify");
-        assert!(monitored(Err(refused), &clock()).is_none());
+        let mut journal = Recording::default();
+        assert!(monitored(Err(refused), &clock(), &mut journal).is_none());
+        assert_eq!(journal.said(), ["shell-zone-not-followed"]);
+        let unwatched = &journal.of(&SHELL_ZONE_NOT_FOLLOWED)[0];
+        assert_eq!(unwatched.priority, Priority::Warning);
+        assert!(unwatched.text.contains("no inotify"), "{}", unwatched.text);
     }
 
     #[test]
@@ -293,7 +367,9 @@ mod tests {
                 let clock = clock();
                 clock.set_zone(chatham.clone());
                 let expected = TimeZone::try_system().unwrap_or_else(|_| chatham.clone());
-                assert!(monitored(Ok(monitor.clone()), &clock).is_some());
+                let mut journal = Recording::default();
+                assert!(monitored(Ok(monitor.clone()), &clock, &mut journal).is_some());
+                assert_eq!(journal, Recording::default(), "a monitor made says nothing");
                 monitor.emit_event(&file, None::<&gio::File>, gio::FileMonitorEvent::Changed);
                 let deadline = std::time::Instant::now() + Timeout::Answer.duration();
                 while clock.zone() != expected && std::time::Instant::now() < deadline {

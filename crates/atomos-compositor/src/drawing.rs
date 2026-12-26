@@ -62,7 +62,11 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_graphics::{Display, Renderer};
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_GPU_WITHOUT_DRIVER, COMPOSITOR_RENDER_NODE_FAILED,
+    COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
+};
+use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
 use atomos_syscall::time::{ClockId, Timespec};
@@ -253,11 +257,12 @@ impl Software {
     /// What the compositor says of it before it draws on its card's own
     /// open, where it says something: a warning where a GPU's node failed.
     #[must_use]
-    pub fn said(&self) -> Option<(Priority, String)> {
+    pub fn said(&self) -> Option<Said> {
         match self {
             Self::NoGpu | Self::NoRenderNode => None,
             Self::Unopened { node, error } => Some((
                 Priority::Warning,
+                &COMPOSITOR_RENDER_NODE_FAILED,
                 format!(
                     "cannot open {}, so draws on the card's own open: {}",
                     node.display(),
@@ -266,6 +271,7 @@ impl Software {
             )),
             Self::NoDriver { node } => Some((
                 Priority::Info,
+                &COMPOSITOR_GPU_WITHOUT_DRIVER,
                 format!(
                     "{} has no driver of Mesa's, only the software rasteriser, which draws on \
                      the card's own open",
@@ -274,6 +280,7 @@ impl Software {
             )),
             Self::Refused { node, error } => Some((
                 Priority::Warning,
+                &COMPOSITOR_RENDER_NODE_FAILED,
                 format!(
                     "cannot draw on {}, so draws on the card's own open: {}",
                     node.display(),
@@ -376,7 +383,7 @@ impl Drawing {
     /// `told` -- [`MESA_VARIABLE`], as `atomos-drawing.service` set it --
     /// says where its own answer is not that one: a warning naming both.
     #[must_use]
-    pub fn differs_from(&self, told: Option<&str>) -> Option<(Priority, String)> {
+    pub fn differs_from(&self, told: Option<&str>) -> Option<Said> {
         let software = matches!(self, Self::Software(_));
         let told_software = told.is_some();
         (software != told_software).then(|| {
@@ -387,6 +394,7 @@ impl Drawing {
             };
             (
                 Priority::Warning,
+                &COMPOSITOR_DRAWING_DIFFERS,
                 format!(
                     "atomos-drawing.service found the machine drawing with {unit}, so the \
                      shell's parts started for it, but the compositor draws {own}: the next \
@@ -561,11 +569,12 @@ pub fn until_opened(watch: impl AsFd, card: &str) -> Result<(), Errno> {
 /// it; and what it says of that -- a warning where the opens could not be
 /// watched, and it let go at once.
 #[must_use]
-pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> (Priority, String) {
+pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said {
     let Found { held, .. } = found;
     let Some(held) = held else {
         return (
             Priority::Info,
+            &COMPOSITOR_RENDER_NODE_RELEASED,
             "holds no render node, as it opened none".to_owned(),
         );
     };
@@ -578,6 +587,7 @@ pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> (Prio
     match watched {
         Ok(()) => (
             Priority::Info,
+            &COMPOSITOR_RENDER_NODE_RELEASED,
             format!(
                 "lets go of the render node: {} is open, the compositor's",
                 card.display()
@@ -585,6 +595,7 @@ pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> (Prio
         ),
         Err(error) => (
             Priority::Warning,
+            &COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
             format!(
                 "lets go of the render node before the compositor has the card, as its opens \
                  cannot be watched, and the console's picture may show until the session \
@@ -649,6 +660,10 @@ mod tests {
 
     use atomos_graphics::{Display, Renderer};
     use atomos_journal::Priority;
+    use atomos_journal::message::compositor::{
+        COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_GPU_WITHOUT_DRIVER, COMPOSITOR_RENDER_NODE_FAILED,
+        COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
+    };
 
     use super::{
         AWAITED, BOOT_SETTLED, Drawing, FIRMWARE_FRAMEBUFFERS, SOFTWARE, Seen, Software, found,
@@ -933,8 +948,11 @@ mod tests {
     fn a_compositor_whose_answer_is_not_the_file_s_says_both() {
         let software = Drawing::Software(Software::NoRenderNode);
         assert_eq!(software.differs_from(Some("softpipe")), None);
-        let (priority, line) = software.differs_from(None).expect("a warning");
-        assert_eq!(priority, Priority::Warning);
+        let (priority, message, line) = software.differs_from(None).expect("a warning");
+        assert_eq!(
+            (priority, message.name),
+            (Priority::Warning, COMPOSITOR_DRAWING_DIFFERS.name)
+        );
         assert!(
             line.contains("with the GPU") && line.contains("draws in software"),
             "{line}"
@@ -948,7 +966,8 @@ mod tests {
         )
         .drawing;
         assert_eq!(gpu.differs_from(None), None);
-        let (_, line) = gpu.differs_from(Some("softpipe")).expect("a warning");
+        let (_, message, line) = gpu.differs_from(Some("softpipe")).expect("a warning");
+        assert_eq!(message.name, COMPOSITOR_DRAWING_DIFFERS.name);
         assert!(
             line.contains("with software") && line.contains("draws on the GPU"),
             "{line}"
@@ -1002,17 +1021,24 @@ mod tests {
                 error: refused,
             },
         ];
-        let said: Vec<_> = reasons.iter().map(Software::said).collect();
-        assert_eq!(said[0], None);
-        assert_eq!(said[1], None);
-        assert!(
-            matches!(&said[2], Some((Priority::Warning, line)) if line.starts_with("cannot open /dev/dri/renderD128"))
-        );
-        assert!(
-            matches!(&said[3], Some((Priority::Info, line)) if line.contains("no driver of Mesa's"))
-        );
-        assert!(
-            matches!(&said[4], Some((Priority::Warning, line)) if line.starts_with("cannot draw on /dev/dri/renderD128"))
+        // Each by its message and priority, naming the node.
+        let said: Vec<_> = reasons
+            .iter()
+            .map(|reason| {
+                reason.said().map(|(priority, message, line)| {
+                    (priority, message.name, line.contains("/dev/dri/renderD128"))
+                })
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                None,
+                None,
+                Some((Priority::Warning, COMPOSITOR_RENDER_NODE_FAILED.name, true)),
+                Some((Priority::Info, COMPOSITOR_GPU_WITHOUT_DRIVER.name, true)),
+                Some((Priority::Warning, COMPOSITOR_RENDER_NODE_FAILED.name, true)),
+            ]
         );
         let words: Vec<String> = reasons.iter().map(ToString::to_string).collect();
         assert_eq!(
@@ -1123,12 +1149,10 @@ mod tests {
             drawing: Drawing::Software(Software::NoRenderNode),
             held: None,
         };
+        let (priority, message, _) = super::let_go(unheld, Err(Errno::NOENT), &card);
         assert_eq!(
-            super::let_go(unheld, Err(Errno::NOENT), &card),
-            (
-                Priority::Info,
-                "holds no render node, as it opened none".to_owned()
-            )
+            (priority, message.name),
+            (Priority::Info, COMPOSITOR_RENDER_NODE_RELEASED.name)
         );
         let holding = || super::Found {
             drawing: Drawing::Software(Software::NoRenderNode),
@@ -1136,14 +1160,25 @@ mod tests {
         };
         let watch = watched(nodes.path()).expect("watched");
         let kept = File::open(&card).expect("the compositor's");
-        let (priority, line) = super::let_go(holding(), Ok(watch), &card);
-        assert_eq!(priority, Priority::Info);
-        assert!(line.ends_with("card0 is open, the compositor's"), "{line}");
+        let (priority, message, line) = super::let_go(holding(), Ok(watch), &card);
+        assert_eq!(
+            (priority, message.name),
+            (Priority::Info, COMPOSITOR_RENDER_NODE_RELEASED.name)
+        );
+        // The card it waited for.
+        assert!(line.contains("card0 is open"), "{line}");
         drop(kept);
-        let (priority, warned) = super::let_go(holding(), Err(Errno::NOENT), &card);
-        assert_eq!(priority, Priority::Warning);
+        let (priority, message, warned) = super::let_go(holding(), Err(Errno::NOENT), &card);
+        assert_eq!(
+            (priority, message.name),
+            (
+                Priority::Warning,
+                COMPOSITOR_RENDER_NODE_RELEASED_EARLY.name
+            )
+        );
+        // The cause.
         assert!(
-            warned.starts_with("lets go of the render node before "),
+            warned.ends_with(&atomos_error::said(&Errno::NOENT)),
             "{warned}"
         );
         let directory = File::open(nodes.path()).expect("a directory");

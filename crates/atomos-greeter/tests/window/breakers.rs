@@ -24,6 +24,7 @@ use std::time::Duration;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_greeter_model::conversation::{Finish, SHORTEST_READING};
+use atomos_journal::message::greeter::GREETER_CONNECTION_LOST;
 use atomos_login_client::connection::{self, Heard, Login};
 use atomos_testkit::timeout::Timeout;
 use serde_json::json;
@@ -105,8 +106,8 @@ pub(crate) fn breaker_tests() -> Vec<Test> {
 }
 
 /// Holds the greeter ended as the claim says: "Authentication error" read
-/// with the entry empty and closed, `cause` said to the journal, then the
-/// greeter's end as unavailable; no session.
+/// with the entry empty and closed, the connection said lost to the journal
+/// with `cause`, then the greeter's end as unavailable; no session.
 #[track_caller]
 fn failed_closed(rig: &mut Rig, cause: &str) {
     until("the error is said", || {
@@ -117,7 +118,11 @@ fn failed_closed(rig: &mut Rig, cause: &str) {
     let prompt = rig.window.prompt();
     assert!(prompt.shown_entry().is_none(), "no entry to type in");
     assert!(!prompt.back_button().is_visible(), "nothing to go back to");
-    assert!(rig.said.holds(cause), "{:?}", rig.said.lines());
+    assert!(
+        rig.said.holds(&GREETER_CONNECTION_LOST, cause),
+        "{:?}",
+        rig.said.entries()
+    );
     // Read first: the end waits.
     assert!(rig.finished.borrow().is_empty());
     rig.until_finished(Finish::Unavailable);

@@ -36,6 +36,7 @@
 //! full disk -- is not said again at every pause.
 
 use adw::prelude::*;
+use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_SAVED;
 use gtk::subclass::prelude::*;
 
 use super::Page;
@@ -125,10 +126,14 @@ impl Page {
         if error.matches(sourceview5::FileSaverError::ExternallyModified) {
             return;
         }
-        atomos_desktop_kit::journal::failed(
+        atomos_journal::say(
             atomos_journal::Priority::Warning,
-            "saving a document by itself",
-            &error,
+            &TEXT_EDITOR_DOCUMENT_NOT_SAVED,
+            format_args!(
+                "{} could not be saved by itself: {}",
+                self.document().title(),
+                atomos_error::said(&error)
+            ),
         );
         let imp = self.imp();
         imp.autosave_failed.set(true);

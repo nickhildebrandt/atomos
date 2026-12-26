@@ -15,8 +15,8 @@
 //! to write -- a key the system's administrator locked -- keeps its value
 //! and is said in the journal ([`kept`]).
 
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
+use atomos_journal::{Journal, Priority};
 
 /// The schema's identifier: the application's.
 pub const SCHEMA: &str = "de.ts13.atomos.SystemMonitor";
@@ -95,35 +95,48 @@ pub mod table {
     pub const SORT_DESCENDING: &str = "sort-descending";
 }
 
-/// Says in the journal a setting that could not be written: a key the
-/// system's administrator locked, which keeps its value. Whether it said
-/// so.
-#[expect(
-    clippy::must_use_candidate,
-    reason = "a write's caller acts on the setting alone; the answer is for the tests, which hold a refused write to its line in the journal"
-)]
-pub fn kept(result: Result<(), glib::BoolError>) -> bool {
-    match result {
-        Ok(()) => false,
-        Err(error) => {
-            journal::failed(Priority::Warning, "a setting is not kept", &error);
-            true
-        }
+/// Says in `journal` a setting that could not be written: a key the
+/// system's administrator locked, which keeps its value.
+pub fn kept(result: Result<(), glib::BoolError>, journal: &mut dyn Journal) {
+    if let Err(error) = result {
+        journal.say(
+            Priority::Warning,
+            &APP_SETTING_NOT_WRITTEN,
+            format_args!("a setting is not kept: {}", atomos_error::said(&error)),
+        );
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
+    use atomos_journal::{Priority, Recording};
+
     use super::kept;
 
+    /// Requirement: a setting the backend refuses is said, a written one
+    /// is not. Technique: partition of the write's outcome. Oracle: the
+    /// journal's entries by their message.
     #[test]
     fn a_setting_not_kept_is_said() {
-        assert!(kept(Err(glib::BoolError::new(
-            "the key is locked",
-            file!(),
-            "kept",
-            line!(),
-        ))));
-        assert!(!kept(Ok(())));
+        let mut journal = Recording::default();
+        kept(Ok(()), &mut journal);
+        assert_eq!(journal.said(), Vec::<&str>::new(), "a setting written");
+        kept(
+            Err(glib::BoolError::new(
+                "the key is locked",
+                file!(),
+                "kept",
+                line!(),
+            )),
+            &mut journal,
+        );
+        assert_eq!(journal.said(), [APP_SETTING_NOT_WRITTEN.name]);
+        assert_eq!(journal.entries[0].priority, Priority::Warning);
+        assert!(
+            journal.entries[0].text.ends_with("the key is locked"),
+            "{}",
+            journal.entries[0].text
+        );
     }
 }

@@ -892,7 +892,7 @@ mod tests {
                                 tls.close();
                             },
                             std::thread::sleep,
-                            |_, line| eprintln!("{line}"),
+                            |_, _, line| eprintln!("{line}"),
                         );
                     }
                 });

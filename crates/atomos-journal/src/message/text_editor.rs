@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The messages of atomos-text-editor, the Text Editor of the atomos
+//! Desktop: its documents read, saved and printed, their drafts and the
+//! session that lists them, and the rules of a folder's `.gitignore` and
+//! `.editorconfig` files. What it says as every app does -- its
+//! translations, its resources, a setting, the actions other apps offer on
+//! its file, a worker's panic -- is said by [`super::desktop`]'s messages.
+
+use super::Message;
+use super::declaration::messages;
+
+messages! {
+    /// A document could not be read into the Text Editor.
+    TEXT_EDITOR_DOCUMENT_NOT_READ = Message {
+        id: 0x78a1_cb69_5a52_4f3d_8423_39b7_abce_e0e9,
+        name: "text-editor-document-not-read",
+        subject: "A document could not be read into the Text Editor",
+        explanation: "The Text Editor read a document -- the text handed to \
+                      it on its standard input, or a file read again in \
+                      another character encoding -- and the read failed, \
+                      for the reason the entry says: the file could not be \
+                      opened, or its bytes are not text in that encoding. \
+                      The document's page says so, and shows what was read.",
+        remedy: "Where the file may not be read, see to its permissions; \
+                 where its bytes are not text in the encoding chosen, \
+                 choose another.",
+        finding: None,
+    };
+
+    /// A document could not be saved, by the person or by itself.
+    TEXT_EDITOR_DOCUMENT_NOT_SAVED = Message {
+        id: 0x45b0_2991_02e2_43aa_8a64_9763_a877_c08c,
+        name: "text-editor-document-not-saved",
+        subject: "A document of the Text Editor could not be saved",
+        explanation: "The Text Editor could not write a document to its file, \
+                      for the reason the entry says -- a save the person \
+                      asked for, or one the document made by itself -- and \
+                      the file keeps what it held before. An alert, or for a \
+                      save by itself a banner, said so; the document saves \
+                      itself no more until a save by hand succeeds, and its \
+                      text is kept in its draft meanwhile.",
+        remedy: "See whether the file's folder may be written and its disk \
+                 has room, then save again, or save the document elsewhere.",
+        finding: None,
+    };
+
+    /// A document could not be printed.
+    TEXT_EDITOR_DOCUMENT_NOT_PRINTED = Message {
+        id: 0xe46d_f513_9855_4a95_80a1_228e_20b2_b2b1,
+        name: "text-editor-document-not-printed",
+        subject: "A document of the Text Editor could not be printed",
+        explanation: "The person asked the Text Editor to print a document, \
+                      and it was not printed, or printed without its print \
+                      settings being kept, for the reason the entry says. \
+                      An alert said so.",
+        remedy: "Read the cause: where the printer could not be reached, read \
+                 the print service's entries (atomos-printd); where the \
+                 settings were not kept, see whether the Text Editor's data \
+                 directory may be written.",
+        finding: None,
+    };
+
+    /// A document's draft could not be written.
+    TEXT_EDITOR_DRAFT_NOT_WRITTEN = Message {
+        id: 0x4f64_b9fc_4906_41af_acf2_f7f9_90cb_f2a1,
+        name: "text-editor-draft-not-written",
+        subject: "A draft of the Text Editor could not be written",
+        explanation: "The Text Editor keeps the text of a document with \
+                      changes not saved as a draft, in the drafts directory \
+                      under its data directory, so that the changes outlive \
+                      the program. A draft could not be written there, for \
+                      the reason the entry says: the changes since the last \
+                      draft are held only while the program runs. Where this \
+                      happened as the program quit, it asked the person \
+                      before ending.",
+        remedy: "See whether ~/.local/share/de.ts13.atomos.TextEditor may be \
+                 written and its disk has room, and save the document.",
+        finding: None,
+    };
+
+    /// A draft no longer needed could not be deleted.
+    TEXT_EDITOR_DRAFT_NOT_DELETED = Message {
+        id: 0x3bb4_e5a6_a7bf_4b65_9b5b_f8e4_c9dc_b2ba,
+        name: "text-editor-draft-not-deleted",
+        subject: "A draft of the Text Editor could not be deleted",
+        explanation: "A document was saved or its changes discarded, and the \
+                      draft that held them was to be deleted; it could not \
+                      be, for the reason the entry says. The draft's file \
+                      stays in the drafts directory, which the session no \
+                      longer lists, and is deleted at a later start.",
+        remedy: "Nothing, where it happens once. Where it stays, see whether \
+                 ~/.local/share/de.ts13.atomos.TextEditor/drafts may be \
+                 written.",
+        finding: None,
+    };
+
+    /// A draft could not be listed in the session: its list is full.
+    TEXT_EDITOR_DRAFT_NOT_LISTED = Message {
+        id: 0x3a45_69b6_9178_4f41_9a7d_71c3_56fe_18e9,
+        name: "text-editor-draft-not-listed",
+        subject: "A draft is not listed in the Text Editor's session",
+        explanation: "The Text Editor's session lists every draft it keeps, \
+                      up to the most it lists, and no more: a draft past \
+                      that, or the drafts past it of a refused session \
+                      offered again, as the entry counts them, are not \
+                      listed. Their files stay in the drafts directory for \
+                      this run, and quitting says which document's changes \
+                      are not kept.",
+        remedy: "Save or close documents with changes not saved, or delete \
+                 drafts no longer needed from the history, so that the list \
+                 has room again.",
+        finding: None,
+    };
+
+    /// The session file could not be read, and the session starts empty.
+    TEXT_EDITOR_SESSION_NOT_READ = Message {
+        id: 0xd67a_aab2_7ef3_4b60_aa4b_69ce_f430_4a66,
+        name: "text-editor-session-not-read",
+        subject: "The Text Editor's session could not be read",
+        explanation: "The Text Editor keeps its windows, its drafts and its \
+                      history in one file, session.json in its data \
+                      directory. The file is there but could not be read, \
+                      or did not read as a session, for the reason the \
+                      entry says: the program starts with an empty session, \
+                      offers each draft it finds in the open popover, and \
+                      sets the file aside as session.json.refused rather \
+                      than writing over it.",
+        remedy: "Nothing is lost that the drafts directory holds. Where the \
+                 entry names a cause of the disk, see to it; a file of \
+                 another form is a defect of atomos: report it with the file \
+                 set aside.",
+        finding: None,
+    };
+
+    /// The refused session file could not be set aside.
+    TEXT_EDITOR_SESSION_NOT_SET_ASIDE = Message {
+        id: 0x8d8d_0584_95a4_4300_b925_b497_fc5a_a87e,
+        name: "text-editor-session-not-set-aside",
+        subject: "The Text Editor's refused session could not be set aside",
+        explanation: "The Text Editor's session file could not be read, and \
+                      setting it aside as session.json.refused failed too, \
+                      for the reason the entry says. The file stays in its \
+                      place, and no session is written over it while the \
+                      program runs: its windows and history are not kept \
+                      for the next start.",
+        remedy: "See whether ~/.local/share/de.ts13.atomos.TextEditor may be \
+                 written; move session.json away by hand, and start the Text \
+                 Editor again.",
+        finding: None,
+    };
+
+    /// The session could not be written.
+    TEXT_EDITOR_SESSION_NOT_WRITTEN = Message {
+        id: 0x471f_1636_fe0e_415f_be70_c17e_c340_125e,
+        name: "text-editor-session-not-written",
+        subject: "The Text Editor's session could not be written",
+        explanation: "The Text Editor writes its session -- its windows, the \
+                      drafts it lists, its history -- to session.json in its \
+                      data directory as they change and as it quits. A \
+                      write failed, for the reason the entry says, or was \
+                      not made because a refused session file stays in its \
+                      place; the file keeps the session written before. \
+                      Said as an error where the program quit: it asked the \
+                      person then, and stayed open.",
+        remedy: "See whether ~/.local/share/de.ts13.atomos.TextEditor may be \
+                 written and its disk has room; where the entry names a \
+                 refused session file, move it away.",
+        finding: None,
+    };
+
+    /// A folder's `.gitignore` file was not taken into its rules.
+    TEXT_EDITOR_IGNORE_RULES_NOT_READ = Message {
+        id: 0x3b5a_d715_d92b_4974_9dc4_fe78_607c_088e,
+        name: "text-editor-ignore-rules-not-read",
+        subject: "A .gitignore file was not taken by the Text Editor's folder pane",
+        explanation: "The folder pane of the Text Editor hides what a \
+                      folder's .gitignore files ignore, as Git does. A \
+                      .gitignore could not be read, did not read as rules, \
+                      or would have taken the rules in force beyond their \
+                      bounds, for the reason the entry says: its folder \
+                      shows what its rules would have hidden, rather than \
+                      hiding it all.",
+        remedy: "Nothing, where the folder is shown as it is. A .gitignore \
+                 Git itself reads and the pane does not is a defect of \
+                 atomos: report it.",
+        finding: None,
+    };
+
+    /// The `.editorconfig` files above a document could not be read.
+    TEXT_EDITOR_EDITORCONFIG_NOT_READ = Message {
+        id: 0xb135_cbbf_9b00_4ca5_a8a6_0df1_5990_f39f,
+        name: "text-editor-editorconfig-not-read",
+        subject: "An .editorconfig file was not taken by the Text Editor",
+        explanation: "The Text Editor reads the .editorconfig files in the \
+                      folders above a document for how it is written: its \
+                      indentation, its line ends, its encoding. A file \
+                      could not be read or matched, for the reason the \
+                      entry says, and was passed over -- or none could be, \
+                      and the document keeps the person's own settings.",
+        remedy: "Where the file may not be read, see to its permissions; a \
+                 file EditorConfig's own tools read and the Text Editor does \
+                 not is a defect of atomos: report it.",
+        finding: None,
+    };
+
+    /// A folder could not be shown in Files.
+    TEXT_EDITOR_FOLDER_NOT_SHOWN = Message {
+        id: 0x09fb_fbcf_8a22_4da0_aff4_18ab_11ff_1f23,
+        name: "text-editor-folder-not-shown",
+        subject: "The Text Editor could not show a folder in Files",
+        explanation: "The person asked the Text Editor to open a folder -- \
+                      the folder pane's, or a document's -- in the file \
+                      manager, which it asks on the session bus \
+                      (org.freedesktop.FileManager1). The file manager could \
+                      not be asked, or refused, for the reason the entry \
+                      says, and a toast or an alert said so.",
+        remedy: "Read the file manager's entries (atomos-files): it may not \
+                 start, or not serve the interface.",
+        finding: None,
+    };
+
+    /// The font dialog failed.
+    TEXT_EDITOR_FONT_NOT_CHOSEN = Message {
+        id: 0x8a2f_8aac_5303_456d_a004_88ba_a736_7713,
+        name: "text-editor-font-not-chosen",
+        subject: "The Text Editor's font dialog failed",
+        explanation: "The person opened GTK's font dialog from the Text \
+                      Editor's preferences to choose its font, and the \
+                      dialog failed for the reason the entry says, rather \
+                      than being dismissed: the font is unchanged.",
+        remedy: "Choose the font again. Where it fails again, report the \
+                 entry as a defect of atomos.",
+        finding: None,
+    };
+
+    /// A replacement of a search's match was refused.
+    TEXT_EDITOR_REPLACEMENT_REFUSED = Message {
+        id: 0x9e7b_6c10_a347_46c7_8705_62d2_3fdb_cffc,
+        name: "text-editor-replacement-refused",
+        subject: "The Text Editor could not replace a match",
+        explanation: "The person asked the Text Editor to replace one match \
+                      of a search, or every match, and GtkSourceView \
+                      refused, for the reason the entry says: most often a \
+                      regular expression's replacement that names a group \
+                      the expression does not have. The text is unchanged.",
+        remedy: "Mend the replacement -- a \\1 names the expression's first \
+                 group -- and replace again.",
+        finding: None,
+    };
+
+    /// The desktop's privacy settings could not be opened.
+    TEXT_EDITOR_PRIVACY_SETTINGS_UNREAD = Message {
+        id: 0xbb8e_2263_dddb_49f4_9e03_a998_3434_647a,
+        name: "text-editor-privacy-settings-unread",
+        subject: "The Text Editor could not open the desktop's privacy settings",
+        explanation: "The Text Editor remembers the files it opened as recent \
+                      files only where the desktop's privacy settings \
+                      (org.gnome.desktop.privacy) let it. They could not be \
+                      opened, for the reason the entry says -- most often \
+                      their schema is not installed -- and recent files are \
+                      remembered, as upstream does without them.",
+        remedy: "An image of the desktop installs the schema: where it is \
+                 missing, update the image. Elsewhere, nothing.",
+        finding: None,
+    };
+}

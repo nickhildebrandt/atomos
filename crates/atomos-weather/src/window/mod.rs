@@ -28,8 +28,11 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::weather::{
+    WEATHER_FORECAST_NOT_RECEIVED, WEATHER_KEPT_PLACES_MENDED, WEATHER_LOCATION_UNKNOWN,
+    WEATHER_PLACE_NOT_KEPT,
+};
 use atomos_places::{Coordinates, Place};
 use atomos_weather_model::forecast::Forecast;
 use atomos_weather_model::kept::{self, Kept, Row};
@@ -286,9 +289,10 @@ impl Window {
             ),
         ] {
             if !identifiers.is_empty() {
-                journal::say(
+                atomos_journal::say(
                     Priority::Warning,
-                    &format!("{what}: {}", identifiers.join(", ")),
+                    &WEATHER_KEPT_PLACES_MENDED,
+                    format_args!("{what}: {}", identifiers.join(", ")),
                 );
             }
         }
@@ -419,7 +423,11 @@ impl Window {
                 self.show(identifier);
             }
             Err(kept::Error::Full) => self.toast(&translated(messages::PLACES_FULL)),
-            Err(error) => journal::failed(Priority::Warning, "a place could not be kept", &error),
+            Err(error) => atomos_journal::say(
+                Priority::Warning,
+                &WEATHER_PLACE_NOT_KEPT,
+                format_args!("a place could not be kept: {}", atomos_error::said(&error)),
+            ),
         }
     }
 
@@ -559,7 +567,11 @@ impl Window {
                 }
             }
             Err(error) => {
-                journal::failed(Priority::Warning, "no forecast came", &error);
+                atomos_journal::say(
+                    Priority::Warning,
+                    &WEATHER_FORECAST_NOT_RECEIVED,
+                    format_args!("no forecast came: {}", atomos_error::said(&error)),
+                );
                 if self.report().is_none() {
                     self.set_report(Some(Report::empty(name, units)));
                 }
@@ -723,10 +735,13 @@ impl Window {
                 }
             }
             Err(error) => {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Notice,
-                    "the current location is not known",
-                    &error,
+                    &WEATHER_LOCATION_UNKNOWN,
+                    format_args!(
+                        "the current location is not known: {}",
+                        atomos_error::said(&error)
+                    ),
                 );
                 self.set_location(Location::Unavailable);
                 self.imp().awaiting_current.set(false);

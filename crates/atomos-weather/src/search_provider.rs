@@ -25,8 +25,9 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use adw::prelude::*;
-use atomos_desktop_kit::{journal, settings};
+use atomos_desktop_kit::settings;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_SEARCH_PROVIDER_NOT_SERVED;
 use atomos_places::{Coordinates, Place, Table};
 use atomos_weather_model::forecast::Forecast;
 use atomos_weather_model::kept::Kept;
@@ -213,10 +214,13 @@ pub fn registered(
 ) -> Option<gio::RegistrationId> {
     register(connection?, application, sources, places)
         .inspect_err(|error| {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the search provider could not be served",
-                error,
+                &APP_SEARCH_PROVIDER_NOT_SERVED,
+                format_args!(
+                    "the search provider could not be served: {}",
+                    atomos_error::said(error)
+                ),
             );
         })
         .ok()

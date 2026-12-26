@@ -18,6 +18,10 @@ use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, Screen, Session,
 };
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_FLIP_OVERDUE, COMPOSITOR_FRAME_FAULT, COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
+    COMPOSITOR_FRAMES_TIMED_BY_FENCES,
+};
 use atomos_syscall::sync_file;
 use atomos_syscall_process::Errno;
 
@@ -232,13 +236,10 @@ fn flip_with(session: &mut Session<SlowGpu>, now: &Stepped, at: i64, drawing: Dr
     assert!(session.screen().is_busy(0), "the next frame drawn");
 }
 
-fn warnings(session: &mut Session<SlowGpu>) -> Vec<String> {
-    session
-        .take_said()
-        .into_iter()
-        .filter(|(priority, _)| *priority == Priority::Warning)
-        .map(|(_, line)| line)
-        .collect()
+/// The warnings the session said since the last call: each one's message
+/// by its name, and its text.
+fn warnings(session: &mut Session<SlowGpu>) -> Vec<(&'static str, String)> {
+    said_at(session, Priority::Warning)
 }
 
 #[test]
@@ -253,15 +254,18 @@ fn a_frame_the_gpu_failed_or_left_unfinished_is_said_once_until_one_is_drawn_who
     );
     assert_eq!(
         warnings(&mut session),
-        [String::from(
-            "a frame of HEADLESS-1 was shown though the GPU failed to draw it \
-             (Input/output error (os error 5)): its driver reset the GPU or cancelled \
-             the work"
+        [(
+            COMPOSITOR_FRAME_FAULT.name,
+            String::from(
+                "a frame of HEADLESS-1 was shown though the GPU failed to draw it \
+                 (Input/output error (os error 5)): its driver reset the GPU or cancelled \
+                 the work"
+            )
         )]
     );
     // The same fault again is the same fault: said once.
     flip_with(&mut session, &now, start + 2 * 16_667, Drawing::Unfinished);
-    assert_eq!(warnings(&mut session), Vec::<String>::new());
+    assert_eq!(warnings(&mut session), Vec::<(&str, String)>::new());
     // A frame drawn whole ends it; the next fault is said again.
     flip_with(
         &mut session,
@@ -272,9 +276,12 @@ fn a_frame_the_gpu_failed_or_left_unfinished_is_said_once_until_one_is_drawn_who
     flip_with(&mut session, &now, start + 4 * 16_667, Drawing::Unfinished);
     assert_eq!(
         warnings(&mut session),
-        [String::from(
-            "a frame of HEADLESS-1 was shown before the GPU finished drawing it: the \
-             display did not wait for its buffer's fences"
+        [(
+            COMPOSITOR_FRAME_FAULT.name,
+            String::from(
+                "a frame of HEADLESS-1 was shown before the GPU finished drawing it: the \
+                 display did not wait for its buffer's fences"
+            )
         )]
     );
     // Drawing that finished only after the frame was shown is the same
@@ -285,7 +292,7 @@ fn a_frame_the_gpu_failed_or_left_unfinished_is_said_once_until_one_is_drawn_who
         start + 5 * 16_667,
         Drawing::Finished(start + 4 * 16_667 + 2_000),
     );
-    assert_eq!(warnings(&mut session), Vec::<String>::new());
+    assert_eq!(warnings(&mut session), Vec::<(&str, String)>::new());
     flip_with(
         &mut session,
         &now,
@@ -294,9 +301,12 @@ fn a_frame_the_gpu_failed_or_left_unfinished_is_said_once_until_one_is_drawn_who
     );
     assert_eq!(
         warnings(&mut session),
-        [String::from(
-            "a frame of HEADLESS-1 was shown before the GPU finished drawing it: the \
-             display did not wait for its buffer's fences"
+        [(
+            COMPOSITOR_FRAME_FAULT.name,
+            String::from(
+                "a frame of HEADLESS-1 was shown before the GPU finished drawing it: the \
+                 display did not wait for its buffer's fences"
+            )
         )]
     );
     // A buffer that says nothing is no fault.
@@ -316,15 +326,18 @@ fn a_frame_whose_drawing_never_ends_is_said_once_after_its_bound_and_nothing_mor
     assert_eq!(bound, start + FLIP_OVERDUE_US);
     now.reach(bound - 1);
     session.advance(bound - 1).expect("nothing due");
-    assert_eq!(warnings(&mut session), Vec::<String>::new());
+    assert_eq!(warnings(&mut session), Vec::<(&str, String)>::new());
     now.reach(bound);
     session.advance(bound).expect("the bound");
     assert_eq!(
         warnings(&mut session),
-        [String::from(
-            "a frame of HEADLESS-1 has waited 1000 ms for its page flip: the GPU has \
-             not finished drawing it, or the display has not shown it; nothing more is \
-             drawn there until it has"
+        [(
+            COMPOSITOR_FLIP_OVERDUE.name,
+            String::from(
+                "a frame of HEADLESS-1 has waited 1000 ms for its page flip: the GPU has \
+                 not finished drawing it, or the display has not shown it; nothing more is \
+                 drawn there until it has"
+            )
         )]
     );
     // Said once: nothing more is due, and nothing more was drawn.
@@ -333,7 +346,7 @@ fn a_frame_whose_drawing_never_ends_is_said_once_after_its_bound_and_nothing_mor
     session
         .advance(start + 10 * FLIP_OVERDUE_US)
         .expect("nothing");
-    assert_eq!(warnings(&mut session), Vec::<String>::new());
+    assert_eq!(warnings(&mut session), Vec::<(&str, String)>::new());
     assert_eq!(session.statistics().drawn(), 1);
     // Its driver's reset ends it at last: shown, failed, and drawing goes on.
     flip_with(
@@ -358,19 +371,20 @@ fn a_frame_s_wait_for_its_flip_is_counted_from_its_commit() {
     session
         .advance(start + FLIP_OVERDUE_US)
         .expect("not yet due");
-    assert_eq!(warnings(&mut session), Vec::<String>::new());
+    assert_eq!(warnings(&mut session), Vec::<(&str, String)>::new());
     now.reach(deadline);
     session.advance(deadline).expect("the bound");
     assert_eq!(warnings(&mut session).len(), 1);
 }
 
-/// The lines of `priority` the session said since the last call.
-fn said_at(session: &mut Session<SlowGpu>, priority: Priority) -> Vec<String> {
+/// The entries of `priority` the session said since the last call: each
+/// one's message by its name, and its text.
+fn said_at(session: &mut Session<SlowGpu>, priority: Priority) -> Vec<(&'static str, String)> {
     session
         .take_said()
         .into_iter()
-        .filter(|(said, _)| *said == priority)
-        .map(|(_, line)| line)
+        .filter(|(said, _, _)| *said == priority)
+        .map(|(_, message, line)| (message.name, line))
         .collect()
 }
 
@@ -387,8 +401,9 @@ fn a_head_s_first_frame_says_once_what_its_frames_are_timed_by() {
     );
     assert_eq!(
         said_at(&mut session, Priority::Notice),
-        [String::from(
-            "the frames of HEADLESS-1 are timed by the fences of their buffers"
+        [(
+            COMPOSITOR_FRAMES_TIMED_BY_FENCES.name,
+            String::from("the frames of HEADLESS-1 are timed by the fences of their buffers")
         )]
     );
     flip_with(
@@ -399,20 +414,23 @@ fn a_head_s_first_frame_says_once_what_its_frames_are_timed_by() {
     );
     assert_eq!(
         said_at(&mut session, Priority::Notice),
-        Vec::<String>::new()
+        Vec::<(&str, String)>::new()
     );
     // Fences that cannot be read: the fallback to the commits is a warning.
     let (mut session, now) = first_frame(start, 0);
     flip_with(&mut session, &now, start + 16_667, Drawing::Unknown);
     assert_eq!(
         warnings(&mut session),
-        [String::from(
-            "the frames of HEADLESS-1 are timed by their commits alone: their buffers' \
-             fences cannot be read, so the time a GPU takes to draw them is not counted"
+        [(
+            COMPOSITOR_FRAMES_TIMED_BY_COMMITS.name,
+            String::from(
+                "the frames of HEADLESS-1 are timed by their commits alone: their buffers' \
+                 fences cannot be read, so the time a GPU takes to draw them is not counted"
+            )
         )]
     );
     flip_with(&mut session, &now, start + 2 * 16_667, Drawing::Unknown);
-    assert_eq!(warnings(&mut session), Vec::<String>::new());
+    assert_eq!(warnings(&mut session), Vec::<(&str, String)>::new());
 }
 
 #[test]

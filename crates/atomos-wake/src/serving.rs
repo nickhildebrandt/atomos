@@ -216,14 +216,14 @@ impl Broker {
     fn accept(&mut self, journal: &mut dyn atomos_journal::Journal) {
         let stream = match atomos_syscall::net::accept(&self.listener).and_then(readied) {
             Ok(stream) => {
-                if let Some((priority, line)) = self.backoff.accepted(SOCKET) {
+                if let Some((priority, _, line)) = self.backoff.accepted(SOCKET) {
                     say(journal, priority, line);
                 }
                 stream
             }
             Err(errno) => {
                 let (pause, line) = self.backoff.failed(SOCKET, &errno.into());
-                if let Some((priority, line)) = line {
+                if let Some((priority, _, line)) = line {
                     say(journal, priority, line);
                 }
                 #[expect(

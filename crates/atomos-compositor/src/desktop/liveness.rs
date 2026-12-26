@@ -68,6 +68,10 @@ use std::hash::Hash;
 
 use atomos_graphics::Colour;
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENT_ENDED, COMPOSITOR_CLIENT_NOT_RESPONDING, COMPOSITOR_CLIENT_RESPONDING,
+    COMPOSITOR_CLIENT_WAITED_FOR, COMPOSITOR_SHELL_PART_ENDED,
+};
 use atomos_syscall::process::pidfd_send_signal;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
@@ -310,6 +314,7 @@ impl Desktop {
                     let ended = self.end_client(&handle);
                     self.said.push((
                         ended.priority(Priority::Warning),
+                        &COMPOSITOR_SHELL_PART_ENDED,
                         format!(
                             "the shell's {} did not answer a ping within {bound_ms} ms: {}",
                             role.word(),
@@ -320,6 +325,7 @@ impl Desktop {
                 Kind::Privileged(role) => {
                     self.said.push((
                         Priority::Warning,
+                        &COMPOSITOR_CLIENT_NOT_RESPONDING,
                         format!(
                             "the {} did not answer a ping within {bound_ms} ms; it is asked \
                              again at its next input",
@@ -330,6 +336,7 @@ impl Desktop {
                 }
                 Kind::Application if self.is_kiosk() => self.said.push((
                     Priority::Warning,
+                    &COMPOSITOR_CLIENT_NOT_RESPONDING,
                     format!(
                         "{named} did not answer a ping within {bound_ms} ms; a kiosk shows its \
                          program as it is"
@@ -338,6 +345,7 @@ impl Desktop {
                 Kind::Application => {
                     self.said.push((
                         Priority::Warning,
+                        &COMPOSITOR_CLIENT_NOT_RESPONDING,
                         format!(
                             "{named} did not answer a ping within {bound_ms} ms: \
                              shown as not responding"
@@ -358,6 +366,7 @@ impl Desktop {
             let named = self.named_client(client);
             self.said.push((
                 Priority::Notice,
+                &COMPOSITOR_CLIENT_RESPONDING,
                 format!(
                     "{named} answers again, {} ms after its ping",
                     after_us / 1000
@@ -501,6 +510,7 @@ impl Desktop {
         let _asked = self.unanswered.liveness.wait(&client, now_us);
         self.said.push((
             Priority::Info,
+            &COMPOSITOR_CLIENT_WAITED_FOR,
             format!("the person waits for {named}: it is asked again"),
         ));
         let _serial = self.xdg.ping_client(&client);
@@ -521,6 +531,7 @@ impl Desktop {
         let ended = self.end_client(&handle);
         self.said.push((
             ended.priority(Priority::Notice),
+            &COMPOSITOR_CLIENT_ENDED,
             format!("the person ended {named}: {}", ended.said()),
         ));
     }

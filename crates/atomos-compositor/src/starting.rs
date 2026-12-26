@@ -65,6 +65,11 @@ use atomos_dbus::connection::{
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_MANAGER_AWAITED, COMPOSITOR_NESTED, COMPOSITOR_SESSION_NOT_STARTED,
+    COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED,
+};
 
 use crate::ending::{MANAGER_INTERFACE, MANAGER_PATH};
 use crate::interfaces::callers::MANAGER;
@@ -202,7 +207,7 @@ fn unheld(error: &connection::Error) -> bool {
 /// Asks the person's service manager on the bus at `address` to start
 /// `target`, waiting for the manager where nobody holds its name -- from
 /// the first time it was found missing, `bound` at the most -- unless
-/// `interlock` was closed first; every line said through `say`. Returns
+/// `interlock` was closed first; every entry said through `record`. Returns
 /// once the manager answered, the end closed the start, or the start
 /// failed.
 pub fn start(
@@ -210,39 +215,42 @@ pub fn start(
     target: &str,
     interlock: &Interlock,
     bound: Duration,
-    mut say: impl FnMut(Priority, &str),
+    mut record: impl FnMut(&Entry<'_>),
 ) {
-    match started(address, target, interlock, bound, &mut say) {
-        Ok(Started::Asked) => say(
+    match started(address, target, interlock, bound, &mut record) {
+        Ok(Started::Asked) => record(&Entry::new(
             Priority::Info,
+            &COMPOSITOR_SESSION_STARTED,
             &format!(
                 "the person's graphical session starts: {target} starts in their service manager"
             ),
-        ),
-        Ok(Started::Closed) => say(
+        )),
+        Ok(Started::Closed) => record(&Entry::new(
             Priority::Info,
+            &COMPOSITOR_SESSION_START_ABANDONED,
             &format!("the person's graphical session ends before {target} was started"),
-        ),
-        Err(error) => say(
+        )),
+        Err(error) => record(&Entry::new(
             Priority::Error,
+            &COMPOSITOR_SESSION_NOT_STARTED,
             &format!(
                 "the person's graphical session could not be started, and none of its apps runs: \
                  {target} was not started: {}",
                 atomos_error::said(&error)
             ),
-        ),
+        )),
     }
 }
 
 /// The start of `target` asked of the manager on the bus at `address`,
 /// once it holds its name, within `bound` of the first time it did not,
-/// unless `interlock` is closed; the wait said through `say`.
+/// unless `interlock` is closed; the wait said through `record`.
 fn started(
     address: &str,
     target: &str,
     interlock: &Interlock,
     bound: Duration,
-    say: &mut impl FnMut(Priority, &str),
+    record: &mut impl FnMut(&Entry<'_>),
 ) -> Result<Started, Error> {
     let mut connection = Connection::open(address, REPLY_TIMEOUT)?;
     connection.add_match(&coming()?, REPLY_TIMEOUT)?;
@@ -259,13 +267,14 @@ fn started(
             }
         }
         let since = *waiting.get_or_insert_with(|| {
-            say(
+            record(&Entry::new(
                 Priority::Notice,
+                &COMPOSITOR_MANAGER_AWAITED,
                 &format!(
                     "the person's service manager is not on the session's bus: {target} starts \
                      once it is"
                 ),
-            );
+            ));
             Instant::now()
         });
         // Until the bus says the name is held: any other message, and the
@@ -287,7 +296,7 @@ fn started(
 /// service manager on the bus at `address` to start `target` unless
 /// `interlock` is closed first, waiting for the manager [`MANAGER_COMES`]
 /// at the most, where `session` is its session's display server; says
-/// [`NESTED`] where it is not. Every line said through `say`.
+/// [`NESTED`] where it is not. Every entry said through `record`.
 ///
 /// # Errors
 ///
@@ -296,15 +305,15 @@ pub fn begin<S: Screen>(
     session: &Session<S>,
     (address, target): (String, String),
     interlock: Interlock,
-    mut say: impl FnMut(Priority, &str) + Send + 'static,
+    mut record: impl FnMut(&Entry<'_>) + Send + 'static,
 ) -> Result<(), std::io::Error> {
     if !session.is_display_server() {
-        say(Priority::Info, NESTED);
+        record(&Entry::new(Priority::Info, &COMPOSITOR_NESTED, NESTED));
         return Ok(());
     }
     std::thread::Builder::new()
         .name(String::from("starting"))
-        .spawn(move || start(&address, &target, &interlock, MANAGER_COMES, say))
+        .spawn(move || start(&address, &target, &interlock, MANAGER_COMES, record))
         .map(drop)
 }
 

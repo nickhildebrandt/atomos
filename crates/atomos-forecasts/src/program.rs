@@ -34,6 +34,9 @@ use std::time::{Duration, Instant};
 
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::forecasts::{
+    FORECASTS_CONNECTION_TURNED_AWAY, FORECASTS_SERVICE_NOT_STARTED,
+};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
@@ -46,8 +49,7 @@ use crate::accounts::Accounts;
 use crate::cache::Cache;
 use crate::fetch::Fetcher;
 use crate::interface::{self, LONGEST};
-use crate::journal::Journal;
-use crate::service::{Service, machine_clock};
+use crate::service::{Journal, Service, machine_clock};
 
 /// The socket unit the desktop module installs: systemd listens at
 /// [`crate::interface::SOCKET`], every person's apps may connect.
@@ -124,15 +126,17 @@ pub fn run(
     journal: &Journal,
 ) -> u8 {
     let Some(listener) = listener else {
-        journal.say(
+        journal.lock().say(
             Priority::Error,
+            &FORECASTS_SERVICE_NOT_STARTED,
             "it is started by its socket alone, and systemd handed it none",
         );
         return 1;
     };
     let Some(cache) = cache else {
-        journal.say(
+        journal.lock().say(
             Priority::Error,
+            &FORECASTS_SERVICE_NOT_STARTED,
             "it keeps its forecasts in the cache directory systemd names, and systemd named none \
              (CACHE_DIRECTORY)",
         );
@@ -142,9 +146,10 @@ pub fn run(
     let accounts = match std::fs::read(passwd) {
         Ok(passwd) => Accounts::read(&String::from_utf8_lossy(&passwd)),
         Err(why) => {
-            journal.say(
+            journal.lock().say(
                 Priority::Error,
-                format!(
+                &FORECASTS_SERVICE_NOT_STARTED,
+                format_args!(
                     "it holds forecasts for the persons of the machine's accounts, and {} could \
                      not be read: {}",
                     passwd.display(),
@@ -323,8 +328,9 @@ fn thread(work: Work) -> Result<(), std::io::Error> {
 }
 
 /// Serve `listener` with `service` for as long as `serving` says. A
-/// connection that could not be accepted is said in `journal`, and waited
-/// out.
+/// connection that could not be accepted is waited out and said in
+/// `journal` as every serving loop of atomos's
+/// ([`atomos_journal::accepting`]).
 pub fn serve(listener: &UnixListener, service: &Arc<Service>, serving: Serving, journal: &Journal) {
     let open = Arc::new(Opened::new());
     #[expect(
@@ -345,7 +351,7 @@ pub fn serve(listener: &UnixListener, service: &Arc<Service>, serving: Serving, 
             );
         },
         std::thread::sleep,
-        |priority, line| journal.say(priority, line),
+        |priority, message, line| journal.lock().say(priority, message, line),
     );
 }
 
@@ -365,9 +371,10 @@ fn admit(
     let user = match atomos_peer::User::of(&connection) {
         Ok(user) => user,
         Err(error) => {
-            journal.say(
+            journal.lock().say(
                 Priority::Warning,
-                format!("a caller could not be named: {}", said(&error)),
+                &FORECASTS_CONNECTION_TURNED_AWAY,
+                format_args!("a caller could not be named: {}", said(&error)),
             );
             return refused(connection);
         }
@@ -393,9 +400,10 @@ fn admit(
             let _ = handing.send(connection);
         }
         Err(error) => {
-            journal.say(
+            journal.lock().say(
                 Priority::Warning,
-                format!("a caller's thread could not be started: {}", said(&error)),
+                &FORECASTS_CONNECTION_TURNED_AWAY,
+                format_args!("a caller's thread could not be started: {}", said(&error)),
             );
             open.left(uid);
             refused(connection);
@@ -494,6 +502,9 @@ mod tests {
     use std::sync::{Arc, Mutex, PoisonError};
     use std::time::{Duration, Instant};
 
+    use atomos_journal::entry::Entry;
+    use atomos_journal::message::forecasts::FORECASTS_CONNECTION_TURNED_AWAY;
+    use atomos_journal::{Priority, Recording};
     use atomos_testkit::timeout::Timeout;
     use atomos_varlink::connection::{Connection, Descriptors};
 
@@ -501,34 +512,29 @@ mod tests {
     use crate::accounts::Accounts;
     use crate::cache::Cache;
     use crate::fetch::{Fetcher, configuration};
-    use crate::journal::Journal;
-    use crate::service::Service;
+    use crate::service::{Journal, Service};
 
     /// How long a test lets a quiet caller or a slow reader be.
     const SHORT: Duration = Duration::from_millis(50);
 
-    /// A writer whose bytes a test reads back.
+    /// A journal a test reads back, by the messages' identities.
     #[derive(Clone, Default)]
-    struct Said(Arc<Mutex<Vec<u8>>>);
+    struct Said(Arc<Mutex<Recording>>);
 
-    impl std::io::Write for Said {
-        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-            self.0
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .extend_from_slice(bytes);
-            Ok(bytes.len())
-        }
-
-        fn flush(&mut self) -> std::io::Result<()> {
-            Ok(())
+    impl atomos_journal::Journal for Said {
+        fn record(&mut self, entry: &Entry<'_>) {
+            let mut recording = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+            atomos_journal::Journal::record(&mut *recording, entry);
         }
     }
 
     impl Said {
-        fn lines(&self) -> String {
-            String::from_utf8_lossy(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
-                .into_owned()
+        /// What was said.
+        fn recording(&self) -> Recording {
+            self.0
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
         }
     }
 
@@ -547,7 +553,7 @@ mod tests {
                 counting.fetch_add(1, Ordering::SeqCst);
                 1_000
             }),
-            Journal::new(Vec::new()),
+            Journal::new(Recording::default()),
         );
         // Its start read it once.
         read.store(0, Ordering::SeqCst);
@@ -674,11 +680,17 @@ mod tests {
             |_| Err(std::io::Error::from_raw_os_error(11)),
         );
         assert!(answer_of(theirs).contains("de.ts13.atomos.Forecasts.TooMany"));
-        said.clone().flush().expect("flushed");
-        assert_eq!(
-            said.lines(),
-            "<4>atomos-forecasts: a caller's thread could not be started: Resource temporarily \
-             unavailable (os error 11)\n"
+        let said = said.recording();
+        assert_eq!(said.said(), [FORECASTS_CONNECTION_TURNED_AWAY.name]);
+        let turned = &said.of(&FORECASTS_CONNECTION_TURNED_AWAY)[0];
+        assert_eq!(turned.priority, Priority::Warning);
+        // Said with why: the thread's start, and its cause.
+        assert!(
+            turned.text.ends_with(&format!(
+                "thread could not be started: {}",
+                std::io::Error::from_raw_os_error(11)
+            )),
+            "{turned:?}"
         );
         assert_eq!(open.lock().all, 0);
         assert!(open.lock().users.is_empty());
@@ -731,10 +743,10 @@ mod tests {
                 Ok(())
             },
         );
-        assert!(started, "{}", said.lines());
+        assert!(started, "{:?}", said.recording());
         let own = atomos_syscall::process::getuid().as_raw();
         assert_eq!(open.lock().users.get(&own), Some(&1));
-        assert_eq!(said.lines(), "");
+        assert_eq!(said.recording(), Recording::default());
     }
 
     #[test]
@@ -752,11 +764,11 @@ mod tests {
             &Journal::new(said.clone()),
             |_| panic!("no thread for a caller not named"),
         );
-        assert!(
-            said.lines()
-                .starts_with("<4>atomos-forecasts: a caller could not be named: "),
-            "{}",
-            said.lines()
+        let said = said.recording();
+        assert_eq!(said.said(), [FORECASTS_CONNECTION_TURNED_AWAY.name]);
+        assert_eq!(
+            said.of(&FORECASTS_CONNECTION_TURNED_AWAY)[0].priority,
+            Priority::Warning
         );
         assert_eq!(open.lock().all, 0);
     }
@@ -773,7 +785,7 @@ mod tests {
             connection(ours),
             &Arc::new(service(directory.path()).0),
             &open,
-            &Journal::new(Vec::new()),
+            &Journal::new(Recording::default()),
             |_| panic!("no thread past the bound"),
         );
         assert!(answer_of(theirs).contains("de.ts13.atomos.Forecasts.TooMany"));

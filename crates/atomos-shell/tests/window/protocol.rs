@@ -17,6 +17,8 @@ use std::sync::Arc;
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::main_loop::waited;
+use atomos_journal::Priority;
+use atomos_journal::message::shell::SHELL_COMPOSITOR_CONNECTION_LOST;
 use atomos_shell::connection::{Request, Shell};
 use atomos_shell::state::State;
 use atomos_shell_model::desktop::{Area, Changes, Desktop};
@@ -671,7 +673,9 @@ fn a_started_component_speaks() {
 /// after its waits, as after every end of its connection (D-20261222-2030).
 /// Technique: the binary end to end on the headless display, a compositor
 /// that serves no `atomos_shell_v1` to anybody. Oracle: the exit status,
-/// and the line of the role not granted.
+/// and the entry of the compositor's connection lost, read by its
+/// identity on the component's standard error, `<3>[name] `, naming the
+/// role not granted.
 fn a_component_process_on_a_display_that_grants_no_role_ends() {
     let mut said =
         tempfile::tempfile().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -683,8 +687,14 @@ fn a_component_process_on_a_display_that_grants_no_role_ends() {
     said.read_to_string(&mut text)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(status, ChildStatus::Exited(1), "{text}");
+    let lost = format!(
+        "<{}>[{}] ",
+        Priority::Error.level(),
+        SHELL_COMPOSITOR_CONNECTION_LOST.name
+    );
     assert!(
-        text.contains("the compositor granted this process no role of the shell's"),
+        text.lines().any(|line| line.starts_with(&lost)
+            && line.contains("granted this process no role of the shell's")),
         "{text}"
     );
 }

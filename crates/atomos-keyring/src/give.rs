@@ -105,7 +105,7 @@ fn serve_from<S>(
     answer: impl FnMut(S),
     pause: impl FnMut(std::time::Duration),
 ) {
-    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, |priority, line| {
+    atomos_journal::accepting::serve(connections, SOCKET, answer, pause, |priority, _, line| {
         crate::say(priority, line);
     });
 }

@@ -456,3 +456,51 @@ program.
 
 The record of who decided: the ruling is the coordinator's; the
 standard's reach stays the owner's of 2026-12-22.
+
+## Amended 2026-12-26: the desktop's programs, what they say alike, and a serving loop's identity
+
+Block journalsaysdesktop (roadmap M7.84) converted the session's and the
+desktop's services, the compositor, the shell, the greeter and every app,
+within the amendment of 2026-12-25. It adds three refinements of how a
+message is declared; what it does not name stands.
+
+- **What every app says alike is one message.** The desktop kit has no
+  `say` of its own any more: an app says the one `say` of atomos-journal.
+  Where a kind of failure is the same in every app -- the toolkit could
+  not start, its translations, its resources, a setting, its search
+  provider, the actions other apps offer on its files, a worker's panic,
+  its page of the manual -- it is one message of
+  `atomos_journal::message::desktop`, said by every app alike, and the
+  entry's `SYSLOG_IDENTIFIER` names the app; a kind only one app has is a
+  message of that app's own. A library that several programs link and
+  only they (the apps' microphones) declares its messages for those
+  programs together.
+- **A serving loop's lines carry their identity from the loop's decision.**
+  `atomos_journal::accepting` hands each line it decides to say with its
+  message -- `connection-not-accepted` or `accepting-again` -- as a `Said`
+  (priority, message, text), the one form of an entry held until it is
+  said, which the compositor's parts hand its loop too. No program names
+  those two messages by hand: a program that serves a socket alone serves
+  by `accepting::serve`, and one whose loop waits on more than its socket
+  (an event loop, a poll of several descriptors) decides by
+  `accepting::Backoff`, which hands the same `Said`.
+- **A booted machine's entries are read by `MESSAGE_ID` and their
+  fields.** A program that speaks journald's native protocol carries its
+  identity, and the data a reader acts on, as fields the console does not
+  show: a test of a booted machine reads such an entry with
+  `journalctl MESSAGE_ID=<id>` and picks among its instances by their
+  fields (the compositor's, `atomos_journal::message::compositor::FIELDS`:
+  the socket, each monitor and its size, a client's process and the bound
+  it passed, a caller and why it was refused), never by the entry's text.
+  Where it waits on the console, it waits for the program's name alone and
+  proves the identity by the journal after. This narrows the brief of
+  M7.84 knowingly: the console carries no field, so a wait on it can name
+  no entry, only the program that said one.
+
+The record of who decided: the coordinator's ruling of 2026-12-26, which
+chose these three rules as they stand (the review's option (a)) -- the
+shared `desktop` program and a program for a library's group of users,
+`Said` from `accepting::Backoff`, and a booted test that waits on the
+program's name on the console and proves `MESSAGE_ID` afterwards --
+within the coordinator's ruling of 2026-12-23 and the owner's standard of
+2026-12-22.

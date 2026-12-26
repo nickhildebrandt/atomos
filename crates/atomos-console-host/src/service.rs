@@ -37,6 +37,10 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::value::Value;
 use atomos_journal::Priority;
+use atomos_journal::message::console_host::{
+    CONSOLE_HOST_CALL_REFUSED, CONSOLE_HOST_SHELL_ENDED, CONSOLE_HOST_SHELL_STARTED,
+    CONSOLE_HOST_SHELL_STATE_UNKNOWN,
+};
 
 use crate::caller;
 use crate::inspect::{self, Kernel};
@@ -88,14 +92,18 @@ type Shells = BTreeMap<String, String>;
 
 /// Serves on `connection` until no call came for `settings.idle` and no
 /// shell it started runs, or the bus closed the connection, as it does
-/// when the session ends.
+/// when the session ends; what it does is said to `journal`.
 ///
 /// # Errors
 ///
 /// [`Error`] where the bus failed, the name is taken, or the service
 /// manager could not be followed.
-pub fn run(connection: &mut Connection, settings: &Settings) -> Result<(), Error> {
-    match serve(connection, settings) {
+pub fn run(
+    connection: &mut Connection,
+    settings: &Settings,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Result<(), Error> {
+    match serve(connection, settings, journal) {
         // The session ended: the bus closed the connection, at whichever
         // step the service was.
         Err(
@@ -107,7 +115,11 @@ pub fn run(connection: &mut Connection, settings: &Settings) -> Result<(), Error
 }
 
 /// [`run`]'s service, a closed bus one of its errors.
-fn serve(connection: &mut Connection, settings: &Settings) -> Result<(), Error> {
+fn serve(
+    connection: &mut Connection,
+    settings: &Settings,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Result<(), Error> {
     if connection.request_name(interface::NAME, DO_NOT_QUEUE, manager::PATIENCE)? != PRIMARY_OWNER {
         return Err(Error::Taken);
     }
@@ -132,7 +144,7 @@ fn serve(connection: &mut Connection, settings: &Settings) -> Result<(), Error> 
         };
         // None came within what was left of the idle time: it is up.
         let Some(message) = next else {
-            reconciled(connection, &mut shells)?;
+            reconciled(connection, &mut shells, journal)?;
             if shells.is_empty() {
                 return Ok(());
             }
@@ -149,6 +161,7 @@ fn serve(connection: &mut Connection, settings: &Settings) -> Result<(), Error> 
                     &message,
                     &mut deferred,
                     &mut shells,
+                    journal,
                 )?;
                 if !message.flags().contains(Flags::NO_REPLY_EXPECTED) {
                     connection.send(&answer, manager::PATIENCE)?;
@@ -159,7 +172,7 @@ fn serve(connection: &mut Connection, settings: &Settings) -> Result<(), Error> 
                     && let Some(unit) = shells.remove(&object)
                 {
                     manager::unwatch(connection, &object)?;
-                    exited(connection, &unit, code, status)?;
+                    exited(connection, &unit, code, status, journal)?;
                 }
             }
             _ => {}
@@ -177,15 +190,20 @@ fn serve(connection: &mut Connection, settings: &Settings) -> Result<(), Error> 
 /// # Errors
 ///
 /// [`Error`] where the bus failed.
-fn reconciled(connection: &mut Connection, shells: &mut Shells) -> Result<(), Error> {
+fn reconciled(
+    connection: &mut Connection,
+    shells: &mut Shells,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Result<(), Error> {
     for (object, unit) in shells.clone() {
         let end = match state_of(connection, &unit) {
             Ok(Shell::Runs) => continue,
             Ok(end) => end,
             Err(error) => {
-                say(
+                journal.say(
                     Priority::Warning,
-                    &format!(
+                    &CONSOLE_HOST_SHELL_STATE_UNKNOWN,
+                    format_args!(
                         "the manager could not say whether {unit} ended: {}",
                         atomos_error::said(&error)
                     ),
@@ -196,7 +214,7 @@ fn reconciled(connection: &mut Connection, shells: &mut Shells) -> Result<(), Er
         shells.remove(&object);
         manager::unwatch(connection, &object)?;
         if let Shell::Ended(code, status) = end {
-            exited(connection, &unit, code, status)?;
+            exited(connection, &unit, code, status, journal)?;
         }
     }
     Ok(())
@@ -228,8 +246,14 @@ fn state_of(connection: &mut Connection, unit: &str) -> Result<Shell, Error> {
 }
 
 /// Says that the main process of the shell's `unit` ended, as `code` and
-/// `status` say: to every Console listening.
-fn exited(connection: &mut Connection, unit: &str, code: i32, status: i32) -> Result<(), Error> {
+/// `status` say: to every Console listening, and to `journal`.
+fn exited(
+    connection: &mut Connection,
+    unit: &str,
+    code: i32,
+    status: i32,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Result<(), Error> {
     let signal = Message::signal(
         interface::PATH,
         interface::INTERFACE,
@@ -237,9 +261,10 @@ fn exited(connection: &mut Connection, unit: &str, code: i32, status: i32) -> Re
     )?
     .with_body(vec![unit.into(), code.into(), status.into()])?;
     connection.send(&signal, manager::PATIENCE)?;
-    say(
+    journal.say(
         Priority::Info,
-        &format!("the shell of {unit} ended: code {code}, status {status}"),
+        &CONSOLE_HOST_SHELL_ENDED,
+        format_args!("the shell of {unit} ended: code {code}, status {status}"),
     );
     Ok(())
 }
@@ -252,6 +277,7 @@ fn answer(
     call: &Message,
     deferred: &mut VecDeque<Message>,
     shells: &mut Shells,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Message, Error> {
     let ours = call.path().is_some_and(|path| *path == interface::PATH)
         && call
@@ -263,7 +289,9 @@ fn answer(
         .is_some_and(|name| *name == interface::PEER);
     let answered = match member.as_str() {
         interface::PING if peer => Ok((Vec::new(), Vec::new())),
-        interface::OPEN if ours => open(connection, settings, systemd, call, deferred, shells),
+        interface::OPEN if ours => open(
+            connection, settings, systemd, call, deferred, shells, journal,
+        ),
         interface::INSPECT if ours => inspect(connection, settings, call),
         _ => Err((
             interface::UNKNOWN_METHOD,
@@ -273,7 +301,11 @@ fn answer(
     Ok(match answered {
         Ok((body, fds)) => Message::method_return(call)?.with_body(body)?.with_fds(fds),
         Err((name, text)) => {
-            say(Priority::Notice, &format!("refused {member}: {text}"));
+            journal.say(
+                Priority::Notice,
+                &CONSOLE_HOST_CALL_REFUSED,
+                format_args!("refused {member}: {text}"),
+            );
             Message::error(call, name, &text)?
         }
     })
@@ -293,6 +325,7 @@ fn open(
     call: &Message,
     deferred: &mut VecDeque<Message>,
     shells: &mut Shells,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Answer, Refused> {
     let caller = caller::identify(connection, call, &settings.kernel.processes)
         .map_err(|refusal| denied(&refusal))?;
@@ -317,9 +350,10 @@ fn open(
         return Err(failed(&error));
     }
     shells.insert(object, unit.clone());
-    say(
+    journal.say(
         Priority::Info,
-        &format!("started {unit} for {}", caller.unit.id),
+        &CONSOLE_HOST_SHELL_STARTED,
+        format_args!("started {unit} for {}", caller.unit.id),
     );
     Ok((
         vec![Value::UnixFd(0), unit.into()],
@@ -372,18 +406,4 @@ fn invalid(error: &dyn std::error::Error) -> Refused {
 /// A failed call's error.
 fn failed(error: &dyn std::error::Error) -> Refused {
     (interface::FAILED, atomos_error::said(error))
-}
-
-/// A line for the journal, through the process's journal (§5d rule 27,
-/// decision 0256), from the line that calls it.
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(priority: Priority, line: &str) {
-    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-console-host: {line}"),
-    ));
 }

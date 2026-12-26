@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What the tests of the service share: a journal read back, a clock the
-//! test moves, MET's answer for Oslo, and a publisher on the loopback that
-//! stands for MET.
+//! What the tests of the service share: a journal read back by the
+//! messages' identities, a clock the test moves, MET's answer for Oslo, and
+//! a publisher on the loopback that stands for MET.
 
 #![allow(
     dead_code,
@@ -17,8 +17,10 @@ use atomos_forecasts::accounts::Accounts;
 use atomos_forecasts::cache::Cache;
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::{Fetcher, configuration};
-use atomos_forecasts::journal::Journal;
-use atomos_forecasts::service::{Clock, Service};
+use atomos_forecasts::service::{Clock, Journal, Service};
+use atomos_journal::entry::Entry;
+use atomos_journal::message::Message;
+use atomos_journal::{Priority, Recorded, Recording};
 use atomos_testkit::published::{Document, Published};
 
 /// Where MET publishes its complete forecasts, on the publisher.
@@ -44,34 +46,99 @@ pub(crate) fn cache_in(directory: &std::path::Path) -> Cache {
 /// The `Last-Modified` of the forecasts published.
 pub(crate) const MODIFIED: &str = "Mon, 21 Dec 2026 01:07:01 GMT";
 
-/// A journal whose lines a test reads back.
+/// A journal a test reads back by the messages' identities.
 #[derive(Clone, Default)]
-pub(crate) struct Said(Arc<Mutex<Vec<u8>>>);
+pub(crate) struct Said(Arc<Mutex<Recording>>);
 
-impl Write for Said {
-    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .extend_from_slice(bytes);
-        Ok(bytes.len())
-    }
-
-    fn flush(&mut self) -> std::io::Result<()> {
-        Ok(())
+impl atomos_journal::Journal for Said {
+    fn record(&mut self, entry: &Entry<'_>) {
+        let mut recording = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        atomos_journal::Journal::record(&mut *recording, entry);
     }
 }
 
 impl Said {
-    /// A journal that writes here.
+    /// A journal that says here.
     pub(crate) fn journal(&self) -> Journal {
         Journal::new(self.clone())
     }
 
-    /// Every line said so far.
-    pub(crate) fn lines(&self) -> String {
-        String::from_utf8_lossy(&self.0.lock().unwrap_or_else(PoisonError::into_inner)).into_owned()
+    /// What was said so far.
+    pub(crate) fn recording(&self) -> Recording {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
+
+    /// The names of the messages said so far, in order.
+    pub(crate) fn said(&self) -> Vec<&'static str> {
+        self.recording().said()
+    }
+
+    /// The texts of the entries of `message` said so far, in order, each
+    /// asserted said at `priority`: what a test reads of an entry besides
+    /// its identity is the data its text carries.
+    pub(crate) fn texts(&self, message: &Message, priority: Priority) -> Vec<String> {
+        self.recording()
+            .of(message)
+            .into_iter()
+            .map(|entry| {
+                assert_eq!(entry.priority, priority, "{entry:?}");
+                entry.text.clone()
+            })
+            .collect()
+    }
+
+    /// Every text said so far, whatever its message, a line each: what a
+    /// test reads for what no entry may name.
+    pub(crate) fn every_text(&self) -> String {
+        let texts: Vec<String> = self
+            .recording()
+            .entries
+            .into_iter()
+            .map(|entry| entry.text)
+            .collect();
+        texts.join("\n")
+    }
+
+    /// Whether an entry said so far is of `message` at `priority`, its
+    /// text carrying each of `data`.
+    pub(crate) fn carried(&self, message: &Message, priority: Priority, data: &[&str]) -> bool {
+        self.recording()
+            .entries
+            .iter()
+            .any(|entry| carries(entry, message, priority, data))
+    }
+
+    /// The last entry said, where one was.
+    pub(crate) fn last(&self) -> Option<Recorded> {
+        self.recording().entries.pop()
+    }
+
+    /// How many entries were said so far: the mark a test reads what is
+    /// said after from.
+    pub(crate) fn mark(&self) -> usize {
+        self.recording().entries.len()
+    }
+
+    /// The entries said after `mark`.
+    pub(crate) fn since(&self, mark: usize) -> Vec<Recorded> {
+        self.recording().entries.split_off(mark)
+    }
+}
+
+/// Whether `entry` is of `message` at `priority`, its text carrying each of
+/// `data` -- a status, a wait, a cause -- however its words put them.
+pub(crate) fn carries(
+    entry: &Recorded,
+    message: &Message,
+    priority: Priority,
+    data: &[&str],
+) -> bool {
+    entry.message.is_some_and(|said| said.id == message.id)
+        && entry.priority == priority
+        && data.iter().all(|datum| entry.text.contains(datum))
 }
 
 /// A clock the test sets.

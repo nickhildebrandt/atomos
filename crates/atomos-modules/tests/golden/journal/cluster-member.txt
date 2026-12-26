@@ -96,6 +96,1286 @@ WantedBy=timers.target
 #
 #  atomos's messages, as journalctl -x explains them (decision 0256).
 
+-- 6420f7c40b134f6b956c4c06abbcde49
+Subject: An operation of the Archive Manager failed
+Defined-By: atomos
+
+An operation the person started -- opening, extracting, testing or making an archive, adding to it or deleting from it -- failed, for the reason the entry says after the operation's name: the archive is damaged, encrypted by a password not given, of a format not read, or a file could not be read or written. The person was told in an alert, or in a notification where the window had closed.
+
+What to do: Mend what the entry names -- the password, room on the disk, a folder that can be written -- and start the operation again. An archive the entry calls damaged may be read in part by another tool.
+
+-- 07dd232b208442159894055f23444238
+Subject: The Archive Manager could not open a member or a folder in another app
+Defined-By: atomos
+
+The Archive Manager hands a member it opened, a file it extracted, or the archive's folder to the app that opens its type. The app could not be started or refused it, or the member opened was not there as a file -- the entry says which -- and the person was told in a toast where a window was open.
+
+What to do: See that an app is installed for the member's type and that it starts on its own; then open it again.
+
+-- 27f6b644add141b3be4e2c9d5a49aa9d
+Subject: The folder a member is opened from could not be made
+Defined-By: atomos
+
+A member opened from an archive is extracted into a folder of its own in the person's cache folder (~/.cache/atomos-archive-manager), beneath a folder of the window's, and handed from there to its app. The folder could not be made, for the reason the entry says, and the member was not opened; the person was told in a toast.
+
+What to do: See that the person's cache folder can be written and the disk has room; then open the member again.
+
+-- 5eadb8049d4141d8b375ef50517f3492
+Subject: A partial file an ended Archive Manager left was removed
+Defined-By: atomos
+
+The Archive Manager records each file it writes until it is whole -- a member being extracted, an archive being made -- so that a process that ends unexpectedly, killed or crashed, leaves nothing half written. As the next process starts, it removes what such a process left: the entry names the partial file removed. Nothing whole was removed.
+
+What to do: Nothing; where the operation the file was of matters, start it again.
+
+-- 736a5ec65cbd474b85f83cf0e8f818ab
+Subject: What an ended Archive Manager left could not be removed
+Defined-By: atomos
+
+As it starts, the Archive Manager removes the partial files and the folders of opened members that a process of it left that ended unexpectedly. The record of the partial files could not be read, or such a folder could not be removed, for the reason the entry says: what was left stays where it is, in the person's cache folder (~/.cache/atomos-archive-manager) or beside a file that was being written, and is looked for again at the next start.
+
+What to do: See that the person's cache folder can be written. A folder or a partial file left may be removed by hand while no Archive Manager runs.
+
+-- 5d4d40c567df4dbb8a5eaf5e4ad46848
+Subject: The Calculator's last session could not be read
+Defined-By: atomos
+
+The Calculator keeps its windows, their worksheets and their history between runs in one file, ~/.local/share/atomos-calculator/windows. The file is there but could not be read, or did not read as a session, for the reason the entry says: the Calculator starts with a new window, and sets the file aside beside it as windows.unreadable rather than writing over it.
+
+What to do: Nothing, where the worksheets need not come back. A file of another form is a defect of atomos: report it with the file set aside.
+
+-- 15b1820fcad449019b5f42a0aab0e193
+Subject: The Calculator's unreadable session could not be set aside
+Defined-By: atomos
+
+The Calculator's session file could not be read, and setting it aside beside it failed too, for the reason the entry says -- every name from windows.unreadable to windows.unreadable.99 taken, or the folder not writable. The file stays in its place, and no session is written over it while the Calculator runs: its windows are not kept for the next start.
+
+What to do: Remove the files set aside before, or the session file itself, from ~/.local/share/atomos-calculator, and start the Calculator again.
+
+-- 695b2a0fa0cb424d98bd03bf653744c4
+Subject: The Calculator's windows could not be kept
+Defined-By: atomos
+
+The Calculator writes its windows, their worksheets and their history to ~/.local/share/atomos-calculator/windows as they change. A write failed, for the reason the entry says -- the file could not be written, or the thread writing it panicked -- and a toast said so: the file keeps the session written before.
+
+What to do: See whether ~/.local/share/atomos-calculator may be written and its disk has room. A panic is a defect of atomos: report the entry.
+
+-- 45ba0aa1b6c24969b90964f44e222ac0
+Subject: The Calculator could not read the clipboard
+Defined-By: atomos
+
+The person pasted into the Calculator, and the clipboard's content could not be read as text, for the reason the entry says: it holds no text, or the program that holds it did not hand it over. The Calculator said that the clipboard holds no text to paste, and nothing was pasted.
+
+What to do: Copy the text again, and paste. Where the program it was copied from has ended, the clipboard may be empty.
+
+-- 422bf4409bc34cd0a2a05b21a472abd9
+Subject: The Camera's window came to another state
+Defined-By: atomos
+
+The Camera's window is in one state at a time -- asking, unserved, refused, absent, opening, viewing, counting, photographing, recording, finishing or failed -- and the page it shows follows from the state alone. The entry names the state the window came to, so that a reader of the journal knows what the window shows without looking at it.
+
+What to do: Nothing.
+
+-- 76cf1b6052af4aaeb707c749f25d3aa1
+Subject: The session has no Camera portal, so the Camera shows no camera
+Defined-By: atomos
+
+The Camera reaches the cameras only through the Camera portal (org.freedesktop.portal.Camera on the session bus), which asks the person and hands over the camera's stream. No connection owns the portal's name, and the bus can start none: the window says that the system has no camera portal, and asks the portal as soon as one comes on the bus. The entry says what the bus answered.
+
+What to do: An image that is to use cameras carries the desktop's portal: where it does not yet, nothing can be done in the session. Where it does, see why xdg-desktop-portal did not start in the person's service manager.
+
+-- f5d51ce419c24ebeba2046ca77ff8007
+Subject: A Camera portal came on the session bus
+Defined-By: atomos
+
+The Camera had found no Camera portal on the session bus (camera-portal-absent) and waited for one. A connection now owns the portal's name, and the Camera asks it for the camera: what the earlier entry said no longer holds.
+
+What to do: Nothing.
+
+-- abaadbf36db04ff4b7d58737af1592bd
+Subject: The Camera portal could not be asked for the camera
+Defined-By: atomos
+
+The Camera asks the Camera portal for the camera on the session bus. The call failed -- the portal refused it or did not answer, it answered with a reply its interface has not, or the program has no session bus at all -- and the window shows its failure page. The entry says which, with the bus's answer.
+
+What to do: Start the Camera again. Where it stays, read the entries of xdg-desktop-portal in the person's journal at the same time; a reply the interface has not is a defect of the portal.
+
+-- 77c17d73b8fc4e03bd094a4820ad5c77
+Subject: The Camera could not list the cameras
+Defined-By: atomos
+
+With the stream the Camera portal handed over, the Camera lists the cameras through GStreamer's PipeWire device provider and follows those plugged in and out on its bus. GStreamer could not start, the provider could not start, or its bus could not be watched -- the entry says which -- and the window shows its failure page.
+
+What to do: Start the Camera again. Where it stays, see that PipeWire runs in the session and that GStreamer's PipeWire plugin is installed; otherwise report the entry as a defect of atomos.
+
+-- 4ebae33423584612968e3ea7b0499dd8
+Subject: A camera could not be shown, or its stream failed
+Defined-By: atomos
+
+The Camera plays the chosen camera's stream into its viewfinder. The stream could not be built or started, or it failed while it ran -- the camera unplugged, its frames stopped, an element refused them -- for the reason the entry says. The window shows its failure page and offers to switch to another camera; a video being recorded was finished first.
+
+What to do: Plug the camera in again, or choose another. Where an element of GStreamer is named missing, the image lacks a plugin: update it. Otherwise report the entry as a defect of atomos.
+
+-- 3a31b9c9de85462fbf60a32d1d61b6bf
+Subject: The graphics processor's JPEG decoder failed, so the processor decodes the camera
+Defined-By: atomos
+
+A camera that sends JPEG frames is decoded by the graphics processor where the machine has its decoder. It failed before the first frame was shown -- not made, not linked, not started, or the stream failed in it -- for the reason the entry says, and the camera is played again with the processor's decoder, which costs more of the processor and of power. The Camera keeps to the processor's for this camera while it runs.
+
+What to do: Nothing, for the person. Where it happens on every start, the graphics driver's JPEG decoder refuses this camera's frames: report the entry, with the camera, to atomos.
+
+-- 59a5c8c1124841da80b952ea09ddd844
+Subject: The way the viewfinder's frames take
+Defined-By: atomos
+
+As a camera's first frame is shown, the Camera says how its frames reach the screen: what the camera sends, who decodes and converts them, whether they stay in the graphics processor's memory (DMA-BUF) or are copied through system memory, and who draws the window, with the reason where a better way was not taken. It is said at notice where the processor does work a better graphics driver, camera or compositor would spare it, and as information otherwise.
+
+What to do: Nothing, where the entry is information. At notice, the entry names what costs the processor: a graphics driver that takes DMA-BUFs, or a camera that sends a format the graphics processor takes, spares it.
+
+-- 17077f59a6cc499a8efd1526d12a0b96
+Subject: The Camera could not read its frames for QR codes
+Defined-By: atomos
+
+In its mode that reads codes, the Camera hands the viewfinder's frames to its reader of QR codes. A frame was not read: it came without the caps of a video frame, it could not be mapped as its caps say, or the reader refused its size or layout -- the entry says which. Each such reason is said once while the camera's stream runs, never once a frame; while it lasts, codes may not be read.
+
+What to do: Choose the camera again, or another. Where it stays, report the entry, with the camera, as a defect of atomos.
+
+-- 80a1524e6aab43efaee3cc726f58ebb5
+Subject: A QR code was found and could not be read
+Defined-By: atomos
+
+In its mode that reads codes, the Camera found a QR code in a frame and did not show it: the code could not be read -- damaged, of a version or a kind the reader does not take -- or a run of its text is not of the character set the code designates for it. The entry says which. Each such reason is said once while the camera's stream runs, never once a frame.
+
+What to do: Nothing, where the code is damaged or foreign: hold it closer or straighter. Where a code that other readers read is never read, report the entry as a defect of atomos.
+
+-- d15b8a85ab204dc4b3a11ae0129b124c
+Subject: The Camera's shutter sound could not be played
+Defined-By: atomos
+
+Where the person keeps it on, the Camera sounds its shutter as it takes a picture. The sound could not be played, for the reason the entry says; the picture is taken all the same.
+
+What to do: See that the session's sound server runs and has an output. Where it stays, report the entry as a defect of atomos.
+
+-- 14c7373b61ff4ec5bcd345aa3b2ee067
+Subject: The format and encoder a video is recorded with
+Defined-By: atomos
+
+As a video starts, the Camera says its codec, its container and its sound, the encoder that makes it and whether the graphics processor or the processor runs it. It chooses a format the machine itself plays wherever it can encode one. It is said as information where the machine plays the video, and as a warning where no decoder of the machine's takes its codec: the video is recorded, and plays elsewhere only.
+
+What to do: Nothing, where the entry is information. Where it warns, the image lacks a decoder of the codec the entry names: an image with the project's consent to patent-pool formats carries one for H.264.
+
+-- 4e93092a659d4875a4d70a7ea0bdef38
+Subject: A video's encoder failed, so the next one records it
+Defined-By: atomos
+
+The Camera tries the encoders the machine has in order, the graphics processor's first. The one it chose failed before anything reached the video's file -- a graphics driver's encoder that refuses the camera's frames, say -- and the video is recorded by the next encoder instead. The entry names both and says why the first failed.
+
+What to do: Nothing, for the person: the video is recorded. Where it happens on every video, report the entry, with the graphics driver, to atomos.
+
+-- 7793d8c2fdfa40aa997b2a76994b8f04
+Subject: A picture could not be taken, or a video not recorded
+Defined-By: atomos
+
+The Camera could not take a picture or record a video, and told the person in a toast. The entry says which, and why: its file could not be made in the person's Pictures or Videos folder, no encoder of video is on the machine, or the encoder or the file failed while it was written.
+
+What to do: See that the person's Pictures and Videos folders can be written and the disk has room. Where the entry names a missing encoder or an element of GStreamer, update the image.
+
+-- e3ca42ea5f8b45bbb3f8076ec642b332
+Subject: The Camera could not open a capture or a link in another app
+Defined-By: atomos
+
+The Camera hands the last capture of its gallery to the app that opens its type, and a link a QR code holds to the person's browser. The app could not be started or refused it, for the reason the entry says, and the Camera told the person in a toast.
+
+What to do: See that an app is installed for the type -- pictures, videos or web pages -- and that it starts on its own; then try again.
+
+-- 455a00a8a6954beeae7b3194474fc128
+Subject: The Clocks could not watch the system's clock and showed no window
+Defined-By: atomos
+
+The Clocks watch the wall clock by a timer of the kernel's, which wakes them at each minute or second and at once when the time is set. The kernel refused to make the timer, for the reason the entry says, and the Clocks showed no window: nothing they would show could be counted.
+
+What to do: Start the Clocks again. Where it stays, the kernel refuses its timers to the session -- a limit of open files reached, say: report the entry as a defect of atomos.
+
+-- 703ef3326aca4f598792c04f804bf1d9
+Subject: The kernel refused the Clocks a clock or a timer
+Defined-By: atomos
+
+The Clocks count by the kernel's clocks: a timer on the wall clock for the next minute or second, a timer on the time since boot for a countdown's next change or end, and readings of that time. The kernel refused one, with the error the entry says, which names it: the clock shown may tick late, and a timer's countdown may not be redrawn, or not be shown at all. The alarms and the timers still ring, by the alarm service.
+
+What to do: Nothing, where it is said once. Where it is said again and again, start the Clocks again, and report the entry as a defect of atomos if it stays.
+
+-- 8ae597f45f2148d38a9e57e1d2af33e2
+Subject: The Clocks could not follow the machine's time zone
+Defined-By: atomos
+
+The Clocks show the time in the machine's time zone, which they read again whenever /etc/localtime changes. The zone could not be read after a change, or the file could not be watched -- the entry says which, with the cause. The Clocks keep the zone they had; a file not watched leaves every later change unseen until the Clocks start again.
+
+What to do: See that /etc/localtime names a zone of the system's time zone database; then start the Clocks again.
+
+-- 4aee8020ccda4f118f691f81d883947c
+Subject: The Clocks could not reach their alarm service
+Defined-By: atomos
+
+The Clocks keep no alarm or timer of their own: they read and change them in the alarm service, atomos-clocks-alarms, on the session bus. The session bus could not be reached, or the service did not take a call -- the entry names the call and the error D-Bus gave. A reading not made leaves the alarms and the timers unshown; a change not taken is shown as the service holds it again, and nothing was changed.
+
+What to do: See whether the alarm service runs (atomos-clocks-alarms.service among the person's units) and read its own entries; then open the Clocks again. Where the error names the service as unknown, the image lacks it: update the image.
+
+-- 1a3e998a6ec848c8a5245e841efbe54c
+Subject: An alarm or a timer of the alarm service is not shown
+Defined-By: atomos
+
+The Clocks show the alarms and the timers as the alarm service says them, each as a record. One record could not be read, for the reason the entry says -- a value out of its range, an unknown sound -- and that alarm or timer is left out of the Clocks' lists; the rest are shown. The service may still ring it.
+
+What to do: Report the entry as a defect of atomos: the service and the Clocks share one form of a record, so a record one of them does not read is a fault of the version.
+
+-- 2f9b3d1eced04c3a9fab27500feedd4e
+Subject: A sound of the Clocks could not be played
+Defined-By: atomos
+
+The Clocks play an alarm's or a timer's sound as a person chooses it. The sound could not be played, for the reason GTK's media stream gave, which the entry says: it is silent, and the window says so. The alarm service rings the alarms with their sounds on its own all the same.
+
+What to do: See that the session has a sound output, PipeWire's, and that it is not muted. Where it works for other programs, report the entry as a defect of atomos.
+
+-- a15824a6dcd04e5f96c451d55fffcec3
+Subject: The Clocks' table of places could not be read
+Defined-By: atomos
+
+The world clocks are chosen from a table of places built into the program. It could not be read, for the reason the entry says: no world clock is shown, and none can be added. The rest of the Clocks works.
+
+What to do: The table is part of the program, so this is a defect of atomos or a damaged image: update the image, and report the entry where it stays.
+
+-- 21b99165ba2d49f3ab827c568c5f6ba2
+Subject: A place is shown without its difference to the local time
+Defined-By: atomos
+
+The search for a world clock shows each place found with the difference of its time to the machine's. The zone the table names for the place the entry says is not in the system's time zone database, so the place is shown without it.
+
+What to do: Update the image: its time zone database is older than the Clocks' table of places.
+
+-- fe37a9c5e31b4033921f9367e060c154
+Subject: A world clock is left out
+Defined-By: atomos
+
+The Clocks keep the world clocks a person chose as the identifiers of their places in the settings. The place the entry says is not in the Clocks' table of places, or its zone is not in the system's time zone database -- the entry says which -- and its clock is not shown; it stays in the settings.
+
+What to do: Update the image, whose time zone database or table of places is older than the setting; or remove the world clock and add its place again.
+
+-- 339fbade39334c0c8de3788a63f3eaed
+Subject: The Clocks' lists could not be served to the shell
+Defined-By: atomos
+
+The Clocks serve the shell two lists on the session bus: their running stopwatches, shown in the top bar, and their world clocks, shown in the date menu. The lists could not be registered on the application's connection, or the Clocks' settings could not be opened and the world clocks could not be read -- the entry says which, with the cause. The shell shows nothing of what is not served until the Clocks start again; the Clocks themselves work.
+
+What to do: Start the Clocks again. Where the entry names the Clocks' settings schema, the image lacks it: update the image.
+
+-- 76b92c93bf884dee9bfa12d591649586
+Subject: The Clocks could not tell the shell a change of their lists
+Defined-By: atomos
+
+The Clocks tell the shell each change of their running stopwatches and their world clocks by a signal on the session bus. The signal could not be sent, for the reason the entry says, most often a connection to the bus that is gone: the top bar or the date menu shows what no longer holds until the next change.
+
+What to do: Nothing, where the session was ending. Otherwise start the Clocks again.
+
+-- 2f31d5a008ba4606bac241f726211517
+Subject: The Clocks do not keep their stopwatches this time
+Defined-By: atomos
+
+The Clocks keep their stopwatches, with their laps, in a file of the person's state directory (atomos-clocks/stopwatches), with the identity of the boot they were counted in. The boot's identity could not be read or is no UUID, or the file is there but could not be read -- the entry says which, with the cause. The stopwatches work, but none is kept until the Clocks start again, and the file is not written over.
+
+What to do: Where the entry names the file, see that the person can read and write it; then start the Clocks again. Where it names the boot's identity, report the entry as a defect of atomos.
+
+-- bbbd01578c6f4005a78d628e6abaae8a
+Subject: Stopwatches kept by the Clocks were left out
+Defined-By: atomos
+
+The Clocks read the stopwatches they kept (atomos-clocks/stopwatches in the person's state directory) as they start. The file is not in its form, so that every stopwatch in it is left out and the file written over at the next change; or one stopwatch's record was refused, or more were kept than the Clocks show, and that one is left out -- the entry says which, with the reason.
+
+What to do: Nothing can bring a stopwatch left out back. A file not in its form was written by something other than the Clocks: where it was not changed by hand, report the entry as a defect of atomos.
+
+-- 3e5bfd207ea3487a9b6be5e9c9f7dbe0
+Subject: The Clocks could not write their stopwatches
+Defined-By: atomos
+
+The Clocks write their stopwatches to a file of the person's state directory (atomos-clocks/stopwatches) shortly after each change, and as they end. The write failed, for the reason the entry says: the stopwatches hold while the Clocks run, and the change is gone once they end, unless a later write succeeds.
+
+What to do: See that the person's state directory can be written and the disk has room; the next change writes the file again.
+
+-- cf7d187a20824d2593c4a1f86df9ef5f
+Subject: A stopwatch's laps could not be exported
+Defined-By: atomos
+
+A stopwatch's laps are exported as comma-separated values to a file the person chooses. The dialog that chooses it failed, or the file could not be written -- the entry says which, with the cause; a write that failed is said in the window too. Nothing was exported.
+
+What to do: Where the dialog failed, see that the session's file chooser portal runs. Where the write failed, choose a folder the person can write, on a disk with room, and export again.
+
+-- 23f31e3ad05a4410b26b09a9dbca7736
+Subject: The alarm service could not start
+Defined-By: atomos
+
+The Clocks' alarm service, which keeps a person's alarms and timers and rings them while the Clocks are closed, could not start, for the reason the entry says: the kernel's clocks could not be watched or read, the boot's identity could not be read, or the file of the alarms and timers kept (atomos-clocks/alarms in the person's state directory) is there but could not be read. The service ended with a failure: no alarm or timer rings, and the Clocks show none, until it starts again -- with the session, or when the Clocks ask for it.
+
+What to do: Where the entry names the file of the alarms and timers, see that the person can read it and that it is a file; move it aside where it cannot be mended, and the service starts with no alarms. Where it names the kernel's clocks, report the entry as a defect of atomos.
+
+-- a7ee994fdc774405bc773ede682c6277
+Subject: The kernel refused the alarm service a clock or a timer
+Defined-By: atomos
+
+The alarm service reads the wall clock and the time since boot, and sets a timer on each for the next alarm or timer to ring. The kernel refused one of these, with the error the entry says: a reading that could not be made is made again five seconds later, and whatever came meanwhile is rung then; a timer that could not be read is taken for the time having come, so that the service looks again rather than wait for a timer that does not fire; a timer that could not be set fires late or not at all, until the next change sets it again. An alarm or a timer may ring late.
+
+What to do: Nothing, where it is said once. Where it is said again and again, report the entry as a defect of atomos.
+
+-- 6afb153b61d3441e848b8700b678ebd2
+Subject: The alarm service could not follow the machine's time zone
+Defined-By: atomos
+
+An alarm rings at a time of day in the machine's time zone, which the service reads as it starts and again whenever /etc/localtime changes. The zone could not be read, or the file could not be watched -- the entry says which, with the cause. A zone not read at the start is taken for UTC; one not read after a change leaves the zone the service had; a file not watched leaves every later change unseen until the service starts again. An alarm rings at its time in that zone, which may not be the machine's.
+
+What to do: See that /etc/localtime names a zone of the system's time zone database; then end the alarm service, and it starts again with the session or the Clocks.
+
+-- 03581dc91ec94636849f2a1839be3103
+Subject: Alarms or timers kept by the alarm service were left out
+Defined-By: atomos
+
+The alarm service keeps its alarms and timers in a file of the person's state directory (atomos-clocks/alarms) and reads it as it starts. The file was not in its form, so that every alarm and timer in it is left out and the file written anew at the next change; or one record in it was refused, and that alarm or timer alone is left out -- the entry says which, with the reason. What is left out does not ring and is not shown in the Clocks.
+
+What to do: Set the alarms or timers that are missing again in the Clocks. A file not in its form was written by something other than the service: where it was not changed by hand, report the entry as a defect of atomos.
+
+-- 42fa6ed7cc7140da804ed2a0e104b7cd
+Subject: The alarm service could not keep its alarms and timers
+Defined-By: atomos
+
+The alarm service writes its alarms and timers to a file of the person's state directory (atomos-clocks/alarms) after every change. The write failed, for the reason the entry says: the alarms and timers hold while the service runs, and the change is gone once it ends, unless a later write succeeds.
+
+What to do: See that the person's state directory can be written and the disk has room; the next change writes the file again.
+
+-- e47c4e8e95e64c53a8f05c85cf822e64
+Subject: An alarm's or a timer's bell could not ring
+Defined-By: atomos
+
+The alarm service rings an alarm's sound, looped, and a timer's, once, through GStreamer on the session's speakers. The sound could not be played, or failed as it played, for the reason GStreamer gave, which the entry says: the bell is silent. The notification of the alarm or the timer is sent all the same.
+
+What to do: See that the session has a sound output, PipeWire's, and that it is not muted. Where it works for other programs, report the entry as a defect of atomos.
+
+-- 2de9eb4d0821484db5cbdd8bc6a1deaf
+Subject: The alarm service could not tell the session bus a change
+Defined-By: atomos
+
+The alarm service says each change of its alarms and timers on the session bus -- to the Clocks, by its Changed signal, and to the shell's top bar, as its live items -- and withdraws its interface as it ends. One of these failed, for the reason the entry says, most often a connection to the bus that is gone: the Clocks or the top bar may show what no longer holds until the next change. The alarms ring all the same.
+
+What to do: Nothing, where the session was ending. Otherwise open the Clocks again, which read the alarms anew.
+
+-- eb6733f157dd4415a81a380cc29abbaf
+Subject: A button of an alarm's notification could not be carried out
+Defined-By: atomos
+
+A notification of a ringing alarm or a timer, or a live item in the shell's top bar, carries buttons -- Stop, Snooze, Pause, Start, Reset -- which the alarm service carries out. One was refused, for the reason the entry says: most often the alarm or the timer was changed or removed in the Clocks meanwhile. Nothing was changed.
+
+What to do: Do it in the Clocks, which show the alarm or the timer as it is.
+
+-- 1c67c2c702ce4eae935047a983863d2d
+Subject: The Clocks were opened for a ringing alarm
+Defined-By: atomos
+
+A ringing alarm is shown in a notification with its Stop and Snooze buttons. No notification server owned the name the entry says on the session bus, so that nobody would see the notification: the alarm service opened the Clocks instead, whose window shows the ringing alarm.
+
+What to do: The alarm was shown all the same. Where the session should have a notification server -- every desktop session does -- read the entries of atomos-notifications: it may not have started.
+
+-- 508966daba6047b1a4216a5bf6d608cf
+Subject: The Clocks could not be opened for a ringing alarm
+Defined-By: atomos
+
+With no notification server on the session bus, the alarm service opens the Clocks for a ringing alarm, by D-Bus activation. The activation failed, for the reason the entry says: the alarm rings, but nothing shows it to stop or snooze it until the Clocks are opened by hand; it stops by itself after its ringing time.
+
+What to do: Open the Clocks to stop the alarm. Where the cause names the Clocks' D-Bus service as unknown, the image lacks the Clocks' activation file: update the image.
+
+-- 8641ce3998c841b497a98fc50d04c5e0
+Subject: The machine may not wake from standby for an alarm
+Defined-By: atomos
+
+The alarm service asks atomos-wake, a broker of the machine's, to wake the machine from standby for the next alarm or timer. The entry says what kept the wake from being held: the broker's socket could not be reached, said once, at notice, until it has been reached again; the request could not be sent; the broker ended the connection, at notice -- it was restarted, or the service asked too often; or the broker refused the request, with the number of its answer (1 a moment past, 2 one beyond the eight days it looks ahead, 3 asked too often, 4 a request it could not read, 5 a timer the kernel would not set). The service asks again shortly, or at the next change; until a wake is held, a machine in standby does not wake for the alarm, which rings once the machine wakes otherwise.
+
+What to do: Where the broker could not be reached, see whether atomos-wake.socket is active, and start it again where it is not. A refusal 4 or 5 is a defect of atomos: report the entry, with the broker's own. Until a wake is held, keep the machine awake before an alarm that matters.
+
+-- db1e34c274fa458d97355945934a1089
+Subject: The compositor could not start or failed, and ended
+Defined-By: atomos
+
+The compositor ended with a failure, for the reason the entry says with every cause: an argument it does not know, a runtime directory its unit did not name, a DRM device that could not be read or taken through logind, no keymap, no Wayland socket, a lock's record that could not be kept, or a failure of its screen while it served. Every client of it ends with it; a desktop's unit starts it again, a greeter's and a kiosk's as their units say.
+
+What to do: Where a person started it by hand, give it the arguments it names. Otherwise read the cause and the entries just before this one; a failure that comes again at every start is a defect of atomos or of the machine's graphics: report it with the entries of the boot.
+
+-- 93c33a4772d245d78e4e65bee7e1eaf4
+Subject: The compositor leaves switching the consoles to logind
+Defined-By: atomos
+
+Before any thread or client, the compositor put itself under a filter of system calls that ends it on a request of the virtual console's own kind, VT_ACTIVATE among them: a console is switched by logind alone, which asks atomos's authority first (decision 0293).
+
+What to do: Nothing.
+
+-- afd8c1339df14141be29344d2ddc47dc
+Subject: A failure in serving one client ends that client alone
+Defined-By: atomos
+
+The compositor was built to unwind, as the release-compositor profile builds it: where it fails in one client's request, it disconnects that client and serves every other on.
+
+What to do: Nothing.
+
+-- 9672a0fa056247dc817bb0701246b8db
+Subject: A failure in serving one client ends the whole compositor
+Defined-By: atomos
+
+The compositor was built to abort, not with the release-compositor profile that builds it to unwind: where it fails in one client's request, it ends, and every window of the session with it.
+
+What to do: An image builds the compositor with the release-compositor profile; this one was built otherwise. Build the image again as atomos builds it, and report the entry where it was.
+
+-- df8cd734b0bb414a9539c68ada16b195
+Subject: Descriptors handed to the compositor could not be taken
+Defined-By: atomos
+
+systemd handed the compositor descriptors its unit kept for it (LISTEN_FDS), and they could not be taken, for the reason the entry says. None of them was the record of the session's lock, so the compositor starts as at its session's first start, unlocked.
+
+What to do: Nothing, where the session was not locked. Report the entry as a defect of atomos: the compositor's unit hands it no descriptor but the lock's record.
+
+-- ff2eabaf19da42ea8e105dc4d585a744
+Subject: systemd could not be told the compositor's state
+Defined-By: atomos
+
+The compositor tells systemd when it is ready and when it stops, over the socket NOTIFY_SOCKET names. The message the entry names could not be sent, for the reason it says: systemd may take the compositor for not started, and stop it at its unit's timeout, or start the session's units late.
+
+What to do: Report the entry as a defect of atomos, with the entries of the compositor's unit around it.
+
+-- abe89981e8314f778197a220ba32fc76
+Subject: The compositor serves
+Defined-By: atomos
+
+The compositor is ready: it serves Wayland on the socket the entry names -- a desktop's on the first free wayland-N in its runtime directory, a kiosk's on wayland-0 open to its group, a greeter's on the one connection it made for the greeter -- on the monitors it names, with their modes. systemd is told it is ready right after.
+
+What to do: Nothing.
+
+-- 12cf46849e7743e58d7da958282cf901
+Subject: How the compositor charges a client its processor time
+Defined-By: atomos
+
+A client is disconnected where its requests take too much of the compositor's processor time. The time charged to it is what its requests used, the hypervisor's stolen time and memory stalls left out where the machine says them; the entry names what was read for each, or that it is not measured here.
+
+What to do: Nothing.
+
+-- fd6a526de47e480ea9b80daf34049d0e
+Subject: The compositor's frames over its run
+Defined-By: atomos
+
+As it ends, the compositor says what it drew: how many frames it drew, found unchanged, showed and showed late, the time drawing took and the pixels drawn, and where the pointer was shown on its own plane, the time from the input to the screen.
+
+What to do: Nothing.
+
+-- aa2f8407f1e34deb89e185df2f51b501
+Subject: The compositor stops, as it was asked
+Defined-By: atomos
+
+The compositor was asked to stop by the signal the entry names -- as systemd sends it when the session ends or the machine shuts down -- and stops cleanly: its content concealed behind the handover frame, the person's graphical session asked to end, and its clients waited for.
+
+What to do: Nothing.
+
+-- e24fc679301f49fb8888b690f2eb2172
+Subject: What the machine draws with was decided
+Defined-By: atomos
+
+atomos-drawing.service decided, as the compositor decides it, whether the machine draws on its GPU -- the entry names the renderer and the render node -- or in software, and why, and wrote the environment the session's drawing units start with: none for the GPU, Mesa's software rasteriser and GTK's Cairo renderer otherwise.
+
+What to do: Nothing, where the machine has no GPU. Where it has one and draws in software, see why: a GPU Mesa has no driver for, or a render node that could not be opened.
+
+-- 65f2768e73354a77bced4694ec7534ea
+Subject: The drawing units' environment could not be written
+Defined-By: atomos
+
+atomos-drawing.service could not write the environment the session's drawing units start with to the file the entry names, for the reason it says, and failed: the session does not start until it is written.
+
+What to do: The file is in the unit's runtime directory, which systemd makes: report the entry as a defect of atomos.
+
+-- 94153bb670574ec6ac03bff170cfd77d
+Subject: The drawing step let go of the render node
+Defined-By: atomos
+
+atomos-drawing.service holds the render node it opened to decide what the machine draws with until the compositor has the card open, so that its close is not the device's last before then -- which would put the console's picture on the screen. It let go of it once the card the entry names was open, or held none, as it opened none.
+
+What to do: Nothing.
+
+-- 83b6257d77644e70be02b9918527c735
+Subject: The drawing step let go of the render node too early
+Defined-By: atomos
+
+atomos-drawing.service could not watch the opens of the card, for the reason the entry says, and let go of the render node at once: the console's picture may show on the screen until the session draws.
+
+What to do: Nothing for the session, which draws on. Report the entry as a defect of atomos.
+
+-- e6d1b96f77a1454eade3129e0a3ac5f4
+Subject: The compositor draws otherwise than the session's units were started for
+Defined-By: atomos
+
+atomos-drawing.service found the machine drawing on its GPU or in software, and started the shell's parts for that, but the compositor found the other, as the entry says: a GPU that came or went between them. The parts draw as they were started until the next session, which starts both as the compositor found it.
+
+What to do: Log out and in again, or start the machine again.
+
+-- 12fc210e2bb343a696ed7bd612ac104a
+Subject: The compositor could not draw on the GPU's render node
+Defined-By: atomos
+
+The machine has a GPU with a render node, the one the compositor draws on, and it could not be opened or no renderer could be made on it, for the reason the entry says. The compositor draws on the card it shows on instead, which may be the software rasteriser's.
+
+What to do: Read the cause: a GPU whose firmware or driver did not load is named in the kernel's log. Where the machine's GPU is meant to draw, report the entry with the kernel's log.
+
+-- d109528ec0114d3b8c3a3999c95ed0f1
+Subject: Mesa has no driver for the GPU, so the processor draws
+Defined-By: atomos
+
+The render node the entry names belongs to a GPU Mesa has no driver of its own for -- a virtual GPU without 3D, as QEMU's -- and only Mesa's software rasteriser answered for it. The compositor draws on the card's own open, in software.
+
+What to do: Nothing on a virtual machine. On a machine with a GPU that should draw, its driver is missing from the image: report the entry with the GPU's name.
+
+-- 9b46257fa9d644dcaea644799095ce78
+Subject: The compositor draws on the GPU
+Defined-By: atomos
+
+The compositor made its renderer on a GPU's own driver: the entry names the renderer and the DRM node it draws on, in its text and in its fields ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE.
+
+What to do: Nothing.
+
+-- 1b93588ec870468681fcd53150ee436b
+Subject: The compositor draws in software
+Defined-By: atomos
+
+The compositor's renderer is one of Mesa's software rasterisers, as on a machine without a GPU: every frame costs the processor, and drawing is slower and takes more power than on a GPU. The entry names the renderer and the DRM node, in its text and in its fields ATOMOS_COMPOSITOR_RENDERER and ATOMOS_COMPOSITOR_NODE; the entries before it say why.
+
+What to do: Nothing, where the machine has no GPU. Where it has one, read the entries before this one: a render node that failed, or a GPU Mesa has no driver for.
+
+-- 9894a5c885824cac9f4f7b4bbd0644ed
+Subject: The compositor takes clients' buffers by DMA-BUF
+Defined-By: atomos
+
+The compositor serves zwp_linux_dmabuf_v1 with every format and modifier its renderer imports, so that a client draws on the GPU into buffers the compositor shows without a copy. The entry names the protocol's version, how many formats and modifiers, and the device they are sampled on.
+
+What to do: Nothing.
+
+-- 7291a90b53054ecf8e44b7ee1189258a
+Subject: Clients draw in software, into shared memory
+Defined-By: atomos
+
+The compositor's renderer imports no DMA-BUF buffer, for the reason the entry says, so it serves no zwp_linux_dmabuf_v1: every client draws in software into shared memory, which costs the processor.
+
+What to do: Nothing, where the compositor draws in software. Otherwise report the entry with the compositor's drawing entries.
+
+-- d27bae78d7bb4025b6a0dc41028a3dfa
+Subject: A monitor's frames are timed by their buffers' fences
+Defined-By: atomos
+
+The compositor reads the fences of each frame's buffer on the monitor the entry names: the time the GPU takes to draw a frame is counted, and a frame shown before it was drawn is found.
+
+What to do: Nothing.
+
+-- cabe67093ac243e197f2963d8e78987e
+Subject: A monitor's frames are timed by their commits alone
+Defined-By: atomos
+
+The fences of the frames' buffers on the monitor the entry names cannot be read -- a kernel without sync files -- so the time a GPU takes to draw a frame is not counted, and the frames are paced by their commits alone.
+
+What to do: Nothing for the session. A kernel of atomos has sync files: report the entry where it is one.
+
+-- 7c53a45dffde447fbadfd8288886cbc9
+Subject: The keyboard's layout
+Defined-By: atomos
+
+The compositor compiled the keyboard's layout the entry names -- the machine's, as /etc/default/keyboard says it, with the desktop's compose key -- and every client types with it.
+
+What to do: Nothing.
+
+-- c8cdf11f6b414edd846f99b5397ac820
+Subject: The machine's keyboard layout is not used
+Defined-By: atomos
+
+The compositor types with the machine's layout, as /etc/default/keyboard names it. That file named none, could not be read, or named one XKB could not compile, for the reason the entry says, and the layout the entry names is used instead: keys may type other characters than their caps show.
+
+What to do: Set the machine's keyboard layout in its configuration to one XKB knows, and build and update the image.
+
+-- bbddaf897c164430bca03190102033ea
+Subject: The compose key is Menu, as the keyboards could not be read
+Defined-By: atomos
+
+The compositor chooses the compose key by the keys the machine's keyboards have, read from the kernel's list of input devices. The list could not be read, for the reason the entry says, and the compose key is Menu, which a keyboard without that key cannot reach.
+
+What to do: Report the entry as a defect of atomos.
+
+-- 0ac357051a6143858aa8e3cc7d8c647a
+Subject: An input device is the session's
+Defined-By: atomos
+
+logind opened an input device of the seat for the session -- the entry names it and its kernel name -- and the compositor reads it.
+
+What to do: Nothing, where the device works. Where a keyboard, a pointer or a touchpad does nothing, look for its entry: one missing means the seat never handed the device over, and an entry of compositor-input-device-refused says why.
+
+-- 9b474616eec84f0f94fc492f0fb9a576
+Subject: An input device could not be opened for the session
+Defined-By: atomos
+
+The compositor asked logind to open the input device the entry names, and it was refused, for the reason it says: the session does not read that device.
+
+What to do: Nothing, where the session was away from the front then. Otherwise report the entry with logind's entries.
+
+-- 92f1ddf14bb74ff0ad399a0e1ed846cb
+Subject: A virtual keyboard's keymap was refused
+Defined-By: atomos
+
+A client typing through a virtual keyboard -- an input method, an on-screen keyboard -- named a keymap that is not the seat's, which the compositor does not take: that keyboard types nothing.
+
+What to do: Report the entry against the program that types.
+
+-- 7ba3c08faaf349888b242f13bed46518
+Subject: The session starts unlocked
+Defined-By: atomos
+
+A desktop's compositor starts its session unlocked: at the session's first start, or where the compositor before this one in the session left it unlocked, as the entry says.
+
+What to do: Nothing.
+
+-- 0f6fc9f735c54d538d57e3f108c76795
+Subject: The session starts locked
+Defined-By: atomos
+
+The compositor before this one in the session ended with the session locked, or not known to be unlocked, and this one starts it locked, before any client is served or frame drawn: a crash never unlocks a session.
+
+What to do: Nothing; the person unlocks the session. Read the entries before this one for why the compositor before ended.
+
+-- e27e2f978f6847a99eec605013133a6c
+Subject: The session's lock is not kept across a restart
+Defined-By: atomos
+
+A desktop's compositor keeps whether its session is locked in its unit's store of descriptors, so that a compositor started again after a crash starts locked. Its unit keeps no such store, or tells no service manager, as the entry says: a compositor started again in this session starts unlocked.
+
+What to do: Nothing, where the compositor was started by hand. Otherwise report the entry as a defect of atomos: the desktop's unit keeps the store.
+
+-- 4cdee3e9bdb14b8c9f43b7b79a6d8b5c
+Subject: The record of the session's lock could not be written
+Defined-By: atomos
+
+The compositor writes whether its session is locked into the record its unit keeps, before a lock engages and once it is released. The write the entry names failed, for the reason it says: a compositor started again after a crash may start the session as it was before that change.
+
+What to do: Report the entry as a defect of atomos.
+
+-- 43c65aebdc194ab28abdbed726bf6a30
+Subject: The windows' state directory is not the person's own
+Defined-By: atomos
+
+The compositor keeps each window's last layout in the person's state directory, which its unit hands it. The directory the entry names is not one the person owns, or no directory, for the reason it says: it is neither read nor written, and no window's place is kept.
+
+What to do: Look at the directory the entry names in the person's home: something that is not the person's own lies there, put by another account or a link. Remove it; the directory is made again at the next login.
+
+-- 3970cda6b62e4c458742a8a7ae164669
+Subject: The session's bus handed to the compositor is not the person's
+Defined-By: atomos
+
+The compositor's unit is handed the person's session bus. The socket bound there is not the person's own socket, for the reason the entry says: the compositor serves its privileged interfaces on no bus and, where it was to, starts no session's target, so none of the session's apps starts.
+
+What to do: Log out and in again. Where it stays, something put another socket in the person's runtime directory: report the entry with the session's entries.
+
+-- 6ca8fcb6a71d406487d6a2d5371d58c0
+Subject: The windows' last layouts could not be read
+Defined-By: atomos
+
+The compositor gives each window back the place and size it last had, from a record in the person's state directory. The record the entry names could not be read, or was no record and was set aside, as it says: the windows open as new ones.
+
+What to do: Nothing; the record is written anew. A record set aside may be removed.
+
+-- fc9598cc8667487690010d58d69813bc
+Subject: The windows' layouts could not be written
+Defined-By: atomos
+
+The compositor writes each window's layout to a record in the person's state directory. It could not be written, for the reason the entry says: the layouts are kept for this session alone, and the windows open as new ones at the next.
+
+What to do: See that the person's home has room and is writable. The next write tries again.
+
+-- bccf4da0e1974074954840173780351b
+Subject: The compositor's privileged interfaces are served
+Defined-By: atomos
+
+The compositor owns its name on the session's bus, which the entry names, and answers there what only the desktop's own programs may ask: a screenshot, and the like.
+
+What to do: Nothing.
+
+-- 3708b0dbefe848b5b39263c45a11466c
+Subject: The compositor's privileged interfaces are not served
+Defined-By: atomos
+
+The compositor serves no interface on the session's bus, for the reason the entry says: it is a greeter's, which answers its greeter alone; no bus was named, as for a compositor run outside a session; or its name could not be owned or its connection opened. What asks them -- a screenshot -- is not answered.
+
+What to do: Nothing, for a greeter's compositor or outside a session. Within a person's session, report the entry with the session's bus's entries.
+
+-- e7824b965d5d4c4f815a04cd101087c8
+Subject: The compositor's privileged interfaces stopped
+Defined-By: atomos
+
+The connection the compositor served its interfaces on failed, for the reason the entry says, and is closed: the compositor serves on without them until it is started again.
+
+What to do: Where the session's bus ended, nothing. Otherwise log out and in again, and report the entry.
+
+-- c9f270942a264e6d8072bcabc0a8d63f
+Subject: A screenshot was taken
+Defined-By: atomos
+
+A program allowed to ask -- the screenshot portal, on the person's word -- asked for a picture of the screen, and was handed one. The entry names its size, the program's connection and how long it took.
+
+What to do: Nothing.
+
+-- b53fe1b47701431fa5f99d37108b2a84
+Subject: A screenshot was not taken
+Defined-By: atomos
+
+A program asked for a picture of the screen and was handed none, for the reason the entry says: the screen could not be read, or the picture not handed over.
+
+What to do: Ask again. Where it stays, report the entry.
+
+-- 469858e3cdf74f4198c21f066538f532
+Subject: A call to the compositor's privileged interfaces was refused
+Defined-By: atomos
+
+A program called the compositor's privileged interfaces and was refused, for the reason the entry says: it is not one of the desktop's own programs, too many of its calls were waiting, or who it is could not be judged in time.
+
+What to do: Nothing, where the program has no business asking. Where one of the desktop's own programs is refused, report the entry.
+
+-- 12ccfba18d734d6b8243315422723724
+Subject: The person's graphical session starts
+Defined-By: atomos
+
+Once it serves, a desktop's compositor asks the person's service manager to start the session's target the entry names, which starts the shell and the session's apps.
+
+What to do: Nothing.
+
+-- 3801f6ede59b4964975e1f6dfecb7f07
+Subject: The graphical session ended before it was started
+Defined-By: atomos
+
+The compositor was asked to stop before the person's service manager was asked to start the session's target the entry names, which is not started.
+
+What to do: Nothing.
+
+-- f500e9f634ac4def8e37f34aadfb043d
+Subject: The person's graphical session could not be started
+Defined-By: atomos
+
+The compositor could not have the person's service manager start the session's target the entry names, for the reason it says -- the manager never came to the session's bus, or refused -- and none of the session's apps runs.
+
+What to do: Log out and in again. Where it stays, read the person's service manager's entries, and report them with this one.
+
+-- 736c36b0dd0941a28407991c5030e9a6
+Subject: The compositor waits for the person's service manager
+Defined-By: atomos
+
+The person's service manager is not on the session's bus yet: the session's target the entry names starts once it is, for up to 90 seconds.
+
+What to do: Nothing.
+
+-- 4ed42a01a7dd4bbaade45912be49ab33
+Subject: The compositor is nested in a session
+Defined-By: atomos
+
+The compositor runs without its own seat -- headless, or started from a terminal in another session -- and is not its session's display server: it neither starts nor ends the person's graphical session.
+
+What to do: Nothing.
+
+-- 169edcf8cf004dbd8afa3ce479f11694
+Subject: The person's graphical session ends
+Defined-By: atomos
+
+As it stops, a desktop's compositor asked the person's service manager to stop the graphical session's target the entry names, and waits for its clients to leave.
+
+What to do: Nothing.
+
+-- 8c1d6fb3ab99458bbaea8732ad2df246
+Subject: The person's graphical session could not be asked to end
+Defined-By: atomos
+
+As it stops, the compositor could not ask the person's service manager to end the graphical session, for the reason the entry says: its clients end with the compositor, without saving what they were asked to.
+
+What to do: Nothing, where the session's bus ended first. Otherwise report the entry.
+
+-- 66233c576899485ba916da9bda60fe63
+Subject: The person's service manager did not answer in time
+Defined-By: atomos
+
+As it stops, the compositor asked the person's service manager to end the graphical session, and no answer came within the seconds the entry names: the compositor ends, and its clients with it.
+
+What to do: Read the person's service manager's entries: it was busy or stuck. Report them where it stays.
+
+-- 618c836d0fea478a8518018b6ad0afdc
+Subject: Every client left as the compositor stopped
+Defined-By: atomos
+
+As it stops, the compositor asks the session manager to end the graphical session and waits for its clients to leave. The manager answered, and every one of them left: the entry names how many there were and within how many milliseconds of the question they had gone.
+
+What to do: Nothing.
+
+-- ea1faf4f18cd48a591ce11e98073b731
+Subject: Clients were still connected as the compositor ended
+Defined-By: atomos
+
+As it stops, the compositor waits for its clients to leave once the graphical session ends. The entry names how many of them were still connected when the wait was over: they end with the compositor, without saving what they were asked to.
+
+What to do: Nothing, where an app was asked something and waited. An app that never leaves is a defect of that app.
+
+-- bf7a9101f88e42deaaa91158e17edd54
+Subject: The handover frame's logo
+Defined-By: atomos
+
+The compositor takes the screen through the handover frame, which shows the firmware's logo where the firmware drew it, as its BGRT describes it. The entry names the logo's size and place, or that the firmware describes none and the frame is black.
+
+What to do: Nothing.
+
+-- 9855de154a2a45df884d6f633babc87f
+Subject: A picture of the compositor's own is not drawn
+Defined-By: atomos
+
+A picture the compositor draws itself -- the firmware's logo, the pointer, the overview's close button, as the entry names it -- could not be read or uploaded to the GPU, for the reason it says, and is not drawn: the handover frame is black, or the pointer or the button is missing.
+
+What to do: Where the pointer's theme is missing, the image is damaged: update it. Otherwise report the entry with the compositor's drawing entries.
+
+-- 6d1f9bc85c49421a8bad45eb3bdcdf79
+Subject: The screen is revealed from its first frame
+Defined-By: atomos
+
+The compositor starts no client of its own -- a kiosk's, whose program is no shell -- so nothing is coming that is worth a wait: the handover frame reveals the content from the first frame on.
+
+What to do: Nothing.
+
+-- dab7dbab9b3247f7863655936bf6a4eb
+Subject: A client drew, and the screen is revealed
+Defined-By: atomos
+
+The handover frame covered the content until a client drew -- the shell or the greeter -- and a frame now shows a client's surface: the content is revealed.
+
+What to do: Nothing.
+
+-- 46ad13c4d0d64026a54fc0c4b9d30dc1
+Subject: No client drew in time, and the screen is revealed as it is
+Defined-By: atomos
+
+The handover frame waits for the shell or the greeter to draw, at most the milliseconds the entry names from the first frame. None drew by then, and the content is revealed as it is: the background, without the top bar.
+
+What to do: Read the entries of the shell's parts or the greeter: one of them failed or started slowly.
+
+-- bde8a3b6fe13439cbf32374edc58da92
+Subject: How the handover frame's passage is drawn
+Defined-By: atomos
+
+The handover frame reveals and conceals the content through a passage, which fades where the screen draws fast enough for it, and is drawn at once where it does not. The entry says which, and what the screen's pace was judged by.
+
+What to do: Nothing.
+
+-- 53082d630f374396b5a11578df67c976
+Subject: The content was revealed
+Defined-By: atomos
+
+The handover frame's passage revealed the content: the entry names over how many milliseconds and in how many frames, two of which are a cut and three or more a fade.
+
+What to do: Nothing.
+
+-- 4e7f205856f047a2b5306678baa01661
+Subject: The content was concealed
+Defined-By: atomos
+
+The handover frame's passage concealed the content as the compositor gives the screen up: the entry names over how many milliseconds and in how many frames, two of which are a cut and three or more a fade.
+
+What to do: Nothing.
+
+-- 3a6e842a38ed47c49abfeb248cfe2cce
+Subject: The screen was given up before its content was concealed
+Defined-By: atomos
+
+As it stops, the compositor conceals its content behind the handover frame before it gives the screen up. The screen did not show it concealed within the milliseconds the entry names, and is given up as it is: the next holder of the screen may show a window of this session for a moment.
+
+What to do: Nothing, where the machine was busy. Where it comes again, report it with the compositor's frame entries.
+
+-- b3b66476820e49ac9d4fdd59f12db629
+Subject: The handover frame is left on the screen
+Defined-By: atomos
+
+As it ends, the compositor leaves the handover frame on the screen for its next holder -- the greeter's compositor, or the console -- so that nothing of this session shows in between.
+
+What to do: Nothing.
+
+-- 63799331d7f2400b9ec656feca2df935
+Subject: The handover frame could not be left on the screen
+Defined-By: atomos
+
+As it ends, the compositor could not leave the handover frame on the screen, for the reason the entry says: the kernel may show the console's picture before the next holder draws.
+
+What to do: Report the entry with the machine's GPU and kernel.
+
+-- 33da587568fc4792a5aa08c24114582e
+Subject: No top bar was shown in time
+Defined-By: atomos
+
+A session that took its screen from the firmware holds an application's window until the top bar is shown, so that no window moves under a click as the bar comes. No bar was shown within the milliseconds the entry names, and the windows are placed without its room.
+
+What to do: Read the top bar's entries: it failed or started slowly.
+
+-- 58f3c1622ae14ae3ae7c2d8d7f57601d
+Subject: A monitor is shown
+Defined-By: atomos
+
+The compositor shows a monitor connected to the GPU: the entry names its connector, whether it is built in, its make and model, its mode and its scale.
+
+What to do: Nothing, where the picture is right. Where a monitor shows the wrong resolution or size, this entry says the mode and scale the compositor chose from its EDID: report it with the monitor's make and model.
+
+-- f0595998e7904eacbc81e06b4f5a30cb
+Subject: A monitor connected is not shown
+Defined-By: atomos
+
+A monitor is connected and the compositor does not show it, for the reason the entry says: it lists no mode, no CRTC or plane of the GPU is free to drive it, or the GPU refused its mode.
+
+What to do: Connect the monitor to another port, or fewer monitors to the GPU. A monitor that lists no mode has a fault of its own or of its cable.
+
+-- 94f0460be11c47a3a0b813eed68243cc
+Subject: No monitor can be shown
+Defined-By: atomos
+
+The compositor read the GPU's monitors again and found none it can show: the monitors shown last are kept.
+
+What to do: Connect a monitor, or see the entries before this one for why the connected ones are not shown.
+
+-- 26de78545249416b98ca0790bcc7a802
+Subject: A monitor's EDID could not be read
+Defined-By: atomos
+
+A monitor's EDID -- its make, model, size and modes -- could not be read, for the reason the entry says: the monitor is shown with what the kernel says of it, and may be given a scale that does not fit it.
+
+What to do: Nothing, where the monitor shows well. A monitor whose EDID never reads has a fault of its own or of its cable.
+
+-- b5f5eac8db0f4dcd91f26461fb62bab8
+Subject: The monitors shown changed
+Defined-By: atomos
+
+A monitor was plugged in or out, and the compositor lays its windows out on the monitors the entry names.
+
+What to do: Nothing.
+
+-- b219c2d76020406193f8cef7c49474a4
+Subject: A monitor is not told to the clients
+Defined-By: atomos
+
+The compositor draws on the monitor the entry names, and could not describe it to the clients as a Wayland output, for the reason it says: no client can place a window there by its own choice.
+
+What to do: Report the entry with the monitor's make and model.
+
+-- 66c4582cd4e1423488e3043a56dddb41
+Subject: How the pointer is shown
+Defined-By: atomos
+
+The compositor shows the pointer on each monitor's cursor plane, where the GPU has one that fits it, so that it moves without a frame; or draws it into the frames, as the entry says and why.
+
+What to do: Nothing.
+
+-- e21abf42edd64a759670e3ae64c6be80
+Subject: The pointer is drawn into the frames from now on
+Defined-By: atomos
+
+The GPU refused the pointer on its cursor plane, for the reason the entry says, and the compositor gives the cursor planes up for the rest of the session: the pointer is drawn into the frames, and moves with them.
+
+What to do: Report the entry with the machine's GPU and kernel.
+
+-- b315da69dfa04484bca8cce108aab969
+Subject: The screen failed, and the compositor goes on
+Defined-By: atomos
+
+The screen failed in what the entry names -- reading the monitors again, moving the pointer -- for the reason it says; the compositor serves on as it was.
+
+What to do: Where it comes again, report the entry with the machine's GPU and kernel.
+
+-- f3b11744785a4fddb486e4f31ffe86f2
+Subject: A frame was shown before the GPU drew it
+Defined-By: atomos
+
+A frame of the monitor the entry names was shown before the GPU finished drawing it, or though the GPU failed to draw it, as the entry says: the monitor may have shown a torn or wrong picture. It is said once a monitor until its frames are right again.
+
+What to do: Report the entry with the machine's GPU and kernel: the driver did not wait for the buffer's fences, or reset the GPU.
+
+-- 4db612b9a62b4dad8f920f8390f56605
+Subject: A frame waits for its page flip
+Defined-By: atomos
+
+A frame of the monitor the entry names has waited the milliseconds it names for its page flip: the GPU has not finished drawing it, or the display has not shown it. Nothing more is drawn there until it has.
+
+What to do: Where the monitor stays frozen, report the entry with the kernel's log: the GPU hung.
+
+-- cad123015dd5493383375c51cdab6af8
+Subject: A frame was dropped, as the screen is another session's
+Defined-By: atomos
+
+The GPU refused a frame for want of its master, which logind gave another session before it told this one: the frame is dropped, and the session draws again once it is in front.
+
+What to do: Nothing.
+
+-- 14d142a20afd48548b7f41dcf27516e9
+Subject: The check of every frame was switched on or off
+Defined-By: atomos
+
+SIGUSR1 switched the check of every frame drawn by its damage against it drawn whole on or off, as the entry says. While it is on, each frame is drawn twice.
+
+What to do: Nothing; send SIGUSR1 again to switch it back.
+
+-- e68f274b88054c739d6f1410a6991b97
+Subject: A frame drawn by its damage was wrong
+Defined-By: atomos
+
+The check of every frame found a frame drawn by its damage that differs from it drawn whole, in the pixels and the rectangle the entry names: the compositor drew too little, and the next frame is drawn whole.
+
+What to do: Report the entry as a defect of atomos, with what was on the screen.
+
+-- 291ea8e6d4c140f19c4430b374e8cb28
+Subject: The screen is off for want of input
+Defined-By: atomos
+
+A kiosk turns every monitor off after the seconds without input the entry names, as its configuration says.
+
+What to do: Nothing; any input turns it on.
+
+-- 2dc734fbaefc4e31afe5e198da146867
+Subject: The screen is on again
+Defined-By: atomos
+
+The monitors turned off for want of input are on again, for the reason the entry says: input woke them, or the session is in front again.
+
+What to do: Nothing.
+
+-- 5b398d168e4d45b595c3729158fb67d7
+Subject: The screen could not be turned off
+Defined-By: atomos
+
+The monitors were to be turned off for want of input, and the GPU refused, for the reason the entry says: they stay on, and it is tried again after the same time.
+
+What to do: Report the entry with the machine's GPU and kernel.
+
+-- d932d7232cad401f9d2be460bdaec64a
+Subject: The session is in front again
+Defined-By: atomos
+
+logind gave the screen and the seat back to this session: the compositor draws again and reads the input devices.
+
+What to do: Nothing.
+
+-- 12db426ab32a419f9892bcb464b629cd
+Subject: The session is away from the front
+Defined-By: atomos
+
+Another session or the console has the screen and the seat, since logind switched to it or as this session started, as the entry says: the compositor draws nothing and reads no input until it is in front again.
+
+What to do: Nothing.
+
+-- b7d539122ad944658400f8a75095edeb
+Subject: A switch of the virtual terminal was not made
+Defined-By: atomos
+
+A switch to the virtual terminal the entry names was asked -- Ctrl+Alt+F1 to F12, or a kiosk's administrator's chord -- and logind did not make it, for the reason the entry says: the session has no seat, or logind or atomos's authority refused.
+
+What to do: Nothing, where the switch was not allowed. Otherwise read logind's entries.
+
+-- 5d6e70774b9a4fdaa34ed2278cc234ab
+Subject: A switch of the virtual terminal was accepted but not done
+Defined-By: atomos
+
+logind accepted a switch of the virtual terminal, and the session was still in front the milliseconds the entry names later: the compositor draws its screen again rather than leave it dark.
+
+What to do: Read logind's entries for why the switch was not done.
+
+-- 359e3a93b30648daa087cc781bb5c196
+Subject: A client could not be served
+Defined-By: atomos
+
+A client connected and the compositor could not serve it, for the reason the entry says: its connection is closed.
+
+What to do: Start the program again. Where it stays, report the entry.
+
+-- 25a5c7782caf4fc9b1ebc5a730bda3f6
+Subject: A client was disconnected for what it did
+Defined-By: atomos
+
+The compositor disconnected the client the entry names, for the reason it says: the compositor failed in serving it, its requests kept the compositor longer than a client may, or it held more objects than a client may. Its windows are gone; every other client goes on.
+
+What to do: Start the program again. Where it comes again, report the entry against the program, or against atomos where the compositor failed.
+
+-- 7ab7a741c2744776b31d932343a71cdf
+Subject: A sandboxed app's socket was given up
+Defined-By: atomos
+
+A sandboxed app's own Wayland socket could not be listened on, for the reason the entry says, and is given up: the app the entry names connects to the compositor no more.
+
+What to do: Start the app again.
+
+-- a3e1eb8a2ea747ce90ae3bfd8ab65e35
+Subject: A client's buffer was refused
+Defined-By: atomos
+
+A client attached a buffer the compositor could not take or read -- a DMA-BUF it could not import, or a buffer it could not show -- for the reason the entry says: the surface keeps its last picture. A DMA-BUF that could not be imported is said once for its client, any other refusal once for each surface and reason.
+
+What to do: Report the entry against the program whose window shows nothing new.
+
+-- 2382f9b5f7b94608bad62e10bff627b3
+Subject: A window is not told to the shell
+Defined-By: atomos
+
+The compositor tells the shell's parts every window, with its title and application. The window the entry names could not be told, for the reason it says: it is missing from the overview, the switcher or the dock.
+
+What to do: Report the entry against the program whose window it is.
+
+-- d9ed7e9ef70a4bcd807746db6f2fb6a7
+Subject: A part of the shell connected
+Defined-By: atomos
+
+A client connected from a unit of the shell's own -- the top bar, the overview, the dock and the like -- and is served as that part, with what only it may do. The entry names the part, its process and its unit.
+
+What to do: Nothing.
+
+-- bd51283c8e9344e5b355f46d9a54c378
+Subject: A client's unit could not be told
+Defined-By: atomos
+
+The compositor tells a part of the shell by the unit its process runs in, which could not be read for a client that connected, for the reason the entry says: it is served as a public client. Where it was a part of the shell, that part does not work.
+
+What to do: Where a part of the shell is missing, log out and in again, and report the entry.
+
+-- ae387cd7d48241df805ee104358d11a0
+Subject: A program does not respond
+Defined-By: atomos
+
+The program the entry names did not answer the compositor's ping within the milliseconds it names. An application's window is shown as not responding, and the person may wait or end it; a kiosk's program is shown as it is; a privileged client is asked again at its next input.
+
+What to do: Wait for the program, or end it from its window. A program that often stops responding has a defect of its own.
+
+-- 3361c56f500c45909167a8590476e8ad
+Subject: A part of the shell did not respond and was ended
+Defined-By: atomos
+
+The part of the shell the entry names did not answer the compositor's ping in time, and was ended through the pidfd its connection carries: its unit starts it again. The entry says how it was ended; at the error level, its process may be left running.
+
+What to do: Nothing, where it came back. Where it comes again, report the part's entries.
+
+-- 8c38c2197c0848b7a7fe8a7d28e7fcd3
+Subject: A program responds again
+Defined-By: atomos
+
+A program shown as not responding answered its ping, the milliseconds the entry names after it was sent: it is shown as responding again.
+
+What to do: Nothing.
+
+-- a966aaf516634ec395583f99668d6f68
+Subject: The person waits for a program
+Defined-By: atomos
+
+The person chose to wait for the program the entry names, which did not respond: it is asked again.
+
+What to do: Nothing.
+
+-- e8af8f0d23414ed38784a51d4990a524
+Subject: The person ended a program that did not respond
+Defined-By: atomos
+
+The person chose to end the program the entry names, which did not respond, and it was ended through the pidfd its connection carries. The entry says how; at the error level, its process may be left running.
+
+What to do: Nothing. Where its process was left running, end it from a terminal.
+
+-- b8b5bd47820547adaee51809f43b38b8
+Subject: A menu's grab was refused
+Defined-By: atomos
+
+A client asked a grab for a popup -- a menu -- with an input event that does not allow one: the serial the entry names is not the last press of its client while it had the focus. The popup is dismissed, as Mutter dismisses it.
+
+What to do: Nothing, where no menu was opened. A menu that never opens is a defect of its program.
+
+-- a28f18fa0cb74b04984f8e32b3e1292b
+Subject: A drag was refused
+Defined-By: atomos
+
+A client asked to start a drag with an input event that does not allow one: the entry names the serial it named, the last press of a button, the buttons held and whether the pointer's grab is on its window.
+
+What to do: Nothing, where no drag was begun. A drag that never starts is a defect of its program.
+
+-- 2de874ee6eaf4f2eac6b6b30a1dee7d3
+Subject: A drag began
+Defined-By: atomos
+
+A client began a drag and drop: the pointer carries it until it is let go.
+
+What to do: Nothing.
+
+-- a1ec7eb9c19d4f649051cd11f5c9c2f7
+Subject: A drag ended
+Defined-By: atomos
+
+A drag and drop ended, as the entry says: dropped, cancelled over no window or a target that took nothing of it, or ended as its source went.
+
+What to do: Nothing.
+
+-- 77f70322fd424052b63d17a8a6c968a6
+Subject: An application's window was shown the first time
+Defined-By: atomos
+
+The frame that first showed an application's window was presented. The entry names the window's process, the application's ID, the presentation's time in microseconds of CLOCK_MONOTONIC and the processor time the process had spent by then: what an app's start is measured by.
+
+What to do: Nothing.
+
+-- e5c86960abca4906998cbf506f4c06a9
+Subject: The login screen's greeter was started
+Defined-By: atomos
+
+A greeter's compositor started the greeter from the program the entry names, on the connection it made for it, and serves it alone.
+
+What to do: Nothing.
+
+-- 20b35f30c53348bbb1d9930a13de9ce6
+Subject: The login screen's greeter could not be started
+Defined-By: atomos
+
+A greeter's compositor could not start the greeter from the program the entry names, for the reason it says, and ends: nobody can log in at the screen until the login daemon starts it again.
+
+What to do: The greeter is part of the image: where it is missing or cannot run, the image is damaged -- update it. Report the entry where it stays.
+
+-- 50d5f236ba8a45f68151cd24fad14919
+Subject: The login screen's greeter ended
+Defined-By: atomos
+
+The greeter ended as the entry says -- with its exit status, or by a signal -- and its compositor ends with it, with the greeter's status as its own.
+
+What to do: Nothing, where a person logged in. Where it ended by a signal or a failure, read the greeter's entries.
+
+-- 45ae6d394f47492b846f6052b61c5f35
+Subject: A second client of the kiosk was refused
+Defined-By: atomos
+
+A kiosk's compositor serves one client at a time, its program. Another connected while the program is connected, and was refused.
+
+What to do: Nothing, where the kiosk's program shows. Otherwise see what else connects to the kiosk's socket.
+
+-- 566f2d5426e445f38d75d745c61c5078
+Subject: The kiosk's program connected
+Defined-By: atomos
+
+The program of the kiosk's own unit connected to the kiosk's compositor, which shows it full screen on the primary monitor.
+
+What to do: Nothing.
+
+-- c794984932544efd8bea2fd73d8f6092
+Subject: The kiosk's program left
+Defined-By: atomos
+
+The kiosk's program closed its connection: the screen shows the background until its unit starts it again and it connects.
+
+What to do: Nothing, where it comes back. Otherwise read the entries of the kiosk's program's unit.
+
+-- 29ff0878aab84d5fa333d411ae5b4562
+Subject: The kiosk's program showed its first frame
+Defined-By: atomos
+
+A frame of the primary monitor showed the kiosk's program's window the first time since it connected: the entry names how many milliseconds after.
+
+What to do: Nothing.
+
 -- dfbc3be1a8f14b7fba2f50113d2e830a
 Subject: A helper could not confine itself and ended
 Defined-By: atomos
@@ -111,6 +1391,294 @@ Defined-By: atomos
 At every start, before the kernel's settings are applied and the firewall's ruleset is loaded, the connection table and the SYN proxy's thresholds are sized for the machine's memory. That could not be done, for the reason the entry gives -- the memory not known, or the program given arguments its unit does not give -- and the machine keeps the least table the build wrote, whose size the entry names: a machine under many connections at once drops new ones sooner than its memory would allow.
 
 What to do: Read the reason the entry gives. Where the memory could not be read, see the kernel's entries of the same start; the claim firewall:connection_table says which table the machine holds.
+
+-- 858e5aa3ef404ff7b719184e34967512
+Subject: A shell starts in the home, not in the directory asked for
+Defined-By: atomos
+
+The Console was asked to open a shell in the directory the entry names, whose name is not UTF-8: neither the session bus nor the service manager, whose working directory is a string, can be told it. The shell starts in the person's home instead.
+
+What to do: Rename the directory to a name in UTF-8, or change to it in the shell.
+
+-- 3920c4a9cbfb4205869e0ac2cf059767
+Subject: A shell's end said by another than the host service was passed over
+Defined-By: atomos
+
+The Console ends a tab where atomos-console-host, the service that started its shell, says the shell ended. A connection of the session bus the entry names said such an end, and it is not the service -- or whether it is could not be asked of the bus, for the reason the entry says. The end was passed over, and the tab runs on.
+
+What to do: Nothing, where it happens once as the service is started again. Otherwise find the program behind the connection the entry names: it pretends to be the Console's host service.
+
+-- bd289445ddba4f1997a74449d3894e05
+Subject: A tab's shell could not be started
+Defined-By: atomos
+
+The Console asks atomos-console-host to start each tab's shell on the host, and the shell could not be started, for the reason the entry says: the service could not be reached or refused, or its terminal could not be taken. The tab stays open and says why, and runs nothing.
+
+What to do: Read the reason; where the service refused, its own entry (console-host-call-refused) says why. Open a new tab to try again.
+
+-- 1571dbe381d94da380d3fc2ed585af3d
+Subject: What runs in a tab's shell could not be inspected
+Defined-By: atomos
+
+The Console asks atomos-console-host what runs in a tab's shell -- another user's rights, another machine, the commands beside the shell -- when its contents change and before the tab closes. The service did not answer, for the reason the entry says: the tab's header shows no such status, and closing it does not warn of commands that would end with it.
+
+What to do: Nothing, where it happens once. Where it stays, read atomos-console-host's entries just before this one.
+
+-- c1355175eaea4af7aeee378a31d5ce6d
+Subject: A link or a folder could not be opened from the Console
+Defined-By: atomos
+
+The person asked to open a link in a tab, or to show a shell's directory in the file manager, and it could not be done, for the reason the entry says: no app is set for it, or the app could not be started. The Console said so in a toast.
+
+What to do: See that an app is installed and chosen for the kind of link -- a web browser, the file manager -- and try again.
+
+-- 904a89b450ee4e95a0e44400bce73dcc
+Subject: The clipboard could not be read for a paste
+Defined-By: atomos
+
+The person asked to paste into a tab, and the clipboard's text could not be read, for the reason the entry says: what the clipboard holds is no text, or the app that holds it did not hand it over. Nothing was pasted, and the Console said so in a toast.
+
+What to do: Copy the text again, and paste it again.
+
+-- 696ee896812c40b1b91056f98f858d50
+Subject: A search in a tab was refused
+Defined-By: atomos
+
+A search in a tab is a pattern of PCRE2 that matches the text the person typed, literally: every character PCRE2 reads as syntax escaped. PCRE2 refused the pattern, for the reason the entry says, and the tab searches for nothing.
+
+What to do: Search for a shorter text. Where the text is short, the refusal is a defect of atomos: report the entry with the text searched for.
+
+-- 3acfb95e8fc34e58bb4a0bbb613d93c3
+Subject: A link pattern of the Console's was refused
+Defined-By: atomos
+
+The Console finds links in a tab's text -- addresses of the web, of mail, of files -- by patterns of its own, which PCRE2 compiles as a tab opens. One was refused, for the reason the entry says, and links of its kind are neither underlined nor opened.
+
+What to do: The patterns are part of the program: report the entry as a defect of atomos.
+
+-- 6cf1e5bde9094fd996504150f7437b23
+Subject: The Console's host service ended
+Defined-By: atomos
+
+atomos-console-host, the person's atomos-console-host.service, which starts the shells of the Console's tabs on the host, ended with a failure, for the reason the entry says: no session bus is named in DBUS_SESSION_BUS_ADDRESS, the bus failed, de.ts13.atomos.ConsoleHost is owned by another process, or the person's service manager could not be followed. A shell it started runs on, but its end is said only once the service runs again, which the bus starts it for at the Console's next call; until then the Console opens no new tab.
+
+What to do: Where another process owns de.ts13.atomos.ConsoleHost, end it. Where the service manager could not be followed, read the person's systemd entries just before this one.
+
+-- bcc6b39d2c3c4e399b7d4ece33044fcc
+Subject: A shell was started for the Console
+Defined-By: atomos
+
+The Console asked for a shell, and the service started the person's shell -- or the command the Console was asked to run -- on the host, as the unit the entry names, for the Console's app unit it names, and handed the Console its terminal.
+
+What to do: Nothing.
+
+-- 1d15387955384369ad4ede00d6e927d1
+Subject: A shell the Console started ended
+Defined-By: atomos
+
+The main process of the shell of the unit the entry names ended, as its code and status say -- the waitid(2) code 1 an exit with its status, 2 and 3 a signal by its number -- and the service told the Console, which shows the tab's shell ended. A job the shell left behind may run on in the unit.
+
+What to do: Nothing.
+
+-- 3ec0ed8f02b448438479254c7c6b9e7b
+Subject: A call of the Console's host service was refused
+Defined-By: atomos
+
+The service refused the call the entry names, and answered it with the reason the entry says: a caller that is not the Console's own app unit as the image installs it, a call of a form the interface does not take, a method the service does not have, or a shell that could not be started -- its terminal not opened or its unit's start refused or not done in time. Nothing was started for it.
+
+What to do: Where the caller is no Console, find the program the caller's unit names: only the Console may start a shell. Where a start was refused, read the person's systemd entries just before this one.
+
+-- d8e80ce1d77c4472aabe6127bdda6353
+Subject: Whether a shell ended could not be read
+Defined-By: atomos
+
+Once idle, the service reads from the person's service manager whether the main process of each shell it started ended, should the manager not have said so. For the unit the entry names the manager could not say, for the reason the entry says: the shell is kept, and asked about again the next time, and the service runs on.
+
+What to do: Nothing, where it is said once. Where it is said again and again, read the person's systemd entries for the unit the entry names.
+
+-- e1ef5db070644a6c93307cc090084815
+Subject: The scan service refused the Document Scanner
+Defined-By: atomos
+
+The Document Scanner asks the scan service, atomos-scand, for the scanners and to scan. A request was refused, or the service could not be reached, for the reason the entry says: no such scanner, a scanner busy, its key not confirmed or changed, or a failure of the scanner's. A dialog said what failed and what to do, or asked the person to confirm the scanner's key; nothing was scanned.
+
+What to do: Do what the dialog said. Where the service could not be reached, read the entries of atomos-scand.socket and atomos-scand.
+
+-- 6920898abbf54bf7ac5a4a1fc6d75197
+Subject: A scanned document could not be saved
+Defined-By: atomos
+
+The person saved the scanned pages as a document, and it could not be written, for the reason the entry says: its folder could not be written, its disk is full, or a page could not be encoded. An alert said so; the pages stay in the window, and in its draft.
+
+What to do: See whether the folder may be written and its disk has room, then save again, or save elsewhere.
+
+-- ba3a78bb48004a3083b1bda2aa9ea6c2
+Subject: The Document Scanner's draft could not be kept
+Defined-By: atomos
+
+The Document Scanner keeps the pages of a document not saved as a draft, in ~/.local/state/atomos-document-scanner/draft, so that they outlive the program, and removes it once the document is saved or discarded. The draft could not be written or removed, for the reason the entry says: the pages are held only while the program runs, or a draft no longer needed stays until the next change replaces it.
+
+What to do: See whether ~/.local/state/atomos-document-scanner may be written and its disk has room, and save the document.
+
+-- 1814ed9bb0164972ba016052fbafb3a2
+Subject: The Document Scanner's draft could not be read back
+Defined-By: atomos
+
+The Document Scanner reads back, as it starts, the draft of the document a run before it did not save, from ~/.local/state/atomos-document-scanner/draft. It could not be read, for the reason the entry says: the window starts empty, and the draft is left alone until the next change replaces it.
+
+What to do: Where the entry names a cause of the disk, see to it, and start the Document Scanner again before scanning anew. A draft of another form is a defect of atomos: report it.
+
+-- 268cf5aaeeaa422383f9d7430e15409b
+Subject: A file the shell's search found could not be opened
+Defined-By: atomos
+
+Files offers the files of the home folder to the shell's search, and opens the one the person chooses: a folder in a window of Files, a file in the app of its type. The result chosen was not opened, for the reason the entry says with the result: it names no file of the home folder, the file is gone, no app opens its type, or the app could not be asked to open it.
+
+What to do: Search again: a file moved or deleted since is found anew or no more. Where no app opens the file's type, install one, or open the file from an app.
+
+-- 1082c6bfdd674dc9b88d11f42ba41cf7
+Subject: The stars of files moved could not follow them
+Defined-By: atomos
+
+Files keeps the files the person starred in a list in the person's data directory, and carries a star along as a file or a folder above it is moved or renamed. The list could not be read or written, for the reason the entry says: the move stands, but the files moved no longer show their stars, and Starred does not list them.
+
+What to do: See whether the person's data directory (~/.local/share) can be written and the disk has room; then star the files moved again.
+
+-- 7a64f7094a224093ac10fad28e78cc86
+Subject: The forecasts service could not start
+Defined-By: atomos
+
+atomos-forecasts is started by systemd for its socket, atomos-forecasts.socket, with the cache directory systemd makes for it, reads the machine's accounts, whose persons it holds forecasts for, and takes no argument but --version. It ended at once, for the reason the entry says: it was given an argument, systemd handed it no socket or named no cache directory, or the accounts could not be read -- read as none, they would take every person's forecasts away. No forecast is answered until it starts.
+
+What to do: Where a person started it by hand, nothing: it is started by its socket. Otherwise read the cause; a unit that hands it no socket or no cache directory is a fault of the version, and accounts that cannot be read a fault of the machine.
+
+-- a76c6ea8a50842ddb0ca2387e956dadf
+Subject: A connection to the forecasts service was turned away
+Defined-By: atomos
+
+The forecasts service answers each connection on a thread of its own, for the user the kernel names as its peer. A connection was answered TooMany and closed, for the reason the entry says: the kernel could not name its caller, or no thread could be started for it. The program that connected may ask again.
+
+What to do: Where no thread could be started, the machine is short of memory or of processes: see what holds them. Where a caller could not be named, read the cause.
+
+-- 03363ca7f051409e8ad1d996ff0e3aa2
+Subject: Forecasts no longer needed were taken away
+Defined-By: atomos
+
+Each start of the forecasts service sweeps its cache before it answers anything, so that nothing of a person outlives its need: a forecast its person last asked for a day ago or longer is taken away, and so are the forecasts of an account the machine no longer has. The entry says how many files or directories went, and names neither a person nor a place.
+
+What to do: Nothing.
+
+-- 35d351f1c1f943ca9bc022667a0a3f06
+Subject: The forecasts service could not sweep its cache
+Defined-By: atomos
+
+Each start of the forecasts service sweeps its cache, taking away what no person needs any more. The cache directory, or an entry of it, could not be read or taken away, for the reason the entry says: what it holds stays until a later start sweeps it. The service serves on.
+
+What to do: See that /var/cache/atomos-forecasts and what is in it belong to the service's user and can be written; remove an entry the service did not make while it is stopped.
+
+-- 02fd476f44b6446fb9f73ca91801317f
+Subject: The forecasts service's state could not be read
+Defined-By: atomos
+
+The forecasts service keeps what its limits are judged by -- the cells asked of MET Norway in the last hour, each one's wait after a failure, and MET's own request to wait -- in a file beside its cache. It could not be read, for the reason the entry says. Its limits fail closed: for an hour, the longest any of them remembers, MET is asked nothing, and that is kept so that no start lifts it. What is held is answered all the same.
+
+What to do: Nothing, where the file was damaged once: the hour ends by itself. Where it happens at every start, see that /var/cache/atomos-forecasts can be written and keeps what is written.
+
+-- 4a679bae87a142888efbaf58e52091e0
+Subject: The forecasts service's state could not be kept
+Defined-By: atomos
+
+The forecasts service keeps each change of its state -- a cell asked, a wait, MET Norway's request to wait -- before it asks MET, so that a start does not forget a limit. The change could not be written, for the reason the entry says: it holds in memory and is written with the next change, and the call that made it is answered Unavailable with the cause state, unless a forecast is held for its caller.
+
+What to do: See that /var/cache/atomos-forecasts can be written and the disk has room.
+
+-- f57d9e49b178418389ba7bcc8cc81ff7
+Subject: A forecast held for a person could not be read
+Defined-By: atomos
+
+The forecasts service holds each person's forecasts in a file of the person's own in its cache. One could not be read, for the reason the entry says by the file's role and the kind of the fault alone -- never by the person or the place. A call for the forecast held is answered that none is held; a call for a forecast fetches it again, where the limits allow, and writes the file anew.
+
+What to do: Nothing, where it happens once. Where it stays, see that /var/cache/atomos-forecasts belongs to the service's user and can be read.
+
+-- bdc3f884f1534b24bff7545f7d61acd3
+Subject: A forecast held for a person could not be written
+Defined-By: atomos
+
+The forecasts service writes a person's forecast to the person's file in its cache when MET Norway gives it -- said as an error where that fails: the forecast is answered, and asked again at the next call -- and marks the file asked when the person asks for it again -- said as a warning where that fails: the forecast is taken away a day after it was last marked. The entry says which, by the file's role and the kind of the fault alone.
+
+What to do: See that /var/cache/atomos-forecasts can be written and the disk has room.
+
+-- 2e57a0682fa843f0912d0c8a029b1418
+Subject: A forecast was not fetched, past the service's bounds
+Defined-By: atomos
+
+The forecasts service asks MET Norway for at most 60 cells in a rolling hour, and for at most 40 distinct cells of one user's, so that no program on the machine makes it a scanner of MET's grid; it fetches nothing for a caller of no account of the machine's. A call past one of these was answered TooMany; the entry says which bound.
+
+What to do: Nothing, where it happens now and then. Where one user's calls meet the bound often, a program of that user's asks for many places: find it.
+
+-- 616a5c82ac8744ff941f9cfd50253096
+Subject: MET Norway gave a forecast
+Defined-By: atomos
+
+The forecasts service asked MET Norway for a cell's forecast, and was given one -- 200, or 203 for a product MET deprecated -- or told that the one held is unchanged, 304. The entry says MET's status and how long the forecast is current, from MET's Expires; it names no cell and no user.
+
+What to do: Nothing.
+
+-- a35bee19560940028c257e89730fe053
+Subject: MET Norway gave no forecast
+Defined-By: atomos
+
+The forecasts service asked MET Norway for a cell's forecast and was given none: the network or MET failed, MET answered with what is no forecast, or said a forecast is unchanged that the service no longer holds -- the entry says which. The caller is answered with the forecast held, past its time, or Unavailable; the cell is not asked again for the caller until the wait the entry says is over, which doubles with each failure of the network in a row up to half an hour.
+
+What to do: Nothing, where the machine was offline. Where it stays, see that the machine reaches api.met.no over HTTPS.
+
+-- 96aed0c732674666a6758b201f8b5ba8
+Subject: MET Norway asked the forecasts service to wait
+Defined-By: atomos
+
+MET Norway answered 429, too many requests, or 403, refused, as its terms say it does to a client that asks too often or identifies itself wrongly. The forecasts service asks nothing of MET for the time the entry says -- ten minutes after a 429, an hour after a 403 -- and keeps that in its state, so that a start does not lift it. Forecasts held are answered meanwhile.
+
+What to do: Nothing, after a 429 now and then. After a 403, or a 429 again and again, report it: MET may have changed its terms, or refuses the service's identification.
+
+-- 7e77d75053c74d41a09d493f36a8dcff
+Subject: MET Norway deprecated the forecast product the service asks
+Defined-By: atomos
+
+MET Norway answered 203: the product the forecasts service asks for, locationforecast 2.0, is deprecated, and will be withdrawn. The forecast it gave is read and answered as before. Said once a day while it lasts.
+
+What to do: Update the machine: the forecasts service is to move to the product's successor. Where no update does, report it.
+
+-- a00a01075605412f88019491ecdfd27a
+Subject: The login screen was started without its login daemon
+Defined-By: atomos
+
+The compositor in greeter mode connects to the login daemon and hands the connection to the login screen it starts, as the descriptor ATOMOS_LOGIN_SOCKET names. The variable was not set, named another descriptor, or the descriptor was no connection -- the entry says which -- and the login screen ended with status 69 (EX_UNAVAILABLE) before it showed anything. Its unit starts it again with a new connection, and after three failures in a minute starts the recovery console instead.
+
+What to do: Where a person started atomos-greeter by hand, nothing: only the compositor starts it. Otherwise read the compositor's and the login daemon's entries before this one, and report the entry as a defect of atomos.
+
+-- 2c61216084814b188c8ca66f297efd1f
+Subject: The login screen lost its login daemon
+Defined-By: atomos
+
+The login screen asks the login daemon for the people to list and the steps of a login, over the connection the compositor handed it. The connection failed, the daemon did not answer in time, or it answered what ends the connection -- a reply that could not be read, one to no call, or an error no such call is answered with; the entry says which. The login screen showed "Authentication error", started no session, and ended with status 69 (EX_UNAVAILABLE); its unit starts it again with a new connection, and after three failures in a minute starts the recovery console instead.
+
+What to do: Read the login daemon's entries (atomos-login) just before this one: where it ended, it is started again. A reply that could not be read is a defect of atomos: report the entry.
+
+-- 68c50e6e7351454d86de79c3538ac0b2
+Subject: The login screen's power menu offers nothing
+Defined-By: atomos
+
+The login screen offers to power off and to restart the machine where logind, on the system bus, lets its session. The system bus could not be reached, for the reason the entry says, and the power menu offers neither; logging in works.
+
+What to do: See whether the system bus runs (dbus.service); the login screen asks again as it starts.
+
+-- 067aac32cc334a1fa61774f3db4a06ae
+Subject: logind refused to power off or restart from the login screen
+Defined-By: atomos
+
+A person confirmed powering off or restarting the machine in the login screen's power menu, which asked logind. logind refused or did not answer -- the entry names the action and the cause -- and the machine runs on.
+
+What to do: Where logind refused for an inhibitor -- an update being written, a backup -- wait for it to end and ask again. Otherwise see the polkit rules for the login screen's session.
 
 -- 7d7c86db3e4546c5a5ce95cbb7efa89f
 Subject: A claim of the hardware measured on this machine
@@ -448,6 +2016,78 @@ The writer of the ingress program's clients could not watch Kea's state director
 
 What to do: Read the cause. Kea's state directory, /var/lib/kea, has to be readable by Kea's group, _kea, which the writer is a member of.
 
+-- cd3c535bcebf48b9bcabb4f8933ee1f1
+Subject: The location service could not start
+Defined-By: atomos
+
+atomos-location is started by systemd for its socket, reads the settings the build wrote, /etc/atomos/location, the key of a lookup service that needs one from the credential systemd hands it, and keeps the machine's offset in its state directory; it takes no argument but --version. It ended at once, for the reason the entry says: it was given an argument, systemd handed it no socket, the settings could not be read, the key was not handed or is no key, or the offset could not be kept. No application is told where the machine is until it starts.
+
+What to do: Where a person started it by hand, nothing: it is started by its socket. Where the key is missing or refused, hand the project's key as the entry names it. Settings that do not read, or an offset that cannot be kept, are a fault of the image or of its disk: read the cause.
+
+-- 597b902b5aae43fd9dbc2e54170c2cc8
+Subject: The location service started
+Defined-By: atomos
+
+atomos-location read its settings and serves its socket. The entry says what the settings told it: the lookup service it asks, and at which address, or that it looks nothing up; and which units of a person's session may call it, and what.
+
+What to do: Nothing.
+
+-- c092bbe774cd47f298c52bf82ccddb36
+Subject: The location service drew its offset afresh
+Defined-By: atomos
+
+The location service coarsens the position it gives an application granted an approximate one by an offset of the machine's own, kept in its state directory and moved on each hour, so that averaging its answers finds no more than the grid. The offset kept did not read, for the reason the entry says, and a new one was drawn: an application that kept answers from before could average the two offsets' answers.
+
+What to do: Nothing, where the file was damaged once. Where it happens at every start, see that /var/lib/atomos-location can be written and keeps what is written.
+
+-- c00614b040714f959c68633037c51a62
+Subject: The location service stopped with a failure
+Defined-By: atomos
+
+The location service serves until nobody asked for a minute. It stopped before, for the reason the entry says: the pipe its lookups wake it by or its socket could not be set up, the offset could not be moved on to the hour and kept, or the wait for its socket failed. Every session it held ended; systemd starts it again at the next connection.
+
+What to do: Where the offset could not be kept, see that /var/lib/atomos-location can be written. Otherwise read the cause, and report it where it stays.
+
+-- 1e50837fa6ec49f5a19007b6f9258a37
+Subject: A lookup was asked of no lookup service
+Defined-By: atomos
+
+The location service asks a lookup service only where the project chose one, and refuses every session where it chose none. A lookup was asked all the same, with no service to ask: it was taken as finding nothing, and the sessions waiting for it were given what else is known. This is a defect of atomos.
+
+What to do: Report the entry as a defect of atomos, with the settings in /etc/atomos/location.
+
+-- 58ebc8a0c0d24502b0083a8c4e5eae03
+Subject: A lookup of where the machine is failed
+Defined-By: atomos
+
+The location service asked the lookup service the project chose where the access points around the machine, or its public address, are, and was given no answer, for the reason the entry says by the service's host -- never by what was asked. It asks the next way it has, and gives the sessions what else is known.
+
+What to do: Nothing, where the machine was offline. Where it stays, see that the host the entry names is reachable, and that the project's key, where the service needs one, is valid.
+
+-- 544734e899ef4e539e8bef92ecb9aa94
+Subject: A caller of the location service was refused
+Defined-By: atomos
+
+Only a process of a logged-in person, in one of the units of that person's session the settings name as callers -- the location portal's and the shell's -- may call the location service. A connection of another was closed before a byte of it was read; the entry says why and how many were refused so far, and is said at the first refusal, the second, the fourth, the eighth and on, so that a caller that connects without end fills no journal.
+
+What to do: Nothing, where the entry names a program that is not to ask where the machine is. Where it names the portal or the shell of a person logged in, see that the settings name its unit: that is a fault of the image.
+
+-- 62474b011c104652b7d0c070c2ea9bbf
+Subject: An application asks where the machine is
+Defined-By: atomos
+
+The location portal opened a session of the location service for the application the entry names, which its person granted the machine's position: the service gives it where the machine is, coarsened or exact as granted, for as long as the session lasts, and the shell shows that it is used.
+
+What to do: Nothing.
+
+-- 1b2c44a936744b1aac8dc76afa13b69f
+Subject: An application was told that nothing measures the position
+Defined-By: atomos
+
+An application the entry names asked where the machine is, and the project chose no lookup service, so that nothing can measure it: the session was refused, and the application was told that no source is available. The entry says how many were refused so far, and is said at the first refusal, the second, the fourth and on.
+
+What to do: Nothing, where the project means its machines to give no position. Otherwise choose a lookup service in the project's location.lookup.
+
 -- ddde7bb8294af65ab4d6ee38578b1b48
 Subject: A device reaches this machine directly on a network kept apart
 Defined-By: atomos
@@ -463,6 +2103,134 @@ Defined-By: atomos
 The isolation leak said earlier for the network ATOMOS_NETWORK names has ended: every neighbour this machine still has there in a state the kernel confirmed resolves to the provider's own hardware address. It says that no direct path is known now, not that the switch keeps its ports apart: a device that reaches this machine directly again raises the leak again.
 
 What to do: Nothing, where the switch or access point was set to keep its ports apart. Where nothing was changed, the kernel forgot the device that reached this machine, and the leak is said again when it reaches it directly once more.
+
+-- 9e80cbd5380a4a3b90c02fb01f080f3a
+Subject: The notification daemon serves
+Defined-By: atomos
+
+The notification daemon owns its names on the session bus -- org.freedesktop.Notifications, org.gtk.Notifications and de.ts13.atomos.Notifications1 -- and serves them. The entry says how many notifications it holds from its record, and where the record is kept.
+
+What to do: Nothing.
+
+-- 8f7219a1a1dc46f6b53ca582d37f252d
+Subject: The notification daemon stops
+Defined-By: atomos
+
+The notification daemon was asked to stop by the signal the entry names -- SIGTERM, as the service manager stops it at the end of the session, or SIGINT -- and ends with success, what waited to be written written first.
+
+What to do: Nothing.
+
+-- b26fc9e1b9f54c3f8eebb1c2755649d3
+Subject: The notification daemon ended failed
+Defined-By: atomos
+
+The notification daemon could not start serving, or stopped, for the reason the entry says: no session bus is named (DBUS_SESSION_BUS_ADDRESS), there is no place to keep its record (neither XDG_STATE_HOME nor HOME is set), another program owns one of its names, the bus failed or went away, or its loop could not be made. What waited to be written was written first. No notification is shown, and Do Not Disturb is not known, until it is started again.
+
+What to do: Where its bus went away, the session ended: nothing. Where another program owns one of its names, end that program -- two daemons would split the notifications. Otherwise read the cause, and report the entry as a defect of atomos.
+
+-- 5b58238925b8456bbb8148dfba1b17ce
+Subject: The notification daemon could not read its record
+Defined-By: atomos
+
+The notification daemon keeps the notifications it holds in a record, $XDG_STATE_HOME/atomos/notifications, which it reads as it starts. The record could not be read, for the reason the entry says, and the daemon started with no notifications: those of the last session are lost. It writes the record anew at the next change.
+
+What to do: Nothing, where losing the last session's notifications is acceptable. Where the record was damaged by something else than a full disk or a crash, report the entry.
+
+-- d52e9edf4b3e456890b2fa32111ca407
+Subject: The notification daemon could not write its record
+Defined-By: atomos
+
+The notification daemon writes its record within a second of each change, so that a restart keeps the notifications. A write failed, for the reason the entry says. The daemon serves on from its memory, tries again each second without saying so again, says when a write succeeds, and tries once more as it stops, which is said again where it fails: what it could not write by then is lost with the daemon.
+
+What to do: See whether the disk holding ~/.local/state has room and the directory atomos/notifications in it can be written.
+
+-- 97de1fbcbd0349509b9041991590d20e
+Subject: The notification daemon writes its record again
+Defined-By: atomos
+
+A write of the notification daemon's record had failed, as an entry of notifications-record-not-written said; this one succeeded, and the record holds every notification the daemon holds again.
+
+What to do: Nothing.
+
+-- 9c5dfea648ab4dde8d836f557dab5f69
+Subject: The polkit agent is registered for its session
+Defined-By: atomos
+
+polkitd took the agent's registration as the authentication agent of the desktop session the entry names: from now on, where a program of that session asks for something only an authenticated person may do, polkitd asks the agent, which shows the person a dialog. It is said again each time polkitd comes back to the bus and the agent registers anew.
+
+What to do: Nothing.
+
+-- ff260b67c0b645029ddd5c8814aa8e85
+Subject: The polkit agent could not serve its session and ended
+Defined-By: atomos
+
+The agent ended with EX_UNAVAILABLE (69), for the reason the entry says: it runs in no open desktop session of its user's, the system bus could not be reached, its interface could not be served there, or polkitd -- or a polkitd that took its place -- did not take its registration. Until it runs again, polkitd finds no agent for the session, and whatever asks for an authentication there is refused without a dialog. The compositor starts the agent again within its budget of restarts.
+
+What to do: Where it was started outside a desktop session, start it in one. Otherwise see that polkit's daemon runs and owns org.freedesktop.PolicyKit1 on the system bus, and read its entries just before this one.
+
+-- 4d1f5f6ccc6d4a30873deec1f4900eec
+Subject: The polkit agent ended without unregistering
+Defined-By: atomos
+
+As it ends, the agent asks polkitd to forget its registration, and polkitd refused or did not answer, for the reason the entry says -- most often because it left the bus first. polkitd forgets an agent whose connection is gone of its own accord, so nothing is left behind.
+
+What to do: Nothing.
+
+-- 177824cafc3d47aaa03ba3da7adffde7
+Subject: polkitd left the system bus
+Defined-By: atomos
+
+The polkitd the agent was registered with left the system bus: it ended or was restarted. The dialog shown and every request waiting ended as withdrawn, and the agent registers with the next polkitd that takes the name.
+
+What to do: Nothing, where polkit was restarted on purpose or by an update. Otherwise read polkitd's entries just before this one.
+
+-- 2105ecc7d5064522865cb90a551fcb79
+Subject: A call of the polkit agent by another than polkitd was refused
+Defined-By: atomos
+
+The agent carries out a call only for polkitd: the connection that took its registration, owns org.freedesktop.PolicyKit1 and runs as polkitd's account. The connection the entry names is not it, and its call was refused with polkit's Failed before anything of it was read. The system bus's policy lets nobody else call the agent, so a call that reaches it is either a policy changed or a polkitd that runs as another account.
+
+What to do: Find the process behind the connection the entry names. Where it is polkitd, see that it runs as its own account, polkitd; otherwise it is a program that tries to make the person authenticate for it, and does not belong on the machine.
+
+-- 312bff09e2b34c19aedb3d04d8324cce
+Subject: A request for an authentication was refused unshown
+Defined-By: atomos
+
+polkitd asked the agent to authenticate the person for the action the entry names, and the agent refused without showing a dialog, for the reason the entry says: a request the agent does not take (too large, without a cookie or a user), a process that is not of the agent's own session -- another person's, the system's, or the session's manager rather than one of its units -- no user offered with an account here, or 16 requests waiting already. polkitd refuses the action to whoever asked.
+
+What to do: Where the process belongs to another session or to the system, nothing: that session's agent, or none, answers for it. Where requests wait in their number, a program asks again and again: find it by the actions the entries name.
+
+-- 4b471cf6b03844a29fc594075ee7f0ac
+Subject: An authentication was asked of the person
+Defined-By: atomos
+
+polkitd asked the agent to authenticate the person for the action the entry names, on behalf of the process it names, and the agent took the request: its dialog is shown once the requests before it ended.
+
+What to do: Nothing.
+
+-- a77b06c09ae04076908aecaa719faaf2
+Subject: An authentication ended
+Defined-By: atomos
+
+The dialog of the authentication for the action the entry names ended, as it says: authenticated -- polkit's helper took the person's answer, and polkitd heard it from the helper --, dismissed by the person, or withdrawn by polkitd. polkitd was answered, and the next request waiting is shown.
+
+What to do: Nothing.
+
+-- 67d20789158943448d0432da271e17d7
+Subject: polkit's authentication helper could not be reached
+Defined-By: atomos
+
+The agent authenticates the person through polkit's helper, at its socket, which checks the answer the person types. For the action the entry names it could not be asked -- its socket not reached, or the account and the cookie not written to it -- or the person's answer could not be written to it, for the reason the entry says. The dialog says the authentication failed, and the agent opens a new conversation with the helper for the person to try again.
+
+What to do: See that polkit's helper listens at its socket, /run/polkit/agent-helper.socket; where it does, read its entries just before this one.
+
+-- 42f30acb53ff4f6f992887d1f0b4e4ed
+Subject: A conversation with polkit's authentication helper ended
+Defined-By: atomos
+
+The helper's conversation for the action the entry names ended before the authentication did, for the reason the entry says: the helper closed the connection, it could not be read, or it said what does not read. The dialog says the authentication failed, and the agent opens a new conversation for the person to try again.
+
+What to do: Nothing, where it happens now and then. Where every authentication ends so, read the helper's entries just before this one.
 
 -- a012e87076194b73a602fc08562cf018
 Subject: A partition marked as a pool's member was passed over
@@ -489,6 +2257,70 @@ Defined-By: atomos
 The helper that tells a pool's units which partitions to create the pool on or import it from could not answer, and the unit that asked fails: the pool is neither created nor imported. The entry says why: a member missing once the helper's patience passed -- a pool is never created without one of its disks -- a member that holds anything but this machine's own pool of that name, two partitions marked as one member, a member too small or of another size than the rest of a mirror, a member on a disk the pool's configuration does not allow, a machine without a host ID or without its ESP, or arguments that ask about no pool.
 
 What to do: Mend what the entry names -- put the missing disk in, take the foreign one out -- and start the machine again; the units ask again at the next start. Where a member holds another pool, keep or wipe that disk's data first: atomos never writes over it.
+
+-- dc4bb9998b694030a5d804998e04a168
+Subject: The portal ended
+Defined-By: atomos
+
+atomos-portal, the person's atomos-portal.service, ended with a failure, for the reason the entry says: DBUS_SESSION_BUS_ADDRESS names no session bus, the bus could not be reached, dconf's notices could not be followed, org.freedesktop.portal.Desktop is held by another program or could not be taken, or the bus failed while it served. Until an app asks the bus for the portal again, which starts it, apps read the person's settings themselves and move no file to the trash through it.
+
+What to do: Where another program holds org.freedesktop.portal.Desktop -- another portal front end, as xdg-desktop-portal -- end it: one front end serves a session. Where the bus failed, read dbus-broker's entries just before this one.
+
+-- 0d361b4ec3d4484a919a86096548af39
+Subject: The Settings portal is not served
+Defined-By: atomos
+
+The portal reads the person's settings through the desktop's compiled GSettings schemas, /usr/share/glib-2.0/schemas/gschemas.compiled, which could not be read or are damaged, for the reason the entry says. The Settings portal is not served at all, so that a toolkit reads the person's settings itself rather than taking a setting the portal leaves out as its own default; the Trash portal is served still.
+
+What to do: The image lays the schemas: where they are missing or damaged, the image is -- update it or install it again.
+
+-- 5cbd07b2a1e34cbeac76929b073140a7
+Subject: The person's settings are served as the schemas' defaults
+Defined-By: atomos
+
+The portal reads the person's settings from the databases the dconf profile names, as GSettings does. The profile could not be read, or names what the portal does not read, for the reason the entry says, and every setting is served as its schema's default: apps show the desktop's defaults, not what the person chose. It is said once, and again only after the profile was read in between.
+
+What to do: See the profile the entry names -- DCONF_PROFILE, or /etc/dconf/profile/user -- and mend it; the portal reads it again when dconf next says it wrote the person's settings.
+
+-- c6fcdea996364b959bd7877d98a16e80
+Subject: A dconf database is read as empty
+Defined-By: atomos
+
+One of the databases the dconf profile names -- the person's own, a site's or a lock's -- could not be read, is larger than the portal reads, or is damaged, as the entry says, and is taken as empty: the settings it holds are served from the databases beneath it or the schemas' defaults. It is said once, and again only after the database was read in between.
+
+What to do: Where the person's own database, ~/.config/dconf/user, is damaged, move it aside: the person's settings start anew from the defaults. A site's database is the image's: update it or install it again.
+
+-- 28c2ca54cb254ac1a615dbf181f41650
+Subject: Messages to the portal were let go while it waited
+Defined-By: atomos
+
+While the portal waited for an answer on the session bus, more came than its connection keeps, and the number of messages the entry names was let go: a call among them is never answered, and the caller's own time ends it. What was let go may have been dconf's notice or its name changing hands, so the portal asks again who holds dconf's name and reads the settings again.
+
+What to do: Nothing, where it happens now and then. Where it happens often, a program on the session bus sends the portal more than it asks: find it in dbus-broker's entries.
+
+-- 6b74d6e4b6de4abd845f4a0f71aa900d
+Subject: A file was not trashed, as the caller could not be told
+Defined-By: atomos
+
+The portal moves a file to the trash in the name of the app that asks, which it tells by the unit the caller runs in, as the bus and the kernel say it. That could not be told, for the reason the entry says: the bus did not answer, the caller runs as another user, or it runs in no app's unit -- a login's process, or a unit of the apps' slice that is no app. The call was refused as AccessDenied, and the file stays where it is.
+
+What to do: Start the app as the desktop starts it -- from the overview, or by its desktop file -- so that it runs in a unit of its own.
+
+-- 510dcbb7b30f452fb13367a8a8a593b8
+Subject: A file was moved to the trash
+Defined-By: atomos
+
+The app the entry names handed the portal a file, and the portal moved it to the person's trash under the name the entry says, from which the person may put it back.
+
+What to do: Nothing.
+
+-- 9c9ac8e6f5ae43b6993fd47ce1f24bf0
+Subject: A file an app asked to be trashed was not
+Defined-By: atomos
+
+The app the entry names handed the portal a file to move to the trash, and it was not, for the reason the entry says: the descriptor names no file the portal may move -- one opened for writing alone, a link, a file the app may not write, one that is no longer at its path -- or the trash could not be made, is on another file system, or has no free name. The app was answered that nothing was trashed, and the file stays where it is.
+
+What to do: Where the trash is on another file system, delete the file instead, or move it to that disk's own trash. Otherwise read the reason: a file the app may not write is not the app's to trash.
 
 -- d1256620aad8481cb9d4387f8366858f
 Subject: The print service could not start
@@ -705,6 +2537,806 @@ Defined-By: atomos
 Once a minute where anything was counted, and as it ends, the reflector says what it did since it last said: datagrams heard (ATOMOS_REFLECT_HEARD), sent (ATOMOS_REFLECT_SENT) and not sent (ATOMOS_REFLECT_UNSENT), reads that failed for another reason than that nothing was there (ATOMOS_REFLECT_UNREAD), records or pairs withheld as not allowed (ATOMOS_REFLECT_WITHHELD), datagrams over a sender's budget (ATOMOS_REFLECT_OVER_SENDER) or a network's (ATOMOS_REFLECT_OVER_NETWORK), and those ignored -- the machine's own, from beyond the link, malformed, a probe, a gateway's (ATOMOS_REFLECT_IGNORED).
 
 What to do: Nothing. Many over a budget mean a client floods its network; many not sent, a card that refuses to send; many not read, a socket that holds errors on reading.
+
+-- 6de4394318b64102b76b68defb538a48
+Subject: The search feed was started with an argument and ended
+Defined-By: atomos
+
+atomos-search-feed is started by its socket unit, one instance for each connection, which it is handed as its standard input, and takes no argument but --version. It was given another, and ended at once with status 2; the entry says how it is run.
+
+What to do: Nothing, where a person started it by hand: it is started by its socket. Where its unit gives it an argument, the unit is a fault of the version: report it.
+
+-- f4afdf0c66ff4f84b140721e738b8ef5
+Subject: The search feed did not serve its connection
+Defined-By: atomos
+
+An instance of the search feed serves the one connection on its standard input: it answers the person's search service's grant and, where the home is the person's home dataset, passes on the events of the files beneath it for as long as the connection lasts. It refused or ended the connection for the reason the entry says -- a peer the kernel could not name, a home that is no dataset of the person's, a step the kernel refused -- and ended with a failure. The person's search learns of no change of its files over that connection.
+
+What to do: Nothing, where the entry names a peer or a home the feed refuses by design. Where the kernel refused a step, or the mount table could not be read, read the cause; it is a fault of the version or of the machine.
+
+-- e35030cb93ac4e3db5759fe41ad59110
+Subject: The session manager serves the person's session
+Defined-By: atomos
+
+atomos-session-manager holds org.gnome.SessionManager on the person's session bus, which the entry names with the person's user ID: from now on the apps' inhibitions are held by the session and forwarded to logind, and the session's end is asked of the person where an app holds it off.
+
+What to do: Nothing.
+
+-- 560ddabfaeac498d9c3537acb824637b
+Subject: The session manager ended
+Defined-By: atomos
+
+The session manager ended with a failure, for the reason the entry says: it could not start -- no session bus named in DBUS_SESSION_BUS_ADDRESS, a bus that could not be reached, its name held by another process -- or the session bus, the system bus or the wait on them failed while it served. Every inhibition it held is let go, at logind too; systemd starts it again with the session, and an app's later inhibitions are held again, none it held before.
+
+What to do: Where another process holds org.gnome.SessionManager, end it: one session manager serves a session. Where a bus failed, read the entries of dbus-broker and of logind just before this one.
+
+-- c18907822275400e87b83ed96e99d440
+Subject: An app's inhibition is held
+Defined-By: atomos
+
+An app asked the session to hold something off -- its end, the machine's sleep, the screen's idling -- for a reason it gives, and the session holds it under the cookie the entry names, with the app, the flags and the reason, and where logind holds it too: as a block inhibitor, or by the session alone. It is held until the app gives it back or leaves the bus.
+
+What to do: Nothing.
+
+-- a8d0fae913b74a2ab0a38227a6853ee6
+Subject: An app's inhibition was refused
+Defined-By: atomos
+
+An app asked the session to hold something off, and the session refused, for the reason the entry says: flags that name nothing an inhibition holds off, an application identifier or a reason too long, or a connection or a session that holds as many inhibitions as it may (32 a connection, 256 a session). The app's call was answered with the refusal, and nothing is held off for it.
+
+What to do: An app that asks again and again without giving back what it holds is at fault: end it, and report the entry with the app as a defect.
+
+-- 42a85f39afc746669765d6c72c8fb16c
+Subject: logind holds no inhibitor for an app's inhibition
+Defined-By: atomos
+
+The session holds an app's inhibition, and forwards it to logind as a block inhibitor, so that whatever asks logind for the machine's end or sleep waits for it. logind refused it or could not be asked -- the entry names what, for which app, and logind's words; logind asks polkit before it hands a person's process such an inhibitor. The session holds the inhibition still and asks the person before its own end, but an end or a sleep asked of logind past the session is not held off.
+
+What to do: Where logind's words name polkit, see that the machine's polkit allows the person block inhibitors; otherwise read logind's entries just before this one.
+
+-- d60a95deb79a4b7786eb280b7a0ddbcc
+Subject: An app's inhibition is let go
+Defined-By: atomos
+
+An inhibition the session held, under the cookie the entry names, for the app it names, is let go: the app gave it back, or its connection left the bus -- the app ended or crashed. The block inhibitor logind held for it is let go with it.
+
+What to do: Nothing.
+
+-- 578bd3a3332e4fcbbe23276ce242756b
+Subject: The person is asked about the session's end
+Defined-By: atomos
+
+A logout, power-off or restart was asked for, and the session asks the person first, through the shell's end-session dialog, which lists the apps the entry names as busy: those that hold the session's end off. The end is made once the person confirms it, and the session goes on where they do not.
+
+What to do: Nothing.
+
+-- 35aedc3bcf3c4390ae547535bac215e8
+Subject: The person confirmed the session's end
+Defined-By: atomos
+
+The person confirmed in the shell's end-session dialog the end the entry names -- a logout, a power-off or a restart -- and the session asks logind to make it.
+
+What to do: Nothing.
+
+-- e581768ff5f94dcb8a00f97690bbb8d2
+Subject: The session's end was not confirmed, and the session goes on
+Defined-By: atomos
+
+The person was asked about the end the entry names, and it was not confirmed: they cancelled the shell's dialog, the shell left the bus while it asked, or the question's time passed unanswered, after which the dialog is closed. The session goes on, and the person may ask for the end again.
+
+What to do: Nothing.
+
+-- 4c8f88e11e4b444ab3e6c841a10cec1c
+Subject: The shell's end-session dialog could not be closed
+Defined-By: atomos
+
+The session closes the shell's end-session dialog where its question ended unanswered, or where the shell opened it after the call that asked gave up waiting. The shell did not answer the call to close it, for the reason the entry says, and the dialog may stay on the screen; whatever the person answers in it is not heard, and the session goes on.
+
+What to do: Close the dialog. Where it stays, read the shell's entries just before this one.
+
+-- 912e29b806764df89441fdde217944fb
+Subject: The session's end was asked of logind
+Defined-By: atomos
+
+The end the entry names was asked of logind, which took it: a logout ends the person's graphical session alone, a power-off or a restart the machine. It was asked at once, with nothing held off, or after the person confirmed it.
+
+What to do: Nothing.
+
+-- d4658cccd7eb4b1bb52a9b712b0c070c
+Subject: The session's end was not made
+Defined-By: atomos
+
+A logout, power-off or restart was asked for and not made, for the reason the entry says: busy apps hold it off and no shell is there to ask the person, the shell did not open its end-session dialog, or logind refused the end or could not be asked -- a person with no graphical session has none to log out of. The call that asked was refused with the reason, where one waits, and the session goes on.
+
+What to do: Where busy apps hold the end off, end them or save their work, and ask again. Where logind refused, its words say why: most often polkit does not allow the person the machine's end while others are logged in.
+
+-- 83df028ef85140199e3eee7751ea693f
+Subject: logind did not say whether the machine may end
+Defined-By: atomos
+
+The shell asks the session whether the person may power the machine off or restart it, and the session asks logind. logind did not answer, for the reason the entry says, so the answer is no: the shell does not offer the power-off or the restart until it asks again.
+
+What to do: Read logind's entries just before this one; where logind is running, the shell asks again when its menu opens.
+
+-- 2fd6505c18c64d34920a0e6462c70d90
+Subject: The settings daemon could not start
+Defined-By: atomos
+
+atomos-settingsd is a user service started with the person's graphical session: it dims, locks, blanks and suspends after their absence, sets the panel's brightness, warns of a low battery, locks the session as the lid closes, and serves Bluetooth to Settings. It ended as it started, for the reason the entry says: the system or the session bus could not be reached or failed, logind names no graphical session of the person, nothing names the session bus, another process holds the daemon's name on it, WAYLAND_SOCKET names no socket the compositor handed it, or the compositor's connection failed. Until it runs, none of that happens in the session.
+
+What to do: The session's manager starts it again with the session. Where another process holds its name, end that one. Where it was started by hand, start it in the person's graphical session instead. Otherwise read the entries of logind, of the session bus or of the compositor just before this one.
+
+-- 296dadef26a343c4896bff6f0ba265b9
+Subject: The settings daemon failed and ended
+Defined-By: atomos
+
+The settings daemon serves the session's power and Bluetooth while the session lasts, and needs the system bus, the session bus and the compositor's connection for it. One of them failed, or the kernel failed a wait or a timer -- the entry says which, with the cause -- and the daemon ended with a failure: until it runs again, nothing dims, locks or suspends the session for the person's absence.
+
+What to do: Nothing, where the session was ending. Otherwise systemd starts it again with the session; where it keeps ending, read the entries of the bus or the compositor the entry names.
+
+-- 9975ebd547054ac990a4b28a5cae3c82
+Subject: The settings daemon serves the session
+Defined-By: atomos
+
+The settings daemon started: it serves its object on the session bus for the person's graphical session logind named, and acts on the person's absence. The entry names the bus name, the session and how long an absence lasts before the panel is dimmed, the session locked, the panel blanked, the coming suspend warned of and the machine suspended -- `never` for a phase that does not come, as an inhibitor or a virtual machine asks.
+
+What to do: Nothing.
+
+-- 99a91052c58d41108f7d76c0aef3aa7b
+Subject: The person's absence reached a phase
+Defined-By: atomos
+
+The compositor counts how long the person has not used the machine and tells the settings daemon as each phase is reached; the daemon acts on it: it dims the panel, locks the session, blanks the panel, warns of the coming suspend or suspends the machine. The entry names the phase.
+
+What to do: Nothing.
+
+-- c79b7b808ea44c47a2d3c94949deaee1
+Subject: The settings daemon read logind's state again
+Defined-By: atomos
+
+The settings daemon follows logind's signals of the session, its inhibitors, the lid and the machine's sleep. One may have been lost -- messages on the system bus were let go while a call waited, past what the daemon keeps, or logind came back after it had gone; the entry says which -- so the daemon read logind's state again whole and started the count of the person's absence again, as after a wake. A lid found closed locks the session.
+
+What to do: Nothing, where it is rare. Where it repeats, see which program floods the system bus, or why logind restarts.
+
+-- d5087c8f328e496eb81294212115d9b7
+Subject: logind's name moved on the system bus
+Defined-By: atomos
+
+The settings daemon hears logind's signals only from the connection that holds logind's name on the system bus. That name moved -- logind ended or started again -- and the entry names its holder now, or nobody. While nobody holds it, nothing of logind's is heard; once it is held again, the daemon reads logind's state again whole.
+
+What to do: Nothing, where logind was restarted on purpose. Where it is held by nobody for long, see why systemd-logind is not running.
+
+-- a8949b34c295443f9cbf42e95491eae9
+Subject: Inhibitors hold back the session's idleness or sleep
+Defined-By: atomos
+
+A program may hold back the session's idleness -- the dim, the lock, the blank -- or the machine's sleep by an inhibitor of logind's: a player while it plays, an installer while it works. The inhibitors changed, and the entry says whether idleness (by one of the person's own programs) and sleep (by anyone's) are held back now; the phases they hold back do not come.
+
+What to do: Nothing. `systemd-inhibit --list` names the programs that hold them.
+
+-- fbbe76b3565e4a938c03d12d61545a52
+Subject: The lid closed or opened
+Defined-By: atomos
+
+logind told the settings daemon that the machine's lid closed or opened; the entry says which. A lid closed while the machine is not docked -- no external display in use -- locks the session.
+
+What to do: Nothing.
+
+-- 6e63a9af793f4f8ba9f23aa260480f9e
+Subject: The machine woke, and the absence is counted again
+Defined-By: atomos
+
+logind told the settings daemon that the machine woke from sleep. The count of the person's absence starts again -- a wake without input, an alarm's or the network's, is an absence too -- and the panel's level is read again, as the firmware may have set it anew.
+
+What to do: Nothing.
+
+-- 64d26d9a615044c2989c1cdb762147e2
+Subject: A state of the power service was passed over
+Defined-By: atomos
+
+The settings daemon follows the power service's state -- mains or battery, the battery's charge, the power profile -- to warn of a low battery and set its policy. One state it sent could not be read, for the reason the entry says, and was passed over: the daemon keeps the state it had until the next.
+
+What to do: The power service and the settings daemon come with one image, so this is a defect of atomos: report the entry.
+
+-- 4505e2e1bf67443982aa88e8d045552c
+Subject: The settings daemon lost the power service
+Defined-By: atomos
+
+The settings daemon's subscription to the power service's state ended: the service ended the connection or the subscription, answered an error, or the connection failed -- the entry says which. Until the service is asked again, after the wait the entry names, the battery is not known: no low battery is warned of, a warning shown is withdrawn, and the policy is that of a machine on mains.
+
+What to do: Nothing, where the power service was restarted. Where the entries go on, read atomos-power's own entries.
+
+-- b36aed0738e34c2c8b5efb3698838a4c
+Subject: The settings daemon found no power service
+Defined-By: atomos
+
+The settings daemon could not connect to the power service's socket, which the entry names with the cause. Until it is asked again, after the wait the entry names and then at doubling intervals up to a quarter of an hour, the battery is not known: no low battery is warned of, and the policy is that of a machine on mains.
+
+What to do: Nothing, where the machine has no power service, or it is starting. Otherwise see whether atomos-power.service runs, and read its entries.
+
+-- d4e8f835d2224b2da5d7a27234893c9f
+Subject: The settings daemon locks the session
+Defined-By: atomos
+
+The person's absence reached its lock, the lid closed while the machine was not docked, or logind's state could not be read: the settings daemon asks logind to lock the session, and the session's lock screen covers it.
+
+What to do: Nothing.
+
+-- d30377464045421291a5968b420046c2
+Subject: The settings daemon suspends the machine
+Defined-By: atomos
+
+Nobody used the machine for as long as its policy of an absence allows, and no inhibitor holds back its sleep: the settings daemon asks logind to suspend it.
+
+What to do: Nothing. Where the machine is not to sleep while a program works, that program holds a sleep inhibitor.
+
+-- d5563b07941948edadd8cd5d5b6b26ec
+Subject: The delays of an absence changed
+Defined-By: atomos
+
+How long an absence lasts before the panel is dimmed, the session locked, the panel blanked, the coming suspend warned of and the machine suspended follows the session's state: an inhibitor, mains or battery, a locked session. It changed, and the entry names the five delays now -- `never` for a phase that does not come.
+
+What to do: Nothing.
+
+-- 7e58e9d9a91e4d33a69ebb39c4491046
+Subject: logind did not set the panel's brightness
+Defined-By: atomos
+
+The settings daemon sets the panel's brightness through logind, which writes the backlight's level for the active session. logind refused or did not answer, for the reason the entry says with the level asked: the panel keeps its level, and a step the person asked is answered with the failure.
+
+What to do: Where logind says the session is not active, nothing: the session in front sets its own. Otherwise read logind's entries just before this one.
+
+-- 1fc3a1290e724599b9d60347e15ca5c4
+Subject: logind or the notification server refused a call
+Defined-By: atomos
+
+The settings daemon asks logind to lock the session, to suspend the machine or to mark the session idle, and the notification server to show or withdraw its warnings. A call was refused or not answered, for the reason the entry says, which names the call: what it asked did not happen, and the daemon goes on.
+
+What to do: Read the entries of logind or of the notification server just before this one. A lock refused leaves the session open: lock it by hand.
+
+-- e0c0a8d47c8646eab374a1eb49c2992f
+Subject: systemd did not say whether the machine is virtual
+Defined-By: atomos
+
+A virtual machine is never suspended for an absence, as GNOME does it, and the settings daemon asks systemd whether the machine is one as it starts. systemd did not answer, for the reason the entry says, and the machine is taken as no virtual one: it is suspended after an absence.
+
+What to do: Read systemd's entries just before this one; the daemon asks again when it starts again.
+
+-- 08a518ddd64a427dad7bb1bd5be1791d
+Subject: logind did not list its inhibitors
+Defined-By: atomos
+
+The settings daemon asks logind which inhibitors hold back the session's idleness or the machine's sleep. logind did not list them, for the reason the entry says, and none is taken as held: the session dims, locks and suspends after an absence even where a program asked it not to, until logind tells of a change.
+
+What to do: Read logind's entries just before this one.
+
+-- 88ad3071d03246cf8514f2b52c692625
+Subject: logind's state could not be read, so the session is locked
+Defined-By: atomos
+
+The settings daemon reads logind's state -- the lid above all -- as it starts and where a signal of logind's may have been lost. It could not, for the reason the entry says, or logind said the lid is no boolean; a lid closed unseen is not to leave the session open, so the session is locked.
+
+What to do: Unlock the session. Where it repeats, read logind's entries just before this one.
+
+-- fe1105e883094b629232ee1374844467
+Subject: logind did not say whether the machine is docked
+Defined-By: atomos
+
+A lid closed while the machine is docked -- an external display in use -- does not lock the session. logind did not say whether it is docked, for the reason the entry says, and the machine is taken as not docked: the lid closed locks the session.
+
+What to do: Unlock the session. Where it repeats, read logind's entries just before this one.
+
+-- d2703d6224424ed4a6d88eb5d6335a89
+Subject: A backlight was passed over
+Defined-By: atomos
+
+The settings daemon chooses the panel's backlight among those the kernel lists under /sys/class/backlight, as Mutter does. One of them could not be read, for the reason the entry says with its name, and was passed over: it is never set.
+
+What to do: Nothing, where another backlight serves the panel. Where the panel's brightness cannot be set, see the backlight's driver.
+
+-- 43d3b891af714cbf91df32a73f3afaa8
+Subject: The panel's backlight was chosen
+Defined-By: atomos
+
+The settings daemon chose the backlight it sets the panel's brightness by, as Mutter chooses one. The entry names it, its kind, its levels above the floor kept so that the panel never goes dark, the floor, its scale and its level now.
+
+What to do: Nothing.
+
+-- 7988dc3a1ef24ea3ad520b49f391adbb
+Subject: The machine has no backlight the settings daemon can set
+Defined-By: atomos
+
+The kernel lists no backlight under /sys/class/backlight that the settings daemon can set and read: the brightness is not offered, and an absence dims nothing. A desktop's monitor has none.
+
+What to do: Nothing, where the display has no backlight of its own. On a laptop, see the panel's driver.
+
+-- 5db699cb0f334c7689dbfbce6aa56db7
+Subject: The settings daemon cannot see the person's absence
+Defined-By: atomos
+
+The compositor counts the person's absence for the settings daemon alone, on the connection it made for the daemon it started (WAYLAND_SOCKET). It handed none, or offers no idle notifier on it -- the entry says which -- so nothing dims, locks or suspends by idleness (roadmap M22.71); the brightness, the lid and the battery's warnings are served.
+
+What to do: Nothing, where the daemon was started by hand: the session starts it with the connection. Otherwise this is a defect of atomos: report the entry.
+
+-- 795c901f4ba6440a999263ee619ab94c
+Subject: Bluetooth is served to Settings and the shell
+Defined-By: atomos
+
+The settings daemon hosts the session's one client of BlueZ and its one pairing agent, and serves them to Settings and the shell over Varlink. The entry names the interface and the socket in the person's runtime directory.
+
+What to do: Nothing.
+
+-- f1c1d38b78c945cd9abf39e5d00330c3
+Subject: Bluetooth is not served
+Defined-By: atomos
+
+The settings daemon could not bind Bluetooth's socket in the person's runtime directory, or could not reach BlueZ on the system bus; the entry says which, with the cause. It serves the rest without Bluetooth: Settings' Bluetooth page says its service cannot be reached, and nothing pairs or connects from the desktop until the daemon starts again.
+
+What to do: Where the runtime directory cannot be written, the session is broken: log out and in again. Where BlueZ cannot be reached, see that the system bus runs.
+
+-- 0d975e4af6e84284a391394a8ec74862
+Subject: A round of Bluetooth's client failed
+Defined-By: atomos
+
+The settings daemon's client of BlueZ failed in a round: the system bus failed, or what BlueZ said could not be read -- the entry says why. The next round waits five seconds, since a failure that repeats would come again at once; Settings sees no change meanwhile.
+
+What to do: Nothing, where it is rare. Where it repeats, read BlueZ's entries (bluetooth.service) and the system bus's.
+
+-- 76dd816507f04e7095d05f223737f027
+Subject: A pairing could not be withdrawn as the session was locked
+Defined-By: atomos
+
+As the session is locked, or another session comes to the front, everything that could bond a device is withdrawn from BlueZ: the machine's visibility, a search, a pairing under way. BlueZ refused a withdrawal or did not answer, for the reason the entry says. Every call that would bond a device is refused all the same until the session is the person's again; what BlueZ itself still holds may run out by its own time.
+
+What to do: Where it repeats, read BlueZ's entries (bluetooth.service). `bluetoothctl show` says whether the machine is still visible.
+
+-- 2931a15106a14b6babb340cf69c1aa78
+Subject: Bluetooth pairs nothing while the session is locked
+Defined-By: atomos
+
+The session was locked, or is no longer the active one of its seat: the Bluetooth service holds it as locked, and refuses every call that could bond a device until it is the person's again (Q-594). Calls answered from now on are answered so.
+
+What to do: Nothing.
+
+-- 428969a7cca34472803c38bfbe50df6d
+Subject: Bluetooth may pair again
+Defined-By: atomos
+
+The session is unlocked and the active one of its seat again: the Bluetooth service holds it as unlocked, and Settings may ask it to pair a device again. Calls answered from now on are answered so.
+
+What to do: Nothing.
+
+-- 4a47d6dffd89443ba63f121978fc36d1
+Subject: The Bluetooth service could not take a connection
+Defined-By: atomos
+
+The Bluetooth service could not take a connection on its socket, or the kernel could not say who made it -- the entry says why. The caller, Settings or the shell, finds the service unreachable and asks again; the service tries again at its next round. At the error level the process has most often run out of open files.
+
+What to do: Where it repeats, see what holds the settings daemon's descriptors (/proc/PID/fd), and report the entry.
+
+-- 9254c62b270e481791f288beef1c913f
+Subject: A Bluetooth caller's unit could not be read
+Defined-By: atomos
+
+Only Settings, by its own unit, may pair a device; the Bluetooth service reads each caller's unit from its control group as it connects. A caller's could not be read, for the reason the entry says: it is served, but may not pair.
+
+What to do: Nothing, where the caller is no Settings. Where Settings cannot pair, start it again from its launcher.
+
+-- 07b6fb05e0aa4c0b84696a4ddc11b3eb
+Subject: A connection to the Bluetooth service was refused
+Defined-By: atomos
+
+The Bluetooth service serves the person's own processes alone, and of the apps only Settings, and holds a bounded number of connections. A connection was ended as soon as it was taken, for the reason the entry says: another user's process, an app other than Settings -- an app uses Bluetooth only once the person allows it --, a process in the apps' slice outside any app's unit, or as many connections held already.
+
+What to do: Nothing, where the caller is not meant to use Bluetooth. Where the connections are all held, see which program holds them.
+
+-- 7fd925cbda304099aa80d929c8169884
+Subject: A Bluetooth search could not be started or stopped
+Defined-By: atomos
+
+The Bluetooth service searches for devices on an adapter while a caller asks for it and the adapter is on, and no longer. BlueZ refused to start or to stop the search on the adapter the entry names, for the reason it says. A search not started is tried again once the adapter is switched off and on.
+
+What to do: Switch the adapter off and on in Settings. Where it repeats, read BlueZ's entries (bluetooth.service).
+
+-- c76bf884d0874e72a413838c004619b5
+Subject: A connection to the Bluetooth service was ended
+Defined-By: atomos
+
+The Bluetooth service ended a caller's connection for the fault the entry says: the caller sent what it may not -- a message too long, a reply where calls are answered -- or its socket failed. A caller that hung up is no fault, and is not said. The caller connects again where it needs the service.
+
+What to do: Nothing, where it is rare. Where it repeats for one caller, report the entry as a defect of atomos.
+
+-- af1b125f337b443e817bbd2d07e77241
+Subject: A component of the shell could not start
+Defined-By: atomos
+
+Each component of the shell -- the top bar, the overview, the window switcher, the close dialog -- is started by a unit of the person's session (atomos-shell-<role>.service) with its role as its one argument, and connects to the compositor's socket WAYLAND_DISPLAY names. This one ended failed before it showed anything, for the reason the entry says: its command line named no role, the compositor's socket was not named or could not be connected to, the compositor's connection could not be taken up, or the top bar's clock could not be started. Its unit starts it again, each time after a longer pause, and the part of the desktop it draws is missing until one start succeeds.
+
+What to do: Where the compositor has ended, the session starts it again, and the component with it: read the compositor's entries before this one. A command line without a role, or a unit that names no socket, is a defect of atomos: report the entry.
+
+-- c770fb1a2d07494d9031e204b8c05ed9
+Subject: A component of the shell lost the compositor's connection
+Defined-By: atomos
+
+A component of the shell learns the windows, the workspaces and the focus over its own connection to the compositor, and asks the compositor over it. The connection ended, the compositor said something the component could not take, or it granted the process no role of the shell's, as it grants one to a component's own unit alone -- the entry says which -- and the component ended failed. Its unit starts it again; the part of the desktop it draws is missing meanwhile.
+
+What to do: Where the compositor ended, nothing: the session starts it again, and the component with it. Where a person started atomos-shell by hand, nothing: only its unit is granted a role. Where the entry names a message the component could not take, report it as a defect of atomos.
+
+-- e2b25ff1295143189f2d44b17964522f
+Subject: A component of the shell was handed settings that are not the person's
+Defined-By: atomos
+
+A component's unit hands it the person's settings' directory (dconf, in her configuration directory) read-only. The component judges the directory it was handed -- its owner and its type, never the path that led to it -- and this one is not the person's own: another account's, root's, or something other than a directory, as a link she laid where her directory would be can make it. Nothing in it is read: the component runs on the settings' defaults, and shows none of her choices -- the clock's format, the dock's favourites -- until it is started with her own directory. The entry names the place and why it is not hers.
+
+What to do: Make ~/.config/dconf the person's own directory again -- remove a link laid in its place -- and end the session and log in again, or restart the component's unit.
+
+-- 87c24dd48ccb46c18039d8cf0eee6b32
+Subject: The dock's favourites could not be read
+Defined-By: atomos
+
+The dock shows the person's favourite apps first, in her order, from the shell's own settings (de.ts13.atomos.Shell, favorite-apps). The settings could not be opened, for the reason the entry says -- most often their schema is not installed -- and the dock shows the apps that run, but no favourite.
+
+What to do: The schema is installed with the shell: where it is missing, the image is damaged -- update it. Otherwise report the entry as a defect of atomos.
+
+-- 835cc8aa0a7545e68daff011bc601e7e
+Subject: A component of the shell could not reach a bus
+Defined-By: atomos
+
+A component of the shell reaches the session bus for the providers of the top bar and the overview's search, for the dock's progress and the apps it starts, and for the quick settings' owners, and the system bus for logind's Suspend. The bus the entry names could not be reached, for the reason it says, and what the component serves over it is missing until it starts again: no provider's items or results, no progress on the dock and no app started from it, or quick settings without their owners.
+
+What to do: See whether the bus the entry names runs -- the person's in her session, where DBUS_SESSION_BUS_ADDRESS names it, or the system's -- then restart the component's unit.
+
+-- 6237f0d0a07e46d685b52154d5934886
+Subject: A request of the shell to the compositor was dropped
+Defined-By: atomos
+
+The shell asks the compositor to activate an app's window by the app's identifier, which the Wayland protocol carries as a string. The identifier the entry names cannot be carried -- it holds a NUL -- and the request was dropped: the app was not brought to the front. The shell goes on.
+
+What to do: An identifier holding a NUL comes from an app's or a desktop entry's defect: report the entry, with the app it names.
+
+-- a6433d47b71745bbbbacc9c33824b893
+Subject: An update of an app's launcher entry was refused
+Defined-By: atomos
+
+An app shows a count, its progress or its urgency on the dock by the signal com.canonical.Unity.LauncherEntry Update on the session bus. An update was not of the signal's signature (s a{sv}), or one of its values was out of its range -- the entry says which -- and was dropped: the dock shows what the app said before.
+
+What to do: Nothing on this machine: the app that sent it says its updates wrongly. Where it is an app of atomos, report the entry as a defect.
+
+-- bdcd736181df4bd5b11c6a211abddbb8
+Subject: An app the person asked the shell for could not be started
+Defined-By: atomos
+
+The shell starts the app a person chose -- in the overview, on the dock, or the Settings from the quick settings -- by D-Bus activation or as its desktop entry says. The start failed, for the reason the entry says, and the app did not open; the overview told the person so where it was still open.
+
+What to do: Try the app again. Where it fails again, start it from a terminal to see why, and report the entry where the app is one of atomos's.
+
+-- 704909963de248feade274bbf954fd74
+Subject: A provider of the shell did not answer
+Defined-By: atomos
+
+The shell asks the providers an image declares -- the apps and services that offer items to the top bar and the date menu, and results to the overview's search -- over the session bus, each within its deadline. The provider the entry names refused, did not answer in time, or answered what could not be read, and what it would have shown is missing: its items keep what it said before, its results are not shown.
+
+What to do: Nothing, where the provider was busy: the shell asks again at the next change or search. Where the entry names an answer that could not be read, report it as a defect of the provider.
+
+-- b050e8fcef064f7bb82649dbc3e619e6
+Subject: What the person chose of a provider could not be done
+Defined-By: atomos
+
+A provider's item or search result is acted on by its provider: the shell asks it over the session bus to run the action the person chose, or to open the result. The provider the entry names refused, or did not answer, and nothing was done.
+
+What to do: Try it again. Where the provider keeps refusing, report the entry as a defect of the provider.
+
+-- b7253f6c4bf348d38a06e7ef9740bfb1
+Subject: The shell does not own its name on the session bus
+Defined-By: atomos
+
+The top bar asks for the name de.ts13.atomos.Shell on the session bus as it starts, and the notification daemon tells Do Not Disturb and the unread count to that name's owner alone. The name could not be asked for, is held by another connection, or was lost -- the entry says which -- and the quick settings show Do Not Disturb as not known until the bus hands the name to the top bar.
+
+What to do: Another process holding the name is a second shell or a program that pretends to be one: end it, and the bus hands the name over. Otherwise restart the top bar's unit.
+
+-- ad4404e604274645a143fffe244afc89
+Subject: An owner of a quick setting refused or did not answer
+Defined-By: atomos
+
+The quick settings show and change what their owners hold -- the brightness the settings daemon's, Do Not Disturb the notification daemon's, the power menu logind's and the session manager's -- and start the Settings. A call to the owner the entry names was refused, or not answered, for the reason it says, and changed nothing: the quick settings show what the owners said before, and a change the person asked for is shown undone. No owner that is not running is started for a call.
+
+What to do: Nothing, where the owner was ending or starting: the quick settings ask again as they open. Where an action of the power menu was refused, the person may not be allowed it: see the polkit rules. Otherwise report the entry.
+
+-- edcff495029742c89d425b6acee64ab5
+Subject: The top bar's clock timer could not be set or read
+Defined-By: atomos
+
+The top bar's clock ticks by a timer of the kernel's, set to the next minute or second of the wall clock and fired again when the time is set. The kernel refused to set or read it, with the error the entry says: the clock may show the time late until the next tick that succeeds.
+
+What to do: Where the machine is short of memory, free some; otherwise report the entry as a defect of atomos.
+
+-- 5ab6bb02ad914ec5a13a0e76cacacf7b
+Subject: The top bar's clock does not follow the machine's zone
+Defined-By: atomos
+
+The top bar's clock shows the time in the machine's time zone (/etc/localtime), and reads it again whenever it changes. The file could not be watched, or the zone could not be read -- the entry says which -- and the clock keeps the zone it had: after a change of the machine's zone it shows the time of the one before.
+
+What to do: See that /etc/localtime names a zone the machine carries; then restart the top bar's unit.
+
+-- 8af6e37211bd4f928ef4ca19580c6dc1
+Subject: The Sound Recorder could not start GStreamer
+Defined-By: atomos
+
+The Sound Recorder records, plays and measures its recordings with GStreamer, which it starts on a worker thread as its window opens. GStreamer could not start, for the reason the entry says: each recording, playback or reading of a file that needs it fails, and says so.
+
+What to do: GStreamer's registry is kept in the person's cache (~/.cache/gstreamer-1.0): where the entry names it, remove it and open the app again. Otherwise update the image, and report the entry where it stays.
+
+-- dec987c8c8d945f18f0240bb67993e7b
+Subject: A recording failed
+Defined-By: atomos
+
+A recording could not be made, or ended in a failure: its file could not be made in the recordings' folder, a plugin of GStreamer was missing, the microphone or the encoder failed while it ran, or the file it kept could not be read to be listed. The entry says which; the person was told in a toast, and what was recorded before the failure is kept where anything was.
+
+What to do: See that the recordings' folder can be written and the disk has room, and that the microphone is connected. Where the entry names a missing plugin, update the image.
+
+-- f38b38c4f1444b789ba06bec5cef83a8
+Subject: A recording's stream did not end in time
+Defined-By: atomos
+
+A recording that is stopped ends its stream, so that the encoder writes what it holds and the file its end. The stream did not end within five seconds, and the recording was finished without it: its file holds what was written by then, and may lack its last moments and the length a player shows.
+
+What to do: Play the recording to see what it holds. Where it happens again, report the entry, with the microphone, as a defect of atomos.
+
+-- 655ae9836e304bbd9c4fab14e4c757c3
+Subject: GStreamer warned while a recording ran
+Defined-By: atomos
+
+An element of the recording's pipeline -- the microphone's source, the encoder, the file's writer -- posted a warning, which the entry says whole. The recording goes on; what the warning names may be heard in it, as a gap or a click.
+
+What to do: Nothing, where the recording sounds as it should. Otherwise report the entry, with the microphone, as a defect of atomos.
+
+-- 04fc3e0f96994c3bbc7e278262d8f291
+Subject: A recording could not be played
+Defined-By: atomos
+
+The Sound Recorder could not play a recording, or its playback failed while it ran, for the reason the entry says: its file is gone or unreadable, no decoder takes its format, or the sound server refused the stream. The person was told in a toast.
+
+What to do: See that the file is still in the recordings' folder and that the session's sound server runs. Where the entry names a missing decoder, the recording is of a format the image does not play.
+
+-- f229a2ec4c4c4ac2ac2c6ff100ec45b0
+Subject: A recording's file could not be renamed, exported or deleted
+Defined-By: atomos
+
+A person renamed, exported or deleted a recording, and the file system refused it -- the entry says which, with the file and the cause -- and the recording stays as it was. Where the window was still open, the person was told in a toast; a deletion carried out as the window closed is said here alone.
+
+What to do: See that the recordings' folder, and the folder exported to, can be written and the disk has room; then do it again.
+
+-- ab4e60c4381345c1944c58bbb3550697
+Subject: The Sound Recorder could not list its recordings
+Defined-By: atomos
+
+The Sound Recorder lists the recordings of its folder and watches it for files moved in and out. The folder could not be made, or could not be read, for the reason the entry says: the window shows the recordings listed by then, and none that came after.
+
+What to do: See that the recordings' folder can be read and written by the person, then open the app again.
+
+-- 4b83bae3e2f24c59a90810aec7fca84a
+Subject: A recording's duration was not found
+Defined-By: atomos
+
+The Sound Recorder reads each listed file's duration with GStreamer's discoverer. The file the entry names could not be read for it -- it is no recording, is damaged, or of a format the image does not decode -- and it is listed without a duration, as upstream lists it.
+
+What to do: Nothing, where the file is no recording. Otherwise play it to see whether it is damaged.
+
+-- b9aa3da2ec804e348c2d37150c5e6e4d
+Subject: A recording's waveform cache could not be read
+Defined-By: atomos
+
+The Sound Recorder keeps each recording's waveform in a cache file of the person's cache folder (~/.cache/de.ts13.atomos.SoundRecorder), so that it need not decode the recording again. The cache file the entry names could not be read, or is damaged, and the waveform is decoded anew and written over it. A damaged cache is said once; one that stays unreadable once a window for each recording a person opens.
+
+What to do: Nothing, where it is said once. Where it is said again, see that the cache folder can be read and written by the person.
+
+-- 5ca656a8e51a451896209617c0098872
+Subject: A recording's waveform could not be decoded
+Defined-By: atomos
+
+Where its cache holds none, the Sound Recorder decodes a recording to measure its waveform. The recording the entry names could not be decoded, for the reason the entry says, and is listed and played without a waveform.
+
+What to do: Nothing, where the file is damaged or no recording. Where it plays and its waveform is still missing, report the entry as a defect of atomos.
+
+-- 40019a5f2a73403bb0d1b06fd0481452
+Subject: A recording's waveform cache could not be written, moved or deleted
+Defined-By: atomos
+
+The Sound Recorder writes a recording's waveform to its cache file once it is decoded, moves the file as the recording is renamed, and deletes it with the recording. The entry says which could not be done, and why. A cache not written or not moved is decoded again the next time; one not deleted stays in the cache folder until a recording of its name replaces it.
+
+What to do: See that the person's cache folder can be written and the disk has room.
+
+-- 84c644f9db9f4c7cbac7afa031c06e63
+Subject: A microphone's level could not be measured
+Defined-By: atomos
+
+While its preferences are shown, the Sound Recorder measures the chosen microphone's level, so that a person sees it hears them. The measurement could not start, or failed while it ran, for the reason the entry says, and the meter stays still; recording is not affected by it.
+
+What to do: See that the microphone is connected and the session's sound server runs, then open the preferences again.
+
+-- f9e97e54dd9e494a9fac1235ec666438
+Subject: The System Monitor could not read the state of the machine
+Defined-By: atomos
+
+The System Monitor reads the machine's processes, processors, memory, disks and network from /proc and /sys, and the names of the accounts from /etc/passwd. They could not be read, for the reason the entry says. Said as an error as the program starts -- its window then shows nothing of the machine -- and as a warning at a reading that failed later, after which the window keeps what it read last and a toast said so.
+
+What to do: See that /proc is mounted and /etc/passwd may be read. A file of the kernel's refused as larger than the System Monitor reads is a defect of atomos: report the entry, with the file it names.
+
+-- 0c7d37ebbe8e4e18b48329352ce50604
+Subject: The System Monitor could not read a process's files
+Defined-By: atomos
+
+The person opened a dialog of a process -- its properties, memory maps or open files -- and the process's files under /proc could not be read, for the reason the entry says: most often the process is another account's, whose files the kernel refuses. The dialog's banner says so; a failure is said once while the banner shows it.
+
+What to do: Nothing, where the process is another account's: only its owner or the administrator may read it.
+
+-- 786287fc7c16440eba70908130ccf2dd
+Subject: The System Monitor lists fewer processes than run
+Defined-By: atomos
+
+The System Monitor lists at most a bounded number of processes, so that a machine with very many does not hold its window up. More ran, and the number of them the entry gives is not listed; a toast said so. It is said once while it lasts.
+
+What to do: Nothing, where the machine runs that many on purpose. Otherwise find what starts them: a process that forks without end fills the machine's table of processes.
+
+-- e61056673d494fb0accd5541f4d124ba
+Subject: Settings could not show its window
+Defined-By: atomos
+
+Settings was asked to show its window -- by its launcher, the dock or another app -- and makes it from the session's settings (GSettings): the schema the entry names is not installed, so no window was opened.
+
+What to do: The image lays the schemas with the app, so the image is damaged or incomplete: update it, or install it again.
+
+-- 814d321197ee47e2af1b4a55dcf6cdd8
+Subject: A service a page of Settings shows could not be reached
+Defined-By: atomos
+
+Each page of Settings shows and changes what a service holds: the network manager, Bluetooth, the power service, the sound server, timedated, localed, AccountsService. The one the entry names could not be followed, asked or read again, for the reason it says: it refuses the person's account, or does not answer. The page says the service cannot be reached, or shows what it held before, and follows the service again as it comes back.
+
+What to do: Where the service refuses the account, nothing: the setting is not the person's to change. Otherwise see whether the service the entry names runs, and read its entries.
+
+-- a88b1ab92d6947e7845a9837db667b5e
+Subject: XKB's list of keyboard layouts could not be read
+Defined-By: atomos
+
+The Keyboard page names the layouts and their variants by XKB's list, /usr/share/X11/xkb/rules/evdev.lst, which xkb-data installs. It could not be read, or does not read as such a list, for the reason the entry says: the page shows each layout by its code alone, not by its name.
+
+What to do: The image lays the list with xkb-data, so the image is damaged: update it, or install it again.
+
+-- 9939aff9b31542078e34385ff73f57d6
+Subject: The person's picture could not be read
+Defined-By: atomos
+
+The Users page shows the picture AccountsService names for the person. The file could not be opened or read, is no regular file, is too large, is neither a PNG nor a JPEG, or could not be decoded -- the entry says which, with the cause -- and the page shows the person's initials instead.
+
+What to do: Choose the picture again, as a PNG or a JPEG of a reasonable size.
+
+-- 5257725e147d48e6afd89df23b1aa4c4
+Subject: A change made in Settings was refused
+Defined-By: atomos
+
+The person changed a setting on a page of Settings, and the service that holds it refused the change or did not answer, for the reason the entry says: the setting keeps its value, and Settings said so in a toast.
+
+What to do: Where the service says the person may not, nothing: the setting is not theirs to change. Otherwise make the change again, and read the entries of the service the entry names.
+
+-- 78a1cb695a524f3d842339b7abcee0e9
+Subject: A document could not be read into the Text Editor
+Defined-By: atomos
+
+The Text Editor read a document -- the text handed to it on its standard input, or a file read again in another character encoding -- and the read failed, for the reason the entry says: the file could not be opened, or its bytes are not text in that encoding. The document's page says so, and shows what was read.
+
+What to do: Where the file may not be read, see to its permissions; where its bytes are not text in the encoding chosen, choose another.
+
+-- 45b0299102e243aa8a649763a877c08c
+Subject: A document of the Text Editor could not be saved
+Defined-By: atomos
+
+The Text Editor could not write a document to its file, for the reason the entry says -- a save the person asked for, or one the document made by itself -- and the file keeps what it held before. An alert, or for a save by itself a banner, said so; the document saves itself no more until a save by hand succeeds, and its text is kept in its draft meanwhile.
+
+What to do: See whether the file's folder may be written and its disk has room, then save again, or save the document elsewhere.
+
+-- e46df51398554a9580a1228e20b2b2b1
+Subject: A document of the Text Editor could not be printed
+Defined-By: atomos
+
+The person asked the Text Editor to print a document, and it was not printed, or printed without its print settings being kept, for the reason the entry says. An alert said so.
+
+What to do: Read the cause: where the printer could not be reached, read the print service's entries (atomos-printd); where the settings were not kept, see whether the Text Editor's data directory may be written.
+
+-- 4f64b9fc490641afacf2f7f990cbf2a1
+Subject: A draft of the Text Editor could not be written
+Defined-By: atomos
+
+The Text Editor keeps the text of a document with changes not saved as a draft, in the drafts directory under its data directory, so that the changes outlive the program. A draft could not be written there, for the reason the entry says: the changes since the last draft are held only while the program runs. Where this happened as the program quit, it asked the person before ending.
+
+What to do: See whether ~/.local/share/de.ts13.atomos.TextEditor may be written and its disk has room, and save the document.
+
+-- 3bb4e5a6a7bf4b659b5bf8e4c9dcb2ba
+Subject: A draft of the Text Editor could not be deleted
+Defined-By: atomos
+
+A document was saved or its changes discarded, and the draft that held them was to be deleted; it could not be, for the reason the entry says. The draft's file stays in the drafts directory, which the session no longer lists, and is deleted at a later start.
+
+What to do: Nothing, where it happens once. Where it stays, see whether ~/.local/share/de.ts13.atomos.TextEditor/drafts may be written.
+
+-- 3a4569b691784f419a7d71c356fe18e9
+Subject: A draft is not listed in the Text Editor's session
+Defined-By: atomos
+
+The Text Editor's session lists every draft it keeps, up to the most it lists, and no more: a draft past that, or the drafts past it of a refused session offered again, as the entry counts them, are not listed. Their files stay in the drafts directory for this run, and quitting says which document's changes are not kept.
+
+What to do: Save or close documents with changes not saved, or delete drafts no longer needed from the history, so that the list has room again.
+
+-- d67aaab27ef34b60aa4b69cef4304a66
+Subject: The Text Editor's session could not be read
+Defined-By: atomos
+
+The Text Editor keeps its windows, its drafts and its history in one file, session.json in its data directory. The file is there but could not be read, or did not read as a session, for the reason the entry says: the program starts with an empty session, offers each draft it finds in the open popover, and sets the file aside as session.json.refused rather than writing over it.
+
+What to do: Nothing is lost that the drafts directory holds. Where the entry names a cause of the disk, see to it; a file of another form is a defect of atomos: report it with the file set aside.
+
+-- 8d8d058495a44300b925b497fc5aa87e
+Subject: The Text Editor's refused session could not be set aside
+Defined-By: atomos
+
+The Text Editor's session file could not be read, and setting it aside as session.json.refused failed too, for the reason the entry says. The file stays in its place, and no session is written over it while the program runs: its windows and history are not kept for the next start.
+
+What to do: See whether ~/.local/share/de.ts13.atomos.TextEditor may be written; move session.json away by hand, and start the Text Editor again.
+
+-- 471f1636fe0e415fbe70c17ec340125e
+Subject: The Text Editor's session could not be written
+Defined-By: atomos
+
+The Text Editor writes its session -- its windows, the drafts it lists, its history -- to session.json in its data directory as they change and as it quits. A write failed, for the reason the entry says, or was not made because a refused session file stays in its place; the file keeps the session written before. Said as an error where the program quit: it asked the person then, and stayed open.
+
+What to do: See whether ~/.local/share/de.ts13.atomos.TextEditor may be written and its disk has room; where the entry names a refused session file, move it away.
+
+-- 3b5ad715d92b49749dc4fe78607c088e
+Subject: A .gitignore file was not taken by the Text Editor's folder pane
+Defined-By: atomos
+
+The folder pane of the Text Editor hides what a folder's .gitignore files ignore, as Git does. A .gitignore could not be read, did not read as rules, or would have taken the rules in force beyond their bounds, for the reason the entry says: its folder shows what its rules would have hidden, rather than hiding it all.
+
+What to do: Nothing, where the folder is shown as it is. A .gitignore Git itself reads and the pane does not is a defect of atomos: report it.
+
+-- b135cbbf9b004ca5a8a60df15990f39f
+Subject: An .editorconfig file was not taken by the Text Editor
+Defined-By: atomos
+
+The Text Editor reads the .editorconfig files in the folders above a document for how it is written: its indentation, its line ends, its encoding. A file could not be read or matched, for the reason the entry says, and was passed over -- or none could be, and the document keeps the person's own settings.
+
+What to do: Where the file may not be read, see to its permissions; a file EditorConfig's own tools read and the Text Editor does not is a defect of atomos: report it.
+
+-- 09fbfbcf8a224da0aff418ab11ff1f23
+Subject: The Text Editor could not show a folder in Files
+Defined-By: atomos
+
+The person asked the Text Editor to open a folder -- the folder pane's, or a document's -- in the file manager, which it asks on the session bus (org.freedesktop.FileManager1). The file manager could not be asked, or refused, for the reason the entry says, and a toast or an alert said so.
+
+What to do: Read the file manager's entries (atomos-files): it may not start, or not serve the interface.
+
+-- 8a2f8aac5303456da00488baa7367713
+Subject: The Text Editor's font dialog failed
+Defined-By: atomos
+
+The person opened GTK's font dialog from the Text Editor's preferences to choose its font, and the dialog failed for the reason the entry says, rather than being dismissed: the font is unchanged.
+
+What to do: Choose the font again. Where it fails again, report the entry as a defect of atomos.
+
+-- 9e7b6c10a34746c7870562d23fdbcffc
+Subject: The Text Editor could not replace a match
+Defined-By: atomos
+
+The person asked the Text Editor to replace one match of a search, or every match, and GtkSourceView refused, for the reason the entry says: most often a regular expression's replacement that names a group the expression does not have. The text is unchanged.
+
+What to do: Mend the replacement -- a \1 names the expression's first group -- and replace again.
+
+-- bb8e2263dddb49f49e03a9983434647a
+Subject: The Text Editor could not open the desktop's privacy settings
+Defined-By: atomos
+
+The Text Editor remembers the files it opened as recent files only where the desktop's privacy settings (org.gnome.desktop.privacy) let it. They could not be opened, for the reason the entry says -- most often their schema is not installed -- and recent files are remembered, as upstream does without them.
+
+What to do: An image of the desktop installs the schema: where it is missing, update the image. Elsewhere, nothing.
 
 -- 72f34bad63394be6bb7de4656310e479
 Subject: The clock was stepped
@@ -1558,6 +4190,134 @@ udev asked which slot a disk or partition is, and the disk the machine started f
 
 What to do: Nothing, where the machine does not start from a slot; otherwise see the disk the entry names.
 
+-- 43d416a18b4b4d4592ca449ee2e88a10
+Subject: The Weather's entry of the date menu could not be served
+Defined-By: atomos
+
+The Weather serves its entry of the shell's date menu -- the weather of the place shown, beside the calendar -- as an object on the session bus as it starts. The object could not be registered, for the reason the entry says, and the date menu shows no weather until the Weather starts again; the app itself works.
+
+What to do: Start the Weather again. Where the entry says the object is already served, another instance of the Weather holds it: end that one first.
+
+-- d48c1ac24a444e0c97c6cde54595ceab
+Subject: A change of the Weather's date-menu entry could not be signalled
+Defined-By: atomos
+
+The Weather tells the shell by a signal on the session bus each time its entry of the date menu changes. The signal could not be sent, for the reason the entry says: the date menu shows the entry as it was until it asks for the entries again, which it is answered with the new one.
+
+What to do: Nothing, where it happens once: the next change is signalled again. Where it stays, the session bus is in trouble: read its entries.
+
+-- f95e16ca098c4830bb344cf8ac87d5e5
+Subject: The Weather's table of places could not be read
+Defined-By: atomos
+
+The Weather carries the table of the world's places -- their names, positions and time zones -- built into the program, and reads it the first time a place is looked up. It did not read, for the reason the entry says: no place can be found, added or shown, and the forecasts of the places kept are not asked for. The table is checked when atomos is built, so this is a defect.
+
+What to do: Report the entry as a defect of atomos, with the version of the image; an update that mends the program mends it.
+
+-- b635889a532745eb92021e0c5623c0ad
+Subject: Places kept in the Weather's setting were dropped or merged
+Defined-By: atomos
+
+The Weather keeps its person's places in the setting places, each by the identifier of the table of places. As it read the setting, it found identifiers the table does not know, identifiers held twice, or more places than may be kept -- the entry says which, and names them -- and kept each known place once, up to the limit. The setting is written so the next time the places change. A setting written by the Weather holds none of these; one written by hand, or by an older table, may.
+
+What to do: Nothing, unless a place the person kept is missing: add it again by its name.
+
+-- 7bbdc51b767f43df9b50e61f7b9694f5
+Subject: A place could not be added to the Weather's places
+Defined-By: atomos
+
+The person chose a place to keep, and it was not added, for the reason the entry says: the identifier it came with names no place of the table with a position -- a search result or a link of another program's that the table does not hold -- or the table of places could not be read. The places kept are as they were.
+
+What to do: Choose the place again from the Weather's own search. Where the entry names a place the search offered, report it as a defect of atomos.
+
+-- 1548cf5b6360430cb8bb2c8c5f42ac5c
+Subject: The Weather was given no forecast
+Defined-By: atomos
+
+The Weather asks the machine's forecast service, atomos-forecasts, for the forecast of the place it shows, and was given none, for the reason the entry says: the service could not be reached or answered in time, or answered that it could not fetch one. The window says so, shows what it held before where it held something, and asks again after a while that grows.
+
+What to do: Read the entries of atomos-forecasts at the same time: they say why MET Norway could not be asked. Where the service could not be reached, see whether atomos-forecasts.socket is active.
+
+-- 0388433b3cad4074b7cd4ab661e3561e
+Subject: The Weather was told no current location
+Defined-By: atomos
+
+The Weather shows the weather where the machine is when its person turned the current location on, and asks the location portal for it. None came, for the reason the entry says: the person did not grant it, the project chose no way to locate the machine, or the portal could not be reached. The Weather shows the places kept instead.
+
+What to do: Where the person wants the current location, see that the Weather is granted it and read the entries of atomos-location, which say why the machine was not located; otherwise add the place by its name.
+
+-- f41f70dc78ce4974befdc5062a11e5a9
+Subject: A program of the desktop could not start GTK and ended
+Defined-By: atomos
+
+A program of the atomos Desktop draws with GTK and libadwaita, which could not start: most often no display server was reachable -- no WAYLAND_DISPLAY, or a compositor that has gone. The program ended before it showed anything, with the status a software fault ends with. The entry says what GTK answered.
+
+What to do: Where the program was started outside a session, start it in one. Within the session, read the compositor's entries just before this one: where it ended, the session starts it again, and the program with it.
+
+-- 01e2e6953b2f47d1b40ab9a3fcd1b821
+Subject: An app's translations could not be bound, so it speaks English
+Defined-By: atomos
+
+An app, or a service of the desktop that speaks to its person -- the alarms --, binds its messages to the catalogues of its translations as it starts, from the directory the image lays them in. The C library refused the binding, for want of memory, or was handed a domain or a directory it cannot take -- the entry says which -- and the program shows every message in English, whatever the person's language. Nothing else is lost.
+
+What to do: Where the C library was short of memory, see what holds the machine's memory, and start the program again. The domain and the directory are the program's own: a refusal of either is a defect of atomos -- report the entry.
+
+-- e4158f1e252a4bf29042989055154104
+Subject: An app's resources could not be registered
+Defined-By: atomos
+
+An app carries its own icons, and some their sounds or data -- the Text Editor its languages' definitions and its printing scheme --, as a resource bundle built into the program, which it registers with GIO as it starts. The bundle was refused, for the reason the entry says, and the app goes on without it: its own icons are not shown, its sounds -- an alarm's bell -- are silent, and what its data serves is plain.
+
+What to do: The bundle is part of the program, so this is a defect of atomos or a damaged image: update the image, and report the entry where it stays.
+
+-- 6d01f955dd674977b6b2d7b3ec293f3a
+Subject: A setting of an app could not be written
+Defined-By: atomos
+
+An app keeps what its person chose -- a view, a format, a device -- in the session's settings (GSettings, dconf). One could not be written, for the reason the entry says: the change holds while the app runs, and is gone at its next start. A setting the schema does not know, or a value it does not allow, is a defect of the app; a settings store that cannot be written is the session's.
+
+What to do: See whether the person's dconf database (~/.config/dconf/user) can be written and the disk has room; then choose the setting again. Where the entry names a key or a value the schema refuses, report it as a defect of atomos.
+
+-- 887a23b4c9e44da582d1a7e2815b3d68
+Subject: An app's search provider could not be served
+Defined-By: atomos
+
+An app that offers results to the shell's search serves the interface org.gnome.Shell.SearchProvider2 on the session bus. It could not be registered there, for the reason the entry says, and the shell's search shows nothing of this app until it starts again; the app itself works.
+
+What to do: Start the app again. Where the entry says the object is already served, another instance of the app holds it: end that one first.
+
+-- 75c72d3f246c454e95faa408dba739b1
+Subject: An app's action on files is not offered
+Defined-By: atomos
+
+An app may declare actions on files in its desktop entry (Implements=, decision 0329), which Files offers in its context menus and the Text Editor in its main menu, and runs by activating the app on D-Bus. The action the entry names, or every action of the app it names, is not offered, for the reason the entry says: the app's entry could not be read, its declaration does not read as actions, the app is not DBusActivatable=true, or the action bears the name of an item of the menu or of another app's action, which no two items of a menu may share. Every other action is offered.
+
+What to do: Nothing, for the person. The declaration is the app's: an app the image lays is a defect of atomos to report with the entry; another app's, its maker's.
+
+-- 93391f9c0f8a4b25a9955486bc0464b8
+Subject: An app's action on files did not run
+Defined-By: atomos
+
+The person chose another app's action on files -- in a context menu of Files, or on the file the Text Editor shows -- and the app could not be asked to run it, for the reason the entry says: the files may not be used as the action declares, the app could not be activated on the session bus, or it refused the call. Nothing was done to the files, and a toast said so.
+
+What to do: Where a file may not be read or written, see to its permissions, and choose the action again. Where it keeps failing, start the app by itself and read its entries: it may not start.
+
+-- 27bdd1a1d71c4bb491426dfb59a99894
+Subject: An app's work on a worker thread panicked
+Defined-By: atomos
+
+An app runs its long work -- a search, a listing, a decoding -- on a worker thread, so that its window answers meanwhile. That work panicked -- the entry says what the work was or the panic's own text, as the program knows it -- and ended without its result: what it was to show is missing or incomplete, and the app goes on. A panic is a defect of atomos, never a state of the machine.
+
+What to do: Report the entry, with what the app was asked to do, as a defect of atomos; doing it again may meet the same panic.
+
+-- 189e684cea98461297092c918629ef70
+Subject: An app's page of the manual could not be opened
+Defined-By: atomos
+
+An app's Help opens its page of the atomos Manual, which a desktop's image lays as HTML, in the default browser. The page is not on the machine, or nothing could show it -- the entry says which -- and the app said so in a toast.
+
+What to do: Where the page is missing, the image lacks the manual: update it. Where it could not be opened, see that a browser is installed for HTML.
+
 -- fdace22a75b84508b6bb5001fb225e10
 Subject: Entries left out for their number
 Defined-By: atomos
@@ -1581,6 +4341,14 @@ Defined-By: atomos
 The program accepted a connection after a run of failures to accept, whose number the entry says: the run is over.
 
 What to do: Nothing.
+
+-- 7004bd0482504a54b1f45f07a607642b
+Subject: The microphones could not be listed
+Defined-By: atomos
+
+The Camera and the Sound Recorder list the sound server's sources -- the microphones a person may record from -- through GStreamer's PulseAudio device provider, started on a worker thread as their preferences or their window need it. The provider could not start, for the reason the entry says: GStreamer did not start, the plugin is missing, or no sound server answered. The app says that no sound server answers, and records no sound until its microphones are started anew.
+
+What to do: See that the session's sound server runs (pipewire-pulse in the person's service manager), then open the app again. Where the entry names a missing plugin, update the image.
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

@@ -38,6 +38,11 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use atomos_journal::Priority;
+use atomos_journal::message::polkit_agent::{
+    POLKIT_AGENT_AUTHENTICATION_ASKED, POLKIT_AGENT_AUTHENTICATION_ENDED,
+    POLKIT_AGENT_AUTHORITY_LEFT, POLKIT_AGENT_CALLER_REFUSED, POLKIT_AGENT_REGISTERED,
+    POLKIT_AGENT_REQUEST_REFUSED,
+};
 use atomos_polkit_agent_model::accounts::{self, Identity};
 use atomos_polkit_agent_model::conversation::Outcome;
 use atomos_polkit_agent_model::request::Request;
@@ -190,9 +195,10 @@ impl Agent {
         match registered {
             Ok(polkitd) => {
                 self.inner.registered_with.replace(Some(polkitd));
-                self.inner.say(
+                self.inner.settings.journal.borrow_mut().say(
                     Priority::Info,
-                    &format!(
+                    &POLKIT_AGENT_REGISTERED,
+                    format_args!(
                         "the polkit agent of session {} is registered",
                         self.inner.session.id()
                     ),
@@ -323,8 +329,9 @@ impl Inner {
     /// polkitd's name has no owner: the agent's requests end.
     fn vanished(&self) {
         if self.registered_with.take().is_some() {
-            self.say(
+            self.settings.journal.borrow_mut().say(
                 Priority::Notice,
+                &POLKIT_AGENT_AUTHORITY_LEFT,
                 "polkitd left the system bus: its requests end, and the agent registers again when it returns",
             );
             self.withdrawn();
@@ -346,12 +353,6 @@ impl Inner {
         if let Some(authentication) = shown {
             authentication.withdraw();
         }
-    }
-
-    /// Says `text` to the journal, from the line that calls it.
-    #[track_caller]
-    fn say(&self, priority: Priority, text: &str) {
-        crate::authentication::say(&self.settings.journal, priority, text);
     }
 
     /// Whether `sender` is polkitd: its user the authority's, the bus's
@@ -405,9 +406,10 @@ impl Inner {
         invocation: gio::DBusMethodInvocation,
     ) {
         if !self.sent_by_authority(sender.as_deref()).await {
-            self.say(
+            self.settings.journal.borrow_mut().say(
                 Priority::Warning,
-                &format!(
+                &POLKIT_AGENT_CALLER_REFUSED,
+                format_args!(
                     "a call of {} was refused: only polkitd may ask the agent",
                     sender.as_deref().unwrap_or("an unnamed sender")
                 ),
@@ -424,7 +426,11 @@ impl Inner {
     /// A request: judged, and shown or put in the queue.
     fn begin(self: &Rc<Self>, begin: Begin, invocation: gio::DBusMethodInvocation) {
         let refused = |why: String| {
-            self.say(Priority::Notice, &format!("a request was refused: {why}"));
+            self.settings.journal.borrow_mut().say(
+                Priority::Notice,
+                &POLKIT_AGENT_REQUEST_REFUSED,
+                format_args!("a request was refused: {why}"),
+            );
             invocation
                 .clone()
                 .return_dbus_error(interface::FAILED, &why);
@@ -461,9 +467,10 @@ impl Inner {
                 request.action
             ));
         }
-        self.say(
+        self.settings.journal.borrow_mut().say(
             Priority::Info,
-            &format!(
+            &POLKIT_AGENT_AUTHENTICATION_ASKED,
+            format_args!(
                 "authentication asked for {} by process {}",
                 request.action,
                 request.subject().unwrap_or_default()
@@ -560,9 +567,10 @@ impl Inner {
                 "withdrawn"
             }
         };
-        self.say(
+        self.settings.journal.borrow_mut().say(
             Priority::Info,
-            &format!("the authentication for {action} ended {how}"),
+            &POLKIT_AGENT_AUTHENTICATION_ENDED,
+            format_args!("the authentication for {action} ended {how}"),
         );
         let inner = self.clone();
         glib::idle_add_local_once(move || inner.next());

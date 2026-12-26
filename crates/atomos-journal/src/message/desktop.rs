@@ -1,0 +1,194 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The messages every app of the atomos Desktop says alike, through
+//! atomos-desktop-kit or of its own, where one kind of failure is the same
+//! in each: its translations, its resources, its settings, its search
+//! provider, the actions other apps offer on its files, the toolkit's
+//! start, its work on a worker thread and its page of the manual -- and so
+//! does the alarm service, which speaks to the Clocks' person in their
+//! language and reads the clocks' zone on a worker, as an app does. The
+//! entry's `SYSLOG_IDENTIFIER` names the program; what only one program says
+//! is a message of that program's own.
+
+use super::Message;
+use super::declaration::messages;
+
+messages! {
+    /// GTK and libadwaita could not start, and the program ended before it
+    /// showed anything.
+    APP_TOOLKIT_NOT_STARTED = Message {
+        id: 0xf41f_70dc_78ce_4974_befd_c506_2a11_e5a9,
+        name: "app-toolkit-not-started",
+        subject: "A program of the desktop could not start GTK and ended",
+        explanation: "A program of the atomos Desktop draws with GTK and \
+                      libadwaita, which could not start: most often no \
+                      display server was reachable -- no WAYLAND_DISPLAY, or \
+                      a compositor that has gone. The program ended before it \
+                      showed anything, with the status a software fault \
+                      ends with. The entry says what GTK answered.",
+        remedy: "Where the program was started outside a session, start it \
+                 in one. Within the session, read the compositor's entries \
+                 just before this one: where it ended, the session starts \
+                 it again, and the program with it.",
+        finding: None,
+    };
+
+    /// An app's messages could not be bound to its translations, and stay
+    /// in English.
+    APP_TRANSLATIONS_NOT_BOUND = Message {
+        id: 0x01e2_e695_3b2f_47d1_b40a_b9a3_fcd1_b821,
+        name: "app-translations-not-bound",
+        subject: "An app's translations could not be bound, so it speaks English",
+        explanation: "An app, or a service of the desktop that speaks to its \
+                      person -- the alarms --, binds its messages to the \
+                      catalogues of its translations as it starts, from the \
+                      directory the image lays them in. The C library refused \
+                      the binding, for want of memory, or was handed a domain \
+                      or a directory it cannot take -- the entry says which \
+                      -- and the program shows every message in English, \
+                      whatever the person's language. Nothing else is lost.",
+        remedy: "Where the C library was short of memory, see what holds \
+                 the machine's memory, and start the program again. The \
+                 domain and the directory are the program's own: a refusal \
+                 of either is a defect of atomos -- report the entry.",
+        finding: None,
+    };
+
+    /// An app's own resources -- its icons, its sounds, its data -- could
+    /// not be registered, and it goes on without them.
+    APP_RESOURCES_NOT_REGISTERED = Message {
+        id: 0xe415_8f1e_252a_4bf2_9042_9890_5515_4104,
+        name: "app-resources-not-registered",
+        subject: "An app's resources could not be registered",
+        explanation: "An app carries its own icons, and some their sounds or \
+                      data -- the Text Editor its languages' definitions and \
+                      its printing scheme --, as a resource bundle built into \
+                      the program, which it registers with GIO as it starts. \
+                      The bundle was refused, for the reason the entry says, \
+                      and the app goes on without it: its own icons are not \
+                      shown, its sounds -- an alarm's bell -- are silent, and \
+                      what its data serves is plain.",
+        remedy: "The bundle is part of the program, so this is a defect of \
+                 atomos or a damaged image: update the image, and report the \
+                 entry where it stays.",
+        finding: None,
+    };
+
+    /// A setting an app changed for its person could not be written, and
+    /// is lost when the app ends.
+    APP_SETTING_NOT_WRITTEN = Message {
+        id: 0x6d01_f955_dd67_4977_b6b2_d7b3_ec29_3f3a,
+        name: "app-setting-not-written",
+        subject: "A setting of an app could not be written",
+        explanation: "An app keeps what its person chose -- a view, a \
+                      format, a device -- in the session's settings \
+                      (GSettings, dconf). One could not be written, for the \
+                      reason the entry says: the change holds while the app \
+                      runs, and is gone at its next start. A setting the \
+                      schema does not know, or a value it does not allow, is \
+                      a defect of the app; a settings store that cannot be \
+                      written is the session's.",
+        remedy: "See whether the person's dconf database \
+                 (~/.config/dconf/user) can be written and the disk has \
+                 room; then choose the setting again. Where the entry names \
+                 a key or a value the schema refuses, report it as a defect \
+                 of atomos.",
+        finding: None,
+    };
+
+    /// An app could not serve its search provider, and the shell's search
+    /// finds nothing of it.
+    APP_SEARCH_PROVIDER_NOT_SERVED = Message {
+        id: 0x887a_23b4_c9e4_4da5_82d1_a7e2_815b_3d68,
+        name: "app-search-provider-not-served",
+        subject: "An app's search provider could not be served",
+        explanation: "An app that offers results to the shell's search \
+                      serves the interface org.gnome.Shell.SearchProvider2 on \
+                      the session bus. It could not be registered there, for \
+                      the reason the entry says, and the shell's search shows \
+                      nothing of this app until it starts again; the app \
+                      itself works.",
+        remedy: "Start the app again. Where the entry says the object is \
+                 already served, another instance of the app holds it: end \
+                 that one first.",
+        finding: None,
+    };
+
+    /// An app's declaration of actions on files, or one of its actions, is
+    /// not offered.
+    APP_FILE_ACTION_NOT_OFFERED = Message {
+        id: 0x75c7_2d3f_246c_454e_95fa_a408_dba7_39b1,
+        name: "app-file-action-not-offered",
+        subject: "An app's action on files is not offered",
+        explanation: "An app may declare actions on files in its desktop \
+                      entry (Implements=, decision 0329), which Files offers \
+                      in its context menus and the Text Editor in its main \
+                      menu, and runs by activating the app on D-Bus. The \
+                      action the entry names, or every action of the app it \
+                      names, is not offered, for the reason the entry says: \
+                      the app's entry could not be read, its declaration does \
+                      not read as actions, the app is not \
+                      DBusActivatable=true, or the action bears the name of \
+                      an item of the menu or of another app's action, which \
+                      no two items of a menu may share. Every other action is \
+                      offered.",
+        remedy: "Nothing, for the person. The declaration is the app's: an \
+                 app the image lays is a defect of atomos to report with the \
+                 entry; another app's, its maker's.",
+        finding: None,
+    };
+
+    /// An app's action on files the person chose did not run.
+    APP_FILE_ACTION_NOT_RUN = Message {
+        id: 0x9339_1f9c_0f8a_4b25_a995_5486_bc04_64b8,
+        name: "app-file-action-not-run",
+        subject: "An app's action on files did not run",
+        explanation: "The person chose another app's action on files -- in a \
+                      context menu of Files, or on the file the Text Editor \
+                      shows -- and the app could not be asked to run it, for \
+                      the reason the entry says: the files may not be used as \
+                      the action declares, the app could not be activated on \
+                      the session bus, or it refused the call. Nothing was \
+                      done to the files, and a toast said so.",
+        remedy: "Where a file may not be read or written, see to its \
+                 permissions, and choose the action again. Where it keeps \
+                 failing, start the app by itself and read its entries: it \
+                 may not start.",
+        finding: None,
+    };
+
+    /// Work an app ran on a worker thread panicked: what it was to bring
+    /// is not shown.
+    APP_WORK_PANICKED = Message {
+        id: 0x27bd_d1a1_d71c_4bb4_9142_6dfb_59a9_9894,
+        name: "app-work-panicked",
+        subject: "An app's work on a worker thread panicked",
+        explanation: "An app runs its long work -- a search, a listing, a \
+                      decoding -- on a worker thread, so that its window \
+                      answers meanwhile. That work panicked -- the entry \
+                      says what the work was or the panic's own text, as \
+                      the program knows it -- and ended without its result: \
+                      what it was to show is missing or incomplete, and the \
+                      app goes on. A panic is a defect of atomos, never a \
+                      state of the machine.",
+        remedy: "Report the entry, with what the app was asked to do, as a \
+                 defect of atomos; doing it again may meet the same panic.",
+        finding: None,
+    };
+
+    /// The page of the manual an app's Help opens could not be opened.
+    APP_HELP_NOT_SHOWN = Message {
+        id: 0x189e_684c_ea98_4612_9709_2c91_8629_ef70,
+        name: "app-help-not-shown",
+        subject: "An app's page of the manual could not be opened",
+        explanation: "An app's Help opens its page of the atomos Manual, \
+                      which a desktop's image lays as HTML, in the default \
+                      browser. The page is not on the machine, or nothing \
+                      could show it -- the entry says which -- and the app \
+                      said so in a toast.",
+        remedy: "Where the page is missing, the image lacks the manual: \
+                 update it. Where it could not be opened, see that a \
+                 browser is installed for HTML.",
+        finding: None,
+    };
+}

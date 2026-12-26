@@ -19,7 +19,13 @@ use atomos_bluetooth::service::{
     Askers, CALLS, CONNECTIONS, DESCRIPTION, INTERFACE, SETTINGS, Service,
 };
 use atomos_dbus::value::Value as DbusValue;
-use atomos_journal::Priority;
+use atomos_journal::message::settingsd::{
+    SETTINGSD_BLUETOOTH_CALLER_UNPLACED, SETTINGSD_BLUETOOTH_CONNECTION_ENDED,
+    SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN, SETTINGSD_BLUETOOTH_CONNECTION_REFUSED,
+    SETTINGSD_BLUETOOTH_PAIRING_ALLOWED, SETTINGSD_BLUETOOTH_PAIRING_WITHHELD,
+    SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED,
+};
+use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{Resource, Rlimit, geteuid, getrlimit, setrlimit};
 use atomos_syscall::time::Timespec;
@@ -216,7 +222,7 @@ impl Hosted {
 
     /// The session held as `locked`, or not, as the settings daemon says
     /// it, and what the service noted of it alone.
-    fn locked(&mut self, locked: bool) -> Vec<(Priority, String)> {
+    fn locked(&mut self, locked: bool) -> Vec<Said> {
         self.service.notes();
         self.service
             .lock(locked, &mut self.bluetooth)
@@ -708,10 +714,10 @@ fn a_search_lasts_as_long_as_its_call_and_while_the_adapter_is_on() {
     assert_eq!(started(&hosted), 4);
     let notes = hosted.service.notes();
     assert!(
-        notes
-            .iter()
-            .any(|(_, note)| note
-                .starts_with("the search on /org/bluez/hci0 could not be started: ")),
+        notes.iter().any(
+            |(_, message, note)| *message == &SETTINGSD_BLUETOOTH_SEARCH_NOT_CHANGED
+                && note.starts_with("the search on /org/bluez/hci0 could not be started: ")
+        ),
         "{notes:?}"
     );
     // A search that asks for no more replies would end as it is answered;
@@ -1012,6 +1018,7 @@ fn only_the_person_s_own_processes_are_served_and_so_many_at_most() {
         stranger.service.notes(),
         [(
             Priority::Warning,
+            &SETTINGSD_BLUETOOTH_CONNECTION_REFUSED,
             format!(
                 "a connection was ended at once: uid {} is not the person's: only their own processes may call",
                 geteuid().as_raw()
@@ -1026,6 +1033,7 @@ fn only_the_person_s_own_processes_are_served_and_so_many_at_most() {
         hosted.service.notes(),
         [(
             Priority::Warning,
+            &SETTINGSD_BLUETOOTH_CONNECTION_REFUSED,
             format!("a connection was ended at once: {CONNECTIONS} are held already")
         )]
     );
@@ -1054,8 +1062,9 @@ fn an_app_other_than_settings_and_a_unit_bearing_an_app_s_name_are_not_served() 
         assert_eq!(hosted.service.watched().len(), 1, "{group}");
         let notes = hosted.service.notes();
         assert!(
-            matches!(notes.as_slice(), [(Priority::Warning, note)]
-                if note.starts_with(&format!("a connection was ended at once: {why}"))),
+            matches!(notes.as_slice(), [(Priority::Warning, message, note)]
+                if *message == &SETTINGSD_BLUETOOTH_CONNECTION_REFUSED
+                    && note.starts_with(&format!("a connection was ended at once: {why}"))),
             "{group}: {notes:?}"
         );
     }
@@ -1121,7 +1130,8 @@ fn only_settings_pairs_invites_or_answers_and_another_program_of_the_person_does
         assert_eq!(
             notes
                 .iter()
-                .any(|(priority, note)| *priority == Priority::Notice
+                .any(|(priority, message, note)| *priority == Priority::Notice
+                    && *message == &SETTINGSD_BLUETOOTH_CALLER_UNPLACED
                     && note
                         .starts_with("a caller's unit could not be read, and it may not pair: ")),
             unplaced,
@@ -1141,6 +1151,7 @@ fn nothing_pairs_while_the_session_is_locked() {
     // the hold noted for the journal once.
     let held = [(
         Priority::Info,
+        &SETTINGSD_BLUETOOTH_PAIRING_WITHHELD,
         "the session is held as locked: nothing pairs".to_owned(),
     )];
     let mut hosted = Hosted::of(Pairing::Compare(482_913));
@@ -1182,6 +1193,7 @@ fn nothing_pairs_while_the_session_is_locked() {
         hosted.locked(false),
         [(
             Priority::Info,
+            &SETTINGSD_BLUETOOTH_PAIRING_ALLOWED,
             "the session is held as unlocked: pairing may be asked again".to_owned()
         )]
     );
@@ -1217,16 +1229,18 @@ fn a_connection_that_sends_what_is_no_call_is_ended_and_said() {
     hosted.turn();
     hosted.held(0);
     let mut notes = hosted.service.notes();
-    notes.sort_by(|one, other| one.1.cmp(&other.1));
+    notes.sort_by(|one, other| one.2.cmp(&other.2));
     assert_eq!(
         notes,
         [
             (
                 Priority::Notice,
+                &SETTINGSD_BLUETOOTH_CONNECTION_ENDED,
                 "a connection was ended: a message is longer than the 4096 bytes the connection takes".to_owned()
             ),
             (
                 Priority::Notice,
+                &SETTINGSD_BLUETOOTH_CONNECTION_ENDED,
                 "a connection was ended: a reply came where calls are answered".to_owned()
             ),
         ]
@@ -1248,6 +1262,7 @@ fn a_connection_whose_socket_takes_nothing_more_is_ended_and_said() {
         hosted.service.notes(),
         [(
             Priority::Notice,
+            &SETTINGSD_BLUETOOTH_CONNECTION_ENDED,
             "a connection was ended: the connection's socket failed: Broken pipe (os error 32)"
                 .to_owned()
         )]
@@ -1373,6 +1388,7 @@ fn a_connection_that_cannot_be_taken_is_said() {
         hosted.service.notes(),
         [(
             Priority::Error,
+            &SETTINGSD_BLUETOOTH_CONNECTION_NOT_TAKEN,
             "a connection could not be taken: Too many open files (os error 24)".to_owned()
         )]
     );

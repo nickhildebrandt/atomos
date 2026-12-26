@@ -193,7 +193,7 @@ fn measured(directory: &Path) {
     for caller in callers {
         let (answer, length) = caller.join().expect("answered");
         let Answer::Forecast(forecast) = answer else {
-            panic!("a forecast: {answer:?}\n{}", said.lines());
+            panic!("a forecast: {answer:?}\n{:?}", said.recording());
         };
         assert_eq!(forecast.steps.len(), STEPS);
         assert!(length > 0);

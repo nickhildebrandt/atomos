@@ -21,15 +21,19 @@
 //! owner, 2026-12-22, D-20261222-2233), so logind refuses each one, which
 //! the session manager says in the journal.
 
+use std::io::BufRead as _;
 use std::path::Path;
-use std::time::Instant;
+use std::process::Stdio;
+use std::time::{Duration, Instant};
 
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_journal::message::Message;
+use atomos_journal::message::session_manager::{
+    SESSION_INHIBITION_HELD, SESSION_INHIBITION_RELEASED,
+};
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-use super::desktop::{
-    as_ada, as_ada_until, every_app_stopped, settled, the_session_s_apps_run, whole_lines,
-};
+use super::desktop::{as_ada, as_ada_until, every_app_stopped, settled, the_session_s_apps_run};
 use super::pooled::as_root;
 
 /// The Text Editor's identifier: its name on the bus and at logind.
@@ -93,10 +97,78 @@ fn graphical_session(port: u16, key: &Path) -> String {
     .to_owned()
 }
 
-/// The session manager's journal this boot, read by root: it runs as ada,
-/// but its lines are the system journal's, which ada may not read.
+/// The session manager's unit: it runs as ada, but its entries are the
+/// system journal's, which ada may not read, so root reads them.
+const MANAGER: &str = "atomos-session-manager.service";
+
+/// The session manager's journal this boot, read by root.
 const MANAGER_SAID: &str =
     "journalctl -b -q --no-pager -o cat _SYSTEMD_UNIT=atomos-session-manager.service";
+
+/// The texts of the session manager's entries of `message` this boot,
+/// found by its `MESSAGE_ID`, never by their prose (decision 0256).
+fn manager_entries(port: u16, root: &Path, message: &Message) -> Vec<String> {
+    as_root(
+        port,
+        root,
+        &format!(
+            "journalctl -b -q --no-pager -o cat _SYSTEMD_UNIT={MANAGER} MESSAGE_ID={}",
+            message.id()
+        ),
+    )
+    .lines()
+    .map(str::to_owned)
+    .collect()
+}
+
+/// Whether the texts of the session manager's entries of `message` this
+/// boot, found as [`manager_entries`] finds them, come to hold `done`
+/// within `within`: the journal followed over one login from the boot's
+/// first such entry, each text read as journald writes it, and the follow
+/// ended by the machine's own `timeout` at `within` should they not.
+fn manager_said(
+    port: u16,
+    root: &Path,
+    message: &Message,
+    within: Duration,
+    done: impl Fn(&[String]) -> bool,
+) -> bool {
+    let mut follow = super::login::ssh_as(
+        "root",
+        port,
+        root,
+        &format!(
+            "timeout {} journalctl -b -q --no-pager --lines=all --follow -o cat \
+             _SYSTEMD_UNIT={MANAGER} MESSAGE_ID={}",
+            within.as_secs().max(1),
+            message.id()
+        ),
+    )
+    .stdin(Stdio::null())
+    .stdout(Stdio::piped())
+    .stderr(Stdio::null())
+    .spawn()
+    .expect("ssh runs; the effect stage checks that it is installed");
+    let said = follow.stdout.take().expect("its output");
+    let mut texts = Vec::new();
+    let held = std::io::BufReader::new(said)
+        .lines()
+        .map_while(Result::ok)
+        .any(|text| {
+            texts.push(text);
+            done(&texts)
+        });
+    let _killed = follow.kill();
+    let _ = follow.wait();
+    held
+}
+
+/// How many of `texts`, the session manager's entries of
+/// [`SESSION_INHIBITION_HELD`], hold an inhibition of `app`'s.
+fn held_for(texts: &[String], app: &str) -> usize {
+    let holding = format!(" of {app} (");
+    texts.iter().filter(|text| text.contains(&holding)).count()
+}
 
 /// What the session manager and the Text Editor said this boot, and what
 /// logind holds: read back where a claim fails, and printed where it holds.
@@ -157,20 +229,17 @@ pub(crate) fn the_session_manager_serves(machine: &Machine, port: u16, key: &Pat
         .strip_prefix("u ")
         .unwrap_or_else(|| panic!("a cookie: {cookie}"))
         .to_owned();
-    let held = format!("inhibition {cookie} of busctl (0x4, \"asked by hand\"): held");
-    let let_go = format!("inhibition {cookie} of busctl let go");
-    // Waited for on the console, where the journal forwards each line as
-    // it takes it (`systemd.journald.forward_to_console`).
-    // Either end an answer: one without them is said with the manager's
-    // own lines.
-    let held_and_let_go = machine
-        .try_waiting_for(Timeout::Answer.duration(), |said| {
-            let said = plain(said);
-            said.contains(&held) && said.contains(&let_go)
+    // Its entries found by their messages, and by the cookie and the
+    // holder they name: one without them is said with the manager's own
+    // lines.
+    let named = format!("inhibition {cookie} of busctl ");
+    let said = |message: &Message| {
+        manager_said(port, root, message, Timeout::Answer.duration(), |texts| {
+            texts.iter().any(|text| text.starts_with(&named))
         })
-        .is_ok();
+    };
     assert!(
-        held_and_let_go,
+        said(&SESSION_INHIBITION_HELD) && said(&SESSION_INHIBITION_RELEASED),
         "the inhibition asked by hand was not held and let go:\n{}",
         as_root(port, root, MANAGER_SAID)
     );
@@ -207,29 +276,27 @@ pub(crate) fn unsaved_work_holds_the_end(machine: &Machine, port: u16, key: &Pat
     let session = graphical_session(port, key);
     // A key typed until the editor holds the end off: a window takes the
     // keyboard a moment after it draws, and a key pressed before is lost.
-    // Each key waited on, on the console, for a new line of the session
-    // manager's that it holds an inhibition of the editor's -- one more
-    // than before the first key -- pressed again where none came in an
-    // answer's time, until the start's.
-    let holding = format!("of {EDITOR} (");
-    let holds = |said: &str| {
-        whole_lines(said)
-            .lines()
-            .filter(|line| line.contains(&holding) && line.contains("): held"))
-            .count()
-    };
-    let before = holds(&machine.said());
-    let held = |said: &str| holds(said) > before;
+    // Each key waited on, in the session manager's journal, for a new
+    // entry that it holds an inhibition of the editor's -- one more than
+    // before the first key -- pressed again where none came in an answer's
+    // time, until the start's.
+    let before = held_for(
+        &manager_entries(port, root, &SESSION_INHIBITION_HELD),
+        EDITOR,
+    );
     let deadline = Instant::now() + Timeout::Start.duration();
     loop {
         machine
             .press(&["x"])
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         // No hold in an answer's time is an answer too: the key again.
-        if machine
-            .try_waiting_for(Timeout::Answer.duration(), held)
-            .is_ok()
-        {
+        if manager_said(
+            port,
+            root,
+            &SESSION_INHIBITION_HELD,
+            Timeout::Answer.duration(),
+            |texts| held_for(texts, EDITOR) > before,
+        ) {
             break;
         }
         assert!(

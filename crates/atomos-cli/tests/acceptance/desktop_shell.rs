@@ -29,10 +29,17 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
+use atomos_journal::message::Message;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU,
+    COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_SHELL_PART_ENDED, COMPOSITOR_SHELL_PART_SERVED,
+};
+use atomos_journal::message::shell::SHELL_SETTINGS_NOT_OWN;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::{Button, Picture};
 use atomos_testkit::timeout::Timeout;
 
+use super::compositor::{self, IDENTIFIER};
 use super::desktop::SCREEN;
 use super::pooled::as_root;
 
@@ -113,14 +120,16 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
         .parse()
         .unwrap_or_else(|_| panic!("ada's id is no number: {uid}"));
     let slice = atomos_peer::unit::session_slice(uid);
-    let served = as_root(
+    let served = compositor::written_entries(&as_root(
         port,
         root,
         // By its process, as the logout's readout reads it: the session
         // logind opens for it is its scope's, not its unit's.
-        "journalctl --no-pager --quiet -b -o cat \
-         _PID=$(systemctl show --property=MainPID --value atomos-desktop.service)",
-    );
+        &compositor::query_where(
+            "-b _PID=$(systemctl show --property=MainPID --value atomos-desktop.service)",
+            &[&COMPOSITOR_SHELL_PART_SERVED],
+        ),
+    ));
     let upheld = property(port, root, "atomos-desktop.service", "Upholds");
     println!("{READ} the session's unit upholds: {upheld}");
     // What the session holds beside its parts, for the parts' share of it.
@@ -173,7 +182,11 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
         // Its process now, whose two connections were each served so.
         let pid = property(port, root, &unit, "MainPID");
         let line = format!("the shell's {part} is served, process {pid} of its unit {unit}");
-        let lines: Vec<&str> = served.lines().filter(|said| *said == line).collect();
+        let lines: Vec<&str> = served
+            .iter()
+            .map(|entry| entry.text.as_str())
+            .filter(|said| *said == line)
+            .collect();
         println!("{READ} the compositor on {unit}\n{}", lines.join("\n"));
         assert!(
             lines.len() >= 2,
@@ -609,11 +622,11 @@ fn the_bar_again(
         ended - since,
         gone - (ended - since)
     );
-    let served = said_in_the_journal(
+    let served = entry_in_the_journal(
         port,
         root,
         since,
-        "the shell's panel is served, process",
+        (&[&COMPOSITOR_SHELL_PART_SERVED], PANEL_SERVED),
         Timeout::Answer.duration(),
     );
     let width = clock_width(&bar_drawn(machine, what));
@@ -781,9 +794,6 @@ pub(crate) fn the_bar_follows_a_setting_she_changes_in_her_first_session(
     settings_not_hers_are_not_read(machine, (port, key, root), narrow);
 }
 
-/// The words the bar says, once it was handed settings that are not hers.
-const NOT_HERS: &str = "are not the person's own, and the part runs on their defaults: ";
-
 /// Requirement: the coordinator's ruling on the bind of a part's settings
 /// (block shellinimage, 2026-12-25) -- nothing she could not read herself
 /// is read by a part. systemd binds her settings' directory as root,
@@ -794,9 +804,11 @@ const NOT_HERS: &str = "are not the person's own, and the part runs on their def
 /// each holding her own database with the weekday turned on, readable
 /// once reached; the bar started anew over each. Oracle: the bar shows
 /// the clock `narrow`, her own setting's, never the weekday the foreign
-/// database holds; it says so in one line, by the owner it found; and the
-/// place stands read-only in its mount table. Her own directory back, the
-/// bar reads hers again and says nothing of it.
+/// database holds; it says so in one entry of `shell-settings-not-own`,
+/// found by its identity (`MESSAGE_ID`, decision 0256), naming the place
+/// and the owner it found; and the place stands read-only in its mount
+/// table. Her own directory back, the bar reads hers again and says no
+/// entry of it.
 fn settings_not_hers_are_not_read(
     machine: &Machine,
     (port, key, root): (u16, &Path, &Path),
@@ -807,6 +819,7 @@ fn settings_not_hers_are_not_read(
     let unit = unit("panel");
     let own = unit.trim_end_matches(".service");
     let place = format!("/run/{own}/config/dconf");
+    let not_hers = SHELL_SETTINGS_NOT_OWN.id();
     let uid: u32 = as_root(port, root, "id -u ada")
         .trim()
         .parse()
@@ -848,11 +861,15 @@ fn settings_not_hers_are_not_read(
             &format!(
                 "pid=$(systemctl show --property=MainPID --value {unit}); awk '$5 == \"{place}\" \
                  {{print $6}}' /proc/$pid/mountinfo; journalctl --no-pager --quiet -o cat -u \
-                 {unit} --since=@{}",
+                 {unit} MESSAGE_ID={not_hers} --since=@{}",
                 since.trim()
             ),
         );
-        println!("{READ} the bar over her link to {foreign}: {width} columns; it says:\n{seen}");
+        println!(
+            "{READ} the bar over her link to {foreign}: {width} columns; its mount's options and \
+             its entries of {}:\n{seen}",
+            SHELL_SETTINGS_NOT_OWN.name
+        );
         assert!(
             width.abs_diff(narrow) <= CLOCK_SLACK,
             "the bar read the settings of {foreign}: {narrow} -> {width}"
@@ -864,12 +881,11 @@ fn settings_not_hers_are_not_read(
                 .is_some_and(|options| options.split(',').any(|option| option == "ro")),
             "{place} is not read-only in the bar's namespace:\n{seen}"
         );
-        let said: Vec<&str> = lines.filter(|line| line.contains(NOT_HERS)).collect();
-        assert_eq!(
-            said,
-            [format!(
-                "the settings handed at {place} {NOT_HERS}it is uid {owner}'s, not uid {uid}'s"
-            )],
+        // One entry, naming the place and whose it found it.
+        let said: Vec<&str> = lines.collect();
+        assert!(
+            matches!(said[..], [entry] if entry.contains(&place)
+                && entry.contains(&format!("it is uid {owner}'s, not uid {uid}'s"))),
             "the bar did not say once whose settings it was handed:\n{seen}"
         );
         as_ada(
@@ -890,13 +906,13 @@ fn settings_not_hers_are_not_read(
         port,
         root,
         &format!(
-            "journalctl --no-pager --quiet -o cat -u {unit} --since=@{}; rm -r /root/foreign \
-             /var/tmp/other",
+            "journalctl --no-pager --quiet -o cat -u {unit} MESSAGE_ID={not_hers} \
+             --since=@{}; rm -r /root/foreign /var/tmp/other",
             since.trim()
         ),
     );
     assert!(
-        back.abs_diff(narrow) <= CLOCK_SLACK && !said.contains(NOT_HERS),
+        back.abs_diff(narrow) <= CLOCK_SLACK && said.trim().is_empty(),
         "the bar over her own settings again: {narrow} -> {back}:\n{said}"
     );
 }
@@ -920,17 +936,65 @@ fn said_from(line: &str, since: f64, words: &str) -> Option<f64> {
 
 /// The time of the first line of the journal said at or after `since` (a
 /// `short-unix` stamp) that contains `words` ([`said_from`]), waited for
-/// until `within`: the journal followed over one login, each line read as
-/// journald writes it, and the follow ended by the machine's own `timeout`
-/// at `within` should the line not come.
+/// until `within` ([`first_line_at`]).
 fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: Duration) -> f64 {
+    first_line_at(port, root, (since, ""), words, within)
+}
+
+/// What the shell's parts' entries of their serving
+/// ([`COMPOSITOR_SHELL_PART_SERVED`]) start with for the panel.
+const PANEL_SERVED: &str = "the shell's panel is served, process";
+
+/// What they start with for the overview.
+const OVERVIEW_SERVED: &str = "the shell's overview is served, process";
+
+/// The time of the first entry of the compositor's said at or after
+/// `since` that is an instance of any of `messages` and whose text holds
+/// `words` -- what the entry names, never which message it is -- waited
+/// for until `within` ([`first_line_at`]).
+fn entry_in_the_journal(
+    port: u16,
+    root: &Path,
+    since: f64,
+    (messages, words): (&[&Message], &str),
+    within: Duration,
+) -> f64 {
+    let matches: Vec<String> = messages
+        .iter()
+        .map(|message| format!("MESSAGE_ID={}", message.id()))
+        .collect();
+    first_line_at(
+        port,
+        root,
+        (
+            since,
+            &format!("{} SYSLOG_IDENTIFIER={IDENTIFIER}", matches.join(" ")),
+        ),
+        words,
+        within,
+    )
+}
+
+/// The time of the first line of the journal said at or after `since` (a
+/// `short-unix` stamp) of the entries `matches` picks -- journalctl's
+/// matches; every entry where it is empty -- that contains `words`
+/// ([`said_from`]), waited for until `within`: the journal followed over
+/// one login, each line read as journald writes it, and the follow ended by
+/// the machine's own `timeout` at `within` should the line not come.
+fn first_line_at(
+    port: u16,
+    root: &Path,
+    (since, matches): (f64, &str),
+    words: &str,
+    within: Duration,
+) -> f64 {
     let mut follow = super::login::ssh_as(
         "root",
         port,
         root,
         &format!(
             "timeout {} journalctl --no-pager --quiet -b -o short-unix --since=@{since:.6} \
-             --follow",
+             --follow {matches}",
             within.as_secs().max(1)
         ),
     )
@@ -956,7 +1020,8 @@ fn said_in_the_journal(port: u16, root: &Path, since: f64, words: &str, within: 
     let _ = follow.wait();
     found.unwrap_or_else(|| {
         panic!(
-            "{words:?} was not said within {within:?} from {since}:\n{}",
+            "{words:?} was not said within {within:?} from {since} in the entries of \
+             {matches:?}:\n{}",
             Vec::from(last).join("\n")
         )
     })
@@ -1012,11 +1077,11 @@ fn killed_and_back(port: u16, root: &Path) -> Back {
         &format!("{unit}: Scheduled restart job, restart counter is at"),
         Timeout::Answer.duration(),
     );
-    let served = said_in_the_journal(
+    let served = entry_in_the_journal(
         port,
         root,
         scheduled,
-        "the shell's panel is served, process",
+        (&[&COMPOSITOR_SHELL_PART_SERVED], PANEL_SERVED),
         Timeout::Answer.duration(),
     );
     let restarts = property(port, root, &unit, "NRestarts");
@@ -1130,11 +1195,14 @@ pub(crate) fn a_hung_part_is_ended_and_its_unit_starts_it_again(
     // The answer's bound, then the end said; a loaded machine's margin on
     // top.
     let within = ANSWER_BOUND + Timeout::Answer.duration();
-    let ended = said_in_the_journal(
+    let ended = entry_in_the_journal(
         port,
         root,
         since,
-        &format!("{unanswered_words}: SIGKILL sent through the pidfd of its process"),
+        (
+            &[&COMPOSITOR_SHELL_PART_ENDED],
+            &format!("{unanswered_words}: SIGKILL sent through the pidfd of its process"),
+        ),
         within,
     );
     let killed = said_in_the_journal(
@@ -1147,18 +1215,18 @@ pub(crate) fn a_hung_part_is_ended_and_its_unit_starts_it_again(
     // Served twice: a part connects for its private protocol and for GTK,
     // each said as the grant judges it; the second is the one its surface
     // comes on.
-    let served = said_in_the_journal(
+    let served = entry_in_the_journal(
         port,
         root,
         killed,
-        "the shell's overview is served, process",
+        (&[&COMPOSITOR_SHELL_PART_SERVED], OVERVIEW_SERVED),
         Timeout::Answer.duration(),
     );
-    let served = said_in_the_journal(
+    let served = entry_in_the_journal(
         port,
         root,
         served + 0.000_001,
-        "the shell's overview is served, process",
+        (&[&COMPOSITOR_SHELL_PART_SERVED], OVERVIEW_SERVED),
         Timeout::Answer.duration(),
     );
     machine
@@ -1176,15 +1244,16 @@ pub(crate) fn a_hung_part_is_ended_and_its_unit_starts_it_again(
     let asked = machine_now(port, root);
     the_overview_opened_and_closed(machine, "the overview after its part is back");
     // The journal followed past the bound of the ping its showing sent the
-    // new process, with the same margin: the line is its silence, never
+    // new process, with the same margin: the entry is its silence, never
     // said while it answers.
     let unanswered = as_root(
         port,
         root,
         &format!(
             "timeout {} journalctl --no-pager --quiet -b -o cat --since=@{asked:.6} --follow \
-             2>/dev/null | grep -c -F {unanswered_words:?} || true",
-            within.as_secs()
+             MESSAGE_ID={} SYSLOG_IDENTIFIER={IDENTIFIER} 2>/dev/null | grep -c -F {unanswered_words:?} || true",
+            within.as_secs(),
+            COMPOSITOR_SHELL_PART_ENDED.id()
         ),
     );
     assert_eq!(
@@ -1275,19 +1344,28 @@ pub(crate) fn the_drawing_unit_runs_again_as_the_session_restarts_by_itself(
         &format!("{session}: Main process exited, code=killed, status=9/KILL"),
         Timeout::Answer.duration(),
     );
-    let found = said_in_the_journal(
+    let found = entry_in_the_journal(
         port,
         root,
         ended,
-        "the machine draws ",
+        (&[&COMPOSITOR_DRAWING_DECIDED], ""),
         Timeout::Start.duration(),
     );
-    let drawn = said_in_the_journal(port, root, found, "draws with ", Timeout::Start.duration());
-    said_in_the_journal(
+    let drawn = entry_in_the_journal(
+        port,
+        root,
+        found,
+        (
+            &[&COMPOSITOR_DRAWS_ON_THE_GPU, &COMPOSITOR_DRAWS_IN_SOFTWARE],
+            "",
+        ),
+        Timeout::Start.duration(),
+    );
+    entry_in_the_journal(
         port,
         root,
         drawn,
-        "the shell's panel is served, process",
+        (&[&COMPOSITOR_SHELL_PART_SERVED], PANEL_SERVED),
         Timeout::Start.duration(),
     );
     let after = property(port, root, &drawing, "InvocationID");
@@ -1412,16 +1490,18 @@ pub(crate) fn a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
     );
 }
 
-/// What the drawing unit says as it lets go of the render node at the
-/// compositor's open of the card (`atomos_compositor::drawing::let_go`).
-const LET_GO: &str = "lets go of the render node: /dev/dri/card0 is open, the compositor's";
+/// What the drawing unit's entry that it lets go of the render node
+/// ([`COMPOSITOR_RENDER_NODE_RELEASED`]) names where the compositor's open
+/// of the card let it go (`atomos_compositor::drawing::let_go`): the card.
+const LET_GO: &str = "/dev/dri/card0 is open";
 
 /// The drawing unit holds the render node it opened until the compositor
 /// has the card -- its exit before that would be the device's last close,
 /// at which the kernel puts its console's picture on the screen -- and its
 /// hold ends one of two ways, both held here on a machine whose GPU has a
 /// render node: at the compositor's open of the card, said in its journal
-/// as the session came up, the unit then exited with success; and at
+/// as the session, stopped and started anew, came up, the unit then exited
+/// with success; and at
 /// systemd's stop once nothing needs it, started while the session's
 /// compositor already has the card, so that no open ends its hold, and the
 /// session then stopped for good. Its stop is the last close: the screen
@@ -1434,10 +1514,26 @@ pub(crate) fn the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
     use atomos_modules::desktop::DRAWING;
     let drawing = format!("{DRAWING}.service");
     let session = "atomos-desktop.service";
-    // The session up, as the steps before left it, its compositor with
-    // the card.
-    as_root(port, root, &format!("systemctl start {session}"));
-    let opened = said_in_the_journal(port, root, 0.0, LET_GO, Timeout::Start.duration());
+    // The session stopped and started anew, its compositor with the card,
+    // so that its drawing unit starts with it and lets go at that open --
+    // the steps before stopped the session, and systemd starts it again
+    // when it will: a start of the session once it is up again starts the
+    // drawing unit alone, which then holds, as below.
+    let started = as_root(
+        port,
+        root,
+        &format!("systemctl stop {session} && date +%s.%N && systemctl start {session}"),
+    );
+    let opened = entry_in_the_journal(
+        port,
+        root,
+        started
+            .trim()
+            .parse()
+            .unwrap_or_else(|_| panic!("the machine's time: {started}")),
+        (&[&COMPOSITOR_RENDER_NODE_RELEASED], LET_GO),
+        Timeout::Start.duration(),
+    );
     let (state, result) = (
         property(port, root, &drawing, "ActiveState"),
         property(port, root, &drawing, "Result"),
@@ -1483,13 +1579,13 @@ pub(crate) fn the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
         &format!("Stopped {drawing}"),
         Timeout::Start.duration(),
     );
-    // The line up to its apostrophe, which the script's quotes cannot hold.
-    let counted = LET_GO.split_once('\'').map_or(LET_GO, |(before, _)| before);
     let let_go = as_root(
         port,
         root,
         &format!(
-            "journalctl -b -o cat --since=@{since:.6} -u {drawing} | grep -cF '{counted}' || true"
+            "journalctl -b -o cat --since=@{since:.6} -u {drawing} MESSAGE_ID={} | grep -cF \
+             '{LET_GO}' || true",
+            COMPOSITOR_RENDER_NODE_RELEASED.id()
         ),
     );
     let screen = machine

@@ -23,6 +23,7 @@ use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading::Reader;
 use atomos_desktop_kit::motion;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarSection};
+use atomos_journal::message::archive_manager::ARCHIVE_MANAGER_OPENING_FOLDER_NOT_MADE;
 use atomos_syscall_process::temporary::TemporaryDirectory;
 use gtk::gdk::{Key, ModifierType};
 
@@ -654,10 +655,13 @@ impl Window {
                     }
                 }
                 Err(error) => {
-                    atomos_desktop_kit::journal::failed(
+                    atomos_journal::say(
                         atomos_journal::Priority::Warning,
-                        "the folder members are opened from could not be made",
-                        &error,
+                        &ARCHIVE_MANAGER_OPENING_FOLDER_NOT_MADE,
+                        format_args!(
+                            "the folder members are opened from could not be made: {}",
+                            atomos_error::said(&error)
+                        ),
                     );
                     self.toast(&translated(messages::UNLAUNCHED));
                     return None;
@@ -682,10 +686,13 @@ impl Window {
         })
         .await;
         made.inspect_err(|error| {
-            atomos_desktop_kit::journal::failed(
+            atomos_journal::say(
                 atomos_journal::Priority::Warning,
-                "the folder a member is opened from could not be made",
-                error,
+                &ARCHIVE_MANAGER_OPENING_FOLDER_NOT_MADE,
+                format_args!(
+                    "the folder a member is opened from could not be made: {}",
+                    atomos_error::said(error)
+                ),
             );
             self.toast(&translated(messages::UNLAUNCHED));
         })

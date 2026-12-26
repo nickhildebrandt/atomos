@@ -24,8 +24,11 @@ use atomos_camera_model::capture::{self as states, Command, Event, Mode, State};
 use atomos_camera_model::countdown::{self, Countdown};
 use atomos_camera_model::naming::{self, Kind, Moment};
 use atomos_camera_model::profile::{self, PictureFormat};
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::camera::{
+    CAMERA_CAPTURE_FAILED, CAMERA_FAILED, CAMERA_NOT_HANDED_ON, CAMERA_SHUTTER_SOUND_NOT_PLAYED,
+    CAMERA_VIDEO_ENCODER_CHOSEN, CAMERA_VIDEO_ENCODER_FAILED,
+};
 
 use super::Window;
 use crate::gallery::{self, Capture};
@@ -254,10 +257,10 @@ impl Window {
                 self.imp().sound.replace(Some(sound));
             }
             Err(error) => {
-                journal::failed(
+                atomos_journal::say(
                     Priority::Warning,
-                    "the shutter's sound could not be played",
-                    &error,
+                    &CAMERA_SHUTTER_SOUND_NOT_PLAYED,
+                    atomos_error::said(&error),
                 );
             }
         }
@@ -366,13 +369,14 @@ impl Window {
         let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
         let sound_codec = chosen.encoder.container.sound(present);
         let sound = self.settings().boolean(keys::RECORD_SOUND);
-        journal::say(
+        atomos_journal::say(
             if chosen.plays {
                 Priority::Info
             } else {
                 Priority::Warning
             },
-            &chosen.said(sound.then_some(sound_codec)),
+            &CAMERA_VIDEO_ENCODER_CHOSEN,
+            chosen.said(sound.then_some(sound_codec)),
         );
         let video = profile::video(chosen.encoder, sound_codec, pipeline.choice(), processors);
         let devices = self.devices();
@@ -411,7 +415,11 @@ impl Window {
         let failed = (!untried.is_empty()).then(|| untried.remove(0));
         let pipeline = self.pipeline().filter(|_| !imp.closing.get());
         if let (Some(failed), Some(next), Some(pipeline)) = (failed, untried.first(), pipeline) {
-            journal::say(Priority::Warning, &failed.failed(&said, next));
+            atomos_journal::say(
+                Priority::Warning,
+                &CAMERA_VIDEO_ENCODER_FAILED,
+                failed.failed(&said, next),
+            );
             if !self.started_by(&pipeline, untried) {
                 self.happen(Event::Written);
             }
@@ -449,7 +457,11 @@ impl Window {
 
     /// A capture that failed: said to the journal and to the person.
     pub(super) fn capture_failed(&self, message: atomos_gettext::Message, why: &str) {
-        journal::say(Priority::Error, &format!("{}: {why}", message.identifier));
+        atomos_journal::say(
+            Priority::Error,
+            &CAMERA_CAPTURE_FAILED,
+            format_args!("{}: {why}", message.identifier),
+        );
         self.toast(&translated(message));
     }
 
@@ -484,7 +496,11 @@ impl Window {
             Happened::Code(read) => self.code_read(&read),
             Happened::Undecoded(error) if self.decoded_again(&error) => return,
             Happened::Failed(error) | Happened::Undecoded(error) => {
-                journal::failed(Priority::Error, "the camera's stream failed", &error);
+                atomos_journal::say(
+                    Priority::Error,
+                    &CAMERA_FAILED,
+                    format_args!("the camera's stream failed: {}", atomos_error::said(&error)),
+                );
                 self.imp().failed_page.set_description(None);
                 self.imp().failed.replace(self.current());
                 self.stop_camera();
@@ -555,10 +571,13 @@ impl Window {
             self,
             async move {
                 if let Err(error) = gallery::open(&window, &capture).await {
-                    journal::failed(
+                    atomos_journal::say(
                         Priority::Error,
-                        "the last capture could not be opened",
-                        &error,
+                        &CAMERA_NOT_HANDED_ON,
+                        format_args!(
+                            "the last capture could not be opened: {}",
+                            atomos_error::said(&error)
+                        ),
                     );
                     window.toast(&translated(messages::GALLERY_FAILED));
                 }

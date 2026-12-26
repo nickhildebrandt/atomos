@@ -628,7 +628,7 @@ fn serving(
             tls.close();
         },
         pause,
-        |_, line| {
+        |_, _, line| {
             note(Heard {
                 path: line.to_owned(),
                 conditional: false,

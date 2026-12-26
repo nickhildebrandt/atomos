@@ -15,6 +15,10 @@
 mod common;
 
 use atomos_dbus::value::Value;
+use atomos_journal::message::session_manager::{
+    SESSION_INHIBITION_HELD, SESSION_INHIBITION_NOT_FORWARDED, SESSION_INHIBITION_REFUSED,
+    SESSION_INHIBITION_RELEASED,
+};
 use atomos_session_manager::interface::{GENERAL_ERROR, INHIBITOR, INTERFACE, PATH};
 use atomos_testkit::timeout::Timeout;
 
@@ -85,9 +89,10 @@ fn an_inhibition_given_back_is_let_go_at_logind_and_the_rest_hold() {
         value(session.call("IsInhibited", vec![SUSPEND.into()])),
         Value::Boolean(true)
     );
-    session.journal.awaited(&format!(
-        "inhibition {first} of de.ts13.atomos.Files let go"
-    ));
+    session.journal.awaited(
+        &SESSION_INHIBITION_RELEASED,
+        &format!("inhibition {first} of de.ts13.atomos.Files "),
+    );
 }
 
 /// Verifies: R23.15. Technique: partition. Oracle: specification.
@@ -148,9 +153,10 @@ fn a_switch_alone_is_held_by_the_session_and_asks_nothing_of_logind() {
         value(session.call("IsInhibited", vec![SWITCH.into()])),
         Value::Boolean(true)
     );
-    session.journal.awaited(&format!(
-        "inhibition {cookie} of de.ts13.atomos.Files (0x2, \"Copying\"): held by the session alone"
-    ));
+    session.journal.awaited(
+        &SESSION_INHIBITION_HELD,
+        &format!("inhibition {cookie} of de.ts13.atomos.Files (0x2, \"Copying\"): held by the session alone"),
+    );
 }
 
 /// Verifies: R23.15. Technique: partition. Oracle: specification.
@@ -166,9 +172,10 @@ fn an_inhibition_logind_refuses_is_held_by_the_session_and_said() {
         value(session.call("IsInhibited", vec![LOGOUT.into()])),
         Value::Boolean(true)
     );
-    session
-        .journal
-        .awaited("logind holds no shutdown:sleep for de.ts13.atomos.Files");
+    session.journal.awaited(
+        &SESSION_INHIBITION_NOT_FORWARDED,
+        "shutdown:sleep for de.ts13.atomos.Files",
+    );
 }
 
 /// Verifies: R23.15. Technique: partition. Oracle: specification.
@@ -219,6 +226,10 @@ fn a_connection_is_held_to_thirty_two_inhibitions() {
             ]
         )),
         GENERAL_ERROR
+    );
+    session.journal.awaited(
+        &SESSION_INHIBITION_REFUSED,
+        "de.ts13.atomos.Files refused: the connection already holds 32 inhibitions",
     );
     let mut other = session.bus.connect();
     assert_ne!(
@@ -330,7 +341,8 @@ fn an_inhibitor_logind_hands_without_its_descriptor_is_none_and_said() {
         0
     );
     session.journal.awaited(
-        "logind holds no shutdown for de.ts13.atomos.Files, the session's end is asked still",
+        &SESSION_INHIBITION_NOT_FORWARDED,
+        "shutdown for de.ts13.atomos.Files",
     );
 }
 

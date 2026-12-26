@@ -14,6 +14,8 @@ use atomos_desktop_kit::{program, settings};
 use atomos_desktop_testkit::display::Display;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, picture, translations};
+use atomos_journal::message::system_settings::SYSTEM_SETTINGS_NOT_SHOWN;
+use atomos_journal::{Priority, Recording};
 use atomos_system_settings::application::{self, PROGRAM};
 use atomos_system_settings::keys;
 use atomos_system_settings::window::Window;
@@ -87,16 +89,31 @@ fn conformance_kept() {
 fn activation_shown() {
     let application = registered();
     let before = application.windows().len();
-    application::shown(Err(settings::Error::Missing {
-        schema: "de.ts13.atomos.SystemSettings.Missing".to_owned(),
-    }));
+    let mut journal = Recording::default();
+    application::shown(
+        Err(settings::Error::Missing {
+            schema: "de.ts13.atomos.SystemSettings.Missing".to_owned(),
+        }),
+        &mut journal,
+    );
     settled();
     assert_eq!(application.windows().len(), before);
+    let missing = journal.of(&SYSTEM_SETTINGS_NOT_SHOWN);
+    assert_eq!(missing.len(), 1, "{journal:?}");
+    assert_eq!(missing[0].priority, Priority::Error);
+    assert!(
+        missing[0]
+            .text
+            .contains("de.ts13.atomos.SystemSettings.Missing"),
+        "{}",
+        missing[0].text
+    );
     let directory = scratch("activated-");
     let window = window_on(nowhere(directory.path()));
     window.set_visible(false);
-    application::shown(Ok(window.clone()));
+    application::shown(Ok(window.clone()), &mut journal);
     assert!(window.is_visible());
+    assert_eq!(journal.entries.len(), 1, "a window shown says nothing");
     window.destroy();
 }
 

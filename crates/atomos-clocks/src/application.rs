@@ -24,8 +24,10 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_clocks_interface::files;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{settings, translation};
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_WINDOW_NOT_OPENED;
+use atomos_journal::message::desktop::{APP_RESOURCES_NOT_REGISTERED, APP_TRANSLATIONS_NOT_BOUND};
 
 use crate::clock::{self, Clock};
 use crate::keys;
@@ -108,10 +110,10 @@ pub fn run() -> glib::ExitCode {
 /// English.
 pub fn translate_from(directory: &Path) {
     if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
+        atomos_journal::say(
             Priority::Warning,
-            "the translations could not be bound",
-            &error,
+            &APP_TRANSLATIONS_NOT_BOUND,
+            atomos_error::said(&error),
         );
     }
 }
@@ -180,10 +182,13 @@ fn local_options(options: &glib::VariantDict) -> ControlFlow<glib::ExitCode, gio
 pub fn started(registered: Result<(), glib::Error>) {
     match registered {
         Ok(()) => resources::icons(),
-        Err(error) => journal::failed(
+        Err(error) => atomos_journal::say(
             Priority::Error,
-            "the icons and sounds could not be registered",
-            &error,
+            &APP_RESOURCES_NOT_REGISTERED,
+            format_args!(
+                "the icons and sounds could not be registered: {}",
+                atomos_error::said(&error)
+            ),
         ),
     }
 }
@@ -215,7 +220,14 @@ pub fn opened(
                 .stopwatch()
                 .keep_in(stopwatches::file(), gio::File::for_path(files::BOOT_ID));
         }
-        Err(error) => journal::failed(Priority::Error, "the clock could not be started", &error),
+        Err(error) => atomos_journal::say(
+            Priority::Error,
+            &CLOCKS_WINDOW_NOT_OPENED,
+            format_args!(
+                "the clock could not be started: {}",
+                atomos_error::said(&error)
+            ),
+        ),
     }
 }
 

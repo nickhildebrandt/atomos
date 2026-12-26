@@ -113,7 +113,7 @@ impl WallClock {
     pub fn set_format(&self, format: Format) {
         self.imp().format.set(format);
         if let Some(imp::Source::System(watch)) = self.imp().source.get() {
-            watch.arm(format.period());
+            watch.arm(format.period(), &mut atomos_journal::Process);
         }
         self.tick();
     }
