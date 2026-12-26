@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The profiles and channel layouts: their caps, their content types and
+//! The profiles and channel layouts: their elements, their content types and
 //! extensions, and their channels, as upstream's table has them.
 
-use atomos_sound_recorder_model::profile::{Channels, Profile};
+use atomos_sound_recorder_model::profile::{Channels, Profile, Quality};
 
 #[test]
 fn every_profile_is_upstream_s() {
-    let table: Vec<(&str, &str, &str, &str)> = Profile::ALL
+    let table: Vec<(Option<&str>, &str, &str, &str)> = Profile::ALL
         .into_iter()
         .map(|profile| {
             (
-                profile.container_caps(),
-                profile.audio_caps(),
+                profile.muxer(),
+                profile.encoder(Quality::Standard).element,
                 profile.content_type(),
                 profile.extension(),
             )
@@ -21,25 +21,10 @@ fn every_profile_is_upstream_s() {
     assert_eq!(
         table,
         [
-            (
-                "application/ogg;audio/ogg;video/ogg",
-                "audio/x-vorbis",
-                "audio/x-vorbis+ogg",
-                "ogg"
-            ),
-            (
-                "application/ogg",
-                "audio/x-opus",
-                "audio/x-opus+ogg",
-                "opus"
-            ),
-            ("audio/x-flac", "audio/x-flac", "audio/flac", "flac"),
-            (
-                "audio/mpeg,mpegversion=(int)1,layer=(int)3",
-                "audio/mpeg,mpegversion=(int)1,layer=(int)3",
-                "audio/mpeg",
-                "mp3"
-            ),
+            (Some("oggmux"), "vorbisenc", "audio/x-vorbis+ogg", "ogg"),
+            (Some("oggmux"), "opusenc", "audio/x-opus+ogg", "opus"),
+            (None, "flacenc", "audio/flac", "flac"),
+            (Some("xingmux"), "lamemp3enc", "audio/mpeg", "mp3"),
         ]
     );
     assert_eq!(Profile::default(), Profile::Opus);
@@ -64,7 +49,7 @@ fn every_channel_layout_counts_its_channels() {
 
 #[test]
 fn every_lossy_profile_has_three_steps_of_its_encoder_and_flac_one() {
-    use atomos_sound_recorder_model::profile::{Quality, Value};
+    use atomos_sound_recorder_model::profile::Value;
     let steps = |profile: Profile| -> Vec<String> {
         Quality::ALL
             .into_iter()

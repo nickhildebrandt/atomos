@@ -260,7 +260,14 @@ it is decided. Issues are `https://gitlab.gnome.org/World/vocalis/-/issues/N`;
    duration (#76). Stop sends EOS and waits for it on the bus, within a
    bound of its own (`FINISHING`); the file is kept when the end of stream
    arrives, or, where it does not within the bound, as far as it was
-   written, with every peak measured.
+   written, with every peak measured. The end of stream alone did not
+   finish FLAC's: `encodebin` put `flacparse` and `flactag` between
+   `flacenc` and the file, and the parser took the encoder's seek back to
+   the head for a time and its `STREAMINFO` for a frame that is not one, so
+   that every FLAC recording said no length and a player guessed it (the
+   recorder's own list now and then guessed none). The pipeline is built
+   from the profile's encoder and muxer, and nothing stands between the
+   encoder and the file but the muxer.
 2. **F** The duration is polled every 100 ms with `timeout_add`
    (`recorder.ts:183`), against R22.4; and the `duration` property is an
    `int` with a maximum of `G_MAXINT16` nanoseconds (`recorder.ts:105`),
