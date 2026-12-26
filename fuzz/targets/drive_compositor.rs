@@ -426,7 +426,11 @@ impl Driven {
             Some(ShellRole::CloseDialog) => Some(ShellSurface::CloseDialog),
             Some(ShellRole::Prompt) => Some(ShellSurface::Prompt),
             Some(
-                ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod,
+                ShellRole::Lock
+                | ShellRole::Greeter
+                | ShellRole::Launcher
+                | ShellRole::InputMethod
+                | ShellRole::ClipboardHistory,
             )
             | None => None,
         };
