@@ -1665,7 +1665,7 @@ mod tests {
         let derived = |command: Option<&str>| ("a key".to_owned(), command.map(str::to_owned));
         let rotations = crate::derived::Rotations::Read(
             [
-                ("ca_root", derived(Some("atomos key rotate ca-root"))),
+                ("ca_issuing_gw", derived(Some("atomos key rotate ca-root"))),
                 (
                     "wireguard_vpn",
                     derived(Some("atomos key rotate wireguard --of vpn")),
@@ -1687,9 +1687,18 @@ mod tests {
             .map(|(entry, how)| (entry.to_owned(), how))
             .collect(),
         );
+        );
+        assert_eq!(
+            super::kept_anew(&Compartment::signing(
+                atomos_vault::compartment::Signing::CaRoot
+            )),
+            "the project's CA root, which signs every machine's issuing intermediate: made anew \
+             by `atomos key rotate ca-root`, then `atomos build` of every machine, whose \
+             images carry what it issued"
         let rotation = |entry| rotation(entry, &rotations);
-        assert!(rotation("passphrase_gw").contains("gw's own passphrase"));
-        assert!(rotation("ca_root").contains("`atomos key rotate ca-root`"));
+        // A machine's issuing intermediate, made anew with the root it is
+        // issued by.
+        assert!(rotation("ca_issuing_gw").contains("`atomos key rotate ca-root`"));
         assert!(rotation("wireguard_vpn").contains("`atomos key rotate wireguard --of vpn`"));
         // A form whose entry no prefix names is told by what derives it.
         assert!(rotation("tunnel_ber").contains("`atomos key rotate wireguard --of ber`"));
@@ -1722,6 +1731,10 @@ mod tests {
             "{said}"
         );
         assert!(super::rotation("isp", &unread).contains("atomos vault set isp"));
+    }
+
+    #[test]
+    fn a_key_s_public_half_is_the_file_beside_it_with_pub_added() {
         assert_eq!(
             public_file(std::path::Path::new("/home/a/.ssh/id_atomos")),
             std::path::Path::new("/home/a/.ssh/id_atomos.pub")

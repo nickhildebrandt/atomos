@@ -126,13 +126,10 @@ mod tests {
         // Decision 0122, item 7: the file the build puts it in holds it as
         // the project wrote it; under the domain no such claim, as the
         // project's root is the trust module's to ask.
-        let authority = atomos_vault::authority::Root::made(
-            "logs",
-            "example.net",
-            std::time::SystemTime::now(),
-        )
-        .and_then(|root| root.certificate())
-        .expect("an authority");
+        let authority =
+            atomos_pki::authority::Root::made("logs", "example.net", std::time::SystemTime::now())
+                .and_then(|root| root.certificate())
+                .expect("an authority");
         let indented = authority.trim_end().replace('\n', "\n    ");
         let config = crate::recommended::on(
             &format!(
@@ -158,6 +155,71 @@ mod tests {
             derive(&shipping("passphrase"))
                 .iter()
                 .all(|claim| claim.id != "telemetry:authority")
+        );
+    }
+
+    #[test]
+    fn a_security_receiver_s_shipper_is_asked_the_same_of_its_own_unit() {
+        let authority =
+            atomos_pki::authority::Root::made("siem", "example.net", std::time::SystemTime::now())
+                .and_then(|root| root.certificate())
+                .expect("an authority");
+        let indented = authority.trim_end().replace('\n', "\n      ");
+        let config = crate::recommended::on(
+            &format!(
+                "domain: office.example.com\ntelemetry:\n  to: \
+                 https://telemetry.office.example.com\n  security:\n    to: \
+                 https://siem.example.net:6514\n    authority: |\n      {indented}\n"
+            ),
+            "vault:\n  unlock: passphrase\n",
+        )
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+        let claims = derive(&config);
+        let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
+        assert_eq!(
+            ids,
+            [
+                "telemetry:reads/to",
+                "telemetry:given",
+                "telemetry:reads/security-to",
+                "telemetry:security-given",
+                "telemetry:security-authority",
+            ]
+        );
+        assert_eq!(
+            claims[2].check,
+            Check::CommandOutputContains {
+                argv: [
+                    "journalctl",
+                    "--boot",
+                    "--unit=atomos-node-security.service",
+                    "--output=cat",
+                    "--no-pager",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: " to https://siem.example.net:6514 as ".to_owned(),
+            }
+        );
+        assert_eq!(claims[2].origin.field, "telemetry.security.to");
+        assert_eq!(
+            claims[3].check,
+            Check::CommandSucceeds {
+                argv: [
+                    "test",
+                    "-s",
+                    "/run/credentials/atomos-node-security.service/telemetry-client",
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+            }
+        );
+        assert_eq!(
+            claims[4].check,
+            Check::FileEquals {
+                path: "/etc/atomos/telemetry-security-authority.pem".to_owned(),
+                content: authority.trim().to_owned(),
+            }
         );
     }
 }

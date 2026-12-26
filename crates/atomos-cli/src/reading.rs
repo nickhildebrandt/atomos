@@ -59,8 +59,9 @@ pub(crate) struct Read {
     pub(crate) secrets: Secrets,
     /// The entries of a project's vault no machine of it refers to.
     pub(crate) unused: Vec<String>,
-    /// What is said of the machine's SSH host certificate where it ends
-    /// soon, once it is bound (`crate::ssh_hosts::bound`).
+    /// What is said of the machine's SSH host certificate, and of the
+    /// project's CA root it trusts, where either ends soon, once it is bound
+    /// (`crate::ssh_hosts::bound`, [`trusting`]).
     pub(crate) lagging: Vec<atomos_config::warnings::Warning>,
     /// Every variable the reading filled, of every file it read -- the
     /// machine's, the project's and its other machines' -- each with the
@@ -163,7 +164,7 @@ impl Place {
     }
 
     /// Where what is the whole instance's rather than one machine's is kept
-    /// -- the internal CA's root, which every machine's devices trust: beside
+    /// -- the project's CA root, which every machine's devices trust: beside
     /// the configuration, or beside the project, above its machines' own.
     pub(crate) fn shared_keys(&self) -> PathBuf {
         match self {
@@ -1185,7 +1186,7 @@ fn secrets(
     }
 
     let held = crate::vault::names(&vault)?;
-    // A WireGuard key is made, not typed; and so is the internal CA's root,
+    // A WireGuard key is made, not typed; and so is the project's CA root,
     // which the clock's NTS keys are issued from: the build makes what the
     // vault lacks of them (M3.5).
     let derived = crate::derived::needed(config);
@@ -1329,11 +1330,12 @@ impl Read {
     }
 }
 
-/// The internal CA's root a machine of a project is to trust, bound from the
+/// The project's CA root a machine of a project is to trust, bound from the
 /// first of `keys` that holds it -- the directory `--keys` names, then the
 /// project's keys beside it, where the build that makes it writes it. In none, the
 /// image trusts nothing of the instance's, and the configuration's warnings
-/// say so (`instance-root-not-made`).
+/// say so (`instance-root-not-made`). What is said of the root where it ends
+/// soon (`atomos_config::risk::ending_root`, Q-485).
 ///
 /// # Errors
 ///
@@ -1341,9 +1343,9 @@ impl Read {
 pub(crate) fn trusting(
     config: &mut atomos_config::schema::Config,
     keys: &[&Path],
-) -> Result<(), Error> {
+) -> Result<Vec<atomos_config::warnings::Warning>, Error> {
     let Some(trust) = config.trust.as_mut() else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let mut found = None;
     for keys in keys {
@@ -1360,17 +1362,32 @@ pub(crate) fn trusting(
         }
     }
     let Some((file, root)) = found else {
-        return Ok(());
+        return Ok(Vec::new());
+    };
+    let not_one = || {
+        format!(
+            "{} is not the one certificate the build writes of the project's CA root: `atomos \
+             key rotate ca-root` makes the root anew and writes it there",
+            file.display()
+        )
     };
     let blocks = root.matches("-----BEGIN CERTIFICATE-----").count();
     anyhow::ensure!(
         blocks == 1 && root.trim_end().ends_with("-----END CERTIFICATE-----"),
-        "{} is not the one certificate the build writes of the internal CA's root: `atomos \
-         key rotate ca-root` makes the root anew and writes it there",
-        file.display()
+        not_one()
     );
+    let ends = atomos_cryptography::certificate::Certificate::read_pem(root.as_bytes())
+        .and_then(|certificate| certificate.not_after())
+        .with_context(not_one)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
     trust.root = Some(root);
-    Ok(())
+    Ok(atomos_config::risk::ending_root(ends, now)
+        .into_iter()
+        .collect())
 }
 
 /// What binding a public half that is in none of the places it is looked
@@ -2469,7 +2486,7 @@ domian: x
 
     #[test]
     fn a_machine_keeps_its_own_keys_below_the_instance_s() {
-        // Two machines of one project are two identities; the internal CA's
+        // Two machines of one project are two identities; the project's CA
         // root is the whole instance's, above them.
         let machine = Place::Machine {
             project: PathBuf::from("office/atomos.project.yaml"),
@@ -2600,6 +2617,160 @@ domian: x
         .expect("a project");
         let beside = places(Some(&image)).expect("an image beside a project");
         assert!(matches!(beside.as_slice(), [Place::File(file)] if *file == image));
+        // A device that holds no configuration is an image as well, beside a
+        // project or not: the null device's nothing is no text.
+        let device = at.join("disk");
+        std::os::unix::fs::symlink("/dev/null", &device).expect("linked");
+        let booted = places(Some(&device)).expect("a device beside a project");
+        assert!(matches!(booted.as_slice(), [Place::File(file)] if *file == device));
+        // A file of no project that is not there is said unread.
+        let gone = at.join("elsewhere").join("gone.img");
+        let unread = places(Some(&gone)).map_err(|error| atomos_error::said(error.as_ref()));
+        assert!(
+            unread
+                .as_ref()
+                .is_err_and(|error| error.starts_with(&format!("cannot read {}", gone.display()))),
+            "{unread:?}"
+        );
+    }
+
+    /// A directory named is a project only where it holds the
+    /// project's file (Q-223). Technique: boundary -- a directory with
+    /// nothing in it. Oracle: the refusal names the directory and the file
+    /// it lacks, and the command that makes one.
+    #[test]
+    fn a_directory_without_a_project_file_is_no_project() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-no-project-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let refused = places(Some(temporary.path()))
+            .map_err(|error| atomos_error::said(error.as_ref()))
+            .expect_err("no project");
+        assert_eq!(
+            refused,
+            format!(
+                "{} holds no atomos.project.yaml: a project is a directory with one; `atomos \
+                 init` makes one",
+                temporary.path().display()
+            )
+        );
+    }
+
+    /// A machine is named by its project's entry (Q-223), and
+    /// atomos's own file is read alone, as a project of nothing else.
+    /// Technique: partition -- a name the project has no entry for; a file
+    /// alone that does not read. Oracle: the refusal names the project and
+    /// the name; the schema's refusal of a field it does not know.
+    #[test]
+    fn a_machine_the_project_does_not_name_and_a_file_alone_that_does_not_read_are_refused() {
+        let (_directory, project) = linked_project("unnamed");
+        let unnamed = assembled(&project, "gw-munich")
+            .map(|_| ())
+            .map_err(|error| atomos_error::said(error.as_ref()))
+            .expect_err("no such machine");
+        assert_eq!(
+            unnamed,
+            format!("{} has no machine called \"gw-munich\"", project.display())
+        );
+
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-own-file-unread-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let file = temporary.path().join("prober.atomos.yaml");
+        std::fs::write(&file, "target: vm\nunknown: 1\n").expect("a configuration");
+        let route = atomos_output::Output::new(false).route("Read atomos's own file");
+        let reading = Reading::on(&route);
+        let refused = checked(&Place::File(file), &route, &reading)
+            .map(|_| ())
+            .expect_err("a field the schema does not know");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.contains("unknown field `unknown`"), "{said}");
+    }
+
+    /// The project's CA root a machine trusts is the one
+    /// certificate the build wrote, read from the first keys directory that
+    /// holds it (`trusting`). Technique: partition of what is at the file --
+    /// something that cannot be read as text, text that is no certificate,
+    /// one certificate -- and of the directories, the first without it.
+    /// Oracle: the refusals name the file; the root bound is the file's text.
+    #[test]
+    fn the_root_a_machine_trusts_is_the_one_certificate_beside_it_or_refused() {
+        let (directory, project) = linked_project("trusting");
+        let (mut config, _) = assembled(&project, "gw-berlin").expect("assembled");
+        config.trust = Some(atomos_config::project::Trust {
+            for_clocks: Vec::new(),
+            for_telemetry: true,
+            entered: atomos_config::error::Location { line: 1, column: 1 },
+            root: None,
+        });
+        let (empty, keys) = (
+            directory.path().join("empty"),
+            directory.path().join("keys"),
+        );
+        std::fs::create_dir_all(&empty).expect("a directory without the root");
+        let file = keys.join("ca-root.crt");
+        std::fs::create_dir_all(&file).expect("a directory where the root goes");
+        let said = |config: &mut atomos_config::schema::Config| {
+            atomos_error::said(
+                super::trusting(config, &[&empty, &keys])
+                    .expect_err("refused")
+                    .as_ref(),
+            )
+        };
+        let unread = said(&mut config);
+        assert!(
+            unread.starts_with(&format!("reading {}: ", file.display())),
+            "{unread}"
+        );
+        std::fs::remove_dir(&file).expect("removed");
+        std::fs::write(&file, "no certificate\n").expect("written");
+        assert_eq!(
+            said(&mut config),
+            format!(
+                "{} is not the one certificate the build writes of the project's CA root: \
+                 `atomos key rotate ca-root` makes the root anew and writes it there",
+                file.display()
+            )
+        );
+        // One block, which OpenSSL reads as no certificate: refused the same,
+        // OpenSSL's word under it.
+        std::fs::write(
+            &file,
+            "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+        )
+        .expect("written");
+        let unread = said(&mut config);
+        assert!(
+            unread.starts_with(&format!(
+                "{} is not the one certificate the build writes of the project's CA root: \
+                 `atomos key rotate ca-root` makes the root anew and writes it there: ",
+                file.display()
+            )),
+            "{unread}"
+        );
+        let root = atomos_pki::authority::Root::made(
+            "office",
+            "office.example.com",
+            std::time::SystemTime::now(),
+        )
+        .expect("a root")
+        .certificate()
+        .expect("its certificate");
+        std::fs::write(&file, &root).expect("written");
+        // A root made now ends in ten years: nothing said of its end.
+        assert_eq!(
+            super::trusting(&mut config, &[&empty, &keys]).expect("one certificate"),
+            []
+        );
+        assert_eq!(
+            config
+                .trust
+                .as_ref()
+                .and_then(|trust| trust.root.as_deref()),
+            Some(root.as_str())
+        );
     }
 
     #[test]

@@ -942,6 +942,143 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-249. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_compartment_is_kept_sealed_whole_and_opens_only_where_it_was_kept() {
+        // State transition: none, kept, rewritten, rekeyed, taken away.
+        use crate::compartment::{Body, Compartment};
+
+        let admins = keys(2);
+        let mut vault = Vault::create(&public(&admins[..1])).expect("made");
+        vault.put("pppoe-isp", &secret("line")).expect("put");
+        let machine = Compartment::machine("gw01").expect("a machine's");
+        assert!(vault.compartment(&machine).expect("none").is_empty());
+        let mut body = Body::default();
+        body.put("passphrase", b"the machine's").expect("put");
+        let first = vault.keep(&machine, &body).expect("kept").expect("a body");
+        let other = Compartment::machine("fw01").expect("a machine's");
+        let mut others = Body::default();
+        others.put("vault", b"the other machine's").expect("put");
+        vault.keep(&other, &others).expect("kept");
+        // Sealed afresh at every write: another body, of the same content.
+        let second = vault.keep(&machine, &body).expect("kept").expect("a body");
+        assert_ne!(first, second);
+        let written = vault.written().expect("written");
+        assert!(
+            written.contains("\ncompartment machines/gw01 "),
+            "{written}"
+        );
+        assert!(
+            !written.contains("passphrase") && !written.contains("other machine"),
+            "a compartment's names are sealed with its values: {written}"
+        );
+        let sealed = read(&written).expect("read");
+        assert_eq!(
+            sealed.compartments().collect::<Vec<_>>(),
+            [&other, &machine]
+        );
+        assert_eq!(sealed.names().collect::<Vec<_>>(), ["pppoe-isp"]);
+        let opened = Vault::open(&written, &admins[0]).expect("it opens");
+        assert_eq!(opened.compartments().count(), 2);
+        assert_eq!(
+            opened
+                .compartment(&machine)
+                .expect("open")
+                .get("passphrase")
+                .expect("held")
+                .expose_secret(),
+            b"the machine's"
+        );
+        assert!(format!("{opened:?}").contains("Machine(\"gw01\")"));
+        // Through a new key, for those who stay.
+        let rekeyed = opened.rekeyed(&public(&admins[1..])).expect("rekeyed");
+        let again = Vault::open(&rekeyed.written().expect("written"), &admins[1]).expect("opens");
+        assert!(again.compartment(&other).expect("open").holds("vault"));
+        // A body of no entry is no line.
+        let mut emptied = again;
+        assert!(
+            emptied
+                .keep(&machine, &Body::default())
+                .expect("kept")
+                .is_none()
+        );
+        assert_eq!(emptied.compartments().collect::<Vec<_>>(), [&other]);
+    }
+
+    #[test]
+    fn a_body_moved_to_another_compartment_or_vault_does_not_open_there() {
+        use crate::compartment::{Body, Compartment};
+
+        let admins = keys(1);
+        let mut vault = Vault::create(&public(&admins)).expect("made");
+        let mut body = Body::default();
+        body.put("passphrase", b"the machine's").expect("put");
+        let (first, second) = (
+            Compartment::machine("first").expect("a machine's"),
+            Compartment::machine("second").expect("a machine's"),
+        );
+        vault.keep(&first, &body).expect("kept");
+        let moved = vault.compartments.get(&first).expect("sealed").clone();
+        vault.compartments.insert(second.clone(), moved.clone());
+        let refused = vault
+            .compartment(&second)
+            .expect_err("sealed for the first");
+        assert!(
+            matches!(&refused, Error::Damaged { what }
+                if what.contains("compartment machines/second does not open")),
+            "{refused:?}"
+        );
+        let mut other = Vault::create(&public(&admins)).expect("made");
+        other.compartments.insert(first.clone(), moved);
+        assert!(matches!(
+            other.compartment(&first),
+            Err(Error::Damaged { .. })
+        ));
+        // A body sealed whole that opens to no body.
+        let unread = seal::seal(&vault.key, &[9], &first.sealed_as()).expect("sealed");
+        vault.compartments.insert(first.clone(), unread);
+        assert!(
+            matches!(vault.compartment(&first), Err(Error::Damaged { what })
+            if what.contains("a compartment's body ends inside a name"))
+        );
+    }
+
+    #[test]
+    fn a_compartment_s_line_out_of_its_place_or_unread_is_no_vault() {
+        let recipient = "recipient SHA256:x AAAA AAAA";
+        let seal = "sealed AAAA";
+        let line = "compartment machines/gw AAAA";
+        for (text, said) in [
+            (
+                format!("{MAGIC}\n{recipient}\ncompartment machines/gw\n{seal}\n"),
+                "not a name and a sealed body",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\ncompartment keys AAAA\n{seal}\n"),
+                "no compartment's name",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\ncompartment machines/gw !!\n{seal}\n"),
+                "the compartment machines/gw's body is not base64",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\n{line}\n{line}\n{seal}\n"),
+                "the compartment machines/gw is in it twice",
+            ),
+            (
+                format!("{MAGIC}\n{recipient}\ncompartment machines/gw AAAA\nisp\tAAAA\n{seal}\n"),
+                "the compartments come last",
+            ),
+        ] {
+            let refused = read(&text).expect_err(said);
+            assert!(
+                matches!(&refused, Error::Damaged { what } if what.contains(said)),
+                "{said}: {}",
+                atomos_error::said(&refused)
+            );
+        }
+    }
+
     #[test]
     fn what_a_key_could_not_do_is_said_as_it_said_it() {
         let error = said(&crate::administrator::Error::Passphrase);
@@ -1224,7 +1361,6 @@ mod tests {
         assert_eq!(
             kept,
             [
-                KeyKind::InternalRoot,
                 KeyKind::ClusterAuthority,
                 KeyKind::ClusterServiceAccount,
                 KeyKind::ClusterToken,

@@ -354,8 +354,8 @@ mod tests {
 
         use atomos_cryptography::tls::Server;
         use atomos_etcd::client::{Files, Place};
+        use atomos_pki::authority::Root;
         use atomos_testkit::http::{self, Answer, Asked, Greeting, Origin, Settings};
-        use atomos_vault::authority::Root;
 
         use super::super::{kept_at, whole_at};
 

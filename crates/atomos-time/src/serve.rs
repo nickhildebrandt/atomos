@@ -398,10 +398,21 @@ pub fn credentialed(directory: Option<&Path>) -> Result<Option<NtsServer>, Error
 /// credentials in `credentials` where a stream socket was handed -- until a
 /// socket fails, which ends it with a failure for systemd to start it again.
 ///
+/// A machine handed stream sockets whose credentials hold no certificate
+/// it can serve -- its issuing intermediate has ended, ninety days after
+/// the build that issued it, and the keyring issued none (decision 0128's
+/// border, Q-485) -- says so as critical and serves as a machine without
+/// a certificate does, below: NTP plain, and NTS with the negative
+/// acknowledgement alone; each key exchange's connection it closes at
+/// once, so that a client falls back at once rather than when it gives
+/// up waiting. The next build's image brings another intermediate, and
+/// the keyring's start a certificate.
+///
 /// A machine that holds no certificate -- its instance has no domain --
 /// is handed NTP's datagram sockets alone and no credentials, and reads
 /// none; one whose certificate was not given at this start, its vault shut,
-/// closes the key exchange's sockets it was handed: either answers NTP
+/// closes each connection to the key exchange's sockets it was handed at
+/// once: either answers NTP
 /// plain (Q-263's fallback, Q-499), and a request over NTS with the negative acknowledgement, as RFC 8915
 /// section 5.7 bids for a cookie the server cannot open. No cookie opens
 /// under a key set no key exchange ever handed out, so the answer is true;
@@ -419,7 +430,21 @@ pub fn run(
         let server = if sockets.streams.is_empty() {
             None
         } else {
-            credentialed(credentials)?
+            credentialed(credentials)
+                .inspect_err(|why| {
+                    journal.say(
+                        Priority::Critical,
+                        format_args!(
+                            "no certificate to serve NTS with ({}): answering NTP plain, and \
+                             over NTS with the negative acknowledgement alone, until the \
+                             keyring issues one -- an image built since the machine's issuing \
+                             intermediate ended brings it another",
+                            said(why)
+                        ),
+                    );
+                })
+                .ok()
+                .flatten()
         };
         Ok((sockets, server, KeySet::new(Instant::now(), ROTATED_EVERY)?))
     });
@@ -433,8 +458,9 @@ pub fn run(
 }
 
 /// `sockets` served with the time the record at `record` says, the key
-/// exchange's under `server` -- the stream sockets are its, and closed
-/// where there is none --, the cookies sealed under `keys`, which are
+/// exchange's under `server` -- the stream sockets are its, and each
+/// connection to them closed at once where there is none --, the cookies
+/// sealed under `keys`, which are
 /// turned over as they fall due ([`ROTATED_EVERY`] on a machine): until a
 /// socket's thread ends, which ends it, said, with a failure for systemd
 /// to start it again.
@@ -453,13 +479,6 @@ pub fn serve(
         journal: Arc::clone(journal),
         active: Arc::default(),
     });
-    let mut streams = sockets.streams;
-    if exchanges.is_none() {
-        // Closed at once where there is no key exchange, so that a client
-        // asking for one is refused rather than left waiting for an answer
-        // that never comes.
-        streams.clear();
-    }
     let (ended, ends) = channel();
     let how = if exchanges.is_some() {
         "over NTS and plain"
@@ -483,17 +502,26 @@ pub fn serve(
             let _ = ended.send(format!("NTP at {address}: {}", said(&why)));
         });
     }
-    if let Some(exchanges) = &exchanges {
-        for listener in streams {
-            let address = local(listener.local_addr());
+    for listener in sockets.streams {
+        let address = local(listener.local_addr());
+        let ended: Sender<String> = ended.clone();
+        if let Some(exchanges) = &exchanges {
             journal.say(
                 Priority::Info,
                 format_args!("agreeing NTS keys at {address}"),
             );
             let exchanges = exchanges.clone();
-            let ended: Sender<String> = ended.clone();
             std::thread::spawn(move || {
                 let why = listening(&mut || listener.accept(), &on_a_thread, &exchanges);
+                let _ = ended.send(format!("NTS key exchange at {address}: {}", said(&why)));
+            });
+        } else {
+            journal.say(
+                Priority::Info,
+                format_args!("closing each NTS key exchange at {address} at once: no certificate"),
+            );
+            std::thread::spawn(move || {
+                let why = closing(&mut || listener.accept());
                 let _ = ended.send(format!("NTS key exchange at {address}: {}", said(&why)));
             });
         }
@@ -843,6 +871,25 @@ impl Accepting {
     }
 }
 
+/// Each connection `accept` takes closed at once, as a server without a
+/// certificate has no key exchange to agree: until the socket listens no
+/// more, which ends it.
+fn closing(accept: &mut dyn FnMut() -> Accepted) -> Ended {
+    loop {
+        if let Err(error) = accept() {
+            let bid = Accepting::after(&error);
+            if bid == Accepting::Ended {
+                return Ended::Accepted(error);
+            }
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a product's pacing (accept(2), \"Error handling\"): no event says descriptors or memory are free again, so the next accept waits the bid's pause"
+            )]
+            std::thread::sleep(bid.pause());
+        }
+    }
+}
+
 /// The key exchanges `accept` takes, each on a thread `spawn` makes, at
 /// most [`CONNECTIONS`] at once and [`PER_PEER`] of one address, under
 /// `exchanges`' TLS and keys: until the socket is none that accepts. A
@@ -1083,8 +1130,8 @@ mod tests {
     use super::{
         Accepted, Accepting, CERTIFICATE, CONNECTIONS, Crowded, Ended, Error, Exchanges, Journal,
         KEY, Kind, NANOSECONDS, PER_PEER, ROTATION_RETRY, Recorded, Refused, SAID_EVERY, Slot,
-        answer_of, asked, credentialed, duration, handed, listening, local, ntp, precision,
-        precision_of, sorted, told, turned,
+        answer_of, asked, closing, credentialed, duration, handed, listening, local, ntp,
+        precision, precision_of, sorted, told, turned,
     };
     use crate::trust::{AHEAD_AT_MOST, MAXDIST, STALE_AFTER};
 
@@ -1571,6 +1618,31 @@ mod tests {
                 .starts_with("<4>atomos-time: a connection could not be accepted: "),
             "{}",
             said.said()
+        );
+    }
+
+    /// Verifies: REQ-VAULT-339. Technique: fault-injection, boundary. Oracle: specification.
+    #[test]
+    fn a_server_without_a_certificate_closes_each_connection_and_ends_only_for_no_socket() {
+        // A stand-in for accept(2): a connection, closed as it is dropped;
+        // an aborted one; a process out of descriptors; a socket that is none.
+        let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+        let bound = atomos_testkit::port::Port::of_listener(&listener).expect("its port");
+        let client = TcpStream::connect(bound.address()).expect("connected");
+        let mut outcomes: VecDeque<Accepted> = VecDeque::from([listener.accept()]);
+        outcomes.extend(failing(&[Errno::CONNABORTED, Errno::MFILE, Errno::BADF]));
+        let started = Instant::now();
+        let ended = closing(&mut || outcomes.pop_front().expect("an outcome"));
+        assert!(outcomes.is_empty());
+        assert!(started.elapsed() >= super::ACCEPT_PAUSE);
+        assert!(
+            matches!(&ended, Ended::Accepted(error) if error.raw_os_error() == Some(Errno::BADF.raw_os_error()))
+        );
+        // The connection accepted was closed: the client reads its end.
+        let mut read = [0_u8; 1];
+        assert_eq!(
+            std::io::Read::read(&mut &client, &mut read).expect("read"),
+            0
         );
     }
 

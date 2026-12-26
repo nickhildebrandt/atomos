@@ -632,7 +632,57 @@ pub const MAC: MacProfile = MacProfile {
 pub const TLS_CLIENT: TlsClientProfile = TlsClientProfile {
     oldest: TlsVersion::Tls12,
     groups: "*X25519MLKEM768:*X25519:secp384r1:secp256r1",
-    tls12_suites: "ECDHE+AESGCM:ECDHE+CHACHA20",
+};
+
+/// What the project CA's certificates are made with (Q-202, Q-485,
+/// NIST IR 8547): the key of every authority and leaf it makes, how long a
+/// root and an intermediate may live, and how many random bits a serial
+/// has. `atomos-pki`'s profiles read it; a certificate's algorithm and
+/// lifetime are written nowhere else (decision 0346).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CertificateProfile {
+    /// The kind of every key the CA makes, its own and its intermediates'.
+    pub key: Kind,
+    /// How many days a root lives at the most (Q-162, Q-201).
+    pub root_days: i64,
+    /// The last second a root may be valid in, since 1970: the end of the
+    /// day after which NIST IR 8547 disallows the key's algorithm.
+    pub root_latest: i64,
+    /// That day, as the standard writes it.
+    pub root_latest_day: &'static str,
+    /// How many days an intermediate lives at the most, never past its
+    /// root.
+    pub intermediate_days: i64,
+    /// How many days a machine's issuing intermediate lives (Q-485, roadmap
+    /// M4.59): the monthly update rhythm's, as there is no revocation list
+    /// yet and its end is the one bound on a key taken off a machine --
+    /// three months, issued again by a build with two left, so that every
+    /// monthly build issues another; never shorter than a device's 30-day
+    /// certificate issued under it (D-20261225-1325).
+    pub issuing_days: i64,
+    /// How many days before a machine's issuing intermediate ends a build
+    /// issues another.
+    pub issuing_again_days: i64,
+    /// How many random bits a serial has: positive and below 2^159, as
+    /// RFC 5280, 4.1.2.2 allows twenty octets.
+    pub serial_bits: i32,
+}
+
+/// The project CA's certificates (the row [`Purpose::InternalCertificates`]):
+/// ECDSA over P-384 with SHA-384, every TLS client's (Q-202); a root ten
+/// years (Q-162, Q-201), until 2035-12-31 at the latest; intermediates a
+/// year, a machine's issuing intermediate ninety days, issued again with
+/// sixty left; serials of 159 bits.
+pub const INTERNAL_CERTIFICATES: CertificateProfile = CertificateProfile {
+    key: Kind::EcdsaP384,
+    root_days: 3650,
+    // 2035-12-31 23:59:59 UTC.
+    root_latest: 2_082_758_399,
+    root_latest_day: "2035-12-31",
+    intermediate_days: 365,
+    issuing_days: 90,
+    issuing_again_days: 60,
+    serial_bits: 159,
 };
 
 /// How a TLS server of atomos's speaks, as the standard says it: TLS 1.3
