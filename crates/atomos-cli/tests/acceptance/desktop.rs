@@ -1470,7 +1470,7 @@ impl Setting {
 /// by its dconf path and its value: what makes an app draw one picture, the
 /// same at any moment, where it would draw another by a timer or by the
 /// time of day.
-const FOR_THE_PICTURES: [(&str, Setting); 3] = [
+pub(crate) const FOR_THE_PICTURES: [(&str, Setting); 3] = [
     // `org.gnome.desktop.interface`'s `cursor-blink`, off: GTK reads it
     // through GSettings, the schema being on the machine, and draws the
     // caret of a text it has the focus in shown, never hidden -- as every
@@ -1545,7 +1545,7 @@ pub(crate) fn her_setting(port: u16, key: &Path, setting: &str, value: Setting) 
 /// maybe's closing zero, and the key's end as the entry's one framing
 /// offset; the array is the entry and its end, its one framing offset. Each
 /// offset is a byte, which holds for an array of up to 255 bytes.
-fn changeset(key: &str, value: Setting) -> Vec<u8> {
+pub(crate) fn changeset(key: &str, value: Setting) -> Vec<u8> {
     let mut entry = key.as_bytes().to_vec();
     entry.push(0);
     let key_end = entry.len();
@@ -1647,7 +1647,7 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
 /// started: `said` is `systemctl show`'s `ExecMainStartTimestampMonotonic`
 /// of the session's unit, then the person's manager's `Id`, `ActiveState`
 /// and `ActiveEnterTimestampMonotonic` of each unit, a block each.
-fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
+pub(crate) fn came_up_after_the_compositor(said: &str) -> Vec<&str> {
     fn value<'a>(block: &'a str, key: &str) -> Option<&'a str> {
         block
             .lines()
@@ -2910,6 +2910,3 @@ pub(crate) fn two_apps_arranged(machine: &Machine, port: u16, key: &Path) -> Pic
 /// The reference picture of [`two_apps_arranged`], from the crate: the
 /// picture of the atomos Desktop the website shows (`site/site.yaml`).
 const ARRANGED: &str = "tests/golden/desktop/arranged.ppm.gz";
-
-#[cfg(test)]
-mod tests;

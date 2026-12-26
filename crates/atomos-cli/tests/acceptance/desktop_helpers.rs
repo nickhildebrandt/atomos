@@ -5,7 +5,9 @@
 //! apps that came up for the compositor serving, and a console's rest
 //! after a byte.
 
-use super::{FOR_THE_PICTURES, Setting, after, came_up_after_the_compositor, changeset, quoted};
+use super::desktop::{
+    FOR_THE_PICTURES, Setting, after, came_up_after_the_compositor, changeset, quoted,
+};
 
 /// Verifies: R22.35. Technique: example. Oracle: the shell itself --
 /// each name `words` gives a command line reaches the program as the one
