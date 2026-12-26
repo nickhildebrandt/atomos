@@ -1,0 +1,46 @@
+[package]
+name = "atomos-unbound-reload"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Unbound's reload as its unit runs it (decision 0313): the resolver told over its control socket, by atomos's own client, to read its configuration again, and the reload done only once the resolver answers again with the configuration read, in place of Debian's unbound-control on every image that runs Unbound"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+domain = "network"
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+atomos-error = { workspace = true }
+atomos-journal = { workspace = true }
+# The resolver told to read its configuration again and asked whether it
+# answers, over its control socket, by atomos's own client (decision 0313).
+atomos-unbound-control = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Unbound's notification to systemd waited for within a bound, read by read
+# (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# The one paused accept, atomos-serving's, by which the stand-in for
+# Unbound accepts each connection as every listener does (decision 0381).
+atomos-serving = { workspace = true }
+# What the program is linked against (tests/linked.rs, decision 0039), and
+# the pinned Unbound the reload is held to (decision 0077).
+atomos-testkit = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
