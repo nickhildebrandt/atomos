@@ -504,7 +504,8 @@ fn subpackets(area: &[u8]) -> Result<Vec<Field<'_>>, Error> {
 #[cfg(test)]
 pub(super) mod tests {
     use atomos_cryptography::digest::{Revoking, Sha2, SignatureFormat, md5_listed};
-    use atomos_cryptography::key::{Kind as KeyKind, PrivateKey, RsaBits};
+    use atomos_cryptography::key::{Kind as Algorithm, PrivateKey, RsaBits};
+    use atomos_cryptography::policy::keys::KeyKind;
 
     use super::{Error, Kind, PublicKey, Signature, Value, subpackets};
 
@@ -768,7 +769,7 @@ pub(super) mod tests {
     }
 
     fn rsa(bits: RsaBits) -> (PublicKey, PrivateKey) {
-        let key = PrivateKey::generate(KeyKind::Rsa(bits)).expect("a key");
+        let key = PrivateKey::made(KeyKind::probe(Algorithm::Rsa(bits))).expect("a key");
         let (modulus, exponent) = key
             .public()
             .expect("its public half")
@@ -784,7 +785,7 @@ pub(super) mod tests {
 
     /// A new Ed25519 key, its public half as a key packet holds it.
     pub(in crate::openpgp) fn ed25519() -> (PublicKey, PrivateKey) {
-        let key = PrivateKey::generate(KeyKind::Ed25519).expect("a key");
+        let key = PrivateKey::made(KeyKind::probe(Algorithm::Ed25519)).expect("a key");
         let point = key
             .public()
             .and_then(|public| public.raw())

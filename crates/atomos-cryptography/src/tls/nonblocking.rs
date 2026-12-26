@@ -68,6 +68,8 @@ use atomos_openssl::ssl::{
 use atomos_openssl::x509::X509;
 
 use super::{Client, alpn_list, server};
+use crate::key::PrivateKey;
+use crate::policy::keys::KeyKind;
 
 /// What a step of a [`Session`] came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -181,14 +183,10 @@ impl Acceptor {
     /// certificate or the server, or a protocol's name is empty or longer
     /// than 255 bytes.
     pub fn self_certified(name: &str, protocols: &[&[u8]]) -> Result<Self, Error> {
-        let made = (|| -> Result<_, ErrorStack> {
-            let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
-            let own = server::certified(name, &key)?;
-            Ok((server::acceptor(&own, &key)?, own))
-        })();
-        let (acceptor, own) = made.map_err(unmade)?;
-        Self::of(acceptor, protocols, &own)
+        let key = PrivateKey::made(KeyKind::TestServer).map_err(|why| Error::Unmade { why })?;
+        let own = server::certified(name, &key).map_err(|why| Error::Unmade { why })?;
+        let acceptor = server::acceptor(&own.x509, &key.key).map_err(unmade)?;
+        Self::of(acceptor, protocols, &own.x509)
     }
 
     /// The server `acceptor` makes, showing `own`: agreeing the first of
@@ -472,6 +470,8 @@ mod tests {
     use atomos_openssl::ssl;
 
     use super::{Acceptor, Error, Session, Step, Want, stepped};
+    use crate::key::PrivateKey;
+    use crate::policy::keys::KeyKind;
     use crate::tls::{Client, server};
 
     /// A server's session from `acceptor` and a client's from `client` to
@@ -585,8 +585,7 @@ mod tests {
 
     #[test]
     fn a_server_presents_the_certificate_and_key_it_is_handed_with_the_chain_above() {
-        let curve = EcGroup::from_curve_name(Nid::SECP384R1).expect("the curve");
-        let key = PKey::from_ec_key(EcKey::generate(&curve).expect("a key")).expect("the key");
+        let key = PrivateKey::made(KeyKind::TestServer).expect("a key");
         let own = server::certified("presented.test", &key).expect("a certificate");
         let pem = own.to_pem().expect("its PEM");
         let key = key.private_key_to_pem_pkcs8().expect("the key's PEM");

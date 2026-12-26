@@ -26,11 +26,9 @@
 use std::fmt;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use atomos_cryptography::Refused;
-use atomos_cryptography::certificate::{
-    self, Issuer, Purpose, Request as Certifying, Role, Serial,
-};
-use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::certificate::Issuer;
+use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::tls::{Error, Server};
 use atomos_device_simulator::{Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request};
 use atomos_secret::SecretString;
@@ -72,23 +70,15 @@ impl Credentials {
             at(now.saturating_sub(BEFORE.as_secs())),
             at(now.saturating_add(AFTER.as_secs())),
         );
-        let authorising = Certifying {
-            subject: "atomos test dyndns2 provider authority",
-            serial: Serial::Random,
-            from,
-            until,
-            role: Role::Authority { path_length: 0 },
-            purpose: None,
-            names: &[],
-            permitted: None,
+        let signer = PrivateKey::made(KeyKind::TestWorld)?;
+        let named = Profile::WorldAuthority {
+            name: "atomos test dyndns2 provider authority",
         };
-        let serving = Certifying {
-            subject: "atomos test dyndns2 provider",
-            serial: Serial::Random,
-            from,
-            until,
-            role: Role::Leaf,
-            purpose: Some(Purpose::Server),
+        let public = signer.public()?;
+        let authority = profile::issue(&named, &public, Issuer::Itself(&signer), from, until)?;
+        let key = PrivateKey::made(KeyKind::TestWorld)?;
+        let served = Profile::WorldServer {
+            name: "atomos test dyndns2 provider",
             names: &[ADDRESS],
             permitted: None,
         };

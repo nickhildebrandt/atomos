@@ -10,9 +10,16 @@ use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey};
-use atomos_vault::authority::{
-    Cluster, ClusterFile, INTERMEDIATE_DAYS, Issued, ROOT_DAYS, Root, TOKEN_BYTES,
-};
+use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
+use atomos_cryptography::policy::keys::KeyKind;
+use atomos_pki::profile::{self, BACKDATING};
+use atomos_vault::authority::{Cluster, ClusterFile, Issued, Root, TOKEN_BYTES};
+
+/// How many days a root lives at the most: the policy's (Q-162, Q-201).
+const ROOT_DAYS: i64 = INTERNAL_CERTIFICATES.root_days;
+
+/// How many days an intermediate lives at the most: the policy's.
+const INTERMEDIATE_DAYS: i64 = INTERNAL_CERTIFICATES.intermediate_days;
 
 const DOMAIN: &str = "office.example.com";
 
@@ -21,6 +28,26 @@ const PROGRAM: atomos_namespace::ReverseDomainName = atomos_namespace::name!("Ku
 
 fn made() -> Root {
     Root::made("gateway", DOMAIN, SystemTime::now()).expect("a root")
+}
+
+#[test]
+fn a_pair_s_authority_is_a_root_that_reads_back_as_one() {
+    // Verifies: decision 0128 (a router pair's authority, a root of its
+    // own): made, written as the vault keeps it and read back.
+    // Technique: specification-based (oracle: the root's entry, its domain
+    // and its certificate, which is not the internal CA's).
+    let pair = Root::made_for_a_pair("gateway pair edge", DOMAIN, SystemTime::now())
+        .expect("a pair's root");
+    let entry = pair.entry().expect("written");
+    let read = Root::read(entry.expose_secret()).expect("read");
+    assert_eq!(read.domain(), DOMAIN);
+    let certificate = pair.certificate().expect("its certificate");
+    assert!(
+        certificate.starts_with("-----BEGIN CERTIFICATE-----\n"),
+        "{certificate}"
+    );
+    assert_eq!(read.certificate().expect("read back"), certificate);
+    assert_ne!(certificate, made().certificate().expect("another root's"));
 }
 
 #[test]
@@ -220,7 +247,7 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
     let issuing =
         PrivateKey::read_pem(by.key().expose_secret().as_bytes()).expect("the intermediate's key");
     let issuer = Certificate::read_pem(by.certificate().as_bytes()).expect("its certificate");
-    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let request = Request {
         subject: name,
         serial: Serial::Random,
@@ -1024,7 +1051,7 @@ fn what_is_not_a_cluster_s_authorities_is_refused_with_what_is_wrong() {
     let entry = entry_of(&made);
     let other = cluster();
     // A key of another kind than P-384.
-    let ed25519 = PrivateKey::generate(Kind::Ed25519)
+    let ed25519 = PrivateKey::made(KeyKind::probe(Kind::Ed25519))
         .expect("a key")
         .pem()
         .expect("PEM")
@@ -1098,7 +1125,7 @@ fn what_is_not_a_cluster_s_authorities_is_refused_with_what_is_wrong() {
         ),
         (
             replaced(&entry, ClusterFile::ServiceKey, &ed25519).into_bytes(),
-            "service.key is no P-384 key",
+            "service.key is no key of the algorithm a cluster's keys are",
         ),
         (
             replaced(

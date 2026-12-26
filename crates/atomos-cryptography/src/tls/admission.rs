@@ -336,7 +336,43 @@ fn after(
 mod tests {
     use atomos_secret::SecretBox;
 
-    use super::{Admission, Admitted, Asked, LONGEST, Refusal, issued, judged};
+    use super::{Admission, Admitted, Asked, Credential, LONGEST, Refusal, judged};
+    use crate::Refused;
+    use crate::certificate::{
+        self, AlternativeName, ExtendedKeyUsage, Issuer, Request, Role, Serial,
+    };
+    use crate::key::{Kind, PrivateKey};
+
+    /// What `atomos-pki`'s admission profile issues for `asked`, by the
+    /// administrator's key, its seed `issuer`: the same certificate, made
+    /// here by the encoder without the profile's bound on its lifetime, so
+    /// that a receiver is shown what no profile issues too.
+    pub(crate) fn issued(
+        issuer: &SecretBox<[u8; 32]>,
+        asked: &Asked<'_>,
+    ) -> Result<Credential, Refused> {
+        let authority = PrivateKey::ed25519_from_seed(issuer.expose_secret())?;
+        let key = PrivateKey::generated(Kind::EcdsaP384)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a receiver's tests show it certificates no profile issues (decision 0346)"
+        )]
+        let certificate = certificate::issue(
+            &Request {
+                subject: None,
+                serial: Serial::Random,
+                from: asked.from,
+                until: asked.until,
+                role: Role::Leaf,
+                usage: Some(ExtendedKeyUsage::Client),
+                names: &[AlternativeName::Uri(asked.principal)],
+                permitted: None,
+            },
+            &key.public()?,
+            Issuer::Named(asked.administrator, &authority),
+        )?;
+        Credential::new(&certificate, key)
+    }
 
     /// An administrator's key, its seed `seed` repeated, and its public
     /// half.
@@ -569,22 +605,16 @@ mod tests {
         )
         .expect("issued");
         assert_eq!(format!("{credential:?}"), "Credential { .. }");
-        // A time no certificate can say is said as a certificate unissued.
-        let unissued = issued(
-            &key,
-            &Asked {
-                administrator: "ada",
-                principal: "report:gw",
-                from: 0,
-                until: i64::MAX,
-            },
-        )
-        .expect_err("refused");
-        assert!(
-            atomos_error::said(&unissued)
-                .starts_with("the connection's certificate could not be issued: "),
-            "{}",
-            atomos_error::said(&unissued)
+        // A credential is its certificate's key's, and no other key's.
+        let shown = credential.certificate().expect("encoded");
+        let read = crate::certificate::Certificate::read_der(&shown).expect("read");
+        let other = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
+        assert_eq!(
+            Credential::new(&read, other)
+                .map(|_| ())
+                .expect_err("refused")
+                .to_string(),
+            "a credential's key is the key its certificate certifies, and this is another"
         );
     }
 }

@@ -36,7 +36,11 @@ use atomos_openssl::x509::extension::SubjectAlternativeName;
 use atomos_openssl::x509::{X509, X509NameBuilder, X509Ref};
 
 use super::{Error, Fingerprint, Stream, roots, unmade};
+use crate::Refused;
+use crate::certificate::{self, AlternativeName, Certificate, Issuer, Request, Role, Serial};
+use crate::key::PrivateKey;
 use crate::policy;
+use crate::policy::keys::KeyKind;
 
 /// How long a [`Server`]'s certificate is valid, in days from when it is
 /// made: a day, which no test outlives.
@@ -87,6 +91,8 @@ impl Server {
     ) -> Result<Self, Error> {
         let list = protocol.map(|protocol| super::alpn_list(&[protocol]));
         let list = list.transpose().map_err(|why| Error::Unmade { why })?;
+        let key = PrivateKey::made(KeyKind::TestServer).map_err(|why| Error::Unmade { why })?;
+        let certificate = certified(name, &key).map_err(|why| Error::Unmade { why })?;
         let made = (|| {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
             let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;

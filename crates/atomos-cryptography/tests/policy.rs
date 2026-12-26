@@ -132,6 +132,26 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
     };
     assert_eq!(today.primary(), row.primary);
     assert_eq!(today.parameters().as_deref(), Some(row.parameters));
+    // The internal CA's profile (decision 0346): its algorithm by its key's
+    // kind, every kind said, and its lifetimes.
+    for (profile, said) in [
+        (&P384, "ECDSA P-384 with SHA-384"),
+        (&ED25519, "Ed25519"),
+        (&RSA, "RSA-4096, PKCS#1 v1.5 over SHA-256"),
+    ] {
+        assert_eq!(Profile::Certificates(profile).primary(), said);
+    }
+    assert_eq!(
+        Profile::Certificates(&P384).parameters().as_deref(),
+        Some(
+            "a root valid 3650 days, until 2035-12-31 at the latest; intermediates 365 days; \
+             serials of 159 bits; name constraints"
+        )
+    );
+    // The client's version is the profile's one typed value, which every
+    // client reads and the row's words say: TLS 1.3, and no other.
+    assert_eq!(policy::TLS_CLIENT.version, policy::TlsVersion::Tls13);
+    assert_eq!(policy::TLS_CLIENT.version.word(), "TLS 1.3");
     assert_eq!(
         Profile::TlsClient(&policy::TLS_CLIENT).primary(),
         "TLS 1.2 at the least, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"

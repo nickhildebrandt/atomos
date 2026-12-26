@@ -1580,7 +1580,7 @@ mod tests {
                     &[atomos_engine::material::Want {
                         name: "ssh-gw".to_owned(),
                         comment: "gw".to_owned(),
-                        kind: atomos_engine::material::Kind::Ssh,
+                        kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
                     }],
                     &atomos_engine::material::Given::new(),
                 )
@@ -1631,16 +1631,75 @@ mod tests {
         }
     }
 
+    /// A build loads the key material it wants from where it
+    /// keeps it, and makes that directory ready for what it makes, before
+    /// anything is built -- or stops, naming the directory (§13, `given` and
+    /// `ready`). Technique: partition of the directory -- under a file, so
+    /// that nothing in it can be read; one that cannot be made; one that can.
+    /// Oracle: the refusal says which of the two failed and where; where it
+    /// can, the pair wanted is made now.
+    #[test]
+    fn a_build_s_material_is_loaded_and_made_ready_or_refused_naming_where() {
+        use atomos_cryptography::policy::keys::KeyKind;
+        use atomos_engine::material::Want;
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-key-material-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let mut config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
+            .expect("parses");
+        let wants = [Want {
+            name: "ssh-nick".to_owned(),
+            comment: "nick@gw".to_owned(),
+            kind: KeyKind::AccountSsh,
+        }];
+        let route = atomos_output::Output::new(false).route("Build gw");
+        let file = directory.path().join("a-file");
+        std::fs::write(&file, "").expect("written");
+        let under = file.join("keys");
+        let Err(unread) = super::key_material(&route, &under, &wants, &mut config) else {
+            panic!("nothing under a file can be read");
+        };
+        let said = atomos_error::said(unread.as_ref());
+        assert!(
+            said.starts_with(&format!("reading the material in {}: ", under.display())),
+            "{said}"
+        );
+        let (made, handed) =
+            super::key_material(&route, &directory.path().join("keys"), &wants, &mut config)
+                .expect("made");
+        assert_eq!(made.fresh(), ["ssh-nick"]);
+        assert!(handed.is_empty(), "no peer of the build's");
+
+        // Root may write anywhere, its permissions or not: what follows only
+        // where this is not root.
+        if atomos_syscall::process::geteuid().is_root() {
+            return;
+        }
+        let closed = directory.path().join("closed");
+        std::fs::create_dir(&closed).expect("made");
+        atomos_testkit::mode::set(&closed, 0o500).expect("closed");
+        let unmade = closed.join("keys");
+        let refused = super::key_material(&route, &unmade, &wants, &mut config).map(|_| ());
+        atomos_testkit::mode::set(&closed, 0o700).expect("open again");
+        let unkept = refused.expect_err("its directory cannot be made");
+        let said = atomos_error::said(unkept.as_ref());
+        assert!(
+            said.starts_with(&format!("keeping the material in {}: ", unmade.display())),
+            "{said}"
+        );
+    }
+
     #[test]
     fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
-        use atomos_engine::material::{Given, Kind, Material, Want};
+        use atomos_engine::material::{Given, Material, Want};
         let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
             .expect("parses");
         let material = Material::produced(
             &[Want {
                 name: "ssh-nick".to_owned(),
                 comment: "nick@gw".to_owned(),
-                kind: Kind::Ssh,
+                kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
             }],
             &Given::new(),
         )

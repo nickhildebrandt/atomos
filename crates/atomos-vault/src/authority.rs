@@ -37,9 +37,10 @@
 
 use std::time::SystemTime;
 
-use atomos_cryptography::Refused;
-use atomos_cryptography::certificate::{self, Certificate, Issuer, Request, Role, Serial};
-use atomos_cryptography::key::{Kind, PrivateKey};
+use atomos_cryptography::certificate::{self, Certificate, Issuer};
+use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy;
+use atomos_cryptography::policy::keys::{Algorithm, KeyKind};
 use atomos_namespace::{REVERSE_DOMAIN, ReverseDomainName};
 use atomos_secret::{SecretBox, SecretString};
 
@@ -218,11 +219,22 @@ impl Issued {
         let issuer = Certificate::read_pem(self.certificate.as_bytes()).map_err(failed(reading))?;
         let issuing = PrivateKey::read_pem(self.key.expose_secret().as_bytes())
             .map_err(failed(reading_key))?;
-        let from = seconds(now)? - SKEW;
-        let key = key()?;
-        let request = Request {
-            subject: first,
-            serial: Serial::Random,
+        let from = seconds(now)? - BACKDATING;
+        let kind = match usage {
+            Usage::Serving => KeyKind::ServerCertificate,
+            Usage::Peering => KeyKind::PairMember,
+            Usage::Client => KeyKind::TelemetryClient,
+        };
+        let key = profile::key(kind).map_err(unissued("making a key"))?;
+        let certificate = profile::issue(
+            &Profile::Leaf {
+                domain: &self.domain,
+                usage,
+                names,
+            },
+            &key.public()
+                .map_err(failed("reading a key's public half"))?,
+            Issuer::Authority(&issuer, &issuing),
             from,
             until: self.ends,
             role: Role::Leaf,
@@ -322,11 +334,36 @@ impl Root {
     /// [`Error`] if the key cannot be made -- the machine's randomness -- or
     /// the certificate cannot be signed.
     pub fn made(instance: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
-        let from = seconds(now)? - SKEW;
-        let key = key()?;
-        let request = Request {
-            subject: &format!("atomos {instance} root"),
-            serial: Serial::Random,
+        Self::rooted(KeyKind::InternalRoot, instance, domain, now)
+    }
+
+    /// The authority of a router pair nobody has seen before (decision
+    /// 0128): a root of its own, `instance` naming the instance and the
+    /// pair, made as [`Root::made`] makes the internal CA's.
+    ///
+    /// # Errors
+    ///
+    /// As [`Root::made`].
+    pub fn made_for_a_pair(instance: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
+        Self::rooted(KeyKind::PairAuthority, instance, domain, now)
+    }
+
+    /// A root of `kind`'s, as [`Root::made`] says.
+    fn rooted(kind: KeyKind, instance: &str, domain: &str, now: SystemTime) -> Result<Self, Error> {
+        let domain = ProjectDomain::read(domain).map_err(|why| Error {
+            what: "making the root",
+            why: format!("{domain:?} is no domain: {why}"),
+        })?;
+        let from = seconds(now)? - BACKDATING;
+        let key = profile::key(kind).map_err(unissued("making a key"))?;
+        let certificate = profile::issue(
+            &Profile::Root {
+                domain: &domain,
+                name: &format!("atomos {instance} root"),
+            },
+            &key.public()
+                .map_err(failed("reading a key's public half"))?,
+            Issuer::Itself(&key),
             from,
             until: from + ROOT_DAYS * DAY,
             role: Role::Authority { path_length: 1 },
@@ -461,11 +498,17 @@ impl Root {
         let from = seconds(now)? - SKEW;
         let ends = self.ends()?;
         let name = self.named();
-        let key = key()?;
-        let until = (from + lasts).min(ends);
-        let request = Request {
-            subject: &format!("{name} {}", purpose.group()),
-            serial: Serial::Random,
+        let key = profile::key(KeyKind::Intermediate).map_err(unissued("making a key"))?;
+        let until = from.saturating_add(lasts).min(ends);
+        let certificate = profile::issue(
+            &Profile::Intermediate {
+                domain: &self.domain,
+                name: &format!("{name} {}", usage.group()),
+                usage,
+            },
+            &key.public()
+                .map_err(failed("reading a key's public half"))?,
+            Issuer::Authority(&self.certificate, &self.key),
             from,
             until,
             role: Role::Authority { path_length: 0 },
@@ -684,10 +727,14 @@ impl Cluster {
         let from = seconds(now)? - SKEW;
         let mut files = Vec::with_capacity(ClusterFile::ALL.len());
         for (certificate_file, key_file) in AUTHORITIES {
-            let key = key()?;
-            let request = Request {
-                subject: &format!("atomos {site} {}", certificate_file.named()),
-                serial: Serial::Random,
+            let key = profile::key(KeyKind::ClusterAuthority).map_err(unissued("making a key"))?;
+            let certificate = profile::issue(
+                &Profile::ClusterAuthority {
+                    name: &format!("atomos {site} {}", certificate_file.named()),
+                },
+                &key.public()
+                    .map_err(failed("reading a key's public half"))?,
+                Issuer::Itself(&key),
                 from,
                 until: from + ROOT_DAYS * DAY,
                 role: Role::AuthorityAndSigner { path_length: 0 },
@@ -703,7 +750,9 @@ impl Cluster {
             let written = key.pem().map_err(failed("writing an authority's key"))?;
             files.push((key_file, written));
         }
-        files.push((ClusterFile::ServiceKey, service_key(&key()?)?));
+        let service =
+            PrivateKey::made(KeyKind::ClusterServiceAccount).map_err(failed("making a key"))?;
+        files.push((ClusterFile::ServiceKey, service_key(&service)?));
         let servers = files
             .first()
             .map_or("", |(_, certificate)| certificate.expose_secret());
@@ -865,11 +914,18 @@ impl Cluster {
         let issuing = PrivateKey::read_pem(self.held(ClusterFile::ClientKey).as_bytes()).map_err(
             failed("reading the key of the cluster's clients' authority"),
         )?;
-        let from = seconds(now)? - SKEW;
-        let key = key()?;
-        let request = Request {
-            subject: user,
-            serial: Serial::Random,
+        let from = seconds(now)? - BACKDATING;
+        let key = profile::key(KeyKind::ClusterUser).map_err(unissued("making a key"))?;
+        let until = from.saturating_add(
+            policy::INTERNAL_CERTIFICATES
+                .intermediate_days
+                .saturating_mul(DAY),
+        );
+        let certificate = profile::issue(
+            &Profile::ClusterUser { name: user },
+            &key.public()
+                .map_err(failed("reading a key's public half"))?,
+            Issuer::Authority(&issuer, &issuing),
             from,
             until: from + INTERMEDIATE_DAYS * DAY,
             role: Role::Leaf,
@@ -918,8 +974,8 @@ fn checked(
         return Ok(());
     }
     let key = PrivateKey::read_pem(contents.as_bytes()).map_err(|_| wrong("is no key"))?;
-    if key.kind() != Some(Kind::EcdsaP384) {
-        return Err(wrong("is no P-384 key"));
+    if key.kind().map(Algorithm::Key) != KeyKind::ClusterAuthority.algorithm() {
+        return Err(wrong("is no key of the algorithm a cluster's keys are"));
     }
     let Some(certified) = file.certified_by() else {
         return Ok(());
@@ -936,7 +992,7 @@ fn checked(
 }
 
 /// How many bytes of randomness a cluster's token's password is.
-pub const TOKEN_BYTES: usize = 32;
+pub const TOKEN_BYTES: usize = atomos_secret::KEY;
 
 /// A new token for the cluster whose servers' authority's certificate is
 /// `servers` ([`Cluster::token`]).
@@ -945,8 +1001,7 @@ fn token(servers: &str) -> Result<SecretString, Error> {
         atomos_cryptography::digest::Shared::K3sJoinToken,
         servers.as_bytes(),
     );
-    let mut secret = SecretBox::new(Box::new([0_u8; TOKEN_BYTES]));
-    atomos_cryptography::random::private(secret.expose_secret_mut())
+    let secret = atomos_cryptography::random::key(KeyKind::ClusterToken)
         .map_err(failed("drawing a cluster's token"))?;
     Ok(SecretString::from(format!(
         "K10{}::server:{}",

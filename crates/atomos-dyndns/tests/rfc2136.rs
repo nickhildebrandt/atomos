@@ -832,8 +832,9 @@ fn a_primary_cut_off_inside_the_handshake_is_out_of_reach_not_without_tls() {
 /// P-384 key, valid for a day: the certificate and its key, PEM.
 fn certified_for_address(address: &str) -> (String, String) {
     use atomos_cryptography::certificate::{self, Issuer, Purpose, Request, Role, Serial};
-    use atomos_cryptography::key::{Kind, PrivateKey};
-    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    use atomos_cryptography::key::PrivateKey;
+    use atomos_cryptography::policy::keys::KeyKind;
+    let key = PrivateKey::made(KeyKind::TestServer).expect("a key");
     let now = i64::try_from(now()).expect("a time certificates write");
     let certificate = certificate::issue(
         &Request {
