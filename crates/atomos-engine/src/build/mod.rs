@@ -767,6 +767,7 @@ fn held(
     // be missing from indexes nobody has.
     let told = about_the_tree(&packages, seconds_now(), !assembled.catalogue.is_empty());
     let moved = about_the_accounts(config, &assembled.rootfs);
+    let accounts = manifest::Accounts::of(&assembled.rootfs);
     assembled.warnings.extend(told.into_iter().chain(moved));
     // Every finding is raised by now: each answered with the
     // configuration's acknowledgement, and each acknowledgement nothing
@@ -843,7 +844,7 @@ fn held(
         (&bootable, &system.verity.verity),
         files.clone(),
         &release,
-        (packages, tooling, laid),
+        (packages, tooling, laid, accounts),
     );
 
     Ok(Built {
@@ -1035,10 +1036,11 @@ fn the_record(
     uki: (&[u8], &atomos_image::verity::Verity),
     outputs: Vec<manifest::Output>,
     release: &str,
-    (packages, tooling, laid): (
+    (packages, tooling, laid, accounts): (
         Vec<manifest::Package>,
         manifest::Tooling,
         Vec<manifest::Laid>,
+        manifest::Accounts,
     ),
 ) -> Manifest {
     Manifest {
@@ -1062,6 +1064,7 @@ fn the_record(
         packages,
         tooling,
         laid,
+        accounts,
         initramfs: assembled
             .rescue
             .iter()
