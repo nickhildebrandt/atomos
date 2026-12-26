@@ -5,7 +5,7 @@
 //! router asked the root's servers in plain DNS for the names beneath its
 //! zones of a policy's (block rootleak, roadmap M4.214).
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use atomos_config::expectations::{derive, traffic, wire};
 use atomos_qemu::machine::{self, Capture};
@@ -13,13 +13,10 @@ use atomos_testkit::qemu::{Machine, enclosing, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{left_out_of, tail};
-use crate::acceptance::building::{built, enrolled_firmware, output};
-use crate::acceptance::kept::vault_secret;
-use crate::acceptance::prober::{PROBER_CONFIGURATION, the_world, the_world_s_wire};
-use crate::acceptance::router::{
-    WORLD_CARD, on_wires_alone, router_building, the_router, the_router_s_project,
-};
-use crate::acceptance::vm::{alone_in_a_project, assembled};
+use crate::acceptance::building::{enrolled_firmware, output};
+use crate::acceptance::prober::{the_world, the_world_s_wire};
+use crate::acceptance::router::{WORLD_CARD, on_wires_alone, router_and_world_built, the_router};
+use crate::acceptance::vm::assembled;
 use crate::common::fixtures::{UPLINK_CARD, WAY_OUT};
 
 /// What the router alone on its bond cannot hold, and why: left out
@@ -137,23 +134,6 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
         &config,
     );
     println!("the way out carried, by verdict: {carried}");
-}
-
-/// The wired router built in `router_at` and the prober in `world_at`, at
-/// once, each with a cache of its own: the router's file, and its own
-/// passphrase, which its hypervisor hands it.
-fn router_and_world_built(router_at: &Path, world_at: &Path) -> (PathBuf, String) {
-    let (project, settings) = the_router_s_project(router_at);
-    let router_file = std::thread::scope(|all| {
-        let world = all.spawn(|| {
-            let prober = alone_in_a_project(world_at, PROBER_CONFIGURATION);
-            built(world_at, &prober.display().to_string(), true, None);
-        });
-        let router = router_building(router_at, &project, &settings);
-        world.join().expect("the prober built");
-        router
-    });
-    (router_file, vault_secret(&project, "passphrase_router"))
 }
 
 /// The world handed to the prober in `world_at`, its resolvers -- every one
