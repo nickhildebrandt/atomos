@@ -182,7 +182,8 @@ fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
                      atomos-feeds-sets, atomos-ingress, atomos-node, atomos-time, \
                      atomos-time-steer, atomos-time-serve, atomos-wpa-supplicant, \
                      atomos-bluetoothd, atomos-realtime, atomos-search-feed, atomos-drawing, \
-                     atomos-scand, atomos-signer is, nor one beginning with atomos-receive-"
+                     atomos-scand, atomos-signer, atomos-hotplug-relay is, nor one beginning \
+                     with atomos-receive-"
                 ),
                 "{}",
                 invalid.expected
