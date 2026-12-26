@@ -5,9 +5,9 @@
 
 mod common;
 
-use atomos_graphics::{Colour, Error, Format, Misfit, Offscreen, Rect, Renderer, Size};
+use atomos_graphics::{Colour, Error, Format, Misfit, Rect, Renderer, Size};
 
-use common::{pixel, renderer};
+use common::{output, pixel, renderer};
 
 const RED: [u8; 4] = [255, 0, 0, 255];
 const GREEN: [u8; 4] = [0, 255, 0, 255];
@@ -18,15 +18,6 @@ const WHITE: Colour = Colour {
     blue: 1.0,
     alpha: 1.0,
 };
-
-/// An offscreen output of `size`, cleared black.
-fn output(renderer: &mut Renderer, size: Size) -> Offscreen {
-    let mut output = renderer.offscreen(size).expect("an offscreen framebuffer");
-    let mut frame = renderer.frame(&mut output).expect("a frame");
-    frame.clear(Colour::BLACK, &[Rect::of(size)]);
-    frame.finish().expect("the frame");
-    output
-}
 
 /// Red then green, two pixels in `format`'s byte order, with `alpha` in an
 /// alpha byte and nought in an unused one.
