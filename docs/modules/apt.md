@@ -201,6 +201,7 @@ dpkg runs, and for a package atomos built itself (`atomos-openzfs`).
 | `/usr/lib/systemd/system/man-db.service`, `man-db.timer` | Units no module runs, of work atomos does another way: `man-db`'s index is made with the image, and nothing changes a read-only image's pages after ([manuals](manuals.md#hardening); the coordinator, 2026-12-23) |
 | `/usr/lib/systemd/system/zfs-scrub@.service`, `zfs-trim@.service`, `zfs-{scrub,trim}-{weekly,monthly}@.timer` | The same, of `atomos-openzfs`, which only an image with pools installs: a pool is scrubbed and trimmed by atomos's own `atomos-scrub-<pool>` and `atomos-trim-<pool>` timers ([storage](storage.md)) |
 | `su`, `passwd`, `chfn`, `chsh`, `gpasswd`, `chage`, `expiry`, `newgrp` and `sg`, `ssh-keysign`, `dbus-daemon-launch-helper`, `gst-ptp-helper`, each with its manual pages, shell completion and PAM service | The programs Debian ships set-user-ID, set-group-ID or with file capabilities that nothing on an atomos machine calls ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)): root's claims open a login through `runuser`, no account has a password or an expiry, no group a password, host-based SSH authentication is off, every service of the system bus is started by systemd, and nothing asks for GStreamer's PTP clock. Every other file is laid without the bits, by the build |
+| `/usr/lib/udev/rules.d/90-alsa-restore.rules`, `/usr/lib/systemd/system/alsa-restore.service`, `alsa-state.service`, and their links in `sound.target.wants` | alsa-utils' udev rule, which wrote a note through a shell (`/bin/sh -c 'echo ... >> /run/udev/alsa-hda-analog-card'`) as an HD-audio card appeared and then ran `alsactl restore` for the card, and the package's two units of a card's stored state, which restore it at boot and store it at shutdown (`alsa-state.service` only where `/etc/alsa/state-daemon.conf` is). An atomos machine keeps no mixer state across a boot -- its writable layer is memory -- so the restore always found none and initialised the card after an error; the [drivers](drivers.md#sound-cards-set-to-their-initial-state-as-they-appear) module's own rule initialises each card as it appears, by `alsactl init` as a program, and the person's levels are WirePlumber's ([media](media.md); M4.165, [measurement 0405](../measurements/0405-a-sound-card-s-first-sight.md)). No shell program ships (the owner, D-20261223-0745) |
 
 A unit left out this way is not shipped and disabled: there is nothing for
 the [image's preset](#a-plain-package-brings-programs) to decide, and nothing
@@ -428,9 +429,11 @@ step leaves atomos's the one bus policy that names `fi.w1.wpa_supplicant1`
 images that ships a script no atomos machine runs -- base-files' message of
 the day, the SysV init scripts of chrony, console-setup-linux, dbus,
 kea-dhcp4-server, openssh-server, procps, smartmontools, unbound and
-x11-common, and x11-common's scripts of an X session -- is finished by real
-dpkg with the script named by the filters and its files in the image
-exactly its list less the filters (`the_scripts_left_out`), and that the
+x11-common, and x11-common's scripts of an X session -- and alsa-utils, with
+its udev rule and its two units of a sound card's stored state and their
+links, is finished by real dpkg with the file named by the filters and its
+files in the image exactly its list less the filters
+(`what_dpkg_leaves_out_of_packages_that_stay`), and that the
 same request twice gives the same tree. `tests/machine_unique.rs` builds a whole configuration with
 `postgresql-17` as a plain package, whose dependency ssl-cert makes the
 snakeoil pair as it is installed: the build succeeds, the audit finds
