@@ -76,12 +76,13 @@ use std::time::SystemTime;
 // are: one reading of TOML's basic string.
 use atomos_cargo::configuration::basic_string;
 use atomos_config::warnings::Warning;
-use atomos_modulekit::facility::Facility;
+use atomos_modulekit::facility::{Environment, Facility};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::packages::Variant;
+use atomos_modulekit::recipes::{ImagePrograms, Question};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-use atomos_modulekit::sandbox::{Refusal, SOURCE_DATE_EPOCH, Sandbox};
+use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_oci::digest::Digest;
 
 use crate::lock::Locking;
@@ -159,12 +160,6 @@ const OUT: &str = "/usr/src/atomos-programs";
 /// Where the crates are, as cargo's directory source.
 fn crates() -> String {
     format!("{CARGO_HOME}/registry/src/{CRATES_IO_INDEX}")
-}
-
-/// Where cargo compiles to: the workspace's `target/`, as on a build
-/// machine. Taken away before the sandbox hands back.
-fn target() -> String {
-    format!("{SOURCE}/target")
 }
 
 /// Where the toolchain of the release `version` is: its `bin/` and `lib/`,
@@ -458,7 +453,10 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
         },
     )
     .map_err(Error::Environment)?;
-    let mut environment = debian.root;
+    // The recipe's environment: the Debian environment laid or kept, its
+    // tree given to the type the image is not (`Environment`).
+    let mut environment = Environment::new();
+    *environment.tree_mut() = debian.root;
     let toolchain = stage(progress, 4, || {
         let fetched = toolchain::fetched(
             inputs.toolchain,
@@ -466,29 +464,32 @@ fn built(inputs: &Inputs<'_>, means: &Means<'_>, progress: &dyn Progress) -> Res
             (means.cache, means.download),
             now,
         )?;
-        laid(&mut environment, &toolchain(&version), fetched.files)?;
+        laid(environment.tree_mut(), &toolchain(&version), fetched.files)?;
         Ok((fetched.version, fetched.manifest))
     })?;
     let source = workspace.source().clone();
     stage(progress, 5, || {
         let crates = vendored::laid(&locked, inputs.crates, (means.cache, means.download))?;
-        laid(&mut environment, &self::crates(), crates)?;
-        laid(&mut environment, SOURCE, workspace.laid())?;
+        laid(environment.tree_mut(), &self::crates(), crates)?;
+        laid(environment.tree_mut(), SOURCE, workspace.laid())?;
         put(
-            &mut environment,
+            environment.tree_mut(),
             &format!("{CARGO_HOME}/config.toml"),
             Entry::file(settings.written(&self::crates()), 0o644),
         )
     })?;
     let mapped = stage(progress, 6, || {
-        let variables = variables(&version, inputs.revision, debian.epoch);
         let facility = crate::run::Supplied {
             sandbox: means.sandbox,
             supplies: None,
         };
-        compiled(&facility, &mut environment, (&version, &variables))
+        compiled(
+            &facility,
+            &mut environment,
+            (&version, inputs.revision, debian.epoch),
+        )
     })?;
-    let programs = stage(progress, 7, || taken(&environment))?;
+    let programs = stage(progress, 7, || taken(environment.tree()))?;
     Ok(Built {
         programs,
         toolchain,
@@ -545,33 +546,67 @@ fn not_as_root(root: bool) -> Result<(), Error> {
 
 /// Ask the environment which ids it maps, refusing a map that reaches the
 /// machine's root; then compile every program of the toolchain `version`,
-/// given `variables`, copy each out, and take the compiler's trees away --
-/// each through the build facility's door, under its grant (§15.11). What
-/// the environment said of its ids.
+/// saying `revision`, dated `epoch` where the environment's state has one,
+/// copy each out, and take the compiler's trees away -- the facility's
+/// question and its recipe of the image programs ([`Question`],
+/// [`ImagePrograms`]), under its grant (§15.11). What the environment said
+/// of its ids.
 fn compiled(
     facility: &dyn Facility,
-    environment: &mut Rootfs,
-    (version, variables): (&str, &BTreeMap<String, String>),
+    environment: &mut Environment,
+    (version, revision, epoch): (&str, Option<&workspace::Revision>, Option<u64>),
 ) -> Result<Mapped, Error> {
-    let mut asked = |map: &'static str| -> Result<String, Error> {
-        let command = ["/usr/bin/cat", &format!("/proc/self/{map}")].map(str::to_owned);
-        let said = facility
-            .ask(environment, &command, variables)
-            .map_err(|why| sandboxed("asking the environment its ids", why))?;
+    let mut asked = |question: Question| -> Result<String, Error> {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the facility's question is the image programs' build's to ask (§15.11, §7a rule 17)"
+        )]
+        let said = question.asked(facility, environment);
+        let said = said.map_err(|why| sandboxed("asking the environment its ids", why))?;
         let said = String::from_utf8_lossy(&said).trim().to_owned();
         if reaches_root(&said) {
-            return Err(Error::Root { map, mapped: said });
+            return Err(Error::Root {
+                map: question.map(),
+                mapped: said,
+            });
         }
         Ok(said)
     };
     let mapped = Mapped {
-        uid_map: asked("uid_map")?,
-        gid_map: asked("gid_map")?,
+        uid_map: asked(Question::UserIds)?,
+        gid_map: asked(Question::GroupIds)?,
     };
-    facility
-        .run(environment, &commands(version), variables)
-        .map_err(|why| sandboxed("compiling the programs", why))?;
+    let (toolchain, packages) = (toolchain(version), shipped());
+    let revision = revision.map(|revision| (revision.commit.as_str(), revision.date.as_str()));
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the image programs' recipe is the engine's to run (§15.11, §7a rule 17)"
+    )]
+    let ran = recipe(&toolchain, &packages, (revision, epoch)).run(facility, environment);
+    ran.map_err(|why| sandboxed("compiling the programs", why))?;
     Ok(mapped)
+}
+
+/// The image programs' recipe ([`ImagePrograms`]), as this builder lays
+/// their environment: the toolchain at `toolchain`, the workspace, cargo's
+/// home and rustup's at the release's places, the programs `packages` put
+/// into [`OUT`], saying `revision`, `(commit, date)`, where one was stated,
+/// and dated `epoch`, the archive's state's moment, where it has one.
+fn recipe<'a>(
+    toolchain: &'a str,
+    packages: &'a [&'a str],
+    (revision, epoch): (Option<(&'a str, &'a str)>, Option<u64>),
+) -> ImagePrograms<'a> {
+    ImagePrograms {
+        toolchain,
+        checkout: SOURCE,
+        cargo_home: CARGO_HOME,
+        rustup_home: RUSTUP_HOME,
+        out: OUT,
+        packages,
+        revision,
+        epoch,
+    }
 }
 
 /// Whether a namespace whose `uid_map` or `gid_map` is `map` reaches the
@@ -592,77 +627,6 @@ fn reaches_root(map: &str) -> bool {
         }
     }
     lines == 0
-}
-
-/// The commands the environment runs, fixed here and nowhere else: cargo
-/// of the toolchain `version` once for every program, each program copied
-/// out, and everything the compile was given and made but them taken away.
-fn commands(version: &str) -> Vec<Vec<String>> {
-    let owned = |command: &[&str]| -> Vec<String> {
-        command.iter().map(|part| (*part).to_owned()).collect()
-    };
-    let mut cargo = owned(&[
-        &format!("{}/bin/cargo", toolchain(version)),
-        "build",
-        "--release",
-        "--locked",
-        "--offline",
-        "--manifest-path",
-        &format!("{SOURCE}/Cargo.toml"),
-    ]);
-    let shipped = shipped();
-    for program in &shipped {
-        cargo.extend(owned(&["--package", program]));
-    }
-    let mut install = owned(&["/usr/bin/install", "-D", "-m", "0755", "-t", OUT]);
-    install.extend(
-        shipped
-            .iter()
-            .map(|program| format!("{}/release/{program}", target())),
-    );
-    vec![
-        cargo,
-        install,
-        owned(&["/usr/bin/rm", "-rf", SOURCE, CARGO_HOME, RUSTUP_HOME]),
-    ]
-}
-
-/// The variables cargo and what it runs are given, fixed whatever the
-/// builder's own: the toolchain of `version` first on the path, cargo's
-/// home and target in the environment, one locale, nothing that colours or
-/// animates, and the revision as it was stated, where it was, for
-/// `atomos-version`'s build script to hold to its form and every program to
-/// say (decision 0068). `SOURCE_DATE_EPOCH` is the archive's state's
-/// (Q-277), `epoch`, where the environment was laid at a state that has one.
-fn variables(
-    version: &str,
-    revision: Option<&workspace::Revision>,
-    epoch: Option<u64>,
-) -> BTreeMap<String, String> {
-    let stated = revision.into_iter().flat_map(|revision| {
-        [
-            ("ATOMOS_COMMIT", revision.commit.clone()),
-            ("ATOMOS_COMMIT_DATE", revision.date.clone()),
-        ]
-    });
-    // Dated as a grant the build passes on dates every program it runs
-    // (`atomos_modulekit::sandbox::Grant::dated`).
-    let dated = epoch.map(|epoch| (SOURCE_DATE_EPOCH, epoch.to_string()));
-    [
-        ("PATH", format!("{}/bin:/usr/bin", toolchain(version))),
-        ("HOME", "/root".to_owned()),
-        ("CARGO_HOME", CARGO_HOME.to_owned()),
-        ("CARGO_TARGET_DIR", target()),
-        ("CARGO_TERM_COLOR", "never".to_owned()),
-        ("CARGO_TERM_PROGRESS_WHEN", "never".to_owned()),
-        ("LC_ALL", "C.UTF-8".to_owned()),
-        ("LANG", "C.UTF-8".to_owned()),
-    ]
-    .into_iter()
-    .chain(stated)
-    .chain(dated)
-    .map(|(name, value)| (name.to_owned(), value))
-    .collect()
 }
 
 /// Every program of [`shipped`] out of [`OUT`], each with what it needs to
@@ -897,13 +861,15 @@ pub(crate) fn tarball(
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_modulekit::facility::Environment;
+    use atomos_modulekit::recipes::{ImagePrograms, Recipe};
     use atomos_modulekit::rootfs::{Content, Entry, Rootfs, Unresolvable};
     use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 
     use super::{
         CARGO_HOME, Error, Inputs, Means, OUT, RUSTUP_HOME, SOURCE, STAGES, Unheld, Unpacked,
-        build, commands, compiled, held, laid, not_as_root, reaches_root, sha256_like, taken,
-        tarball, target, variables,
+        build, compiled, held, laid, not_as_root, reaches_root, recipe, sha256_like, shipped,
+        taken, tarball, toolchain,
     };
     use crate::lock::{Lock, Locking, Mode};
     use crate::store::Cache;
@@ -919,10 +885,13 @@ mod tests {
 
     impl Sandbox for Answering {
         fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
-            let commands = grant.commands();
-            let variables = grant.variables();
-            assert_eq!(commands, super::commands("1.100.1").as_slice());
-            assert_eq!(*variables, super::variables("1.100.1", None, None));
+            let (toolchain, packages) = (toolchain("1.100.1"), shipped());
+            let recipe = Recipe::ImagePrograms(recipe(&toolchain, &packages, (None, None)));
+            assert_eq!(
+                grant.commands(),
+                recipe.commands().expect("cargo's commands").as_slice()
+            );
+            assert_eq!(*grant.variables(), recipe.variables());
             if self.runs {
                 Ok(())
             } else {
@@ -950,22 +919,18 @@ mod tests {
     /// over `sandbox`.
     fn compiled_over(
         sandbox: &Answering,
-        environment: &mut Rootfs,
+        environment: &mut Environment,
     ) -> Result<super::Mapped, Error> {
         let facility = crate::run::Supplied {
             sandbox,
             supplies: None,
         };
-        compiled(
-            &facility,
-            environment,
-            ("1.100.1", &super::variables("1.100.1", None, None)),
-        )
+        compiled(&facility, environment, ("1.100.1", None, None))
     }
 
     #[test]
     fn the_compile_runs_in_a_namespace_of_its_own_or_not_at_all() {
-        let mut environment = Rootfs::new();
+        let mut environment = Environment::new();
         let ours = "         0       1000          1\n         1     100000      65536\n";
         let sandbox = |uid_map, gid_map, asks, runs| Answering {
             uid_map,
@@ -1047,7 +1012,9 @@ mod tests {
 
     #[test]
     fn cargo_builds_every_program_once_locked_and_offline_and_its_tree_is_taken_away() {
-        let commands = commands("1.100.1");
+        let (toolchain, packages) = (toolchain("1.100.1"), shipped());
+        let recipe = Recipe::ImagePrograms(super::recipe(&toolchain, &packages, (None, None)));
+        let commands = recipe.commands().expect("cargo's commands");
         let cargo = &commands[0];
         assert_eq!(
             cargo[0],
@@ -1066,9 +1033,9 @@ mod tests {
             !cargo.iter().any(|part| part.starts_with("--config")),
             "nothing but cargo's home configures it"
         );
-        for program in super::shipped() {
+        for program in &packages {
             assert!(
-                cargo.windows(2).any(|pair| pair == ["--package", program]),
+                cargo.windows(2).any(|pair| pair == ["--package", *program]),
                 "{program}"
             );
             assert!(
@@ -1084,7 +1051,7 @@ mod tests {
             commands[2],
             ["/usr/bin/rm", "-rf", SOURCE, CARGO_HOME, RUSTUP_HOME]
         );
-        let variables = variables("1.100.1", None, None);
+        let variables = recipe.variables();
         assert!(
             !variables.keys().any(|name| name.starts_with("ATOMOS_")),
             "no revision stated, none said: {variables:?}"
@@ -1093,7 +1060,12 @@ mod tests {
             commit: "7d6ca9a5fba5136ca01cf9e01841ccc61f334bbf-dirty".to_owned(),
             date: "2026-12-21".to_owned(),
         };
-        let stated = super::variables("1.100.1", Some(&revision), None);
+        let stated = Recipe::ImagePrograms(super::recipe(
+            &toolchain,
+            &packages,
+            (Some((&revision.commit, &revision.date)), None),
+        ))
+        .variables();
         assert_eq!(stated["ATOMOS_COMMIT"], revision.commit);
         assert_eq!(stated["ATOMOS_COMMIT_DATE"], "2026-12-21");
         assert_eq!(stated.len(), variables.len() + 2);
@@ -1101,11 +1073,15 @@ mod tests {
             variables["PATH"],
             "/rustup/toolchains/1.100.1-x86_64-unknown-linux-gnu/bin:/usr/bin"
         );
-        assert_eq!(variables["CARGO_TARGET_DIR"], target());
+        assert_eq!(variables["CARGO_TARGET_DIR"], "/atomos/target");
         assert_eq!(variables["CARGO_HOME"], "/cargo");
         // The archive's state's moment, where the environment has one, as
         // every program in the sandbox is given it (Q-277).
-        let dated = super::variables("1.100.1", None, Some(1_790_812_800));
+        let dated = Recipe::ImagePrograms(ImagePrograms {
+            epoch: Some(1_790_812_800),
+            ..super::recipe(&toolchain, &packages, (None, None))
+        })
+        .variables();
         assert_eq!(dated["SOURCE_DATE_EPOCH"], "1790812800");
         assert_eq!(dated.len(), variables.len() + 1);
         assert!(
@@ -1134,7 +1110,6 @@ mod tests {
             super::crates(),
             "/cargo/registry/src/index.crates.io-1949cf8c6b5b557f"
         );
-        assert_eq!(target(), "/atomos/target");
     }
 
     #[test]

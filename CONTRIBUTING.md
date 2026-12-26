@@ -558,34 +558,94 @@ third is the build facility, which runs foreign build systems from verified
 sources -- built for its first recipe, OpenZFS ([§15.11](#15-exceptions),
 [decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
 
-**What a grant of the build sandbox runs is a type, not a list.** A program
-runs in the build sandbox only through `Sandbox::run`, `Sandbox::ask` or
+**Who runs a program in the build sandbox, and what it runs, is held by
+the compiler and the `clippy` stage** (roadmap M15.105, M15.127): which
+crate, by the compiler; which file, by the `clippy` stage; what a granted
+file does under its lift, by review. A module's
+program runs there only through `Sandbox::run`, `Sandbox::ask` or
 `Sandbox::build` (`atomos_modulekit::sandbox`), and each takes nothing of
 what to run but a `Grant` -- the commands and their variables are the
-grant's -- which no crate but `atomos-modulekit` can make: it makes one at
-two doors alone. `dpkg`, the package module's, runs the image's
-`/usr/bin/dpkg` with one of a closed set of what it is asked (`Dpkg`: an
-install of packages named by their absolute paths, with options it fixes, or
-an audit) and nothing else (§15.5); the facility's `run` and `ask` run the
-commands they are given in the tree they are given, and its `build` builds a
-recipe by them, under the build facility's grant (§15.11). A recipe
-(`atomos_modulekit::facility::Recipe`) is only what a build runs over -- its
-root, its sources, its declared owners and modes -- never a program: its
-commands are a grant's like any other. So the type holds *what* a grant
-runs: no crate makes a grant of commands of its own, nor hands a sandbox a
-recipe's commands past the facility's door (`compile_fail` doc tests hold
-both), and a sandbox that passes on the grant it is given passes on its
-commands and no others -- it may only date them, `Grant::dated` -- and the
-engine's says in the build's log under whose grant each program ran, a
-recipe's too. It does not yet hold *who* calls a door: both doors are
-public, so any module could call `dpkg` for any package, or the facility's
-`run` with any commands on any tree, the image's too. Until the doors are
-closed to their two holders by the compiler (roadmap M15.105, the
-grantdoors block), that the package module alone installs packages and that
-a recipe's commands are fixed and run in an environment of its own is held
-by review, and by the facility's check that an environment holds only what
-it named. A module's own work is written in Rust instead, as the trust module
-writes the bundle of roots that `update-ca-certificates` would.
+grant's -- which no crate but `atomos-modulekit` can make (a `compile_fail`
+doc test holds it). A recipe (`atomos_modulekit::facility::Recipe`) is only
+what a build runs over -- its root, its sources, its declared owners and
+modes -- never a program: its commands are a grant's like any other, and
+no crate hands a sandbox a recipe's commands past the facility's door (a
+`compile_fail` doc test).
+It makes one at three doors, and each is `pub(crate)`: a call from any
+other crate does not compile (a `compile_fail` doc test for each). The one
+way through each is the kit's, and is held to its files by the owner
+table (§7a rule 17): `ci/owners.tsv` writes each into Clippy's
+`disallowed-methods`, so that a call from a file its row does not grant
+fails the `clippy` stage, and the `lint` stage holds every lift to a
+granted file. A grant is by file, so a granted file's code and its tests
+alike; in a module's code each lift stands on the one statement that
+calls. There are three:
+
+- **The dpkg step**, `atomos_modulekit::packages::Installation`, whose
+  `installed` alone calls `dpkg`, the package module's door (§15.5), and
+  is granted to the package module, `atomos_modules::apt`, and to tests:
+  the image's `/usr/bin/dpkg`, with options and variables the kit fixes
+  (`packages::VARIABLES`), given only what the step chose -- each package
+  a verified index names, fetched by the sandbox, held to the index's
+  SHA-256 and handed over at `sandbox::HANDED`, by its file's name alone;
+  a package atomos built, which the step lays at its own place,
+  `packages::BUILT`; or nothing, and dpkg is asked that no package is half
+  installed. So the package module's standards -- no service started, what
+  a package enabled taken back, what may not ship refused -- stand around
+  every install. The package module's way to install a package atomos
+  built, `apt::install_local`, has a row of its own, granted to the
+  module that builds one, `atomos_modules::zfs`; any other module asks for
+  packages by name.
+- **The closed list of recipes**, `atomos_modulekit::recipes`, whose
+  doors alone call the facility's `run`, `ask` and `build` (§15.11), each
+  recipe's door a row of its own, granted to its module: OpenZFS's
+  `build` (`atomos_modules::zfs`), the XDP ingress program's `build`
+  (`atomos_modules::ingress`) and atomos's own image programs' `run`
+  (`atomos_engine::programs`, which alone asks the one question, which
+  ids an environment maps, `Question::asked`). Each recipe's programs and
+  options are written there -- the XDP compile's read from the one place
+  the ingress program pins its object with them -- and the image
+  programs' cargo is the one of the toolchain the build verified; a place
+  a recipe is given is refused unless it is an absolute path with no `.`
+  or `..`, and a name unless it is a file's name alone, so neither is read
+  as an option (a property test holds it). OpenZFS and the
+  XDP program are built over a recipe's root, read-only, in a namespace
+  of the builder's own id, their answer what the output directory holds
+  (roadmap M24.6); the image programs run only in a
+  `facility::Environment`, which the image is not, and which a build's
+  image is no more passed for than for any other type (a `compile_fail`
+  doc test). A recipe more is a change to that list, to §15.11 and a row
+  of the owner table.
+- **The image's cache builders' step**,
+  `atomos_modulekit::sandbox::Cache::made`, which alone calls `caches`,
+  the build's end's door (§15.18), and is granted to the engine's stage
+  that makes the image's caches (`atomos_engine::image_caches`), which
+  calls it once, over the finished tree, and to the tests that go through
+  it. It is given the sandbox, the tree and the moment, and names no
+  program: each of the seven the tree holds runs from its path in the tree
+  with the arguments the closed type `Cache` fixes, a path changed that
+  none of those that ran declares stops the build, and `ldconfig`'s
+  auxiliary cache is taken out again. An eighth builder is a change to
+  that type and to §15.18.
+
+A sandbox that passes on the grant it is given passes on its commands and
+no others -- it may only date them, `Grant::dated` -- and the engine's says
+in the build's log under whose grant each program ran. What the compiler
+does not hold is code that reaches a granted program as data. A package
+atomos built carries maintainer scripts its module wrote (OpenZFS's
+`postinst`, `depmod` for its kernel), held by review until such packages
+leave the image with the base layer of decision 0300 (roadmap M24.3); a
+recipe's sources run as its build runs them (OpenZFS's `configure`), held
+to the digest its module pins; and dpkg, the maintainer scripts and the
+cache builders read and run what the image holds when they run, which
+every module writes --
+a file in `/etc/dpkg/dpkg.cfg.d/`, a program a script calls by its name
+-- held by review and by §12a, under which no module changes a file a
+package ships. The engine's own sandbox, which no module's code can name
+(§5), has methods of its own that run what they are given, for the engine
+and its tests. A module's own work is written in Rust instead, as the
+trust module writes the bundle of roots that `update-ca-certificates`
+would.
 
 **A helper of the atomos Desktop's is no external command** (the owner's
 decision of 2026-12-20 on the archive reader, Q8; roadmap M12.24, [decision
@@ -1773,7 +1833,15 @@ inherited from the workspace, each by the crate it is:
   not reach forward into execution.
 - `atomos-modulekit` does not know a single concrete module. The moment it does,
   the kit and its modules are one unit, and a module can no longer be added
-  beside the others without changing the kit (decision 0311).
+  beside the others without changing the kit (decision 0311). The one
+  thing it names is the closed list of what a build may run (decision
+  0311, as amended 2026-12-25): the recipes of the build facility
+  (`recipes`, §3 and §15.11), each written as code and named by what it
+  builds -- its programs and their options -- since sealing the list there
+  is what the compiler holds. It knows no module beyond that and depends on
+  no module's crate. A new thing built from source edits that list, and
+  that is intended: the list is what a reviewer reads. A module that runs
+  no recipe is added beside the others as before.
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-connection-table`,
   `atomos-trial-generator`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
@@ -11863,7 +11931,14 @@ and the fifth narrowed to dpkg when apt left:
       packages, versions and checksums the verified indexes named for it.
     - **The commands** are the recipe's, fixed in the code: no shell, no
       network, in a namespace of the builder's own id with the environment
-      read-only (2026-12-23, M24.6), the step's time limit.
+      read-only (2026-12-23, M24.6), the step's time limit -- written in
+      the one closed list of recipes, `atomos_modulekit::recipes`, whose
+      doors alone call the facility's, each recipe built or run only from
+      the files the owner table grants it (§3, §7a rule 17, M15.127): built
+      over a recipe's root, or run in an environment, a type the image is
+      not. The type stops a mistake, not a swap: `Environment::tree_mut`
+      hands out the tree, so a granted file could exchange it for the
+      image's (`std::mem::swap`) -- held by review of the granted files.
     - **What leaves it** is its output directory, `/out`, every path root's
       but what the recipe declares; the build directory and `/tmp` are
       taken away with the rest.

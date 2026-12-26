@@ -32,6 +32,16 @@
 //!   `no_new_privs` too -- writing one output directory, whose owners and
 //!   modes are data the recipe declares ([`Recipe`], roadmap M24.6).
 //!
+//! What a recipe runs is not the module's to say: the build facility runs
+//! the recipes of one closed list, [`crate::recipes`], each its commands
+//! written there -- a build over a [`Recipe`]'s root, read-only, and what
+//! runs or asks in one only in an [`Environment`], a type the image is not:
+//! that stops a mistake, not a swap of the two trees, which a granted file
+//! could make and review holds. The doors that make the
+//! facility's grant are this crate's, the recipes alone call them, and the
+//! owner table holds each recipe's `run` or `build` to the files of the module whose
+//! recipe it is (CONTRIBUTING §7a rule 17).
+//!
 //! What a module builds is a function of these and of its own code: the key
 //! it keeps a result under is its own to work out from them, and a result
 //! kept under a key that missed one would be served for an input it was not
@@ -137,22 +147,20 @@ pub struct Source<'a> {
 /// };
 /// ```
 ///
-/// where the same recipe with its commands given at the door does:
+/// where the same recipe, its commands left to the door -- which the
+/// recipes of [`crate::recipes`] alone open, each with its own -- does:
 ///
 /// ```
 /// use std::collections::BTreeMap;
-/// use atomos_modulekit::facility::{Facility, Recipe};
+/// use atomos_modulekit::facility::Recipe;
 /// use atomos_modulekit::rootfs::Rootfs;
-/// use atomos_modulekit::sandbox::Refusal;
 ///
-/// fn built(facility: &dyn Facility, root: &Rootfs) -> Result<Rootfs, Refusal> {
-///     let recipe = Recipe {
-///         root,
-///         sources: &[],
-///         declared: &BTreeMap::new(),
-///     };
-///     facility.build(&recipe, &[vec!["/usr/bin/make".to_owned()]], &BTreeMap::new())
-/// }
+/// let root = Rootfs::new();
+/// let _ = Recipe {
+///     root: &root,
+///     sources: &[],
+///     declared: &BTreeMap::new(),
+/// };
 /// ```
 #[derive(Debug, Clone, Copy)]
 pub struct Recipe<'a> {
@@ -216,7 +224,93 @@ pub struct Pinned<'a> {
     pub key_sha256: &'a str,
 }
 
+/// The tree a recipe is built in: never the image, but a root of its own,
+/// laid as every image's is with the recipe's packages installed into it
+/// ([`Facility::environment`]), and given what the recipe builds from.
+///
+/// A type of its own so that what the facility runs is not pointed at the
+/// image by mistake: a build's image is a [`Rootfs`], and an environment is
+/// made only empty, by [`Environment::new`]. It stops a mistake, not a
+/// swap: [`Environment::tree_mut`] hands the tree out, so what a granted
+/// file lays in it -- the image's own tree, exchanged by `std::mem::swap`,
+/// among what it could -- is that file's, and review's --
+///
+/// ```compile_fail,E0308
+/// use atomos_modulekit::facility::{Environment, Facility};
+/// use atomos_modulekit::recipes::Question;
+/// use atomos_modulekit::rootfs::Rootfs;
+///
+/// fn asked(facility: &dyn Facility, image: &mut Rootfs) {
+///     let _ = Question::UserIds.asked(facility, image);
+/// }
+/// ```
+#[derive(Debug, Default)]
+pub struct Environment(Rootfs);
+
+impl Environment {
+    /// An environment with nothing in it yet.
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// The tree, as it is.
+    #[must_use]
+    pub fn tree(&self) -> &Rootfs {
+        &self.0
+    }
+
+    /// The tree, to lay what the recipe builds in and from: its root and
+    /// packages, its source.
+    pub fn tree_mut(&mut self) -> &mut Rootfs {
+        &mut self.0
+    }
+}
+
 /// What the engine gives a module that builds from source ([decision 0056]).
+///
+/// What it runs it runs through the recipes of [`crate::recipes`], whose
+/// door into its sandbox is this crate's: a module that would run commands
+/// of its own in an environment does not compile --
+///
+/// ```compile_fail,E0624
+/// use std::collections::BTreeMap;
+/// use atomos_modulekit::facility::{Environment, Facility};
+///
+/// fn ran(facility: &dyn Facility, environment: &mut Environment) {
+///     let commands = [vec!["/usr/sbin/update-ca-certificates".to_owned()]];
+///     let _ = facility.run(environment, &commands, &BTreeMap::new());
+/// }
+/// ```
+///
+/// -- nor a question of its own:
+///
+/// ```compile_fail,E0624
+/// use std::collections::BTreeMap;
+/// use atomos_modulekit::facility::{Environment, Facility};
+///
+/// fn asked(facility: &dyn Facility, environment: &mut Environment) {
+///     let command = ["/usr/bin/id".to_owned()];
+///     let _ = facility.ask(environment, &command, &BTreeMap::new());
+/// }
+/// ```
+///
+/// -- and nor does a build of its own, over a recipe's root:
+///
+/// ```compile_fail,E0624
+/// use std::collections::BTreeMap;
+/// use atomos_modulekit::facility::{Facility, Recipe};
+/// use atomos_modulekit::rootfs::Rootfs;
+///
+/// fn built(facility: &dyn Facility, root: &Rootfs) {
+///     let recipe = Recipe {
+///         root,
+///         sources: &[],
+///         declared: &BTreeMap::new(),
+///     };
+///     let _ = facility.build(&recipe, &[vec!["/usr/bin/make".to_owned()]], &BTreeMap::new());
+/// }
+/// ```
 ///
 /// [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 pub trait Facility: Sync {
@@ -287,31 +381,31 @@ pub trait Facility: Sync {
     /// The sandbox an environment is laid and built in: the image's, its
     /// programs fetched for from the verified indexes as the image's are --
     /// Debian's package path, which leaves with the exit's stage B5 (roadmap
-    /// M24.29). What a recipe runs there it runs through
-    /// [`run`](trait.Facility.html#method.run),
-    /// [`ask`](trait.Facility.html#method.ask) and
-    /// [`build`](trait.Facility.html#method.build), under the facility's
-    /// grant; what lays the environment is the package module's.
+    /// M24.29). What a recipe runs there it runs under the facility's
+    /// grant, through [`crate::recipes`]; what lays the environment is the
+    /// package module's, through the dpkg step
+    /// ([`crate::packages::Installation`]).
     fn environment(&self) -> &dyn Sandbox;
 }
 
 impl dyn Facility + '_ {
-    /// Run a recipe's fixed `commands` in `environment`, with `variables`,
-    /// in [`Facility::environment`]: the build facility's door, under its
+    /// Run `commands` in `environment`, with `variables`, in
+    /// [`Facility::environment`]: the build facility's door, under its
     /// grant (§15.11). The environment is what they left, as
-    /// [`Sandbox::run`] leaves an image.
+    /// [`Sandbox::run`] leaves an image. This crate's alone: the recipes of
+    /// [`crate::recipes`] call it, each with its own commands.
     ///
     /// # Errors
     ///
     /// As [`Sandbox::run`].
-    pub fn run(
+    pub(crate) fn run(
         &self,
-        environment: &mut Rootfs,
+        environment: &mut Environment,
         commands: &[Vec<String>],
         variables: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
         self.environment().run(
-            environment,
+            environment.tree_mut(),
             &Grant::build_facility(commands.to_vec(), variables),
         )
     }
@@ -319,19 +413,20 @@ impl dyn Facility + '_ {
     /// Run `command` in `environment` and answer what it wrote on its
     /// standard output, as [`Sandbox::ask`] does: the build facility's
     /// door for a question asked of an environment, under its grant
-    /// (§15.11).
+    /// (§15.11). This crate's alone: the questions of [`crate::recipes`]
+    /// call it.
     ///
     /// # Errors
     ///
     /// As [`Sandbox::ask`].
-    pub fn ask(
+    pub(crate) fn ask(
         &self,
-        environment: &mut Rootfs,
+        environment: &mut Environment,
         command: &[String],
         variables: &BTreeMap<String, String>,
     ) -> Result<Vec<u8>, Refusal> {
         self.environment().ask(
-            environment,
+            environment.tree_mut(),
             &Grant::build_facility(vec![command.to_vec()], variables),
         )
     }
@@ -350,8 +445,10 @@ impl dyn Facility + '_ {
     /// [`Refusal`], saying whether the sandbox could not be made, a program
     /// refused, or a declaration cannot hold: a file declared set-ID, or a
     /// path the programs did not make. A set-ID bit or a file capability a
-    /// program set is taken off the result, said path by path.
-    pub fn build(
+    /// program set is taken off the result, said path by path. This
+    /// crate's alone: the recipes of [`crate::recipes`] that build call it,
+    /// each with its own commands.
+    pub(crate) fn build(
         &self,
         recipe: &Recipe<'_>,
         commands: &[Vec<String>],
@@ -367,20 +464,20 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
 
-    use super::{Facility, Lay, Made, Package, Pinned, Recipe};
+    use super::{Environment, Facility, Lay, Made, Package, Pinned, Recipe};
     use crate::rootfs::Rootfs;
     use crate::sandbox::{Grant, Holder, Refusal, Sandbox};
 
     /// An environment's sandbox that runs what it is given and answers what
     /// it was asked, recording under whose grant.
     #[derive(Default)]
-    struct Environment {
+    struct Recording {
         ran: Mutex<Vec<(Holder, Vec<String>)>>,
         /// The variables each build was given.
         variables: Mutex<Vec<BTreeMap<String, String>>>,
     }
 
-    impl Sandbox for Environment {
+    impl Sandbox for Recording {
         fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
             let commands = grant.commands();
             let mut ran = self.ran.lock().expect("nothing else holds it");
@@ -417,7 +514,7 @@ mod tests {
 
     /// A facility whose environment is that sandbox, and which gives
     /// nothing else.
-    struct Giving(Environment);
+    struct Giving(Recording);
 
     impl Facility for Giving {
         fn packages(&self, _: &[String]) -> Result<Vec<Package>, Refusal> {
@@ -458,14 +555,15 @@ mod tests {
     }
 
     /// Verifies: the facility's door runs and asks in its environment,
-    /// under its grant. Technique: specification-based. Oracle:
+    /// under its grant, and the environment is a tree of its own.
+    /// Technique: specification-based. Oracle:
     /// CONTRIBUTING §15.11 -- a recipe's commands, in the environment the
     /// facility gives.
     #[test]
     fn the_facility_s_door_runs_and_asks_in_its_environment_under_its_grant() {
-        let giving = Giving(Environment::default());
+        let giving = Giving(Recording::default());
         let facility: &dyn Facility = &giving;
-        let mut environment = Rootfs::new();
+        let mut environment = Environment::new();
         let command = vec!["/usr/bin/make".to_owned(), "-j1".to_owned()];
         facility
             .run(
@@ -488,6 +586,16 @@ mod tests {
                 (Holder::BuildFacility, asked.to_vec())
             ]
         );
+        // What is laid in it stays its own tree's.
+        environment
+            .tree_mut()
+            .write("/usr/src/release.tar.gz", b"release", 0o644)
+            .expect("laid");
+        assert_eq!(
+            environment.tree().read("/usr/src/release.tar.gz"),
+            Some(&b"release"[..])
+        );
+        assert_eq!(Environment::new().tree().len(), Rootfs::new().len());
     }
 
     /// Verifies: the facility's door builds a recipe in its environment's
@@ -498,7 +606,7 @@ mod tests {
     /// what the sandbox was handed, and the answer it gave back.
     #[test]
     fn the_facility_s_door_builds_a_recipe_under_its_grant() {
-        let giving = Giving(Environment::default());
+        let giving = Giving(Recording::default());
         let facility: &dyn Facility = &giving;
         let mut root = Rootfs::new();
         root.write("/usr/bin/make", b"\x7fELF", 0o755)
