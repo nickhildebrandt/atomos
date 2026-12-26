@@ -35,16 +35,16 @@ use crate::acceptance::slots::{
 /// reported -- before anything was broken -- and all that start's daemon
 /// answered once it was told to break each claim that held, and ended that
 /// run.
-fn broken_at(machine: &mut Machine, start: usize) -> (String, String) {
+fn broken_at(machine: &mut Machine, start: usize) -> (String, atomos_testkit::qemu::Answered) {
     reported_at(machine, start, Timeout::Scenario.duration());
     let said = plain(&machine.said());
     machine.broken(Timeout::Scenario.duration());
-    let answered = machine.answered();
-    let at_start = atomos_test_world::answer::boots(&answered)
+    let at_start = machine
+        .answered()
+        .boots()
         .get(start)
-        .copied()
-        .unwrap_or_default()
-        .to_owned();
+        .cloned()
+        .unwrap_or_default();
     (said, at_start)
 }
 

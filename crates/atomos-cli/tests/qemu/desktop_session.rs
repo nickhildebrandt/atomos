@@ -124,7 +124,10 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn the_console_beside_the_daemon_s_line(machine: &Machine, answered: &str) -> String {
+fn the_console_beside_the_daemon_s_line(
+    machine: &Machine,
+    answered: &atomos_testkit::qemu::Answered,
+) -> String {
     let counted = every_answer_the_summary_counts(answered);
     let console = machine.said();
     println!(
@@ -467,7 +470,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = machine.ask_again(Timeout::Scenario.duration());
     every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 30);
 }

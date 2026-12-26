@@ -204,24 +204,28 @@ fn a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_els
                 disks: vec![booted_from(&started_from(&at))],
                 cards: vec![shipped_card(network)],
                 credentials: vec![credential("atomos.vault", &built.own)],
+                ports: vec![asked(&at)],
                 ..described(&at)
             },
         )
     });
+    // The claims as the daemon answered them on its own line; the console
+    // for what the kernel and systemd said.
+    let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
     nothing_failed_to_start(&said);
     each_runs_confined(
-        &said,
+        &answered,
         &[
             "atomos-node-journal.service",
             "atomos-node-security.service",
         ],
     );
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
     let (_, journal_after) = taken_until(
         &received,
         &machine,

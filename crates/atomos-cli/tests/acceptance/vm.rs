@@ -343,7 +343,7 @@ pub(crate) fn common_name(path: &str) -> String {
 /// Every claim about the pool `data` with its dataset at `/srv`, the journal
 /// on it, the machine's own and `zed`'s: each answered `ok` in `round`, and
 /// none failed.
-pub(crate) fn every_pool_claim_holds(round: &str) {
+pub(crate) fn every_pool_claim_holds(round: &atomos_testkit::qemu::Answered) {
     let answers = super::booted::reported(round);
     for claim in [
         "storage:imported/data",

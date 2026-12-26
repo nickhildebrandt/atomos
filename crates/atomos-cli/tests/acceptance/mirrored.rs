@@ -95,7 +95,7 @@ struct Start {
     port: u16,
     root: PathBuf,
     said: String,
-    answered: String,
+    answered: atomos_testkit::qemu::Answered,
     workspace: PathBuf,
 }
 
@@ -246,7 +246,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
 
     let mut back = started(machine, &members, "back", &[]);
     recorded.push(("zpool-status-x-healthy.txt", healed(&back)));
-    let healthy = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let healthy = back.machine.ask_again(Timeout::Scenario.duration());
     back.kept("every claim asked again once it was resilvered", &healthy);
     every_answer_the_summary_counts(&healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
@@ -263,7 +263,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         );
     }
     filled_through_its_own(&mut back);
-    let again = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let again = back.machine.ask_again(Timeout::Scenario.duration());
     back.kept("every claim asked again after it was emptied", &again);
     every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 20);

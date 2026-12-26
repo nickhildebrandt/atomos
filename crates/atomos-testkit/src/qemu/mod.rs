@@ -21,6 +21,7 @@
 //! What its test daemon says and is told on its own line is read in a module
 //! of its own, `answers`.
 
+mod answered;
 mod answers;
 
 mod workspaces;
@@ -46,6 +47,7 @@ use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
 use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
+pub use answered::Answered;
 pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 

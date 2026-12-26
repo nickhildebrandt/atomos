@@ -4,6 +4,8 @@
 //! over, that the system came up, every claim it makes about itself, and
 //! nothing that failed to start.
 
+use atomos_testkit::qemu::Answered;
+
 /// The handover, which is `atomos-init`'s whole job -- started by the
 /// kernel, or in a measured run by the measurement's first program, which
 /// the kernel starts, which mounts the machine's share and which becomes
@@ -190,7 +192,7 @@ pub(crate) fn the_system_came_up(said: &str) {
 /// `answered` is what the daemon said on its own line
 /// (`Machine::answered`), never the serial console.
 pub(crate) fn every_claim_it_makes_about_itself(
-    answered: &str,
+    answered: &Answered,
     not_built: &[(&str, &str)],
     at_least: usize,
 ) {
@@ -263,7 +265,7 @@ pub(crate) fn every_claim_it_makes_about_itself(
 /// it on its own line, as its daemon was told (`atomos.failing`): a claim
 /// named so is asked, said and never waited for, and one that held, or that
 /// the image no longer makes, would be excused unseen.
-pub(crate) fn failed_as_told(answered: &str, failing: &[&str]) {
+pub(crate) fn failed_as_told(answered: &Answered, failing: &[&str]) {
     let answers: Vec<atomos_test_world::answer::Answer> = answered
         .lines()
         .filter_map(atomos_test_world::answer::Answer::read)
@@ -292,7 +294,7 @@ pub(crate) fn failed_as_told(answered: &str, failing: &[&str]) {
 /// start (Q-091); and each network's Kea that is there, which starts and
 /// serves it.
 pub(crate) fn nothing_failed_to_start(said: &str) {
-    nothing_failed_to_start_but(said, "", &[]);
+    nothing_failed_to_start_but(said, &Answered::default(), &[]);
 }
 
 /// [`nothing_failed_to_start`], on a machine whose test declared the claims
@@ -304,7 +306,11 @@ pub(crate) fn nothing_failed_to_start(said: &str) {
 /// claim gave no verdict, or one the test did not declare, is a unit that
 /// failed. `said` is the serial console, `answered` what the daemon said
 /// on its own line (`Machine::answered`), where the verdicts are.
-pub(crate) fn nothing_failed_to_start_but(said: &str, answered: &str, declared: &[(&str, &str)]) {
+pub(crate) fn nothing_failed_to_start_but(
+    said: &str,
+    answered: &Answered,
+    declared: &[(&str, &str)],
+) {
     let failures = failed_to_start(said, answered, declared);
     assert!(
         failures.is_empty(),
@@ -321,7 +327,11 @@ const ASKED_DROP_IN: &str = "atomos-asked.conf";
 /// The lines of `said` that say a unit failed to start, but the
 /// daemon's own and the instances of the claims `declared`, whose verdicts
 /// the daemon `answered` ([`nothing_failed_to_start_but`]).
-fn failed_to_start<'a>(said: &'a str, answered: &str, declared: &[(&str, &str)]) -> Vec<&'a str> {
+fn failed_to_start<'a>(
+    said: &'a str,
+    answered: &Answered,
+    declared: &[(&str, &str)],
+) -> Vec<&'a str> {
     let instances = declared_instances(answered, declared);
     // Each instance as systemd's journal says it failed, whole -- its name
     // and its description -- which the console's own line shortens in the
@@ -381,7 +391,7 @@ fn failed_to_start<'a>(said: &'a str, answered: &str, declared: &[(&str, &str)])
 /// that failed, as the journal and the console say them, and the claim's
 /// verdict naming its drop-in, as the daemon says it on its own line --
 /// none for a boot that gave none (`verdict` false).
-fn an_instance_failed(verdict: bool) -> (String, String) {
+fn an_instance_failed(verdict: bool) -> (String, Answered) {
     let unit = "atomos-update-push-a@clock.service";
     let failed = format!(
         "[  435.30] systemd[1]: Failed to start {unit} - Write a version an administrator \
@@ -391,9 +401,14 @@ fn an_instance_failed(verdict: bool) -> (String, String) {
     let answered = format!(
         "TESTD failed updates:writer_clock [o:1]\ttimeout 270 bash -c mkdir -p \
          '/run/systemd/system/{unit}.d' && printf %s x > \
-         '/run/systemd/system/{unit}.d/atomos-asked.conf' && systemctl start {unit}\n"
+         '/run/systemd/system/{unit}.d/atomos-asked.conf' && systemctl start {unit}"
     );
-    (failed, if verdict { answered } else { String::new() })
+    let answered = if verdict {
+        Answered::from_records(&atomos_test_world::record::encoded(&answered).expect("a record"))
+    } else {
+        Answered::default()
+    };
+    (failed, answered)
 }
 
 #[test]
@@ -419,7 +434,7 @@ fn a_declared_claim_s_own_instance_failing_is_its_report_and_no_other_unit_is() 
     let beside = "[  9.1] systemd[1]: Failed to start atomos-testd.service - The test daemon.\n\
                   [  9.2] systemd[1]: Failed to start unbound.service - Unbound.\n";
     assert_eq!(
-        failed_to_start(beside, "", &declared),
+        failed_to_start(beside, &Answered::default(), &declared),
         ["[  9.2] systemd[1]: Failed to start unbound.service - Unbound."]
     );
 }
@@ -428,7 +443,7 @@ fn a_declared_claim_s_own_instance_failing_is_its_report_and_no_other_unit_is() 
 /// in, as their verdicts the daemon `answered` name them: the drop-in's
 /// path `'/run/systemd/system/<unit>.d/`[`ASKED_DROP_IN`]`'`, as
 /// `atomos_config::expectations::DropIn` writes it.
-fn declared_instances(answered: &str, declared: &[(&str, &str)]) -> Vec<String> {
+fn declared_instances(answered: &Answered, declared: &[(&str, &str)]) -> Vec<String> {
     reported(answered)
         .into_iter()
         .filter_map(|line| line.strip_prefix("TESTD failed "))
@@ -565,7 +580,7 @@ pub(crate) fn pool_disks(at: &std::path::Path, pool: &str, disks: u32) -> Vec<st
 /// The daemon's `TESTD` lines of what it `answered` on its own line
 /// (`Machine::answered`): each a whole line, nothing before it, as nothing
 /// but the daemon writes there.
-pub(crate) fn reported(answered: &str) -> Vec<&str> {
+pub(crate) fn reported(answered: &Answered) -> Vec<&str> {
     answered
         .lines()
         .filter(|line| line.starts_with("TESTD "))
@@ -660,7 +675,7 @@ fn leaving_out(
 
 /// Whether the claim `claim` held on the boot whose daemon `answered` it,
 /// failing a boot that answered it not at all.
-pub(crate) fn claim_held(answered: &str, claim: &str) -> bool {
+pub(crate) fn claim_held(answered: &Answered, claim: &str) -> bool {
     reported(answered)
         .iter()
         .find(|line| {
@@ -684,7 +699,7 @@ pub(crate) fn claim_held(answered: &str, claim: &str) -> bool {
 /// hangs up every description of it, flushing what journald was writing
 /// there): the summary said "214 answered, 0 failed" while six answers
 /// were not there to read. How many: what the summary counts.
-pub(crate) fn every_answer_the_summary_counts(answered: &str) -> usize {
+pub(crate) fn every_answer_the_summary_counts(answered: &Answered) -> usize {
     let lines: Vec<&str> = answered.lines().collect();
     let summary = lines
         .iter()
@@ -723,7 +738,7 @@ pub(crate) fn every_answer_the_summary_counts(answered: &str) -> usize {
 /// start under way, before that start's daemon can begin -- the index
 /// [`reported_at`] reads the next start by.
 pub(crate) fn starts_answered(machine: &atomos_testkit::qemu::Machine) -> usize {
-    atomos_test_world::answer::boots(&machine.answered()).len()
+    machine.answered().boots().len()
 }
 
 /// What the daemon of `machine` said on its own line at its start `start`,
@@ -738,18 +753,14 @@ pub(crate) fn reported_at(
     machine: &atomos_testkit::qemu::Machine,
     start: usize,
     patience: std::time::Duration,
-) -> String {
+) -> Answered {
     let summarised = |said: &str| said.lines().any(|line| line.starts_with("TESTD summary "));
     let answered = machine.waiting_for_answers(patience, |answered| {
         atomos_test_world::answer::boots(answered)
             .get(start)
             .is_some_and(|said| summarised(said))
     });
-    let said = atomos_test_world::answer::boots(&answered)
-        .get(start)
-        .copied()
-        .unwrap_or_default()
-        .to_owned();
+    let said = answered.boots().get(start).cloned().unwrap_or_default();
     assert!(
         summarised(&said),
         "the machine's start {start} -- counted from 0, as its daemon began each -- did not \
@@ -785,18 +796,26 @@ fn every_answer_the_summary_counts_takes_in_an_unreadable_claim_line_and_misses_
         "TESTD summary 1 answered, 2 failed, 1 elsewhere, 0 unbuilt",
         "TESTD ok after:the_summary [x:1]",
     ];
-    let said = round.map(|line| format!("{line}\n")).concat();
-    assert_eq!(every_answer_the_summary_counts(&said), 4);
+    // Each line a record of its own, as the daemon writes them.
+    let said_of = |lines: &[&str]| {
+        Answered::from_records(
+            &lines
+                .iter()
+                .flat_map(|line| atomos_test_world::record::encoded(line).expect("a record"))
+                .collect::<Vec<u8>>(),
+        )
+    };
+    assert_eq!(every_answer_the_summary_counts(&said_of(&round)), 4);
     // Its breaker: each answer the summary counts lost in turn -- the
     // unreadable line's among them -- is a count the guard refuses.
     for lost in 1..=4 {
-        let mut short = String::new();
-        for (at, line) in round.iter().enumerate() {
-            if at != lost {
-                short.push_str(line);
-                short.push('\n');
-            }
-        }
+        let kept: Vec<&str> = round
+            .iter()
+            .enumerate()
+            .filter(|(at, _)| *at != lost)
+            .map(|(_, line)| *line)
+            .collect();
+        let short = said_of(&kept);
         let refused = std::panic::catch_unwind(|| every_answer_the_summary_counts(&short));
         assert!(refused.is_err(), "{short}");
     }

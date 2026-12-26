@@ -155,7 +155,7 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
 /// own line, once it answered its claims and systemd reached its target.
 /// Its first start's, every answer its summary counts read; systemd reached
 /// its target before the daemon, which starts after it, answered.
-fn up_and_answered(machine: &Machine) -> (String, String) {
+fn up_and_answered(machine: &Machine) -> (String, atomos_testkit::qemu::Answered) {
     let answered = reported_at(machine, 0, Timeout::Boot.duration());
     let said = machine.until(
         &["Reached target multi-user.target"],

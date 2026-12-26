@@ -438,17 +438,10 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     let every_answer = machine.answered();
     let started = plain(&machine.said());
     let said = after_staging(&started);
-    // The round of the start after the staging ended: what the claims
-    // below are read from is the daemon's whole answer, never a part of it
-    // -- the wait above fails where no summary came at all, and the
-    // summary it found may be the first start's (2026-12-24: the round of
-    // a machine whose clock nothing sets ran past the patience, and the
-    // claims asked by then held all the same).
-    assert!(
-        said.contains("TESTD summary"),
-        "the start after the staging said no summary of its round:\n{}",
-        tail(said)
-    );
+    // The claims below are read from the daemon's own line alone, its
+    // first start's round whole to its summary (`reported_at`), never from
+    // the console, where its journal is said among the kernel's and
+    // systemd's lines.
 
     it_handed_over(said);
     the_system_came_up(said);
@@ -484,8 +477,8 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // of them answered `ok`, the rest those only the prober or the
     // installer answers -- and none left out was asked: the credential
     // reached the daemon, which otherwise waits 195 s for what cannot hold.
-    every_claim_it_makes_about_itself(said, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
-    let unasked: Vec<String> = said
+    every_claim_it_makes_about_itself(answered, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
+    let unasked: Vec<String> = answered
         .lines()
         .filter_map(atomos_test_world::answer::Answer::read)
         .filter(|answer| {
@@ -1007,7 +1000,7 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         after.split_whitespace().all(|used| used == "0"),
         "what the login that was killed wrote is still there: {after}"
     );
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = machine.ask_again(Timeout::Scenario.duration());
     every_answer_the_summary_counts(&again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
