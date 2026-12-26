@@ -4,6 +4,11 @@
 //! can do, OpenSSL does (Q-205). An encoding, not cryptography -- here
 //! because a key, a MAC and a certificate travel in it, and this crate is
 //! the one that links OpenSSL (decision 0074).
+//!
+//! Its URL- and file-safe alphabet without padding (RFC 4648 section 5, as
+//! RFC 7515 section 2 writes every part of a JWS) is the same encoding with
+//! two characters swapped and the padding left off: [`encode_url`] and
+//! [`decode_url`] translate, and OpenSSL encodes and decodes.
 
 /// Not base64 OpenSSL reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -37,9 +42,65 @@ pub fn decode_secret(text: &str) -> Result<atomos_secret::Bytes, Malformed> {
     Ok(atomos_secret::Bytes::from(decode(text)?))
 }
 
+/// `bytes` in base64url without padding (RFC 4648 section 5; RFC 7515
+/// section 2's `BASE64URL`): standard base64 with `-` for `+`, `_` for `/`,
+/// and no `=`.
+#[must_use]
+pub fn encode_url(bytes: &[u8]) -> String {
+    encode(bytes)
+        .chars()
+        .filter(|character| *character != '=')
+        .map(|character| match character {
+            '+' => '-',
+            '/' => '_',
+            other => other,
+        })
+        .collect()
+}
+
+/// The bytes `text` writes in base64url without padding, read strictly:
+/// only the alphabet of RFC 4648 section 5, no padding, no white space, and
+/// the bits a writer leaves zero zero -- the one text [`encode_url`] writes
+/// of the bytes, so that no two texts are read as the same bytes (a JWS's
+/// parts are compared as they were sent, RFC 7515 section 5.2).
+///
+/// # Errors
+///
+/// [`Malformed`], for any other text.
+pub fn decode_url(text: &str) -> Result<Vec<u8>, Malformed> {
+    if !text
+        .bytes()
+        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
+    {
+        return Err(Malformed);
+    }
+    let mut standard: String = text
+        .chars()
+        .map(|character| match character {
+            '-' => '+',
+            '_' => '/',
+            other => other,
+        })
+        .collect();
+    match text.len() % 4 {
+        0 => {}
+        2 => standard.push_str("=="),
+        3 => standard.push('='),
+        _ => return Err(Malformed),
+    }
+    let bytes = decode(&standard)?;
+    if encode_url(&bytes) == text {
+        Ok(bytes)
+    } else {
+        Err(Malformed)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Malformed, decode, decode_secret, encode};
+    use proptest::prelude::*;
+
+    use super::{Malformed, decode, decode_secret, decode_url, encode, encode_url};
 
     #[test]
     fn rfc_4648_s_examples_are_written_and_read_back() {
@@ -68,5 +129,48 @@ mod tests {
     fn a_secret_is_read_into_its_box() {
         let read = decode_secret("Zm9vYmFy").expect("base64");
         assert_eq!(read.expose_secret(), b"foobar");
+    }
+
+    /// Verifies: REQ-ACME-3. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn rfc_7515_s_examples_are_written_and_read_back_in_the_url_alphabet() {
+        // RFC 7515 appendix C's octets, and A.1's protected header.
+        for (bytes, text) in [
+            (&[3_u8, 236, 255, 224, 193][..], "A-z_4ME"),
+            (b"", ""),
+            (b"f", "Zg"),
+            (b"fo", "Zm8"),
+            (
+                b"{\"typ\":\"JWT\",\r\n \"alg\":\"HS256\"}",
+                "eyJ0eXAiOiJKV1QiLA0KICJhbGciOiJIUzI1NiJ9",
+            ),
+        ] {
+            assert_eq!(encode_url(bytes), text);
+            assert_eq!(decode_url(text).as_deref(), Ok(bytes));
+        }
+    }
+
+    /// Verifies: REQ-ACME-3. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn a_text_outside_the_url_alphabet_or_its_one_form_is_refused() {
+        for text in [
+            "Zg==", "Zm8=", "A+z/4ME", "Zm 8", "Zm8\n", "Z", "Zh", "Zm9", "A-z_4MF",
+        ] {
+            assert_eq!(decode_url(text), Err(Malformed), "{text}");
+        }
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-ACME-3. Technique: property. Oracle: relation.
+        #[test]
+        fn any_bytes_are_read_back_from_their_url_text(
+            bytes in proptest::collection::vec(any::<u8>(), 0..96),
+        ) {
+            let text = encode_url(&bytes);
+            prop_assert!(!text.contains(['=', '+', '/']));
+            prop_assert_eq!(decode_url(&text), Ok(bytes));
+        }
     }
 }

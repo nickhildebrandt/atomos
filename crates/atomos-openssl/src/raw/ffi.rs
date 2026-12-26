@@ -214,6 +214,8 @@ pub type point_conversion_form_t = ::std::os::raw::c_uint;
 pub type EC_GROUP = ec_group_st;
 /// OpenSSL's `EC_POINT`, declared in `<openssl/ec.h>`.
 pub type EC_POINT = ec_point_st;
+/// OpenSSL's `ECDSA_SIG`, declared in `<openssl/ec.h>`.
+pub type ECDSA_SIG = ECDSA_SIG_st;
 /// OpenSSL's `SHA256_CTX`, declared in `<openssl/sha.h>`.
 pub type SHA256_CTX = SHA256state_st;
 /// OpenSSL's `X509_NAME_ENTRY`, declared in `<openssl/x509.h>`.
@@ -518,6 +520,12 @@ pub struct ec_group_st {
 #[repr(C)]
 #[derive(Debug)]
 pub struct ec_point_st {
+    _unused: [u8; 0],
+}
+/// OpenSSL's `struct ECDSA_SIG_st`, declared (opaque) in `<openssl/ec.h>`.
+#[repr(C)]
+#[derive(Debug)]
+pub struct ECDSA_SIG_st {
     _unused: [u8; 0],
 }
 /// OpenSSL's `SHA256state_st`, defined in `<openssl/sha.h>`.
@@ -1515,6 +1523,18 @@ unsafe extern "C" {
     pub fn EC_KEY_set_public_key(key: *mut EC_KEY, pub_: *const EC_POINT) -> ::std::os::raw::c_int;
     /// OpenSSL's `EC_KEY_generate_key`, declared in `<openssl/ec.h>`.
     pub fn EC_KEY_generate_key(key: *mut EC_KEY) -> ::std::os::raw::c_int;
+    /// OpenSSL's `ECDSA_SIG_free`, declared in `<openssl/ec.h>`.
+    pub fn ECDSA_SIG_free(sig: *mut ECDSA_SIG);
+    /// OpenSSL's `d2i_ECDSA_SIG`, declared in `<openssl/ec.h>`.
+    pub fn d2i_ECDSA_SIG(
+        a: *mut *mut ECDSA_SIG,
+        in_: *mut *const ::std::os::raw::c_uchar,
+        len: ::std::os::raw::c_long,
+    ) -> *mut ECDSA_SIG;
+    /// OpenSSL's `ECDSA_SIG_get0_r`, declared in `<openssl/ec.h>`.
+    pub fn ECDSA_SIG_get0_r(sig: *const ECDSA_SIG) -> *const BIGNUM;
+    /// OpenSSL's `ECDSA_SIG_get0_s`, declared in `<openssl/ec.h>`.
+    pub fn ECDSA_SIG_get0_s(sig: *const ECDSA_SIG) -> *const BIGNUM;
     /// OpenSSL's `ERR_get_error_all`, declared in `<openssl/err.h>`.
     pub fn ERR_get_error_all(
         file: *mut *const ::std::os::raw::c_char,

@@ -28,6 +28,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | Crate | Unit | Integration | Property | Fuzz |
 | --- | --- | --- | --- | --- |
 | atomos-accounts | yes | yes | yes | yes |
+| atomos-acme | yes | yes | yes | yes |
 | atomos-archive | yes | yes | yes | yes |
 | atomos-archive-encoder | yes | no -- one type over its libraries' encoders, each stream held decoded by its unit test, and every archive the engine writes in each compression by the Archive Manager's integration tests | no -- the streams it writes are its libraries', whose round trips the Archive Manager's property tests hold | no -- it reads nothing |
 | atomos-archive-manager | yes | yes | no -- an archive's bytes are atomos-archive's and the reader's to read, held by their property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-archive-manager-model |

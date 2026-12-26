@@ -118,6 +118,11 @@ CRYPTO_EX_new
 CRYPTO_free
 CRYPTO_get_ex_new_index
 CRYPTO_memcmp
+ECDSA_SIG
+ECDSA_SIG_free
+ECDSA_SIG_get0_r
+ECDSA_SIG_get0_s
+ECDSA_SIG_st
 EC_GROUP
 EC_GROUP_free
 EC_GROUP_get_curve_name
@@ -538,6 +543,7 @@ bn_gencb_st
 conf_method_st
 conf_st
 crypto_ex_data_st
+d2i_ECDSA_SIG
 d2i_PUBKEY
 d2i_X509
 d2i_X509_NAME
