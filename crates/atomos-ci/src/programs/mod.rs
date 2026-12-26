@@ -265,7 +265,11 @@ fn run(
     atomos_syscall_process::process::close_on_exec_from(3).map_err(Error::Descriptors)?;
     let jobs = counted("the programs at once", jobs, 1)?;
     let floor = counted("the least deadline", floor, 0)?;
-    let ceiling = counted("the most a hang raises a deadline to", ceiling, 0)?;
+    let ceiling = counted(
+        "the most a hang raises a deadline to, and the bound of a program never measured",
+        ceiling,
+        0,
+    )?;
     let mut input = String::new();
     std::io::stdin()
         .read_to_string(&mut input)
