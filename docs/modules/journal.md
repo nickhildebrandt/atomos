@@ -351,6 +351,7 @@ journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 | --- | --- | --- | --- |
 | `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
 | `hardware-claim` | `7d7c86db3e4546c5a5ce95cbb7efa89f` | info, warning or error, by the verdict | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), for each claim it measured on the machine: the claim, its verdict, its measures and the record whole |
+| `input-device-taken` | `1918cb869546f1472cfb23c0b4d873c7` | info | the compositor, for each input device it took for its session -- plugged in, made, or taken again as the session came back to the front: the device's name (`ATOMOS_INPUT_NAME`) and event node (`ATOMOS_INPUT_NODE`); the hardware test harness plays a virtual device only once it is said |
 
 The catalogue is written once, in `atomos_journal::message`; a test or a
 reader matches an entry by its identifier, never by its words. Its

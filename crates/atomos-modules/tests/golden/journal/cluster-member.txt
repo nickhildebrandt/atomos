@@ -111,6 +111,14 @@ Defined-By: atomos
 The hardware test harness measured one claim of this machine's hardware -- sleep, the lid, power, heat, the GPU, the input's latency -- and recorded it here, beside what the machine's services said at the time. ATOMOS_CLAIM names the claim, ATOMOS_VERDICT says whether it held, failed, was unmet or invalid, or was recorded for its trend, ATOMOS_REQUIREMENTS names what it verifies, each ATOMOS_MEASURE_ field is a measure with its unit, and ATOMOS_RECORD is the record whole.
 
 What to do: Nothing, where it held or was recorded. Where it failed, read the record's evidence and the entries of the machine's services around it; where it was invalid, measure it again; where it was unmet, give the claim what it needs.
+
+-- 1918cb869546f1472cfb23c0b4d873c7
+Subject: An input device taken by the session
+Defined-By: atomos
+
+The session's compositor took an input device -- a keyboard, a mouse, a touchpad -- from the seat, through logind and libinput, and reads it from now on. ATOMOS_INPUT_NAME is the device's name and ATOMOS_INPUT_NODE its event node, as the kernel names them. A device is taken each time it is added: plugged in, and again whenever the session comes back to the front of its seat.
+
+What to do: Nothing: it says what the session reads. Where a device does nothing in the session, this entry says whether the session was given it: with one, look at the device's settings; without, read logind's and the compositor's entries around the time it was plugged in.
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
 # Changes here are replaced on the next build; change the configuration instead.

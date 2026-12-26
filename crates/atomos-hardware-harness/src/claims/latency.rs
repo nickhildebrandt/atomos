@@ -14,8 +14,9 @@
 //!    measured in an idle scene (decision 0225), so a desktop that drew a
 //!    new frame by itself -- an animation, a blinking caret -- leaves the
 //!    claim unmet.
-//! 2. **The motions**: a virtual device attached until the compositor reads
-//!    it -- a touchpad's finger put down and moved a few times before the
+//! 2. **The motions**: a virtual device attached until the compositor said
+//!    it took it (`crate::injection`), a wait no measured interval holds
+//!    -- a touchpad's finger put down and moved a few times before the
 //!    recording begins, so that its frames are no part of it -- then
 //!    `samples` steps ([`SAMPLES`] by default), each to a place the one
 //!    before it was not, each marked in the trace just before it is
@@ -248,7 +249,7 @@ pub fn measured(
         }
     };
     let mut evidence = vec![format!(
-        "the idle baseline latched {} new frames in {} s ({} flips); the virtual {} was read by the compositor as {node}",
+        "the idle baseline latched {} new frames in {} s ({} flips); the virtual {} was taken by the compositor as {node}",
         idle.new_frames,
         BASELINE.as_secs(),
         idle.flips,
@@ -490,6 +491,7 @@ mod tests {
                 (Some(node), _) => Ok(node.clone()),
                 (None, true) => Err(injection::Error::Unread {
                     node: "/dev/input/event21".to_owned(),
+                    bound: injection::ATTACHING,
                 }),
                 (None, false) => Err(injection::Error::NoNode("input9".to_owned())),
             }
@@ -616,7 +618,7 @@ mod tests {
         assert_eq!(value(&held, "refresh"), Some(16_667_000));
         assert_eq!(value(&held, "budget-p95"), Some(17_667_000));
         assert!(value(&held, "latency-p95-lower").is_some());
-        assert!(held.evidence[0].contains("read by the compositor as /dev/input/event21"));
+        assert!(held.evidence[0].contains("taken by the compositor as /dev/input/event21"));
         assert!(
             held.evidence
                 .last()
@@ -652,6 +654,15 @@ mod tests {
         assert_eq!(asked[first - 1], format!("pause {gap}"));
         assert_eq!(asked[first + 1], "step 0");
         assert_eq!(asked.last().map(String::as_str), Some("detach"));
+        // The pointer attached -- its wait for the compositor's word that
+        // it took it among it -- before the motions' recording began: no
+        // measured interval holds that wait (decision 0263, amendment of
+        // 2026-12-26).
+        let recording = asked
+            .iter()
+            .rposition(|step| step == "record")
+            .expect("the motions' recording");
+        assert_eq!(asked[recording - 1], "attach pointer");
     }
 
     #[test]

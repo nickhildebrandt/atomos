@@ -188,6 +188,20 @@ impl Journal {
         said
     }
 
+    /// A cursor past every entry of the files as they were last looked at
+    /// ([`Journal::looked_at`]): a reader that starts from it is handed only
+    /// what journald writes from then on -- entries it adds to those files,
+    /// and every entry of a file it makes -- without one entry read to get
+    /// there.
+    #[must_use]
+    pub fn end(&self) -> Cursor {
+        let mut cursor = Cursor::default();
+        for (id, open) in &self.files {
+            cursor.set(*id, open.file.entries());
+        }
+        cursor
+    }
+
     /// Up to `most` entries after `cursor`, oldest first, and the cursor
     /// once they are shipped. `shipped` says which of them leave the
     /// machine at all; one it passes over is counted as shipped. At most
@@ -611,6 +625,31 @@ pub(crate) mod tests {
         for name in ["system.journal.new", "fss", "system.journals", "journal~x"] {
             assert!(!journal_file(name), "{name}");
         }
+    }
+
+    /// A reader from the end is handed what the files held as they were
+    /// looked at none of, and a file made since whole.
+    ///
+    /// Verifies: decision 0263's amendment of 2026-12-26 (a device's word
+    /// read from when it was made). Technique: state-transition. Oracle:
+    /// the files' own counts.
+    #[test]
+    fn a_reader_from_the_end_is_handed_only_what_was_written_since() {
+        let written = directory(&[("system.journal", ARCHIVED)]);
+        let mut journal = looked_at(written.path());
+        let end = journal.end();
+        assert_eq!(end.ids().count(), 1);
+        let none = journal.after(&end, 16, &every);
+        assert!(none.entries.is_empty(), "{:?}", numbered(&none));
+        assert!(!none.more);
+        std::fs::write(written.path().join("user-1000.journal"), ACTIVE).expect("written");
+        assert_eq!(journal.looked_at(), Vec::<String>::new());
+        let made = journal.after(&end, usize::MAX, &every);
+        // What a reader of the new file alone, from its start, is handed.
+        let alone = directory(&[("user-1000.journal", ACTIVE)]);
+        let whole = looked_at(alone.path()).after(&Cursor::default(), usize::MAX, &every);
+        assert!(!whole.entries.is_empty(), "the file holds entries");
+        assert_eq!(numbered(&made), numbered(&whole));
     }
 
     #[test]

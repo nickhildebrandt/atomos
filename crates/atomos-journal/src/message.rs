@@ -16,6 +16,8 @@
 
 use std::fmt::Write as _;
 
+use crate::entry::FieldName;
+
 /// One message of the catalogue.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Message {
@@ -79,8 +81,43 @@ pub static HARDWARE_CLAIM: Message = Message {
              where it was unmet, give the claim what it needs.",
 };
 
+/// The compositor took an input device for its session: every device
+/// libinput added to the seat, each time it added one -- a device plugged
+/// in, made, or taken again as the session came back to the front. Its
+/// fields name the device as the kernel does: [`INPUT_NAME`] and
+/// [`INPUT_NODE`]. Once it is said, libinput has read the device's state
+/// and hears what it does from then on: the hardware test harness plays a
+/// virtual device only after this entry (decision 0263, amendment of
+/// 2026-12-26).
+pub static INPUT_DEVICE_TAKEN: Message = Message {
+    id: 0x1918_cb86_9546_f147_2cfb_23c0_b4d8_73c7,
+    name: "input-device-taken",
+    subject: "An input device taken by the session",
+    explanation: "The session's compositor took an input device -- a \
+                  keyboard, a mouse, a touchpad -- from the seat, through \
+                  logind and libinput, and reads it from now on. \
+                  ATOMOS_INPUT_NAME is the device's name and \
+                  ATOMOS_INPUT_NODE its event node, as the kernel names \
+                  them. A device is taken each time it is added: plugged \
+                  in, and again whenever the session comes back to the \
+                  front of its seat.",
+    remedy: "Nothing: it says what the session reads. Where a device does \
+             nothing in the session, this entry says whether the session \
+             was given it: with one, look at the device's settings; \
+             without, read logind's and the compositor's entries around \
+             the time it was plugged in.",
+};
+
+/// The field of an [`INPUT_DEVICE_TAKEN`] entry that names the device, as
+/// the kernel does (`EVIOCGNAME`).
+pub const INPUT_NAME: FieldName = FieldName::new("ATOMOS_INPUT_NAME");
+
+/// The field of an [`INPUT_DEVICE_TAKEN`] entry that is the device's event
+/// node, `/dev/input/eventN`.
+pub const INPUT_NODE: FieldName = FieldName::new("ATOMOS_INPUT_NODE");
+
 /// Every message of the catalogue, in the order of their names.
-pub static MESSAGES: &[&Message] = &[&ENTRIES_LEFT_OUT, &HARDWARE_CLAIM];
+pub static MESSAGES: &[&Message] = &[&ENTRIES_LEFT_OUT, &HARDWARE_CLAIM, &INPUT_DEVICE_TAKEN];
 
 /// The catalogue as systemd's message catalogue writes it: for each
 /// message, `-- ` and its identifier, its headers, an empty line and its

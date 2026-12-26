@@ -358,7 +358,7 @@ fn judged(animation: Animation, node: &str, texts: &[String]) -> Record {
     let judgement = batch::judged(&runs, Policy::Gated, None);
     let mut evidence = vec![
         format!(
-            "the virtual keyboard was read by the compositor as {node}; {}",
+            "the virtual keyboard was taken by the compositor as {node}; {}",
             animation.source()
         ),
         "each frame of the overview's passage redraws the whole output, the switcher's fade its component alone (D-36)".to_owned(),
@@ -521,6 +521,7 @@ mod tests {
                 Attach::Read => Ok("/dev/input/event22".to_owned()),
                 Attach::Unread => Err(injection::Error::Unread {
                     node: "/dev/input/event22".to_owned(),
+                    bound: injection::ATTACHING,
                 }),
                 Attach::Nodeless => Err(injection::Error::NoNode("input9".to_owned())),
             }
@@ -614,7 +615,7 @@ mod tests {
         assert_eq!(keyed.asked.last().map(String::as_str), Some("detach"));
         assert!(
             record.evidence[0].starts_with(
-                "the virtual keyboard was read by the compositor as /dev/input/event22; Super let go"
+                "the virtual keyboard was taken by the compositor as /dev/input/event22; Super let go"
             ),
             "{record:?}"
         );
@@ -709,10 +710,10 @@ mod tests {
         assert!(record.evidence[0].starts_with("run 1's trace does not read: "));
     }
 
-    /// No compositor reads the keyboard, or no `/dev/uinput`: unmet. A
+    /// No compositor takes the keyboard, or no `/dev/uinput`: unmet. A
     /// keyboard sysfs names no node for: invalid. Nothing is pressed.
     #[test]
-    fn a_keyboard_no_compositor_reads_leaves_the_claim_unmet() {
+    fn a_keyboard_no_compositor_takes_leaves_the_claim_unmet() {
         let mut unread = Keyed::new(Vec::new());
         unread.attach = Attach::Unread;
         let record = measured(Animation::Overview, 1, &mut unread);
@@ -720,7 +721,7 @@ mod tests {
         assert_eq!(
             record.evidence,
             [
-                "the virtual keyboard was not attached: no compositor opened /dev/input/event22 within 10 s"
+                "the virtual keyboard was not attached: no compositor said it took /dev/input/event22 within 10s"
             ]
         );
         assert_eq!(unread.asked, ["attach"]);

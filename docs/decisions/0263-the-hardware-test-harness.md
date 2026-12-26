@@ -458,3 +458,56 @@ owner's word.
   made, or a trace that lost events, leaves the resume unsplit and says
   why. The trace's lines are read by `atomos-frametrace`'s one reader of
   tracefs's format (`line`), which the frame trace reads by too.
+
+## Amended 2026-12-26: a device is played once the compositor said it took it
+
+A kiosk's touchpad test (block testedtools) lost the first of its five
+gestures once: the scroll of two fingers, played within 50 ms of the
+compositor adding the touchpad, was not heard at all, and the pinch, the
+hold and the two swipes after it were. The harness attached a device
+when a compositor of the session held its event node open
+(`/proc/<pid>/fd`, looked at every 20 ms), and played at once. Holding
+the node is not having read it: logind opens the node for the
+compositor (`TakeDevice`), hands it over, and only then does libevdev,
+under libinput, read the device's state through it. A touch begun
+between that open and that read is in the state libevdev reads, and its
+beginning, queued on the node as well, is passed over as a second one
+-- libevdev's "double tracking ID" -- so that libinput never hears the
+touch begin, and the whole gesture is lost.
+
+The cause was proven by forcing the order (2026-12-26): the harness
+waited for the node's open by inotify, found logind holding it and no
+compositor, and sent the scroll's first frame then, the compositor still
+not holding it right after; the scroll was lost whole, and the four
+gestures after it were heard, as in the failure.
+
+- **The compositor says each device it takes**: an entry of the
+  catalogue's `input-device-taken` (decision 0256), with the device's
+  name (`ATOMOS_INPUT_NAME`) and event node (`ATOMOS_INPUT_NODE`) as its
+  fields, said as libinput adds the device -- after the read -- and each
+  time it adds one: plugged in, made, or taken again as the session
+  comes back to the front. It said a device's first addition alone
+  before, so that a device made anew on the node of one gone went
+  unsaid.
+- **The harness plays a device only once that entry is written** for
+  the device's name and its node, by a process of the compositor's
+  program (journald's `_EXE`). It listens from just before it makes the
+  device: every entry the journal's files hold then is passed unread, and
+  of what journald writes after, only what it received from then on by
+  the boot's clock (`__MONOTONIC_TIMESTAMP`) counts -- so that neither a
+  former device's word on the same node nor an entry journald copies
+  from memory to the storage later is taken for it, and no wall clock
+  set backwards loses it. It reads the machine's journal in this boot as
+  the `renderer` claim does, through one reader of both directories
+  (`journal_reader`), woken by inotify each time journald writes, for at most
+  10 s, and attaches nothing when none came, saying why: no compositor
+  said so (the claim unmet), or some of the journal, named, could not be
+  read meanwhile (the device not attached, as each claim judges one). No pause, no longer wait, no quarantine of the test: the wait
+  ends on the event that makes the device's input heard. It holds for
+  every device the harness makes: the pointer and the touchpad of the
+  latency, GPU and frame claims, the keyboard of the animation claims and
+  the touchpad of the gestures. The look at the compositor's descriptors
+  goes, as nothing needs it.
+- **The latency claims measure no part of the wait.** It is the
+  attaching's, made before the motions' recording starts; each measured
+  interval runs from a motion's mark to its answer, as before.

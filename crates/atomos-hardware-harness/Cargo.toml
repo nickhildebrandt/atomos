@@ -39,18 +39,22 @@ atomos-error = { workspace = true }
 atomos-frametrace = { workspace = true }
 # Each record said to the machine's journal as an entry of the one
 # standard (decision 0256): its catalogue's message, its fields, journald's
-# native protocol written by its one writer.
+# native protocol written by its one writer; and the compositor's entry
+# that it took a device known by its catalogue's message and fields.
 atomos-journal = { workspace = true }
 # The kernel's mount table, read by its one reader (§5d rule 28): where
 # the ESP the boot loader started from is mounted, for the rollback.
 atomos-mounts = { workspace = true }
 # The journal's files, read by the one reader of their format, the
 # shipper's (decision 0095): the compositor's lines of how it draws, for
-# the `renderer` claim. It links Debian's liblzma and libzstd, which
-# journald's compressed fields need, as every machine running Debian 13
-# has them (decision 0263).
+# the `renderer` claim, and its word that it took a device the harness
+# made, before the device is played (decision 0263). It links Debian's
+# liblzma and libzstd, which journald's compressed fields need, as every
+# machine running Debian 13 has them (decision 0263).
 atomos-node = { workspace = true }
-# uinput's requests, the one place atomos makes them (§3, decision 0125).
+# uinput's requests, the one place atomos makes them (§3, decision 0125),
+# inotify, which wakes the harness when journald writes, and the boot's
+# clock its word is read from.
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }

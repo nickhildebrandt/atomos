@@ -104,12 +104,34 @@ fn last_argument(line: &str) -> &str {
 /// from the first as they are written, for at most [`STARTED_WITHIN`]
 /// seconds; past it, the script fails with the last of those lines.
 fn first_heard(unit: &str, pattern: &str) -> String {
+    heard_times(unit, pattern, 1)
+}
+
+/// Root's script that waits as [`first_heard`] does until the journal's
+/// lines of `unit` hold `times` lines that `pattern` matches.
+///
+/// What a program heard is read only once its last gesture's line is in
+/// the journal: libwayland's record of a GTK program is many lines a
+/// frame, a test image's journald hands each to the serial console as it
+/// takes it, and the journal can be seconds behind the program -- a
+/// desktop machine's journal, read at once after the harness played, held
+/// the Calculator's lines only to the scroll's middle (testedtools, round
+/// 8 of 2026-12-26).
+fn heard_times(unit: &str, pattern: &str, times: u32) -> String {
     format!(
-        "timeout {STARTED_WITHIN} journalctl --follow --lines=all --output=cat {unit} \
-         | grep --max-count=1 --quiet '{pattern}' \
+        "[ \"$(timeout {STARTED_WITHIN} journalctl --follow --lines=all --output=cat {unit} \
+         | grep --max-count={times} --count '{pattern}')\" = {times} ] \
          || {{ journalctl --output=cat {unit} | tail -n 40; exit 1; }}"
     )
 }
+
+/// What libwayland writes as a hold of the fingers ends: the last gesture
+/// the Calculator hears, the swipes after it being the desktop's.
+const HOLD_ENDED: &str = "zwp_pointer_gesture_hold_v1#[0-9]*\\.end(";
+
+/// What libwayland writes as a swipe ends: the two swipes, of three and
+/// four fingers, are the last gestures a kiosk's program hears.
+const SWIPE_ENDED: &str = "zwp_pointer_gesture_swipe_v1#[0-9]*\\.end(";
 
 /// What libwayland writes as the pointer enters one of the program's
 /// surfaces: the program has the pointer's focus, and hears what the
@@ -275,6 +297,9 @@ pub(crate) fn a_touchpad_s_gestures_reach_the_program_under_the_pointer(
     pointed_at_the_centre(machine);
     let _ = as_root(port, root, &first_heard(&calculator, ENTERED));
     let _ = played(port, root);
+    // Read once the hold's end is in the journal; a swipe's lines, which
+    // the next assertion refuses, would follow it.
+    let _ = as_root(port, root, &heard_times(&calculator, HOLD_ENDED, 1));
     let journal = as_root(
         port,
         root,
@@ -335,6 +360,7 @@ pub(crate) fn every_gesture_reaches_a_kiosk_s_program(kiosk: &OneProgram) {
     pointed_at_the_centre(&kiosk.machine);
     let _ = kiosk.as_root(&first_heard(&program, ENTERED));
     let _ = played(kiosk.port, &kiosk.root);
+    let _ = kiosk.as_root(&heard_times(&program, SWIPE_ENDED, 2));
     let journal = kiosk.as_root(&format!(
         "journalctl --output=cat _SYSTEMD_UNIT={KIOSK_PROGRAM}"
     ));
