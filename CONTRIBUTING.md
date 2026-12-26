@@ -1391,7 +1391,7 @@ inherited from the workspace, each by the crate it is:
   module ask it (decision 0067).
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
-  chains the ledger and names a statement, and on `atomos-error`. It is
+  names a statement and an unread ledger, and on `atomos-error`. It is
   pure -- no process, no file, no clock read -- so that every executor, on
   the target or beside it, counts and decides by one function, and the
   command line signs what they check: `atomos-update` executes it on the
@@ -1406,9 +1406,10 @@ inherited from the workspace, each by the crate it is:
   nothing from the build side: every executor that keeps evidence -- the
   updater on the machine, the CA, the Management Server, the journal's
   checkpointer -- logs with it, on the target or beside it (decision
-  0307). `atomos-update` holds the brake's ledger to its anchor in the TPM
-  by its protocol (`anchor`), the machine's reading of the brake unit's
-  files the first instance of its `Anchor`.
+  0307). `atomos-update` keeps the brake's ledger as a log of it on the
+  ESP and holds it to its anchor in the TPM by its protocol (`anchor`),
+  the machine's reading of the brake unit's files the first instance of
+  its `Anchor`.
 - `atomos-replication` depends on nothing of this project. It decides and
   does nothing -- no process, no file, no clock read, no Kubernetes client
   -- so that the node agent that holds a Lease, the program a copy is
@@ -9065,7 +9066,7 @@ of state an older image left -- a renamed key is gone, and one the language
 does not have is refused at its line.
 
 **A format of ours names itself, and nothing more** (Q-535): its first line
-or its magic is the format's name alone -- `atomos-brake-ledger`,
+or its magic is the format's name alone -- `atomos-brake-record`,
 `atomos-cache` -- one constant its writer writes and its reader compares. A
 text format's reader refuses any other first line at line 1 by that name; a
 binary one takes a file with another magic for none of its own. A JSON
