@@ -17,18 +17,16 @@ use std::os::fd::AsFd as _;
 use atomos_wayland::data_device::{DATA_DEVICE_MANAGER_VERSION, DataDeviceData, DataSourceData};
 use atomos_wayland::quota;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1;
-use atomos_wayland_protocols::wayland::server::wl_seat::{
-    self as server_wl_seat, WlSeat as ServerSeat,
-};
+use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat as ServerSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
 use wayland_client::protocol::wl_data_source::{self, WlDataSource};
-use wayland_server::{Client, DataInit, Dispatch, DisplayHandle, GlobalDispatch, New, Resource};
+use wayland_server::Resource;
 
 use common::World;
 use common::client::Event;
-use common::server::{Grants, Quiet, Server};
+use common::server::{ForeignSeat, Grants, Quiet, Server};
 use common::transfer::{
     Selected, offered_types, partitions, pipe, primary_selection_of, primary_source_events,
     read_all, selection_of, serial, source_events, transfer_events, write_and_close,
@@ -318,36 +316,6 @@ fn a_released_device_gives_its_place_under_the_bound_back() {
                 .get_data_device(&world.seat, &world.queue(), ());
         }
         world.assert_served();
-    }
-}
-
-/// What a `wl_seat` of no seat of the crate's carries: a seat another
-/// implementation serves on the display, which this compositor never does.
-struct ForeignSeat;
-
-impl GlobalDispatch<ServerSeat, ForeignSeat> for Server {
-    fn bind(
-        _state: &mut Self,
-        _handle: &DisplayHandle,
-        _client: &Client,
-        resource: New<ServerSeat>,
-        _global_data: &ForeignSeat,
-        data_init: &mut DataInit<'_, Self>,
-    ) {
-        data_init.init(resource, ForeignSeat);
-    }
-}
-
-impl Dispatch<ServerSeat, ForeignSeat> for Server {
-    fn request(
-        _state: &mut Self,
-        _client: &Client,
-        _seat: &ServerSeat,
-        _request: server_wl_seat::Request,
-        _data: &ForeignSeat,
-        _handle: &DisplayHandle,
-        _data_init: &mut DataInit<'_, Self>,
-    ) {
     }
 }
 

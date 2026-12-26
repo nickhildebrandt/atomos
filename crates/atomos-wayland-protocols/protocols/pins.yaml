@@ -98,3 +98,8 @@ protocols:
     upstream: wayland-protocols
     path: unstable/primary-selection/primary-selection-unstable-v1.xml
     sha256: d568482ba84df6e531698b1f531810860995ca24d69495427fe43aee6017f52c
+  - module: ext_data_control
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/ext-data-control/ext-data-control-v1.xml
+    sha256: 293deba5dfdb974fbcf8dcf891a30a51a36a8bba0047dc6bdf6a03194089b7fb

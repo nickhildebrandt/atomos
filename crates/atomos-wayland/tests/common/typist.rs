@@ -141,6 +141,14 @@ impl SelectionHandler for Typist {
     fn grants_selection(&self, _client: &ClientId, _serial: Serial) -> bool {
         false
     }
+
+    fn copies_from_sensitive_field(&self, _client: &ClientId) -> bool {
+        false
+    }
+
+    fn grants_control(&self) -> bool {
+        false
+    }
 }
 
 impl DataDeviceHandler for Typist {
