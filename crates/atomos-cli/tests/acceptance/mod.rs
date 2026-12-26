@@ -28,6 +28,7 @@ pub(crate) mod disclosure;
 pub(crate) mod dock_progress;
 pub(crate) mod frames;
 pub(crate) mod graphics_device;
+pub(crate) mod hangs;
 pub(crate) mod help;
 pub(crate) mod inhibitions;
 pub(crate) mod kept;
