@@ -217,7 +217,7 @@ pub(crate) fn handed(at: &Path, name: &str, text: String) -> PathBuf {
 /// line (`Machine::answered`).
 pub(crate) fn the_prober_asked_every_one(
     claims: &[atomos_config::expectations::Expectation],
-    prober_answered: &str,
+    prober_answered: &atomos_testkit::qemu::Answered,
 ) {
     use atomos_config::expectations::Check;
     let probed: Vec<&str> = reported(prober_answered)

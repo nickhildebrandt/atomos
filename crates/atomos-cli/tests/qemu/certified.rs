@@ -245,7 +245,7 @@ fn started_and_asked(
     tpm: &Path,
     known: &Path,
     failing: &[&str],
-) -> (String, String, String) {
+) -> (atomos_testkit::qemu::Answered, String, String) {
     let workspace = tpm.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
     let (mut machine, port) = with_ssh_forwarded(|network| {

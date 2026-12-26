@@ -278,7 +278,7 @@ pub(crate) fn number(record: &Record, key: &str) -> Option<i64> {
 /// Each of `units` runs under its ceiling, as the machine said in `said`:
 /// its claims `hardening:confined/<unit>` and `hardening:running/<unit>`
 /// answered.
-pub(crate) fn each_runs_confined(said: &str, units: &[&str]) {
+pub(crate) fn each_runs_confined(said: &atomos_testkit::qemu::Answered, units: &[&str]) {
     let reported = super::booted::reported(said);
     for unit in units {
         for claim in [

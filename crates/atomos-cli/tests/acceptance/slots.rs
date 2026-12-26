@@ -232,7 +232,10 @@ impl Updated {
     /// for the TPM's minimum, nothing written, nothing restarted, the
     /// publication said refused; and the version that runs, built two days
     /// before the minimum, said to be below it, a unit failed.
-    pub(crate) fn refused_below_the_minimum(&self, started: &Started) -> String {
+    pub(crate) fn refused_below_the_minimum(
+        &self,
+        started: &Started,
+    ) -> atomos_testkit::qemu::Answered {
         let machine = &started.machine;
         // A scenario's time, a bound said as such: the minimum's claims fail
         // for a count this machine's version never reaches, and its daemon,
@@ -1205,7 +1208,11 @@ pub(crate) fn below_the_last_proven(
 /// has come up -- a whole start apart, so the count is the trial's whatever
 /// either daemon said when. What the version it starts again as answers --
 /// which may be marked good -- is never read as the trial's.
-fn started_again(machine: &Machine, started: &str, patience: Duration) -> (String, String) {
+fn started_again(
+    machine: &Machine,
+    started: &str,
+    patience: Duration,
+) -> (String, atomos_testkit::qemu::Answered) {
     let trial_starts = std::cell::Cell::new(None);
     let said =
         plain(
@@ -1217,7 +1224,9 @@ fn started_again(machine: &Machine, started: &str, patience: Duration) -> (Strin
                 again
             }),
         );
-    let on_trial = atomos_test_world::answer::boots(&machine.answered())
+    let on_trial = machine
+        .answered()
+        .boots()
         .into_iter()
         .take(trial_starts.get().unwrap_or_default())
         .collect();
@@ -1859,14 +1868,17 @@ pub(crate) fn with_the_tpm_s_owner_elsewhere(at: &Path) -> Updated {
     update
 }
 
-/// What `started` -- [`with_the_tpm_s_owner_elsewhere`] -- said once its
-/// boot was reported and the version pushed: the cause named, by the unit
-/// that reads the minimum and by the writer, the publication refused, and
-/// nothing written.
-pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -> String {
+/// What the daemon of `started` -- [`with_the_tpm_s_owner_elsewhere`] --
+/// answered on its own line of its boot, once the version was pushed: the
+/// cause named on the console, by the unit that reads the minimum and by
+/// the writer, the publication refused, and nothing written.
+pub(crate) fn said_the_owner_is_elsewhere(
+    update: &Updated,
+    started: &Started,
+) -> atomos_testkit::qemu::Answered {
     let machine = &started.machine;
     let cause = "its owner hierarchy has an authorization value";
-    reported_at(machine, 0, Timeout::Scenario.duration());
+    let answered = reported_at(machine, 0, Timeout::Scenario.duration());
     let (published, publication) = update.publishing(started.port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -1891,7 +1903,7 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
     );
     assert_eq!(writes_said(&said), 0, "written without the minimum");
     assert_eq!(said.matches("atomos-init: the version is").count(), 1);
-    said
+    answered
 }
 
 /// A machine of `at` an administrator pushes a version to, as [`updated`]
@@ -1931,7 +1943,10 @@ fn counter_ran_ahead(at: &Path, version: &str) {
 /// started and marked good -- of the same day as the version before it, so
 /// the record held, and nothing to record again -- and the publication
 /// done.
-pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) -> String {
+pub(crate) fn taken_with_the_minimum_ahead(
+    update: &Updated,
+    started: &Started,
+) -> atomos_testkit::qemu::Answered {
     let machine = &started.machine;
     // Its first start reported; the version pushed's is its daemon's
     // second, nothing started between.
@@ -2231,7 +2246,7 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
 /// kernel whether the clock is set, the receiver's confinement, as its unit
 /// says it and as its sandbox finds it, and that the sockets it hands a
 /// connection on to are its alone -- and each of `claims` besides.
-pub(crate) fn held_with_the_updater(answered: &str, claims: &[&str]) {
+pub(crate) fn held_with_the_updater(answered: &atomos_testkit::qemu::Answered, claims: &[&str]) {
     held(
         answered,
         &[
@@ -2260,7 +2275,7 @@ pub(crate) fn held_with_the_updater(answered: &str, claims: &[&str]) {
 }
 
 /// Each of `claims` held, as the daemon `answered` them.
-fn held(answered: &str, claims: &[&str]) {
+fn held(answered: &atomos_testkit::qemu::Answered, claims: &[&str]) {
     for claim in claims {
         assert!(
             reported(answered)

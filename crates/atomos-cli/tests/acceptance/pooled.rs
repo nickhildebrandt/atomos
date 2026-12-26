@@ -37,7 +37,15 @@ const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 /// every claim it makes about itself held and root logs in: the machine,
 /// the port its SSH is reached at, root's key, what it said on its serial
 /// console, and what its daemon answered on its own line.
-pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String, String) {
+pub(crate) fn booted_on_its_pool(
+    at: &Path,
+) -> (
+    Machine,
+    u16,
+    PathBuf,
+    String,
+    atomos_testkit::qemu::Answered,
+) {
     let booted = started_on_its_pool(at, None);
     every_claim_it_makes_about_itself(&booted.4, &[], 20);
     booted
@@ -54,7 +62,13 @@ pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String, S
 pub(crate) fn started_on_its_pool(
     at: &Path,
     clock: Option<&machine::Moment>,
-) -> (Machine, u16, PathBuf, String, String) {
+) -> (
+    Machine,
+    u16,
+    PathBuf,
+    String,
+    atomos_testkit::qemu::Answered,
+) {
     let own = pooled_built(at);
     pooled_booted(at, at, &own, ORDINARY, clock)
 }
@@ -70,7 +84,13 @@ fn pooled_booted(
     own: &str,
     shape: Shape,
     clock: Option<&machine::Moment>,
-) -> (Machine, u16, PathBuf, String, String) {
+) -> (
+    Machine,
+    u16,
+    PathBuf,
+    String,
+    atomos_testkit::qemu::Answered,
+) {
     let (machine, port) = pooled_started(at, workspace, own, shape, clock);
     let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     let said = plain(&machine.said());

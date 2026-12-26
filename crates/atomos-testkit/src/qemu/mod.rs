@@ -21,6 +21,7 @@
 //! What its test daemon says and is told on its own line is read in a module
 //! of its own, `answers`.
 
+mod answered;
 mod answers;
 
 mod workspaces;
@@ -48,6 +49,7 @@ use self::heard::Heard;
 use self::unheard::{HALTED, cut};
 use workspaces::{WORKSPACES, workspace_in};
 
+pub use self::answered::Answered;
 pub use self::heard::plain;
 pub use self::unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};

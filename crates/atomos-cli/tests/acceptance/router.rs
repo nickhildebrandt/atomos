@@ -8,9 +8,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Handed, Network};
 use atomos_syscall::fs::inotify::WatchFlags;
-use atomos_testkit::qemu::{
-    Machine, asked, booted_from, card, credential, described, failing, plain,
-};
+use atomos_testkit::qemu::{Machine, asked, booted_from, card, credential, described, failing};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
@@ -324,7 +322,7 @@ pub(crate) fn settings_binding(
 /// cables out, the network over them is down; put back, and after a reset,
 /// every claim holds again.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
-    let settled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let settled = router.ask_again(Timeout::Scenario.duration());
     every_answer_the_summary_counts(&settled);
     every_claim_it_makes_about_itself(&settled, &[], 30);
 
@@ -333,7 +331,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, false)
             .unwrap_or_else(|why| panic!("pulling the cable of card {card}: {why}"));
     }
-    let pulled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let pulled = router.ask_again(Timeout::Scenario.duration());
     every_answer_the_summary_counts(&pulled);
     assert!(
         reported(&pulled)
@@ -347,7 +345,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, true)
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
-    let back = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let back = router.ask_again(Timeout::Scenario.duration());
     every_answer_the_summary_counts(&back);
     every_claim_it_makes_about_itself(&back, &[], 30);
 

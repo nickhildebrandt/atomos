@@ -24,7 +24,10 @@ use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
 /// What `machine` said on its serial line until the newest version started,
 /// where it is `update.after`, and once its start was reported; and what
 /// its daemon answered of that start ([`started_into`]).
-fn started_into_the_update(machine: &Machine, update: &Updated) -> (String, String) {
+fn started_into_the_update(
+    machine: &Machine,
+    update: &Updated,
+) -> (String, atomos_testkit::qemu::Answered) {
     started_into(machine, &update.after)
 }
 
@@ -32,7 +35,7 @@ fn started_into_the_update(machine: &Machine, update: &Updated) -> (String, Stri
 /// its start was reported; and what its daemon answered of that start --
 /// its second, the first the one the machine was started as
 /// ([`first_reported`]), nothing started between.
-fn started_into(machine: &Machine, version: &str) -> (String, String) {
+fn started_into(machine: &Machine, version: &str) -> (String, atomos_testkit::qemu::Answered) {
     let started = format!("atomos-init: the version is {version}");
     let answered = reported_at(machine, 1, Timeout::Scenario.duration());
     let said = plain(&machine.said());
@@ -42,7 +45,7 @@ fn started_into(machine: &Machine, version: &str) -> (String, String) {
 
 /// What the daemon of `machine` answered of its first start, once it was
 /// reported.
-fn first_reported(machine: &Machine) -> String {
+fn first_reported(machine: &Machine) -> atomos_testkit::qemu::Answered {
     reported_at(machine, 0, Timeout::Boot.duration())
 }
 

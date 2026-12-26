@@ -89,7 +89,7 @@ fn a_router_asks_the_real_quad9_over_tls() {
 /// `its_answers`: every claim of [`OF_THE_WORLD`] printed as it was
 /// answered -- the record -- those of [`OVER_TLS`] held, and those
 /// [`IN_THE_REAL_WORLD`] names failed.
-fn the_real_world_answered(its_answers: &str) {
+fn the_real_world_answered(its_answers: &atomos_testkit::qemu::Answered) {
     let reported = reported(its_answers);
     let mut answered: Vec<(&str, &str)> = Vec::new();
     for line in &reported {

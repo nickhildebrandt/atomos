@@ -261,7 +261,7 @@ fn booted_sealing(
     name: &str,
     tpm: Option<&Path>,
     failing: &[&str],
-) -> (String, String, String) {
+) -> (String, atomos_testkit::qemu::Answered, String) {
     let directory = tpm.map_or_else(|| at.join(name), Path::to_path_buf);
     let workspace = directory.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
@@ -335,7 +335,7 @@ fn booted_sealing(
 /// That the boot of `name` whose daemon `answered` it holds its host key
 /// sealed to its TPM, in the agent, withheld from sshd -- and every other
 /// claim.
-fn sealed_and_held(answered: &str, name: &str) {
+fn sealed_and_held(answered: &atomos_testkit::qemu::Answered, name: &str) {
     for claim in [
         "ssh:host_key_sealed",
         "ssh:sealed_moment_closed",

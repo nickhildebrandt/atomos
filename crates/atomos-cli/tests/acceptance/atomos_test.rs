@@ -726,7 +726,11 @@ pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String
 /// before it was told to break anything (`Machine::broken`); `answered` all
 /// the daemon said on its own line, the breaking run included
 /// (`Machine::answered`).
-pub(crate) fn broke_as_it_should(said: &str, answered: &str, not_built: &[(&str, &str)]) {
+pub(crate) fn broke_as_it_should(
+    said: &str,
+    answered: &atomos_testkit::qemu::Answered,
+    not_built: &[(&str, &str)],
+) {
     broke_as_it_should_on(said, answered, not_built, &[]);
 }
 
@@ -736,22 +740,19 @@ pub(crate) fn broke_as_it_should(said: &str, answered: &str, not_built: &[(&str,
 /// and every other claim broke.
 pub(crate) fn broke_as_it_should_on(
     said: &str,
-    answered: &str,
+    answered: &atomos_testkit::qemu::Answered,
     not_built: &[(&str, &str)],
     unbreakable: &[(&str, &str)],
 ) {
     // What the daemon said until its first summary: every claim asked once
     // before anything was broken.
-    let holding = answered
-        .find("TESTD summary ")
-        .and_then(|at| answered[at..].find('\n').map(|end| &answered[..at + end]))
-        .unwrap_or_else(|| {
-            panic!(
-                "the daemon did not report before it broke:\n{}",
-                tail(answered)
-            )
-        });
-    every_claim_it_makes_about_itself(holding, not_built, 20);
+    let holding = answered.through("TESTD summary ").unwrap_or_else(|| {
+        panic!(
+            "the daemon did not report before it broke:\n{}",
+            tail(answered)
+        )
+    });
+    every_claim_it_makes_about_itself(&holding, not_built, 20);
     nothing_failed_to_start(said);
     let lines: Vec<&str> = reported(answered)
         .into_iter()
