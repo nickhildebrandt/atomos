@@ -48,6 +48,20 @@
 //!   client in the lock's role (`ShellRole::Lock`) is made no offer,
 //!   whatever it has the focus of and whatever the seat holds. A sandboxed
 //!   client is offered as any other: nothing here goes by who a program is.
+//! - **The clipboard history is told each selection, but never one marked
+//!   sensitive** (decision 0303, items 6 and 7): its data-control devices
+//!   ([`crate::data_control`]) are told both selections whenever either
+//!   changes, whoever has the focus; a selection is marked sensitive where
+//!   its source offers [`SECRET_MARK`] or it was set from a sensitive field
+//!   ([`SelectionHandler::copies_from_sensitive_field`]), and is then told
+//!   to them as none. The history's own windows are offered no selection
+//!   and no drag through the clipboard's or the primary selection's
+//!   devices, and their copies through them are refused, so that no way
+//!   but data-control reaches the selections from it. The history sets
+//!   either selection with a data-control source (`Source::Control`),
+//!   which the client with the focus is offered as any other, except while
+//!   the compositor grants it nothing
+//!   ([`SelectionHandler::grants_control`]: the session locked).
 //!
 //! What is offered moves with the client, not with its surfaces: a focus
 //! moved between two surfaces of one client offers nothing anew, as Mutter
@@ -58,6 +72,9 @@ use std::os::fd::BorrowedFd;
 use std::sync::{Mutex, Weak};
 
 use atomos_wayland_protocols::WireString;
+use atomos_wayland_protocols::ext_data_control::server::ext_data_control_device_v1::ExtDataControlDeviceV1;
+use atomos_wayland_protocols::ext_data_control::server::ext_data_control_offer_v1::ExtDataControlOfferV1;
+use atomos_wayland_protocols::ext_data_control::server::ext_data_control_source_v1::ExtDataControlSourceV1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_seat::WlSeat;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
@@ -66,12 +83,18 @@ use wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::access;
 use crate::compositor::{exhausted, implementation_error, malformed};
+use crate::data_control::{self, Held};
 use crate::data_device::{Clipboard, Drag};
 use crate::locking::locked;
 use crate::primary_selection::Primary;
 use crate::quota;
 use crate::seat::{Inner, SeatData, SeatState};
 use crate::serial::Serial;
+
+/// The mime type by which a source marks what it offers as a secret:
+/// `KeePassXC`'s and `wl-copy --sensitive`'s, KDE's Klipper convention. Its
+/// presence is the mark, whatever its value (decision 0303, item 7).
+pub const SECRET_MARK: &str = "x-kde-passwordManagerHint";
 
 /// What the compositor is asked by a selection.
 pub trait SelectionHandler {
@@ -80,6 +103,40 @@ pub trait SelectionHandler {
     /// a key's or a button's, which the compositor alone knows the meaning
     /// of. Asked for the clipboard and the primary selection alike.
     fn grants_selection(&self, client: &ClientId, serial: Serial) -> bool;
+
+    /// Whether `client`, which sets a selection, does so from a sensitive
+    /// field: its enabled text input says it holds a password, a PIN,
+    /// hidden text or sensitive data, or a purpose the served version does
+    /// not name (`crate::text_input::TextState::is_sensitive`, decision
+    /// 0303, item 7). Such a selection is never offered to the clipboard
+    /// history.
+    fn copies_from_sensitive_field(&self, client: &ClientId) -> bool;
+
+    /// Whether the clipboard history may set a selection now, through
+    /// data-control, which names no input of the person's: never while the
+    /// session is locked (decision 0303, item 3).
+    fn grants_control(&self) -> bool;
+}
+
+/// What offers a selection's data: a source of the selection's own
+/// protocol, set by the client with the focus, or a data-control source
+/// the clipboard history set ([`crate::data_control`]).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum Source<S> {
+    /// A source of the selection's own protocol.
+    Own(S),
+    /// A data-control source.
+    Control(ExtDataControlSourceV1),
+}
+
+impl<S: Resource> Source<S> {
+    /// Whether the source's object is alive.
+    pub(crate) fn is_alive(&self) -> bool {
+        match self {
+            Self::Own(source) => source.is_alive(),
+            Self::Control(source) => source.is_alive(),
+        }
+    }
 }
 
 /// What a selection needs of its protocol's objects: its sources, the
@@ -101,10 +158,17 @@ pub(crate) trait Protocol: 'static {
 
     /// A new offer of `source` introduced on `device`, its mime types told:
     /// none where the device's client or display is gone.
-    fn introduce(device: &Self::Device, source: &Self::Source) -> Option<Self::Offer>;
+    fn introduce(device: &Self::Device, source: &Source<Self::Source>) -> Option<Self::Offer>;
 
     /// `device` told the selection is `offer`, or none.
     fn selection(device: &Self::Device, offer: Option<&Self::Offer>);
+
+    /// A data-control device told this selection is `offer`, or none: its
+    /// `selection` or its `primary_selection`.
+    fn control_selection(device: &ExtDataControlDeviceV1, offer: Option<&ExtDataControlOfferV1>);
+
+    /// What a data-control offer of `source` holds of it.
+    fn held(source: &Source<Self::Source>) -> Held;
 
     /// `source` told it is no longer the selection.
     fn cancelled(source: &Self::Source);
@@ -112,6 +176,9 @@ pub(crate) trait Protocol: 'static {
     /// `source`, which a request asked to be the selection, told it was
     /// refused, where its protocol's version has a word for that.
     fn refused(source: &Self::Source);
+
+    /// The mime types `source` offers, in the order it offered them.
+    fn mime_types(source: &Self::Source) -> Vec<WireString>;
 
     /// Whether `source` offers `mime_type`.
     fn offers(source: &Self::Source, mime_type: &str) -> bool;
@@ -125,23 +192,74 @@ pub(crate) trait Protocol: 'static {
         Self: Sized;
 }
 
-/// One selection of the seat: its source, the serial it was set with, and
-/// every device it is offered on.
+/// The mime types `source` offers.
+pub(crate) fn mime_types<P: Protocol>(source: &Source<P::Source>) -> Vec<WireString> {
+    match source {
+        Source::Own(source) => P::mime_types(source),
+        Source::Control(source) => data_control::mime_types(source),
+    }
+}
+
+/// Whether `source` offers `mime_type`.
+fn offers<P: Protocol>(source: &Source<P::Source>, mime_type: &str) -> bool {
+    match source {
+        Source::Own(source) => P::offers(source, mime_type),
+        Source::Control(source) => data_control::offers(source, mime_type),
+    }
+}
+
+/// `source` told it is no longer the selection: `cancelled`, the one word
+/// of every protocol for it.
+fn cancelled<P: Protocol>(source: &Source<P::Source>) {
+    match source {
+        Source::Own(source) => P::cancelled(source),
+        Source::Control(source) => source.cancelled(),
+    }
+}
+
+/// `source`, refused as the selection, told so where its protocol has a
+/// word for it: a data-control source is told `cancelled`, as decision
+/// 0303's item 3 has it for every request refused while locked.
+fn refused<P: Protocol>(source: &Source<P::Source>) {
+    match source {
+        Source::Own(source) => P::refused(source),
+        Source::Control(source) => source.cancelled(),
+    }
+}
+
+/// One selection of the seat: its source, the serial it was set with,
+/// whether it was set from a sensitive field, every device it is offered
+/// on, and the clipboard history's data-control devices.
 #[derive(Debug)]
 pub(crate) struct Selection<P: Protocol> {
     devices: Vec<P::Device>,
-    source: Option<P::Source>,
+    controls: Vec<ExtDataControlDeviceV1>,
+    source: Option<Source<P::Source>>,
     serial: Option<Serial>,
+    from_sensitive_field: bool,
 }
 
 impl<P: Protocol> Default for Selection<P> {
     fn default() -> Self {
         Self {
             devices: Vec::new(),
+            controls: Vec::new(),
             source: None,
             serial: None,
+            from_sensitive_field: false,
         }
     }
+}
+
+/// What the compositor said of a request to set a selection: whether it
+/// granted it, and whether it was made from a sensitive field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Judged {
+    /// Granted for the client's own input ([`SelectionHandler::grants_selection`]).
+    pub(crate) granted: bool,
+    /// Made from a sensitive field
+    /// ([`SelectionHandler::copies_from_sensitive_field`]).
+    pub(crate) from_sensitive_field: bool,
 }
 
 impl<P: Protocol> Selection<P> {
@@ -159,6 +277,18 @@ impl<P: Protocol> Selection<P> {
         self.devices.retain(|held| held != device);
     }
 
+    /// A data-control device added, told the selection at once, as the
+    /// protocol has it ("the first selection event is sent upon binding").
+    fn add_control(&mut self, device: ExtDataControlDeviceV1) {
+        self.announce_on(&device);
+        self.controls.push(device);
+    }
+
+    /// A data-control device forgotten.
+    fn remove_control(&mut self, device: &ExtDataControlDeviceV1) {
+        self.controls.retain(|held| held != device);
+    }
+
     /// Each device of `client`.
     pub(crate) fn devices_of<'a>(
         &'a self,
@@ -170,8 +300,20 @@ impl<P: Protocol> Selection<P> {
     }
 
     /// Whether `source` is the selection.
-    pub(crate) fn is(&self, source: &P::Source) -> bool {
+    pub(crate) fn is(&self, source: &Source<P::Source>) -> bool {
         self.source.as_ref() == Some(source)
+    }
+
+    /// Whether the selection is marked sensitive (decision 0303, item 7): set
+    /// from a sensitive field, or its source offers [`SECRET_MARK`] --
+    /// read as it is now, so that a mark offered after the source was made
+    /// the selection holds from then on.
+    fn is_sensitive(&self) -> bool {
+        self.from_sensitive_field
+            || self
+                .source
+                .as_ref()
+                .is_some_and(|source| offers::<P>(source, SECRET_MARK))
     }
 
     /// Whether an offer of `source` made to `client` is still answered:
@@ -179,15 +321,21 @@ impl<P: Protocol> Selection<P> {
     /// selections are offered to, `offered`.
     pub(crate) fn serves(
         &self,
-        source: &P::Source,
+        source: &Source<P::Source>,
         client: &ClientId,
         offered: Option<&ClientId>,
     ) -> bool {
         self.is(source) && offered == Some(client)
     }
 
+    /// Whether a data-control offer of `source` is still answered: `source`
+    /// is the selection, and it is not marked sensitive.
+    fn serves_control(&self, source: &Source<P::Source>) -> bool {
+        self.is(source) && !self.is_sensitive()
+    }
+
     /// `client` asks for `source`, or none, to be the selection, for its
-    /// input of `serial`, `granted` by the compositor; `offered` is the
+    /// input of `serial`, as the compositor `judged` it; `offered` is the
     /// client with the focus, and `latest` the newest serial handed out.
     /// Set only for the client with the focus, by a serial handed out and
     /// no older than the selection's own; a source refused is told so
@@ -198,49 +346,112 @@ impl<P: Protocol> Selection<P> {
         client: &ClientId,
         source: Option<P::Source>,
         (serial, latest): (Serial, Serial),
-        granted: bool,
+        judged: Judged,
         offered: Option<&ClientId>,
     ) {
+        let source = source.map(Source::Own);
         let focused = offered == Some(client);
         let handed_out = latest.is_no_older_than(serial);
         let in_order = self
             .serial
             .is_none_or(|current| serial.is_no_older_than(current));
-        if !(granted && focused && handed_out && in_order) {
+        if !(judged.granted && focused && handed_out && in_order) {
             if let Some(refused) = source.filter(|refused| !self.is(refused)) {
-                P::refused(&refused);
+                self::refused::<P>(&refused);
             }
             return;
         }
-        if let Some(old) = &self.source
-            && Some(old) != source.as_ref()
-        {
-            P::cancelled(old);
-        }
-        self.source = source;
         self.serial = Some(serial);
-        self.offer_to(offered);
+        self.set(source, judged.from_sensitive_field, offered);
+    }
+
+    /// The clipboard history asks for its data-control `source`, or none,
+    /// to be the selection; `granted` is the serial the compositor sets it
+    /// at, a new one, or none where it refuses; `offered` is the client
+    /// with the focus. Data-control names no serial, so the selection takes
+    /// the one granted, as wlroots takes the display's next: a client's
+    /// request of a serial handed out before it -- the copy the history's
+    /// choice replaced, sent again or late -- is never applied after it. A
+    /// source refused is told `cancelled`.
+    fn control(
+        &mut self,
+        source: Option<ExtDataControlSourceV1>,
+        granted: Option<Serial>,
+        offered: Option<&ClientId>,
+    ) {
+        let source = source.map(Source::Control);
+        let Some(serial) = granted else {
+            if let Some(refused) = source.filter(|refused| !self.is(refused)) {
+                self::refused::<P>(&refused);
+            }
+            return;
+        };
+        self.serial = Some(serial);
+        self.set(source, false, offered);
+    }
+
+    /// `source`, or none, made the selection: the one it replaces told
+    /// `cancelled`, and the change told to the client with the focus,
+    /// `offered`, and to the clipboard history. A source set again keeps
+    /// the mark it was set with: a copy from a sensitive field stays
+    /// sensitive, whatever field it is set again from.
+    fn set(
+        &mut self,
+        source: Option<Source<P::Source>>,
+        from_sensitive_field: bool,
+        offered: Option<&ClientId>,
+    ) {
+        let again = self.source.is_some() && self.source == source;
+        if let Some(old) = &self.source
+            && !again
+        {
+            self::cancelled::<P>(old);
+        }
+        self.from_sensitive_field = from_sensitive_field || (again && self.from_sensitive_field);
+        self.source = source;
+        self.changed(offered);
+    }
+
+    /// `source` offered [`SECRET_MARK`] once it was made the selection:
+    /// where it is still the selection, the clipboard history is told it
+    /// anew -- none now -- so that it lets go of what it was told.
+    fn marked(&self, source: &Source<P::Source>) {
+        if self.is(source) {
+            for device in &self.controls {
+                self.announce_on(device);
+            }
+        }
     }
 
     /// The selection unset, whoever set it: its source told `cancelled`,
     /// every offer of it inert from now on ([`Self::serves`] answers no for
     /// a source that is not the selection), and the client with the focus,
-    /// `offered`, told there is none. Nothing where there is no selection.
-    /// The serial it was set with is kept: a request older than it is still
-    /// never applied after it.
+    /// `offered`, and the clipboard history told there is none. Nothing
+    /// where there is no selection. The serial it was set with is kept: a
+    /// request older than it is still never applied after it.
     fn unset(&mut self, offered: Option<&ClientId>) {
         if let Some(source) = self.source.take() {
-            P::cancelled(&source);
-            self.offer_to(offered);
+            self::cancelled::<P>(&source);
+            self.changed(offered);
         }
     }
 
     /// `source` went: where it was the selection, there is none, and the
-    /// client with the focus, `offered`, is told so.
-    pub(crate) fn source_gone(&mut self, source: &P::Source, offered: Option<&ClientId>) {
+    /// client with the focus, `offered`, and the clipboard history are told
+    /// so.
+    pub(crate) fn source_gone(&mut self, source: &Source<P::Source>, offered: Option<&ClientId>) {
         if self.is(source) {
             self.source = None;
-            self.offer_to(offered);
+            self.changed(offered);
+        }
+    }
+
+    /// The selection changed: told on every device of the client with the
+    /// focus, `offered`, and on every data-control device.
+    fn changed(&self, offered: Option<&ClientId>) {
+        self.offer_to(offered);
+        for device in &self.controls {
+            self.announce_on(device);
         }
     }
 
@@ -276,9 +487,23 @@ impl<P: Protocol> Selection<P> {
         P::selection(device, offer.as_ref());
     }
 
+    /// The selection as the clipboard history is told it on its
+    /// data-control `device`: an offer of its source, or none where there is
+    /// none or it is marked sensitive -- the history cannot keep what it is
+    /// never given (decision 0303, item 7).
+    fn announce_on(&self, device: &ExtDataControlDeviceV1) {
+        let offer = self
+            .source
+            .as_ref()
+            .filter(|_| !self.is_sensitive())
+            .and_then(|source| data_control::introduce(device, P::held(source)));
+        P::control_selection(device, offer.as_ref());
+    }
+
     /// Every device let go: the seat goes.
     fn clear(&mut self) {
         self.devices.clear();
+        self.controls.clear();
         self.source = None;
     }
 }
@@ -337,7 +562,7 @@ impl Selections {
     }
 
     /// `client` asks for `source`, or none, to be the selection of its
-    /// protocol, for its input of `serial`, `granted` by the compositor;
+    /// protocol, for its input of `serial`, as the compositor `judged` it;
     /// `latest` is the newest serial handed out. Set as
     /// [`Selection::request`] sets it.
     pub(crate) fn request<P: Protocol>(
@@ -345,10 +570,60 @@ impl Selections {
         client: &ClientId,
         source: Option<P::Source>,
         serials: (Serial, Serial),
-        granted: bool,
+        judged: Judged,
     ) {
         let offered = self.offered.clone();
-        P::of(self).request(client, source, serials, granted, offered.as_ref());
+        P::of(self).request(client, source, serials, judged, offered.as_ref());
+    }
+
+    /// The clipboard history asks for its data-control `source`, or none,
+    /// to be the selection of the protocol `P`, at the serial `granted`, or
+    /// refused where none is ([`SelectionHandler::grants_control`]). Set as
+    /// [`Selection::control`] sets it.
+    pub(crate) fn control<P: Protocol>(
+        &mut self,
+        source: Option<ExtDataControlSourceV1>,
+        granted: Option<Serial>,
+    ) {
+        let offered = self.offered.clone();
+        P::of(self).control(source, granted, offered.as_ref());
+    }
+
+    /// A data-control device of `client`'s kept, and told both selections
+    /// at once. A client past [`quota::DATA_DEVICES`] of them on one seat is
+    /// ended with `wl_display.no_memory`, as for every other kind of data
+    /// device: each is told every change of either selection.
+    pub(crate) fn add_control(
+        &mut self,
+        client: &Client,
+        handle: &DisplayHandle,
+        device: ExtDataControlDeviceV1,
+    ) {
+        let held = self
+            .clipboard
+            .controls
+            .iter()
+            .filter(|held| is_of(*held, &client.id()))
+            .count();
+        if held >= quota::DATA_DEVICES {
+            exhausted(
+                client,
+                handle,
+                &format!(
+                    "a client may make {} data-control devices of a seat",
+                    quota::DATA_DEVICES
+                ),
+            );
+            return;
+        }
+        self.clipboard.add_control(device.clone());
+        self.primary.add_control(device);
+    }
+
+    /// A data-control device forgotten: destroyed, or its client gone.
+    pub(crate) fn remove_control(&mut self, device: &ExtDataControlDeviceV1) {
+        self.clipboard.remove_control(device);
+        self.primary.remove_control(device);
     }
 
     /// Both selections unset, as [`Selection::unset`] unsets each.
@@ -360,16 +635,32 @@ impl Selections {
 
     /// `source` went: where it was the selection of its protocol, there is
     /// none, and the client with the focus is told so.
-    pub(crate) fn source_gone<P: Protocol>(&mut self, source: &P::Source) {
+    pub(crate) fn source_gone<P: Protocol>(&mut self, source: &Source<P::Source>) {
         let offered = self.offered.clone();
         P::of(self).source_gone(source, offered.as_ref());
     }
 
     /// Whether an offer of `source` made to `client` is still answered, as
     /// [`Selection::serves`] answers.
-    pub(crate) fn serves<P: Protocol>(&mut self, source: &P::Source, client: &ClientId) -> bool {
+    pub(crate) fn serves<P: Protocol>(
+        &mut self,
+        source: &Source<P::Source>,
+        client: &ClientId,
+    ) -> bool {
         let offered = self.offered.clone();
         P::of(self).serves(source, client, offered.as_ref())
+    }
+
+    /// `source`, of the protocol `P`, offered [`SECRET_MARK`]: told as
+    /// [`Selection::marked`] tells it.
+    pub(crate) fn marked<P: Protocol>(&mut self, source: &Source<P::Source>) {
+        P::of(self).marked(source);
+    }
+
+    /// Whether a data-control offer of `source` is still answered, as
+    /// [`Selection::serves_control`] answers.
+    pub(crate) fn serves_control<P: Protocol>(&mut self, source: &Source<P::Source>) -> bool {
+        P::of(self).serves_control(source)
     }
 
     /// The keyboard's focus moved to a client that may be offered the
@@ -387,8 +678,12 @@ impl Selections {
         self.primary.offer_to(client);
     }
 
-    /// Everything let go: the seat goes.
+    /// Everything let go: the seat goes. Each data-control device is told
+    /// it is `finished`, as the seat it controls is gone.
     pub(crate) fn clear(&mut self) {
+        for device in &self.clipboard.controls {
+            device.finished();
+        }
         self.clipboard.clear();
         self.primary.clear();
         self.offered = None;
@@ -415,7 +710,7 @@ impl SeatState {
 
 /// The client of `surface`, the keyboard's focus, that the selections are
 /// offered to: none for none, and none for the lock screen (decision 0303,
-/// item 4).
+/// item 4) and the clipboard history ([`may_be_offered`]).
 pub(crate) fn offered_client(surface: Option<&WlSurface>) -> Option<ClientId> {
     let client = surface?.client()?;
     may_be_offered(&client).then(|| client.id())
@@ -445,12 +740,16 @@ pub(crate) fn seat_of(client: &Client, handle: &DisplayHandle, seat: &WlSeat) ->
 /// descriptor drops, and no byte of the data passes here (R22.37).
 pub(crate) fn forward<P: Protocol>(
     live: bool,
-    source: &P::Source,
+    source: &Source<P::Source>,
     mime_type: WireString,
     fd: BorrowedFd<'_>,
 ) {
-    if live && P::offers(source, mime_type.as_str()) {
-        P::send(source, mime_type, fd);
+    if !(live && offers::<P>(source, mime_type.as_str())) {
+        return;
+    }
+    match source {
+        Source::Own(source) => P::send(source, mime_type, fd),
+        Source::Control(source) => source.send(mime_type, fd),
     }
 }
 
@@ -459,7 +758,7 @@ pub(crate) fn forward<P: Protocol>(
 /// source alive, still the selection, and `client` still offered it.
 pub(crate) fn still_offered<P: Protocol>(
     seat: &Weak<Mutex<Inner>>,
-    source: &P::Source,
+    source: &Source<P::Source>,
     client: &ClientId,
 ) -> bool {
     source.is_alive()
@@ -469,9 +768,16 @@ pub(crate) fn still_offered<P: Protocol>(
 }
 
 /// Whether `client` may be made an offer, of a selection or a drag: any
-/// but the lock screen.
+/// but the lock screen (decision 0303, item 4) and the clipboard history,
+/// which is told the selections by data-control alone, where one marked
+/// sensitive is told as none (item 7) -- offered them on its window's
+/// devices, it would be offered a secret whenever its window had the
+/// keyboard.
 pub(crate) fn may_be_offered(client: &wayland_server::Client) -> bool {
-    access::role_of(client) != Some(ShellRole::Lock)
+    !matches!(
+        access::role_of(client),
+        Some(ShellRole::Lock | ShellRole::ClipboardHistory)
+    )
 }
 
 /// What a source of either selection carries: the mime types its client
@@ -482,6 +788,17 @@ pub(crate) struct Offered {
     pub(crate) mime_types: Vec<WireString>,
     /// The seat the source was made a selection or a drag of.
     pub(crate) seat: Option<Weak<Mutex<Inner>>>,
+}
+
+/// `source`, a client's of the protocol `P` used on `seat`, offered
+/// [`SECRET_MARK`]: the seat's selection of `P` is told it is marked
+/// ([`Selections::marked`]).
+pub(crate) fn mark_offered<P: Protocol>(seat: Option<&Weak<Mutex<Inner>>>, source: &P::Source) {
+    if let Some(seat) = seat.and_then(Weak::upgrade) {
+        locked(&seat)
+            .selections
+            .marked::<P>(&Source::Own(source.clone()));
+    }
 }
 
 impl Offered {

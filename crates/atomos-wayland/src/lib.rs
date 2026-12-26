@@ -19,7 +19,8 @@
 //! [`primary_selection`] the selection a middle click pastes, both served
 //! by the one implementation of a selection in [`selection`] -- offered to
 //! the client with the keyboard's focus alone, never held by the
-//! compositor --, [`text_input`] a
+//! compositor --, [`data_control`] the clipboard history's view of both,
+//! [`text_input`] a
 //! client's text field and [`input_method`] the input method that writes
 //! into it, with the [`virtual_keyboard`] it types keys it did not take
 //! with, [`shell`] atomos's private protocol with its own shell's
@@ -58,6 +59,7 @@ pub mod access;
 pub mod activation;
 pub mod clients;
 pub mod compositor;
+pub mod data_control;
 pub mod data_device;
 pub mod descriptors;
 pub mod fractional_scale;

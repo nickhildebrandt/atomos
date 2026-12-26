@@ -910,6 +910,31 @@ fn the_dialog_is_granted_no_activation_token_without_a_press() {
     );
 }
 
+/// Verifies: R22.34. Technique: partition. Oracle: specification.
+///
+/// Roadmap M22.161: the clipboard history, a component that launches
+/// nothing, holds no privilege of activation either -- its token asked
+/// without a press, handed to another client, activates nothing.
+#[test]
+fn the_clipboard_history_is_granted_no_activation_token_without_a_press() {
+    let mut world = World::new(60_000);
+    let first = world.shown(200, 160, RED);
+    let second = world.shown(100, 80, GREEN);
+    let mut history = world.shell(ShellRole::ClipboardHistory);
+    let refused = world.as_guest(&mut history, |world| {
+        let activation: XdgActivationV1 = world.bind("xdg_activation_v1", 1);
+        let asked = activation.get_activation_token(&world.handle(), ());
+        asked.commit();
+        world.until(|told| !told.tokens.is_empty(), "the token");
+        world.told.tokens[0].clone()
+    });
+    let activation: XdgActivationV1 = world.bind("xdg_activation_v1", 1);
+    activation.activate(common::wire(&refused), &first.surface);
+    world.pump();
+    world.pump();
+    assert_eq!(active(&world), Some(id(&second.surface)));
+}
+
 /// Verifies: R18.6. Technique: state-transition. Oracle: specification.
 ///
 /// Roadmap M22.227 (input to it alone, from its first frame). A second
