@@ -145,6 +145,8 @@ them, and the first that matches decides:
         |
   <feed>.threats.atomos.ts13.de  each feed's zone        -> NXDOMAIN, logged
         |
+  absent.atomos.ts13.de        beneath any zone above, what none holds -> NXDOMAIN, logged
+        |
         v
   answered as it was
 ```
@@ -162,6 +164,34 @@ tells it from a name that does not exist; an answer refused for an address a
 feed lists keeps recursion available, as Unbound answers response-IP
 refusals, and only the log tells it from a name that does not exist. A client of an allowance scoped to networks is told
 apart by a tag, its network's by its range.
+
+**Beneath the zones, nothing leaves.** Unbound holds each zone of a policy's
+as an authority's zone, and resolves a name beneath an authority's zone by
+itself, from the root's servers, in the clear, unless a zone forwarded stands
+at that very name: it punches a hole in its forwarding at every such zone
+(`make_auth_holes` in its `iter_fwd.c`; `forward-first: no` on `.` does not
+reach it). So it did, until 2026-12-26 (rootleak): with its resolvers over
+TLS out of reach and no feed fetched yet, a router asked the root's servers
+in plain DNS for the canary of Feodo's zone and for Feodo's version -- the
+claims `dns:threats/feodo` and `dns:threats/feodo/version` asking them -- and
+with its resolvers in reach it would have, for any name beneath its zones
+that no zone held. Never for a name a client asks elsewhere: those were
+forwarded as written. Since then, each zone of a policy's is written beside
+its cover, a zone forwarded at its name to the machine's resolvers, by the one
+writer of the fragment's zones; and the last zone, `absent.atomos.ts13.de`,
+holds every name beneath each zone above and beneath itself, answered
+NXDOMAIN here and logged `rpz: applied [absent] <name>`: the machine's own
+names, asked of nobody, not even its resolvers. A feed fetched later comes
+first: its zone is read again as the fetcher keeps it, and its canary is its
+own refusal from the next question on, since a zone's answer is no answer
+Unbound keeps in its cache. Meanwhile a name of the world fails, SERVFAIL. No
+log says which name, as no log of a client's question is kept but a refusal's
+(decision 0089): Unbound 1.26.3 tells the asking client the reason for such a
+failure, as an Extended DNS Error, only where it is told to log the reasons
+too (`log-servfail`), so the client is told none. Which resolver is out of
+reach the machine's claims say, asking each resolver themselves over TLS,
+`dns:reaches/<address>`; a running machine says it nowhere yet (roadmap
+M7.89).
 
 ## Parameters
 
@@ -429,6 +459,25 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 - `unbound_asks_over_tls_as_the_build_says_or_not_at_all`: the
   [TLS](#over-tls) the build writes, against an upstream of the test's own in
   eight shapes.
+- `unbound_asks_nothing_in_the_clear_while_its_resolvers_over_tls_are_out_of_reach`
+  (`threats`): the club's router, its resolvers over TLS resetting every
+  connection and no feed fetched, asked for a name beneath each of its zones
+  of a policy's and one of the world's, the kernel counting what leaves its
+  uplink: every name beneath the zones `NXDOMAIN`, logged as absent, and
+  forwarded were it resolved (`unbound-control lookup`), the world's
+  `SERVFAIL`, with no reason told the client and nothing of it in the log,
+  and not one packet to port 53; the feed fetched and its zone read again, its canary
+  its own refusal ([Response policy
+  zones](#response-policy-zones)). Before the cover, 67 packets left for the
+  root's servers.
+- `cut_off::a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_clear`
+  (QEMU, `atomos-cli`): the wired router, its feeds Feodo Tracker's and
+  Spamhaus DROP's, booted with the prober as its world, whose resolvers
+  answer in the clear alone, so that every connection to port 853 is refused
+  from the router's first frame on and no feed is fetched: neither resolver
+  reached, `dns:nothing_in_the_clear` held, and QEMU's capture of its way
+  out, from its first boot through Unbound's start and every claim asked,
+  judged by `traffic:encrypted`'s classification with no finding.
 - `a_neighbour_s_names_fail_from_the_network_while_their_breakers_hold`:
   the router's Unbound across a pair of cards from a client on its network,
   asked with `dig` for its neighbour's name and whole name: the address,
@@ -455,6 +504,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:asks_nowhere_else` | L1 | `unbound.conf` says `forward-first: no` |
 | `dns:asks_the_project/<zone>` | L1 | Where the machine runs its own resolver and is on networks the project's machines run: `unbound.conf` forwards `<zone>` -- the instance's domain, or a reverse zone of such a network -- to exactly the resolvers of those machines that answer it, `forward-first: no` |
 | `dns:over_tls`, `dns:tls_protocol` | L1 | Asked over TLS: `forward-tls-upstream: yes`, `tls-protocols: "TLSv1.3"` |
+| `dns:nothing_in_the_clear` | L4 | Asked over TLS: for the claim's moment, what leaves for port 853 refused at once (a reset) and what would leave for port 53 counted and kept from the wire, in a table of nftables' of its own -- but what goes to the project's resolvers, which it asks for the project's zones in the clear by design and neither cuts nor counts; Unbound started again under the cut (`systemctl restart`), the time its start took said beside the count; a name it does not hold asked beneath every zone `unbound-control list_auth_zones` names, and one of the world's, each answered; nothing counted; the table taken away and Unbound read again on every way out, two minutes at most. Broken by a zone of a policy's told it without its cover |
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `unbound.conf` says `interface: 127.0.0.1` |
 | `dns:answers_its_own_name` | L3 | With no way out: its own name answered (Q-268). Broken by stopping Unbound |
