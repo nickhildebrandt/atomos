@@ -48,7 +48,6 @@ workloads:
         path: /srv/uploads
     uses:
       - workload: mailer
-    own_access: false
   - name: mailer
     image: registry.example.org/mailer@sha256:9e0a1b2c3d4e5f60718293a4b5c6d7e8f90112233445566778899aabbccddeef
     replicas: 2
