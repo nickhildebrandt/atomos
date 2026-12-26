@@ -1196,9 +1196,20 @@ fn rotated(vault: &atomos_vault::project::Vault) -> Vec<[String; 2]> {
 /// How what the compartment `compartment` keeps is made anew where somebody
 /// who could read it may hold a copy (Q-489): a machine's own vault and its
 /// passphrase, by taking the compartment out, the next build, and the
-/// machine installed anew from it.
+/// machine installed anew from it; a key the project signs with, by its
+/// rotation.
 fn kept_anew(compartment: &atomos_vault::compartment::Compartment) -> String {
-    let machine = compartment.machine_name();
+    let machine = match compartment.kept() {
+        atomos_vault::compartment::Kept::Machine(machine) => machine,
+        atomos_vault::compartment::Kept::Signing(key) => {
+            return format!(
+                "the project's {}: made anew by `atomos vault rotate {}`, then `atomos build` of \
+                 every machine, whose images carry what it issued",
+                crate::vault::signing_said(key),
+                key.word()
+            );
+        }
+    };
     format!(
         "{machine}'s own vault and the passphrase it opens with, from which its runtime \
          vault's and its pools' keys are derived: made anew by `atomos vault remove <project> \
@@ -1221,17 +1232,13 @@ fn rotation(entry: &str, generated: bool) -> String {
              administrator's computer"
         );
     }
-    if let Some(site) = entry.strip_prefix(atomos_vault::authority::CLUSTER_ENTRY) {
+    if let Some(site) = entry.strip_prefix(atomos_pki::authority::CLUSTER_ENTRY) {
         return format!(
             "the authorities of {site}'s cluster: kept for the cluster's life, never rotated \
              (roadmap M18.13)"
         );
     }
-    if generated
-        || entry == "ca_root"
-        || entry.starts_with("wireguard_")
-        || entry.starts_with("backup_")
-    {
+    if generated || entry.starts_with("wireguard_") || entry.starts_with("backup_") {
         return format!("made by atomos: `atomos vault rotate {entry}`");
     }
     format!("put in by a person: change it where it is used, then `atomos vault set {entry}`")
@@ -1895,6 +1902,14 @@ mod tests {
             super::kept_anew(&Compartment::machine("gw").expect("a machine's"))
                 .contains("`atomos vault remove <project> machines/gw`")
         );
+        assert_eq!(
+            super::kept_anew(&Compartment::signing(
+                atomos_vault::compartment::Signing::CaRoot
+            )),
+            "the project's CA root, which signs every machine's issuing intermediate: made anew \
+             by `atomos vault rotate ca_root`, then `atomos build` of every machine, whose \
+             images carry what it issued"
+        );
         // Each entry, then each compartment; and a vault of neither said.
         let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
         let mut vault = atomos_vault::project::Vault::create(&[key.public().expect("public")])
@@ -1924,7 +1939,7 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["isp", "machines/gw"]
         );
-        assert!(rotation("ca_root", true).contains("atomos vault rotate ca_root"));
+        assert!(rotation("ca_issuing_gw", true).contains("atomos vault rotate ca_issuing_gw"));
         assert!(rotation("wireguard_vpn", false).contains("atomos vault rotate"));
         assert!(rotation("backup_pull_keeper", false).contains("atomos vault rotate"));
         assert!(rotation("backup_host_gw", false).contains("atomos vault rotate"));

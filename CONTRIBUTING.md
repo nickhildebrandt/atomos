@@ -1426,7 +1426,7 @@ can test.
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
 | `atomos-git-configuration` | The one reader of Git's configuration file, `.git/config`, read as Git reads it -- sections, subsections, variables and their values, every refusal at Git's line -- and a value written in its grammar, so that what atomos tells a repository reads back as meant |
-| `atomos-pki` | The project CA's certificate profiles (decision 0346): one profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, and chain verification for a profile's handshake and names |
+| `atomos-pki` | The project CA (decision 0346, Q-485): one certificate profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, chain verification for a profile's handshake and names, and the authorities that issue -- the project's root, each machine's issuing intermediate, a router pair's and a cluster's |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 | `atomos-user-database` | systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account |
 
@@ -9125,11 +9125,20 @@ everything. Caddy went with the apps (F12, 2026-12-08); in a cluster, Traefik
 and cert-manager are the ACME client once they are built
 ([decision 0047](docs/decisions/0047-k3s-and-the-cluster-stack.md)).
 
-- Until then, every certificate a machine serves is the internal CA's:
-  `atomos-keyring` issues it from the vault's root at every start and again
-  before it ends -- the time server's for NTS -- and
-  every machine of the project trusts the root
-  ([trust](docs/modules/trust.md)).
+- Until then, every certificate a machine serves is the internal CA's.
+  The CA's root is in no machine's vault: it is kept in the project's
+  vault alone, in the compartment `signing/ca_root`, and every machine of
+  the project trusts its certificate ([trust](docs/modules/trust.md)).
+  The build is the root's ceremony: it issues each machine that serves
+  such a certificate an issuing intermediate of its own,
+  `ca_issuing_<machine>`, held to the instance's domain, lasting ninety
+  days and issued again with sixty left, carried in that machine's vault
+  alone; `atomos-keyring` issues the server's certificate from it at
+  every start and again before it ends -- the time server's for NTS
+  ([decision 0392](docs/decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)).
+  The intermediate's key held in the machine's vault, not born in its
+  TPM, is a named debt against Q-343 and Q-489 (roadmap M4.207), and NTS
+  its one user: nothing new issues from a vault-held intermediate.
 - One server is taken by its key, for now, not by a name a CA vouches
   for: a machine's receiver of pushed versions, which `atomos publish`
   takes by the public half of the key the project made for that machine in
@@ -9142,8 +9151,11 @@ and cert-manager are the ACME client once they are built
   machine name, and the client checks the CA and the name (M18.32). The
   certificate the receiver shows today is made over the key as it starts
   and says nothing a client reads.
-- Tests never reach a real ACME server; the keyring's expiry watch speaks
-  before the root runs out.
+- Tests never reach a real ACME server. The keyring's expiry watch speaks
+  from thirty days before the machine's intermediate runs out, and
+  `atomos validate` and `atomos build` say `ca-root-ending`
+  ([the finding](docs/warnings/ca-root-ending.md)) from sixty days before
+  the root does.
 
 **Status:** built for NTS; ACME waits for the cluster.
 

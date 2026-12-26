@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What a project derives rather than a person types (round 16, M3.5): the
-//! internal CA's root (Q-134, as Q-201 changed it), the `WireGuard` keys --
+//! project's CA root (Q-485), kept in the vault's compartment
+//! `signing/ca_root` and never in a machine's vault, and the issuing
+//! intermediate it issues each machine that serves TLS (roadmap M4.59) --
+//! issued again in its last [`ISSUED_AGAIN_WITHIN`] days -- the `WireGuard` keys --
 //! each access's server key (Q-132 3a) and each end's of a link (Q-274) --
 //! the key each machine's receiver of pushed versions answers with
 //! (decision 0098), the certificate each machine proves who it is with to
@@ -12,10 +15,10 @@
 //! with -- and the project's SSH host authority (decision 0268), which
 //! certifies each machine's own host key.
 //!
-//! Each is an entry of the project's vault and a public file beside the
-//! project's keys: the root's certificate, which a device is given to
-//! trust, or a key's public half, which its peers -- or the other end of a
-//! backup -- are configured with. A build makes
+//! Each is an entry of the project's vault -- the root a compartment of it
+//! -- and a public file beside the project's keys: a certificate, which a
+//! device is given to trust, or a key's public half, which its peers -- or
+//! the other end of a backup -- are configured with. A build makes
 //! what the machine it builds needs and the vault lacks, once, and says so in
 //! its summary; `atomos vault rotate` makes one anew in place of the one the
 //! vault holds. Nobody puts one in by hand -- `vault set` refuses their names
@@ -32,7 +35,9 @@ use atomos_config::schema::vault::{self, CA_ROOT};
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_node::settings::RENEWED_WITHIN;
 use atomos_output::{Route, Summary};
+use atomos_pki::authority::{ISSUED_AGAIN_WITHIN, Root};
 use atomos_secret::SecretBox;
+use atomos_vault::compartment::{Body, Compartment, Signing};
 
 use crate::reading::Place;
 
@@ -71,14 +76,29 @@ pub(crate) struct Key {
 }
 
 impl Key {
-    /// The internal CA's root.
+    /// The project's CA root, by the name it is rotated by: kept as the
+    /// compartment `signing/ca_root`, never as an entry.
     fn root() -> Self {
         Self {
             entry: CA_ROOT.to_owned(),
             file: CA_ROOT_FILE.to_owned(),
             by: CA_ROOT.to_owned(),
-            what: "the internal CA's root".to_owned(),
+            what: "the project's CA root".to_owned(),
             kind: KeyKind::InternalRoot,
+        }
+    }
+
+    /// The issuing intermediate of `machine` (Q-485, roadmap M4.59).
+    fn issuing(machine: &str) -> Self {
+        Self {
+            entry: vault::issuing_entry(machine),
+            file: vault::issuing_file(machine),
+            // Issued by the root: the root made anew makes it anew in the
+            // same run, after the root, so that no machine serves under an
+            // intermediate a device trusting the new root refuses.
+            by: CA_ROOT.to_owned(),
+            what: format!("the intermediate {machine} issues its servers' certificates from"),
+            kind: KeyKind::IssuingIntermediate,
         }
     }
 
@@ -208,9 +228,19 @@ impl Key {
         }
     }
 
-    /// Whether it is the internal CA's root.
+    /// Whether it is the project's CA root.
     fn is_root(&self) -> bool {
         self.kind == KeyKind::InternalRoot
+    }
+
+    /// Whether it is issued by the root and issued again in its last days:
+    /// read for when it ends.
+    fn lapses(&self) -> Option<i64> {
+        match self.kind {
+            KeyKind::TelemetryClient => Some(RENEWED_WITHIN),
+            KeyKind::IssuingIntermediate => Some(ISSUED_AGAIN_WITHIN),
+            _ => None,
+        }
     }
 
     /// A new one for the project whose file is `project`, whose vault --
@@ -224,17 +254,18 @@ impl Key {
         match self.kind {
             KeyKind::InternalRoot => {
                 let (instance, domain) = instance(project)?;
-                let root = atomos_vault::authority::Root::made(
-                    &instance,
-                    &domain,
-                    std::time::SystemTime::now(),
-                )?;
+                let root = Root::made(&instance, &domain, std::time::SystemTime::now())?;
                 Ok((root.entry()?, root.certificate()?))
+            }
+            KeyKind::IssuingIntermediate => {
+                let issuing = root_of(vault)?.issuing(std::time::SystemTime::now())?;
+                Ok((issuing.entry(), issuing.certificate().to_owned()))
             }
             KeyKind::PairAuthority => {
                 let (instance, domain) = instance(project)?;
-                let authority = atomos_vault::authority::Root::made_for_a_pair(
-                    &format!("{instance} pair {}", self.by),
+                let authority = atomos_pki::authority::PairAuthority::made(
+                    &instance,
+                    &self.by,
                     &domain,
                     std::time::SystemTime::now(),
                 )?;
@@ -243,10 +274,10 @@ impl Key {
             KeyKind::ClusterAuthority => {
                 let site = self
                     .entry
-                    .strip_prefix(atomos_vault::authority::CLUSTER_ENTRY)
+                    .strip_prefix(atomos_pki::authority::CLUSTER_ENTRY)
                     .context("a cluster's entry names its site")?;
                 let cluster =
-                    atomos_vault::authority::Cluster::made(site, std::time::SystemTime::now())?;
+                    atomos_pki::authority::Cluster::made(site, std::time::SystemTime::now())?;
                 Ok((cluster.entry(), cluster.servers().to_owned()))
             }
             KeyKind::WireGuardAccess | KeyKind::WireGuardLink => {
@@ -281,10 +312,7 @@ impl Key {
                 Ok((authority.entry()?, format!("{}\n", authority.public()?)))
             }
             KeyKind::TelemetryClient => {
-                let root = vault
-                    .get(CA_ROOT)
-                    .context("the internal CA's root, which issues it, is not in the vault")?;
-                let root = atomos_vault::authority::Root::read(root.expose_secret())?;
+                let root = root_of(vault)?;
                 let machine = self
                     .entry
                     .strip_prefix("telemetry_")
@@ -308,25 +336,30 @@ impl Key {
     }
 }
 
-/// Every key the machine `config` describes needs: the root where its clock
-/// or its database is certified by the internal CA, or where it trusts the
-/// instance's root (Q-263, Q-264); the server key of each access it serves;
+/// Every key the machine `config` describes needs: its issuing intermediate
+/// where its clock is certified by the project's CA (Q-263), and the root
+/// where it is issued one, ships its journal under a certificate the root
+/// issues, or trusts the root (Q-264); the server key of each access it
+/// serves;
 /// and both ends' keys of each link it is an end of, the other end's public
 /// half being what its own tunnel is configured with.
 pub(crate) fn needed(config: &Config) -> Vec<Key> {
     let mut out = Vec::new();
-    let ships = config
-        .references()
+    let references = config.references();
+    let ships = references
         .iter()
         .any(|reference| reference.entry == telemetry::entry(&config.name.value));
-    if config.trust.is_some()
-        || ships
-        || config
-            .references()
-            .iter()
-            .any(|reference| reference.entry == CA_ROOT)
-    {
+    let issuing = vault::issuing_entry(&config.name.value);
+    let issues = references
+        .iter()
+        .any(|reference| reference.entry == issuing);
+    if config.trust.is_some() || ships || issues {
         out.push(Key::root());
+    }
+    // The intermediate it issues its servers' certificates from, issued by
+    // the root above (roadmap M4.59): where its vault carries it.
+    if issues {
+        out.push(Key::issuing(&config.name.value));
     }
     // The certificate it ships its journal with, issued by the root above
     // (roadmap M7.5): where its vault carries it.
@@ -420,15 +453,16 @@ pub(crate) fn needed(config: &Config) -> Vec<Key> {
 /// no secret of its own is not asked for a passphrase to make what another
 /// machine's build makes, and its image trusts the root once it is built
 /// after that one (`instance-root-not-made` says so until then). A machine
-/// whose vault carries its telemetry certificate needs the root that
-/// issues it, however its vault opens.
+/// whose vault carries its telemetry certificate or its issuing
+/// intermediate needs the root that issues them, however its vault opens.
 fn for_the_build(config: &Config) -> Vec<Key> {
     let opens = config.vault.is_some();
     let telemetry = telemetry::entry(&config.name.value);
+    let issuing = vault::issuing_entry(&config.name.value);
     let refers = config
         .references()
         .iter()
-        .any(|reference| reference.entry == CA_ROOT || reference.entry == telemetry);
+        .any(|reference| reference.entry == telemetry || reference.entry == issuing);
     needed(config)
         .into_iter()
         .filter(|key| !key.is_root() || refers || opens)
@@ -448,16 +482,35 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>, Erro
     if !vault.exists() {
         return Ok(Vec::new());
     }
-    let held = crate::vault::names(vault)?;
+    let (held, compartments) = crate::vault::names_and_compartments(vault)?;
+    let root = Compartment::signing(Signing::CaRoot);
     let mut out: Vec<Key> = Vec::new();
     for key in needed {
         let file = keys.join(&key.file);
         if out.contains(&key) {
             continue;
         }
-        if held.contains(&key.entry) {
-            // A certificate in its last days is issued again (M7.5).
-            if key.kind == KeyKind::TelemetryClient && lapsing(&file)? {
+        let kept = if key.is_root() {
+            compartments.contains(&root)
+        } else {
+            held.contains(&key.entry)
+        };
+        if kept {
+            let root = keys.join(CA_ROOT_FILE);
+            // A certificate in its last days is issued again (M7.5, M4.59)
+            // -- where the root outlives it: one the root's end cuts short
+            // would be cut short again, and the root's own end is the
+            // remedy (`atomos vault rotate ca_root`). And an intermediate
+            // another root issued -- kept while its machine served nothing
+            // as `atomos vault rotate ca_root` made the root anew -- which
+            // no device that trusts this root takes.
+            let lapsing = match key.lapses() {
+                Some(days) => lapsing(&file, days)? && !ends_with_the_root(&file, &root)?,
+                None => false,
+            };
+            if lapsing
+                || (key.kind == KeyKind::IssuingIntermediate && !issued_by_the_root(&file, &root)?)
+            {
                 out.push(key);
             }
             continue;
@@ -478,24 +531,75 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>, Erro
     Ok(out)
 }
 
-/// Whether the certificate in `file` ends within [`RENEWED_WITHIN`] days,
-/// or is not there to say when it ends.
-fn lapsing(file: &Path) -> Result<bool, Error> {
+/// Whether the certificate in `file` ends within `days` days, or is not
+/// there to say when it ends.
+fn lapsing(file: &Path, days: i64) -> Result<bool, Error> {
     let Ok(pem) = std::fs::read(file) else {
         return Ok(true);
     };
-    let ends = atomos_vault::authority::ends_of(&pem)
+    let ends = atomos_pki::authority::ends_of(&pem)
         .with_context(|| format!("reading when {} ends", file.display()))?;
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |since| {
             i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
         });
-    Ok(ends - now < RENEWED_WITHIN * 24 * 60 * 60)
+    Ok(ends - now < days * 24 * 60 * 60)
+}
+
+/// Whether the certificate in `file` ends when the root whose certificate
+/// is `root` does, or after: issued by it again, it would end no later.
+/// Not where either is not there to say.
+fn ends_with_the_root(file: &Path, root: &Path) -> Result<bool, Error> {
+    let (Ok(issued), Ok(rooted)) = (std::fs::read(file), std::fs::read(root)) else {
+        return Ok(false);
+    };
+    let ends = |pem: &[u8], path: &Path| {
+        atomos_pki::authority::ends_of(pem)
+            .with_context(|| format!("reading when {} ends", path.display()))
+    };
+    Ok(ends(&issued, file)? >= ends(&rooted, root)?)
+}
+
+/// Whether the certificate in `file` was issued by the root whose
+/// certificate is `root`. Not where the certificate is not there -- which
+/// [`lapsing`] issues again -- and so where the root is not there to say.
+fn issued_by_the_root(file: &Path, root: &Path) -> Result<bool, Error> {
+    let Ok(issued) = std::fs::read(file) else {
+        return Ok(true);
+    };
+    let Ok(rooted) = std::fs::read(root) else {
+        return Ok(true);
+    };
+    atomos_pki::authority::issued_by(&issued, &rooted).with_context(|| {
+        format!(
+            "reading whether {} issued {}",
+            root.display(),
+            file.display()
+        )
+    })
+}
+
+/// The project's CA root, from the compartment `signing/ca_root` of the
+/// open project's `vault`: what issues each machine's intermediate and the
+/// certificates machines ship their journals with.
+///
+/// # Errors
+///
+/// A vault that keeps no root, or one that does not read.
+pub(crate) fn root_of(vault: &atomos_vault::project::Vault) -> Result<Root, Error> {
+    let compartment = Compartment::signing(Signing::CaRoot);
+    let body = vault.compartment(&compartment)?;
+    anyhow::ensure!(
+        !body.is_empty(),
+        "the project's vault keeps no {compartment}, the CA root that issues it: a build of a \
+         machine that needs it makes it"
+    );
+    Ok(Root::read(body.get(Signing::ENTRY)?.expose_secret())?)
 }
 
 /// The instance's name and domain, from the project's file `project`: what
-/// the internal CA's root is made for.
+/// the project's CA root is made for.
 fn instance(project: &Path) -> Result<(String, String), Error> {
     let display = project.display().to_string();
     let source = crate::reading::hand_written(project)?;
@@ -534,9 +638,19 @@ pub(crate) fn renewed(
     let mut public = Vec::with_capacity(keys.len());
     for key in keys {
         let (secret, shown) = key.made(&project, &vault)?;
-        vault
-            .put_generated(&key.entry, &secret)
-            .context("putting it in")?;
+        if key.is_root() {
+            // A compartment of its own, which no machine's vault is made
+            // of (Q-485).
+            let mut body = Body::default();
+            body.put(Signing::ENTRY, secret.expose_secret())?;
+            vault
+                .keep(&Compartment::signing(Signing::CaRoot), &body)
+                .context("keeping it")?;
+        } else {
+            vault
+                .put_generated(&key.entry, &secret)
+                .context("putting it in")?;
+        }
         public.push(shown);
     }
     guard
@@ -549,6 +663,12 @@ pub(crate) fn renewed(
             Ok(directory.join(&key.file))
         })
         .collect()
+}
+
+/// `keys` in the order they are made: each root before what it issues,
+/// which a root made anew in the same run issues anew under itself.
+pub(crate) fn in_issuing_order(keys: &mut [Key]) {
+    keys.sort_by_key(|key| !key.is_root());
 }
 
 /// One key a build made: what it is, and where its two parts are.
@@ -730,7 +850,8 @@ pub(crate) fn told(made: &[Made], summary: &mut Summary) {
 mod tests {
     use std::path::Path;
 
-    use atomos_cryptography::policy::keys::KeyKind;
+    use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
+    use atomos_cryptography::policy::keys::{Home, KeyKind};
     use atomos_output::Summary;
     use atomos_vault::administrator::PrivateKey;
     use atomos_vault::project;
@@ -775,13 +896,15 @@ mod tests {
     #[test]
     fn every_key_the_project_derives_is_of_a_kind_its_vault_keeps() {
         // Verifies: Q-489 and M4.62: what a build derives into the
-        // project's vault is of a kind the register keeps there, and its
-        // vault is where the register says the kind is today.
+        // project's vault is of a kind the register keeps there -- an entry
+        // of it, or a compartment -- and its vault is where the register
+        // says the kind is today.
         // Class: C.
         // Technique: property over every constructor of a derived key
         // (oracle: the register's places of each kind).
         for key in [
             Key::root(),
+            Key::issuing("gw"),
             Key::access("vpn"),
             Key::end("tunnel", "gw"),
             Key::receiver("gw"),
@@ -798,10 +921,53 @@ mod tests {
                 key.kind
                     .row()
                     .kept
-                    .contains(&atomos_cryptography::policy::keys::Place::ProjectVault),
+                    .iter()
+                    .any(|place| Home::Vault.holds(*place)),
                 "{key:?}"
             );
         }
+    }
+
+    #[test]
+    fn a_kept_certificate_or_root_not_there_is_taken_as_the_root_s_and_a_damaged_one_refused() {
+        // Verifies: Q-485 and roadmap M4.59 -- what a build reads of a
+        // machine's issuing intermediate kept beside the project's keys.
+        // Technique: error guessing -- the certificate missing, the root
+        // missing, and a file that holds no certificate (oracle: a missing
+        // certificate is issued again as missing, so nothing is said of
+        // its root; a damaged one is refused, naming the file and what was
+        // read).
+        let at = tempfile::tempdir().expect("a directory of the test's own");
+        let now = std::time::SystemTime::now();
+        let root =
+            atomos_pki::authority::Root::made("office", "office.example.com", now).expect("a root");
+        let rooted = at.path().join(CA_ROOT_FILE);
+        std::fs::write(&rooted, root.certificate().expect("its certificate")).expect("written");
+        let issued = at.path().join("ca-issuing-gw.crt");
+        std::fs::write(&issued, root.issuing(now).expect("issued").certificate()).expect("written");
+        let missing = at.path().join("ca-issuing-none.crt");
+        // Its own root's, ending before it; not there, nothing to say.
+        assert!(super::issued_by_the_root(&issued, &rooted).expect("read"));
+        assert!(!super::ends_with_the_root(&issued, &rooted).expect("read"));
+        assert!(super::issued_by_the_root(&missing, &rooted).expect("read"));
+        assert!(super::issued_by_the_root(&issued, &missing).expect("read"));
+        assert!(!super::ends_with_the_root(&missing, &rooted).expect("read"));
+        // A file that holds no certificate.
+        let damaged = at.path().join("ca-issuing-damaged.crt");
+        std::fs::write(&damaged, "no certificate\n").expect("written");
+        let said =
+            |refused: Result<bool, super::Error>| format!("{:#}", refused.expect_err("refused"));
+        assert!(
+            said(super::issued_by_the_root(&damaged, &rooted)).starts_with(&format!(
+                "reading whether {} issued {}: ",
+                rooted.display(),
+                damaged.display()
+            ))
+        );
+        assert!(
+            said(super::ends_with_the_root(&damaged, &rooted))
+                .starts_with(&format!("reading when {} ends: ", damaged.display()))
+        );
     }
 
     #[test]
@@ -848,7 +1014,17 @@ mod tests {
         let public = std::fs::read_to_string(keys.join("wireguard-vpn.pub")).expect("the half");
         assert_eq!(public.trim_end().len(), 44, "{public}");
         let opened = opened(&vault, &key);
-        assert!(opened.holds("ca_root") && opened.holds("wireguard_vpn"));
+        // The root in its compartment of its own, and the key an entry: no
+        // entry is the root, so no machine's vault, which is made of entries
+        // alone, can carry it (Q-485).
+        assert_eq!(opened.names().collect::<Vec<_>>(), ["wireguard_vpn"]);
+        assert_eq!(
+            opened
+                .compartments()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            ["signing/ca_root"]
+        );
         let private = opened.get("wireguard_vpn").expect("held");
         assert_eq!(private.expose_secret().len(), 44, "a key as wg writes one");
 
@@ -952,10 +1128,7 @@ mod tests {
         assert_eq!(made.iter().map(Vec::len).sum::<usize>(), 1, "{made:?}");
         // The certificate beside the keys is the root's the vault holds.
         let opened = opened(&crate::vault::beside(&project), &key);
-        let root = atomos_vault::authority::Root::read(
-            opened.get("ca_root").expect("held").expose_secret(),
-        )
-        .expect("a root");
+        let root = super::root_of(&opened).expect("a root");
         assert_eq!(
             std::fs::read_to_string(keys.join(CA_ROOT_FILE)).expect("its certificate"),
             root.certificate().expect("its certificate")
@@ -1005,6 +1178,137 @@ mod tests {
             .expect("writable again");
         let said = format!("{:#}", refused.expect_err("refused"));
         assert!(said.contains("keeping ca_root in"), "{said}");
+    }
+
+    #[test]
+    fn a_machine_s_issuing_intermediate_is_issued_by_the_root_and_its_chain_verifies_to_it() {
+        // Q-485, roadmap M4.59: the root signs each machine's intermediate
+        // at a build, and stays in its compartment; the intermediate is an
+        // entry the machine's vault carries, and its certificate is a file
+        // beside the project's keys.
+        let (_at, project, _, key) = a_project();
+        let keys = crate::material::beside(&project);
+        let files = renewed(
+            &mut Guard::taken(&project).expect("taken"),
+            &[Key::root(), Key::issuing("gw")],
+            &key,
+        )
+        .expect("made");
+        assert_eq!(
+            files,
+            [keys.join(CA_ROOT_FILE), keys.join("ca-issuing-gw.crt")]
+        );
+        let opened = opened(&crate::vault::beside(&project), &key);
+        assert_eq!(opened.names().collect::<Vec<_>>(), ["ca_issuing_gw"]);
+        let issuing = atomos_pki::authority::Issued::read(
+            opened.get("ca_issuing_gw").expect("held").expose_secret(),
+        )
+        .expect("an issuing intermediate");
+        assert_eq!(
+            std::fs::read_to_string(keys.join("ca-issuing-gw.crt")).expect("its certificate"),
+            issuing.certificate()
+        );
+        // Its certificate is the machine's own, and the root's the anchor
+        // it chains to; a server's certificate it issues chains to it too.
+        let root = super::root_of(&opened).expect("the root");
+        let anchor = atomos_cryptography::certificate::Certificate::read_pem(
+            root.certificate().expect("pem").as_bytes(),
+        )
+        .expect("the root");
+        let intermediate = atomos_cryptography::certificate::Certificate::read_pem(
+            issuing.certificate().as_bytes(),
+        )
+        .expect("the intermediate");
+        assert_eq!(
+            intermediate.subject_common_name().as_deref(),
+            Some("atomos office servers")
+        );
+        let now = std::time::SystemTime::now();
+        let server = issuing
+            .server(&["gw.office.example.com"], now, 86_400)
+            .expect("issued");
+        let chain = atomos_cryptography::certificate::Certificate::read_pem_chain(
+            server.certificate().as_bytes(),
+        )
+        .expect("a chain");
+        atomos_cryptography::certificate::verify(
+            &chain[0],
+            &chain[1..],
+            &[anchor],
+            &atomos_cryptography::certificate::Verification::default(),
+        )
+        .expect("the server's chain verifies to the root");
+        // The policy's ninety days, sized to the monthly updates (Q-485),
+        // never shorter than a device's certificate of 30 days
+        // (D-20261225-1325).
+        let lasts = issuing.ends() - issuing.begins();
+        assert_eq!(lasts, INTERNAL_CERTIFICATES.issuing_days * 24 * 60 * 60);
+        assert!(lasts >= 30 * 24 * 60 * 60);
+    }
+
+    #[test]
+    fn an_issuing_intermediate_is_issued_again_in_its_last_two_months_unless_the_root_ends_with_it()
+    {
+        let (_at, project, _, key) = a_project();
+        let vault = crate::vault::beside(&project);
+        let keys = crate::material::beside(&project);
+        let wanted = vec![Key::root(), Key::issuing("gw")];
+        renewed(&mut Guard::taken(&project).expect("taken"), &wanted, &key).expect("made");
+        // Ninety days ahead: kept, and so is the root.
+        assert_eq!(missing(&vault, &keys, wanted.clone()).expect("read"), []);
+        let file = keys.join("ca-issuing-gw.crt");
+        let now = std::time::SystemTime::now();
+        let days_ago = |days: i64| {
+            now - std::time::Duration::from_secs(
+                u64::try_from(days * 24 * 60 * 60).expect("positive"),
+            )
+        };
+        let made = |root_days: i64| {
+            atomos_pki::authority::Root::made(
+                "office",
+                "office.example.com",
+                days_ago(INTERNAL_CERTIFICATES.root_days - root_days),
+            )
+            .expect("a root")
+        };
+        // An intermediate in the file, issued so that it ends in about
+        // `days` -- an hour less -- by a root that ends in `root_days`,
+        // whose certificate is beside it, or by another root.
+        let ending = |days: i64, root_days: i64, by_another: bool| {
+            let root = made(root_days);
+            std::fs::write(
+                keys.join(CA_ROOT_FILE),
+                root.certificate().expect("its certificate"),
+            )
+            .expect("written");
+            let signer = if by_another { made(root_days) } else { root };
+            let issued = signer
+                .issuing(days_ago(INTERNAL_CERTIFICATES.issuing_days - days))
+                .expect("issued");
+            std::fs::write(&file, issued.certificate()).expect("written");
+            entries(missing(&vault, &keys, wanted.clone()).expect("read"))
+        };
+        assert_eq!(
+            ending(61, 3000, false),
+            Vec::<String>::new(),
+            "two months left"
+        );
+        assert_eq!(
+            ending(60, 3000, false),
+            ["ca_issuing_gw"],
+            "less than two months"
+        );
+        assert_eq!(ending(1, 3000, false), ["ca_issuing_gw"]);
+        // Cut short by the root's end: issued again it would end no later --
+        // the root's rotation is the remedy, said by `ca-root-ending`.
+        assert_eq!(
+            ending(60, 30, false),
+            Vec::<String>::new(),
+            "ends with the root"
+        );
+        // Issued by a root made anew since, however long it lasts: no device
+        // that trusts this root takes it.
+        assert_eq!(ending(80, 3000, true), ["ca_issuing_gw"], "another root's");
     }
 
     #[test]
@@ -1118,6 +1422,186 @@ mod tests {
     }
 
     #[test]
+    fn a_clock_served_over_nts_needs_its_issuing_intermediate_and_the_root_that_issues_it() {
+        // Q-263, Q-485: the clock's NTS keys are issued from the machine's
+        // own intermediate, which the root issues at the build.
+        let serving = atomos_config::recommended::on(
+            "domain: office.example.com\nnetworks:\n  - name: office\n    range: \
+             192.168.10.0/24\n    vlan: 10\n  - name: wan\n    internet: exposed\n",
+            "vault:\n  unlock: passphrase\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+             networks:\n  - network: office\n    role: provider\n  - network: wan\n",
+        )
+        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
+        assert_eq!(entries(needed(&serving)), ["ca_root", "ca_issuing_gw"]);
+        assert_eq!(
+            entries(for_the_build(&serving)),
+            ["ca_root", "ca_issuing_gw"]
+        );
+    }
+
+    /// `from`'s files, and those of its directories, copied into `to`.
+    fn copied(from: &Path, to: &Path) {
+        for entry in std::fs::read_dir(from).expect("the example") {
+            let path = entry.expect("an entry").path();
+            let into = to.join(path.file_name().expect("a name"));
+            if path.is_dir() {
+                std::fs::create_dir(&into).expect("a directory");
+                copied(&path, &into);
+            } else {
+                std::fs::copy(&path, &into).expect("copied");
+            }
+        }
+    }
+
+    /// The machine `name`'s references to a vault-held issuing intermediate,
+    /// each held to its one user: the clock's NTS keys (decision 0392, a debt
+    /// against Q-343 and Q-489 until the intermediate is born in the
+    /// machine's TPM, M4.207) -- what names one is the machine's providing
+    /// network, and only where its clock serves under a certified name.
+    fn intermediate_users(
+        example: &Path,
+        name: &str,
+        config: &atomos_config::schema::Config,
+    ) -> Vec<String> {
+        let mut users = Vec::new();
+        for reference in config.references() {
+            if reference
+                .entry
+                .starts_with(atomos_pki::authority::ISSUING_ENTRY)
+            {
+                assert_eq!(
+                    (reference.field, &*reference.entry),
+                    (
+                        "networks.role",
+                        &*atomos_config::schema::vault::issuing_entry(&config.name.value)
+                    ),
+                    "{}: {name}",
+                    example.display()
+                );
+                assert!(
+                    atomos_config::schema::time::certified_names(config).is_some(),
+                    "{}: {name} names its intermediate and serves no NTS",
+                    example.display()
+                );
+                users.push(format!("{name}:{}", reference.field));
+            }
+        }
+        users
+    }
+
+    #[test]
+    fn every_example_machine_s_vault_holds_intermediates_for_nts_alone_and_never_the_root() {
+        // Technique: exhaustive over the example projects (C-DOCS-2's
+        // examples, every machine of each), through what a build does --
+        // the keys derived into the project's vault, then the machine's own
+        // vault brought up to date from it. Oracle: Q-485 -- the root's key
+        // is in the administrators' vault alone; what a machine's vault
+        // holds of the CA reads as an intermediate and never as a root (a
+        // certificate its own key signed, RFC 5280 section 6.1).
+        let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+        let mut issuing = Vec::new();
+        let mut users = Vec::new();
+        let mut names = std::fs::read_dir(&examples)
+            .expect("the examples")
+            .map(|entry| entry.expect("an entry").path())
+            .collect::<Vec<_>>();
+        names.sort();
+        for example in names {
+            let at = tempfile::Builder::new()
+                .prefix("atomos-derived-example-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            copied(&example, at.path());
+            let project = at.path().join(atomos_config::project::FILE);
+            let key = PrivateKey::generate().expect("a key");
+            let mut vault =
+                project::Vault::create(&[key.public().expect("public")]).expect("a vault");
+            vault
+                .anchored(&crate::vault::anchor_now(&project).expect("an anchor"))
+                .expect("anchored");
+            Guard::taken(&project)
+                .expect("taken")
+                .write(&vault)
+                .expect("written");
+            let asking = Asking::holding(key.clone());
+            let machines = crate::reading::every_machine(&project).unwrap_or_else(|error| {
+                panic!(
+                    "{}: {}",
+                    example.display(),
+                    atomos_error::said(error.as_ref())
+                )
+            });
+            let keys = crate::material::beside(&project);
+            for (_, config) in &machines {
+                made_under_lock(&project, &keys, for_the_build(config), &asking).expect("derived");
+            }
+            let theirs = opened(&crate::vault::beside(&project), &key);
+            // The project's root, where one is made: none of what an entry
+            // keeps -- a router pair's authority, a root of its own, may be.
+            let root = std::fs::read_to_string(keys.join(CA_ROOT_FILE)).ok();
+            let the_root = |entry: &[u8]| {
+                atomos_pki::authority::Root::read(entry)
+                    .ok()
+                    .and_then(|read| read.certificate().ok())
+                    .is_some_and(|certificate| Some(certificate) == root)
+            };
+            for name in theirs.names() {
+                let entry = theirs.get(name).expect("held");
+                assert!(
+                    !the_root(entry.expose_secret()),
+                    "{}: {name} is the root",
+                    example.display()
+                );
+            }
+            for (name, config) in &machines {
+                users.extend(intermediate_users(&example, name, config));
+                if config.vault.is_none() {
+                    continue;
+                }
+                // What the build derives, alone: the entries a person sets
+                // are no part of the CA.
+                let wanted = config
+                    .references()
+                    .into_iter()
+                    .map(|reference| reference.entry.to_string())
+                    .filter(|entry| theirs.holds(entry))
+                    .map(|entry| {
+                        let reason = crate::vault::Reason {
+                            place: entry.clone(),
+                            floor: None,
+                        };
+                        (entry, vec![reason])
+                    })
+                    .collect();
+                let own = crate::vault::of_the_machine(&project, &asking, name, &wanted)
+                    .expect("its vault");
+                let opened =
+                    atomos_vault::Vault::open(&own.written, &own.passphrase).expect("opens");
+                for held in atomos_vault::Vault::names(&own.written).expect("names") {
+                    let entry = opened.get(&held).expect("held");
+                    assert!(
+                        !the_root(entry.expose_secret()),
+                        "{}: {name}'s {held} is the root",
+                        example.display()
+                    );
+                    if held.starts_with("ca_") {
+                        atomos_pki::authority::Issued::read(entry.expose_secret()).unwrap_or_else(
+                            |error| panic!("{name}'s {held}: {}", atomos_error::said(&error)),
+                        );
+                        issuing.push(format!("{name}:{held}"));
+                    }
+                }
+            }
+        }
+        // Not vacuous: the examples' routers serve the time over NTS.
+        assert!(!issuing.is_empty(), "no example machine issues");
+        assert!(
+            !users.is_empty(),
+            "no example machine names an intermediate"
+        );
+    }
+
+    #[test]
     fn a_telemetry_certificate_and_the_root_it_is_issued_by_are_needed_where_a_vault_carries_it() {
         // Opened at boot by its passphrase: the shipper is given it.
         let shipping = telemetry_of(true, "vault:\n  unlock: passphrase\n");
@@ -1199,7 +1683,7 @@ mod tests {
         let opened = opened(&crate::vault::beside(&project), &key);
         let entry = opened.get("k3s_berlin").expect("held");
         let cluster =
-            atomos_vault::authority::Cluster::read(entry.expose_secret()).expect("the authorities");
+            atomos_pki::authority::Cluster::read(entry.expose_secret()).expect("the authorities");
         assert_eq!(cluster.servers(), servers);
         // An entry that names no site is no cluster's.
         let nameless = Key {
@@ -1297,7 +1781,7 @@ mod tests {
         atomos_cryptography::tls::Certified::read(chain.as_bytes(), &pem)
             .expect("the key its certificate certifies");
         // For a year: what the build reads of it before issuing it again.
-        let left = atomos_vault::authority::ends_of(chain.as_bytes()).expect("its end") - now();
+        let left = atomos_pki::authority::ends_of(chain.as_bytes()).expect("its end") - now();
         assert!(
             (364 * 24 * 60 * 60..=365 * 24 * 60 * 60).contains(&left),
             "{left} seconds left"
@@ -1315,7 +1799,9 @@ mod tests {
         .expect_err("refused");
         let said = atomos_error::said(refused.as_ref());
         assert!(
-            said.contains("the internal CA's root, which issues it, is not in the vault"),
+            said.contains(
+                "the project's vault keeps no signing/ca_root, the CA root that issues it"
+            ),
             "{said}"
         );
     }
@@ -1331,15 +1817,19 @@ mod tests {
         // A year ahead, it is kept, and so is the root.
         assert_eq!(missing(&vault, &keys, wanted.clone()).expect("read"), []);
         // A certificate in the file that ends in `days`, from an hour ago.
-        let root = atomos_vault::authority::Root::made(
+        let root = atomos_pki::authority::Root::made(
             "office",
             "office.example.com",
             std::time::SystemTime::now(),
         )
         .expect("a root");
         let ending = |days: i64| {
+            let now = std::time::SystemTime::now();
             let issued = root
-                .servers_lasting(std::time::SystemTime::now(), days * 24 * 60 * 60)
+                .issuing(now)
+                .and_then(|issuing| {
+                    issuing.server(&["gw.office.example.com"], now, days * 24 * 60 * 60)
+                })
                 .expect("issued");
             std::fs::write(&file, issued.certificate()).expect("written");
             entries(missing(&vault, &keys, wanted.clone()).expect("read"))
@@ -1496,10 +1986,9 @@ mod tests {
             renewed(&mut Guard::taken(&project).expect("taken"), &lacking, &key).expect("made");
         assert_eq!(files, [keys.join("pair-gw.crt")]);
         let opened = opened(&crate::vault::beside(&project), &key);
-        let authority = atomos_vault::authority::Root::read(
-            opened.get("pair_gw").expect("held").expose_secret(),
-        )
-        .expect("a root");
+        let authority =
+            atomos_pki::authority::Root::read(opened.get("pair_gw").expect("held").expose_secret())
+                .expect("a root");
         let certificate = std::fs::read_to_string(&files[0]).expect("its certificate");
         assert_eq!(
             certificate,

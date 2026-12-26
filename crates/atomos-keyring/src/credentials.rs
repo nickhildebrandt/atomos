@@ -12,13 +12,15 @@
 //! ```
 //!
 //! `give` a unit a credential -- by the name its `LoadCredential=` asks for
-//! it -- from an entry; `keep` an entry a unit hands the keyring, in the
-//! machine's runtime vault; `issue` a unit a server's certificate and its
-//! key, as two credentials, for the names after them, apart by commas
-//! (Q-263):
+//! it -- from an entry, never one of the CA's (`ca_`), which are issued
+//! from and given to nobody; `keep` an entry a unit hands the keyring, in
+//! the machine's runtime vault; `issue` a unit a server's certificate and
+//! its key, as two credentials, issued from the machine's issuing
+//! intermediate the entry after them holds (Q-485), for the names after it,
+//! apart by commas (Q-263):
 //!
 //! ```text
-//! issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com
+//! issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw\tgw.office.example.com,gw.lan.office.example.com
 //! ```
 //!
 //! `peer` a unit a router pair's member's certificate (decision 0128), its
@@ -61,10 +63,11 @@ pub struct Table {
     gives: BTreeMap<(String, String), String>,
     /// The entries each unit may keep.
     keeps: BTreeSet<(String, String)>,
-    /// The servers' certificates to issue: the entry each is given as, by
-    /// the unit and the credential its certificate is -- and the names it
-    /// is for.
-    issues: BTreeMap<String, Vec<String>>,
+    /// The servers' certificates to issue: by the entry each is given as
+    /// -- the unit and the credential its certificate is -- the vault entry
+    /// of the issuing intermediate it is issued from and the names it is
+    /// for.
+    issues: BTreeMap<String, (String, Vec<String>)>,
     /// The pair members' certificates to issue: by the entry each is given
     /// as, the vault entry of the authority it is issued from and the names
     /// it is for.
@@ -146,15 +149,17 @@ impl Table {
     }
 
     /// Each server's certificate to issue: the entries its certificate and
-    /// its key are given as, and the names it is for.
-    pub fn servers(&self) -> impl Iterator<Item = (&str, String, &[String])> {
-        self.issues.iter().map(|(certificate, names)| {
-            (
-                certificate.as_str(),
-                format!("{certificate}{KEY}"),
-                names.as_slice(),
-            )
-        })
+    /// its key are given as, the vault entry of the issuing intermediate it
+    /// is issued from, and the names it is for.
+    pub fn servers(&self) -> impl Iterator<Item = Server<'_>> {
+        self.issues
+            .iter()
+            .map(|(certificate, (issuing, names))| Server {
+                certificate,
+                key: format!("{certificate}{KEY}"),
+                issuing,
+                names,
+            })
     }
 
     /// Each pair member's certificate to issue (decision 0128): the entries
@@ -200,20 +205,32 @@ impl Table {
                     unit_name(unit).map_err(|error| malformed(said(&error)))?;
                     credential_name(credential).map_err(|error| malformed(said(&error)))?;
                     atomos_vault::usable_name(entry).map_err(|error| malformed(said(&error)))?;
+                    // The CA's entries are issued from, and given to no
+                    // unit: an authority's key stays the keyring's.
+                    if entry.starts_with(CA) {
+                        return Err(malformed(format!(
+                            "{entry:?} is the CA's, which the keyring issues from and gives to \
+                             no unit"
+                        )));
+                    }
                     self.give(unit, credential, (*entry).to_owned())
                         .map_err(|error| malformed(said(&error)))?;
                 }
-                ["issue", unit, certificate, key, names] => {
+                ["issue", unit, certificate, key, issuing, names] => {
                     unit_name(unit).map_err(|error| malformed(said(&error)))?;
                     credential_name(certificate).map_err(|error| malformed(said(&error)))?;
                     credential_name(key).map_err(|error| malformed(said(&error)))?;
-                    let names: Vec<String> = names.split(',').map(str::to_owned).collect();
-                    if let Some(bad) = names
-                        .iter()
-                        .find(|name| !atomos_dns::name::is_host_name(name))
-                    {
-                        return Err(malformed(format!("{bad:?} is no server's name")));
-                    }
+                    // The machine's issuing intermediate, and never a root:
+                    // the project's is in no machine's vault (Q-485).
+                    authority_named(
+                        issuing,
+                        (
+                            atomos_pki::authority::ISSUING_ENTRY,
+                            "machine's issuing intermediate",
+                        ),
+                        &malformed,
+                    )?;
+                    let names = host_names(names, &malformed)?;
                     let entry = issued_as(unit, certificate);
                     for (credential, entry) in [
                         (*certificate, entry.clone()),
@@ -222,31 +239,21 @@ impl Table {
                         self.give(unit, credential, entry)
                             .map_err(|error| malformed(said(&error)))?;
                     }
-                    self.issues.insert(entry, names);
+                    self.issues.insert(entry, ((*issuing).to_owned(), names));
                 }
                 ["peer", unit, certificate, key, anchor, authority, names] => {
                     unit_name(unit).map_err(|error| malformed(said(&error)))?;
                     for credential in [certificate, key, anchor] {
                         credential_name(credential).map_err(|error| malformed(said(&error)))?;
                     }
-                    atomos_vault::usable_name(authority)
-                        .map_err(|error| malformed(said(&error)))?;
                     // A pair's own authority, and never the project's root:
                     // the partner's certificate is whatever chains to it.
-                    if !authority.starts_with(atomos_vault::authority::PAIR_ENTRY) {
-                        return Err(malformed(format!(
-                            "{authority:?} is no router pair's authority, whose entry begins \
-                             with {:?}",
-                            atomos_vault::authority::PAIR_ENTRY
-                        )));
-                    }
-                    let names: Vec<String> = names.split(',').map(str::to_owned).collect();
-                    if let Some(bad) = names
-                        .iter()
-                        .find(|name| !atomos_dns::name::is_host_name(name))
-                    {
-                        return Err(malformed(format!("{bad:?} is no server's name")));
-                    }
+                    authority_named(
+                        authority,
+                        (atomos_pki::authority::PAIR_ENTRY, "router pair's authority"),
+                        &malformed,
+                    )?;
+                    let names = host_names(names, &malformed)?;
                     let entry = issued_as(unit, certificate);
                     for (credential, entry) in [
                         (*certificate, entry.clone()),
@@ -275,9 +282,9 @@ impl Table {
                 _ => {
                     return Err(malformed(
                         "a line is `give`, a unit, a credential and an entry, `keep`, a unit \
-                         and an entry, `issue`, a unit, two credentials and names, `peer`, a \
-                         unit, three credentials, an entry and names, or `pool`, a unit, a \
-                         credential and a pool, apart by tabs"
+                         and an entry, `issue`, a unit, two credentials, an entry and names, \
+                         `peer`, a unit, three credentials, an entry and names, or `pool`, a \
+                         unit, a credential and a pool, apart by tabs"
                             .to_owned(),
                     ));
                 }
@@ -285,6 +292,25 @@ impl Table {
         }
         Ok(())
     }
+}
+
+/// What the CA's vault entries begin with: the project's root's name, a
+/// machine's issuing intermediate's (Q-485).
+const CA: &str = "ca_";
+
+/// A server's certificate the keyring issues (Q-263): the entries its
+/// certificate and its key are given as, the vault entry of the machine's
+/// issuing intermediate it is issued from, and the names it is for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Server<'a> {
+    /// The entry its certificate is given as.
+    pub certificate: &'a str,
+    /// The entry its key is given as.
+    pub key: String,
+    /// The vault entry of the issuing intermediate.
+    pub issuing: &'a str,
+    /// The names it is for.
+    pub names: &'a [String],
 }
 
 /// A unit's credential given twice.
@@ -352,6 +378,40 @@ pub struct Peer<'a> {
     pub authority: &'a str,
     /// The names it is for.
     pub names: &'a [String],
+}
+
+/// Whether `entry` is the vault entry of an authority the keyring issues
+/// from, of the kind `(prefix, what)`: `what`, whose entries begin with
+/// `prefix`. Where it is not, the line is `malformed`.
+fn authority_named(
+    entry: &str,
+    (prefix, what): (&str, &str),
+    malformed: &impl Fn(String) -> Malformed,
+) -> Result<(), Malformed> {
+    atomos_vault::usable_name(entry).map_err(|error| malformed(said(&error)))?;
+    if entry.starts_with(prefix) {
+        Ok(())
+    } else {
+        Err(malformed(format!(
+            "{entry:?} is no {what}, whose entry begins with {prefix:?}"
+        )))
+    }
+}
+
+/// The names a certificate is issued for, apart by commas, each a host's
+/// name; where one is not, the line is `malformed`.
+fn host_names(
+    names: &str,
+    malformed: &impl Fn(String) -> Malformed,
+) -> Result<Vec<String>, Malformed> {
+    let names: Vec<String> = names.split(',').map(str::to_owned).collect();
+    match names
+        .iter()
+        .find(|name| !atomos_dns::name::is_host_name(name))
+    {
+        Some(bad) => Err(malformed(format!("{bad:?} is no server's name"))),
+        None => Ok(names),
+    }
 }
 
 /// Whether `name` is a pool's name, as the configuration gives one:
@@ -495,7 +555,8 @@ mod tests {
         table
             .read(
                 "atomos-time-serve",
-                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com\n",
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw\t\
+                 gw.office.example.com,gw.lan.office.example.com\n",
             )
             .expect("a table");
         let certificate = table
@@ -506,37 +567,56 @@ mod tests {
             .expect("given");
         assert!(certificate.starts_with(super::ISSUED), "{certificate}");
         assert_eq!(key, format!("{certificate}/key"));
-        let servers: Vec<(String, String, Vec<String>)> = table
-            .servers()
-            .map(|(certificate, key, names)| (certificate.to_owned(), key, names.to_vec()))
-            .collect();
+        let servers: Vec<super::Server<'_>> = table.servers().collect();
         assert_eq!(
             servers,
-            [(
-                certificate.to_owned(),
-                key.to_owned(),
-                vec![
+            [super::Server {
+                certificate,
+                key: key.to_owned(),
+                issuing: "ca_issuing_gw",
+                names: &[
                     "gw.office.example.com".to_owned(),
                     "gw.lan.office.example.com".to_owned()
                 ]
-            )]
+            }]
         );
         for (line, why) in [
             (
-                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw..example.com\n",
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw\t\
+                 gw..example.com\n",
                 "no server's name",
             ),
             (
-                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\t-gw.example.com\n",
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw\t\
+                 -gw.example.com\n",
                 "no server's name",
             ),
             (
-                "issue\tatomos-time-serve.service\tnts.pem\tnts.pem\tgw.example.com\n",
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.pem\tca_issuing_gw\t\
+                 gw.example.com\n",
                 "given twice",
             ),
             (
-                "issue\tatomos-time-serve\tnts.pem\tnts.key\tgw.example.com\n",
+                "issue\tatomos-time-serve\tnts.pem\tnts.key\tca_issuing_gw\tgw.example.com\n",
                 "no unit's name",
+            ),
+            // Issued from a machine's intermediate alone, never a root.
+            (
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_root\tgw.example.com\n",
+                "no machine's issuing intermediate",
+            ),
+            (
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tpair_gw\tgw.example.com\n",
+                "no machine's issuing intermediate",
+            ),
+            (
+                "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw.example.com\n",
+                "a line is",
+            ),
+            // The CA's entries are issued from, and given to no unit.
+            (
+                "give\tatomos-time-serve.service\tintermediate.pem\tca_issuing_gw\n",
+                "the CA's",
             ),
         ] {
             let refused = Table::default().read("t", line).expect_err("refused");

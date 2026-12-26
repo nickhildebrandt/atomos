@@ -76,9 +76,29 @@ pub const KEPT: &str = "/run/atomos-keyring/kept";
 /// the image that asks.
 pub const CREDENTIAL_TABLES: &str = "/etc/atomos/credentials.d";
 
-/// The internal CA's root in the vault (Q-201): its certificate and key, as
-/// the build makes them where the vault lacks them (M3.5).
-pub const CA_ROOT: &str = "ca_root";
+/// The project's CA root (Q-485): its certificate and key, as the build
+/// makes them where the vault lacks them (M3.5) -- kept in the project's
+/// vault as its compartment `signing/ca_root`, never as an entry, and so in
+/// no machine's vault: the name it is rotated by, which is its
+/// compartment's after `signing/` -- one name for both.
+pub const CA_ROOT: &str = atomos_vault::compartment::Signing::CaRoot.word();
+
+/// The entry the issuing intermediate of `machine` is kept under (Q-485,
+/// roadmap M4.59): issued by the project's CA root at a build, carried in
+/// that machine's vault alone, where its keyring issues its servers'
+/// certificates from it -- its clock's NTS keys (Q-263).
+#[must_use]
+pub fn issuing_entry(machine: &str) -> String {
+    atomos_pki::authority::issuing_entry(machine)
+}
+
+/// The file beside the project's keys the certificate of `machine`'s
+/// issuing intermediate is kept in ([`issuing_entry`]): what a build reads
+/// to issue it again in its last days.
+#[must_use]
+pub fn issuing_file(machine: &str) -> String {
+    format!("ca-issuing-{machine}.crt")
+}
 
 /// The entry the key `machine`'s receiver answers with is kept under
 /// (decision 0098): a P-384 key its project makes once, as the build makes
@@ -97,7 +117,7 @@ pub fn receiver_entry(machine: &str) -> String {
 /// and checks no name. Made by the build, carried in both members' vaults.
 #[must_use]
 pub fn pair_authority_entry(pair: &str) -> String {
-    format!("{}{pair}", atomos_vault::authority::PAIR_ENTRY)
+    format!("{}{pair}", atomos_pki::authority::PAIR_ENTRY)
 }
 
 /// The file beside the project's keys the certificate of the pair `pair`'s
@@ -114,7 +134,7 @@ pub fn pair_authority_file(pair: &str) -> String {
 /// internal CA's. Made by the build, carried in every member's vault.
 #[must_use]
 pub fn cluster_entry(site: &str) -> String {
-    atomos_vault::authority::cluster_entry(site)
+    atomos_pki::authority::cluster_entry(site)
 }
 
 /// The file beside the project's keys the certificate of the cluster of

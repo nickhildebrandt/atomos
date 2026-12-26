@@ -172,7 +172,7 @@ pub(crate) fn named<'a>(not_built: &'a [(&'a str, &'a str)]) -> Vec<&'a str> {
 /// The vaulted fixture's project in `at`, its machine's file changed as
 /// `changed` says, with the project's vault made as an operator makes it:
 /// the ISP's password set and the key its domain is kept with -- the server
-/// key of each `WireGuard` access and the internal CA's root are the build's
+/// key of each `WireGuard` access and the project's CA root are the build's
 /// to make. Answers the machine's file.
 pub(crate) fn vaulted(at: &Path, changed: impl FnOnce(String) -> String) -> PathBuf {
     std::fs::create_dir_all(at).expect("a directory for the project");

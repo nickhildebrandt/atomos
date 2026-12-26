@@ -82,6 +82,7 @@ atomos-modules	pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox nse
 atomos-modules	pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox nsenter unshare	filter: a_pair_whose_channel_is_cut	a Kea pair whose channel is cut is served by its primary alone
 atomos-modules	pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox nsenter unshare	filter: a_pair_started_apart	a Kea pair started apart serves twice, and comes back to one server once it meets
 atomos-modules	pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip busybox openssl nsenter unshare	filter: a_pair_s_kea_refuses	a pair's Kea refuses a stranger's certificate and a client without one
+atomos-modules	pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip busybox openssl nsenter unshare	filter: a_pair_s_kea_given_an_intermediate	a pair's Kea given a name-constrained intermediate of the project's root alone as its anchor refuses its partner, whose certificate verifies to it only where a partial chain is taken: the proof decision 10.2 (b) asked for, which fails (decision 0128 stands)
 atomos-modules	pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip busybox nsenter unshare	filter: a_member_given_no_certificate	a Kea member given no certificate serves alone as the primary, and not as the standby
 atomos-modules	pinned /usr/sbin/kea-dhcp4 /usr/sbin/ip /usr/sbin/nft busybox openssl nsenter unshare	filter: the_failover_lives_within	the Kea failover's traffic stays within the firewall's ceiling on its port
 atomos-modules	pinned awk sort comm tail unshare	filter: the_names_of_leases_written_by_anybody	And what that program tells the resolver of a file of leases anybody wrote, Unbound's control program stood in for (M5.4).
@@ -206,7 +207,7 @@ atomos-engine	sqv gpgv	filter: every_verdict_is_the_one_sqv_and_gpgv_give	The ar
 atomos-engine	sqv gpgv	filter: every_verdict_on_a_detached_signature	And a detached signature, as Rust's manifests carry one (Q-212).
 atomos-debian	dpkg	filter: dpkg_orders_versions_as_this_does	Debian's order of versions, which picks the rescue shell (Q-094).
 atomos-engine	openssl	filter: openssl_	Secure Boot's keys as OpenSSL makes them: a pair that is not one is refused before anything is signed, and an image is signed once (Q-163).
-atomos-vault	openssl	filter: openssl_	The internal CA's root and the intermediates the keyring issues from it, held to what OpenSSL makes of them (Q-201).
+atomos-pki	openssl	filter: openssl_	The project's CA root, each machine's issuing intermediate and what the keyring issues from it, and a router pair's and a cluster's authorities, held to what OpenSSL makes of them (Q-485).
 atomos-cryptography	openssl	filter: openssl_s_commands	The composite signature's key from its seed and each of its halves, held to what OpenSSL's own commands derive and verify (M4.16, decision 0307).
 atomos-engine	openssl sbverify	filter: sbverify_	A UKI signed for Secure Boot, checked by sbverify as firmware checks it, against a db key OpenSSL makes for the occasion (Q-137).
 atomos-engine	systemd-sysusers	filter: what_systemd_sysusers_writes_from_the_base	The base's account databases as layer zero writes them from the sysusers.d(5) declarations, held byte for byte and mode for mode to what systemd-sysusers --root writes into an empty tree (M24.3).

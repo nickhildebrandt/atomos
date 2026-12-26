@@ -51,7 +51,7 @@ const UNTRUE: [(&str, &str); 4] = [
 
 /// The gateway with its clock and its `WireGuard` access, written into `at`
 /// as its project, with its vault made as an operator makes it -- the
-/// access's server key and the internal CA's root are the build's to make:
+/// access's server key and the project's CA root are the build's to make:
 /// the machine's file.
 pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
     let configuration = changed_in_its_project(at, GATEWAY_CONFIGURATION, |fixture| fixture);
@@ -69,7 +69,7 @@ pub(crate) fn gateway_with_wireguard(at: &Path) -> PathBuf {
 
 /// The gateway as it ships, built in `at` as its project:
 /// its project's vault, made as an operator makes it, into which the build
-/// makes the internal CA's root -- its clock is served over NTS with a
+/// makes the project's CA root -- its clock is served over NTS with a
 /// certificate of that root (Q-263) -- and its own, which the build makes
 /// from it and the image carries; the db certificate it was signed under
 /// beside that root. The machine's file, and the passphrase

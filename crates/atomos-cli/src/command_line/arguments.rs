@@ -995,9 +995,11 @@ pub enum Secrets {
         /// is named.
         config: Option<PathBuf>,
     },
-    /// Make anew what the project derives -- the internal CA's root,
-    /// `ca_root`, or a `WireGuard` key, named by its entry or by the network
-    /// or the link it is of -- in place of the one the vault holds, its
+    /// Make anew what the project derives -- the project's CA root,
+    /// `ca_root`, with each machine's issuing intermediate it issued, a
+    /// machine's issuing intermediate, `ca_issuing_<machine>`, or a
+    /// `WireGuard` key, named by its entry or by the network or the link it
+    /// is of -- in place of the one the vault holds, its
     /// public part beside the project's keys with it, and say which machines
     /// are to be built again. The build makes what is missing; an entry a
     /// person put in is replaced with `set`.
@@ -1007,8 +1009,9 @@ pub enum Secrets {
     #[command(override_usage = "atomos vault rotate [OPTIONS] [CONFIG] <ENTRY>")]
     Rotate {
         /// The project, or one of its machines -- left out where the working
-        /// directory is a project's -- and the entry: `ca_root`, a network
-        /// reached by `WireGuard`, or a link, or the entry of its key.
+        /// directory is a project's -- and the entry: `ca_root`,
+        /// `ca_issuing_<machine>`, a network reached by `WireGuard`, or a
+        /// link, or the entry of its key.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
         /// For the SSH host authority: trust the one it replaces no longer,

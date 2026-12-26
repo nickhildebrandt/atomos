@@ -945,10 +945,10 @@ mod tests {
     use atomos_journal::Priority;
     use atomos_journal::file::OBJECT_HEADER;
     use atomos_journal::reader::SMALL;
+    use atomos_pki::authority::{Issued, Root};
     use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
     use atomos_testkit::received::Received;
-    use atomos_vault::authority::{Issued, Root};
 
     use super::{
         BUDGET, Context, ENTRY_LARGEST, Https, LARGEST, MEMORY, MOST, Pace, Receiver, Round,
@@ -1675,8 +1675,8 @@ mod tests {
                     .and_then(|clients| clients.client("desk.localhost", now))
                     .expect("a client"),
                 receiver: root
-                    .servers(now)
-                    .and_then(|servers| servers.server(&["localhost"], now))
+                    .issuing(now)
+                    .and_then(|servers| servers.server(&["localhost"], now, i64::MAX))
                     .expect("a receiver"),
             }
         }

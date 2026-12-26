@@ -246,6 +246,20 @@ impl Certificate {
         Ok(issued_itself && self.x509.verify(&key).is_ok_and(|verified| verified))
     }
 
+    /// Whether `issuer` issued this: it names `issuer`'s subject as its
+    /// issuer, and its signature verifies under `issuer`'s key -- a root
+    /// made anew under the same name issued none of what the old one did.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not write their names or read the
+    /// issuer's key.
+    pub fn signed_by(&self, issuer: &Self) -> Result<bool, Refused> {
+        let named = self.x509.issuer_name().to_der()? == issuer.x509.subject_name().to_der()?;
+        let key = issuer.x509.public_key()?;
+        Ok(named && self.x509.verify(&key).is_ok_and(|verified| verified))
+    }
+
     /// Whether `key` is the private half of the key this certifies.
     #[must_use]
     pub fn certifies(&self, key: &PrivateKey) -> bool {

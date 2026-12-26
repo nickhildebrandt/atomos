@@ -343,7 +343,7 @@ fn addressed(path: &str, receiver: Named<'_>) -> Result<(), Error> {
 /// Check each receiver against the project's `domain`: one under the
 /// domain is the project's CA's, and names no authority of its own; one
 /// outside it names the authority it is certified by, a root the shipper
-/// can take it by alone (`atomos_vault::authority::a_root_alone`). An
+/// can take it by alone (`atomos_pki::authority::a_root_alone`). An
 /// address is refused before, by [`validate`].
 ///
 /// # Errors
@@ -419,7 +419,7 @@ fn certified(path: &str, receiver: Named<'_>, domain: &str) -> Result<(), Error>
         )),
         (false, Some(authority)) => {
             let pem = &authority.value;
-            atomos_vault::authority::a_root_alone(pem, std::time::SystemTime::now()).map_err(
+            atomos_pki::authority::a_root_alone(pem, std::time::SystemTime::now()).map_err(
                 |error| {
                     invalid(
                         at(authority),

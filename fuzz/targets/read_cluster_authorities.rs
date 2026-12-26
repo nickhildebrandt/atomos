@@ -8,7 +8,7 @@
 //! reading ends in the authorities or in an error, and what it reads is
 //! written back as it was read.
 
-use atomos_vault::authority::Cluster;
+use atomos_pki::authority::Cluster;
 
 /// One run: the bytes as the entry.
 fn exercise(data: &[u8]) {

@@ -172,7 +172,10 @@ impl Home {
                 place,
                 Place::AdministratorFile | Place::Paper | Place::PersonHome
             ),
-            Self::Vault => matches!(place, Place::ProjectVault | Place::Compartment),
+            Self::Vault => matches!(
+                place,
+                Place::ProjectVault | Place::Compartment | Place::SigningCompartment
+            ),
             Self::Tpm => matches!(place, Place::TpmSealed | Place::TpmWrapped),
             Self::Memory => place == Place::Memory,
             Self::Excepted { .. } | Self::Undecided { .. } => false,
@@ -203,6 +206,10 @@ pub enum Place {
     /// The machine's compartment of the project's vault,
     /// `machines/<machine>`.
     Compartment,
+    /// The compartment of the project's vault a key the project signs with
+    /// is kept in alone, `signing/<key>`, which no machine's vault is made
+    /// of (Q-485).
+    SigningCompartment,
     /// The machine's vault, which its image carries.
     MachineVault,
     /// The machine's runtime vault, on its pool.
@@ -232,6 +239,7 @@ impl std::fmt::Display for Place {
         formatter.write_str(match self {
             Self::ProjectVault => "the project's vault",
             Self::Compartment => "the machine's compartment of the project's vault",
+            Self::SigningCompartment => "its own compartment of the project's vault, `signing/`",
             Self::MachineVault => "the machine's vault",
             Self::RuntimeVault => "the machine's runtime vault",
             Self::PoolProperty => "a property of the machine's pool",
@@ -258,6 +266,7 @@ impl Place {
             Self::MachineVault => Some("roadmap M4.58"),
             Self::ProjectVault
             | Self::Compartment
+            | Self::SigningCompartment
             | Self::RuntimeVault
             | Self::PoolProperty
             | Self::KeysDirectory
@@ -759,18 +768,17 @@ register! {
         revocation: "the pool made anew",
         loss: "opened with the machine vault's passphrase, which the project's vault keeps",
     },
-    /// The internal CA's root (Q-134, Q-485).
+    /// The project's CA root (Q-134, Q-485): in its compartment
+    /// `signing/ca_root` of the project's vault alone, on no machine
+    /// (roadmap M4.59).
     InternalRoot = "internal-root" => KeyRow {
-        what: "the internal CA's root",
+        what: "the project's CA root",
         class: Class::Certification,
         holder: Holder::Project,
         home: Home::Vault,
-        kept: &[Place::ProjectVault, Place::MachineVault],
+        kept: &[Place::SigningCompartment],
         copies: &[],
-        moving: Some(
-            "Q-485 and roadmap M4.59: the root offline, out of machines' vaults, the \
-             issuers TPM-born (15-caroot)",
-        ),
+        moving: None,
         purpose: Purpose::InternalCertificates,
         origin: Origin::Made,
         lifetime: Lifetime::Days(super::INTERNAL_CERTIFICATES.root_days),
@@ -781,11 +789,37 @@ register! {
         revocation: "rotated, and the machines built again",
         loss: VAULT_ENTRY_LOST,
     },
-    /// An intermediate of the internal CA: issued at a machine's start,
-    /// and by the build for its clients' certificates, its key forgotten
-    /// once it has signed.
+    /// A machine's issuing intermediate (Q-485, roadmap M4.59): issued by
+    /// the root at the machine's build for ninety days, kept in the
+    /// project's vault and that machine's alone, where its keyring issues
+    /// its servers' certificates from it -- a named debt against Q-489
+    /// until it is born in the machine's TPM (decision 0392).
+    IssuingIntermediate = "issuing-intermediate" => KeyRow {
+        what: "a machine's issuing intermediate",
+        class: Class::Certification,
+        holder: Holder::Machine,
+        home: Home::Tpm,
+        kept: &[Place::ProjectVault, Place::MachineVault],
+        copies: &[],
+        moving: Some(
+            "decision 0392 and roadmap M4.207: born in the machine's TPM and issued \
+             against its attestation",
+        ),
+        purpose: Purpose::InternalCertificates,
+        origin: Origin::Made,
+        lifetime: Lifetime::Days(super::INTERNAL_CERTIFICATES.issuing_days),
+        rotation: Rotation::Itself(
+            "issued again by a build of its machine in its last sixty days, which an update \
+             delivers, and with the root rotated",
+        ),
+        revocation: "the root rotated",
+        loss: "issued again by the machine's next build",
+    },
+    /// An intermediate of the project's CA its key forgotten once it has
+    /// signed: issued by the build for a machine's clients' certificates,
+    /// and at a router pair member's start for its peers'.
     Intermediate = "intermediate" => KeyRow {
-        what: "an intermediate of the internal CA",
+        what: "an intermediate of the project's CA",
         class: Class::Certification,
         holder: Holder::Project,
         home: Home::Memory,
@@ -796,7 +830,8 @@ register! {
         origin: Origin::Made,
         lifetime: Lifetime::Run,
         rotation: Rotation::Itself(
-            "issued anew at every start of a machine, and by every build for its clients",
+            "issued anew by every build for its clients, and at every start of a router pair's \
+             member",
         ),
         revocation: "the root rotated",
         loss: "issued again at the next start or build",
@@ -827,7 +862,8 @@ register! {
         copies: &[],
         moving: Some(
             "roadmap M4.59 as changed 2026-12-22 (10.2 (b)): a name-constrained \
-             intermediate for the pair, its issuers TPM-born (15-caroot)",
+             intermediate for the pair, which Kea 2.6.3 refused as its anchor -- the \
+             owner's again (decision 0392, item 5)",
         ),
         purpose: Purpose::InternalCertificates,
         origin: Origin::Made,

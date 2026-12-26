@@ -4,7 +4,7 @@
 //! decision 0261): DER, PEM, and a PEM chain, through atomos-cryptography
 //! down to OpenSSL's decoder in atomos-openssl's binding -- the first
 //! certificate of a TLS server's chain, a Secure Boot db certificate, the
-//! internal CA's root in the vault. What reads is said back: its names,
+//! project's CA root in the vault. What reads is said back: its names,
 //! its times, its key and its DER written again, which must read as itself.
 
 use atomos_cryptography::certificate;

@@ -12,10 +12,13 @@
 //! internal CA, a receiver's pinned certificate, an administrator's
 //! admission, a Secure Boot signer and the test world's certificates are
 //! each made one way. The keys stay where they are kept: the vault's, a
-//! machine's TPM's, an administrator's (Q-489); this crate holds none.
+//! machine's TPM's, an administrator's (Q-489); this crate keeps none.
 //!
 //! Its modules:
 //!
+//! - [`authority`]: the authorities that issue (Q-485) -- the project's
+//!   root, each machine's issuing intermediate, a router pair's and a
+//!   cluster's -- with what a vault keeps of each;
 //! - [`domain`]: the project domain (Q-365) and its matcher;
 //! - [`spiffe`]: SPIFFE IDs, of the project's trust domain;
 //! - [`profile`]: the profiles and [`profile::issue`];
@@ -24,6 +27,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod authority;
 pub mod domain;
 pub mod profile;
 pub mod spiffe;

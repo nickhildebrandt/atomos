@@ -566,7 +566,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
         "atomos vault rotate",
         &[Example {
-            does: "Make the internal CA's root anew, and say which machines to build again.",
+            does: "Make the project's CA root anew, and say which machines to build again.",
             line: "atomos vault rotate ca_root",
             runs: Runs::Elsewhere(AFTER_BUILDS),
         }],
