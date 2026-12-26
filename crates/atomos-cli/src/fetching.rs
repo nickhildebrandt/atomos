@@ -86,6 +86,61 @@ pub(crate) fn summary(totals: Totals) -> String {
     said(totals, SHARED.get().map(Scheduler::settings))
 }
 
+/// The archive's release files asked as a build asks them, each with the
+/// proxy it went through -- said without its credentials -- and why it did
+/// not answer, where it did not: the requirement `build.network`
+/// ([`atomos_engine::host`]).
+///
+/// # Errors
+///
+/// As [`shared`].
+pub(crate) fn archive_reached() -> Result<Vec<atomos_engine::host::Reached>, Error> {
+    /// The most a release file is read: Debian's is about 150 KB.
+    const LIMIT: u64 = 1 << 20;
+    let release = atomos_config::debian::RELEASE;
+    let settings = settings_from(|name| std::env::var_os(name))?;
+    let fetcher = shared()?;
+    Ok([
+        format!("{}/dists/{release}/InRelease", atomos_modules::apt::MIRROR),
+        format!(
+            "{}/dists/{release}-security/InRelease",
+            atomos_modules::apt::SECURITY
+        ),
+    ]
+    .into_iter()
+    .map(|address| atomos_engine::host::Reached {
+        through: through(&settings, &address),
+        refused: fetcher
+            .bytes(&address, LIMIT)
+            .err()
+            .map(|error| atomos_error::said(&error)),
+        address,
+    })
+    .collect())
+}
+
+/// The proxy `settings` ask `address` through, said without its
+/// credentials: the one the fetcher takes for it, as
+/// [`atomos_https::Proxies::taking`] chooses it -- none where they name none for its
+/// scheme, or exempt its host, or the address is none.
+fn through(settings: &Settings, address: &str) -> Option<String> {
+    let proxies = atomos_https::Proxies {
+        http: settings.http_proxy.clone(),
+        https: settings.https_proxy.clone(),
+    };
+    // The address read by the client's one reader of its parts.
+    let address = atomos_https::Address::read(address)?;
+    let proxy = if address.scheme() == "https" {
+        &proxies.https
+    } else {
+        &proxies.http
+    };
+    proxy
+        .as_ref()
+        .filter(|proxy| proxy.takes(address.host(), address.port()))
+        .map(ToString::to_string)
+}
+
 /// What `totals` come to, and the proxies `settings` name.
 fn said(totals: Totals, settings: Option<&Settings>) -> String {
     let plural = |count: usize, one: &str, many: &str| {
@@ -124,7 +179,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::ffi::OsString;
 
-    use super::{Settings, said, settings_from, shared, summary};
+    use super::{Settings, said, settings_from, shared, summary, through};
 
     fn environment(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<OsString> {
         let map: BTreeMap<String, OsString> = pairs
@@ -132,6 +187,42 @@ mod tests {
             .map(|(name, value)| ((*name).to_owned(), OsString::from(value)))
             .collect();
         move |name| map.get(name).cloned()
+    }
+
+    /// Requirement: the doctor names the proxy an archive is asked through
+    /// as the fetcher takes it (Q-568, M15.54 B3): one decision, one path.
+    /// Technique: partition over the scheme, the port named or not, a host
+    /// `no_proxy` spares, no proxy and no address. Oracle: the fetcher's own
+    /// `atomos_https::Proxies::taking`, and the proxy said without its
+    /// credentials.
+    #[test]
+    fn the_proxy_an_address_is_asked_through_is_the_fetcher_s() {
+        let settings = settings_from(environment(&[
+            ("http_proxy", "http://someone:pass@plain.example:3128"),
+            ("https_proxy", "http://secure.example:8080"),
+            ("no_proxy", "inside.example,spared.example:8443"),
+        ]))
+        .expect("settings");
+        let said = |address: &str| through(&settings, address);
+        assert_eq!(
+            said("http://deb.debian.org/debian/dists/trixie/InRelease").as_deref(),
+            Some("http://plain.example:3128")
+        );
+        assert_eq!(
+            said("https://deb.debian.org/debian").as_deref(),
+            Some("http://secure.example:8080")
+        );
+        assert_eq!(said("http://inside.example/x"), None);
+        // Spared on the port named, and only there: the scheme's own port
+        // where the address names none.
+        assert_eq!(said("https://spared.example:8443/x"), None);
+        assert_eq!(
+            said("https://spared.example/x").as_deref(),
+            Some("http://secure.example:8080")
+        );
+        assert_eq!(said("not an address"), None);
+        let none = settings_from(environment(&[])).expect("settings");
+        assert_eq!(through(&none, "http://deb.debian.org/debian"), None);
     }
 
     #[test]
