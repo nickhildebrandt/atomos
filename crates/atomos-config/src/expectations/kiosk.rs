@@ -187,9 +187,11 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
 /// What the kiosk's processes can open, as they see it from their own mount
 /// namespace, which they keep where they leave the unit's cgroup for
 /// logind's scope (Q-154): no block device -- not the machine's disks --
-/// no memory of the machine's, and the console the session is on; on a
-/// graphical display no keyboard, mouse or graphics card either, which
-/// logind hands the compositor and takes back. The program's unit beside it
+/// no memory of the machine's; on text the console the session is on, and
+/// on a graphical display no console at all -- its holder's unit holds it,
+/// never the compositor (decision 0293, rule 2) -- and no keyboard, mouse
+/// or graphics card either, which logind hands the compositor and takes
+/// back. The program's unit beside it
 /// keeps its control group, whose closed policy grants it the render node of
 /// a card the hardware names and nothing else. Broken by giving the
 /// session's unit the machine's `/dev` back, for a moment; each restart
@@ -224,7 +226,7 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
             "{} && [ \"$(systemctl show --property=DevicePolicy --value {program})\" = closed ] \
              && [ \"$(systemctl show --property=DeviceAllow --value {program} | {pairs})\" = \
              '{granted}' ]",
-            seen("[ -c /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]")
+            seen("[ ! -e /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]")
         )
     } else {
         seen("[ -c /dev/tty1 ]")

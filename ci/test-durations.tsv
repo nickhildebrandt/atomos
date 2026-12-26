@@ -464,7 +464,7 @@ crates/atomos-network-pppoe/tests/breakers.rs	Duration::from_hours(24)	a day of 
 crates/atomos-ci/src/snapshot/adopted.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	a wait for the refresh's lock that another holds past it: the subject of the test
 crates/atomos-ci/src/process.rs	Duration::from_millis(300)	a deadline the program is to run past, which ends its group: the subject of the test
 crates/atomos-ci/src/bench/host.rs	Duration::from_secs(10)	a run's wall time, which its processor seconds are divided by
-crates/atomos-ci/src/bench/mod.rs	Duration::from_millis(300)	a run's deadline, which the planted run is to overrun: the subject of the test
+crates/atomos-ci/src/bench/tests.rs	Duration::from_millis(300)	a run's deadline, which the planted run is to overrun: the subject of the test
 crates/atomos-syscall-process/tests/own.rs	Duration::from_secs(30)	Timeout::Answer's half minute, which this crate cannot name: atomos-testkit is built on atomos-syscall, which is built on it, so its tests bound what a child of their own does by hand
 crates/atomos-search-feed/src/service.rs	Duration::from_millis(200)	the patience the service is given before a grant, its subject: a peer that keeps asking what it is is ended once it is out
 crates/atomos-search-feed/tests/relay.rs	Duration::from_millis(50)	the wait a test lets pass, its subject: nothing comes before the first ask, and the wait ends no sooner

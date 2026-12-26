@@ -37,7 +37,11 @@
 //! own as `xdp-stopped`, which it stops and continues as the runs go on
 //! (`xdp-verdicts`). And, run by an operator's test of a measurement's, it
 //! times what reading the system from its slot costs, as `read-cost`
-//! ([`read_cost`]).
+//! ([`read_cost`]). On the machine under test, just before its first
+//! summary, it says what coming up took -- as it started and as every claim
+//! was answered, the moment and the processor time the machine had spent,
+//! and the memory each unit holds -- which the bench's image scenarios
+//! compare ([`measured`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -63,6 +67,7 @@ mod hardware;
 mod horizon;
 mod ingress;
 mod journal;
+mod measured;
 mod memory;
 mod nts;
 mod page;
@@ -82,6 +87,7 @@ mod way;
 
 use std::process::ExitCode;
 
+use self::fixtures::ask;
 use self::settling::Monotonic;
 
 /// Where the build puts the claims.
@@ -128,6 +134,9 @@ fn main() -> ExitCode {
     if let Some(ended) = subcommand(&arguments) {
         return ended;
     }
+    // The machine's boot, read before the daemon does anything: its unit is
+    // ordered after the target the machine starts into (`measured`).
+    let measuring = measured::Measuring::started(measured::Places::machine());
     let path = arguments
         .get(1)
         .cloned()
@@ -153,8 +162,18 @@ fn main() -> ExitCode {
     tunnels::keep();
     let failing = std::fs::read_to_string(FAILING).unwrap_or_default();
     // Each operator's test asked with the files it places in place, placed
-    // just before and removed after (roadmap M3.151).
-    let (held, failed) = round(&claims, (&unreadable, &failing), &Monotonic, fixtures::ask);
+    // just before and removed after (roadmap M3.151). What coming up took is
+    // said by the machine under test, never by the prober, whose machine is
+    // the test's own (`measured`).
+    let say = |line: &str| println!("{line}");
+    let (held, failed) = round(
+        &claims,
+        (&unreadable, &failing),
+        &Monotonic,
+        ask,
+        handed.is_none().then_some(&measuring),
+        &say,
+    );
 
     // Asked for on this boot: every claim that held, broken, asked again, and
     // mended (Q-230) -- at once, or once told to on the daemon's line, where it
@@ -180,7 +199,7 @@ fn main() -> ExitCode {
         asked::Command::Round => {
             rounds += 1;
             println!("TESTD round {rounds}");
-            let _ = round(&claims, (&[], &failing), &Monotonic, fixtures::ask);
+            let _ = round(&claims, (&[], &failing), &Monotonic, ask, None, &say);
         }
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
@@ -412,20 +431,21 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 /// claim's line is said as soon as its answer is final, so that whoever
 /// watches sees every claim as it is answered rather than all of them at the
 /// end. The machine is asked by `ask` and settles by `clock`: its own
-/// [`answer::about`] and [`Monotonic`], a test's in tests. Which
-/// claims held, and how many failed.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
+/// [`answer::about`] and [`Monotonic`], a test's in tests. Where `measuring`
+/// is given, what coming up took is said just before the summary, its
+/// readiness read once every claim is answered ([`measured`]). Each line is
+/// said by `say`: the daemon's standard output, a test's list in tests.
+/// Which claims held, and how many failed.
 fn round(
     claims: &[claim::Claim],
     (unreadable, failing): (&[claim::Unreadable], &str),
     clock: &impl settling::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
+    measuring: Option<&measured::Measuring>,
+    say: &dyn Fn(&str),
 ) -> (Vec<bool>, usize) {
     for bad in unreadable {
-        println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
+        say(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
     }
 
     // What a file says does not change while the machine settles; what the
@@ -460,7 +480,7 @@ fn round(
     };
     let told = |index: usize, claim: &claim::Claim, answer: &answer::Answer| {
         let took = took.borrow().get(&index).copied().unwrap_or_default();
-        tell(claim, answer, took);
+        say(&told(claim, answer, took));
     };
     let mut unsettled_answers = Vec::new();
     for (index, claim) in claims.iter().enumerate() {
@@ -511,12 +531,16 @@ fn round(
             .count()
     };
     let failed = count("failed") + unreadable.len();
-    println!(
+    let summary = format!(
         "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt",
         count("ok"),
         count("elsewhere"),
         count("unbuilt")
     );
+    for line in measuring.map_or_default(measured::Measuring::said) {
+        say(&line);
+    }
+    say(&summary);
     evidence::said("the round");
     (held, failed)
 }
@@ -530,29 +554,22 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
     match claim::by_id(claims, id) {
         Some(claim) => {
             let started = std::time::Instant::now();
-            let answer = fixtures::ask(claim);
-            tell(claim, &answer, started.elapsed());
+            let answer = ask(claim);
+            println!("{}", told(claim, &answer, started.elapsed()));
         }
         None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
     }
 }
 
-/// One claim's answer, said as the daemon says it, asking it having taken
+/// One claim's answer, as the daemon says it, asking it having taken
 /// `took`. The origin travels with the answer: a claim that failed is a line
 /// somebody wrote, and the first question is always which one (§6).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
-    println!(
-        "{}",
-        answer.line(
-            atomos_test_world::answer::Speaker::Machine,
-            claim,
-            (None, took)
-        )
-    );
+fn told(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) -> String {
+    answer.line(
+        atomos_test_world::answer::Speaker::Machine,
+        claim,
+        (None, took),
+    )
 }
 
 /// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
@@ -709,8 +726,53 @@ mod tests {
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
         };
-        let (held, failed) = super::round(&claims, (&unreadable, failing), &clock, ask);
+        let (held, failed) = super::round(
+            &claims,
+            (&unreadable, failing),
+            &clock,
+            ask,
+            None,
+            &|_: &str| {},
+        );
         (held, failed, asked.into_inner(), clock.now() - started)
+    }
+
+    /// Verifies: REQ-CI-802. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn the_machine_under_test_s_round_says_what_coming_up_took_and_answers_as_ever() {
+        // Technique: fault injection, a machine whose kernel's files are
+        // missing, so that its readings are said as `nothing` with why.
+        // Oracle: docs/boot/testd.md -- the readings said just before the
+        // summary, and the round's answers what they are without them.
+        let root = tempfile::tempdir().expect("a directory of the test's own");
+        let measuring = crate::measured::Measuring::started(crate::measured::Places {
+            processes: root.path().join("proc"),
+            groups: root.path().join("cgroup"),
+        });
+        let (claims, unreadable) = crate::claim::read("checks:it\t1\tchecks:-\tfile-exists\t/\n");
+        let said = RefCell::new(Vec::<String>::new());
+        let say = |line: &str| said.borrow_mut().push(line.to_owned());
+        let clock = Moved::new();
+        let (held, failed) = super::round(
+            &claims,
+            (&unreadable, ""),
+            &clock,
+            |_: &crate::claim::Claim| Answer::Ok,
+            Some(&measuring),
+            &say,
+        );
+        assert_eq!((held, failed), (vec![true], 0));
+        let said = said.into_inner();
+        assert_eq!(said.len(), 3, "{said:?}");
+        assert!(said[0].starts_with("TESTD ok checks:it"), "{said:?}");
+        assert!(
+            said[1].starts_with("TESTD measured nothing\t") && said[1].contains("proc/stat"),
+            "the readings just before the summary: {said:?}"
+        );
+        assert_eq!(
+            said[2], "TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt",
+            "{said:?}"
+        );
     }
 
     #[test]

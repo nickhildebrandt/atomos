@@ -119,8 +119,9 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
             .unwrap_or_else(|| panic!("no {id}"))
     };
     // What it can open, asked inside the session's own mount namespace: no
-    // block device, and -- drawing -- neither the input nor the graphics
-    // card, which logind hands the compositor; and the program's unit
+    // block device, and -- drawing -- no console, which its holder's unit
+    // holds (decision 0293), and neither the input nor the graphics card,
+    // which logind hands the compositor; and the program's unit
     // granted no device under its closed policy, as the machine names no
     // card.
     let devices = said("kiosk:devices");
@@ -136,7 +137,7 @@ fn a_graphical_kiosk_s_program_is_claimed_apart_from_the_compositor_and_its_devi
         argv[2].contains(
             "--value atomos-kiosk.service) && [ \"$pid\" -gt 0 ] && nsenter --target \"$pid\" \
              --mount sh -c '[ -z \"$(find /dev -type b)\" ] && [ ! -e /dev/mem ] && [ ! -e \
-             /dev/kmsg ] && [ -c /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]'"
+             /dev/kmsg ] && [ ! -e /dev/tty1 ] && [ ! -e /dev/input ] && [ ! -e /dev/dri/card0 ]'"
         ),
         "{}",
         argv[2]

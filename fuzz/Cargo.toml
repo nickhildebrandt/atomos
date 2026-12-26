@@ -53,7 +53,8 @@ atomos-cbor = { path = "../crates/atomos-cbor" }
 # deps stage reads (`read_deps_inputs`), the router's continuous
 # testing's results and the tables its finds are returned in
 # (`read_mutation_results`, `read_continuous_tables`), the bench's
-# timelines (`read_bench_timeline`), and a test job's log read for its
+# timelines (`read_bench_timeline`) and the machine under test's
+# readings (`read_bench_readings`), and a test job's log read for its
 # tests (`read_ci_test_log`, decision 0259 §9).
 atomos-ci = { path = "../crates/atomos-ci" }
 # `recommended`: the documented test-only helper that writes every choice a
@@ -1623,6 +1624,10 @@ path = "targets/read_release_statements.rs"
 [[bin]]
 name = "read_bench_timeline"
 path = "targets/read_bench_timeline.rs"
+
+[[bin]]
+name = "read_bench_readings"
+path = "targets/read_bench_readings.rs"
 
 [[bin]]
 name = "check_conformance"

@@ -1,0 +1,8 @@
+[    3.1] kernel: a line of its own
+TESTD measured started 9104882051 4180000000
+TESTD measured ready 14203117530 9870000000[   14.2] loop0: detected capacity change
+TESTD measured units 3
+TESTD measured memory atomos-network.service 6815744
+TESTD measured memory init.scope 9437184
+TESTD measured memory user@1000.service 214958080
+TESTD summary 41 answered, 0 failed, 45 elsewhere, 1 unbuilt

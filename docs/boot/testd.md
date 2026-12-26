@@ -666,9 +666,47 @@ A line of the claims file it cannot read is a failure of its own,
 `TESTD failed <line 7>` and why; a claims file it cannot open is
 `TESTD nothing <path> could not be read`, and nothing else is said.
 
-The exit status is zero when nothing failed. A claim reported as `elsewhere` is
-not a failure here and is not a pass anywhere: the harness that *can* answer it
-is the one that has to.
+### What coming up took
+
+The daemon of the machine under test, run as its unit
+(`atomos-testd.service`) -- never the prober's, whose machine is the test's
+own, nor a daemon run off a machine, as its own tests run it on a host --
+says just before its first round's summary what coming up took the machine: the half of `cargo xtask bench`'s image scenarios that
+only the guest can read (roadmap M0.44, [docs/ci.md](../ci.md) "The
+images"), which the bench takes from the image's console `atomos test`
+keeps (`ATOMOS_TEST_CONSOLES`). No answer reader takes these lines for an
+answer: `measured` is no verdict.
+
+```
+TESTD measured started 9104882051 4180000000
+TESTD measured ready 14203117530 9870000000
+TESTD measured units 3
+TESTD measured memory atomos-network.service 6815744
+TESTD measured memory init.scope 9437184
+TESTD measured memory user@1000.service 214958080
+```
+
+Each moment is the kernel's monotonic clock and the processor time the
+machine had spent by then, in nanoseconds: every processor's busy time as
+the first line of `/proc/stat` counts it -- user, nice, system, irq and
+softirq; never idle, iowait or steal, the time a hypervisor took the
+processor away -- less the daemon's own control group's `usage_usec`
+(`cpu.stat`), every command it ran for a claim among it.
+
+| Line | What it holds |
+| --- | --- |
+| `started <clock> <processor>` | as the daemon started, before it read its claims: its unit is ordered after `multi-user.target`, so this is the boot to that target, before anything the test asks of the machine, and whatever else had started beside it by then -- a graphical session's programs, which `multi-user.target` does not wait for, may still be starting -- the processor time the bench's `lobby-test` gates |
+| `ready <clock> <processor>` | as every claim had been answered: the boot, and what the claims made the machine do while they were asked and it settled, up to a minute (`settling`) -- said, never a gate; the clock is a wall clock's, which a loaded host lengthens (CONTRIBUTING.md §5d rule 45) |
+| `units <count>` | how many `memory` lines follow, so that a line the console lost is told from a unit that holds nothing |
+| `memory <unit> <bytes>` | as every claim had been answered, each service's and scope's proportional set size: every process of the control group named `<unit>` and of the groups below it, each process's `Pss:` of `/proc/<pid>/smaps_rollup`, so that a page several share is counted a share to each; by the units' names, a unit the hierarchy holds twice summed; the test's own slice (`atomos-test.slice`: the daemon, and what a test stands up beside the image -- its radios, its access points -- which the shipped image never holds), a group whose processes have no mappings, and a group systemd removed while it was read left out |
+| `nothing<TAB><why>` | in place of every other line, where a reading failed: a measurement partly there is none |
+
+A reader holds each of these to its form: the start, the one a gate
+judges, read whole or the readings are none; readiness and the memory each
+refused on its own where a line of theirs does not read -- a serial console
+puts another writer's line where it comes, and forty `memory` lines are
+forty chances of one -- so that a broken line costs what it held, not the
+start.
 
 ### Breaking what it asked
 
