@@ -1,0 +1,1 @@
+{"method":"de.ts13.atomos.Hotplug.Presence.Tell","parameters":{"seat":"seat0","session":{"path":"/org/freedesktop/login1/session/c1","class":"user","type":"wayland","remote":false,"state":"active","locked":false},"sleeping":false,"heard":[]}}

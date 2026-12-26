@@ -100,6 +100,7 @@ fn a_timed_service_that_starts_with_the_timers_is_wanted_by_timers_target() {
         unit,
         unit_of(&Service {
             activation: Activation {
+                before_sleep: None,
                 at_boot: Some(AtBoot {
                     stage: Stage::Timers,
                     because: "a test's reason",
@@ -146,6 +147,7 @@ fn a_timed_service_a_target_waits_for_is_refused_with_nothing_written() {
         (
             Service {
                 activation: Activation {
+                    before_sleep: None,
                     at_boot: Some(AtBoot {
                         stage: Stage::MultiUser,
                         because: "a test's reason",
