@@ -312,6 +312,10 @@ fn conformance_tests() -> Vec<Test> {
             conformance::narrowest,
         ),
         Test::new(
+            "the_narrowest_window_fits_every_view_in_every_shipped_language",
+            conformance::every_language,
+        ),
+        Test::new(
             "a_wide_view_sets_its_keys_in_two_columns_above_the_two_column_width",
             conformance::two_columns,
         ),

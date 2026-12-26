@@ -18,6 +18,7 @@ use atomos_desktop_kit::operations::{Indicator, Placement};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
+use atomos_desktop_kit::translation;
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{
     activation, conformance, keys, layout, location, main_loop, manual, menu, motion, operations,
@@ -30,7 +31,7 @@ use atomos_testkit::timeout::Timeout;
 mod declared;
 
 fn main() -> ExitCode {
-    let tests = vec![
+    let mut tests = vec![
         Test::new("a_menu_that_keeps_the_rules_is_passed", menu_kept),
         Test::new(
             "a_menu_with_preferences_leads_the_standard_group_with_them",
@@ -55,9 +56,6 @@ fn main() -> ExitCode {
         Test::new("a_key_table_that_keeps_the_rules_is_passed", keys_kept),
         Test::new("every_broken_rule_of_a_key_table_is_said", keys_broken),
         Test::new("breakpoints_at_other_widths_are_said", conditions),
-        Test::new("a_window_that_fits_says_nothing", fits),
-        Test::new("a_window_too_wide_for_the_smallest_size_is_said", too_wide),
-        Test::new("a_window_given_no_time_to_fit_is_said", unpresented),
         Test::new(
             "a_page_of_the_manual_written_and_listed_passes",
             manual_kept,
@@ -126,9 +124,39 @@ fn main() -> ExitCode {
             never_idle,
         ),
     ];
+    tests.extend(layout_tests());
     Harness::new(tests)
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The tests of the narrowest size's checks.
+fn layout_tests() -> Vec<Test> {
+    vec![
+        Test::new("a_window_that_fits_says_nothing", fits),
+        Test::new("a_window_too_wide_for_the_smallest_size_is_said", too_wide),
+        Test::new("a_window_given_no_time_to_fit_is_said", unpresented),
+        Test::new(
+            "a_window_too_wide_while_work_shows_is_said",
+            too_wide_working,
+        ),
+        Test::new(
+            "a_toast_wider_than_the_smallest_window_is_said",
+            toast_too_wide,
+        ),
+        Test::new(
+            "each_language_s_window_is_held_at_the_smallest_size",
+            every_language,
+        ),
+        Test::new(
+            "a_language_s_window_that_cannot_be_shown_is_said",
+            every_language_unread,
+        ),
+        Test::new(
+            "a_languages_check_given_no_view_is_said",
+            every_language_viewless,
+        ),
+    ]
 }
 
 /// A fixture directory of this target's.
@@ -212,6 +240,12 @@ static DEPARTING: Program = Program {
     identifier: "de.ts13.atomos.TestkitDeparting",
     manual: "desktop/departing",
     keys: &[],
+    ..CONFORMING
+};
+
+/// The conforming app as one whose window shows long work.
+static WORKING: Program = Program {
+    identifier: "de.ts13.atomos.TestkitWorking",
     ..CONFORMING
 };
 
@@ -714,6 +748,245 @@ fn unpresented() {
         "{found:?}"
     );
     window.destroy();
+}
+
+/// Verifies: R23.5, R23.7. Technique: partition. Oracle: specification.
+/// A window that fits the smallest size without long work and is too wide
+/// while its indicator shows work: said only by the check that shows
+/// work, which leaves the indicator without it, and by the conformance
+/// that makes that check; a narrower one passes both, and an indicator of
+/// no application's work is said.
+fn too_wide_working() {
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+    let fixed = gtk::Box::builder().width_request(330).build();
+    content.append(&fixed);
+    content.append(&Indicator::new(Placement::Header));
+    let (application, window) = app_window(&WORKING, content.upcast_ref());
+    let operations = atomos_desktop_kit::operations::Operations::of(&application)
+        .unwrap_or_else(|| panic!("the kit's app has no operations"));
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    let found = operations::fits_while_working(&window, 360, 294);
+    assert!(
+        matches!(found.as_slice(), [only] if only.starts_with("the window is drawn ")
+            && only.ends_with(", larger than 360 by 294: its content asks for more")),
+        "{found:?}"
+    );
+    assert!(!operations.active(), "the check's work is let go");
+    let drawn: Vec<String> = conformance::violations(&WORKING, &application, &window, &app_crate())
+        .into_iter()
+        .filter(|found| found.starts_with("the window is drawn "))
+        .collect();
+    assert_eq!(drawn, found, "the conformance's narrow checks");
+    fixed.set_width_request(300);
+    assert_eq!(
+        operations::fits_while_working(&window, 360, 294),
+        Vec::<String>::new()
+    );
+    assert_eq!((window.width(), window.height()), (360, 294));
+    window.destroy();
+    let alone = showing(&Indicator::new(Placement::Header), 400);
+    assert_eq!(
+        operations::fits_while_working(&alone, 360, 294),
+        ["the operations indicator shows the work of no application"]
+    );
+    alone.destroy();
+}
+
+/// Verifies: R13.2, R23.7. Technique: boundary. Oracle: specification.
+/// A toast wider than the smallest window is said: one whose title is a
+/// label that cannot shrink, 400 letters no line break can part. The same
+/// words as a toast's own title, which libadwaita shortens, fit.
+fn toast_too_wide() {
+    let words = "W".repeat(400);
+    let overlay = adw::ToastOverlay::new();
+    overlay.set_child(Some(&adw::StatusPage::builder().title("Fits").build()));
+    let window = showing(&overlay, 360);
+    let title = gtk::Label::new(Some(&words));
+    overlay.add_toast(adw::Toast::builder().custom_title(&title).build());
+    let found = layout::fits(&window, 360, 294);
+    assert!(title.is_mapped(), "the toast's title is shown");
+    assert!(
+        found
+            .first()
+            .is_some_and(|first| first.starts_with("the window is drawn ")),
+        "{found:?}"
+    );
+    window.destroy();
+    let overlay = adw::ToastOverlay::new();
+    overlay.set_child(Some(&adw::StatusPage::builder().title("Fits").build()));
+    let window = showing(&overlay, 360);
+    overlay.add_toast(adw::Toast::new(&words));
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    window.destroy();
+}
+
+/// The program whose messages the languages' check translates.
+static TRANSLATED: Program = Program {
+    identifier: "de.ts13.atomos.TestkitTranslated",
+    domain: "atomos-testkit-translated",
+    ..CONFORMING
+};
+
+/// The program of no domain, whose binding the C library refuses.
+static UNBOUND: Program = Program {
+    identifier: "de.ts13.atomos.TestkitUnbound",
+    domain: "",
+    ..CONFORMING
+};
+
+/// The message the languages' check translates.
+const FITS: &str = "Fits";
+
+/// A crate's directory of a test's making: its `po/LINGUAS` holding
+/// `listed` where it is given, and a catalogue for each of `catalogues`,
+/// a language and its words for [`FITS`].
+fn languages_written(listed: Option<&str>, catalogues: &[(&str, &str)]) -> tempfile::TempDir {
+    let directory = tempfile::Builder::new()
+        .prefix("languages-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let po = directory.path().join("po");
+    std::fs::create_dir(&po).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    if let Some(listed) = listed {
+        std::fs::write(po.join("LINGUAS"), listed)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    for (language, words) in catalogues {
+        std::fs::write(
+            po.join(format!("{language}.po")),
+            format!(
+                "msgid \"\"\nmsgstr \"Content-Type: text/plain; charset=UTF-8\\n\"\n\n\
+                 msgid \"{FITS}\"\nmsgstr \"{words}\"\n"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    directory
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// The window of each view in each language the app ships, in its list's
+/// order, is held at the smallest size: the one whose words make it too
+/// wide is said once with its language and its view, each view apart, and
+/// without the addresses GTK names objects by; the one that fits is not
+/// said; each window is destroyed before the next is made; and the domain
+/// speaks the image's catalogues again after.
+fn every_language() {
+    let wide = "W".repeat(60);
+    let directory = languages_written(
+        Some("# The languages that ship.\nde\n\nfr\n"),
+        &[("de", &wide), ("fr", "Passt")],
+    );
+    let shown = std::cell::RefCell::new(Vec::new());
+    let made: std::cell::RefCell<Vec<adw::ApplicationWindow>> = std::cell::RefCell::new(Vec::new());
+    // Held to its smallest size by a breakpoint, as an app's window is:
+    // libadwaita warns of the content that exceeds it, naming the objects
+    // by their addresses, each time it lays the window out.
+    let label = || {
+        let open = application().windows();
+        assert!(
+            made.borrow()
+                .iter()
+                .all(|before| !open.contains(before.upcast_ref())),
+            "a window made before is destroyed"
+        );
+        let words = translation::text(TRANSLATED.domain, FITS);
+        shown.borrow_mut().push(words.clone());
+        let window = adw::ApplicationWindow::builder()
+            .application(&application())
+            .width_request(360)
+            .height_request(294)
+            .content(&gtk::Label::new(Some(&words)))
+            .build();
+        window.add_breakpoint(adw::Breakpoint::new(
+            adw::BreakpointCondition::parse("max-width: 600sp")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        ));
+        made.borrow_mut().push(window.clone());
+        window
+    };
+    let found = conformance::every_language(
+        &TRANSLATED,
+        directory.path(),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &[("the label", &label), ("the label again", &label)],
+    );
+    assert_eq!(
+        *shown.borrow(),
+        [wide.clone(), wide, "Passt".to_owned(), "Passt".to_owned()]
+    );
+    let said = |view: &str, line: &str| {
+        line.starts_with(&format!(
+            "de, {view}: Adwaita-WARNING: GtkLabel exceeds AdwApplicationWindow width: requested "
+        )) && line.ends_with(" px, 360 px available")
+    };
+    assert!(
+        matches!(found.as_slice(), [first, second]
+            if said("the label", first) && said("the label again", second)),
+        "{found:?}"
+    );
+    let open = application().windows();
+    assert!(
+        made.borrow()
+            .iter()
+            .all(|window| !open.contains(window.upcast_ref())),
+        "the last window is destroyed too"
+    );
+    assert_eq!(translation::text(TRANSLATED.domain, FITS), FITS);
+}
+
+/// Verifies: R23.7. Technique: boundary. Oracle: specification.
+/// No view given holds no window: it is said, not passed.
+fn every_language_viewless() {
+    let directory = languages_written(Some("fr\n"), &[("fr", "Passt")]);
+    let views: [conformance::View<'_, adw::ApplicationWindow>; 0] = [];
+    assert_eq!(
+        conformance::every_language(
+            &TRANSLATED,
+            directory.path(),
+            Path::new(env!("CARGO_TARGET_TMPDIR")),
+            &views,
+        ),
+        ["no view was given: name the app's main views"]
+    );
+}
+
+/// Verifies: R23.7. Technique: error guessing. Oracle: specification.
+/// What keeps the languages' check from showing a window is said: a
+/// crate without a list of its languages, a language without its
+/// catalogue -- the next one still shown -- and a domain the C library
+/// does not bind, there and when the image's catalogues are bound again.
+fn every_language_unread() {
+    let shown = std::cell::Cell::new(0);
+    let made = || {
+        shown.set(shown.get() + 1);
+        showing(&adw::StatusPage::builder().title(FITS).build(), 360)
+    };
+    let views = &[("the page", made)];
+    let under = Path::new(env!("CARGO_TARGET_TMPDIR"));
+    let unlisted = languages_written(None, &[]);
+    let found = conformance::every_language(&TRANSLATED, unlisted.path(), under, views);
+    assert!(
+        matches!(found.as_slice(), [only] if only.contains("LINGUAS could not be read")),
+        "{found:?}"
+    );
+    let uncatalogued = languages_written(Some("xx\nfr\n"), &[("fr", "Passt")]);
+    let found = conformance::every_language(&TRANSLATED, uncatalogued.path(), under, views);
+    assert!(
+        matches!(found.as_slice(), [only] if only.starts_with("xx: ")
+            && only.contains("xx.po could not be read")),
+        "{found:?}"
+    );
+    assert_eq!(shown.get(), 1, "fr is shown after xx");
+    let bound = languages_written(Some("fr\n"), &[("fr", "Passt")]);
+    let found = conformance::every_language(&UNBOUND, bound.path(), under, views);
+    assert!(
+        matches!(found.as_slice(), [refused, again]
+            if refused.starts_with("fr: the app's translations could not be bound")
+            && again.starts_with("the image's catalogues: the app's translations could not be bound")),
+        "{found:?}"
+    );
+    assert_eq!(shown.get(), 1, "no window where the binding is refused");
 }
 
 /// Verifies: R23.11. Technique: partition. Oracle: specification.

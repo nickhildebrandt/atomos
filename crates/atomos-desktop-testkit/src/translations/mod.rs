@@ -193,6 +193,27 @@ pub fn read(path: &Path) -> Result<atomos_gettext::Catalogue, Error> {
     })
 }
 
+/// The list of the languages that ship, in an app's `po/` directory.
+const LINGUAS: &str = "LINGUAS";
+
+/// The languages an app ships: those its `po/LINGUAS` in `directory`
+/// names, in its order -- the test kit's reading of the list, for the
+/// catalogues' check and for a window test that shows the app in each.
+///
+/// # Errors
+///
+/// When the list cannot be read.
+pub fn shipped(directory: &Path) -> Result<Vec<String>, Error> {
+    let path = directory.join(LINGUAS);
+    let listed = std::fs::read_to_string(&path).map_err(unreadable(&path))?;
+    Ok(listed
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(str::to_owned)
+        .collect())
+}
+
 /// A directory to bind a domain to, made under `under` -- an integration
 /// test's `CARGO_TARGET_TMPDIR` (§5d rule 31) -- holding a PO file compiled
 /// as the catalogue of the domain in [`display::LOCALE`].

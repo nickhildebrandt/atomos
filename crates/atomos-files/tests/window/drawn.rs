@@ -47,6 +47,10 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
         Test::new("the_high_contrast_style_is_drawn", high_contrast),
         Test::new("the_window_keeps_every_pattern_of_the_desktop", conforms),
         Test::new(
+            "the_window_at_its_narrowest_fits_in_every_shipped_language",
+            every_language,
+        ),
+        Test::new(
             "the_window_at_its_narrowest_and_widest_fits_and_is_drawn",
             narrowest,
         ),
@@ -403,6 +407,41 @@ fn conforms() {
         );
         window.destroy();
     }
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// The window at 360 by 294 in every language Files ships -- a folder in
+/// the grid and in the list, and an empty folder -- fits and draws nothing
+/// GTK or libadwaita warns of (the test kit's
+/// `conformance::every_language`). Each folder is kept until the test
+/// ends.
+fn every_language() {
+    let projects = std::cell::RefCell::new(Vec::new());
+    let shown = |view: View| {
+        let (project, window) = pictured(view);
+        projects.borrow_mut().push(project);
+        window
+    };
+    let (grid, list) = (|| shown(View::Grid), || shown(View::List));
+    let empty = scratch("languages-");
+    let nothing = || {
+        unoccupied();
+        let window = window_at(Location::Folder(empty.path().to_path_buf()), |_| ());
+        settled();
+        window
+    };
+    let views: [conformance::View<'_, Window>; 3] = [
+        ("the grid", &grid),
+        ("the list", &list),
+        ("an empty folder", &nothing),
+    ];
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &views,
+    );
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// The window given the rulebook's smallest size and a wide screen's, in

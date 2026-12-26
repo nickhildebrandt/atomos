@@ -39,6 +39,10 @@ pub(crate) fn application_tests() -> Vec<Test> {
         ),
         Test::new("the_shortcuts_dialog_lists_every_key_set", shortcuts),
         Test::new("the_window_keeps_the_interaction_patterns", conforms),
+        Test::new(
+            "the_window_at_its_narrowest_fits_in_every_shipped_language",
+            every_language,
+        ),
         Test::new("the_primary_menu_is_the_kit_s_standard_group", menu),
         Test::new("the_viewfinder_works_at_the_smallest_size", narrowest),
         Test::new("the_command_line_says_its_version", version),
@@ -223,6 +227,28 @@ fn conforms() {
         Vec::<String>::new()
     );
     closed(&window);
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// The window at 360 by 294 in every language the Camera ships, without
+/// a camera and with one shown, fits and draws nothing GTK or libadwaita
+/// warns of (the test kit's `conformance::every_language`).
+fn every_language() {
+    let root = scratch("languages-");
+    let (none, front) = (
+        || opened(places(root.path()), &[]),
+        || opened(places(root.path()), &[FRONT]),
+    );
+    let views: [conformance::View<'_, atomos_camera::window::Window>; 2] =
+        [("no camera", &none), ("a camera", &front)];
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &views,
+    );
+    settled();
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// The labels of a menu's sections.

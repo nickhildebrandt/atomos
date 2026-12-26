@@ -56,6 +56,10 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
         Test::new("every_view_fits_the_smallest_window", smallest),
         Test::new("the_window_keeps_the_interaction_patterns", conforms),
         Test::new(
+            "every_view_fits_the_smallest_window_in_every_shipped_language",
+            every_language,
+        ),
+        Test::new(
             "the_primary_menu_holds_the_document_s_actions",
             primary_menu,
         ),
@@ -352,6 +356,81 @@ fn smallest() {
     compared(&window, "narrow", "confirm");
     window.destroy();
 }
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// Every view at 360 by 294 in every language the Document Scanner ships
+/// -- ready to scan from a feeder, a document of two pages, and its
+/// preferences over it -- held by the test kit's
+/// `conformance::every_language`: its exact departures, which a later step
+/// removes ([`TOO_WIDE`]). Each window keeps its scanner's service until
+/// the test ends.
+fn every_language() {
+    let services = std::cell::RefCell::new(Vec::new());
+    let kept = |service: ScanService, window: Window| {
+        services.borrow_mut().push(service);
+        window
+    };
+    let feeder = || {
+        let service = ScanService::serving(lossy_scanner());
+        let window = ready(&service);
+        act(&window, "win.scan-type", Some(&"adf".to_variant()));
+        kept(service, window)
+    };
+    let document = || {
+        let service = ScanService::serving(Script::one_scanner());
+        let window = two_pages(&service);
+        kept(service, window)
+    };
+    let preferences = || {
+        let service = ScanService::serving(Script::one_scanner());
+        let window = two_pages(&service);
+        registered().activate_action("preferences", None);
+        let _ = dialog_of::<Preferences>(&window);
+        kept(service, window)
+    };
+    let views: [conformance::View<'_, Window>; 3] = [
+        ("ready", &feeder),
+        ("a document", &document),
+        ("the preferences", &preferences),
+    ];
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &views,
+    );
+    let departures: Vec<String> = TOO_WIDE
+        .iter()
+        .map(|(language, width)| {
+            format!(
+                "{language}, the preferences: Adwaita-WARNING: AdwToolbarView exceeds \
+                 AdwBreakpointBin width: requested {width} px, 360 px available"
+            )
+        })
+        .collect();
+    assert_eq!(found, departures);
+}
+
+/// The languages in which the preferences ask for more than 360 pixels,
+/// each with the width it asks: the Compression row (`data/ui/
+/// preferences.ui`), whose scale's two marks' labels, "Minimum size" and
+/// "Full detail", stand side by side and cannot shrink. Roadmap M22.436
+/// mends it, and this list then is empty.
+const TOO_WIDE: [(&str, u32); 13] = [
+    ("be", 361),
+    ("bg", 396),
+    ("el", 384),
+    ("es", 361),
+    ("eu", 381),
+    ("fi", 372),
+    ("gl", 379),
+    ("is", 362),
+    ("it", 375),
+    ("kk", 369),
+    ("pl", 452),
+    ("ru", 426),
+    ("sr", 374),
+];
 
 /// The Document Scanner keeps every rule the test kit checks: its menu,
 /// its key table with every common key and F10, its widths, its page of

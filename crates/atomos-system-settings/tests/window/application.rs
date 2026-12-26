@@ -29,6 +29,10 @@ pub(crate) fn application_tests() -> Vec<Test> {
     vec![
         Test::new("the_window_keeps_the_desktop_s_rules", conformance_kept),
         Test::new(
+            "every_panel_at_its_narrowest_fits_in_every_shipped_language",
+            every_language,
+        ),
+        Test::new(
             "an_activation_shows_the_window_or_says_why",
             activation_shown,
         ),
@@ -79,6 +83,30 @@ fn conformance_kept() {
         Vec::<String>::new()
     );
     window.destroy();
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// Every panel at 360 by 294 in every language System Settings ships fits
+/// and draws nothing GTK or libadwaita warns of (the test kit's
+/// `conformance::every_language`).
+fn every_language() {
+    let directory = scratch("languages-");
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &ALL.map(|panel| {
+            (panel.word(), {
+                let directory = directory.path();
+                move || {
+                    let window = window_on(nowhere(directory));
+                    window.show_panel(panel);
+                    window
+                }
+            })
+        }),
+    );
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// An activation -- a launcher's `Activate` on the bus (decision 0239) --

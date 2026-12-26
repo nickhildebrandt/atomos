@@ -4,10 +4,12 @@
 //!
 //! - **The rulebook's §23**: every app built on the kit -- a crate whose
 //!   own `[dependencies]` name `atomos-desktop-kit`, the test kit aside --
-//!   is held to the interaction patterns by the test kit's one call,
-//!   `atomos_desktop_testkit::conformance::violations`, which its tests
-//!   make, so that no app picks the checks it passes and no new app is left
-//!   out. The session's components on the kit that are no apps are named
+//!   is held to the interaction patterns by the test kit's call,
+//!   `atomos_desktop_testkit::conformance::violations`, and to the smallest
+//!   size in each language it ships by its second,
+//!   `atomos_desktop_testkit::conformance::every_language` (R23.7), which
+//!   its tests make, so that no app picks the checks it passes and no new
+//!   app is left out. The session's components on the kit that are no apps are named
 //!   ([`COMPONENTS`]), each with why. And Help opens the manual where a
 //!   desktop session's module lays it: the kit, which depends on nothing of
 //!   atomos (decision 0103), and the configuration name the directory each,
@@ -46,8 +48,17 @@ const COMPONENTS: [&str; 4] = [
     "crates/atomos-login-client",
 ];
 
-/// The call an app's tests make.
-const CALL: &str = "conformance::violations(";
+/// The calls an app's tests make, each with what it holds the app to.
+const CALLS: [(&str, &str); 2] = [
+    (
+        "conformance::violations(",
+        "the rulebook's interaction patterns",
+    ),
+    (
+        "conformance::every_language(",
+        "the smallest size in each language it ships (R23.7)",
+    ),
+];
 
 /// Where the kit's Help opens the manual, and its line's beginning.
 const HELP: (&str, &str) = (
@@ -101,23 +112,26 @@ fn conformance(tree: &Tree) -> Vec<Finding> {
             continue;
         }
         let tests = format!("{}/tests/", member.directory);
-        let calls = tree
-            .under(&[tests.as_str()])
-            .any(|(_, bytes)| String::from_utf8_lossy(bytes).contains(CALL));
-        if !calls {
-            findings.push(Finding {
-                path: member.path(),
-                line: 0,
-                column: 0,
-                rule: CONFORMANCE,
-                message: format!(
-                    "{} is an app on the desktop's kit, and its tests make no \
-                     atomos_desktop_testkit::conformance::violations call: call it on the app's \
-                     main window in its window tests, and assert the list empty -- or the exact \
-                     departures a later step removes, said beside it",
-                    member.directory
-                ),
-            });
+        for (call, holds) in CALLS {
+            let made = tree
+                .under(&[tests.as_str()])
+                .any(|(_, bytes)| String::from_utf8_lossy(bytes).contains(call));
+            if !made {
+                findings.push(Finding {
+                    path: member.path(),
+                    line: 0,
+                    column: 0,
+                    rule: CONFORMANCE,
+                    message: format!(
+                        "{} is an app on the desktop's kit, and its tests make no \
+                         atomos_desktop_testkit::{} call, which holds it to {holds}: call it \
+                         on the app's main views in its window tests, and assert the list empty \
+                         -- or the exact departures a later step removes, said beside it",
+                        member.directory,
+                        call.trim_end_matches('(')
+                    ),
+                });
+            }
         }
     }
     let (kit, laid) = (constant(tree, HELP), constant(tree, LAID));
@@ -290,8 +304,8 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
     id: CONFORMANCE,
     paragraph: "R15.3",
     holds: "every app on the desktop's kit is held to the rulebook by the test kit's \
-            conformance call, and Help opens the manual where a desktop session lays it",
-    // Positive (decision 0279): every app of the workspace matched to a
+            conformance calls, and Help opens the manual where a desktop session lays it",
+    // Positive (decision 0279): every app of the workspace matched to each
     // call its tests make; two constants matched to each other.
     class: Class::Positive,
     set: Set::Lint,
@@ -328,10 +342,28 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
             ],
             links: &[],
         },
+        Case {
+            name: "an app whose tests hold it to the patterns and to no language",
+            files: &[
+                ON_THE_KIT[0],
+                ON_THE_KIT[1],
+                ON_THE_KIT[2],
+                ON_THE_KIT[3],
+                ON_THE_KIT[4],
+                ON_THE_KIT[5],
+                CONSTANTS[0],
+                CONSTANTS[1],
+                (
+                    "crates/atomos-alpha/tests/window.rs",
+                    "let found = atomos_desktop_testkit::conformance::violations(&window);\n",
+                ),
+            ],
+            links: &[],
+        },
     ],
     passers: &[Case {
-        name: "an app that calls it in a test of a module of its own; the test kit, the \
-               polkit agent and the greeter, which are no apps",
+        name: "an app that makes both calls in a test of a module of its own; the test kit, \
+               the polkit agent and the greeter, which are no apps",
         files: &[
             ON_THE_KIT[0],
             ON_THE_KIT[1],
@@ -343,7 +375,8 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
             CONSTANTS[1],
             (
                 "crates/atomos-alpha/tests/window/conformance.rs",
-                "let found = atomos_desktop_testkit::conformance::violations(&window);\n",
+                "let found = atomos_desktop_testkit::conformance::violations(&window);\n\
+                 let spoken = atomos_desktop_testkit::conformance::every_language(&PROGRAM);\n",
             ),
         ],
         links: &[],
@@ -469,20 +502,29 @@ mod tests {
 
     /// Verifies: REQ-CI-48. Technique: partition. Oracle: specification
     /// (the desktop's rulebook, §23; decision 0103).
-    /// The app without the call is named with its remedy, the components
-    /// that are no apps are not, and two directories of the manual are said
-    /// with both.
+    /// The app without the calls is named with each call's remedy, the
+    /// app with one call with the other's, the components that are no apps
+    /// are not, and two directories of the manual are said with both.
     #[test]
-    fn an_app_without_the_call_and_two_directories_of_the_manual_are_said() {
+    fn an_app_without_the_calls_and_two_directories_of_the_manual_are_said() {
+        let languages = "crates/atomos-alpha/Cargo.toml:0:0: crates/atomos-alpha is an app on \
+            the desktop's kit, and its tests make no \
+            atomos_desktop_testkit::conformance::every_language call, which holds it to the \
+            smallest size in each language it ships (R23.7): call it on the app's main views in \
+            its window tests, and assert the list empty -- or the exact departures a later step \
+            removes, said beside it (R15.3)";
         assert_eq!(
             said(&CONFORMANCE_RULE, 0),
             [
+                languages,
                 "crates/atomos-alpha/Cargo.toml:0:0: crates/atomos-alpha is an app on the \
               desktop's kit, and its tests make no atomos_desktop_testkit::conformance::violations \
-              call: call it on the app's main window in its window tests, and assert the list \
-              empty -- or the exact departures a later step removes, said beside it (R15.3)"
+              call, which holds it to the rulebook's interaction patterns: call it on the app's \
+              main views in its window tests, and assert the list empty -- or the exact \
+              departures a later step removes, said beside it (R15.3)"
             ]
         );
+        assert_eq!(said(&CONFORMANCE_RULE, 2), [languages]);
         assert_eq!(
             said(&CONFORMANCE_RULE, 1),
             [

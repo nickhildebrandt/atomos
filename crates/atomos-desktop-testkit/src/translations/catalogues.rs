@@ -12,7 +12,7 @@ use atomos_gettext::{Catalogue, Entry, Message};
 use atomos_testkit::golden::Mode;
 
 use super::template::Template;
-use super::{Error, named, unreadable, unwritten};
+use super::{Error, LINGUAS, named, shipped, unreadable, unwritten};
 
 /// The first line of every file the blessing writes that takes a comment:
 /// an app's catalogues are under its licence (CONTRIBUTING §11).
@@ -20,9 +20,6 @@ const LICENCE_LINE: &str = "# SPDX-License-Identifier: GPL-3.0-or-later";
 
 /// The list of messages no catalogue need translate.
 const UNTRANSLATED: &str = "untranslated.tsv";
-
-/// The list of the languages that ship.
-const LINGUAS: &str = "LINGUAS";
 
 /// A language's catalogue, as the file holds it.
 #[derive(Debug)]
@@ -135,13 +132,7 @@ impl Catalogues {
             }
             write(&linguas_path, listed.as_bytes())?;
         }
-        let listed = std::fs::read_to_string(&linguas_path).map_err(unreadable(&linguas_path))?;
-        held.linguas = listed
-            .lines()
-            .map(str::trim)
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .map(str::to_owned)
-            .collect();
+        held.linguas = shipped(directory)?;
         Ok(held)
     }
 

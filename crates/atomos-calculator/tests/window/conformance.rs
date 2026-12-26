@@ -57,6 +57,21 @@ pub(crate) fn narrowest() {
     }
 }
 
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// Every view at 360 by 294 in every language the Calculator ships fits
+/// and draws nothing GTK or libadwaita warns of (the test kit's
+/// `conformance::every_language`): words differ in length from language
+/// to language.
+pub(crate) fn every_language() {
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &View::ALL.map(|view| (view.word(), move || window(view))),
+    );
+    assert_eq!(found, Vec::<String>::new());
+}
+
 /// A wide view opens wider than the two-column width, with its keys side
 /// by side, and becomes pages at it.
 pub(crate) fn two_columns() {

@@ -32,6 +32,10 @@ use super::{
 pub(crate) fn interaction_tests() -> Vec<Test> {
     vec![
         Test::new("the_window_keeps_every_interaction_pattern", conforms),
+        Test::new(
+            "every_page_fits_the_smallest_size_in_every_shipped_language",
+            every_language,
+        ),
         Test::new("the_primary_menu_is_the_standard_group_alone", menu_kept),
         Test::new("the_empty_page_fits_the_smallest_size", empty_narrowest),
         Test::new("the_list_fits_the_smallest_size", list_narrowest),
@@ -95,6 +99,47 @@ fn conforms() {
         Vec::<String>::new()
     );
     window.destroy();
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// The window at 360 by 294 in every language the Sound Recorder ships --
+/// its empty page, its list of three recordings and a recording's row
+/// opened -- fits and draws nothing GTK or libadwaita warns of (the test
+/// kit's `conformance::every_language`). Each window's recordings are
+/// kept until the test ends.
+fn every_language() {
+    let roots = std::cell::RefCell::new(Vec::new());
+    let empty = || {
+        let root = scratch("languages-");
+        let window = super::window(&places(root.path()));
+        roots.borrow_mut().push(root);
+        window
+    };
+    let list = || {
+        let root = scratch("languages-");
+        let places = places(root.path());
+        three(&places);
+        let window = super::window(&places);
+        roots.borrow_mut().push(root);
+        window
+    };
+    let row = || {
+        let (root, window, _) = opened("Interview");
+        roots.borrow_mut().push(root);
+        window
+    };
+    let views: [conformance::View<'_, Window>; 3] = [
+        ("the empty page", &empty),
+        ("the list", &list),
+        ("a row opened", &row),
+    ];
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &views,
+    );
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// The primary menu is the kit's standard group alone, each item with its

@@ -62,6 +62,10 @@ fn daily() -> Window {
 pub(crate) fn view_tests() -> Vec<Test> {
     vec![
         test("every_template_is_built_and_conforms", conforms),
+        test(
+            "every_view_at_its_narrowest_fits_in_every_shipped_language",
+            every_language,
+        ),
         test("each_view_and_state_moves_as_the_kit_has_it", moves),
         test("the_welcome_page_offers_the_city_of_the_zone", welcome_page),
         test("the_hourly_view_draws_the_next_hours", hourly_view),
@@ -145,6 +149,25 @@ fn conforms() {
     assert_ne!(of_type::<DayRow>(&window).len(), 0);
     assert_ne!(of_type::<RangeBar>(&window).len(), 0);
     window.destroy();
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// The welcome page and a place's page, hourly and daily, at 360 by 294
+/// in every language the Weather ships fit and draw nothing GTK or
+/// libadwaita warns of (the test kit's `conformance::every_language`).
+fn every_language() {
+    let views: [conformance::View<'_, Window>; 3] = [
+        ("welcome", &welcome),
+        ("hourly", &hourly),
+        ("daily", &daily),
+    ];
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &views,
+    );
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// The welcome page, its offer of Oslo -- the zone's city -- and its

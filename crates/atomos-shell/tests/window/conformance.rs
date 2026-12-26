@@ -19,10 +19,16 @@ use crate::panel::panel;
 use crate::{registered, state, test};
 
 pub(crate) fn conformance_tests() -> Vec<Test> {
-    vec![test(
-        "conformance::the_shell_s_departures",
-        the_shell_s_departures,
-    )]
+    vec![
+        test(
+            "conformance::the_shell_s_departures",
+            the_shell_s_departures,
+        ),
+        test(
+            "conformance::the_top_bar_at_its_narrowest_fits_in_every_shipped_language",
+            every_language,
+        ),
+    ]
 }
 
 /// The shell described as the kit describes an app: what the checks read.
@@ -49,6 +55,29 @@ static PROGRAM: Program = Program {
     keys: &[],
     keyboard: Keyboard::Application,
 };
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// The top bar at 360 by 294 in every language the shell ships fits and
+/// draws nothing GTK or libadwaita warns of (the test kit's
+/// `conformance::every_language`), as it does in English among its
+/// departures above, where the narrow check is none of them. Each bar's
+/// state and clock are kept until the test ends.
+fn every_language() {
+    let kept = std::cell::RefCell::new(Vec::new());
+    let bar = || {
+        let (state, _) = state();
+        let (panel, clock, calendar) = panel(&state);
+        kept.borrow_mut().push((state, clock, calendar));
+        panel
+    };
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &[("the top bar", bar)],
+    );
+    assert_eq!(found, Vec::<String>::new());
+}
 
 fn the_shell_s_departures() {
     let (state, _) = state();

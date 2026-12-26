@@ -850,8 +850,10 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   - it is constructed;
   - it keeps §23: the test kit's `conformance::violations` on the main
     window is empty -- its menu, keys, breakpoints, manual page, long
-    work's indicator, path bar, smallest size and sidebars there -- and
-    every main view and mode fits and has a reference picture at 360×294;
+    work's indicator, path bar, smallest size and sidebars there -- every
+    main view and mode fits and has a reference picture at 360×294, and
+    the test kit's `conformance::every_language` holds the main views at
+    360×294 in every language the app ships;
   - its actions are activated and the model's state asserted;
   - its keys are pressed;
   - its reference picture is compared;
@@ -1717,6 +1719,7 @@ test can hold it, so that a template that breaks a rule fails a test:
 | `layout::fits(&window, 360, 294)` | R23.7 | a window drawn larger than the smallest size, and every warning GLib, GTK or libadwaita logs while it is laid out there |
 | `manual::missing(&manual, page)` | R23.11 | the app's page of the manual unwritten, not listed, or not `desktop/<app>`, in the manual's desktop directory. That the manual's desktop part lists the directory whole, every page of it claimed by a desktop machine, is not this check's: atomos-config's test `schema::desktop::the_manual_s_own_desktop_part_lists_every_page_of_its_directory_once` holds it |
 | `operations::violations(&window)` | R23.1, R23.5 | a progress bar of the window's own, outside the operations indicator and without `.osd`; an indicator placed in a header bar that is in none; an indicator placed at a sidebar's bottom that is not in a split view's sidebar |
+| `operations::fits_while_working(&window, 360, 294)` | R23.5, R23.7 | what `layout::fits` says of a window with an operations indicator while it shows work: the check's own, shown, then ended and waited out, so that the verdict does not hang on whether the window's own work outlasted the kit's one-second delay |
 | `location::violations(&application, &window)` | R23.1, R23.4 | where the window has the kit's path bar: a path bar outside a header bar; a search bar, or a search entry outside the path bar, beside it; no action with `Ctrl+F` or with `Ctrl+L` |
 | `properties::violations(&window)` | R6.6 | a property an atomos type declares with `explicit_notify`, on the window's live objects (the widgets under it, its list models' items and the objects of atomos types they hold), that changes untold, or is told where it did not change |
 | `sidebar::violations(&window, narrow)` | R23.1, R23.7 | for each split view the window shows: a sidebar header bar without the primary menu; at the narrow width, a split view not collapsed; a kit sidebar in a collapsed split view not in its page mode |
@@ -1725,15 +1728,26 @@ An app makes them all in one call,
 `conformance::violations(&PROGRAM, &application, &window, crate_directory)`,
 which takes the common keys, the page and the table from the app's
 `Program`, and its templates, code and manual from its crate's directory;
-it makes the sidebars' check with the window at 360×294, where every
-split view is collapsed by R23.7, and last the properties' check, which
-changes the window's state.
+it makes the narrow check twice, without work and with work shown in the
+window's operations indicator, the sidebars' check with the window at
+360×294, where every split view is collapsed by R23.7, and last the
+properties' check, which changes the window's state.
 Every app's window tests make that call on its main window and assert the
 list empty (R15.3); the contract stage of `ci/legacy.sh` fails an app on
 the kit whose tests do not. A departure a later step removes is asserted
 as the exact list it causes, with the step named. A main view or mode the
 main window does not open in is held at 360×294 by `layout::fits` in its
 own test.
+
+Every app's window tests make the second call as well,
+`conformance::every_language(&PROGRAM, crate_directory, under, &views)`,
+and assert its list empty -- or the exact departures a later step
+removes, with the step named; the contract stage asks it as it asks the
+first (R15.3). For each language the app's `po/LINGUAS` names, its
+catalogue is compiled and bound to the program's domain, and each of
+`views` -- a view's name and what makes its window, its long work over --
+is made, held at 360×294 by `layout::fits` and destroyed before the next
+is made; the image's catalogues are bound again at the end.
 
 - **R23.1 Window layout and header bars.**
   - `AdwApplicationWindow`, its content an `AdwToastOverlay` at the root
@@ -1987,6 +2001,17 @@ own test.
   At 360×294 nothing is drawn beyond the window, and GTK and libadwaita
   warn of nothing: libadwaita's "exceeds … width" is a failure, not a log
   line. Every main view has a reference picture at 360×294.
+  - Every mode includes long work shown in the operations indicator
+    (R23.5), and every language the app ships: words differ in length
+    from language to language, so labelled buttons side by side in a
+    view's content stand in an `AdwWrapBox`, which sets them one above the
+    other where a language makes them wider than the window (the Archive
+    Manager's empty window was wider than 360 in German and fourteen other
+    languages, 2026-12-26), and every app's window tests hold its main
+    views at 360×294 in each language it ships, by the test kit's
+    `conformance::every_language`, which the contract stage asks of every
+    app on the kit (R15.3). A header's labels give way to icons at the
+    compact width instead.
   - libadwaita lays a window out once more in the layout it leaves, at
     the size the next breakpoint takes over at, to draw the change: a
     pane hidden there -- an `AdwOverlaySplitView`'s sidebar is given

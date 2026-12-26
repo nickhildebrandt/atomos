@@ -27,6 +27,10 @@ use super::{
 pub(super) fn interaction_tests() -> Vec<Test> {
     vec![
         Test::new("the_text_editor_keeps_every_interaction_pattern", conforms),
+        Test::new(
+            "the_window_at_its_narrowest_fits_in_every_shipped_language",
+            every_language,
+        ),
         Test::new("a_manual_not_installed_is_said_in_the_window", help_said),
         Test::new(
             "another_window_than_the_text_editor_s_shows_no_preferences",
@@ -87,6 +91,77 @@ fn conforms() {
     );
     page(&window).document().set_modified(false);
     window.destroy();
+}
+
+/// The languages in which a new document's window asks for more than 360
+/// pixels, each with the width it asks: its page's info bars
+/// (`data/ui/page.ui`, `info_stack`), whose buttons stand beside their
+/// words and cannot shrink, the widest of them counted while none is
+/// shown, as the stack is as wide as its widest page. Roadmap M22.436
+/// mends them, and this list then is empty.
+const TOO_WIDE: [(&str, u32); 39] = [
+    ("be", 492),
+    ("bg", 486),
+    ("ca", 475),
+    ("cs", 383),
+    ("da", 377),
+    ("de", 438),
+    ("el", 457),
+    ("eo", 399),
+    ("es", 408),
+    ("eu", 428),
+    ("fa", 364),
+    ("fr", 462),
+    ("fur", 411),
+    ("gl", 408),
+    ("hu", 485),
+    ("id", 394),
+    ("it", 387),
+    ("ka", 495),
+    ("kk", 404),
+    ("lt", 416),
+    ("nb", 395),
+    ("nl", 464),
+    ("nn", 392),
+    ("oc", 445),
+    ("pl", 384),
+    ("pt", 386),
+    ("pt_BR", 464),
+    ("ro", 414),
+    ("ru", 439),
+    ("sk", 377),
+    ("sl", 374),
+    ("sr", 457),
+    ("sr@latin", 432),
+    ("sv", 413),
+    ("th", 496),
+    ("tr", 423),
+    ("ug", 421),
+    ("uk", 483),
+    ("vi", 399),
+];
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// The window at 360 by 294 in every language the Text Editor ships, a new
+/// document shown, held by the test kit's `conformance::every_language`:
+/// its exact departures, which a later step removes ([`TOO_WIDE`]).
+fn every_language() {
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &[("a new document", window)],
+    );
+    let departures: Vec<String> = TOO_WIDE
+        .iter()
+        .map(|(language, width)| {
+            format!(
+                "{language}, a new document: Adwaita-WARNING: AdwTabOverview exceeds \
+                 AtomosTextEditorWindow width: requested {width} px, 360 px available"
+            )
+        })
+        .collect();
+    assert_eq!(found, departures);
 }
 
 /// Help where the manual is not installed says so in a toast of the

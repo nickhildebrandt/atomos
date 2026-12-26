@@ -7,12 +7,26 @@
 //!   window's own is an overlay on the view the work is for (`.osd`),
 //!   never a progress window or bar of its own;
 //! - an indicator sits where its placement says: a header bar's, at its
-//!   end; a sidebar's, at the bottom of a split view's sidebar.
+//!   end; a sidebar's, at the bottom of a split view's sidebar;
+//! - the window fits its smallest size while the indicator shows work
+//!   (R23.7: every view and mode), whether or not the window's own work
+//!   lasted long enough to be shown.
 
-use atomos_desktop_kit::operations::{Indicator, Placement};
+use atomos_desktop_kit::operations::{Indicator, Operation, Placement, Scope};
 use gtk::prelude::*;
 
-use crate::widgets::{descendants, named, sidebar_of, within};
+use crate::layout;
+use crate::main_loop;
+use crate::widgets::{all, descendants, named, sidebar_of, within};
+
+/// The title of the work [`fits_while_working`] runs: words of the check's
+/// own, which the indicator's lists of operations show.
+const TITLE: &str = "Work the rulebook's check shows";
+
+/// The fraction of the work [`fits_while_working`] runs that is done: a
+/// known part, so that the indicator draws its pie still, never a spinner,
+/// and the window settles to be laid out.
+const FRACTION: f64 = 0.5;
 
 /// What breaks the rulebook's long work in `window`, one sentence each;
 /// empty where nothing does.
@@ -33,6 +47,53 @@ pub fn violations(window: &impl IsA<gtk::Window>) -> Vec<String> {
             found.extend(misplaced(indicator));
         }
     }
+    found
+}
+
+/// What breaks the rulebook (R23.5, R23.7) when `window` is given `width`
+/// by `height` pixels while its operations indicator shows work: what
+/// [`layout::fits`] says then. Work shows only once it has run for the
+/// kit's `DELAY` and stays its `LINGER` after it ends, so that a window
+/// test whose own work -- an archive opened -- ends sooner sees the
+/// indicator only where the machine is slow (2026-12-26: the Archive
+/// Manager's header, with the indicator and GTK's three window controls,
+/// asked 384 pixels at 360 in the coverage stage of five lanes, and
+/// nowhere else). The check runs work of its own in the window's
+/// application, waits until the indicator shows it, lays the window out,
+/// ends the work and waits until the indicator no longer shows it, so that
+/// the window is left as it was; work of the app's that the indicator
+/// shows meanwhile is neither waited for nor changed. Empty for a window
+/// without an indicator.
+///
+/// # Panics
+///
+/// Where the indicator does not show the work, or does not let it go,
+/// within an answer's bound: the test fails where it waited, as
+/// [`main_loop::until`] fails it.
+#[must_use]
+pub fn fits_while_working(window: &impl IsA<gtk::Window>, width: i32, height: i32) -> Vec<String> {
+    let window = window.as_ref();
+    let Some(indicator) = all::<Indicator>(window).into_iter().next() else {
+        return Vec::new();
+    };
+    let Some(operations) = indicator.operations() else {
+        return vec!["the operations indicator shows the work of no application".to_owned()];
+    };
+    let work = operations.start(TITLE, Scope::View);
+    work.progress(FRACTION);
+    let shown = || {
+        operations
+            .model()
+            .iter::<Operation>()
+            .flatten()
+            .any(|operation| operation == work)
+    };
+    main_loop::until("the indicator shows the check's work", shown);
+    let found = layout::fits(window, width, height);
+    work.finish();
+    main_loop::until("the indicator no longer shows the check's work", || {
+        !shown()
+    });
     found
 }
 

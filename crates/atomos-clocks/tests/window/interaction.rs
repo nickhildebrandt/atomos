@@ -11,6 +11,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_clocks::application::PROGRAM;
+use atomos_clocks::panel::Panel;
 use atomos_desktop_kit::help;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{conformance, picture, warnings};
@@ -21,6 +22,10 @@ use crate::{registered, said, scratch, test, toasted, window};
 pub(crate) fn interaction_tests() -> Vec<Test> {
     vec![
         test("the_clocks_keep_every_interaction_pattern", conforms),
+        test(
+            "every_face_at_its_narrowest_fits_in_every_shipped_language",
+            every_language,
+        ),
         test("a_manual_not_installed_is_said_in_the_window", help_said),
         test(
             "the_about_dialog_names_the_clocks_and_shows_their_icon",
@@ -48,6 +53,20 @@ fn conforms() {
         Vec::<String>::new()
     );
     window.destroy();
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// Every face at 360 by 294 in every language the Clocks ship fits and
+/// draws nothing GTK or libadwaita warns of (the test kit's
+/// `conformance::every_language`).
+fn every_language() {
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &Panel::ALL.map(|face| (face.word(), move || window(face.word()))),
+    );
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// Help where the manual is not installed says so in a toast of the

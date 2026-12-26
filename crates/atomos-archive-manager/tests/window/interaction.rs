@@ -3,19 +3,24 @@
 //! The window held to the desktop's interaction patterns (the rulebook,
 //! §23): every check of the test kit at once -- its primary menu, its key
 //! table, its breakpoints, its sidebar, its path bar, its long work, its
-//! page of the manual and its narrowest size -- empty and showing an
-//! archive, its pictures at that size, its about dialog and its remembered
-//! size.
+//! page of the manual and its narrowest size, with work shown and without
+//! -- empty and showing an archive, its pictures at that size, its
+//! narrowest size in every language it ships, its about dialog and its
+//! remembered size.
 
 use std::path::Path;
 
 use adw::prelude::*;
 use atomos_archive_manager::application::PROGRAM;
 use atomos_archive_manager::window::{Window, remembered};
+use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::until;
 use atomos_desktop_testkit::{conformance, layout, picture};
 
-use super::{dialog, dismissed, golden, made, opened, pictured, registered, said, scratch};
+use super::{
+    descendants, dialog, dismissed, golden, made, opened, pictured, registered, said, scratch,
+};
 
 /// The tests of this module.
 pub(crate) fn interaction_tests() -> Vec<Test> {
@@ -32,6 +37,11 @@ pub(crate) fn interaction_tests() -> Vec<Test> {
             "the_window_at_its_narrowest_and_widest_fits_and_is_drawn",
             narrowest,
         ),
+        Test::new(
+            "the_window_at_its_narrowest_fits_in_every_shipped_language",
+            every_language,
+        ),
+        Test::new("a_toast_of_any_length_fits_the_narrowest_window", any_toast),
         Test::new("the_about_dialog_names_the_archive_manager", about),
         Test::new(
             "a_schema_without_the_window_s_keys_leaves_its_size",
@@ -152,6 +162,90 @@ fn widest_of(window: &Window, topic: &str) {
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "wide.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// The window at 360 by 294 in every language the program ships, empty
+/// and showing an archive, fits and draws nothing GTK or libadwaita warns
+/// of (the test kit's `conformance::every_language`): the empty window's
+/// two buttons side by side were wider than the window in German and
+/// fourteen other languages. The archive's open is waited out of the
+/// operations indicator, so that the window is laid out alike on a slow
+/// machine; the indicator's own mode is the conformance's.
+fn every_language() {
+    let root = scratch("languages-");
+    let path = made(root.path(), "project.tar.gz");
+    let archive = || {
+        let window = pictured();
+        opened(&window, &path);
+        let operations = Operations::shown_by(&window)
+            .unwrap_or_else(|| panic!("the window shows no operations"));
+        until("the indicator lets the open go", || !operations.active());
+        window
+    };
+    let views: [conformance::View<'_, Window>; 2] =
+        [("empty", &super::window), ("an archive", &archive)];
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &views,
+    );
+    assert_eq!(found, Vec::<String>::new());
+}
+
+/// Verifies: R13.2, R23.7. Technique: boundary. Oracle: specification.
+/// A toast fits the window at 360 by 294 whatever its words, and is shown
+/// in it shortened: every toast of the program is a libadwaita toast of
+/// its title and, where it offers one, its action (`Window::toast` and
+/// `Window::toast_with`), whose title libadwaita cuts short with an
+/// ellipsis where it is longer than the window -- so a message in any
+/// language fits. The toasts' title and action here are each one word,
+/// which no line break can part, wider than the window; the test kit's
+/// own test holds that a toast too wide is said.
+fn any_toast() {
+    let root = scratch("toast-");
+    let path = made(root.path(), "project.tar.gz");
+    let window = pictured();
+    opened(&window, &path);
+    let (title, action) = ("W".repeat(400), "W".repeat(100));
+    window.toast_with(&title, &action, || ());
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    shortened(&window, &title);
+    let button = descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+        .find(|button| button.label().is_some_and(|label| label.as_str() == action))
+        .unwrap_or_else(|| panic!("the toast's action is not in the window"));
+    assert!(button.is_mapped(), "the toast's action is shown");
+    assert!(
+        button.width() < 360,
+        "the action is {} wide",
+        button.width()
+    );
+    let alone = "V".repeat(400);
+    window.toast(&alone);
+    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    shortened(&window, &alone);
+    window.destroy();
+}
+
+/// Asserts that the toast saying `title` is shown in `window`, its title
+/// given less than its natural width: cut short.
+#[track_caller]
+fn shortened(window: &Window, title: &str) {
+    let label = descendants(window.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .find(|label| label.label().as_str() == title)
+        .unwrap_or_else(|| panic!("the toast's title is not in the window"));
+    assert!(label.is_mapped(), "the toast's title is shown");
+    let (_, natural, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
+    assert!(
+        label.width() < natural,
+        "the title is {} wide, its words {natural}",
+        label.width()
+    );
 }
 
 /// The about dialog, the kit's, names the Archive Manager with its icon and

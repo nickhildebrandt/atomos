@@ -37,6 +37,10 @@ pub(crate) fn pages_tests() -> Vec<Test> {
     vec![
         Test::new("every_page_is_drawn_and_named", every_page),
         Test::new("every_page_fits_the_smallest_window", smallest),
+        Test::new(
+            "every_page_fits_the_smallest_window_in_every_shipped_language",
+            every_language,
+        ),
         Test::new("switching_pages_crossfades", crossfaded),
         Test::new("the_window_speaks_german", german),
         Test::new("the_dark_style_is_drawn", dark),
@@ -85,6 +89,27 @@ fn every_page() {
         assert_eq!(window.page(), page);
     }
     window.destroy();
+}
+
+/// Verifies: R23.7. Technique: partition. Oracle: specification.
+/// Every page at 360 by 294 in every language the System Monitor ships
+/// fits and draws nothing GTK or libadwaita warns of (the test kit's
+/// `conformance::every_language`).
+fn every_language() {
+    let found = conformance::every_language(
+        &PROGRAM,
+        Path::new(env!("CARGO_MANIFEST_DIR")),
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+        &PAGES.map(|page| {
+            (page, move || {
+                let window = scripted();
+                WidgetExt::activate_action(&window, "win.show-page", Some(&page.to_variant()))
+                    .unwrap_or_else(|error| panic!("{}", said(&error)));
+                window
+            })
+        }),
+    );
+    assert_eq!(found, Vec::<String>::new());
 }
 
 /// Every page works at the kit's smallest size: nothing drawn beyond it,
