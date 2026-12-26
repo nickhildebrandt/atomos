@@ -44,9 +44,10 @@
 //! exit may open a file, which the filter ends it for. It says it is done,
 //! and its parent ends it (`launch::Helper`'s drop).
 
-use std::io::{self, Write as _};
+use std::io;
 
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::{Journal as _, Priority};
 use atomos_syscall::landlock::{self, AccessFs, AccessNet, Handled, Scope};
 use atomos_syscall::process::{self, Resource, Rlimit};
 use atomos_syscall::seccomp;
@@ -389,14 +390,17 @@ pub fn ended(what: &str, error: &dyn std::error::Error) {
 }
 
 /// Says `text` to the journal at `priority`, on standard error, as every
-/// atomos program inside an image says a line (§5d rule 27). Where standard
+/// atomos program inside an image says a line (§5d rule 27): one write,
+/// so that no line of another process on the same stream -- the bus's
+/// launcher shares its broker's -- comes between its parts. Where standard
 /// error is gone, there is nobody to tell.
 #[expect(
     clippy::disallowed_methods,
     reason = "a helper's one line, that it could not confine itself and ends, goes to standard error, which its parent reads (decision 0139, CONTRIBUTING.md §6b)"
 )]
+#[track_caller]
 fn say(priority: Priority, text: &str) {
-    let _ = writeln!(io::stderr().lock(), "{priority}{text}");
+    io::stderr().lock().record(&Entry::new(priority, text));
 }
 
 #[cfg(test)]
