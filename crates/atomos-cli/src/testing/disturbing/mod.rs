@@ -600,12 +600,32 @@ pub(crate) fn after_each(
         .collect()
 }
 
+/// What a disturbance does to the machine besides asking its daemon and
+/// pulling its cables ([`failing_over::Wire`]): its reset button pressed,
+/// and a reboot it asks for made to start it again in place -- what its
+/// hypervisor does to one under QEMU, and a test's scripted machine keeps.
+pub(crate) trait Hypervised: failing_over::Wire {
+    /// Press its reset button: started again at once, nothing shut down.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be.
+    fn reset(&mut self) -> Result<(), Error>;
+
+    /// Have a reboot it asks for start it again in place, or end it.
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be told.
+    fn reboots_in_place(&mut self, in_place: bool) -> Result<(), Error>;
+}
+
 /// The machines as they run, how many cards the image has, and the
 /// providers it dials, each with the network it is in front of.
 pub(crate) struct Machines<'a> {
-    pub(crate) image: &'a mut Running,
+    pub(crate) image: &'a mut dyn Hypervised,
     pub(crate) cards: usize,
-    pub(crate) prober: Option<&'a mut Running>,
+    pub(crate) prober: Option<&'a mut dyn Asked>,
     pub(crate) dialled: &'a [(&'a str, &'a Concentrator)],
     /// The other members of its cluster booted beside it, where it is one:
     /// the first taken away a while, every one gone at its start alone.
@@ -676,12 +696,7 @@ fn lived(image: &mut dyn Asked, how_long: Duration) -> Result<Endurance, Error> 
     if !begun.contains("TESTD sampling every ") {
         anyhow::bail!("the machine's resources are not sampled: {begun}");
     }
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the long run itself: the machine left to itself for LIVED, the time that passes \
-                  being the disturbance, which no event ends"
-    )]
-    std::thread::sleep(how_long);
+    image.pause(how_long);
     let from = image.said()?.len();
     image.tell("endured")?;
     let judged = |said: &str| said.get(from..).and_then(endurance::read);
@@ -695,14 +710,13 @@ fn lived(image: &mut dyn Asked, how_long: Duration) -> Result<Endurance, Error> 
 }
 
 /// Another member of its cluster, `member`, stopped where it is and gone
-/// [`GONE`], every claim asked after: brought back once they were answered
-/// ([`once`]).
-fn member_stopped(member: Option<&Running>) -> Result<(), Error> {
+/// [`GONE`] as `image` counts it, every claim asked after: brought back once
+/// they were answered ([`once`]).
+fn member_stopped(member: Option<&Running>, image: &mut dyn Asked) -> Result<(), Error> {
     let member =
         member.ok_or_else(|| anyhow::anyhow!("no member of its cluster is booted beside it"))?;
     member.paused(true)?;
-    #[expect(clippy::disallowed_methods, reason = "the member is gone this while")]
-    std::thread::sleep(GONE);
+    image.pause(GONE);
     Ok(())
 }
 
@@ -772,7 +786,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
             let (links, claims, dialled) = (machines.links, machines.claims, machines.dialled);
             return degraded(
                 impairment,
-                (&mut *image as &mut dyn Asked, probing(&mut machines.prober)),
+                (image, probing(&mut machines.prober)),
                 dialled,
                 (links, claims),
                 held,
@@ -792,18 +806,17 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
         }
         Disturbance::Cables => failing_over::unplugged(image, machines.cards)?,
         Disturbance::Provider => {
-            hung_up(machines.dialled);
+            hung_up(image, machines.dialled);
             image.tell("ask")?;
         }
         Disturbance::Air => {
             aired(image, false)?;
-            #[expect(clippy::disallowed_methods, reason = "the outage is this while")]
-            std::thread::sleep(SILENT);
+            image.pause(SILENT);
             aired(image, true)?;
             image.tell("ask")?;
         }
         Disturbance::Dhcp | Disturbance::Dns => {
-            served_away(what, machines.prober.as_deref_mut())?;
+            served_away(what, probing(&mut machines.prober))?;
             image.tell("ask")?;
         }
         Disturbance::Disk => {
@@ -822,20 +835,19 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
             image.tell("reboot")?;
         }
         Disturbance::Member => {
-            member_stopped(machines.members.first())?;
+            member_stopped(machines.members.first(), image)?;
             image.tell("ask")?;
         }
     }
     told_early(
         what,
-        image,
-        probing(&mut machines.prober),
+        (image, probing(&mut machines.prober)),
         machines.dialled,
         &before,
     )?;
     // Its round: asked for after the cables, and the first round of a boot
     // after a reset or a reboot -- each ending in its summary.
-    let said = image.until("every claim answered again", RECOVERING, |said| {
+    let said = image.until("every claim answered again", RECOVERING, &|said| {
         said.get(from..)
             .is_some_and(|since| report::summed_up(since, "TESTD "))
     })?;
@@ -844,7 +856,11 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
     }
     member_back(what, machines.members.first(), image)?;
     let round = said.get(from..).unwrap_or_default();
-    let again = asked_again(round, probing(&mut machines.prober), machines.dialled)?;
+    let again = asked_again(
+        round,
+        (image, probing(&mut machines.prober)),
+        (machines.dialled, machines.claims),
+    )?;
     Ok(Disturbed {
         what,
         lost: lost(held, &again),
@@ -1163,13 +1179,23 @@ fn state(image: &mut dyn Asked, unit: &str) -> Result<String, Error> {
     }
 }
 
-/// What both machines said of a round: the image's `round` -- what it said
-/// of it, to its summary -- and the prober's round after it, asked now,
-/// with the operator's own tests the prober asks, once each again.
+/// The prober, where there is one, as a round asks it: borrowed for the
+/// round alone.
+fn probing<'m>(prober: &'m mut Option<&mut dyn Asked>) -> Option<&'m mut dyn Asked> {
+    prober.as_deref_mut().map(|prober| prober as &mut dyn Asked)
+}
+
+/// What both machines said of a round after a disturbance: the image's
+/// `round` -- what it said of it, to its summary -- and the prober's round
+/// after it, asked now, with the operator's own tests the prober asks, once
+/// each again; and then each lease's name the prober's client keeps, of the
+/// image's `claims`, asked of the image after it reloaded its resolver
+/// ([`super::reloading::checked`]): after a reset its leases may be gone,
+/// and the prober's round has its client ask anew first.
 fn asked_again(
     round: &str,
-    prober: Option<&mut dyn Asked>,
-    dialled: &[(&str, &Concentrator)],
+    (image, prober): (&mut dyn Asked, Option<&mut dyn Asked>),
+    (dialled, claims): (&[(&str, &Concentrator)], &str),
 ) -> Result<String, Error> {
     let mut said = round.to_owned();
     said.push_str(&asked_across(
@@ -1178,7 +1204,7 @@ fn asked_again(
         &report::left_to_the_prober(round),
         ("again", RECOVERING),
     )?);
-    Ok(said)
+    super::reloading::checked(image, claims, said)
 }
 
 /// What the prober said of its round, asked now across the machine's
@@ -1211,11 +1237,6 @@ fn asked_across(
         round.push('\n');
     }
     Ok(round)
-}
-
-/// The prober, where there is one, as a round asks it.
-fn probing<'m>(prober: &'m mut Option<&mut Running>) -> Option<&'m mut dyn Asked> {
-    prober.as_deref_mut().map(|prober| prober as &mut dyn Asked)
 }
 
 /// What came of a degraded link: what did not hold while it was degraded,
@@ -1336,11 +1357,11 @@ fn judged(
 /// (Q-265) -- what it said since `from` of each, as the summary says it ([`each_filled`]), of
 /// every pool whose room claim held before.
 fn filled(
-    image: &mut Running,
+    image: &mut dyn Asked,
     from: usize,
     held: &BTreeMap<String, String>,
 ) -> Result<String, Error> {
-    let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
+    let line = image.told("full", FILLED, &|line| line.contains("TESTD full done"))?;
     let said = image.said()?;
     each_filled(said.get(from..).unwrap_or(&line), &pools_of(held))
 }
@@ -1413,7 +1434,7 @@ fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
 
 /// The world's DHCP taken away by `prober` for longer than a lease, or its
 /// resolvers for a while, as `what` says, and given back.
-fn served_away(what: Disturbance, prober: Option<&mut Running>) -> Result<(), Error> {
+fn served_away(what: Disturbance, prober: Option<&mut dyn Asked>) -> Result<(), Error> {
     let (service, gone) = match what {
         Disturbance::Dhcp => ("dhcp", LEASELESS),
         _ => ("dns", UNANSWERED),
@@ -1421,16 +1442,15 @@ fn served_away(what: Disturbance, prober: Option<&mut Running>) -> Result<(), Er
     let prober =
         prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
     served(prober, "gone", service)?;
-    #[expect(clippy::disallowed_methods, reason = "the outage is this while")]
-    std::thread::sleep(gone);
+    prober.pause(gone);
     served(prober, "back", service)
 }
 
 /// What the prober serves of the world taken away, or given back: `word`
 /// is `gone` or `back`, `service` `dhcp` or `dns`.
-fn served(prober: &mut Running, word: &str, service: &str) -> Result<(), Error> {
+fn served(prober: &mut dyn Asked, word: &str, service: &str) -> Result<(), Error> {
     let told = format!("TESTD probed {word} {service}");
-    let line = prober.told(&format!("{word} {service}"), A_TEST, |line| {
+    let line = prober.told(&format!("{word} {service}"), A_TEST, &|line| {
         line.contains(&told)
     })?;
     if let Some((_, why)) = line.split_once('\t') {
@@ -1441,7 +1461,7 @@ fn served(prober: &mut Running, word: &str, service: &str) -> Result<(), Error> 
 
 /// The access points the machine's own daemon stands for taken off the air,
 /// or put back on it.
-fn aired(image: &mut Running, on: bool) -> Result<(), Error> {
+fn aired(image: &mut dyn Asked, on: bool) -> Result<(), Error> {
     let word = if on { "on" } else { "off" };
     let told = format!("TESTD air {word}");
     // Where the console has it, after the journal's stamp: the whole of it,
@@ -1451,7 +1471,9 @@ fn aired(image: &mut Running, on: bool) -> Result<(), Error> {
             .map(|(_, after)| after.to_owned())
             .filter(|after| after.is_empty() || after.starts_with('\t'))
     };
-    let line = image.told(&format!("air {word}"), A_TEST, |line| after(line).is_some())?;
+    let line = image.told(&format!("air {word}"), A_TEST, &|line| {
+        after(line).is_some()
+    })?;
     if let Some(why) = after(&line)
         .as_deref()
         .and_then(|after| after.strip_prefix('\t'))
@@ -1461,21 +1483,16 @@ fn aired(image: &mut Running, on: bool) -> Result<(), Error> {
     Ok(())
 }
 
-/// Every provider the machine dials hung up, its line dead a while, and
-/// back -- until the machine has dialled again: its round once it has, as a
-/// session that takes the round's whole settling to come up would have its
-/// claims asked before it.
-fn hung_up(dialled: &[(&str, &Concentrator)]) {
+/// Every provider `image` dials hung up, its line dead a while -- the
+/// machine left [`DEAD`] -- and back, until the machine has dialled again:
+/// its round once it has, as a session that takes the round's whole
+/// settling to come up would have its claims asked before it.
+fn hung_up(image: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) {
     for (_, provider) in dialled {
         provider.hang_up();
         provider.go_silent();
     }
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "the providers' lines kept dead for DEAD, the length of the disturbance, which no \
-                  event ends"
-    )]
-    std::thread::sleep(DEAD);
+    image.pause(DEAD);
     for (_, provider) in dialled {
         provider.speak_again();
     }
@@ -1503,8 +1520,7 @@ fn hung_up(dialled: &[(&str, &Concentrator)]) {
 /// is waited for. One that does not come up is told after the round.
 fn told_early(
     what: Disturbance,
-    image: &mut dyn Asked,
-    prober: Option<&mut dyn Asked>,
+    (image, prober): (&mut dyn Asked, Option<&mut dyn Asked>),
     dialled: &[(&str, &Concentrator)],
     before: &[Option<std::net::Ipv4Addr>],
 ) -> Result<(), Error> {
@@ -1648,19 +1664,16 @@ impl failing_over::Wire for Running {
     fn cable(&mut self, card: usize, plugged: bool) -> Result<(), Error> {
         Running::cable(self, card, plugged)
     }
+}
 
-    fn now(&self) -> std::time::Instant {
-        std::time::Instant::now()
+/// A machine under QEMU, its hypervisor asked.
+impl Hypervised for Running {
+    fn reset(&mut self) -> Result<(), Error> {
+        Running::reset(self)
     }
 
-    fn pause(&mut self, how_long: Duration) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the while the failover's scenario lets pass: the cables kept out, the length \
-                      of the disturbance, or the second between two questions to a guest that \
-                      says nothing when its links change"
-        )]
-        std::thread::sleep(how_long);
+    fn reboots_in_place(&mut self, in_place: bool) -> Result<(), Error> {
+        Running::reboots_in_place(self, in_place)
     }
 }
 
