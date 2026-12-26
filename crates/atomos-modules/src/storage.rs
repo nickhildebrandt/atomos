@@ -720,10 +720,11 @@ fn give_the_homes(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
 
 /// Write a mount unit for each filesystem `mounts` names.
 fn mount_what_is_found(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-    for (key, value) in &step.inputs {
-        let Some(path) = key.strip_prefix(FOUND) else {
-            continue;
-        };
+    for (path, value) in step
+        .inputs
+        .iter()
+        .filter_map(|(key, value)| Some((key.strip_prefix(FOUND)?, value)))
+    {
         let (device, subvolume) = value.split_once('\n').unwrap_or((value, ""));
         let (kind, options) = if subvolume.is_empty() {
             (String::new(), Vec::new())
