@@ -752,6 +752,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/motion.rs | critical | [0257](../decisions/0257-the-desktop-s-one-motion.md); CONTRIBUTING §5d | the rule of the desktop's one motion; a false pass lets the gate pass a departure |
 | crates/atomos-conformance/src/names/ | critical | CONTRIBUTING §5d; REQ-CI-40; REQ-CI-43; REQ-CI-45; REQ-CI-47 | the rules of names; a false pass lets the gate pass a name the rules refuse |
 | crates/atomos-conformance/src/obsolete/ | critical | CONTRIBUTING §9; REQ-CI-615; REQ-CI-616; REQ-CI-618 | the rule over `ci/obsolete.tsv`; a row it lets through leaves a test out of every gate |
+| crates/atomos-conformance/src/oracles/ | critical | CONTRIBUTING §7; [0077](../decisions/0077-oracles-from-pinned-debian-packages.md); REQ-CI-6084 | the rules of the oracles' pinned environment, the list held to its lock and the groups to the tests that ask it; a false pass lets a tier fail its mechanism stage on a package not pinned or a test given no environment |
 | crates/atomos-conformance/src/order/ | minor | REQ-CI-544; REQ-CI-545 | derive and import order |
 | crates/atomos-conformance/src/origin/ | critical | CONTRIBUTING §5d; REQ-CI-635 | rule C-ORIGIN-1, every crate's origin held to its attribution and to the hashes kept of its upstreams; a false pass lets a crate say another origin than it has |
 | crates/atomos-conformance/src/owners/ | critical | CONTRIBUTING §7a; REQ-CI-57; REQ-CI-59 | the one owner table and the refusals it generates; a false pass lets a refused method or crate through |
