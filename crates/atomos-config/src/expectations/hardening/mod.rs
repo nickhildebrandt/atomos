@@ -408,9 +408,9 @@ pub const DRAWING_UNIT: &str = "atomos-drawing.service";
 /// moving a weight needs, as the other ceilings do.
 pub const DRAWING_EXPOSURE: u32 = 16;
 
-/// The power service's unit (decision 0202), which the desktop module lays
-/// wherever the Desktop root takes a program that needs it -- the Settings,
-/// the settings daemon -- and which starts at boot.
+/// The power service's unit (decision 0202), which the power module lays
+/// on every machine, whatever its image (Q-631, roadmap M12.104), and which
+/// starts at boot.
 pub const POWER_UNIT: &str = "atomos-power.service";
 
 /// The ceiling for [`POWER_UNIT`], in tenths: a unit of atomos's own,
@@ -1790,11 +1790,15 @@ fn ingress(config: &Config) -> Vec<(String, u32)> {
 
 /// The daemons of Debian's this image runs under a drop-in of atomos's, and
 /// the ceiling each is held under (Q-091): the clock on every machine --
-/// the time service's units ([`timekeeping`]) --, the network
-/// backend where there are networks, the resolver where one is served.
+/// the time service's units ([`timekeeping`]) --, the disks' watch and the
+/// power service on every machine too, the network backend where there are
+/// networks, the resolver where one is served.
 fn confined(config: &Config) -> Vec<(String, u32)> {
     let mut daemons = timekeeping(config);
     daemons.push((super::health::UNIT.to_owned(), SMART_EXPOSURE));
+    // The power service, on every machine as the power module lays it
+    // (Q-631, roadmap M12.104).
+    daemons.push((POWER_UNIT.to_owned(), POWER_EXPOSURE));
     // The keyring runs where there is a vault, which it opens at boot.
     if config.vault.is_some() {
         daemons.push((KEYRING.to_owned(), KEYRING_EXPOSURE));
@@ -1849,11 +1853,6 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
             crate::project::AUTHORITIES_UNIT.to_owned(),
             K3S_AUTHORITIES_EXPOSURE,
         ));
-    }
-    // And the power service, wherever the Desktop root takes a program
-    // that needs it, as the desktop module lays it there.
-    if config.desktop.is_some() && atomos_programs::desktop().contains(&&atomos_programs::POWER) {
-        daemons.push((POWER_UNIT.to_owned(), POWER_EXPOSURE));
     }
     if !config.networks.is_empty() {
         daemons.push(("NetworkManager.service".to_owned(), BACKEND_EXPOSURE));

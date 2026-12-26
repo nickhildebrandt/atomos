@@ -17,10 +17,13 @@ what happens when the battery runs empty, and what atomos does not do.
 ## What a profile changes
 
 atomos's power service, `atomos-power`, is the one program that writes these
-settings. It starts at boot and, on a machine with a battery or one whose
-profile was chosen before, writes the row of the profile last chosen
-before the desktop starts. It writes only what the machine's hardware
-offers, and reads every value back:
+settings. Every atomos machine runs it, whatever its image: a laptop with
+a kiosk's image or a server's has its profiles and its empty battery's
+power-off as one with a desktop has, since what a machine is for cannot be
+known and its hardware can. It starts at boot and, on a machine with a
+battery or one whose profile was chosen before, writes the row of the
+profile last chosen before the desktop starts. It writes only what the
+machine's hardware offers, and reads every value back:
 
 - the processor's **energy-performance preference** (EPP), on Intel's and
   AMD's own frequency drivers: the processor itself chooses its speed by
@@ -179,7 +182,6 @@ Some parts are still to come:
 
 - the quick settings, the Settings page and the low-battery notification;
 - the portal through which sandboxed apps see power-saver;
-- the service in every image, with the empty battery's power-off;
 - the UPS's shutdown.
 
 They are rows M12.50 to M12.52 of atomos's roadmap.

@@ -1,23 +1,28 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The power service on a desktop session's machine (decision 0202, roadmap
-//! M12.50): `atomos-power` started at boot on the socket systemd holds for
-//! it, answering anybody's call there, stopped by systemd at once and with
-//! status 0, and started again by the next call on the socket -- so that no
-//! caller waits and asks again.
+//! The power service on every machine, whatever its image (decision 0202,
+//! roadmap M12.50, M12.104; Q-631): `atomos-power` started at boot on the
+//! socket systemd holds for it, answering anybody's call there, stopped by
+//! systemd at once and with status 0, and started again by the next call on
+//! the socket -- so that no caller waits and asks again -- on a desktop
+//! session's machine and on a kiosk alike. A virtual machine has no
+//! battery, and nobody chose a profile on it: its service says the
+//! machine's own settings stand.
 
+use atomos_test_world::answer::{Answer, Verdict};
 use atomos_testkit::qemu::{plain, workspace};
 
 use crate::acceptance::realtime::a_seated_desktop;
+use crate::acceptance::session_scope::a_kiosk_to_log_in_to;
 use crate::nothing_failed_to_start;
 
 /// The power service's socket, as the claim and the program name it.
 const SOCKET: &str = atomos_config::expectations::POWER_SOCKET;
 
 /// A call of `GetState` on the power service's socket, by systemd's own
-/// Varlink client.
+/// Varlink client, its answer on one line.
 fn get_state() -> String {
-    format!("varlinkctl call {SOCKET} de.ts13.atomos.Power.GetState '{{}}'")
+    format!("varlinkctl --json=short call {SOCKET} de.ts13.atomos.Power.GetState '{{}}'")
 }
 
 /// The value of `property` in what `systemctl show -p` printed.
@@ -28,21 +33,24 @@ fn shown_property<'a>(shown: &'a str, property: &str) -> &'a str {
         .unwrap_or_else(|| panic!("no {property} in:\n{shown}"))
 }
 
-#[test]
-fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_by_it() {
-    // Decision 0202, roadmap M12.50, D-20261223-0720-2: booted with every
-    // claim held -- `desktop:power/answers` and the unit's
-    // `hardening:confined/` and `hardening:running/` among them --, the
-    // socket listens and the service runs since boot, as root in a PID
-    // namespace of its own; ada, at no privilege, is answered on the
-    // socket. Then the breaker of a stop: systemd's SIGTERM ends the service
-    // at once, said, with status 0 -- not by SIGKILL after its patience --
-    // while the socket keeps listening, and ada's next call starts it again
-    // and is answered, a new run of the unit.
-    let at = workspace();
-    let seated = a_seated_desktop(&at);
+/// The power service of a booted machine, asked by `as_root` -- a command
+/// run by root on it -- and by `as_caller`, a command run there by a user
+/// of no privilege: listening on systemd's socket and running since boot,
+/// as root in a PID namespace of its own; the caller answered on the
+/// socket; then the breaker of a stop -- systemd's SIGTERM ends the service
+/// at once, said, with status 0, not by SIGKILL after its patience, while
+/// the socket keeps listening -- and the caller's next call starts it again
+/// and is answered, a new run of the unit. Answers the first answer.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn answered_stopped_and_started_again(
+    as_root: &dyn Fn(&str) -> String,
+    as_caller: &dyn Fn(&str) -> String,
+) -> String {
     let shown = |unit: &str| {
-        seated.as_root(&format!(
+        as_root(&format!(
             "systemctl show {unit} -p ActiveState -p SubState -p Listen -p InvocationID \
              -p ExecMainCode -p ExecMainStatus -p NRestarts"
         ))
@@ -61,7 +69,39 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
     assert_eq!(shown_property(&service, "SubState"), "running", "{service}");
     assert_eq!(shown_property(&service, "NRestarts"), "0", "{service}");
     let first = shown_property(&service, "InvocationID").to_owned();
-    let namespace = seated.as_root(
+    // In the agent's layer (decision 0152): under the base's floor of
+    // memory, never in the workload, as systemd placed it.
+    let placed = as_root(
+        "systemctl show atomos-power.service -p Slice -p ControlGroup -p MemoryCurrent \
+         -p MemoryPeak; echo BaseCurrent=$(cat /sys/fs/cgroup/base.slice/memory.current); \
+         echo BaseFloor=$(cat /sys/fs/cgroup/base.slice/memory.min)",
+    );
+    println!("READ power: its layer and its memory\n{placed}");
+    assert_eq!(
+        shown_property(&placed, "Slice"),
+        "base-agent.slice",
+        "{placed}"
+    );
+    assert_eq!(
+        shown_property(&placed, "ControlGroup"),
+        "/base.slice/base-agent.slice/atomos-power.service",
+        "{placed}"
+    );
+    // And the floor still holds the whole base with it: what the base's
+    // slice holds, the power service among it, is within the memory the
+    // kernel keeps for it, so that none of it is reclaimed for the
+    // workload (measured on a kiosk's virtual machine: the service at most
+    // 2.7 MiB, the base 58 MiB, of a floor of 485 MiB).
+    let bytes = |property: &str| -> u64 {
+        shown_property(&placed, property)
+            .parse()
+            .unwrap_or_else(|error| panic!("{property}: {}", atomos_error::said(&error)))
+    };
+    assert!(
+        bytes("BaseCurrent") <= bytes("BaseFloor"),
+        "the base outgrows its floor: {placed}"
+    );
+    let namespace = as_root(
         "pid=$(systemctl show atomos-power.service -p MainPID --value); \
          readlink /proc/$pid/ns/pid /proc/1/ns/pid; awk '/^NSpid/' /proc/$pid/status",
     );
@@ -76,11 +116,11 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
         lines[2].ends_with("\t1"),
         "not the first of its own: {namespace}"
     );
-    let answered = seated.as_ada(&get_state());
-    println!("READ power: ada's call\n{answered}");
+    let answered = as_caller(&get_state());
+    println!("READ power: the caller's call\n{answered}");
     assert!(answered.contains("\"profile\""), "{answered}");
 
-    seated.as_root("systemctl stop atomos-power.service");
+    as_root("systemctl stop atomos-power.service");
     let stopped = shown("atomos-power.service");
     println!("READ power: the service stopped\n{stopped}");
     assert_eq!(
@@ -91,8 +131,12 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
     // Exited of itself (CLD_EXITED, 1) with 0: SIGTERM read and handled.
     assert_eq!(shown_property(&stopped, "ExecMainCode"), "1", "{stopped}");
     assert_eq!(shown_property(&stopped, "ExecMainStatus"), "0", "{stopped}");
-    let journal = seated.as_root(&format!(
-        "journalctl -b -q --no-pager -o cat -u atomos-power.service --invocation={first}"
+    // Its line reaches the journal by its standard output's stream, which
+    // journald may read after systemd's own lines of the stop: synced
+    // first, every line written before is there (journalctl(1), --sync).
+    let journal = as_root(&format!(
+        "journalctl --sync && journalctl -b -q --no-pager -o cat -u atomos-power.service \
+         --invocation={first}"
     ));
     println!("READ power: the first run's journal\n{journal}");
     assert!(
@@ -104,12 +148,73 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
     let socket = shown("atomos-power.socket");
     assert_eq!(shown_property(&socket, "SubState"), "listening", "{socket}");
 
-    let again = seated.as_ada(&get_state());
-    println!("READ power: ada's call after the stop\n{again}");
+    let again = as_caller(&get_state());
+    println!("READ power: the caller's call after the stop\n{again}");
     assert!(again.contains("\"profile\""), "{again}");
     let started = shown("atomos-power.service");
     println!("READ power: the service started by the call\n{started}");
     assert_eq!(shown_property(&started, "SubState"), "running", "{started}");
     assert_ne!(shown_property(&started, "InvocationID"), first, "{started}");
+    answered
+}
+
+#[test]
+fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_by_it() {
+    // Decision 0202, roadmap M12.50, D-20261223-0720-2: booted with every
+    // claim held -- `power:answers` and the unit's `hardening:confined/`
+    // and `hardening:running/` among them --, the service answers ada, at
+    // no privilege, as `answered_stopped_and_started_again` asks.
+    let at = workspace();
+    let seated = a_seated_desktop(&at);
+    answered_stopped_and_started_again(&|script| seated.as_root(script), &|script| {
+        seated.as_ada(script)
+    });
     nothing_failed_to_start(&plain(&seated.machine.said()));
+}
+
+#[test]
+fn a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_defaults() {
+    // Q-631, roadmap M12.104: a kiosk, which has no desktop and no program
+    // that asks the power service, runs it as every machine does. Its own
+    // claim held at boot (`power:answers`, asked by the test daemon); then
+    // `nobody`, a user of no privilege, answered on the socket, the stop
+    // and the start by a call, as `answered_stopped_and_started_again`
+    // asks. And what the hardware decides: a virtual machine without a
+    // battery, on which nobody chose or holds a profile, has its own
+    // settings left as they are (decision 0202, "When"): `defaults`, held
+    // by nobody, no low battery and no power-off under way.
+    let at = workspace();
+    let kiosk = a_kiosk_to_log_in_to(&at);
+    let said = plain(&kiosk.machine.said());
+    let claimed: Vec<Verdict> = said
+        .lines()
+        .filter_map(Answer::read)
+        .filter(|answer| answer.id == "power:answers")
+        .map(|answer| answer.verdict)
+        .collect();
+    assert_eq!(claimed, [Verdict::Ok], "the claim at boot");
+    let answered = answered_stopped_and_started_again(&|script| kiosk.as_root(script), &|script| {
+        kiosk.as_root(&format!(
+            "setpriv --reuid=nobody --regid=nogroup --clear-groups {script}"
+        ))
+    });
+    let reply: serde_json::Value = serde_json::from_str(answered.trim())
+        .unwrap_or_else(|error| panic!("{answered}: {}", atomos_error::said(&error)));
+    let state = &reply["state"];
+    assert_eq!(
+        (
+            &state["defaults"],
+            &state["holds"],
+            &state["lowBattery"],
+            &state["poweringOff"],
+        ),
+        (
+            &serde_json::json!(true),
+            &serde_json::json!([]),
+            &serde_json::json!(false),
+            &serde_json::json!(false),
+        ),
+        "{answered}"
+    );
+    nothing_failed_to_start(&plain(&kiosk.machine.said()));
 }

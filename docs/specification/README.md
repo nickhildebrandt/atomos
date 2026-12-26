@@ -1326,6 +1326,7 @@ at the rates that measurement assumes.
 | crates/atomos-modules/src/networks.rs | major | CONTRIBUTING §5b | what the machine serves on each network |
 | crates/atomos-modules/src/nss.rs | major | Q-232 | systemd's made-up accounts found by name |
 | crates/atomos-modules/src/packages.rs | major | CONTRIBUTING §5b | the list of packages a system needs |
+| crates/atomos-modules/src/power.rs | major | [0202](../decisions/0202-atomos-s-own-power-service.md); Q-631; M12.104 | the power service laid on every machine, its units under their ceiling; a fault leaves a machine without its battery's power-off or a desktop without its profiles |
 | crates/atomos-modules/src/reflect.rs | major | [0284](../decisions/0284-mdns-and-ssdp-reflected-one-way.md) | the reflector's unit and its table on a machine; a fault leaves announcements unreflected, visibly |
 | crates/atomos-modules/src/services.rs | major | M3.22; Q-314 | an operator's native service written through the unit module's hardening |
 | crates/atomos-modules/src/setup.rs | critical | [0260](../decisions/0260-atomos-setup-the-uki-s-second-profile.md); M8.24; REQ-BOOT-99, x109 | atomos Setup's boot as the UKI's second profile; a fault leaves the machine without its recovery way |

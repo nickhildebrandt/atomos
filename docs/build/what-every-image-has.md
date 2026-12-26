@@ -98,6 +98,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `smartmontools.service` | enabled, under a hardening drop-in; skipped by its own condition on a virtual machine | [`health`](../modules/health.md) |
 | `atomos-sensors.service` | enabled: the temperatures and fans watched against their limits | [`health`](../modules/health.md) |
 | `atomos-memory-errors.timer` | enabled: the memory controllers' error counters checked every day | [`health`](../modules/health.md) |
+| `atomos-power.socket`, `atomos-power.service` | enabled, on every machine whatever its image: the power service, `/usr/lib/atomos/atomos-power`, at boot and on its socket -- the power profiles, the low battery's hold of power-saver and the empty battery's power-off, each where the hardware has it; elsewhere it writes nothing and says `defaults` (Q-631) | [`power`](../modules/power.md) |
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | enabled, as Debian enables it: the root's own line in the preset | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | disabled by the preset: an image updates by being replaced | [`apt`](../modules/apt.md) |
@@ -134,6 +135,10 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the time service, whose units keep the clock on every machine and serve
   it where the machine runs a network, and whose `wait` is how a unit that judges by the clock waits
   for it to be set ([decision 0207](../decisions/0207-the-time-service.md)).
+- **`atomos-power`**, as `/usr/lib/atomos/atomos-power`, on every machine:
+  the power service, which keeps the power profiles and powers the machine
+  off on an empty battery, whatever the image ([power](../modules/power.md),
+  [decision 0202](../decisions/0202-atomos-s-own-power-service.md)).
 - **`atomos-pools`**, as `/usr/lib/atomos/atomos-pools`, where the machine
   has a pool: the check of its members that the unit creating the pool at
   the first start asks ([atomos-pools](../boot/atomos-pools.md)).

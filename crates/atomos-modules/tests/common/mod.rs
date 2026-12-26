@@ -840,6 +840,31 @@ impl Built {
         out
     }
 
+    /// The modules whose steps wrote `path`, a path of the image without
+    /// its leading `/`, once each, in the plan's order.
+    pub(crate) fn writers_of(&self, path: &str) -> Vec<&'static str> {
+        let mut out: Vec<&'static str> = Vec::new();
+        for (planned, wrote) in self.plan.steps.iter().zip(&self.report.wrote) {
+            if wrote.iter().any(|written| written == path) && !out.contains(&planned.module.word())
+            {
+                out.push(planned.module.word());
+            }
+        }
+        out
+    }
+
+    /// The entries at `paths`, paths of the image without their leading
+    /// `/`, as a golden copy holds them: what is there, in the order given.
+    pub(crate) fn entries_at(&self, paths: &[&str]) -> String {
+        paths
+            .iter()
+            .map(|path| match self.image.entries().get(*path) {
+                Some(entry) => golden_entry(path, entry),
+                None => format!("== /{path}  not there\n"),
+            })
+            .collect()
+    }
+
     /// `module`'s files held to their golden copy, `tests/golden/<case>.txt`:
     /// a difference is a failure, unless `ATOMOS_BLESS=1` says the new is the
     /// right one -- and then it is written, for a person to review as a diff.

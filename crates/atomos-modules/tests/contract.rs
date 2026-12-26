@@ -568,6 +568,29 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_virtual_machine_boots_from_the_disk_the_installer_wrote"]),
     },
     Row {
+        id: "power",
+        claims: Claimed::Ids(&["power:"]),
+        // systemd's own reading of the two units, and its score of the
+        // service under its ceiling; the program's own reader of its socket
+        // is the program, which the claim asks on the machine.
+        oracle: Tests(&[
+            "systemd_verifies_the_power_service_s_units",
+            "systemd_analyze_scores_the_power_service_s_unit_under_its_ceiling",
+        ]),
+        // A kiosk and a desktop session's machine, each asked on the socket.
+        scenario: Tests(&[
+            "a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_defaults",
+            "a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_by_it",
+        ]),
+        // The service stopped by systemd and started again by the next
+        // call on its socket; and stopped with its socket in the breaking
+        // run, and asked back.
+        faults: Tests(&[
+            "a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_defaults",
+            "the_flagship_bound_by_atomos_test_holds_every_claim",
+        ]),
+    },
+    Row {
         id: "journal",
         claims: Claimed::Ids(&["journal:"]),
         oracle: Tests(&["journald_reads_the_drop_ins_this_build_writes_without_a_word_about_them"]),

@@ -28,9 +28,9 @@ fn a_service_that_runs_once_and_ends_is_measured_and_not_claimed_running() {
 
 #[test]
 fn every_daemon_is_measured_where_it_runs() {
-    // The clock's keeper and smartd on every machine -- the time service's
-    // three units (decision 0207), and its server where the machine serves
-    // time (roadmap M5.155) --, the keyring where the vault opens
+    // The clock's keeper, smartd and the power service on every machine --
+    // the time service's three units (decision 0207), and its server where
+    // the machine serves time (roadmap M5.155) --, the keyring where the vault opens
     // at boot, NetworkManager where there are networks, Unbound where one is
     // served, and Kea and the service naming its leases where one is handed
     // addresses, and the fetcher of the DNS threat feeds and its loader where
@@ -59,6 +59,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-wait.service",
             "atomos-time-serve.service",
             "smartmontools.service",
+            "atomos-power.service",
             "atomos-keyring.service",
             "atomos-feeds.service",
             "atomos-feeds-load.service",
@@ -82,6 +83,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time-wait.service",
             "atomos-time-serve.service",
             "smartmontools.service",
+            "atomos-power.service",
             "atomos-keyring.service",
             "atomos-feeds.service",
             "atomos-feeds-load.service",
@@ -120,6 +122,7 @@ fn every_daemon_is_measured_where_it_runs() {
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "smartmontools.service",
+            "atomos-power.service",
             "atomos-ingress.service",
             "atomos-ingress@lan.service",
             "NetworkManager.service"
@@ -193,7 +196,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time-steer.service",
             "atomos-time.service",
             "atomos-time-retain-journal.service",
-            "smartmontools.service"
+            "smartmontools.service",
+            "atomos-power.service"
         ]
     );
     assert_eq!(
@@ -203,7 +207,8 @@ fn the_time_service_s_units_are_measured_and_its_steerer_not_stopped() {
             "atomos-time.service",
             "atomos-time-retain-journal.service",
             "atomos-time-wait.service",
-            "smartmontools.service"
+            "smartmontools.service",
+            "atomos-power.service"
         ]
     );
     let minimal = claims("target: vm\n");

@@ -23,7 +23,7 @@ use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
 use atomos_cargo::manifest::{self, Fact, Manifest};
-use atomos_programs::{Datum, PROGRAMS, Role, beside, closure, desktop, program};
+use atomos_programs::{Datum, PROGRAMS, Role, beside, closure, desktop, every_image, program};
 
 /// The workspace's crates, whose manifests declare the programs.
 const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
@@ -292,13 +292,16 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
 
 /// The set each program is in, by the roots that reach it, computed here
 /// from the declarations: `desktop` for the Desktop root's closure -- the
-/// services it takes (`desktop`) and its apps, with what each needs --,
-/// `beside` for
+/// services it takes (`desktop`) and its apps, with what each needs --
+/// but what every image's base carries -- the library's [`every_image`],
+/// which the power module's tests hold equal to what the modules run on a
+/// machine of no declaration --, `beside` for
 /// every other program an image carries, which a release ships beside the
 /// command line, `tested` for one no root reaches yet that a machine's test
 /// runs, which the effect stage builds as it would ship, and `none` for
 /// every other one no root reaches yet.
 fn sets(programs: &BTreeMap<String, Declared>) -> BTreeMap<&str, &'static str> {
+    let base: Vec<&str> = every_image().iter().map(|program| program.name).collect();
     let mut open: Vec<&str> = programs
         .values()
         .filter(|declared| declared.carried && (declared.desktop || declared.role == Role::App))
@@ -315,7 +318,10 @@ fn sets(programs: &BTreeMap<String, Declared>) -> BTreeMap<&str, &'static str> {
         .values()
         .map(|declared| {
             let name = declared.name.as_str();
-            let set = match (desktop.contains(&name), declared.carried) {
+            let set = match (
+                desktop.contains(&name) && !base.contains(&name),
+                declared.carried,
+            ) {
                 (true, _) => "desktop",
                 (false, true) => "beside",
                 (false, false) if declared.tested_on_machines => "tested",

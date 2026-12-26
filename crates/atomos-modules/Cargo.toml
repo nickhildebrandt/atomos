@@ -224,7 +224,7 @@ atomos-oci = { workspace = true }
 # carries, whose own reader and parameter are what the module writes: the
 # two held together, as the dyndns module's are.
 atomos-pools = { workspace = true }
-# The power service, whose socket and knobs the desktop module's units
+# The power service, whose socket and knobs the power module's units
 # name: held together with the program's own places without the build
 # linking it, as the dyndns module's are -- linked, its Varlink would turn
 # features on beneath the command line's epoch.

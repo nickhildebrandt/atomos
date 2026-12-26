@@ -1604,13 +1604,15 @@ mod tests {
             "{:?}",
             read.keys()
         );
-        // The time service, which every machine's modules run (decision
-        // 0207), read for each; said apart from those a condition brings.
-        assert!(
-            read.remove(atomos_programs::TIME.name).is_some(),
-            "{:?}",
-            read.keys()
-        );
+        // The time service and the power service, which every machine's
+        // modules run (decision 0207, roadmap M12.104) -- what every image
+        // carries but the init, which the engine lays -- read for each;
+        // said apart from those a condition brings.
+        for every in atomos_programs::every_image() {
+            if every != &atomos_programs::INIT {
+                assert!(read.remove(every.name).is_some(), "{:?}", read.keys());
+            }
+        }
         let runs = registry.runs(config);
         read.into_keys()
             .map(|name| {
@@ -1812,6 +1814,10 @@ mod tests {
             },
             crate::command_line::arguments::ProgramAt {
                 program: &atomos_programs::TIME,
+                path: std::path::PathBuf::from("/bin/true"),
+            },
+            crate::command_line::arguments::ProgramAt {
+                program: &atomos_programs::POWER,
                 path: std::path::PathBuf::from("/bin/true"),
             },
         ];
@@ -2415,6 +2421,23 @@ mod tests {
             .collect()
     }
 
+    /// The programs `names` taken, each with what every machine's modules
+    /// run: every image's programs but the init, which the boot carries --
+    /// the time service and the power service.
+    fn taken(names: &[&str]) -> atomos_engine::deliver::Programs {
+        names
+            .iter()
+            .copied()
+            .chain(
+                atomos_programs::every_image()
+                    .into_iter()
+                    .filter(|program| **program != atomos_programs::INIT)
+                    .map(|program| program.name),
+            )
+            .map(|name| (name.to_owned(), Vec::new()))
+            .collect()
+    }
+
     #[test]
     fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none() {
         // Requirement: the bill names, beneath each program the image
@@ -2430,6 +2453,7 @@ mod tests {
             &[
                 ("crates/atomos-init", &list_of("thiserror")),
                 ("crates/atomos-time", &list_of("serde")),
+                ("crates/atomos-power", &list_of("rustix")),
                 ("crates/my-pools", &list_of("libc")),
                 ("crates/atomos-node", &list_of("prost")),
                 ("crates/atomos-compositor", &list_of("smallvec")),
@@ -2440,6 +2464,7 @@ mod tests {
         let given: Vec<crate::command_line::arguments::ProgramAt> = [
             (&atomos_programs::INIT, "atomos-init"),
             (&atomos_programs::TIME, "atomos-time"),
+            (&atomos_programs::POWER, "atomos-power"),
             (&atomos_programs::POOLS, "my-pools"),
             (&atomos_programs::KEYRING, "atomos-keyring"),
             (&atomos_programs::NODE, "atomos-node"),
@@ -2464,14 +2489,6 @@ mod tests {
             manual: None,
             desktop: None,
         };
-        // Each with the time service, which every machine's modules run.
-        let taken = |names: &[&str]| -> atomos_engine::deliver::Programs {
-            names
-                .iter()
-                .chain([&atomos_programs::TIME.name])
-                .map(|name| ((*name).to_owned(), Vec::new()))
-                .collect()
-        };
         let beside = [
             atomos_programs::UPDATE.name,
             atomos_programs::FEEDS.name,
@@ -2486,6 +2503,7 @@ mod tests {
             [
                 ("atomos-init".to_owned(), "thiserror".to_owned()),
                 ("atomos-pools".to_owned(), "libc".to_owned()),
+                ("atomos-power".to_owned(), "rustix".to_owned()),
                 ("atomos-time".to_owned(), "serde".to_owned())
             ]
         );
@@ -2494,14 +2512,14 @@ mod tests {
         let lists = super::built_from(&asked, (&booted, &programs)).expect("read");
         assert_eq!(
             lists.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["atomos-init", "atomos-node", "atomos-time"]
+            ["atomos-init", "atomos-node", "atomos-power", "atomos-time"]
         );
-        // Only the time service taken, which every machine's modules run:
-        // its list and the init's.
+        // Only what every machine's modules run taken, the time service and
+        // the power service: their lists and the init's.
         let lists = super::built_from(&asked, (&booted, &taken(&[]))).expect("read");
         assert_eq!(
             lists.keys().map(String::as_str).collect::<Vec<_>>(),
-            ["atomos-init", "atomos-time"]
+            ["atomos-init", "atomos-power", "atomos-time"]
         );
         // The desktop's programs, by the lists beside its directory.
         let lists = crate::program::desktop_crates(
@@ -2522,6 +2540,7 @@ mod tests {
             names(&lists),
             [
                 ("atomos-init".to_owned(), "thiserror".to_owned()),
+                ("atomos-power".to_owned(), "rustix".to_owned()),
                 ("atomos-reflect".to_owned(), "hex".to_owned()),
                 ("atomos-time".to_owned(), "serde".to_owned())
             ]
