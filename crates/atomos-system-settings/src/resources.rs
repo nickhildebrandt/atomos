@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The Settings' own icons, compiled into the program as one GResource
-//! (decision 0109): GNOME Settings' panel icons (`panels/*/icons/`), in
+//! (decision 0109): GNOME Settings' panel icons (`panels/*/icons/`) --
+//! each panel's own, and the Sound panel's speakers for its test -- in
 //! `data/resources/settings.gresource`, which
 //! `data/resources/make-resource.sh` compiles once and a test holds to
 //! GLib's compiler.
@@ -59,6 +60,7 @@ pub fn icons() {
 #[cfg(test)]
 mod tests {
     use atomos_system_settings_model::panel::ALL;
+    use atomos_system_settings_model::sound::PLAN;
 
     use super::{ICONS, register, registered};
 
@@ -72,6 +74,20 @@ mod tests {
             .filter(|panel| panel.icon().starts_with("org.gnome.Settings-"))
         {
             let path = format!("{ICONS}/scalable/apps/{}.svg", panel.icon());
+            let bytes = gio::resources_lookup_data(&path, gio::ResourceLookupFlags::NONE)
+                .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));
+            assert!(
+                bytes.starts_with(b"<svg") || bytes.starts_with(b"<?xml"),
+                "{path} is no SVG"
+            );
+        }
+    }
+
+    #[test]
+    fn every_speaker_of_the_test_has_its_icon_in_the_resource() {
+        register().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for speaker in PLAN {
+            let path = format!("{ICONS}/scalable/actions/{}.svg", speaker.icon);
             let bytes = gio::resources_lookup_data(&path, gio::ResourceLookupFlags::NONE)
                 .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));
             assert!(

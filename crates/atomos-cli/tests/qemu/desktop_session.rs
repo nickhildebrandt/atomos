@@ -709,14 +709,17 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // runs yet (the stand-in for M22.12). The compositor's privileged
     // interfaces on ada's bus (decision 0219): a call from a login refused,
     // and the portal's installed unit given its picture, which flashes. The
-    // Settings' Sound page shows the machine's sound card (M22.75). And
-    // before the apps draw, hostile clients of the
-    // compositor (M22.8), every app of the kit opened first: one that floods
-    // it and one past its objects, each ended alone, the compositor built to
-    // unwind serving on with the apps on the screen -- every app then still
-    // running and drawing its picture. An app killed leaves no picture on the
-    // screen: its window, unchanged while its process is stopped, is gone
-    // once it is killed, the time printed (REQ-COMPOSITOR-2, M22.320).
+    // Settings' Sound page shows the machine's sound card (M22.75), and its
+    // own streams run there, linked by the session manager: the output's
+    // meter followed, a speaker played, its sound drained, the meter
+    // carrying its peak (M22.137, decision 0241). And before the apps draw,
+    // hostile clients of the compositor (M22.8), every app of the kit
+    // opened first: one that floods it and one past its objects, each ended
+    // alone, the compositor built to unwind serving on with the apps on the
+    // screen -- every app then still running and drawing its picture. An app
+    // killed leaves no picture on the screen: its window, unchanged while its
+    // process is stopped, is gone once it is killed, the time printed
+    // (REQ-COMPOSITOR-2, M22.320).
     // Text passes from the Calculator to the Text Editor (M22.5, D-10):
     // copied and pasted, pasted from the primary selection by the middle
     // button, and dragged and dropped. And an action the Console offers on
@@ -818,7 +821,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     acceptance::desktop::chromium_keeps_its_app_identity(port, &key);
     let pictures = Path::new(env!("CARGO_TARGET_TMPDIR")).join("qemu-capture");
     only_the_portal_takes_a_picture(&machine, port, (&key, &root), &pictures);
-    the_settings_show_the_sound_card(&machine, port, &key);
+    the_settings_show_the_sound_card(&machine, port, (&key, &root));
     // The session's work thrashed nothing out of memory (measurement 0193).
     acceptance::desktop_memory::nothing_was_killed_for_memory(
         &machine,
