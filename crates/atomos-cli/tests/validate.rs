@@ -193,8 +193,9 @@ fn a_finding_of_the_project_s_workloads_holds_validate_until_acknowledged() {
     let (_at, project) = studio_changed("unacknowledged-workloads", |text| {
         text.replace(
             "acknowledge:\n  - warning: unbuilt-workloads\n    digest: \
-             982bf28cc0918e00e9b18ea4a93622e978c92f17a883e229c6cf1d376b05382d\n    because: the \
-             wiki's lines are checked now and run once the cluster is built (M5.87)\n",
+             d45c97711437e4f3cd846dcf109b969b06e786bcf6cf301dee0c3094de5c3640\n    because: the \
+             wiki's lines are checked now and run once its images and providers are (M5.35, M5.9, \
+             M23)\n",
             "",
         )
     });

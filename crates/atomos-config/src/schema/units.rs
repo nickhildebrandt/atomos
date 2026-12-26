@@ -18,6 +18,7 @@ use std::marker::PhantomData;
 use std::num::NonZeroU64;
 use std::str::FromStr;
 
+use atomos_brake::kept::is_name;
 use serde::de::{self, Deserialize, Deserializer, Visitor};
 
 /// Text that is not a value of the kind asked for: what was expected, as the
@@ -727,25 +728,8 @@ impl<'de> Deserialize<'de> for Program {
     }
 }
 
-/// The longest name: one DNS label, since a machine's name becomes its host
-/// name and `<name>.<domain>`.
-pub const NAME: usize = 63;
-
 /// The longest name of a network: what an interface name holds.
 pub const NETWORK_NAME: usize = 15;
-
-/// Whether `text` is a name by the one grammar every name the operator gives
-/// follows: lowercase letters, digits and hyphens, a letter first, no hyphen
-/// last, `longest` characters at most.
-#[must_use]
-pub fn is_name(text: &str, longest: usize) -> bool {
-    text.len() <= longest
-        && text.starts_with(|first: char| first.is_ascii_lowercase())
-        && !text.ends_with('-')
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
 
 /// What a name is, for a message that says what was expected.
 #[must_use]
@@ -859,9 +843,11 @@ pub fn not_a_pod_s(
 mod tests {
     use std::num::NonZeroU64;
 
+    use atomos_brake::kept::NAME;
+
     use super::{
-        Counted, Distance, Duration, Limit, MAIL, Malformed, NAME, NETWORK_NAME, Per, Rate, Share,
-        Size, Speed, TimeOfDay, is_mail, is_name,
+        Counted, Distance, Duration, Limit, MAIL, Malformed, NETWORK_NAME, Per, Rate, Share, Size,
+        Speed, TimeOfDay, is_mail, is_name,
     };
 
     #[test]

@@ -1247,7 +1247,7 @@ fn rotation(entry: &str, rotations: &Rotations) -> String {
              anew when {machine} is installed anew"
         );
     }
-    if atomos_config::schema::units::is_name(entry, atomos_config::schema::units::NAME) {
+    if atomos_brake::kept::is_name(entry, atomos_brake::kept::NAME) {
         return format!(
             "put in by a person: change it where it is used, then `atomos vault set {entry}`"
         );

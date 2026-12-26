@@ -13,6 +13,48 @@ on 2026-12-21 under [Q-550](../QUESTIONS.md) (a) (CONTRIBUTING §15.17),
 [0136](../measurements/0136-a-k3s-server-s-memory.md) · **Paragraphs:**
 §3, §5a, §11, §12, §12c, §12e, §13
 
+> **Amended 2026-12-25** (workloadcore, roadmap M5.87 part 2): **the
+> workloads' objects are laid beside the policy.** The image of every
+> member ships one more file, `/etc/rancher/k3s/workloads.yaml`, the
+> objects of the workloads the cluster runs derived from their lines
+> (`atomos_config::workload::objects`; Q-396: none written by hand, none
+> passing through) -- a namespace and a Deployment each, the image never
+> pulled -- and `atomos-node cluster-join` lays it at every start as
+> `server/manifests/atomos-workloads.yaml`, as it lays the policy. Every
+> member lays the same file. A project's workloads run in one cluster:
+> a second site's cluster is refused where workloads or entries are
+> declared, until the primary site (roadmap M5.30) says which runs them. That k3s
+> withdraws an object taken out of the file as it applies it again is the
+> deploy controller's behaviour, to be claimed on a booted cluster with the
+> first workload that runs (it needs the images, M5.35) -- with it, what
+> the cluster does while an update goes from member to member and the
+> members lay two versions of the file under one name, which each server's
+> deploy controller applies as its own. Each member's updater counts an
+> entry taken out against its own record (decision 0097, amended
+> 2026-12-25), while the first member that starts the new version
+> withdraws the entry's objects for the cluster: whether the cluster's
+> members should share one count is the owner's question, in the
+> workloadcore report. A workload that mounts a volume is given no object
+> until its claim is derived (M19.29).
+>
+> **The data hangs on its entry, not on the workload** (the coordinator's
+> ruling on the workloadcore review's finding 1, 2026-12-25). A
+> workload's namespace is one of its own objects: taking the workload out
+> withdraws it, and Kubernetes deletes what stands in it. A volume's claim
+> has to stand in the namespace of the pod that mounts it, so the volume's
+> data must not: each volume entry is a cluster-scoped PersistentVolume
+> derived from the entry, `persistentVolumeReclaimPolicy: Retain`, and the
+> claim in the workload's namespace binds to it by `volumeName`. Only the
+> entry's removal withdraws the PersistentVolume, and that removal is the
+> deletion the velocity brake counts (decision 0097). The derivation is the
+> CSI driver's row (roadmap M19.29), which carries this shape as its
+> condition; the objects of the other kinds of entry stand outside every
+> workload's namespace likewise (M5.9, M5.101, M23). Until it is built, a
+> workload's mount of a volume is itself an entry the version keeps,
+> `mount <workload>/<volume>` (`atomos_brake::kept`): a workload that
+> mounts one, taken out or renamed, is a deletion the brake counts, never
+> a silent one.
+
 ## Context
 
 Decision 0047 made k3s the one way containers run, "only where containers

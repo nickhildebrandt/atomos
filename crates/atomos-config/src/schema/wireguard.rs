@@ -164,7 +164,7 @@ fn validate_peer(path: &str, peer: &Peer) -> Result<(), Error> {
         path,
         "wireguard.peers.name",
         &peer.name,
-        super::units::NAME,
+        atomos_brake::kept::NAME,
         "names the files the build writes for the device; branch-office, say",
     )?;
     if super::networks::parse_octets(&peer.address.value).is_none() {

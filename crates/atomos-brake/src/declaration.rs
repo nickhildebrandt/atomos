@@ -2,8 +2,8 @@
 
 //! What a version declares of whom its machine trusts and how it brakes
 //! (decision 0097): its administrators, in their order, the public half of
-//! the project's recovery key and the brake's limits -- written one way,
-//! and digested.
+//! the project's recovery key, the brake's limits and the entries that keep
+//! its workloads' data ([`crate::kept`]) -- written one way, and digested.
 //!
 //! The lines are the ones an update's manifest signs
 //! (`atomos_update::manifest::Manifest::statement`), and their SHA-256 is
@@ -11,7 +11,8 @@
 //! UKI's `.osrel` ([`FIELD`]). The writer holds the manifest's declaration
 //! to that digest before the version it brings can start: a declaration
 //! that understates what its image carries -- an administrator added, a
-//! limit raised, under a manifest that declares neither -- is refused
+//! limit raised, an entry taken out, under a manifest that declares none of
+//! them -- is refused
 //! before the brake could count it short (decision 0097, amended
 //! 2026-12-23).
 
@@ -20,6 +21,7 @@ use std::fmt::Write as _;
 use atomos_vault::administrator::{Administrator, PublicKey};
 
 use crate::class::Class;
+use crate::kept::Kept;
 use crate::limits::Limits;
 
 /// The field of `os-release` the digest is written in: a field of
@@ -36,12 +38,15 @@ pub struct Declaration<'a> {
     pub recovery: Option<&'a PublicKey>,
     /// The brake's limits.
     pub limits: &'a Limits,
+    /// The entries the version keeps its workloads' data in.
+    pub entries: &'a Kept,
 }
 
 impl Declaration<'_> {
     /// Its lines, in their one way of being written: `administrator <name>
     /// <made> <expires> <key>` for each administrator in order, `recovery
-    /// <key>` where there is one, and `brake <class> ...` for every class.
+    /// <key>` where there is one, `brake <class> ...` for every class, and
+    /// `entry <kind> <name>` for each entry kept, in their one order.
     #[must_use]
     pub fn lines(&self) -> String {
         let mut text = String::new();
@@ -57,6 +62,9 @@ impl Declaration<'_> {
         }
         for class in Class::ALL {
             let _ = writeln!(text, "brake {}", self.limits.line(class));
+        }
+        for entry in self.entries.entries() {
+            let _ = writeln!(text, "entry {entry}");
         }
         text
     }
@@ -80,6 +88,7 @@ mod tests {
     use atomos_vault::administrator::{Administrator, PrivateKey};
 
     use super::{Declaration, FIELD};
+    use crate::kept::Kept;
     use crate::limits::Limits;
 
     fn ada() -> Administrator {
@@ -100,10 +109,12 @@ mod tests {
             .and_then(|key| key.public())
             .expect("a key");
         let limits = Limits::default();
+        let entries = Kept::of([Kept::read_line(1, "volume search-index").expect("an entry")]);
         let declaration = Declaration {
             administrators: std::slice::from_ref(&ada),
             recovery: Some(&recovery),
             limits: &limits,
+            entries: &entries,
         };
         let lines = declaration.lines();
         let mut said = lines.lines();
@@ -118,9 +129,10 @@ mod tests {
             )
         );
         assert_eq!(said.next(), Some(format!("recovery {recovery}").as_str()));
-        let brakes: Vec<&str> = said.collect();
+        let brakes: Vec<&str> = said.by_ref().take(crate::class::Class::ALL.len()).collect();
         assert_eq!(brakes.len(), crate::class::Class::ALL.len());
         assert!(brakes.iter().all(|line| line.starts_with("brake ")));
+        assert_eq!(said.collect::<Vec<_>>(), ["entry volume search-index"]);
         assert_eq!(
             declaration.release_line(),
             format!(
@@ -131,7 +143,7 @@ mod tests {
     }
 
     /// Each part of a declaration moves its digest: an administrator added,
-    /// a recovery key taken away, a limit raised.
+    /// a recovery key taken away, a limit raised, an entry taken out.
     #[test]
     fn every_part_of_a_declaration_changes_its_digest() {
         let (ada, bea) = (ada(), ada());
@@ -141,10 +153,12 @@ mod tests {
         let limits = Limits::default();
         let one = [ada.clone()];
         let two = [ada, bea];
+        let entries = Kept::of([Kept::read_line(1, "volume search-index").expect("an entry")]);
         let base = Declaration {
             administrators: &one,
             recovery: Some(&recovery),
             limits: &limits,
+            entries: &entries,
         };
         let added = Declaration {
             administrators: &two,
@@ -167,7 +181,12 @@ mod tests {
             limits: &raised_limits,
             ..base
         };
-        let digests = [base, added, unrecovered, raised].map(|each| each.digest());
+        let none = Kept::default();
+        let taken = Declaration {
+            entries: &none,
+            ..base
+        };
+        let digests = [base, added, unrecovered, raised, taken].map(|each| each.digest());
         for (index, digest) in digests.iter().enumerate() {
             assert_eq!(
                 digests.iter().filter(|other| *other == digest).count(),

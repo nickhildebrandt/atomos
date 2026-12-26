@@ -31,17 +31,26 @@
 //! - [`findings`]: what a workload's lines raise, `local-state` among them;
 //! - [`choices`]: the choices of the entries and the workloads, each where
 //!   it applies (D7);
-//! - [`shown`]: what `atomos validate` prints of them.
+//! - [`shown`]: what `atomos validate` prints of them;
+//! - [`objects`]: what k3s is given of each workload, derived from its
+//!   value alone (roadmap M5.87, part 2);
+//! - [`kept`]: the entries a version keeps, whose removal is an act the
+//!   velocity brake counts where the machine executes it.
 //!
-//! What runs them on a cluster -- the objects k3s is given, the plane's own
-//! state, an entry's removal counted by the velocity brake -- is part 2's
-//! (roadmap M5.87, workloadcore).
+//! **The plane's own state is a consequence of the plane** (§3.3, §12.3
+//! item 2): a module of atomos constructs its workloads and their entries
+//! in code ([`Declared::by_the_plane`]), never sized or placed by the
+//! project. They stand on the plane's machine, the project's `plane`, at
+//! whose line `validate` prints them; and a name the plane takes, the
+//! project's file cannot.
 
 pub mod choices;
 pub mod derivation;
 pub mod entry;
 pub mod findings;
+pub mod kept;
 pub mod names;
+pub mod objects;
 pub mod placement;
 pub mod reference;
 pub mod registry;
@@ -116,7 +125,39 @@ pub struct Declared<'a> {
     pub volumes: &'a [Volume],
 }
 
+/// What a module of atomos constructs for the plane, in code: its own
+/// workloads and the entries they keep their data in, sized by the module
+/// (§3.3).
+#[derive(Debug, Default)]
+pub struct Constructed {
+    /// The module's workloads.
+    pub workloads: Vec<Workload>,
+    /// Its database clusters.
+    pub database_clusters: Vec<DatabaseCluster>,
+    /// Its key-value stores.
+    pub key_value_stores: Vec<KeyValueStore>,
+    /// Its buckets.
+    pub buckets: Vec<Bucket>,
+    /// Its volumes.
+    pub volumes: Vec<Volume>,
+}
+
 impl<'a> Declared<'a> {
+    /// What the module `module` constructs for the plane: of the trust
+    /// class `plane`, whose every refusal names the module.
+    #[must_use]
+    pub fn by_the_plane(constructed: &'a Constructed, module: &'a str) -> Self {
+        Self {
+            trust: Trust::Plane,
+            file: module,
+            workloads: &constructed.workloads,
+            database_clusters: &constructed.database_clusters,
+            key_value_stores: &constructed.key_value_stores,
+            buckets: &constructed.buckets,
+            volumes: &constructed.volumes,
+        }
+    }
+
     /// What the project file at `file` declares.
     #[must_use]
     pub fn by_the_project(project: &'a Project, file: &'a str) -> Self {
@@ -142,12 +183,14 @@ impl<'a> Declared<'a> {
     }
 }
 
-/// One machine of the project, by name, with where its entry is written.
+/// One machine of the project, or one site, by name, with the line that
+/// names it in the project file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Machine<'a> {
     /// Its name.
     pub name: &'a str,
-    /// Its entry's `name`, where the project file writes it.
+    /// The line that names it: a machine's entry's `name`, the project's
+    /// `plane`, a site's `cluster` block.
     pub at: Location,
 }
 
@@ -169,6 +212,15 @@ pub struct Context<'a> {
     pub networks: Vec<&'a str>,
     /// The subdomains the project's networks hold apart from their names.
     pub subdomains: Vec<&'a str>,
+    /// The machine the plane runs on, whole -- the project's `plane`, at
+    /// its line -- where the project writes one: what the plane's own
+    /// workloads and entries stand on.
+    pub plane: Option<Machine<'a>>,
+    /// The site whose cluster runs the workloads, at its `cluster` block:
+    /// the project's first that has one (a second is refused where
+    /// workloads are declared, `project::cluster`), none where no site has
+    /// one.
+    pub cluster: Option<Machine<'a>>,
 }
 
 impl<'a> Context<'a> {
@@ -230,7 +282,46 @@ impl<'a> Context<'a> {
                 .filter_map(|network| network.subdomain.as_ref())
                 .map(|subdomain| subdomain.value.as_str())
                 .collect(),
+            plane: project.plane.as_ref().map(|plane| Machine {
+                name: plane.value.as_str(),
+                at: at(plane),
+            }),
+            cluster: project.sites.iter().find_map(|site| {
+                site.cluster.as_ref().map(|block| Machine {
+                    name: site.name.value.as_str(),
+                    at: at(block),
+                })
+            }),
         }
+    }
+
+    /// What the plane's own workloads and entries are placed by: the
+    /// plane's machine alone, at the project's `plane` line, so that where
+    /// each stands is a consequence of the plane (§3.3).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Invalid`] where the project writes no plane: a module that
+    /// constructs the plane's state for a project with none.
+    fn of_the_plane(&self, module: &str) -> Result<Self, Error> {
+        let Some(plane) = &self.plane else {
+            return Err(invalid(
+                module,
+                Location { line: 0, column: 0 },
+                "plane",
+                (
+                    "the plane's state, in a project with no plane",
+                    "the project's `plane`, the machine the plane runs on",
+                ),
+                format!("what {module} constructs"),
+                "write the project's `plane`: the plane's workloads and their entries stand on \
+                 its machine, whole (Q-511)",
+            ));
+        };
+        Ok(Self {
+            holders: vec![plane.clone()],
+            ..self.clone()
+        })
     }
 
     /// Whether where data lives is a choice: several machines may hold it
@@ -306,6 +397,8 @@ pub struct Platform<'a> {
     pub buckets: Vec<Declaration<'a, Bucket>>,
     /// The volumes.
     pub volumes: Vec<Declaration<'a, Volume>>,
+    /// The site whose cluster runs the workloads ([`Context::cluster`]).
+    pub cluster: Option<Machine<'a>>,
 }
 
 impl<'a> Platform<'a> {
@@ -329,11 +422,22 @@ impl<'a> Platform<'a> {
             crate::schema::volumes::validate(one.file, one.volumes)?;
         }
         names::apart(context, declared)?;
-        let mut platform = Self::default();
+        let mut platform = Self {
+            cluster: context.cluster.clone(),
+            ..Self::default()
+        };
+        let of_the_plane = match declared.iter().find(|one| one.trust == Trust::Plane) {
+            Some(module) => Some(context.of_the_plane(module.file)?),
+            None => None,
+        };
         for one in declared {
+            let context = match (&of_the_plane, one.trust) {
+                (Some(plane), Trust::Plane) => plane,
+                _ => context,
+            };
             for cluster in one.database_clusters {
                 platform.database_clusters.push(Declaration {
-                    placement: placement::of_cluster(context, one.file, cluster)?,
+                    placement: placement::of_cluster(context, one.file, cluster)?.of(one.trust),
                     declared: cluster,
                     trust: one.trust,
                     file: one.file,
@@ -341,7 +445,7 @@ impl<'a> Platform<'a> {
             }
             for store in one.key_value_stores {
                 platform.key_value_stores.push(Declaration {
-                    placement: placement::of_store(context, one.file, store)?,
+                    placement: placement::of_store(context, one.file, store)?.of(one.trust),
                     declared: store,
                     trust: one.trust,
                     file: one.file,
@@ -359,7 +463,7 @@ impl<'a> Platform<'a> {
             for volume in one.volumes {
                 standard_not_written(one.file, "volumes.backed_up", volume.backed_up.as_ref())?;
                 platform.volumes.push(Declaration {
-                    placement: placement::of_volume(context, one.file, volume)?,
+                    placement: placement::of_volume(context, one.file, volume)?.of(one.trust),
                     declared: volume,
                     trust: one.trust,
                     file: one.file,
@@ -385,8 +489,12 @@ impl<'a> Platform<'a> {
             the_domain_is_written(context, declared, first)?;
         }
         for one in declared {
+            let plane = match (&of_the_plane, one.trust) {
+                (Some(plane), Trust::Plane) => plane.holders.first(),
+                _ => None,
+            };
             for workload in one.workloads {
-                let running = platform.running(one, workload)?;
+                let running = platform.running(one, workload, plane)?;
                 platform.workloads.push(running);
             }
         }
@@ -396,7 +504,13 @@ impl<'a> Platform<'a> {
 
     /// The workload `workload` of `one`, checked against the entries: its
     /// copies and where it runs.
-    fn running(&self, one: &Declared<'a>, workload: &'a Workload) -> Result<Running<'a>, Error> {
+    fn running(
+        &self,
+        one: &Declared<'a>,
+        workload: &'a Workload,
+        plane: Option<&Machine<'_>>,
+    ) -> Result<Running<'a>, Error> {
+        namespaced(one.file, workload)?;
         let copies = match (workload.mounts.first(), &workload.replicas) {
             (Some(mount), Some(replicas)) => {
                 return Err(contradiction(
@@ -427,7 +541,13 @@ impl<'a> Platform<'a> {
             (None, Some(replicas)) => Copies::Written(replicas.value, at(replicas)),
             (None, None) => Copies::Unwritten,
         };
-        let placement = placement::of_workload(self, one.file, workload)?;
+        let placement = match (placement::of_workload(self, one.file, workload)?, plane) {
+            (Placement::Spread, Some(plane)) => Placement::Plane {
+                machines: BTreeSet::from([plane.name.to_owned()]),
+                at: plane.at,
+            },
+            (placement, _) => placement.of(one.trust),
+        };
         Ok(Running {
             declaration: Declaration {
                 declared: workload,
@@ -546,6 +666,30 @@ pub fn restored_together<'p>(platform: &'p Platform<'_>) -> Vec<(&'p str, &'p st
                 .map(move |used| (user.name.value.as_str(), used.workload.value.as_str()))
         })
         .collect()
+}
+
+/// A workload is named short enough for its namespace,
+/// `workload-<name>`, one DNS label ([`objects::NAMESPACED_NAME`]).
+fn namespaced(file: &str, workload: &Workload) -> Result<(), Error> {
+    let name = &workload.name;
+    if name.value.len() <= objects::NAMESPACED_NAME {
+        return Ok(());
+    }
+    Err(invalid(
+        file,
+        at(name),
+        "workloads.name",
+        (
+            "a name too long for its namespace",
+            &format!("a name of {} characters at most", objects::NAMESPACED_NAME),
+        ),
+        format!("{:?}, {} characters", name.value, name.value.len()),
+        &format!(
+            "shorten it: the workload runs in a namespace of its own, `workload-{}`, one DNS \
+             label of 63 characters at most",
+            name.value
+        ),
+    ))
 }
 
 /// A database's connection limit: a choice where its cluster holds several

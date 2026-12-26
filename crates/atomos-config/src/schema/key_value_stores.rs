@@ -26,10 +26,11 @@
 //! placed nor backed up; one that does not keeps its append-only file on
 //! the pool of the one machine it is placed on.
 
+use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::units::{NAME, Size, named};
+use super::units::{Size, named};
 use crate::error::Error;
 
 /// One store.

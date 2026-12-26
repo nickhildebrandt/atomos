@@ -17,6 +17,8 @@
 //!   its absolute default limits and the executors that count it.
 //! - [`limits`]: the limits an executor holds acts to, as the image carries
 //!   them.
+//! - [`kept`]: the entries a version keeps workloads' data in, as the image
+//!   carries them -- each one a newer version no longer keeps a deletion.
 //! - [`clock`]: how long ago an entry was made -- the least the wall clock,
 //!   the boot's monotonic clock and the TPM's clock say, so that no clock
 //!   set forward shortens a window.
@@ -46,6 +48,7 @@ pub mod class;
 pub mod clock;
 pub mod decision;
 pub mod declaration;
+pub mod kept;
 pub mod ledger;
 pub mod limits;
 pub mod metrics;

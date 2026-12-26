@@ -85,13 +85,14 @@
 //! key, or stands in for one removed -- signs that entry as it is now, and
 //! its `renewed` goes: the chain is theirs to vouch for from then.
 
+use atomos_brake::kept::NAME;
 use atomos_vault::administrator::rights::{Grant, Grants, Refused, Right, Scope};
 use atomos_vault::administrator::{self, Appointment, Day, GRACE, PublicKey, Signature};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::at;
-use super::units::{self, NAME};
+use super::units;
 use crate::error::{Error, Location};
 use crate::warnings::{self, Warning};
 

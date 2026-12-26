@@ -1250,6 +1250,23 @@ fn what_the_image_carries_that_does_not_read_judges_nothing() {
         "{}",
         atomos_error::said(&error)
     );
+    // Nor entries that do not read: what an update takes away is not known.
+    let machine = Machine::new(None);
+    machine.sensed(BOOT, Some(5 * HOUR));
+    machine.write(
+        atomos_brake::kept::IN_IMAGE.trim_start_matches('/'),
+        "volume b
+volume a
+",
+    );
+    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
+    let error = written::newest(&machine.updater(), &Handing::of(files), common::pass())
+        .expect_err("unjudged");
+    assert!(
+        atomos_error::said(&error).contains(atomos_brake::kept::IN_IMAGE),
+        "{}",
+        atomos_error::said(&error)
+    );
     // Nor a recovery key that is no file to read.
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
@@ -1350,4 +1367,94 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
         "{shown}"
     );
     assert!(!shown.contains("blocked until approved"), "{shown}");
+}
+
+/// What a machine that runs `kept` volumes declares, its administrators the
+/// one `machine` trusts.
+fn keeping(machine: &Machine, kept: usize) -> Declared {
+    Declared {
+        entries: atomos_brake::kept::Kept::of((0..kept).map(|number| atomos_brake::kept::Entry {
+            kind: atomos_brake::kept::Kind::Volume,
+            name: format!("volume-{number:02}"),
+        })),
+        ..Declared::administrators(common::administrators(&machine.key))
+    }
+}
+
+/// Requirement: roadmap M5.87 and decision 0097 -- an entry that keeps a
+/// workload's data, taken out of the version a machine runs, is a deletion
+/// the machine counts before it writes a byte, weighed by how many entries
+/// go, and blocked past the class's limit until approved. Technique:
+/// boundary value analysis at one actor's hour's limit of deletions, ten.
+/// Oracle: decision 0097's limits (`deletions 10 20 20 40`) -- the count
+/// at the limit passes, one more is blocked, and the entries kept or added
+/// count nothing.
+#[test]
+fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() {
+    for (removed, passes) in [(10, true), (11, false)] {
+        let machine = Machine::new(None);
+        machine.sensed(BOOT, Some(5 * HOUR));
+        let running = keeping(&machine, 12);
+        machine.trusts(&running);
+        let newer = update(&machine, NEWER, &running, |declared| {
+            *declared = Declared {
+                entries: atomos_brake::kept::Kept::of(
+                    keeping(&machine, 12)
+                        .entries
+                        .entries()
+                        .skip(removed)
+                        .cloned()
+                        .chain([atomos_brake::kept::Entry {
+                            kind: atomos_brake::kept::Kind::Bucket,
+                            name: "added".to_owned(),
+                        }]),
+                ),
+                ..running.clone()
+            };
+        });
+        let acts = braked::acts(
+            &running,
+            &Publish {
+                statement: [0; 32],
+                signer: "nick",
+                version: NEWER,
+                declared: &newer.manifest.declared,
+            },
+            &[],
+        );
+        let deletions = acts
+            .iter()
+            .find(|act| act.class == Class::Deletions)
+            .expect("deletions");
+        assert_eq!(deletions.weight, u64::try_from(removed).expect("small"));
+        assert_eq!(deletions.consent, Consent::Counted);
+        assert_eq!(deletions.objects[0], "volume:volume-00");
+        let (files, _) = handed_over(&newer, &machine.key);
+        if passes {
+            passed(newest(&machine, &files, common::now()));
+            assert!(outcomes(&machine).contains(&(Class::Deletions, 10, Outcome::Executed)));
+        } else {
+            let held = blocked(newest(&machine, &files, common::now()));
+            let judged = held
+                .judgements
+                .iter()
+                .find(|judgement| judgement.act.class == Class::Deletions)
+                .expect("judged");
+            assert_eq!(judged.stage, Stage::Blocked);
+        }
+    }
+    // Nothing taken out: no deletion at all.
+    let machine = Machine::new(None);
+    let running = keeping(&machine, 3);
+    let acts = braked::acts(
+        &running,
+        &Publish {
+            statement: [0; 32],
+            signer: "nick",
+            version: NEWER,
+            declared: &running,
+        },
+        &[],
+    );
+    assert!(acts.iter().all(|act| act.class != Class::Deletions));
 }

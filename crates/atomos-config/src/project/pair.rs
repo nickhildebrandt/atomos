@@ -30,11 +30,11 @@
 //!
 //! [decision 0128]: ../../../../docs/decisions/0128-a-router-pair-shares-its-leases-through-kea.md
 
+use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 
 use super::{Entry, Instances, MachineFile, Project, refused};
 use crate::error::{Error, Location};
-use crate::schema::units::NAME;
 use crate::schema::{Config, at};
 
 /// The TCP port each member's DHCP server takes its partner's lease updates

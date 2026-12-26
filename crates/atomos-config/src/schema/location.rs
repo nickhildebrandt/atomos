@@ -277,7 +277,7 @@ pub fn validate_rooms(path: &str, rooms: &[Room]) -> Result<(), Error> {
             path,
             "sites.rooms.name",
             &room.name,
-            super::units::NAME,
+            atomos_brake::kept::NAME,
             "names a part of a site",
         )?;
         if let Some(position) = &room.position {

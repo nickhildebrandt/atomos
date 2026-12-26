@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Workloads and the entries that keep their data
+// (manual/src/concepts/workloads.md): what a project writes -- a workload
+// and the entries on lines of their own -- what atomos derives from the
+// workload alone, the one file every member of the site's cluster lays
+// among the manifests k3s applies, and the machine's updater counting an
+// entry taken out as a deletion before it writes the version; what waits
+// for its row is dashed.
+
+digraph "What a project writes of its workloads, what atomos derives and where it is counted" {
+
+    subgraph cluster_written {
+        label="Written in atomos.project.yaml\nstate written, wiring derived";
+        class="accent";
+
+        workload [label="A workload\nimage by digest, copies, memory, program"];
+        entries [label="Its entries, each on its own lines\ndatabase cluster, store, bucket, volume", class="store"];
+        plane [label="The plane's line\nplane: <machine>"];
+    }
+
+    module [label="A module of atomos\nconstructs the plane's workloads in code", class="atomos"];
+
+    subgraph cluster_derived {
+        label="Derived by atomos, printed by validate\nwith the line it follows from";
+        class="atomos";
+
+        objects [label="Its objects\na namespace of its own, a Deployment"];
+        additions [label="What later rows add\nconfinement, projection, ingress,\nidentity, network policies", class="planned"];
+        provided [label="Each entry's objects\nfrom its provider", class="planned"];
+        kept [label="The entries a version keeps\n/etc/atomos/entries"];
+    }
+
+    subgraph cluster_member {
+        label="Each member of the site's cluster";
+        class="atomos";
+
+        file [label="One file in the image\n/etc/rancher/k3s/workloads.yaml"];
+        join [label="atomos-node cluster-join\nlays it at every start"];
+        k3s [label="k3s\napplies server/manifests"];
+        updater [label="The updater\ncounts before it writes"];
+    }
+
+    images [label="The images on the machine\nnothing is pulled", class="planned"];
+
+    workload -> objects [label="derived from it alone"];
+    plane -> objects [label="the plane's, on its machine"];
+    module -> objects [label="trust class plane"];
+    entries -> kept [label="each one kept"];
+    entries -> provided [label="once its provider is built", class="planned"];
+    objects -> additions [label="each row adds its own", class="planned"];
+    objects -> file [label="one writer"];
+    file -> join;
+    join -> k3s [label="laid"];
+    images -> k3s [label="M5.35", class="planned"];
+    kept -> updater [label="an entry taken out:\na deletion, braked"];
+    updater -> file [label="only then the new version"];
+}

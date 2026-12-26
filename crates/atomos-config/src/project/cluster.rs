@@ -46,6 +46,7 @@
 //!
 //! [decision 0148]: ../../../../docs/decisions/0148-k3s-the-cluster-of-a-site.md
 
+use atomos_brake::kept::Kept;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -242,6 +243,11 @@ pub struct Cluster {
     /// Where the block is in the project file: what everything of the
     /// cluster is derived from.
     pub entered: Location,
+    /// The objects of the workloads it runs, as the one file k3s is given
+    /// ([`crate::workload::objects::file`]): what the image ships for
+    /// `atomos-node cluster-join` to lay among the manifests k3s applies,
+    /// the file with no object where the project declares no workload.
+    pub objects: String,
 }
 
 impl Cluster {
@@ -291,7 +297,51 @@ pub(super) fn provisional(project: &Project, entry: &Entry) -> Option<Cluster> {
             .collect(),
         address: String::new(),
         entered: at(block),
+        objects: String::new(),
     })
+}
+
+/// What the cluster that runs `project`'s workloads is given, as the
+/// project at `path` declares them: the one file of their objects, and the
+/// entries that keep their data (roadmap M5.87). The project's workloads
+/// run in one cluster -- its one site's that has one: which site runs them
+/// where several do is the primary site's (roadmap M5.30), not built.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at a second site's cluster where the project declares
+/// a workload or an entry; as [`crate::workload::Platform::of`] and
+/// [`crate::workload::objects::of`].
+fn given(project: &Project, path: &str) -> Result<(String, Kept), Error> {
+    let declared = [crate::workload::Declared::by_the_project(project, path)];
+    if declared[0].is_empty() {
+        return Ok((crate::workload::objects::file(&[]), Kept::default()));
+    }
+    let mut blocks = project
+        .sites
+        .iter()
+        .filter_map(|site| site.cluster.as_ref().map(|block| (site, block)));
+    if let (Some((first, _)), Some((second, block))) = (blocks.next(), blocks.next()) {
+        return Err(refused(
+            path,
+            at(block),
+            "sites.cluster",
+            (
+                "a second cluster in a project that declares workloads or entries",
+                "one site's cluster, which runs them",
+            ),
+            format!("{:?} beside {:?}", second.name.value, first.name.value),
+            "keep one site's cluster: the project's workloads and their entries run in one, and \
+             which site's runs them where several sites have one is the primary site's \
+             (roadmap M5.30), not built yet",
+        ));
+    }
+    let platform =
+        crate::workload::Platform::of(&crate::workload::Context::of(project, &[]), &declared)?;
+    Ok((
+        crate::workload::objects::file(&crate::workload::objects::all(&platform)?),
+        crate::workload::kept::of(&platform),
+    ))
 }
 
 /// Each site's cluster on its own terms, as the project file is read: its
@@ -436,6 +486,7 @@ pub(super) fn clustered(
     path: &str,
     machines: &mut [(&Entry, String, Config)],
 ) -> Result<(), Error> {
+    let (objects, entries) = given(project, path)?;
     for site in &project.sites {
         let Some(block) = &site.cluster else {
             continue;
@@ -488,7 +539,11 @@ pub(super) fn clustered(
                 members: addresses.clone(),
                 address: own.address.clone(),
                 entered: at(block),
+                objects: objects.clone(),
             });
+            if let Some(published) = &mut config.published {
+                published.entries = entries.clone();
+            }
         }
     }
     Ok(())

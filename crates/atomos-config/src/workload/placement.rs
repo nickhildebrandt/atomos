@@ -64,6 +64,15 @@ pub enum Placement {
     /// Spread by the scheduler across the machines that may run it: what
     /// holds nothing on a machine of its own.
     Spread,
+    /// On the plane's machine, the project's `plane`, at its line: where
+    /// the plane's own workloads and entries stand, a consequence of the
+    /// plane (§3.3).
+    Plane {
+        /// The plane's machine, as a set of one.
+        machines: BTreeSet<String>,
+        /// The project's `plane`.
+        at: Location,
+    },
     /// On atomos's own object storage, whose servers place it.
     ObjectStorage,
     /// A choice not written where it applies: [`super::choices`] refuses it.
@@ -77,7 +86,8 @@ impl Placement {
         match self {
             Self::Written { machines, .. }
             | Self::Alone { machines, .. }
-            | Self::With { machines, .. } => Some(machines),
+            | Self::With { machines, .. }
+            | Self::Plane { machines, .. } => Some(machines),
             Self::Spread | Self::ObjectStorage | Self::Unwritten => None,
         }
     }
@@ -86,8 +96,23 @@ impl Placement {
     #[must_use]
     pub fn from(&self) -> Option<Location> {
         match self {
-            Self::Written { at, .. } | Self::Alone { at, .. } | Self::With { at, .. } => Some(*at),
+            Self::Written { at, .. }
+            | Self::Alone { at, .. }
+            | Self::With { at, .. }
+            | Self::Plane { at, .. } => Some(*at),
             Self::Spread | Self::ObjectStorage | Self::Unwritten => None,
+        }
+    }
+}
+
+impl Placement {
+    /// Where it stands for a declarer of `trust`: on the one machine that
+    /// may hold it, for the plane's, which is the plane's machine.
+    #[must_use]
+    pub fn of(self, trust: super::Trust) -> Self {
+        match (self, trust) {
+            (Self::Alone { machines, at }, super::Trust::Plane) => Self::Plane { machines, at },
+            (placement, _) => placement,
         }
     }
 }
@@ -112,6 +137,9 @@ impl fmt::Display for Placement {
                 entry, machines, ..
             } => {
                 write!(formatter, "on {}, with {entry}", joined(machines))
+            }
+            Self::Plane { machines, .. } => {
+                write!(formatter, "on {}, the plane's machine", joined(machines))
             }
             Self::Spread => formatter.write_str("spread by the scheduler"),
             Self::ObjectStorage => formatter.write_str("across the object storage's servers"),

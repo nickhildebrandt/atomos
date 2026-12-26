@@ -29,11 +29,12 @@
 //! the study (§4.3), is not read yet, as a bucket's is not
 //! ([`super::buckets`]).
 
+use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::removed::{Postgresql, Removed};
-use super::units::{NAME, Size, named};
+use super::units::{Size, named};
 use super::{at, once};
 use crate::error::Error;
 

@@ -137,6 +137,9 @@ spec:
 # Written by atomos: no registry is asked for an image (decision 0148).
 mirrors: {}
 configs: {}
+== /etc/rancher/k3s/workloads.yaml  file, 0644, 0:0
+# Written by atomos: the objects of the workloads the cluster runs, derived from their lines (roadmap M5.87).
+# Changes here are replaced on the next build; change the configuration instead.
 == /etc/rancher/node  link to /var/lib/rancher/k3s/node, 0777, 0:0
 == /etc/systemd/system/atomos-k3s-authorities.service  file, 0644, 0:0
 # Written by atomos: the atomos-k3s-authorities service.

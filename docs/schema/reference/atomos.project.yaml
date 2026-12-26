@@ -622,8 +622,8 @@ acknowledge:
     digest: 363a94b1509c36a0aeb20289f476e99db5191144313e4ec46378faead8f25aaa
     because: the minimum is held once the login daemon is in the images (M6.29)
   - warning: unbuilt-workloads
-    digest: 982bf28cc0918e00e9b18ea4a93622e978c92f17a883e229c6cf1d376b05382d
-    because: the workloads are checked now and run once the cluster is built (M5.87)
+    digest: 6f4e9ce66335f260c5f972dee993c5d5569af227861751d664d66df82fe0fad0
+    because: the workloads are checked now and run once their images and providers are (M5.35)
   - warning: local-state
     subject: search
     digest: 35f5e61a3a0848f4ee5e373a8c88566ad4efe7ae36994ee657f246c48a6f0e19

@@ -57,6 +57,35 @@ fn what_nothing_runs_yet_is_said_once() {
     assert_eq!(raised(&platform(&none)), Vec::<Warning>::new());
 }
 
+/// Technique: equivalence partitioning of what a project declares.
+/// Oracle: decision 0154 and roadmap M5.87 -- `unbuilt-workloads` names
+/// only what this project waits for: a project of a bucket alone waits for
+/// a cluster and the bucket's provider (M23), and for no image, as it runs
+/// none; one with a workload waits for the images too (M5.35).
+#[test]
+fn what_nothing_runs_yet_names_only_what_the_project_waits_for() {
+    let facts = |source: &str| -> String {
+        let project = taken_as_valid(source);
+        raised(&platform(&project))
+            .into_iter()
+            .find(|finding| finding.id() == "unbuilt-workloads")
+            .and_then(|finding| finding.facts)
+            .map(String::from)
+            .expect("raised with its facts")
+    };
+    let bucket = facts(&project_of_machines(1, "buckets:\n  - name: media\n"));
+    assert_eq!(
+        bucket,
+        "a cluster: no site writes one (sites.cluster); each bucket's objects, from atomos's \
+         own object storage (roadmap M23)"
+    );
+    let running = facts(&mounting(""));
+    assert!(
+        running.contains("the images on the cluster's machines"),
+        "{running}"
+    );
+}
+
 /// A project with no workload and no entry.
 fn project_of_nothing() -> String {
     project_of_machines(1, "")
@@ -218,7 +247,9 @@ fn what_keeps_nothing_raises_nothing() {
 /// replconfig (M5.116), so no declaration says one replicates itself.
 #[test]
 fn a_single_copy_with_a_local_volume_raises_local_state_whoever_declares_it() {
-    let project = taken_as_valid(&mounting(""));
+    // The plane's state stands on the plane's machine: a project that
+    // writes one.
+    let project = taken_as_valid(&format!("{}plane: alpha\n", mounting("")));
     let context = atomos_config::workload::Context::of(&project, &[]);
     for trust in [
         atomos_config::workload::Trust::Plane,

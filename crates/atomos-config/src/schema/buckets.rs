@@ -17,11 +17,12 @@
 //! Its name is its name in the S3 API, which an SDK puts into a URL and
 //! reads meaning into: [`S3_RESERVED`] holds what S3 keeps for itself.
 
+use atomos_brake::kept::NAME;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::at;
-use super::units::{NAME, named};
+use super::units::named;
 use crate::error::Error;
 
 /// One bucket.
