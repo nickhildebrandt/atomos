@@ -12,7 +12,8 @@
 //! [`launch`]: the machine started with its TPM, and the one wait for what
 //! it says; and a recorded disk's [`write_log`], every write, flush and
 //! discard its device handed QEMU, and the disk rebuilt from it to each
-//! point a power cut may leave it at.
+//! point a power cut may leave it at; and, on the virtual clock, the
+//! world's clock kept to its own ([`timekeeping`]).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -45,6 +46,7 @@ pub mod machine;
 pub mod monitor;
 pub mod reservation;
 pub mod serial;
+pub mod timekeeping;
 pub mod tpm;
 pub mod tpm_commands;
 pub mod variables;

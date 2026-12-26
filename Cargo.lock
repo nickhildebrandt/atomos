@@ -5017,6 +5017,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-world",
  "atomos-testkit",
  "jiff",
  "proptest",
