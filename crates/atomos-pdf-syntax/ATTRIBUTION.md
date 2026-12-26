@@ -36,18 +36,24 @@ the CI driver (`cargo xtask adopted`) fails the `deps` stage where an
 advisory names the version followed, a newer release that changes a file
 listed below is a dated work item, and the files followed are hashed in
 `ci/adopted/hayro-syntax.sha256` and `ci/adopted/hayro-postscript.sha256`,
-which stage 1's conformance rule C-ORIGIN-1 holds equal to the list.
+which stage 1's conformance rule C-ORIGIN-1 holds equal to the list. The
+watch reads an upstream's commit subjects where a crate follows a commit
+(Q13): hayro writes `<crate>: <summary>`, and those of `hayro-syntax:` and
+`hayro-postscript:` are this crate's to read once its manifest declares the
+commit it was taken at; while it declares the releases, the releases are
+what the watch reads.
 
 What that watch does not see, said as it is: it hashes the files of the
 releases followed, so the two files this crate follows that are new
 since hayro-syntax 0.10.0 -- `object::origin` and `filter::brotli`, below
 as `own` -- are in no `ci/adopted/*.sha256`, and no release watch flags a
 change to them until a release that holds them is followed. Nor are the
-188 commits between 0.10.0 and the commit taken read by any check: a
-watch of upstream's commit subjects (hayro writes `<crate>: <summary>`)
-was proposed (Q13) and is not built. Until it is, the commits after the
-commit taken are read by hand when this crate is worked on; the two
-taken so (below, "Taken since the commit") were found so.
+188 commits between 0.10.0 and the commit taken read by any check: the watch reads the commit subjects
+only of a crate whose manifest declares the commit it was taken at
+(above), and this one declares the releases. Until it declares the
+commit, the commits after the commit taken are read by hand when this
+crate is worked on; the two taken so (below, "Taken since the commit")
+were found so.
 
 ### Taken since the commit
 

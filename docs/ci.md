@@ -39,7 +39,6 @@ cargo xtask suites list          # every test in its suite and the stages that r
 cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
 cargo xtask release build --environment changed main <builds>  # a rebuild, listed and attested
 cargo xtask release compare <first> <second>  # two builds of a commit compared byte for byte
-cargo xtask adopted register .   # the releases adopted code follows, from the manifests
 cargo xtask conservation <run> <lcov> <tools> # a coverage run's profiles evaluated alone
 cargo xtask shares <shares> <run>             # the machines' records read off their shares
 cargo xtask bench --before <checkout> --candidate <checkout> --into <dir>
@@ -1524,6 +1523,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org, `curl` | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
+| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
@@ -1553,22 +1553,40 @@ calendar, which is no change's fault and so no gate's verdict
 (archreview-r48, R48-4). The `lint` stage notes how many rows want a look,
 as it notes the lists' debts that end soon, and fails for none of them.
 
-Adopted code's releases are watched by `python3 -I ci/adopted.py watch
-<root> <register.tsv> <items.tsv>` on `develop`'s record -- the register
-what `cargo xtask adopted register <root>` derives from the manifests, a
-line each crates.io release followed, whatever number of crates follow it -- on the router's VM daily at
-05:30 UTC (`OnCalendar=*-*-* 05:30:00 UTC`): each upstream release after
-the version followed becomes a dated work item, due in 14 days or 2 where
-it speaks of security ([decision 0125](decisions/0125-atomos-syscall.md)
-§6, roadmap M0.123). It is no job of the definition above: its units are
-the router's own, and since the register is derived (2026-12-24) the unit
-runs `cargo xtask adopted register <root> > <register.tsv>` before the
-watch, which takes those three arguments; a unit that still passes the
-former two is refused with exit 3, so the unit is changed as the landing
-of block originmanifest is (roadmap M0.377). A release of an upstream
-followed in a Git repository is held to the kept files by `cargo xtask
-adopted compare <root> <upstream> <release.sha256>`, until 01-onewatch's
-watch reads such repositories (roadmap M24.9).
+Every upstream the code of `develop` follows or is generated from, and
+every crate its locks pin, is watched by the job `upstream-watch`, daily on
+the router's VM in the same checkout and from the same bundle as the
+technology choices' job ([decision 0125](decisions/0125-atomos-syscall.md)
+§6, roadmap M24.9; `crates/atomos-ci/src/watch/`). It reads what the
+manifests declare, each upstream once however many crates follow it, by
+its kind: a crates.io release through the sparse index and its `.crate`,
+held to its checksum, with a file followed from the repository beside the
+crate read at the commit the release was packaged from; a Git tag by the
+repository's tags; a Git commit by the commits after it on the default
+branch that change a file followed or whose subject names the upstream
+(`hayro-syntax: ...`); a generated crate's upstream by its newest tag,
+its item naming the commands `ci/generated.tsv` names for the crate's
+files. At the version followed, the records are held to the upstream both
+ways -- each kept file as it is there, each unit recorded there, and of a
+crate (found by its manifest, at the root or a member of a workspace such
+as hayro's `hayro-syntax/`) each file of its `src/` beneath a unit
+recorded, kept or said not taken -- and a repository that answers from another place is a move to
+declare anew; a lag the newest release only asks of is carried into the
+item of the next one. Each newer release is a
+work item due by the intake's rule (a week after it came out; at once
+where a line it changes in a file followed or in its changelog speaks of
+security or is a safety comment, measurement 0178), its deadline 14 days,
+or 2 where urgent, after the later of its due day and the day it is first
+found; a crate of either lock is said once its newest release is past that
+week, with its age, and one the index lists no more -- taken down -- is an
+urgent item due the day it is found. The items and the day
+each source was last read are kept in `~/.local/state/atomos-watch/`; each
+item opened, raised, overdue, closed or withdrawn is said once in the
+journal, and a source that could not be read is said with why and the day
+it was last read, stale past two days, and fails the run (decision 0147). It
+fetches with `curl`, Git, `tar` and `sha256sum` through the driver's one
+module that starts programs, as the toolchain's snapshot does, until a
+fetch of the product's own reaches the driver (decision 0200).
 
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.

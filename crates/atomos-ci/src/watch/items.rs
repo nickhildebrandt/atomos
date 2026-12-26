@@ -1,0 +1,1076 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The watch's work items, kept between runs in a file of its own, and the
+//! sources it read, each with the day it last read it (decision 0125 §6,
+//! changed 2026-12-22; decision 0147, a feed's freshness).
+//!
+//! An item is what an upstream's release or commits ask of the crate that
+//! follows it, addressed by the crate's directory, the upstream and the
+//! release -- the same release found again is the same item. It keeps the
+//! day it was first found, the day the intake's rule makes it due and its
+//! deadline, [`ROUTINE_DAYS`] or [`URGENT_DAYS`] after the later of the two
+//! -- decision 0125 §6 counts it from the day first found, and a release
+//! not yet past the intake's grace is not due before it is: an item of a
+//! release long out is told before it is overdue. Each change is
+//! said once: an item opened, raised to urgent, past its deadline, closed
+//! where the crate has reached its release, or withdrawn where upstream
+//! took the release back; while its crate's source cannot be read, it is
+//! kept as it was, and said overdue in its time all the same.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
+use std::fmt::Write as _;
+
+use jiff::ToSpan as _;
+use jiff::civil::Date;
+
+/// Days from an item's due day, or the day it was first found where that
+/// is later, to its deadline, where nothing in it speaks of security.
+pub const ROUTINE_DAYS: i64 = 14;
+
+/// Days from an urgent item's due day, or the day it was first found where
+/// that is later, to its deadline.
+pub const URGENT_DAYS: i64 = 2;
+
+/// Days a source may go unread before it is said stale: the watch runs
+/// daily, and a second run that cannot read it leaves what is known of it
+/// past its lifetime (decision 0147).
+pub const LIFETIME_DAYS: i64 = 2;
+
+/// The head of the items file.
+const ITEMS_HEAD: &str = "\
+# The upstream watch's open work items (decision 0125 §6, changed
+# 2026-12-22; roadmap M24.9), kept by `cargo xtask schedule run
+# upstream-watch` -- not a gate. Each line: the day first found, the day
+# due by the intake's rule, the deadline, the urgency (urgent or
+# routine), what the job has said of it (opened, overdue), the crate or
+# lock, the upstream, the release, and the work, tab-separated.
+";
+
+/// The head of the file of sources read.
+const READ_HEAD: &str = "\
+# The sources the upstream watch read, each with the day it last read it
+# (decision 0147): one unread is said each run, and stale past its
+# lifetime. Each line: the day, a tab, the source.
+";
+
+/// How soon an item is due.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Urgency {
+    /// Nothing in it speaks of security.
+    Routine,
+    /// A line it changes speaks of security, or what the crate follows
+    /// was withdrawn or is not what was recorded.
+    Urgent,
+}
+
+impl Urgency {
+    /// Its word in the items file.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Routine => "routine",
+            Self::Urgent => "urgent",
+        }
+    }
+
+    /// Days from its due day to its deadline.
+    #[must_use]
+    pub const fn days(self) -> i64 {
+        match self {
+            Self::Routine => ROUTINE_DAYS,
+            Self::Urgent => URGENT_DAYS,
+        }
+    }
+}
+
+/// What the job has said of an item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Told {
+    /// That it opened.
+    Opened,
+    /// That it is past its deadline.
+    Overdue,
+}
+
+impl Told {
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Opened => "opened",
+            Self::Overdue => "overdue",
+        }
+    }
+}
+
+/// What an item is of: the crate's directory -- or the lock -- the
+/// upstream, and the release.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Key {
+    /// The adopting crate's directory, or the lock that pins a dependency.
+    pub directory: String,
+    /// The upstream.
+    pub upstream: String,
+    /// The release, the commit, or where a moved upstream answers.
+    pub release: String,
+}
+
+impl Key {
+    /// `directory`'s item of `upstream`'s `release`.
+    #[must_use]
+    pub fn new(directory: &str, upstream: &str, release: &str) -> Self {
+        Self {
+            directory: directory.to_owned(),
+            upstream: upstream.to_owned(),
+            release: release.to_owned(),
+        }
+    }
+
+    /// The crate's directory and the upstream: whose source it is read
+    /// from.
+    #[must_use]
+    pub fn crate_of(&self) -> (String, String) {
+        (self.directory.clone(), self.upstream.clone())
+    }
+}
+
+/// What a run found: an item's key, how urgent, the day it is due by the
+/// intake's rule, and the work.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    /// What it is of.
+    pub key: Key,
+    /// How soon.
+    pub urgency: Urgency,
+    /// The day it is due.
+    pub due: Date,
+    /// The work, in a line.
+    pub what: String,
+}
+
+/// A work item.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Item {
+    /// The day first found.
+    pub found: Date,
+    /// The day due by the intake's rule.
+    pub due: Date,
+    /// The day by which the crate follows the release.
+    pub deadline: Date,
+    /// How soon.
+    pub urgency: Urgency,
+    /// What the job has said of it.
+    pub told: Told,
+    /// What it is of.
+    pub key: Key,
+    /// The work.
+    pub what: String,
+}
+
+/// A change of an item, said once.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Change {
+    /// Found for the first time.
+    Opened,
+    /// Found urgent where it was routine.
+    Raised,
+    /// Past its deadline.
+    Overdue,
+    /// The crate follows its release now.
+    Closed,
+    /// Upstream took its release back.
+    Withdrawn,
+}
+
+impl Change {
+    /// Its word, as the job says it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Opened => "OPENED",
+            Self::Raised => "RAISED",
+            Self::Overdue => "OVERDUE",
+            Self::Closed => "CLOSED",
+            Self::Withdrawn => "WITHDRAWN",
+        }
+    }
+}
+
+/// An item's change, as the job says it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Said {
+    /// The change.
+    pub change: Change,
+    /// The item, as it is after it.
+    pub item: Item,
+}
+
+impl fmt::Display for Said {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let item = &self.item;
+        write!(
+            formatter,
+            "{}\t{}\tdue {}, deadline {}\t{} {} {}: {}",
+            self.change.word(),
+            item.urgency.word(),
+            item.due,
+            item.deadline,
+            item.key.directory,
+            item.key.upstream,
+            item.key.release,
+            item.what
+        )
+    }
+}
+
+/// `day` and `days` after it, or the last day there is.
+fn after(day: Date, days: i64) -> Date {
+    day.checked_add(days.days()).unwrap_or(Date::MAX)
+}
+
+/// `text` on one line: every control character a space.
+#[must_use]
+pub fn one_line(text: &str) -> String {
+    text.chars()
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect()
+}
+
+/// `current` with what was found of one key made one item, in the order
+/// first found: the stricter urgency, the earlier due day, each work said
+/// -- an upstream's records and its commits both ask of the commit followed.
+fn folded(current: Vec<Found>) -> Vec<Found> {
+    let mut at: BTreeMap<Key, usize> = BTreeMap::new();
+    let mut folded: Vec<Found> = Vec::new();
+    for found in current {
+        if let Some(one) = at.get(&found.key).and_then(|index| folded.get_mut(*index)) {
+            one.urgency = one.urgency.max(found.urgency);
+            one.due = one.due.min(found.due);
+            one.what = format!("{}; and {}", one.what, found.what);
+        } else {
+            at.insert(found.key.clone(), folded.len());
+            folded.push(found);
+        }
+    }
+    folded
+}
+
+/// Whether two keys are of one upstream followed by a crate or lock both
+/// name.
+fn of_one_lag(one: &Key, other: &Key) -> bool {
+    one.upstream == other.upstream
+        && one
+            .directory
+            .split(" and ")
+            .any(|part| other.directory.split(" and ").any(|other| other == part))
+}
+
+/// The deadline of an item due on `due`, first found on `found`, as
+/// urgent as `urgency`: its days after the later of the two.
+fn deadline_of(due: Date, found: Date, urgency: Urgency) -> Date {
+    after(due.max(found), urgency.days())
+}
+
+/// What a run makes of the items: `previous` those kept, by key; `current`
+/// what it found; `unread` the crates whose source it could not read;
+/// `reached` whether the crate follows an item's release now, asked of an
+/// item no longer found; `today` the day. The items after it, by deadline,
+/// and each change, said once.
+///
+/// An item no longer found nor reached whose upstream has a new item of
+/// the same crate or lock -- the newest release only asked, and a newer
+/// one out -- is carried into the new one: the lag keeps the day first
+/// found, its due day and its deadline, the earlier of each.
+pub fn merge(
+    previous: &BTreeMap<Key, Item>,
+    current: Vec<Found>,
+    unread: &BTreeSet<(String, String)>,
+    reached: impl Fn(&Key) -> bool,
+    today: Date,
+) -> (Vec<Item>, Vec<Said>) {
+    let current = folded(current);
+    let found_keys: BTreeSet<&Key> = current.iter().map(|found| &found.key).collect();
+    let carried: Vec<&Item> = previous
+        .iter()
+        .filter(|(key, _)| !found_keys.contains(key))
+        .filter(|(key, _)| !unread.contains(&key.crate_of()) && !reached(key))
+        .map(|(_, item)| item)
+        .collect();
+    let mut superseded: BTreeSet<Key> = BTreeSet::new();
+    let mut items = Vec::new();
+    let mut said = Vec::new();
+    let overdue = |item: Item, said: &mut Vec<Said>| {
+        if item.deadline < today && item.told == Told::Opened {
+            let item = Item {
+                told: Told::Overdue,
+                ..item
+            };
+            said.push(Said {
+                change: Change::Overdue,
+                item: item.clone(),
+            });
+            item
+        } else {
+            item
+        }
+    };
+    let mut seen = BTreeSet::new();
+    for found in current {
+        seen.insert(found.key.clone());
+        let what = one_line(&found.what);
+        let item = match previous.get(&found.key) {
+            None => {
+                let mut item = Item {
+                    found: today,
+                    due: found.due,
+                    deadline: deadline_of(found.due, today, found.urgency),
+                    urgency: found.urgency,
+                    told: Told::Opened,
+                    key: found.key,
+                    what,
+                };
+                for old in carried.iter().filter(|old| of_one_lag(&old.key, &item.key)) {
+                    item.found = item.found.min(old.found);
+                    item.due = item.due.min(old.due);
+                    item.deadline = item.deadline.min(old.deadline);
+                    superseded.insert(old.key.clone());
+                }
+                said.push(Said {
+                    change: Change::Opened,
+                    item: item.clone(),
+                });
+                item
+            }
+            Some(old) if found.urgency > old.urgency => {
+                let due = old.due.min(found.due);
+                let item = Item {
+                    due,
+                    deadline: old.deadline.min(deadline_of(due, old.found, found.urgency)),
+                    urgency: found.urgency,
+                    what,
+                    ..old.clone()
+                };
+                said.push(Said {
+                    change: Change::Raised,
+                    item: item.clone(),
+                });
+                item
+            }
+            // The stricter stays: evidence once found is not unfound by a
+            // later reading, nor a due day moved later.
+            Some(old) => Item {
+                what,
+                ..old.clone()
+            },
+        };
+        items.push(overdue(item, &mut said));
+    }
+    for (key, item) in previous {
+        if seen.contains(key) || superseded.contains(key) {
+            continue;
+        }
+        if unread.contains(&key.crate_of()) {
+            items.push(overdue(item.clone(), &mut said));
+        } else {
+            said.push(Said {
+                change: if reached(key) {
+                    Change::Closed
+                } else {
+                    Change::Withdrawn
+                },
+                item: item.clone(),
+            });
+        }
+    }
+    items.sort_by(|one, other| (one.deadline, &one.key).cmp(&(other.deadline, &other.key)));
+    (items, said)
+}
+
+/// The items file's text.
+#[must_use]
+pub fn written(items: &[Item]) -> String {
+    let mut text = ITEMS_HEAD.to_owned();
+    for item in items {
+        let _ = writeln!(
+            text,
+            "{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+            item.found,
+            item.due,
+            item.deadline,
+            item.urgency.word(),
+            item.told.word(),
+            item.key.directory,
+            item.key.upstream,
+            item.key.release,
+            one_line(&item.what)
+        );
+    }
+    text
+}
+
+/// A line of a file the watch keeps that is out of its form.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("line {line} is not {what}")]
+pub struct Malformed {
+    /// The line, from one.
+    pub line: usize,
+    /// What it should be.
+    pub what: &'static str,
+}
+
+/// The items of an items file's `text`, by key.
+///
+/// # Errors
+///
+/// [`Malformed`]: the first line, neither blank nor a comment, that is no
+/// item of nine fields, or names one key a second time.
+pub fn read(text: &str) -> Result<BTreeMap<Key, Item>, Malformed> {
+    let mut items = BTreeMap::new();
+    for (number, line) in text.lines().enumerate() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let malformed = Malformed {
+            line: number + 1,
+            what: "an item: three days, routine or urgent, opened or overdue, and four fields",
+        };
+        if line
+            .chars()
+            .any(|character| character.is_control() && character != '\t')
+        {
+            return Err(malformed);
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        let [
+            found,
+            due,
+            deadline,
+            urgency,
+            told,
+            directory,
+            upstream,
+            release,
+            what,
+        ] = fields.as_slice()
+        else {
+            return Err(malformed);
+        };
+        let day = |text: &str| text.parse::<Date>().map_err(|_| malformed.clone());
+        let urgency = match *urgency {
+            "routine" => Urgency::Routine,
+            "urgent" => Urgency::Urgent,
+            _ => return Err(malformed),
+        };
+        let told = match *told {
+            "opened" => Told::Opened,
+            "overdue" => Told::Overdue,
+            _ => return Err(malformed),
+        };
+        if [directory, upstream, release]
+            .iter()
+            .any(|field| field.is_empty())
+        {
+            return Err(malformed);
+        }
+        let key = Key::new(directory, upstream, release);
+        let item = Item {
+            found: day(found)?,
+            due: day(due)?,
+            deadline: day(deadline)?,
+            urgency,
+            told,
+            key: key.clone(),
+            what: (*what).to_owned(),
+        };
+        if items.insert(key, item).is_some() {
+            return Err(Malformed {
+                line: number + 1,
+                what: "an item of a key no line before it names",
+            });
+        }
+    }
+    Ok(items)
+}
+
+/// What a run says of its sources, against the days each was last read.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Reading {
+    /// A source read this run: none to say.
+    Read,
+    /// A source not read this run, last read on a day within its lifetime,
+    /// or never.
+    Unread {
+        /// The source.
+        source: String,
+        /// Why it was not read.
+        why: String,
+        /// The day it was last read.
+        last: Option<Date>,
+    },
+    /// A source not read past its lifetime.
+    Stale {
+        /// The source.
+        source: String,
+        /// Why it was not read.
+        why: String,
+        /// The day it was last read.
+        last: Date,
+    },
+}
+
+impl fmt::Display for Reading {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Read => Ok(()),
+            Self::Unread {
+                source,
+                why,
+                last: None,
+            } => write!(formatter, "UNREAD\t{source}: never read; {}", one_line(why)),
+            Self::Unread {
+                source,
+                why,
+                last: Some(last),
+            } => write!(
+                formatter,
+                "UNREAD\t{source}: last read {last}; {}",
+                one_line(why)
+            ),
+            Self::Stale { source, why, last } => write!(
+                formatter,
+                "STALE\t{source}: last read {last}, past its lifetime of {LIFETIME_DAYS} days; {}",
+                one_line(why)
+            ),
+        }
+    }
+}
+
+/// The days the sources were last read, after a run on `today` that read
+/// `read` and could not read `unread`, each with why, against `last`, those
+/// kept: the days kept after it, and what is said of each source not read.
+#[must_use]
+pub fn readings(
+    last: &BTreeMap<String, Date>,
+    read: &BTreeSet<String>,
+    unread: &BTreeMap<String, String>,
+    today: Date,
+) -> (BTreeMap<String, Date>, Vec<Reading>) {
+    let mut kept = last.clone();
+    for source in read {
+        kept.insert(source.clone(), today);
+    }
+    let said = unread
+        .iter()
+        .map(|(source, why)| match last.get(source) {
+            Some(day) if after(*day, LIFETIME_DAYS) < today => Reading::Stale {
+                source: source.clone(),
+                why: why.clone(),
+                last: *day,
+            },
+            day => Reading::Unread {
+                source: source.clone(),
+                why: why.clone(),
+                last: day.copied(),
+            },
+        })
+        .collect();
+    (kept, said)
+}
+
+/// The file of sources read's text.
+#[must_use]
+pub fn written_readings(last: &BTreeMap<String, Date>) -> String {
+    let mut text = READ_HEAD.to_owned();
+    for (source, day) in last {
+        let _ = writeln!(text, "{day}\t{}", one_line(source));
+    }
+    text
+}
+
+/// The days of a file of sources read's `text`, by source.
+///
+/// # Errors
+///
+/// [`Malformed`]: the first line, neither blank nor a comment, that is no
+/// day and a source.
+pub fn read_readings(text: &str) -> Result<BTreeMap<String, Date>, Malformed> {
+    let mut last = BTreeMap::new();
+    for (number, line) in text.lines().enumerate() {
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        let malformed = Malformed {
+            line: number + 1,
+            what: "a day, a tab and a source",
+        };
+        let (day, source) = line.split_once('\t').ok_or_else(|| malformed.clone())?;
+        let day: Date = day.parse().map_err(|_| malformed.clone())?;
+        if source.is_empty() || source.chars().any(char::is_control) {
+            return Err(malformed);
+        }
+        last.insert(source.to_owned(), day);
+    }
+    Ok(last)
+}
+
+#[cfg(test)]
+mod tests {
+    //! The items' life, each change a case: the oracle is decision 0125
+    //! §6's words, the deadlines counted from the intake's due day.
+
+    use std::collections::{BTreeMap, BTreeSet};
+
+    use jiff::civil::{Date, date};
+    use proptest::prelude::*;
+
+    use super::{
+        Change, Found, Item, Key, LIFETIME_DAYS, Malformed, Reading, Told, Urgency, merge, read,
+        read_readings, readings, written, written_readings,
+    };
+
+    const TODAY: Date = date(2099, 1, 10);
+
+    fn key(release: &str) -> Key {
+        Key::new("crates/atomos-a", "upstream", release)
+    }
+
+    fn found(release: &str, urgency: Urgency, due: Date) -> Found {
+        Found {
+            key: key(release),
+            urgency,
+            due,
+            what: "w".to_owned(),
+        }
+    }
+
+    fn item(release: &str, due: Date, deadline: Date) -> Item {
+        Item {
+            found: date(2099, 1, 1),
+            due,
+            deadline,
+            urgency: Urgency::Routine,
+            told: Told::Opened,
+            key: key(release),
+            what: "w".to_owned(),
+        }
+    }
+
+    fn kept(items: &[Item]) -> BTreeMap<Key, Item> {
+        items
+            .iter()
+            .map(|item| (item.key.clone(), item.clone()))
+            .collect()
+    }
+
+    fn words(said: &[super::Said]) -> Vec<Change> {
+        said.iter().map(|said| said.change).collect()
+    }
+
+    /// Verifies: REQ-DEP-275.
+    /// Technique: partition -- two findings of one key (an upstream's
+    /// records and its commits, both of the commit followed): one item, the
+    /// stricter urgency, the earlier due day, both works; written, it reads
+    /// back.
+    #[test]
+    fn what_is_found_of_one_key_is_one_item() {
+        let (kept_items, said) = merge(
+            &BTreeMap::new(),
+            vec![
+                found("1.1.0", Urgency::Routine, date(2099, 1, 9)),
+                Found {
+                    what: "records".to_owned(),
+                    ..found("1.1.0", Urgency::Urgent, TODAY)
+                },
+            ],
+            &BTreeSet::new(),
+            |_| false,
+            TODAY,
+        );
+        assert_eq!(kept_items.len(), 1);
+        assert_eq!(kept_items[0].urgency, Urgency::Urgent);
+        assert_eq!(kept_items[0].due, date(2099, 1, 9));
+        assert_eq!(kept_items[0].what, "w; and records");
+        assert_eq!(words(&said), [Change::Opened]);
+        assert_eq!(read(&written(&kept_items)), Ok(kept(&kept_items)));
+    }
+
+    /// Verifies: REQ-DEP-275.
+    /// Technique: scenario -- the newest release only asked (a lock's
+    /// crate): 1.1.0's item overdue, 1.2.0 out, 1.1.0 no longer found nor
+    /// reached; the new item keeps the lag's first day, due day and
+    /// deadline, overdue at once, and the old one goes unsaid; one of
+    /// another upstream, or reached, is not carried.
+    #[test]
+    fn a_lag_is_carried_into_the_item_of_the_newer_release() {
+        let old = Item {
+            told: Told::Overdue,
+            ..item("1.1.0", date(2098, 12, 1), date(2098, 12, 15))
+        };
+        let other = Item {
+            key: Key::new("crates/atomos-a", "another", "1.1.0"),
+            ..item("1.1.0", date(2098, 12, 1), date(2098, 12, 15))
+        };
+        let (kept_items, said) = merge(
+            &kept(&[old, other]),
+            vec![
+                found("1.2.0", Urgency::Routine, TODAY),
+                Found {
+                    key: Key::new("crates/atomos-a", "another", "1.2.0"),
+                    ..found("1.2.0", Urgency::Routine, TODAY)
+                },
+            ],
+            &BTreeSet::new(),
+            |key| key.upstream == "another",
+            TODAY,
+        );
+        let carried = kept_items
+            .iter()
+            .find(|item| item.key == key("1.2.0"))
+            .expect("kept");
+        assert_eq!(
+            (carried.found, carried.due, carried.deadline, carried.told),
+            (
+                date(2099, 1, 1),
+                date(2098, 12, 1),
+                date(2098, 12, 15),
+                Told::Overdue
+            )
+        );
+        let fresh = kept_items
+            .iter()
+            .find(|item| item.key.upstream == "another")
+            .expect("kept");
+        assert_eq!((fresh.found, fresh.due), (TODAY, TODAY));
+        let changes: Vec<(Change, String, String)> = said
+            .iter()
+            .map(|said| {
+                (
+                    said.change,
+                    said.item.key.upstream.clone(),
+                    said.item.key.release.clone(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            changes,
+            [
+                (Change::Opened, "upstream".to_owned(), "1.2.0".to_owned()),
+                (Change::Overdue, "upstream".to_owned(), "1.2.0".to_owned()),
+                (Change::Opened, "another".to_owned(), "1.2.0".to_owned()),
+                (Change::Closed, "another".to_owned(), "1.1.0".to_owned()),
+            ]
+        );
+    }
+
+    fn merged(
+        previous: &[Item],
+        current: Vec<Found>,
+        unread: bool,
+        reached: bool,
+        today: Date,
+    ) -> (Vec<Item>, Vec<Change>) {
+        let unread: BTreeSet<(String, String)> = if unread {
+            [key("-").crate_of()].into()
+        } else {
+            BTreeSet::new()
+        };
+        let (items, said) = merge(&kept(previous), current, &unread, |_| reached, today);
+        (items, words(&said))
+    }
+
+    /// Verifies: REQ-DEP-275.
+    /// Technique: partition -- an item new and routine, new and urgent, of
+    /// a release long out; boundary -- its deadline 14 or 2 days after the
+    /// later of its due day and the day first found.
+    #[test]
+    fn a_new_item_opens_with_its_deadline_after_its_due_day() {
+        let (items, said) = merged(
+            &[],
+            vec![found("1.1.0", Urgency::Routine, TODAY)],
+            false,
+            false,
+            TODAY,
+        );
+        assert_eq!(said, [Change::Opened]);
+        assert_eq!(items[0].deadline, date(2099, 1, 24));
+        assert_eq!(items[0].found, TODAY);
+        let held = date(2099, 1, 15);
+        let (items, said) = merged(
+            &[],
+            vec![found("1.1.0", Urgency::Urgent, held)],
+            false,
+            false,
+            TODAY,
+        );
+        assert_eq!(said, [Change::Opened]);
+        assert_eq!((items[0].due, items[0].deadline), (held, date(2099, 1, 17)));
+        // A release long out, found for the first time: due long ago, its
+        // deadline counted from today, so it is told before it is overdue.
+        let long_ago = date(2098, 6, 1);
+        let (items, said) = merged(
+            &[],
+            vec![
+                found("1.1.0", Urgency::Routine, long_ago),
+                found("1.2.0", Urgency::Urgent, long_ago),
+            ],
+            false,
+            false,
+            TODAY,
+        );
+        assert_eq!(said, [Change::Opened, Change::Opened]);
+        assert_eq!(
+            items
+                .iter()
+                .map(|item| (item.due, item.deadline))
+                .collect::<Vec<_>>(),
+            [(long_ago, date(2099, 1, 12)), (long_ago, date(2099, 1, 24))]
+        );
+    }
+
+    /// Verifies: REQ-DEP-275.
+    /// Technique: scenario -- an item kept keeps its days and takes the
+    /// work said anew; raised, it is due by the earlier day; routine again,
+    /// it stays urgent.
+    #[test]
+    fn a_kept_item_keeps_its_days_and_a_raised_one_is_due_sooner() {
+        let old = item("1.1.0", date(2099, 1, 5), date(2099, 1, 19));
+        let mut anew = found("1.1.0", Urgency::Routine, date(2099, 1, 9));
+        anew.what = "a\tb\nc".to_owned();
+        let (items, said) = merged(std::slice::from_ref(&old), vec![anew], false, false, TODAY);
+        assert_eq!(said, []);
+        assert_eq!(
+            items,
+            [Item {
+                what: "a b c".to_owned(),
+                ..old.clone()
+            }]
+        );
+        let (items, said) = merged(
+            std::slice::from_ref(&old),
+            vec![found("1.1.0", Urgency::Urgent, date(2099, 1, 9))],
+            false,
+            false,
+            TODAY,
+        );
+        assert_eq!(said, [Change::Raised, Change::Overdue]);
+        assert_eq!(
+            (items[0].urgency, items[0].due, items[0].deadline),
+            (Urgency::Urgent, date(2099, 1, 5), date(2099, 1, 7))
+        );
+        let urgent = Item {
+            urgency: Urgency::Urgent,
+            ..old
+        };
+        let (items, said) = merged(
+            std::slice::from_ref(&urgent),
+            vec![found("1.1.0", Urgency::Routine, TODAY)],
+            false,
+            false,
+            TODAY,
+        );
+        assert_eq!(said, []);
+        assert_eq!(items[0].urgency, Urgency::Urgent);
+    }
+
+    /// Verifies: REQ-DEP-275.
+    /// Technique: boundary -- due on its deadline not overdue, the day
+    /// after overdue, said once, kept so while its source is unread.
+    #[test]
+    fn an_item_past_its_deadline_is_said_overdue_once() {
+        let late = item("1.0.1", date(2099, 1, 2), date(2099, 1, 9));
+        let on_time = item("1.0.1", date(2099, 1, 2), TODAY);
+        let (_, said) = merged(
+            &[on_time],
+            vec![found("1.0.1", Urgency::Routine, TODAY)],
+            false,
+            false,
+            TODAY,
+        );
+        assert_eq!(said, []);
+        let (items, said) = merged(
+            std::slice::from_ref(&late),
+            vec![found("1.0.1", Urgency::Routine, TODAY)],
+            false,
+            false,
+            TODAY,
+        );
+        assert_eq!(said, [Change::Overdue]);
+        assert_eq!(items[0].told, Told::Overdue);
+        let (_, said) = merged(
+            &items,
+            vec![found("1.0.1", Urgency::Routine, TODAY)],
+            false,
+            false,
+            TODAY,
+        );
+        assert_eq!(said, []);
+        let (items, said) = merged(&[late], Vec::new(), true, false, TODAY);
+        assert_eq!(said, [Change::Overdue]);
+        assert_eq!(items.len(), 1);
+    }
+
+    /// Verifies: REQ-DEP-275.
+    /// Technique: partition -- an item no longer found: closed where the
+    /// crate reached it, withdrawn where it did not, kept where its source
+    /// was not read.
+    #[test]
+    fn an_item_no_longer_found_is_closed_withdrawn_or_kept() {
+        let open = item("1.1.0", TODAY, date(2099, 1, 24));
+        let (items, said) = merged(std::slice::from_ref(&open), Vec::new(), false, true, TODAY);
+        assert_eq!((items.len(), said), (0, vec![Change::Closed]));
+        let (items, said) = merged(std::slice::from_ref(&open), Vec::new(), false, false, TODAY);
+        assert_eq!((items.len(), said), (0, vec![Change::Withdrawn]));
+        let (items, said) = merged(std::slice::from_ref(&open), Vec::new(), true, false, TODAY);
+        assert_eq!((items, said), (vec![open], Vec::new()));
+    }
+
+    /// Verifies: REQ-DEP-275.
+    /// Technique: syntax -- the file read back as written; each refusal:
+    /// fields too few, a word of none, a day of none, an empty key field,
+    /// a key twice.
+    #[test]
+    fn the_items_file_reads_back_as_written_and_a_line_out_of_form_is_refused() {
+        let items = vec![
+            item("1.1.0", TODAY, date(2099, 1, 24)),
+            Item {
+                urgency: Urgency::Urgent,
+                told: Told::Overdue,
+                ..item("1.2.0", TODAY, TODAY)
+            },
+        ];
+        let text = written(&items);
+        assert!(text.starts_with("# The upstream watch's open work items"));
+        assert_eq!(read(&text), Ok(kept(&items)));
+        let line = "2099-01-01\t2099-01-01\t2099-01-15\troutine\topened\td\tu\t1.0\tw";
+        assert_eq!(read(&format!("\n{line}\n")).map(|items| items.len()), Ok(1));
+        for (broken, line_number) in [
+            (line.replacen("\tw", "", 1), 1),
+            (line.replace("routine", "soon"), 1),
+            (line.replace("opened", "said"), 1),
+            (line.replacen("2099-01-15", "2099-02-30", 1), 1),
+            (line.replace("\td\t", "\t\t"), 1),
+        ] {
+            assert!(
+                matches!(read(&broken), Err(Malformed { line, .. }) if line == line_number),
+                "{broken}"
+            );
+        }
+        assert_eq!(
+            read(&format!("{line}\n{line}\n")),
+            Err(Malformed {
+                line: 2,
+                what: "an item of a key no line before it names"
+            })
+        );
+    }
+
+    /// Verifies: REQ-DEP-274.
+    /// Technique: boundary -- a source read today; one unread within its
+    /// lifetime, at its end, past it; one never read; the days kept.
+    #[test]
+    fn a_source_not_read_is_said_and_stale_past_its_lifetime() {
+        let last: BTreeMap<String, Date> = [
+            ("a".to_owned(), date(2099, 1, 8)),
+            ("b".to_owned(), date(2099, 1, 7)),
+            ("c".to_owned(), date(2099, 1, 1)),
+        ]
+        .into();
+        let (kept, said) = readings(
+            &last,
+            &["c".to_owned()].into(),
+            &[
+                ("a".to_owned(), "timed out".to_owned()),
+                ("b".to_owned(), "404".to_owned()),
+                ("d".to_owned(), "no such\nhost".to_owned()),
+            ]
+            .into(),
+            TODAY,
+        );
+        assert_eq!(kept.get("c"), Some(&TODAY));
+        assert_eq!(kept.get("a"), Some(&date(2099, 1, 8)));
+        let said: Vec<String> = said.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            said,
+            [
+                "UNREAD\ta: last read 2099-01-08; timed out".to_owned(),
+                format!(
+                    "STALE\tb: last read 2099-01-07, past its lifetime of {LIFETIME_DAYS} days; 404"
+                ),
+                "UNREAD\td: never read; no such host".to_owned(),
+            ]
+        );
+        assert_eq!(Reading::Read.to_string(), "");
+        assert_eq!(read_readings(&written_readings(&kept)), Ok(kept));
+        assert_eq!(
+            read_readings("2099-01-01 a"),
+            Err(Malformed {
+                line: 1,
+                what: "a day, a tab and a source"
+            })
+        );
+        assert!(read_readings("someday\ta").is_err());
+        // A control character is no part of a line the watch writes.
+        assert!(read_readings("2099-01-01\ta\tb").is_err());
+        assert!(
+            read("2099-01-01\t2099-01-01\t2099-01-01\troutine\topened\td\tu\tr\tw\u{b}").is_err()
+        );
+        assert!(read_readings("2099-01-01\t").is_err());
+    }
+
+    /// Verifies: REQ-DEP-275.
+    /// Technique: the said line names its change, urgency, days, item and
+    /// work.
+    #[test]
+    fn a_change_is_said_with_its_item_on_one_line() {
+        let (_, said) = merge(
+            &BTreeMap::new(),
+            vec![found("1.1.0", Urgency::Routine, TODAY)],
+            &BTreeSet::new(),
+            |_| false,
+            TODAY,
+        );
+        assert_eq!(
+            said[0].to_string(),
+            "OPENED\troutine\tdue 2099-01-10, deadline 2099-01-24\tcrates/atomos-a upstream 1.1.0: w"
+        );
+        assert_eq!(Change::Withdrawn.word(), "WITHDRAWN");
+        assert_eq!(Change::Raised.word(), "RAISED");
+        assert_eq!(Change::Overdue.word(), "OVERDUE");
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Verifies: REQ-DEP-275.
+        /// Technique: property -- a run that finds the same again changes
+        /// nothing it said, and each deadline is its days after the later
+        /// of the due day and the day first found.
+        #[test]
+        fn a_second_run_on_the_same_findings_says_nothing_new(
+            offsets in proptest::collection::vec((0_i64..40, any::<bool>()), 0..8),
+        ) {
+            let current: Vec<Found> = offsets
+                .iter()
+                .enumerate()
+                .map(|(index, (offset, urgent))| found(
+                    &format!("1.{index}.0"),
+                    if *urgent { Urgency::Urgent } else { Urgency::Routine },
+                    date(2099, 1, 1).checked_add(jiff::Span::new().days(*offset)).expect("a day"),
+                ))
+                .collect();
+            let (items, _) = merge(&BTreeMap::new(), current.clone(), &BTreeSet::new(), |_| false, TODAY);
+            for item in &items {
+                let from = item.due.max(item.found);
+                prop_assert_eq!(item.deadline, from.checked_add(jiff::Span::new().days(item.urgency.days())).expect("a day"));
+            }
+            let (again, said) = merge(&kept(&items), current, &BTreeSet::new(), |_| false, TODAY);
+            prop_assert_eq!(said, []);
+            prop_assert_eq!(again, items);
+        }
+    }
+}

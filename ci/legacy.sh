@@ -2149,8 +2149,8 @@ stage_clippy() {
 # adopting crate's manifest; that the declaration, its ATTRIBUTION.md and
 # the files ci/adopted/ keeps agree is stage 1's conformance rule C-ORIGIN-1
 # (atomos-conformance's origin), and a new upstream release no failure of
-# the tree: ci/adopted.py watch, a scheduled job outside the stages, makes it
-# a dated work item. The driver's own job (crates/atomos-ci/src/adopted.rs,
+# the tree: the upstream watch, a scheduled job outside the stages
+# (crates/atomos-ci/src/watch/), makes it a dated work item. The driver's own job (crates/atomos-ci/src/adopted.rs,
 # decision 0200) judges, offline, the advisories against the versions
 # followed (decision 0125 §6, changed 2026-12-22), read from the run's
 # advisory snapshot by cargo

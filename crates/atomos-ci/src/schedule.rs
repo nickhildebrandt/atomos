@@ -122,6 +122,10 @@ pub enum Work {
     /// ago said ([`atomos_conformance::technology_register::lapsed`]) --
     /// the lapse a date makes, which no gate refuses (C-TECHNOLOGY-2).
     Looks,
+    /// The upstreams the checkout the job runs in follows, and the crates
+    /// its locks pin, read for newer releases, each a dated work item
+    /// ([`crate::watch`]): the items said, and every source not read.
+    Watch,
 }
 
 /// A scheduled job of the CI.
@@ -148,7 +152,9 @@ impl Job {
     #[must_use]
     pub fn command(&self) -> String {
         match self.work {
-            Work::Refresh(_) | Work::Looks => format!("cargo xtask schedule run {}", self.name),
+            Work::Refresh(_) | Work::Looks | Work::Watch => {
+                format!("cargo xtask schedule run {}", self.name)
+            }
             Work::Stage(stage) => format!("cargo xtask ci {stage}"),
             Work::Lane(command) => command.to_owned(),
         }
@@ -218,6 +224,18 @@ pub const TECHNOLOGY_CHOICES: Job = Job {
     place: Place::RouterVm,
 };
 
+/// The upstream watch (decision 0125 §6, changed 2026-12-22; roadmap
+/// M24.9): the one watcher of what atomos follows.
+pub const UPSTREAM_WATCH: Job = Job {
+    name: "upstream-watch",
+    title: "Upstream watch",
+    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run",
+    work: Work::Watch,
+    schedule: Schedule::Every { hours: 24 },
+    needs: "the network to crates.io and the upstreams' Git hosts; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does",
+    place: Place::RouterVm,
+};
+
 /// A release built where stage 3 tested it (decision 0115).
 pub const RELEASE_BUILD: Job = Job {
     name: "release-build",
@@ -244,12 +262,13 @@ pub const RELEASE_SIGNATURE: Job = Job {
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 7] = [
+pub const JOBS: [Job; 8] = [
     FUZZING,
     MUTATION,
     ADVISORY_SNAPSHOT,
     TOOLCHAIN_SNAPSHOT,
     TECHNOLOGY_CHOICES,
+    UPSTREAM_WATCH,
     RELEASE_BUILD,
     RELEASE_SIGNATURE,
 ];
@@ -500,6 +519,17 @@ pub enum Failed {
         /// How many.
         count: usize,
     },
+    /// The upstream watch could not run.
+    #[error("the upstream watch could not run")]
+    Unwatched(#[source] crate::watch::Error),
+    /// Sources of the upstream watch could not be read.
+    #[error(
+        "{count} source(s) of the upstream watch could not be read, each said above with the day it was last read (decision 0147)"
+    )]
+    SourcesUnread {
+        /// How many.
+        count: usize,
+    },
     /// A step of the release lane, which runs by its own units.
     #[error("{job} runs by its own units on {place}, not by cargo xtask schedule run")]
     Elsewhere {
@@ -600,7 +630,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
             .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
         ["check", name] => match job(name)?.work {
             Work::Refresh(kind) => Ok(Command::Check(kind)),
-            Work::Stage(_) | Work::Lane(_) | Work::Looks => {
+            Work::Stage(_) | Work::Lane(_) | Work::Looks | Work::Watch => {
                 Err(Misused::NoSnapshot((*name).to_owned()))
             }
         },
@@ -713,6 +743,38 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
             place: job.place.said(),
         }),
         Work::Looks => looks(Path::new("."), crate::rules::today(), output),
+        Work::Watch => watched(Path::new("."), places.home.as_deref(), output),
+    }
+}
+
+/// The upstream watch over the checkout at `root`, its state beneath
+/// `home`: each change of an item said, and each source not read; failed
+/// where one was not.
+fn watched(root: &Path, home: Option<&Path>, output: &Output) -> Result<(), Failed> {
+    let home = home.ok_or(Failed::Homeless)?;
+    let report =
+        crate::watch::run(root, home, crate::toolchain::today()).map_err(Failed::Unwatched)?;
+    told(&report, output)
+}
+
+/// What a run of the upstream watch said, said: each change of an item and
+/// each source not read, a line each, and how many are open; failed where
+/// a source was not read.
+fn told(report: &crate::watch::Report, output: &Output) -> Result<(), Failed> {
+    for line in report.lines() {
+        output.note(&line);
+    }
+    output.note(&format!(
+        "{} change(s) of the upstream watch's items said, {} open",
+        report.said.len(),
+        report.open
+    ));
+    if report.whole() {
+        Ok(())
+    } else {
+        Err(Failed::SourcesUnread {
+            count: report.readings.len(),
+        })
     }
 }
 
@@ -1491,6 +1553,11 @@ mod tests {
             "crates/atomos-ci/src/json",
             "crates/atomos-ci/src/repository",
             "crates/atomos-ci/src/rules",
+            // The upstream watch runs where its checkout is, from a program
+            // built from that checkout (`cargo xtask schedule run
+            // upstream-watch` on the router's VM): no installed program
+            // reads a checkout with another line's watch.
+            "crates/atomos-ci/src/watch",
             "crates/atomos-conformance/src/lib.rs",
             "crates/atomos-conformance/src/manifests",
             "crates/atomos-conformance/src/origin/attribution",
@@ -1567,6 +1634,94 @@ mod tests {
         for (path, _) in super::CODE {
             assert!(in_this_workspace(path).is_file(), "{path}");
         }
+    }
+
+    /// Verifies: REQ-DEP-269, REQ-DEP-274. Technique: scenario -- the
+    /// upstream watch's job as its definition, its units and the table say
+    /// it; run over a checkout that follows nothing, it reads nothing and
+    /// passes; a run without a home has no state; a report with a source
+    /// not read fails, one without passes. Oracle: specification (decision
+    /// 0125 section 6, decision 0147: never a silent pass on a source not
+    /// read).
+    #[test]
+    fn the_upstream_watch_is_the_router_s_daily_job_and_fails_on_a_source_not_read() {
+        let job = &super::UPSTREAM_WATCH;
+        assert_eq!(job.command(), "cargo xtask schedule run upstream-watch");
+        // Run as the job runs, with no home to keep its state beneath.
+        assert!(matches!(
+            super::run(
+                job,
+                &Given::Recorded,
+                &Places::default(),
+                &Output::new(false)
+            ),
+            Err(super::Failed::Homeless)
+        ));
+        assert_eq!(
+            read(&["run".to_owned(), job.name.to_owned()]),
+            Ok(Command::Run(job, Given::Recorded))
+        );
+        assert_eq!(
+            read(&["check".to_owned(), job.name.to_owned()]),
+            Err(Misused::NoSnapshot(job.name.to_owned()))
+        );
+        assert_eq!(job.place, Place::RouterVm);
+        assert!(table().contains(
+            "| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream"
+        ));
+        let service = include_str!("../../../ci/jobs/atomos-upstream-watch.service");
+        let timer = include_str!("../../../ci/jobs/atomos-upstream-watch.timer");
+        assert!(
+            service.contains(&format!("\nExecStart=%h/.cargo/bin/{}\n", job.command())),
+            "{service}"
+        );
+        assert!(
+            service.contains("\nWorkingDirectory=%h/atomos-develop/atomos\n"),
+            "{service}"
+        );
+        let calendar = job.schedule.calendar().expect("a job of times");
+        assert!(
+            timer.contains(&format!("\nOnCalendar={calendar}\n")),
+            "{timer}"
+        );
+        let output = Output::new(false);
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        std::fs::create_dir_all(root.join("crates")).expect("made");
+        std::fs::create_dir_all(root.join("fuzz")).expect("made");
+        std::fs::create_dir_all(root.join("ci")).expect("made");
+        std::fs::write(root.join("ci/generated.tsv"), "").expect("written");
+        for lock in ["Cargo.lock", "fuzz/Cargo.lock"] {
+            std::fs::write(root.join(lock), "version = 4\n").expect("written");
+        }
+        assert!(matches!(
+            super::watched(&root, None, &output),
+            Err(super::Failed::Homeless)
+        ));
+        let home = directory.path().join("home");
+        super::watched(&root, Some(&home), &output).expect("nothing to read, nothing unread");
+        assert!(
+            home.join(crate::watch::STATE)
+                .join(crate::watch::ITEMS)
+                .exists()
+        );
+        assert!(matches!(
+            super::watched(&directory.path().join("none"), Some(&home), &output),
+            Err(super::Failed::Unwatched(_))
+        ));
+        let unread = crate::watch::Report {
+            said: Vec::new(),
+            readings: vec![crate::watch::items::Reading::Unread {
+                source: "crates.io lib".to_owned(),
+                why: "lib could not be read: timed out".to_owned(),
+                last: None,
+            }],
+            open: 0,
+        };
+        assert!(matches!(
+            super::told(&unread, &output),
+            Err(super::Failed::SourcesUnread { count: 1 })
+        ));
     }
 
     #[test]
