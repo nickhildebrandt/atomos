@@ -187,12 +187,24 @@ it that ran, started or waited for its restart then is started again --
 `systemctl start`, which returns once its job is done -- and k3s, where it
 ran, is waited for until the machine's own node is ready (`kubectl wait`),
 within four minutes; a machine that does not come back fails that attack,
-saying why, and it is not made -- nor is any attack after it, each failing
-at once and naming since when the machine has not been back, so that one
-machine that does not come back costs the round one wait. After each, the machine is waited for to be back the
-same way, so that the round ends with it as it was -- a disturbance of
-`atomos test`'s after it met k3s still starting (the cluster's QEMU run of
-2026-12-25) -- and one that does not come back fails the attack it followed.
+saying why, and it is not made -- nor is any attack after it, each
+`unjudged` at once and naming since when the machine has not been back, so
+that one machine that does not come back costs the round one wait; so too
+where what ran before the round could not be read. After
+each, the machine is waited for to be back the same way, so that the round
+ends with it as it was -- a disturbance of `atomos test`'s after it met k3s
+still starting (the cluster's QEMU run of 2026-12-25) -- and one that does
+not come back fails the attack it followed. Before that, the daemon reads
+whether any of the attack's units still holds a process -- each
+`atomos-attack-<n>.service` group under a slice whose `cgroup.events` says
+`populated 1` -- once its claim answered: the claim's cleanup kills their
+groups and waits for systemd's stop of the units, which ends once their
+groups are empty, within the claim's own time, so that one still holding a
+process outlived its kill, or its claim was ended by its time first. That fails the attack,
+naming each such unit beside its own failure, and every attack after it is
+not made and `unjudged`, naming the attack it came after: an attack beside
+the last one's leftovers judges neither (the coordinator's ruling of
+2026-12-26).
 On a start that does not ask the round, and in a round asked on the
 daemon's line, each attack is said `elsewhere`, the attack round's
 (`atomos_test_world::answer::THE_ATTACK_ROUND`), and none is made: a round
@@ -705,14 +717,17 @@ TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here	took=0
 TESTD unbuilt example:claim [example.field:-]	what is not built yet, and what it waits for	took=2
 TESTD failed tests:forwarding-off [tests.sysctl:14:7]	/proc/sys/net/ipv4/ip_forward holds "1"	took=3	expected=0	found=1
-TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt
+TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt, 0 unjudged
 ```
 
 The answer's line, word by word (`atomos_test_world::answer`, the one
 definition the daemon writes it by and `atomos test` reads it by):
 
 - `TESTD `, then `probed ` where [the prober](#as-the-prober) says it, then
-  the verdict: `ok`, `failed`, `elsewhere` or `unbuilt`;
+  the verdict: `ok`, `failed`, `elsewhere`, `unbuilt` or `unjudged` -- not
+  judged where it was asked, and why: never a pass, counted with what failed
+  in whether the round passed, and by `atomos test` as a claim that did not
+  hold;
 - the claim's id, which holds no space, and its origin in brackets, as the
   claims file has it: `<field path>:<line>`, `<field path>:<line>:<column>`
   where the column is known -- always for the operator's own tests -- or
@@ -880,7 +895,7 @@ two:
 TESTD round 2
 TESTD ok system:hostname/live [hostname:4]
 TESTD failed networks:up/private [networks.address:32]	nothing in the output matched "LOWER_UP"
-TESTD summary 40 answered, 1 failed, 45 elsewhere, 1 unbuilt
+TESTD summary 40 answered, 1 failed, 45 elsewhere, 1 unbuilt, 0 unjudged
 ```
 
 A claim answered in several rounds is answered by its last line, as one the

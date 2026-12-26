@@ -21,9 +21,10 @@ use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::measuring::{recorded, services};
 use super::record::{Phase, Recorder};
 use super::report::{Answer, Broken};
+use super::summary::summary;
 use super::{
     Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, plan,
-    prober_doubts_itself, report, stand_in, summary,
+    prober_doubts_itself, report, stand_in,
 };
 use crate::command_line::arguments::LeftOut;
 
@@ -149,7 +150,7 @@ fn asked_and_recorded(
     let first = recorder.first(&claims)?;
     let failed = claims
         .iter()
-        .filter(|claim| matches!(claim.answer, Answer::Failed(_)))
+        .filter(|claim| matches!(claim.answer, Answer::Failed(_) | Answer::Unjudged(_)))
         .count();
     output.summary(&summary(&display, plan::networks(&carried.wires), &claims));
     // Whether every claim held or not: what the run saw of the surface is

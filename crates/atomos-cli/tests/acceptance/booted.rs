@@ -200,7 +200,7 @@ pub(crate) fn every_claim_it_makes_about_itself(
 
     let failures: Vec<&str> = reported
         .iter()
-        .filter_map(|line| line.strip_prefix("TESTD failed "))
+        .filter_map(|line| not_passed(line))
         .collect();
     // Each named as the daemon, told them, reads the names: the claim, or
     // the claims a name ending in `/` or `:` begins -- what it did not wait
@@ -324,11 +324,20 @@ pub(crate) fn failed_as_told(said: &str, failing: &[&str]) {
     }
 }
 
+/// What follows the verdict of a line of the daemon's that did not pass --
+/// `TESTD failed ` or `TESTD unjudged `, neither of which is a pass -- and
+/// nothing for any other line.
+pub(crate) fn not_passed(line: &str) -> Option<&str> {
+    line.strip_prefix("TESTD failed ")
+        .or_else(|| line.strip_prefix("TESTD unjudged "))
+}
+
 /// That every claim the daemon's first summary in `said` counts as failed
-/// was read: at least as many of its `TESTD failed` lines before that
-/// summary as the summary says. The serial console loses lines -- the
-/// serial getty's start resets the terminal and flushes what journald had
-/// queued for it -- and a failed line lost is a failure no test sees. The
+/// or not judged was read: at least as many of its `TESTD failed` and
+/// `TESTD unjudged` lines before that summary as the summary says. The
+/// serial console loses lines -- the serial getty's start resets the
+/// terminal and flushes what journald had queued for it -- and a failed
+/// line lost is a failure no test sees. The
 /// lines said ok are not counted: one of those lost fails no claim, and is
 /// the daemon's own line's to carry (roadmap M0.404).
 pub(crate) fn every_failure_read(said: &str) {
@@ -336,19 +345,22 @@ pub(crate) fn every_failure_read(said: &str) {
     let summary = reported(said)
         .into_iter()
         .find_map(|line| {
-            read += usize::from(line.starts_with("TESTD failed "));
+            read += usize::from(not_passed(line).is_some());
             line.strip_prefix("TESTD summary ")
         })
         .unwrap_or_else(|| panic!("the daemon did not report:\n{}", tail(said)));
-    let failed: usize = summary
-        .split(", ")
-        .find_map(|part| part.strip_suffix(" failed"))
-        .and_then(|count| count.parse().ok())
-        .unwrap_or_else(|| panic!("the daemon's summary counts no failures: {summary}"));
+    let counted = |verdict: &str| -> usize {
+        summary
+            .split(", ")
+            .find_map(|part| part.strip_suffix(verdict))
+            .and_then(|count| count.parse().ok())
+            .unwrap_or_else(|| panic!("the daemon's summary counts no{verdict}: {summary}"))
+    };
+    let failed = counted(" failed") + counted(" unjudged");
     assert!(
         read >= failed,
-        "the daemon's summary says {failed} claim(s) failed, and {read} failed line(s) were \
-         read before it: the console lost lines, and a failure among them is unseen:\n{}",
+        "the daemon's summary says {failed} claim(s) did not pass, and {read} such line(s) \
+         were read before it: the console lost lines, and a failure among them is unseen:\n{}",
         tail(said)
     );
 }
@@ -360,7 +372,7 @@ fn every_failure_the_summary_counts_is_read() {
 
 #[test]
 #[should_panic(
-    expected = "the daemon's summary says 1 claim(s) failed, and 0 failed line(s) were read \
+    expected = "the daemon's summary says 1 claim(s) did not pass, and 0 such line(s) were read \
                 before it: the console lost lines"
 )]
 fn a_failed_line_the_console_lost_is_a_failure() {
@@ -369,6 +381,42 @@ fn a_failed_line_the_console_lost_is_a_failure() {
     let lost = FAILED_ONCE
         .lines()
         .filter(|line| !line.contains("TESTD failed "))
+        .collect::<Vec<_>>()
+        .join("\n");
+    every_failure_read(&lost);
+}
+
+/// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification, the
+/// daemon's summary line.
+#[test]
+#[should_panic(
+    expected = "the daemon's summary says 2 claim(s) did not pass, and 1 such line(s) were read \
+                before it: the console lost lines"
+)]
+fn a_not_judged_line_the_console_lost_is_a_failure_as_a_failed_one_is() {
+    // A claim not judged is no pass: the summary counts it with what
+    // failed, so that its line lost is a failure unseen too. Held whole,
+    // and then with the one unjudged line taken out.
+    let judged_once = FAILED_ONCE.replace(
+        "[    9.3] atomos-testd[664]: TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 \
+             unbuilt, 0 unjudged",
+        "[    9.25] atomos-testd[664]: TESTD unjudged exhaustion:thread_bomb [exhaustion:-]\t\
+             not made: after exhaustion:fork_bomb\ttook=0\n\
+             [    9.3] atomos-testd[664]: TESTD summary 2 answered, 1 failed, 0 elsewhere, 0 \
+             unbuilt, 1 unjudged",
+    );
+    every_failure_read(&judged_once);
+    every_claim_it_makes_about_itself(
+        &judged_once,
+        &[
+            ("nss:asked", "stood in"),
+            ("exhaustion:thread_bomb", "stood in"),
+        ],
+        0,
+    );
+    let lost = judged_once
+        .lines()
+        .filter(|line| !line.contains("TESTD unjudged "))
         .collect::<Vec<_>>()
         .join("\n");
     every_failure_read(&lost);
@@ -394,7 +442,7 @@ fn an_attack_said_to_be_the_round_s_was_not_made() {
 /// summary.
 const FAILED_ONCE: &str = "[    9.1] atomos-testd[664]: TESTD ok nss:installed [nss:-]\t\ttook=2\n\
      [    9.2] atomos-testd[664]: TESTD failed nss:asked [nss:-]\tno answer\ttook=2\n\
-     [    9.3] atomos-testd[664]: TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt\n";
+     [    9.3] atomos-testd[664]: TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt, 0 unjudged\n";
 
 /// Nothing the machine starts fails to: Unbound included, which serves a
 /// network whose socket nothing names here -- the gateway is built without
@@ -776,7 +824,7 @@ pub(crate) fn claim_held(said: &str, claim: &str) -> bool {
         .iter()
         .find(|line| {
             line.starts_with(&format!("TESTD ok {claim} "))
-                || line.starts_with(&format!("TESTD failed {claim} "))
+                || not_passed(line).is_some_and(|rest| rest.starts_with(&format!("{claim} ")))
         })
         .map_or_else(
             || panic!("{claim} was not answered:\n{}", tail(said)),

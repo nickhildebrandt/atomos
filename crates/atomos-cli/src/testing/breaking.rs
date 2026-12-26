@@ -360,7 +360,12 @@ fn asked_until(
         let line = asked_once_more(prober, "ask", id)?;
         let why = match report::answered(&line, Speaker::Prober).map(|claim| claim.answer) {
             Some(Answer::Held) => None,
-            Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(why),
+            Some(
+                Answer::Failed(why)
+                | Answer::Unasked(why)
+                | Answer::Unbuilt(why)
+                | Answer::Unjudged(why),
+            ) => Some(why),
             None => Some(format!("the prober said {line:?}")),
         };
         if why.is_none() == holding || started.elapsed() >= patience {
@@ -409,9 +414,14 @@ fn beyond(said: &str) -> Option<Broken> {
         Some(Answer::Held) => Some(Broken::Held(
             "its horizon held one second past the last instant its certificate lasts".to_owned(),
         )),
-        Some(Answer::Failed(why) | Answer::Unasked(why) | Answer::Unbuilt(why)) => Some(
-            Broken::Unmended(format!("its horizon could not be asked beyond it: {why}")),
-        ),
+        Some(
+            Answer::Failed(why)
+            | Answer::Unasked(why)
+            | Answer::Unbuilt(why)
+            | Answer::Unjudged(why),
+        ) => Some(Broken::Unmended(format!(
+            "its horizon could not be asked beyond it: {why}"
+        ))),
         None => Some(Broken::Unmended(format!("the prober said {said:?}"))),
     }
 }

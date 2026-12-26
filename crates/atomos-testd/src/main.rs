@@ -439,7 +439,7 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 /// [`answer::about`] and [`Monotonic`], a test's in tests. The attacks are a
 /// round of their own, after every other claim -- asked where `attacking`,
 /// each said to be that round's where not. Which claims held, and how many
-/// failed.
+/// did not pass: failed, or not judged.
 #[expect(
     clippy::print_stdout,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
@@ -550,14 +550,16 @@ fn round(
             .count()
     };
     let failed = count("failed") + unreadable.len();
+    let unjudged = count("unjudged");
     println!(
-        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt",
+        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt, {unjudged} unjudged",
         count("ok"),
         count("elsewhere"),
         count("unbuilt")
     );
     evidence::said("the round");
-    (held, failed)
+    // What was not judged is not passed: counted with what failed.
+    (held, failed + unjudged)
 }
 
 /// What `readout` asks the machine for, said: how full the connection table
@@ -762,6 +764,23 @@ mod tests {
         };
         let (held, failed) = super::round(&claims, (&unreadable, failing, attacking), &clock, ask);
         (held, failed, asked.into_inner(), clock.now() - started)
+    }
+
+    /// Verifies: REQ-BOOT-211. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_claim_not_judged_is_counted_with_what_failed_and_asked_once() {
+        // One claim held, one not judged: the round is not passed, and the
+        // unjudged one -- whose proof the machine does not hold to be asked
+        // again for -- is asked once, as a failure told failing is.
+        let claims = "system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n\
+                      networks:up/private\t3\tnetworks:1\tlink-up\tprivate\n";
+        let (held, failed, asked, _) = round_of(claims, ("", false), |id, _, _| match id {
+            "networks:up/private" => Answer::Unjudged("not made: before it".to_owned()),
+            _ => Answer::Ok,
+        });
+        assert_eq!(held, [true, false]);
+        assert_eq!(failed, 1);
+        assert_eq!(asked, ["system:hostname", "networks:up/private"]);
     }
 
     #[test]
