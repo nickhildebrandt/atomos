@@ -47,6 +47,9 @@ liblzma = { workspace = true }
 zstd = { workspace = true }
 
 [dev-dependencies]
+# Rule 45's sign test of a median, the one implementation, that the speed
+# budgets' verdict takes (CONTRIBUTING.md §5d rule 45).
+atomos-frametrace = { workspace = true }
 # How a helper ended, and the error number a call fails with.
 atomos-syscall-process = { workspace = true }
 # How long a test waits for a helper, and Debian's GNU tar, gzip, xz and

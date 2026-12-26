@@ -86,6 +86,7 @@ use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading;
 use atomos_archive_manager_model::time::{Modified, Utc};
 use atomos_archive_reader::decoding;
+use atomos_frametrace::statistics::{Decided, FIRST_LOOK, MOST_RUNS, decided};
 use atomos_syscall::time::{ClockId, clock_gettime};
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
@@ -100,18 +101,8 @@ const FIRST_ENTRY: Duration = Duration::from_millis(10);
 const SHARE: u32 = 9;
 
 /// The paired runs a share is first judged on, a budget's and its
-/// breaker's alike ([`verdict`]).
-const RUNS: usize = 15;
-
-/// The paired runs a share takes at the most: where the interval of their
-/// median still holds the floor, the median of these decides.
-const MOST_RUNS: usize = 45;
-
-/// The chance one look's interval of a median leaves the median out on
-/// either side, as the share of all outcomes: one in two hundred, a 99 %
-/// interval. Over the looks from [`RUNS`] to [`MOST_RUNS`] the chance is
-/// more (the module's doc).
-const OUTSIDE: u128 = 200;
+/// breaker's alike ([`verdict`]): rule 45's first look.
+const RUNS: usize = FIRST_LOOK;
 
 /// The files of the measured archive: 48 MiB in 3072 files.
 const FILES: usize = 3072;
@@ -327,20 +318,12 @@ fn a_run_that_counted_no_time_through_the_reader_is_none_of_the_speed() {
 /// Verifies: REQ-CI-619. Technique: boundary (the interval at the floor,
 /// one run short of it, holding it; too few runs; the most runs).
 /// Oracle: specification -- the sign test of a median, the binomial
-/// distribution's order statistics for fifteen and forty-five runs.
+/// distribution's order statistics for fifteen and forty-five runs (rule
+/// 45's one implementation, `atomos_frametrace::statistics::decided`, whose
+/// own tests hold its ranks: the third least to the third most of fifteen,
+/// the fourteenth of forty-five).
 #[test]
 fn a_share_is_decided_once_the_interval_of_its_median_leaves_the_floor() {
-    // Fifteen runs: the third least to the third most, 99.3 %; forty-five:
-    // the fourteenth, 99.3 %; seven runs have none.
-    assert_eq!(
-        [
-            interval_rank(7),
-            interval_rank(8),
-            interval_rank(15),
-            interval_rank(45)
-        ],
-        [0, 1, 3, 14]
-    );
     let runs = |speeds: &[f64], times: usize| -> Vec<f64> {
         speeds.iter().copied().cycle().take(times).collect()
     };
@@ -559,62 +542,30 @@ enum Verdict {
     Beyond,
 }
 
-/// What decided a share's verdict.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Decided {
-    /// The look's 99 % interval of the runs' median, wholly on one side of
-    /// the floor.
-    Interval,
-    /// The median of [`MOST_RUNS`] runs, their interval holding the floor.
-    Median,
-}
-
 /// The verdict the `speeds` of paired runs, in per cent, give against the
-/// floor of [`SHARE`] tenths: where this look's distribution-free 99 %
-/// interval of their median lies at the floor or above, within; wholly below it,
-/// beyond; where it holds the floor, none -- a machine whose load moved
-/// the runs too far apart to say -- until [`MOST_RUNS`] runs, whose median
-/// decides. A sign test of the median, taken after each run once there are
-/// [`RUNS`]: a quiet machine decides after the first fifteen, a loaded one
-/// takes more, and three runs never decide.
+/// floor of [`SHARE`] tenths, by rule 45's sign test of their median
+/// (`atomos_frametrace::statistics::decided`): from [`RUNS`] runs on, after
+/// each, where the look's distribution-free 99 % interval of their median
+/// lies at the floor or above, within; wholly below it, beyond; where it
+/// holds the floor, none -- a machine whose load moved the runs too far
+/// apart to say -- until [`MOST_RUNS`] runs, whose median decides. A quiet
+/// machine decides after the first fifteen, a loaded one takes more, and
+/// three runs never decide. The floor is a lower bound and the test's an
+/// upper one: each speed is judged negated, in thousandths of a per cent.
 fn verdict(speeds: &[f64]) -> Option<(Verdict, Decided)> {
-    let floor = f64::from(SHARE) * 10.0;
-    let judged = |speed: f64| {
-        if speed < floor {
-            Verdict::Beyond
-        } else {
-            Verdict::Within
-        }
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a speed is a per cent, its thousandths far within an i64"
+    )]
+    let negated = |speed: f64| (-speed * 1000.0).round() as i64;
+    let values: Vec<i64> = speeds.iter().map(|speed| negated(*speed)).collect();
+    let decision = decided(&values, negated(f64::from(SHARE) * 10.0), (RUNS, MOST_RUNS))?;
+    let judged = if decision.holds {
+        Verdict::Within
+    } else {
+        Verdict::Beyond
     };
-    let mut sorted = speeds.to_vec();
-    sorted.sort_by(f64::total_cmp);
-    let rank = interval_rank(sorted.len());
-    if rank > 0 {
-        let (least, most) = (sorted[rank - 1], sorted[sorted.len() - rank]);
-        if judged(least) == judged(most) {
-            return Some((judged(least), Decided::Interval));
-        }
-    }
-    (sorted.len() >= MOST_RUNS).then(|| (judged(median(sorted.into_iter())), Decided::Median))
-}
-
-/// The rank, from the least, of the lower end of the 99 % interval of the
-/// median of `runs` values -- and from the most, of its upper end: the
-/// highest whose values below it, as many or fewer, a median falls among by
-/// chance no more than once in [`OUTSIDE`] (the binomial distribution of a
-/// half); none, 0, where even the least is more likely.
-fn interval_rank(runs: usize) -> usize {
-    let outcomes = 1_u128 << runs;
-    let mut ways = 1_u128;
-    let mut below = 0_u128;
-    for rank in 0..runs {
-        below += ways;
-        if below * OUTSIDE > outcomes {
-            return rank;
-        }
-        ways = ways * (runs - rank) as u128 / (rank + 1) as u128;
-    }
-    runs
+    Some((judged, decision.by))
 }
 
 /// What grows with an archive, counted by [`compared`] on the whole

@@ -154,6 +154,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `camera` | a capture node bound to its driver | R22.22, M22.33 |
 | `sound` | a card with playback and capture | M22.33 |
 | `wifi` | `wpa_supplicant` asked over the system bus (`fi.w1.wpa_supplicant1`, the interface's `CurrentAuthMode`), as the project's Wi-Fi claims ask it: associated by SAE alone | the cryptography standard of 2026-12-13, M22.33 |
+| `app-memory` | the session's renderer first, by `renderer`: a machine with no GPU, or one whose render engine the `gpu` claim's reader does not know, leaves it unmet, a session in software on one with a GPU or a renderer not proven makes it invalid; then each kit app alone and without a document, none of the person's running, started by its unit in her manager on its private socket, cold after the page cache dropped and warm; once its own process ran work on the GPU's render engine and its unit settled, the proportional set size of the unit's processes held to the harness's budgets by rule 45's sign test of the median, a start during a memory stall taken again; an app drawn in software fails | R22.9, R16.3, R22.7, R20.1, M0.142, ESC-2, measurement 0396 |
 | `reboot` (controller) | the machine reboots into the same image, its host key unchanged (StrictHostKeyChecking against the key known before), the reason logged in its journal first; files of `/run` named with `--restore` put back after | decisions 0033 and 0065 (the host key sealed to the TPM), M22.33 |
 | `rollback-trial`, `rollback`, and `reboot --rollback` (controller) | a version that cannot start, put on trial through the machine's own boot counting, falls back by itself to the version it runs (below) | Q-320, M9.19, decision 0102, M22.33 |
 
@@ -457,3 +458,25 @@ owner's word.
   made, or a trace that lost events, leaves the resume unsplit and says
   why. The trace's lines are read by `atomos-frametrace`'s one reader of
   tracefs's format (`line`), which the frame trace reads by too.
+
+## Amended 2026-12-25: each app's memory on the GPU (roadmap M0.142, measurement 0396)
+
+The `app-memory` claim starts the person's apps. It asks her service
+manager as root on its private socket, `/run/user/<uid>/systemd/private`,
+which systemd 257 opens to root as to her own user and on which it lets
+root manage her units -- the same way `atomos-power` asks the system's
+manager on `/run/systemd/private` -- so the harness needs neither her
+session bus nor her identity, and starts nothing by an external command.
+It links `atomos-programs` for the kit's apps and `atomos-peer` for the
+name of each app's unit, both pure Rust; the program's libraries are as
+before. Its budgets are the harness's table, `data/budgets`, written in the
+columns of atomos's one table of budgets (decision 0279 section 4), so
+that the table takes the rows in as they are once it lands. The claim
+never stops what it did not start: a kit app's unit active, or any process
+in the person's `app.slice`, leaves it unmet before anything starts, and
+each start looks again. The person's manager is interim: decision 0239's
+supersession of 2026-12-23 makes each app a unit of the system's manager in
+her root-owned slice (block appunits, M22.238), and the claim then asks the
+system's manager on `/run/systemd/private` -- its socket, its slice and its
+unit names are what change.
+
