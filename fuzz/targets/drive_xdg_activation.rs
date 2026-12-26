@@ -47,7 +47,7 @@ fn exercise(data: &[u8]) {
         }
     }
     let now_us = driver.harness().now_us;
-    assert!(driver.harness().activation.held(now_us) <= quota::ACTIVATION_TOKENS_PER_CLIENT);
+    assert!(driver.harness().activation.held(now_us) <= quota::ACTIVATION_TOKENS_PER_PROCESS);
     assert!(driver.is_still_serving(), "a second client was not served");
 }
 

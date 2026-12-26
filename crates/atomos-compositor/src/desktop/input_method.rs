@@ -241,7 +241,7 @@ impl VirtualKeyboardHandler for Desktop {
         ));
     }
 
-    fn virtual_keyboard_destroyed(&mut self, held: Vec<u32>) {
+    fn virtual_keys_let_go(&mut self, held: Vec<u32>) {
         let time = callback_time(self.dispatched_us);
         for key in held {
             self.release_to_client(time, key);

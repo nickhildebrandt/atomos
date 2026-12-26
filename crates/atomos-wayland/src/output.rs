@@ -166,12 +166,6 @@ impl Output {
         of_client(&locked(&self.inner).instances, client)
     }
 
-    /// Whether `instance` is one of this output's.
-    #[must_use]
-    pub fn owns(&self, instance: &WlOutput) -> bool {
-        locked(&self.inner).instances.contains(instance)
-    }
-
     /// Whether `surface` is shown on it, as its client was told.
     #[must_use]
     pub fn shows(&self, surface: &WlSurface) -> bool {
