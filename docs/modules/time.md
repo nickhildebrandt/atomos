@@ -34,7 +34,7 @@ certificate valid again.
 | `atomos-time-wait.service` | Every machine anything can set the clock of: a server it reaches, or its hypervisor's (`settable`) | The **waiter**, which provides `time-sync.target` once the time service says the clock is set (`atomos-time wait`, three minutes at most), as `systemd.special(7)` has a provider do it; where nothing can set the clock there is none, as a wait that can only run out would hold the target, and every calendar timer behind it, back at every boot. Only what is ordered after the target waits for it: it has none of systemd's default dependencies, as `systemd-time-wait-sync.service` has none, so `multi-user.target` is not held back; and a wait whose time ran out -- a machine offline at its start -- is said and no failure of the unit's (`SuccessExitStatus=3`, the status `atomos-time wait` ends with then, apart from every failure), which a boot's assessment would count against the version that runs |
 | `atomos-time-serve.socket` | A machine that runs a network | For each address it serves on -- each `provider` network's own address, and a router pair's shared one ([decision 0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md)) -- a datagram socket on 123 and, where it serves NTS, a stream socket on 4460, bound by systemd whether the machine holds the address yet or not (`FreeBind=yes`), open to the served networks alone |
 | `atomos-time-serve.service` | The same | The **server**, `atomos-time serve`, under an account of its own, `atomos-time-serve`, with no capability and no network of its own: it answers on the sockets it is handed ([below](#the-server)) |
-| `/etc/atomos/credentials.d/atomos-time-serve` | A machine that serves NTS | The [keyring](../boot/atomos-keyring.md)'s table, `0600`: `issue atomos-time-serve.service nts.pem nts.key <names>`, a certificate for the machine's names under the domain and its key, issued from the instance's CA at every start of the server |
+| `/etc/atomos/credentials.d/atomos-time-serve` | A machine that serves NTS | The [keyring](../boot/atomos-keyring.md)'s table, `0600`: `issue atomos-time-serve.service nts.pem nts.key ca_issuing_<machine> <names>`, a certificate for the machine's names under the domain and its key, issued at every start of the server from the machine's own issuing intermediate, which the project's CA root issued at the build (Q-485) |
 
 It installs `ca-certificates`, the authorities NTS checks a certificate
 against, and `publicsuffix`, the list an operator is told by: a server's
@@ -174,7 +174,14 @@ set.
   is handed NTP's datagram sockets alone and no credentials, and
   reads none: it answers NTP plain, and a request over NTS with `NTSN`, as
   no cookie opens under keys no key exchange handed out -- which tells a
-  client holding cookies of an earlier run to agree keys anew at once.
+  client holding cookies of an earlier run to agree keys anew at once;
+- a machine not updated for ninety days, whose issuing intermediate has
+  ended ([decision 0392](../decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)),
+  is handed its key exchange's socket and credentials that hold no
+  certificate, as the keyring issued none: it says as critical that it has
+  no certificate to serve NTS with, serves as a machine without one does,
+  and closes each key exchange's connection at once, so that a client
+  falls back to plain NTP at once rather than when it gives up waiting.
 
 **Plain NTP beside it** (Q-263): a request of mode 3 without NTS's fields
 is answered as RFC 5905 answers it, unauthenticated, in its own version, 4
@@ -573,7 +580,7 @@ Where it serves NTS:
 | `time:nts/<network>` | L4 | Asked from the network, as a client there asks, 4460/tcp serves a certificate for the machine's name there that the instance's root vouches for (`tls`, [the daemon](../boot/testd.md#as-the-prober)). Broken by the port dropped on its way in |
 | `time:nts_audited/<network>` | L4 | And what that port shows a client there, audited by the daemon's own TLS checker as every TLS server of the machine's is (Q-249), met as an NTS client meets it, `ntske/1` offered by ALPN: TLS 1.3 alone, the key agreed in the hybrid X25519MLKEM768 with a client that offers atomos's groups, a client without the hybrid still served, `ntske/1` agreed, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime and of a key strong enough, chained to the instance's root where the test was handed it (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)). Broken by the port refused on its way in |
 | `time:nts_served/<network>` | L4 | And the clock served over it, to a client there (review R18-25): a key exchange naming the machine's name there under the instance's root, then one time request with a cookie it handed -- answered authenticated, the request's unique identifier back, not the alarm, at a stratum of 1 to 15 (one a clock read straight from a reference, the hypervisor's), its root distance within RFC 5905's MAXDIST of one second (100 ms at stratum 1, on the hypervisor's clock), and its time within its root dispersion, half its root delay, half the round trip and the prober's own 10 ms of the prober's true clock (`nts-time`, [the daemon](../boot/testd.md#the-file-it-reads)). Broken by the synchronising process stopped with its socket: the server holds no synchronisation, and answers with the alarm |
-| `time:nts_given` | L1 | The keyring's table, `/etc/atomos/credentials.d/atomos-time-serve`, issues `atomos-time-serve.service` `nts.pem` and `nts.key` |
+| `time:nts_given` | L1 | The keyring's table, `/etc/atomos/credentials.d/atomos-time-serve`, issues `atomos-time-serve.service` `nts.pem` and `nts.key` from the machine's own intermediate, `ca_issuing_<machine>` |
 
 **Where they stand today.** The time service's units were first booted on
 2026-12-22, on the pooled machine

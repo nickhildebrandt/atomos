@@ -176,7 +176,9 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
         })
         .flatten()
         .collect();
-    // Served on a network it runs, as certified_names says: one at least.
+    // Served on a network it runs, as certified_names says: one at least --
+    // issued from the machine's own intermediate, the one its build had
+    // the project's root issue it (Q-485), and from no other authority.
     out.extend(runs.first().map(|first| Expectation {
         breaker: Breaker::OfItsKind,
         id: "time:nts_given".to_owned(),
@@ -184,7 +186,10 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
         origin: Origin::declared("networks.role", first.role.defined.line()),
         check: Check::FileContains {
             path: SERVER_TABLE.to_owned(),
-            needle: format!("\nissue\t{SERVER_UNIT}\tnts.pem\tnts.key\t"),
+            needle: format!(
+                "\nissue\t{SERVER_UNIT}\tnts.pem\tnts.key\t{}\t",
+                crate::schema::vault::issuing_entry(&config.name.value)
+            ),
         },
     }));
     out

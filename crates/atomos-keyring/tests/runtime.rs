@@ -75,6 +75,33 @@ fn directory(name: &str) -> tempfile::TempDir {
         .expect("a directory of the test's own")
 }
 
+/// The vault entry of the issuing intermediate of the machine `gw-a`.
+const ISSUING: &str = "ca_issuing_gw-a";
+
+/// The project's CA root of `office.example.com`, made at `made`, and the
+/// issuing intermediate it issued the machine `gw-a` then, put in `vault`
+/// as the build carries it in that machine's (Q-485): the root's key
+/// nowhere in it.
+fn issuing_in(vault: &mut Vault, made: std::time::SystemTime) -> atomos_pki::authority::Root {
+    let root =
+        atomos_pki::authority::Root::made("office", "office.example.com", made).expect("a root");
+    let issuing = root.issuing(made).expect("issued");
+    vault.put(ISSUING, &issuing.entry()).expect("put");
+    root
+}
+
+/// A router pair's authority for the pair `gw`, made at `made`, put in
+/// `vault` under its entry as both members' builds carry it.
+fn pair_in(vault: &mut Vault, made: std::time::SystemTime) -> atomos_pki::authority::PairAuthority {
+    let pair =
+        atomos_pki::authority::PairAuthority::made("office", "gw", "office.example.com", made)
+            .expect("a root");
+    vault
+        .put("pair_gw", &pair.entry().expect("written"))
+        .expect("put");
+    pair
+}
+
 /// The table the tests ask by.
 fn table() -> Table {
     let mut table = Table::default();
@@ -416,7 +443,7 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
             .read(
                 "give",
                 "give\tssh.service\tgone\tno_such_entry\n\
-                 issue\tssh.service\tnts.pem\tnts.key\tgw.office.example.com\n",
+                 issue\tssh.service\tnts.pem\tnts.key\tca_issuing_gw\tgw.office.example.com\n",
             )
             .expect("a table");
         let processes = processes(
@@ -832,93 +859,20 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
 }
 
 #[test]
-fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
-    // Q-201: from the root in the vault, at every start, and to the unit the
-    // table gives it -- the root's certificate beside it.
-    use atomos_vault::authority::{ENTRY, Root};
-
-    let mut vault = a_vault();
-    let root =
-        Root::made("gw", "office.example.com", std::time::SystemTime::now()).expect("a root");
-    vault
-        .put(ENTRY, &root.entry().expect("written"))
-        .expect("put");
-    let mut table = Table::default();
-    table
-        .read(
-            "signer",
-            "give\tsigner.service\troot.pem\tca_root_certificate\n\
-             give\tsigner.service\tservers.pem\tca_servers_certificate\n\
-             give\tsigner.service\tservers.key\tca_servers_key\n",
-        )
-        .expect("a table");
-    let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
-
-    let temporary = directory("issued");
-    let open = std::fs::File::open(temporary.path()).expect("the directory opened");
-    let socket = socket_in(&open, "give");
-    let listener = UnixListener::bind(&socket).expect("bound");
-    let vault = Arc::new(vault);
-    let giver = Giver {
-        table,
-        vault: Arc::clone(&vault),
-        kept: Arc::new(Mutex::new(
-            Kept::open(
-                Place::Memory,
-                vault.runtime_key().expect("a key"),
-                &vault,
-                None,
-            )
-            .expect("a runtime vault"),
-        )),
-        issued: Arc::new(RwLock::new(issued)),
-        user: atomos_syscall::process::getuid().as_raw(),
-        processes: processes(temporary.path(), Some("signer.service")),
-    };
-    let _given = Serving::on(listener, move |listener, stop| {
-        give::serve(listener, &giver, stop);
-    });
-    let signer_has = |credential: &str| {
-        String::from_utf8(asked_as_systemd(&socket, "signer.service", credential)).expect("text")
-    };
-    let (root_pem, servers_pem, key_pem) = (
-        signer_has("root.pem"),
-        signer_has("servers.pem"),
-        signer_has("servers.key"),
-    );
-    assert_eq!(root_pem, root.certificate().expect("its certificate"));
-    let root_certificate = Certificate::read_pem(root_pem.as_bytes()).expect("a root");
-    let servers = Certificate::read_pem(servers_pem.as_bytes()).expect("an intermediate");
-    // Signed by the root, and chaining to it alone.
-    certificate::verify(
-        &servers,
-        &[],
-        &[root_certificate],
-        &certificate::Verification::default(),
-    )
-    .expect("signed by the root");
-    let key = PrivateKey::read_pem(key_pem.as_bytes()).expect("a key");
-    assert!(servers.certifies(&key));
-}
-
-#[test]
 fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
     // Q-263: the time service's server's, to serve NTS with -- issued at
-    // every start from the intermediate issued with it, for the names the
-    // table says, and its key the certificate's.
-    use atomos_vault::authority::{ENTRY, Root};
-
+    // every start from the machine's issuing intermediate its vault holds
+    // (Q-485), for the names the table says, and its key the certificate's;
+    // its chain verifies to the project's root, which the vault does not
+    // hold.
     let mut vault = a_vault();
-    let root =
-        Root::made("gw", "office.example.com", std::time::SystemTime::now()).expect("a root");
-    vault
-        .put(ENTRY, &root.entry().expect("written"))
-        .expect("put");
+    let root = issuing_in(&mut vault, std::time::SystemTime::now());
     let mut table = Table::default();
     table
         .read(
             "atomos-time-serve",
-            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw.office.example.com,gw.lan.office.example.com\n",
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw-a\t\
+             gw.office.example.com,gw.lan.office.example.com\n",
         )
         .expect("a table");
     let issued = issue::issued(&table, &vault, std::time::SystemTime::now()).expect("issued");
@@ -963,6 +917,11 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
         "the server's, and the intermediate: {chain}"
     );
     let (server, intermediate) = (&certificates[0], &certificates[1]);
+    assert_eq!(
+        intermediate.subject_common_name().as_deref(),
+        Some("atomos office servers"),
+        "the instance's servers' intermediate, the machine's own"
+    );
     // Signed by the intermediate, which chains to the root.
     let anchor = Certificate::read_pem(root.certificate().expect("its certificate").as_bytes())
         .expect("the root");
@@ -988,14 +947,9 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
     // holds under the pair's entry, not from the project's root: the
     // partner's certificate has to chain to it, and no other machine's
     // does. Its certificate is good for both ends of the connection.
-    use atomos_vault::authority::{ENTRY, Root};
-
     let mut vault = a_vault();
     let now = std::time::SystemTime::now();
-    let authority = Root::made("office pair gw", "office.example.com", now).expect("a root");
-    vault
-        .put("pair_gw", &authority.entry().expect("written"))
-        .expect("put");
+    let authority = pair_in(&mut vault, now);
     let unit = "atomos-kea@lan.service";
     let mut table = Table::default();
     table
@@ -1008,8 +962,8 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
         )
         .expect("a table");
     let issued = issue::issued(&table, &vault, now).expect("issued");
-    // The project's root is not asked for: the vault holds none.
-    assert!(vault.get(ENTRY).is_err());
+    // No issuing intermediate is asked for: the vault holds none.
+    assert!(vault.get(ISSUING).is_err());
     assert!(issued.validity().is_some());
 
     let temporary = directory("peer");
@@ -1081,30 +1035,24 @@ fn what_is_issued_from_two_authorities_is_valid_within_both() {
     // them ends, and while the later of them has not begun.
     use std::time::Duration;
 
-    use atomos_vault::authority::{ENTRY, Root};
-
     let now = std::time::SystemTime::now();
     let mut vault = a_vault();
-    // The pair's authority made a year before the project's: it ends first.
-    let year = Duration::from_hours(365 * 24);
-    let mut roots = Vec::new();
-    for (entry, name, made) in [
-        (ENTRY, "office", now),
-        ("pair_gw", "office pair gw", now - year),
-    ] {
-        let root = Root::made(name, "office.example.com", made).expect("a root");
-        vault
-            .put(entry, &root.entry().expect("written"))
-            .expect("put");
-        roots.push(root.ends().expect("it ends"));
-    }
-    let (project, pair) = (roots[0], roots[1]);
-    assert!(pair < project);
+    // The pair's authority made ten years less fifty days before the
+    // machine's intermediate, which lasts ninety days: the pair's ends first.
+    let pair = pair_in(&mut vault, now - Duration::from_hours(3_600 * 24))
+        .ends()
+        .expect("it ends");
+    issuing_in(&mut vault, now);
+    let issuing =
+        atomos_pki::authority::Issued::read(vault.get(ISSUING).expect("held").expose_secret())
+            .expect("read")
+            .ends();
+    assert!(pair < issuing);
     let mut table = Table::default();
     table
         .read(
             "both",
-            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw-a\tgw-a.office.example.com\n\
              peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
              pair_gw\tgw-a.lan.office.example.com\n",
         )
@@ -1114,9 +1062,9 @@ fn what_is_issued_from_two_authorities_is_valid_within_both() {
         .expect("issued")
         .validity()
         .expect("valid");
-    // The sooner root's end, not the project's alone, and each
-    // intermediate's own lifetime.
-    assert_eq!(validity.root_ends, pair);
+    // The sooner authority's end, not the machine's intermediate's alone,
+    // and each certificate's own lifetime.
+    assert_eq!(validity.authority_ends, pair);
     assert_eq!(validity.ends - validity.begins, lasts);
     let longer = issue::issued_lasting(&table, &vault, now, lasts * 2)
         .expect("issued")
@@ -1157,52 +1105,64 @@ fn a_pair_member_s_certificate_is_not_issued_from_an_authority_the_vault_has_not
     let why = issue::issued(&table, &vault, std::time::SystemTime::now())
         .expect_err("no authority in it")
         .to_string();
-    assert!(why.contains("reading the root from the vault"), "{why}");
+    assert!(
+        why.contains("reading a router pair's authority from the vault"),
+        "{why}"
+    );
 }
 
 #[test]
-fn nothing_is_issued_for_nobody_and_nothing_from_no_root() {
-    use atomos_vault::authority::SERVERS_KEY;
-
-    // A table that gives none of the CA's names: no key made.
+fn nothing_is_issued_for_nobody_and_nothing_from_no_intermediate() {
+    // A table that asks for no certificate: no key made.
     let vault = a_vault();
     assert!(
         issue::issued(&table(), &vault, std::time::SystemTime::now())
             .expect("nothing to issue")
             .is_empty()
     );
-    // One that does, and a vault with no root: said, with what to do.
+    // One that does, and a vault with no issuing intermediate: said, with
+    // what to do.
     let mut asking = Table::default();
     asking
         .read(
-            "signer",
-            &format!("give\tsigner.service\tservers.key\t{SERVERS_KEY}\n"),
+            "atomos-time-serve",
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw-a\t\
+             gw-a.office.example.com\n",
         )
         .expect("a table");
     let why = issue::issued(&asking, &vault, std::time::SystemTime::now())
-        .expect_err("no root to issue from")
+        .expect_err("no intermediate to issue from")
         .to_string();
     assert!(
-        why.contains("the build of a machine that needs one makes it"),
+        why.contains(ISSUING) && why.contains("the build of a machine that needs one makes it"),
         "{why}"
     );
-    assert!(issue::issues(SERVERS_KEY) && !issue::issues("api_token"));
-    // A root, and a clock before 1970: no time to issue from, said so.
+    let given = asking
+        .given("atomos-time-serve.service", "nts.pem")
+        .expect("given");
+    assert!(issue::issues(given) && !issue::issues("api_token"));
+    // The project's root where the intermediate is to be: refused as a
+    // root, never issued from -- a machine's vault holds no root.
     let mut rooted = a_vault();
-    let root = atomos_vault::authority::Root::made(
-        "gw",
+    let root = atomos_pki::authority::Root::made(
+        "office",
         "office.example.com",
         std::time::SystemTime::now(),
     )
     .expect("a root");
     rooted
-        .put(
-            atomos_vault::authority::ENTRY,
-            &root.entry().expect("written"),
-        )
+        .put(ISSUING, &root.entry().expect("written"))
         .expect("put");
+    let why = issue::issued(&asking, &rooted, std::time::SystemTime::now())
+        .expect_err("no root issues on a machine")
+        .to_string();
+    assert!(why.contains("a root, never an intermediate"), "{why}");
+    // An intermediate, and a clock before 1970: no time to issue from, said
+    // so.
+    let mut issuing = a_vault();
+    issuing_in(&mut issuing, std::time::SystemTime::now());
     let before = std::time::SystemTime::UNIX_EPOCH - std::time::Duration::from_secs(1);
-    let why = issue::issued(&asking, &rooted, before)
+    let why = issue::issued(&asking, &issuing, before)
         .expect_err("no time to issue at")
         .to_string();
     assert!(why.contains("before 1970"), "{why}");
@@ -1438,23 +1398,19 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     // does not issue -- never leaves the member's DHCP server without the
     // certificate it fails over with. The one issued last is kept in the
     // runtime vault, across a boot, and given then, said as critical; the
-    // internal CA's are issued all the same, and the other way round.
+    // servers' certificates are issued all the same, and the other way
+    // round.
     use atomos_journal::Priority;
-    use atomos_vault::authority::{ENTRY, Root};
 
     let now = std::time::SystemTime::now();
     let mut vault = a_vault();
-    for (entry, name) in [(ENTRY, "office"), ("pair_gw", "office pair gw")] {
-        let root = Root::made(name, "office.example.com", now).expect("a root");
-        vault
-            .put(entry, &root.entry().expect("written"))
-            .expect("put");
-    }
+    issuing_in(&mut vault, now);
+    pair_in(&mut vault, now);
     let mut table = Table::default();
     table
         .read(
             "both",
-            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw-a\tgw-a.office.example.com\n\
              peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
              pair_gw\tgw-a.lan.office.example.com\n",
         )
@@ -1483,15 +1439,17 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
             .map(|secret| secret.expose_secret().clone())
     };
 
-    // Issued, and kept as it is: nothing to say but that the internal CA's
-    // was issued.
+    // Issued, and kept as it is: nothing to say but that the servers'
+    // certificates were issued.
     let mut kept = open(&vault);
     let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
     assert_eq!(
         said,
         [(
             Priority::Info,
-            "issued the internal CA's servers' intermediate for this boot".to_owned()
+            "issued the servers' certificates for this boot from the machine's issuing \
+             intermediate"
+                .to_owned()
         )]
     );
     assert!(!first.holds_a_kept_one() && first.watched());
@@ -1516,7 +1474,8 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     );
 
     // The next boot, the pair's authority gone from the vault: the one kept
-    // given, as critical, and the internal CA's issued all the same.
+    // given, as critical, and the servers' certificates issued all the
+    // same.
     assert!(vault.remove("pair_gw"));
     let mut kept = open(&vault);
     let (second, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
@@ -1538,40 +1497,37 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
 }
 
 #[test]
-fn what_is_issued_names_the_root_that_ends_first() {
-    // The watch says the root that ends first by its own entry: the
-    // project's CA where it ends first, a pair's authority where that does,
-    // and the pair's on a member given nothing of the CA's.
+fn what_is_issued_names_the_authority_that_ends_first() {
+    // The watch says the authority that ends first by its own entry: the
+    // machine's issuing intermediate where it ends first, a pair's
+    // authority where that does, and the pair's on a member issued nothing
+    // of the project's CA.
     use std::time::Duration;
 
-    use atomos_vault::authority::{ENTRY, Root};
-
     let now = std::time::SystemTime::now();
-    let year = Duration::from_hours(365 * 24);
+    let days = |days: u64| Duration::from_hours(days * 24);
     let mut table = Table::default();
     table
         .read(
             "both",
-            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw-a\t\
+             gw-a.office.example.com\n\
              peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
              pair_gw\tgw-a.lan.office.example.com\n",
         )
         .expect("a table");
-    for (project_made, pair_made, ending) in
-        [(now - year, now, ENTRY), (now, now - year, "pair_gw")]
-    {
+    // The intermediate, of ninety days, issued forty-five days ago, against
+    // a pair's authority made now; and issued now against a pair's authority
+    // of ten years made ten years less fifty days ago.
+    for (issuing_made, pair_made, ending) in [
+        (now - days(45), now, ISSUING),
+        (now, now - days(3_600), "pair_gw"),
+    ] {
         let mut vault = a_vault();
-        for (entry, name, made) in [
-            (ENTRY, "office", project_made),
-            ("pair_gw", "office pair gw", pair_made),
-        ] {
-            let root = Root::made(name, "office.example.com", made).expect("a root");
-            vault
-                .put(entry, &root.entry().expect("written"))
-                .expect("put");
-        }
+        issuing_in(&mut vault, issuing_made);
+        pair_in(&mut vault, pair_made);
         let issued = issue::issued_lasting(&table, &vault, now, 86_400).expect("issued");
-        assert_eq!(issued.ending_root(), Some(ending));
+        assert_eq!(issued.ending_authority(), Some(ending));
     }
     let mut pair_only = Table::default();
     pair_only
@@ -1582,29 +1538,25 @@ fn what_is_issued_names_the_root_that_ends_first() {
         )
         .expect("a table");
     let mut vault = a_vault();
-    let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");
-    vault
-        .put("pair_gw", &pair.entry().expect("written"))
-        .expect("put");
+    pair_in(&mut vault, now);
     let issued = issue::issued_lasting(&pair_only, &vault, now, 86_400).expect("issued");
-    assert_eq!(issued.ending_root(), Some("pair_gw"));
-    assert!(issue::Issued::default().ending_root().is_none());
+    assert_eq!(issued.ending_authority(), Some("pair_gw"));
+    assert!(issue::Issued::default().ending_authority().is_none());
 }
 
 #[test]
 fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_not() {
-    // Each part on its own: the project's root gone and the pair's there,
-    // the member's issued and kept anew, and the internal CA's said as an
-    // error, given to nobody.
+    // Each part on its own: the machine's issuing intermediate gone and the
+    // pair's authority there, the member's issued and kept anew, and the
+    // servers' certificates said as an error, given to nobody.
     use atomos_journal::Priority;
-    use atomos_vault::authority::{ENTRY, Root};
 
     let now = std::time::SystemTime::now();
     let mut table = Table::default();
     table
         .read(
             "both",
-            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw-a\tgw-a.office.example.com\n\
              peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
              pair_gw\tgw-a.lan.office.example.com\n",
         )
@@ -1618,10 +1570,7 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
         .expect("given")
         .to_owned();
     let mut vault = a_vault();
-    let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");
-    vault
-        .put("pair_gw", &pair.entry().expect("written"))
-        .expect("put");
+    pair_in(&mut vault, now);
     let mut fresh = Kept::open(
         Place::Memory,
         vault.runtime_key().expect("a key"),
@@ -1632,7 +1581,7 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut fresh, now, 86_400);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Error);
-    assert!(said[0].1.contains(ENTRY), "{said:?}");
+    assert!(said[0].1.contains(ISSUING), "{said:?}");
     assert!(issued.get(&certificate).is_some() && issued.get(&nts).is_none());
     assert!(!issued.holds_a_kept_one());
     assert!(fresh.holds(&issue::kept_as(&certificate)));
@@ -1644,14 +1593,10 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     // as a member's certificate is issued: given, and said as a warning,
     // since a later failure to issue finds an older one kept, or none.
     use atomos_journal::Priority;
-    use atomos_vault::authority::Root;
 
     let now = std::time::SystemTime::now();
     let mut vault = a_vault();
-    let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");
-    vault
-        .put("pair_gw", &pair.entry().expect("written"))
-        .expect("put");
+    pair_in(&mut vault, now);
     let mut table = Table::default();
     table
         .read(
@@ -1693,21 +1638,17 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
 fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
     // Nothing kept -- a runtime vault in memory, this boot's alone -- and
     // no pair's authority in the vault: nothing given, said as critical,
-    // and the internal CA's issued all the same.
+    // and the servers' certificates issued all the same.
     use atomos_journal::Priority;
-    use atomos_vault::authority::{ENTRY, Root};
 
     let now = std::time::SystemTime::now();
     let mut vault = a_vault();
-    let root = Root::made("office", "office.example.com", now).expect("a root");
-    vault
-        .put(ENTRY, &root.entry().expect("written"))
-        .expect("put");
+    issuing_in(&mut vault, now);
     let mut table = Table::default();
     table
         .read(
             "both",
-            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tgw-a.office.example.com\n\
+            "issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw-a\tgw-a.office.example.com\n\
              peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
              pair_gw\tgw-a.lan.office.example.com\n",
         )

@@ -1343,12 +1343,14 @@ impl Config {
                 entry: link.entry.as_str().into(),
             });
         }
-        // The internal CA's root, which the build puts in the vault
-        // and the keyring issues the servers' intermediate from (Q-201): read
-        // for the clock this machine serves over NTS, whose keys the keyring
-        // issues a certificate for from it (Q-263) -- the vault's even where
-        // a TPM opens it, which is not built yet: until it is, the clock is
-        // served over plain NTP, and the root waits for the installer.
+        // The machine's issuing intermediate, which the build issues from
+        // the project's CA root into the project's vault where it lacks it
+        // (Q-485, roadmap M4.59): read for the clock this machine serves
+        // over NTS, whose keys the keyring issues a certificate for from it
+        // (Q-263) -- the vault's even where a TPM opens it, which is not
+        // built yet: until it is, the clock is served over plain NTP, and the
+        // intermediate waits for the installer. The root itself is no
+        // entry, and no machine's.
         if time::certified_names(self).is_some()
             && let Some(provider) = self
                 .networks
@@ -1358,7 +1360,7 @@ impl Config {
             out.push(Reference {
                 field: "networks.role",
                 at: at(&provider.role),
-                entry: vault::CA_ROOT.into(),
+                entry: vault::issuing_entry(&self.name.value).into(),
             });
         }
         // The authority of its pair, which the build makes in the project's

@@ -34,6 +34,10 @@ atomos-namespace = { workspace = true }
 # a socket named by its pidfd, its control group read, and the process
 # still there after (decision 0216, amended 2026-12-22).
 atomos-peer = { workspace = true }
+# The CA's authorities the vault holds: the machine's issuing intermediate
+# and a router pair's authority, issued from at every start (Q-485,
+# decision 0128).
+atomos-pki = { workspace = true }
 # Every secret it holds -- a passphrase, a sealed key, the hypervisor's
 # credential -- in the one box, wiped when it goes and never printed, and
 # read whole into a buffer made once at its bound (decision 0156).
@@ -53,8 +57,8 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# How long before the root ends the claim `trust:root_lasts` fails, which the
-# watch says too: one number, held to by tests/watch.rs.
+# The vault's places the image's units name, which the keyring's own are
+# held to (decision 0258).
 atomos-config = { workspace = true }
 # The program run, the peers it is handed to, a bus of the test's own, and
 # how long a test waits (§5d rule 35).

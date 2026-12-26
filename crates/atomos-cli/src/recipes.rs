@@ -93,6 +93,8 @@ fn made(
     // recipe reads and nothing ships.
     let given = place.shared_keys();
     let absent = reading::Absent::MadeForTheRun(NothingShipped(()));
+    // A recipe's build ships nothing: what is said of the root is the
+    // machine's validation's and build's.
     reading::trusting(&mut read.config, &[&given])?;
     reading::linking(&display, &mut read.config, &[&given], absent)?;
     reading::backing_up(&display, &mut read.config, &[&given], absent)?;

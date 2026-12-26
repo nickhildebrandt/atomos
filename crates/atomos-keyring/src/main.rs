@@ -20,10 +20,10 @@
 //! to keep (decision 0033) -- the library beside this program, each as the
 //! tables the build wrote say.
 //!
-//! Where a unit is given the internal CA's intermediate, it issues it, and
-//! watches it and the root it is issued from for as long as it runs: the
-//! root's end said loudly from sixty days before, the intermediate issued
-//! again before it ends.
+//! Where a unit is given a server's certificate of the internal CA, it
+//! issues it from the machine's issuing intermediate, and watches both for
+//! as long as it runs: the intermediate's end said loudly from a month
+//! before (Q-485), the certificate issued again before it ends.
 //!
 //! `atomos-keyring keep <entry> <file>` is the other end of the last: what a
 //! unit runs to hand a file over, which is taken from where it was once the
@@ -674,12 +674,13 @@ fn answer(
         ),
         Place::Memory => format!("The vault is open, {entries} entries"),
     };
-    // The internal CA's intermediate, issued afresh at every start where a
-    // unit is to be given it (Q-201), and each router pair member's
-    // certificate, kept as it is issued and given from what was kept where
-    // it is not (decision 0128). What does not issue is given to nobody,
-    // and the rest is answered as ever. For as long as the periods the
-    // environment says -- short only in the long run (Q-266).
+    // The servers' certificates, issued afresh at every start from the
+    // machine's issuing intermediate where a unit is to be given one
+    // (Q-485), and each router pair member's certificate, kept as it is
+    // issued and given from what was kept where it is not (decision 0128).
+    // What does not issue is given to nobody, and the rest is answered as
+    // ever. For as long as the periods the environment says -- short only in
+    // the long run (Q-266).
     let (periods, now) = (Periods::running(), std::time::SystemTime::now());
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods.lasts);
     for (priority, line) in said {
@@ -701,7 +702,8 @@ fn answer(
         user: machine.user,
         processes: machine.processes.to_owned(),
     };
-    // It looks at once, so that a root about to end is said at every boot.
+    // It looks at once, so that an authority about to end is said at every
+    // boot.
     // Its timers made before it serves, as everything it starts on: a
     // keyring that could not keep watch does not start.
     if watching {
@@ -1641,8 +1643,8 @@ mod tests {
         }
     }
 
-    /// The vault the image carries: a token, and the internal CA's root,
-    /// opened by `right`.
+    /// The vault the image carries: a token, and the machine's issuing
+    /// intermediate the project's root issued it (Q-485), opened by `right`.
     fn carried() -> Vault {
         let mut vault = Vault::create(&phrase("right"), Cost::FLOOR).expect("a vault");
         vault
@@ -1651,29 +1653,29 @@ mod tests {
                 &SecretBox::new(Box::new(b"the token".to_vec())),
             )
             .expect("put");
-        let root = atomos_vault::authority::Root::made(
-            "gw",
-            "office.example.com",
-            std::time::SystemTime::now(),
-        )
-        .expect("a root");
+        let now = std::time::SystemTime::now();
+        let issuing = atomos_pki::authority::Root::made("office", "office.example.com", now)
+            .expect("a root")
+            .issuing(now)
+            .expect("issued");
         vault
             .put(
-                atomos_vault::authority::ENTRY,
-                &root.entry().expect("written"),
+                &atomos_pki::authority::issuing_entry("gw"),
+                &issuing.entry(),
             )
             .expect("put");
         vault
     }
 
-    /// The table that lets the signer ask for a token and the CA's
-    /// intermediate, and hand over an SSH host key, written in `tables`.
+    /// The table that lets the signer ask for a token and a server's
+    /// certificate the machine's issuing intermediate issues, and hand over
+    /// an SSH host key, written in `tables`.
     fn signer_s_table(tables: &Path) {
         std::fs::write(
             tables.join("50-signer"),
             format!(
                 "give\t{SIGNER}\ttoken\tapi_token\n\
-                 give\t{SIGNER}\tservers.pem\tca_servers_certificate\n\
+                 issue\t{SIGNER}\tservers.pem\tservers.key\tca_issuing_gw\tgw.office.example.com\n\
                  keep\t{SIGNER}\tssh_host_key\n"
             ),
         )
@@ -1877,7 +1879,7 @@ mod tests {
         assert_eq!(answering.open, "The vault is open, 0 entries");
         drop(answering);
         assert!(answers_no_more(&in_memory.0) && answers_no_more(&in_memory.1));
-        // On its pool: the unit given a token and the CA's intermediate,
+        // On its pool: the unit given a token and a server's certificate,
         // issued at the start, and what it hands over kept in the runtime
         // vault on the pool, and marked.
         signer_s_table(&places.tables);

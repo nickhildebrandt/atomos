@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The expiry watch (Q-162, Q-202) on a bus of its own, with a systemd of its
-//! own: the intermediate issued again before it ends and given from then on,
-//! the units given it restarted by asking systemd as systemd is asked -- and
-//! asked for again where it did not answer -- and the root's end said every
-//! day from sixty days before. The days go by as the watch is told the time.
+//! The expiry watch (Q-162, Q-202, Q-485) on a bus of its own, with a
+//! systemd of its own: a server's certificate issued again before it ends
+//! and given from then on, the units given it restarted by asking systemd as
+//! systemd is asked -- and asked for again where it did not answer -- and
+//! the end of the machine's issuing intermediate said every day from thirty
+//! days before. The days go by as the watch is told the time.
 
 mod common;
 
@@ -21,13 +22,14 @@ use atomos_journal::Priority;
 use atomos_keyring::credentials::Table;
 use atomos_keyring::issue::{self, Issued};
 use atomos_keyring::periods::Periods;
+use atomos_keyring::runtime::{self, Kept, Place};
 use atomos_keyring::watch::Watch;
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_pki::authority::{PairAuthority, Root};
 use atomos_secret::SecretBox;
 use atomos_testkit::bus::Configuration;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::Vault;
-use atomos_vault::authority::{ENTRY, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
 
 use common::Bus;
 
@@ -65,36 +67,56 @@ fn after(from: SystemTime, days: u64) -> SystemTime {
     from + Duration::from_secs(days * DAY)
 }
 
-/// A vault holding a root made at `made`, and the root.
-fn vault_with_root(made: SystemTime) -> (Arc<Vault>, Root) {
+/// The vault entry of the machine's issuing intermediate.
+const ISSUING: &str = "ca_issuing_gw";
+
+/// A machine's vault holding the issuing intermediate its project's root,
+/// made at `made`, issued it then -- and the root, which the vault does not
+/// hold (Q-485).
+fn vault_with_issuing(made: SystemTime) -> (Arc<Vault>, Root) {
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
     let mut vault = Vault::create(&passphrase, Cost::FLOOR).expect("a vault");
-    let root = Root::made("gw", "office.example.com", made).expect("a root");
-    vault
-        .put(ENTRY, &root.entry().expect("written"))
-        .expect("put");
+    let root = Root::made("office", "office.example.com", made).expect("a root");
+    let issuing = root.issuing(made).expect("issued");
+    vault.put(ISSUING, &issuing.entry()).expect("put");
     vault
         .put("token", &SecretBox::new(Box::new(b"a token".to_vec())))
         .expect("put");
     (Arc::new(vault), root)
 }
 
-/// A unit that signs given the root's certificate and the intermediate; a
-/// browser the root's certificate alone; a unit something else.
+/// When the issuing intermediate in `vault` ends, in seconds since 1970.
+fn issuing_ends(vault: &Vault) -> i64 {
+    atomos_pki::authority::Issued::read(vault.get(ISSUING).expect("held").expose_secret())
+        .expect("read")
+        .ends()
+}
+
+/// A unit that signs issued a server's certificate from the machine's
+/// intermediate; a unit given something else.
 fn watched_table() -> Table {
     let mut table = Table::default();
     table
         .read(
             "watched",
-            "give\tsigner.service\troot.pem\tca_root_certificate\n\
-             give\tsigner.service\tservers.pem\tca_servers_certificate\n\
-             give\tsigner.service\tservers.key\tca_servers_key\n\
-             give\tbrowser.service\troot.pem\tca_root_certificate\n\
+            "issue\tsigner.service\tserver.pem\tserver.key\tca_issuing_gw\tgw.office.example.com\n\
              give\tother.service\ttoken\ttoken\n",
         )
         .expect("a table");
     table
 }
+
+/// The periods of a watch over certificates lasting 50 days, issued
+/// again twenty days before they end: shorter than the machine's
+/// intermediate, which a certificate never outlasts.
+const FIFTY_DAYS: Periods = Periods {
+    lasts: 50 * DAY_SECONDS,
+    renewed: 20 * DAY_SECONDS,
+    every: Duration::from_hours(24),
+};
+
+/// A day, in the seconds certificates count in.
+const DAY_SECONDS: i64 = 24 * 60 * 60;
 
 /// A systemd on `bus`, from its own thread: the name held, and each
 /// `TryRestartUnit` answered with a job and sent to `restarted`, unit and
@@ -148,11 +170,17 @@ fn systemd(bus: &Bus, restarted: mpsc::Sender<(String, String)>) {
     is_there.recv_timeout(PATIENCE).expect("systemd is there");
 }
 
-/// The intermediate given now, and its key.
+/// The server's certificate given now -- the first of its chain -- and its
+/// key.
 fn given(issued: &RwLock<Issued>) -> (Certificate, Vec<u8>) {
+    let table = watched_table();
     let issued = issued.read().expect("not poisoned");
-    let certificate = issued.get(SERVERS_CERTIFICATE).expect("given");
-    let key = issued.get(SERVERS_KEY).expect("given");
+    let certificate = issued
+        .get(table.given("signer.service", "server.pem").expect("given"))
+        .expect("issued");
+    let key = issued
+        .get(table.given("signer.service", "server.key").expect("given"))
+        .expect("issued");
     (
         Certificate::read_pem(certificate.expose_secret()).expect("a certificate"),
         key.expose_secret().clone(),
@@ -160,24 +188,25 @@ fn given(issued: &RwLock<Issued>) -> (Certificate, Vec<u8>) {
 }
 
 #[test]
-fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
+fn a_server_s_certificate_is_issued_again_before_it_ends_and_its_units_restarted() {
     let bus = systemd_s_bus("watch-renewed");
     let made = SystemTime::now();
-    let (vault, root) = vault_with_root(made);
+    let (vault, root) = vault_with_issuing(made);
     let issued = Arc::new(RwLock::new(
-        issue::issued(&watched_table(), &vault, made).expect("issued"),
+        issue::issued_lasting(&watched_table(), &vault, made, FIFTY_DAYS.lasts).expect("issued"),
     ));
     let mut watch = Watch::new(
         watched_table(),
         Arc::clone(&vault),
         Arc::clone(&issued),
         Some(bus.address().to_owned()),
-    );
+    )
+    .keeping(FIFTY_DAYS);
     let (first, first_key) = given(&issued);
     let first_ends = issued.read().expect("read").validity().expect("valid");
 
-    // At start, and through the year until thirty days before: nothing.
-    for day in [0, 1, 300, 334] {
+    // At start, and until twenty days before it ends: nothing.
+    for day in [0, 1, 20, 29] {
         assert_eq!(
             lines(watch.look(after(made, day))),
             Vec::<String>::new(),
@@ -186,12 +215,14 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     }
     assert_eq!(given(&issued).1, first_key, "the same as at start");
 
-    // Thirty days before, with no systemd on the bus: issued and given, and
+    // Twenty days before, with no systemd on the bus: issued and given, and
     // the restart said not to have happened, as critical.
-    let said = lines(watch.look(after(made, 336)));
+    let said = lines(watch.look(after(made, 31)));
     assert_eq!(said.len(), 2, "{said:?}");
     assert!(
-        said[0].starts_with("<5>atomos-keyring: issued the internal CA's servers' intermediate"),
+        said[0].starts_with(
+            "<5>atomos-keyring: issued the certificates of the machine's servers again"
+        ),
         "{said:?}"
     );
     assert!(
@@ -206,38 +237,50 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
     );
     let second_ends = issued.read().expect("read").validity().expect("valid");
     assert!(second_ends.ends > first_ends.ends);
-    assert_eq!(second_ends.root_ends, root.ends().expect("its end"));
-    // Issued by the root, and chaining to it, on the day it was issued.
+    assert_eq!(second_ends.authority_ends, issuing_ends(&vault));
+    // Issued by the machine's intermediate, and chaining to the project's
+    // root, on the day it was issued.
+    let chain = issued
+        .read()
+        .expect("read")
+        .get(
+            watched_table()
+                .given("signer.service", "server.pem")
+                .expect("given"),
+        )
+        .expect("issued")
+        .expose_secret()
+        .clone();
+    let chain = Certificate::read_pem_chain(&chain).expect("a chain");
     let anchor =
         Certificate::read_pem(root.certificate().expect("pem").as_bytes()).expect("the root");
-    let day = after(made, 336)
+    let day = after(made, 31)
         .duration_since(SystemTime::UNIX_EPOCH)
         .expect("after 1970")
         .as_secs();
     certificate::verify(
         &second,
-        &[],
+        &chain[1..],
         &[anchor],
         &certificate::Verification {
             at: Some(i64::try_from(day).expect("in range")),
             ..certificate::Verification::default()
         },
     )
-    .expect("issued by the root");
+    .expect("chaining to the root");
     let key = PrivateKey::read_pem(&second_key).expect("a key");
     assert!(second.certifies(&key));
 
-    // The next day, with systemd there: the unit given the intermediate
-    // restarted, and none other -- not the one given the root's certificate
-    // alone, which did not change.
+    // The next day, with systemd there: the unit given the certificate
+    // restarted, and none other.
     let (restarted, restarts) = mpsc::channel();
     systemd(&bus, restarted);
-    let said = lines(watch.look(after(made, 337)));
+    let said = lines(watch.look(after(made, 32)));
     assert_eq!(
         said,
         vec![
             "<5>atomos-keyring: asked systemd to restart signer.service, which takes the new \
-             intermediate as it starts"
+             certificate as it starts"
                 .to_owned()
         ]
     );
@@ -250,24 +293,26 @@ fn the_intermediate_is_issued_again_before_it_ends_and_its_units_restarted() {
         "nothing else asked to restart"
     );
 
-    // And then nothing, until the new one is thirty days from its end.
-    assert_eq!(lines(watch.look(after(made, 338))), Vec::<String>::new());
+    // And then nothing, until the new one is twenty days from its end.
+    assert_eq!(lines(watch.look(after(made, 33))), Vec::<String>::new());
     assert!(restarts.try_recv().is_err());
 }
 
 #[test]
-fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
+fn the_machine_s_intermediate_is_said_to_end_every_day_from_thirty_days_before() {
+    // Q-485: "the risk analysis when devices lag" -- a machine whose update
+    // with an intermediate issued again does not come says so on its console
+    // and in its journal, every day from thirty days before: a month after
+    // the build issued another.
     let made = SystemTime::now();
-    let (vault, root) = vault_with_root(made);
-    let ends = root.ends().expect("its end");
-    // Days before the root ends, each counted from an hour after its end:
-    // the moment its issuing an hour back, and its ten years or the
-    // policy's last day, put it at.
-    let ending = std::time::UNIX_EPOCH
-        + Duration::from_secs(u64::try_from(ends).expect("positive") + 60 * 60);
+    let (vault, _) = vault_with_issuing(made);
+    let ends = issuing_ends(&vault);
+    let ending =
+        std::time::UNIX_EPOCH + Duration::from_secs(u64::try_from(ends).expect("positive"));
     let before_end = |days: u64| ending - Duration::from_secs(days * DAY);
-    // Issued seventy days before the root ends: the intermediate ends with
-    // it, and is never issued again, as another would too.
+    // Issued seventy days before the intermediate ends: the server's
+    // certificate ends with it, and is never issued again, as another would
+    // too.
     let issued = Arc::new(RwLock::new(
         issue::issued(&watched_table(), &vault, before_end(70)).expect("issued"),
     ));
@@ -276,39 +321,82 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
         ends
     );
     let mut watch = Watch::new(watched_table(), vault, issued, Some(NO_BUS.to_owned()));
-    assert_eq!(lines(watch.look(before_end(61))), Vec::<String>::new());
+    assert_eq!(lines(watch.look(before_end(60))), Vec::<String>::new());
+    assert_eq!(
+        lines(watch.look(before_end(30) - Duration::from_secs(1))),
+        Vec::<String>::new()
+    );
     for (moment, day, says) in [
-        (before_end(60), 60, "in 60 days"),
-        (before_end(59), 59, "in 59 days"),
+        (before_end(30), 30, "in 30 days"),
+        (before_end(29), 29, "in 29 days"),
         (before_end(10), 10, "in 10 days"),
         (ending + Duration::from_secs(DAY), 0, "ended on"),
     ] {
         let said = lines(watch.look(moment));
         assert_eq!(said.len(), 1, "day {day}: {said:?}");
         assert!(
-            said[0].starts_with("<2>atomos-keyring: the internal CA's root"),
+            said[0].starts_with(
+                "<2>atomos-keyring: this machine's issuing intermediate ca_issuing_gw"
+            ),
             "{said:?}"
         );
         assert!(said[0].contains(says), "{says}: {said:?}");
         assert!(
-            said[0].contains("`atomos vault rotate ca_root`"),
+            said[0].contains("a build of the machine where the project's vault is issues another"),
             "{said:?}"
         );
     }
 }
 
 #[test]
-fn the_watch_says_the_root_ends_when_the_claim_begins_to_fail() {
-    assert_eq!(
-        atomos_keyring::watch::WARNED,
-        atomos_config::project::Trust::WARNED_DAYS
+fn a_machine_started_with_an_intermediate_that_ended_says_so_every_day() {
+    // Q-485: "the risk analysis when devices lag" -- a machine whose update
+    // never came starts with an intermediate that ended: it issues nothing,
+    // says why once, and its watch says the intermediate ended every day.
+    let now = SystemTime::now();
+    let (vault, _) = vault_with_issuing(now - Duration::from_secs(400 * DAY));
+    let at = tempfile::Builder::new()
+        .prefix("atomos-keyring-ended-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let mut kept = Kept::open(
+        Place::File(at.path().join(runtime::FILE)),
+        vault.runtime_key().expect("a key"),
+        &vault,
+        None,
+    )
+    .expect("made");
+    let (issued, said) = issue::issued_or_kept(
+        &watched_table(),
+        &vault,
+        &mut kept,
+        now,
+        Periods::SHIPPED.lasts,
     );
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Error, "{said:?}");
+    assert!(issued.get("server.pem").is_none(), "given to nobody");
+    let mut watch = Watch::new(
+        watched_table(),
+        vault,
+        Arc::new(RwLock::new(issued)),
+        Some(NO_BUS.to_owned()),
+    );
+    for day in [0, 1] {
+        let said = lines(watch.look(after(now, day)));
+        assert!(
+            said.iter().any(|line| line.starts_with(
+                "<2>atomos-keyring: this machine's issuing intermediate ca_issuing_gw ended on"
+            )),
+            "day {day}: {said:?}"
+        );
+    }
 }
 
 #[test]
 fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
     let made = SystemTime::now();
-    let (vault, _) = vault_with_root(made);
+    let (vault, _) = vault_with_issuing(made);
     let mut table = Table::default();
     table
         .read("other", "give\tother.service\ttoken\ttoken\n")
@@ -324,7 +412,7 @@ fn a_machine_given_nothing_of_the_ca_s_is_not_watched() {
 fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
     let bus = systemd_s_bus("watch-short");
     let made = SystemTime::now();
-    let (vault, _) = vault_with_root(made);
+    let (vault, _) = vault_with_issuing(made);
     let lasting = |vault: &Vault| {
         Arc::new(RwLock::new(
             issue::issued_lasting(&watched_table(), vault, made, Periods::SHORT.lasts)
@@ -332,9 +420,9 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
         ))
     };
     let minutes = |minutes: u64| made + Duration::from_secs(minutes * 60);
-    let again = "<5>atomos-keyring: issued the internal CA's servers' intermediate again";
+    let again = "<5>atomos-keyring: issued the certificates of the machine's servers again";
 
-    // An intermediate that ends an hour after it is issued: kept by the long
+    // A certificate that ends an hour after it is issued: kept by the long
     // run's periods, nothing ten minutes in -- by an image's, which issue
     // again a month before the end, it is due at once.
     let issued = lasting(&vault);
@@ -364,7 +452,7 @@ fn the_long_run_s_periods_issue_again_within_the_hour_and_not_before() {
 }
 
 #[test]
-fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_units_restarted() {
+fn a_certificate_issued_by_a_clock_since_set_back_is_issued_again_and_its_units_restarted() {
     // The long run's router (measurement 0108): its clock ran hours ahead
     // between two starts of the clock's server, issued for it, and was
     // stepped back -- and every client found what it served not yet valid.
@@ -381,7 +469,7 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
         )
         .expect("in range")
     };
-    let (vault, _) = vault_with_root(set);
+    let (vault, _) = vault_with_issuing(set);
     let issued = Arc::new(RwLock::new(
         issue::issued_lasting(&watched_table(), &vault, ahead, Periods::SHORT.lasts)
             .expect("issued"),
@@ -399,13 +487,13 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
     // By the clock it was issued by, it serves on.
     assert_eq!(lines(watch.look(ahead)), Vec::<String>::new());
 
-    // Set back, with no root to issue from: said as critical, and the one
-    // there given on.
+    // Set back, with no intermediate to issue from: said as critical, and
+    // the one there given on.
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
-    let rootless = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
+    let unheld = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
     let mut unissuing = Watch::new(
         watched_table(),
-        rootless,
+        unheld,
         Arc::clone(&issued),
         Some(NO_BUS.to_owned()),
     )
@@ -414,10 +502,10 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
         said[0].starts_with(&format!(
-            "<2>atomos-keyring: the internal CA's servers' intermediate begins only on {}: this \
+            "<2>atomos-keyring: a certificate of the machine's servers begins only on {}: this \
              machine's clock was set back before it since it was issued, and another could not \
              be issued: ",
-            atomos_vault::authority::written(first.begins)
+            atomos_pki::authority::written(first.begins)
         )),
         "{said:?}"
     );
@@ -430,13 +518,13 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
         said,
         vec![
             format!(
-                "<5>atomos-keyring: issued the internal CA's servers' intermediate again, as the \
-                 one before begins only on {}: this machine's clock was set back before it since \
-                 it was issued",
-                atomos_vault::authority::written(first.begins)
+                "<5>atomos-keyring: issued the certificates of the machine's servers again, as \
+                 the one before begins only on {}: this machine's clock was set back before it \
+                 since it was issued",
+                atomos_pki::authority::written(first.begins)
             ),
             "<5>atomos-keyring: asked systemd to restart signer.service, which takes the new \
-             intermediate as it starts"
+             certificate as it starts"
                 .to_owned(),
         ]
     );
@@ -461,26 +549,27 @@ fn an_intermediate_issued_by_a_clock_since_set_back_is_issued_again_and_its_unit
 }
 
 #[test]
-fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
+fn a_certificate_not_issued_again_is_said_to_end_as_critical() {
     let made = SystemTime::now();
-    let (vault, _) = vault_with_root(made);
+    let (vault, _) = vault_with_issuing(made);
     let issued = Arc::new(RwLock::new(
-        issue::issued(&watched_table(), &vault, made).expect("issued"),
+        issue::issued_lasting(&watched_table(), &vault, made, FIFTY_DAYS.lasts).expect("issued"),
     ));
     let (first, first_key) = given(&issued);
-    // The vault the watch issues from holds no root.
+    // The vault the watch issues from holds no intermediate.
     let passphrase: SecretBox<str> = SecretBox::new(Box::from("a long passphrase"));
-    let rootless = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
+    let unheld = Arc::new(Vault::create(&passphrase, Cost::FLOOR).expect("a vault"));
     let mut watch = Watch::new(
         watched_table(),
-        rootless,
+        unheld,
         Arc::clone(&issued),
         Some(NO_BUS.to_owned()),
-    );
-    let said = lines(watch.look(after(made, 336)));
+    )
+    .keeping(FIFTY_DAYS);
+    let said = lines(watch.look(after(made, 31)));
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
-        said[0].starts_with("<2>atomos-keyring: the internal CA's servers' intermediate ends on ")
+        said[0].starts_with("<2>atomos-keyring: a certificate of the machine's servers ends on ")
             && said[0].contains("another could not be issued")
             && said[0].contains("the build of a machine that needs one makes it"),
         "{said:?}"
@@ -496,7 +585,7 @@ fn an_intermediate_not_issued_again_is_said_to_end_as_critical() {
 /// certificate; and the entry the certificate is given as.
 fn a_member(passphrase: &SecretBox<str>, made: SystemTime) -> (Vault, Table, String) {
     let mut vault = Vault::create(passphrase, Cost::FLOOR).expect("a vault");
-    let pair = Root::made("office pair gw", "office.example.com", made).expect("a root");
+    let pair = PairAuthority::made("office", "gw", "office.example.com", made).expect("a root");
     vault
         .put("pair_gw", &pair.entry().expect("written"))
         .expect("put");
@@ -592,7 +681,7 @@ fn a_pair_member_given_a_kept_certificate_is_issued_another_at_the_next_look_and
              before was the one kept, given as another could not be issued"
                 .to_owned(),
             "<5>atomos-keyring: asked systemd to restart atomos-kea@lan.service, which takes the \
-             new intermediate as it starts"
+             new certificate as it starts"
                 .to_owned(),
         ]
     );

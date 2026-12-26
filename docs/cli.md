@@ -899,11 +899,11 @@ by name and fingerprint first and writes nothing until they are vouched for
 | `set` | Put a secret in, or replace the one that is there: typed, or read from standard input under `--yes`, or with `--file <file>` the file's content as it is -- a key, a certificate, a token handed over in one |
 | `generate` | Put a secret nobody chose in: `--length` letters and digits, 32 unless said, 16 to 4096, each drawn from the machine's randomness -- and never shown |
 | `rename <from> <to>` | Give an entry another name, its secret as it was. A name taken already is refused; where the configuration still says `vault:<from>`, the summary names the lines that have to say `vault:<to>` |
-| `remove` | Take an entry out -- or a machine's compartment, `machines/<machine>`, and its witness, `atomos.project.keys/<machine>/vault.kept`: the machine's own vault, which the next build makes anew under a new passphrase and master key, for the machine to be installed anew from it; its pools and the backups made before open with the old one alone. Said first, and confirmed by typing the machine's name, or, where nobody is asked, with `--yes=<machine>`: another name, or none under `--yes`, changes nothing; a name given for an entry is refused |
-| `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose: each entry's, and each compartment's that keeps atomos's own keys, `machines/<machine>` ([Q-489](QUESTIONS.md#settled)), without what it holds |
+| `remove` | Take an entry out -- or a machine's compartment, `machines/<machine>`, and its witness, `atomos.project.keys/<machine>/vault.kept`: the machine's own vault, which the next build makes anew under a new passphrase and master key, for the machine to be installed anew from it; its pools and the backups made before open with the old one alone. Said first, and confirmed by typing the machine's name, or, where nobody is asked, with `--yes=<machine>`: another name, or none under `--yes`, changes nothing; a name given for an entry is refused. The CA root's compartment, `signing/ca_root`, is refused: `rotate ca_root` makes it anew |
+| `list` | Show what is in it — **without a passphrase**, because the names are stored in the clear on purpose: each entry's, and each compartment's that keeps atomos's own keys, `machines/<machine>` ([Q-489](QUESTIONS.md#settled)) and `signing/ca_root`, the project's CA root ([Q-485](QUESTIONS.md#settled)), without what it holds |
 | `check` | Open the vault, each entry and each compartment in it -- a machine's keeping its passphrase and its vault together, the vault opening with the passphrase -- and say so, or which does not open, and how many administrators' keys it is encrypted to |
-| `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. An entry of a compartment is named after its compartment's name: `machines/<machine>/passphrase`, the passphrase a machine asks for, and `machines/<machine>/vault`, its vault as its images carry it. Without `--reveal` it is refused before anything is asked, and so is a name before its last `/` that is no compartment's |
-| `rotate <entry>` | Make anew what the project derives, in place of what the vault holds (M3.5): the internal CA's root or a WireGuard key, named by its entry -- `ca_root`, `wireguard_<network>`, `wireguard_<link>_<end>` -- or by the network its access is to, or by the link it is an end of, both ends' keys at once. Its entry into the vault and its public part into the project's keys directory, over the one there; the summary names the machines to build again, each of which trusts or carries the old one until it is, and a device or a peer given the public part by hand is given the new one. The keyring's [expiry watch](boot/atomos-keyring.md#the-expiry-watch) says every day from sixty days before the root ends that it is time. An entry the project does not derive is refused before anything is asked: what a person put in, `set` replaces. What is missing is not rotated but made, by the build. The SSH host authority, `ssh_host_authority`, is rotated through a transition: its old public half is kept as `ssh-host-authority.previous.pub` and trusted beside the new one by every machine built and every client `atomos ssh trust` writes for, until `atomos ssh retire`; with `--at-once` -- where its key left with somebody -- it is trusted no longer from the next build on. Either way the summary names `atomos ssh trust` |
+| `show <entry> --reveal` | Print one secret on standard output, as it was put in and nothing added -- in base64, said beside it, where it is no text. An entry of a compartment is named after its compartment's name: `machines/<machine>/passphrase`, the passphrase a machine asks for, and `machines/<machine>/vault`, its vault as its images carry it; `signing/ca_root/key`, the project's CA root, its domain, its certificate and its key. Without `--reveal` it is refused before anything is asked, and so is a name before its last `/` that is no compartment's |
+| `rotate <entry>` | Make anew what the project derives, in place of what the vault holds (M3.5): the project's CA root -- with what it issued, each machine's issuing intermediate and its telemetry certificate, made anew under it after it -- a machine's issuing intermediate or a WireGuard key, named by its entry -- `ca_root`, `ca_issuing_<machine>`, `wireguard_<network>`, `wireguard_<link>_<end>` -- or by the network its access is to, or by the link it is an end of, both ends' keys at once. Its entry into the vault and its public part into the project's keys directory, over the one there; the summary names the machines to build again, each of which trusts or carries the old one until it is, and a device or a peer given the public part by hand is given the new one. A build issues a machine's intermediate again in its last sixty days; the keyring's [expiry watch](boot/atomos-keyring.md#the-expiry-watch) says every day from thirty days before it ends -- which the root's end cuts short -- that the machine lags, and `validate` and `build` say from sixty days before the root ends that it is time to rotate it (`ca-root-ending`). An entry the project does not derive is refused before anything is asked: what a person put in, `set` replaces. What is missing is not rotated but made, by the build. The SSH host authority, `ssh_host_authority`, is rotated through a transition: its old public half is kept as `ssh-host-authority.previous.pub` and trusted beside the new one by every machine built and every client `atomos ssh trust` writes for, until `atomos ssh retire`; with `--at-once` -- where its key left with somebody -- it is trusted no longer from the next build on. Either way the summary names `atomos ssh trust` |
 
 **A secret is printed only when it is asked for by name** (Q-224): a command
 that prints secrets is one that ends up in a shell history, a terminal
@@ -1312,23 +1312,31 @@ It checks the configuration first, exactly as `validate` does — a build that
 checked less than the check step would be a build that succeeds on a
 configuration the check refuses.
 
-**What the project derives, the build makes** (M3.5): the internal CA's root,
-where the machine's clock or database is certified by it (Q-263, Q-264), or
-where the machine trusts it and its vault opens at boot -- a machine with no
-secret of its own is not asked for the passphrase, and trusts the root once
-it is built after a machine that made it -- the server key of each WireGuard
-access it serves,
+**What the project derives, the build makes** (M3.5): the project's CA root
+(Q-485), where the machine is issued something by it or trusts it and its
+vault opens at boot -- a machine with no secret of its own is not asked for
+the passphrase, and trusts the root once it is built after a machine that
+made it -- and the machine's issuing intermediate, issued by the root, where
+the machine's clock is certified (Q-263): the root's ceremony, on your
+computer; the server key of each WireGuard access it serves,
 and both ends' keys of each link it is an end of. Where the project's vault
 lacks one, the build asks the passphrase of your administrator key -- once
 for the command --
-and makes it before it reads anything of it, as `rotate` makes one: its
-entry into the vault, `ca_root`, `wireguard_<network>` or
-`wireguard_<link>_<end>`, and its public part into the project's keys
-directory, `ca-root.crt` or `wireguard-<network>.pub` and
+and makes it before it reads anything of it, as `rotate` makes one: the root
+into the vault's compartment `signing/ca_root`, which no machine's vault is
+made from, and the rest as entries, `ca_issuing_<machine>`,
+`wireguard_<network>` or `wireguard_<link>_<end>`, and its public part into
+the project's keys directory, `ca-root.crt`, `ca-issuing-<machine>.crt`,
+`wireguard-<network>.pub` or
 `wireguard-<link>-<end>.pub`, where every machine of the project built after
 it, and a device or a peer configured by hand, finds it. It is a step of the
 route, `Make <entries> in <vault>`, and a row each under **Made by this
-build** in the summary; the next build finds them and makes nothing. A
+build** in the summary; the next build finds them and makes nothing --
+but a machine's issuing intermediate in its last sixty days -- it lasts
+ninety, so every monthly build issues another
+([decision 0392](decisions/0392-a-machine-s-issuing-intermediate-held-in-its-vault-for-ninety-days.md)) --
+unless the root ends with it, and one a root made anew since did not issue,
+which it issues again. A
 public part there whose entry the vault lacks is refused rather than made
 over -- something trusts it still -- and `rotate` is named. A vault that
 cannot be written fails the build, naming the entries it was to keep.

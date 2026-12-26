@@ -100,7 +100,7 @@ pub(crate) fn certified_by_the_world() -> (String, String) {
 /// The root of another project's internal CA, made for the occasion: one
 /// that issued the machine nothing.
 pub(crate) fn another_project_s_root() -> String {
-    atomos_vault::authority::Root::made("elsewhere", "elsewhere.example.com", SystemTime::now())
+    atomos_pki::authority::Root::made("elsewhere", "elsewhere.example.com", SystemTime::now())
         .and_then(|root| root.certificate())
         .expect("another project's root")
 }
@@ -184,19 +184,21 @@ fn built_shipping(at: &Path, port: u16, security: Option<u16>) -> Built {
     let issued = std::fs::read_to_string(keys.join("telemetry-shipped.crt"))
         .expect("the machine's certificate");
     assert!(issued.contains("-----BEGIN CERTIFICATE-----"), "{issued}");
-    // The receiver certified as the project's own: by its CA's servers'
-    // intermediate, from the root the build made in the vault.
-    let root = atomos_vault::authority::Root::read(vault_secret(at, "ca_root").as_bytes())
-        .expect("the internal CA's root");
+    // The receiver certified as the project's own: by an issuing
+    // intermediate of the root the build made in the vault's compartment
+    // signing/ca_root (Q-485).
+    let root =
+        atomos_pki::authority::Root::read(vault_secret(at, "signing/ca_root/key").as_bytes())
+            .expect("the project's CA root");
     let now = SystemTime::now();
     let receiver = root
-        .servers(now)
-        .and_then(|servers| servers.server(&[RECEIVER], now))
+        .issuing(now)
+        .and_then(|servers| servers.server(&[RECEIVER], now, i64::MAX))
         .expect("the receiver's certificate");
     let siem = security.map(|_| {
         let siem = root
-            .servers(now)
-            .and_then(|servers| servers.server(&[SIEM], now))
+            .issuing(now)
+            .and_then(|servers| servers.server(&[SIEM], now, i64::MAX))
             .expect("the security receiver's certificate");
         (
             siem.certificate().to_owned(),

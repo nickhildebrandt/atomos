@@ -351,6 +351,7 @@ dependencies = [
  "atomos-network-plan",
  "atomos-oci",
  "atomos-password-policy",
+ "atomos-pki",
  "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
@@ -1079,6 +1080,7 @@ dependencies = [
  "atomos-journal",
  "atomos-namespace",
  "atomos-peer",
+ "atomos-pki",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1268,10 +1270,10 @@ dependencies = [
  "atomos-https",
  "atomos-init",
  "atomos-journal",
+ "atomos-pki",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-vault",
  "atomos-version",
  "hex",
  "liblzma",
@@ -1470,6 +1472,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-error",
+ "atomos-secret",
+ "hex",
  "thiserror",
 ]
 

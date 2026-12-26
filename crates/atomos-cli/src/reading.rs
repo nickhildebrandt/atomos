@@ -62,8 +62,9 @@ pub(crate) struct Read {
     pub(crate) secrets: Secrets,
     /// The entries of a project's vault no machine of it refers to.
     pub(crate) unused: Vec<String>,
-    /// What is said of the machine's SSH host certificate where it ends
-    /// soon, once it is bound (`crate::ssh_hosts::bound`).
+    /// What is said of the machine's SSH host certificate, and of the
+    /// project's CA root it trusts, where either ends soon, once it is bound
+    /// (`crate::ssh_hosts::bound`, [`trusting`]).
     pub(crate) lagging: Vec<atomos_config::warnings::Warning>,
 }
 
@@ -1087,7 +1088,8 @@ impl Read {
 /// first of `keys` that holds it -- the directory `--keys` names, then the
 /// project's keys beside it, where the build that makes it writes it. In none, the
 /// image trusts nothing of the instance's, and the configuration's warnings
-/// say so (`instance-root-not-made`).
+/// say so (`instance-root-not-made`). What is said of the root where it ends
+/// soon (`atomos_config::risk::ending_root`, Q-485).
 ///
 /// # Errors
 ///
@@ -1095,9 +1097,9 @@ impl Read {
 pub(crate) fn trusting(
     config: &mut atomos_config::schema::Config,
     keys: &[&Path],
-) -> Result<(), Error> {
+) -> Result<Vec<atomos_config::warnings::Warning>, Error> {
     let Some(trust) = config.trust.as_mut() else {
-        return Ok(());
+        return Ok(Vec::new());
     };
     let mut found = None;
     for keys in keys {
@@ -1114,17 +1116,32 @@ pub(crate) fn trusting(
         }
     }
     let Some((file, root)) = found else {
-        return Ok(());
+        return Ok(Vec::new());
+    };
+    let not_one = || {
+        format!(
+            "{} is not the one certificate the build writes of the internal CA's root: `atomos \
+             vault rotate ca_root` makes the root anew and writes it there",
+            file.display()
+        )
     };
     let blocks = root.matches("-----BEGIN CERTIFICATE-----").count();
     anyhow::ensure!(
         blocks == 1 && root.trim_end().ends_with("-----END CERTIFICATE-----"),
-        "{} is not the one certificate the build writes of the internal CA's root: `atomos \
-         vault rotate ca_root` makes the root anew and writes it there",
-        file.display()
+        not_one()
     );
+    let ends = atomos_cryptography::certificate::Certificate::read_pem(root.as_bytes())
+        .and_then(|certificate| certificate.not_after())
+        .with_context(not_one)?;
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |since| {
+            i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
+        });
     trust.root = Some(root);
-    Ok(())
+    Ok(atomos_config::risk::ending_root(ends, now)
+        .into_iter()
+        .collect())
 }
 
 /// What binding a public half that is in none of the places it is looked
@@ -2046,15 +2063,42 @@ mod tests {
                 file.display()
             )
         );
-        let root = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
-        std::fs::write(&file, root).expect("written");
-        super::trusting(&mut config, &[&empty, &keys]).expect("one certificate");
+        // One block, which OpenSSL reads as no certificate: refused the same,
+        // OpenSSL's word under it.
+        std::fs::write(
+            &file,
+            "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+        )
+        .expect("written");
+        let unread = said(&mut config);
+        assert!(
+            unread.starts_with(&format!(
+                "{} is not the one certificate the build writes of the internal CA's root: \
+                 `atomos vault rotate ca_root` makes the root anew and writes it there: ",
+                file.display()
+            )),
+            "{unread}"
+        );
+        let root = atomos_pki::authority::Root::made(
+            "office",
+            "office.example.com",
+            std::time::SystemTime::now(),
+        )
+        .expect("a root")
+        .certificate()
+        .expect("its certificate");
+        std::fs::write(&file, &root).expect("written");
+        // A root made now ends in ten years: nothing said of its end.
+        assert_eq!(
+            super::trusting(&mut config, &[&empty, &keys]).expect("one certificate"),
+            []
+        );
         assert_eq!(
             config
                 .trust
                 .as_ref()
                 .and_then(|trust| trust.root.as_deref()),
-            Some(root)
+            Some(root.as_str())
         );
     }
 

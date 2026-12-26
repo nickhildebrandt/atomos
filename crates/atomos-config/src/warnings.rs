@@ -227,6 +227,12 @@ entries! {
     /// machine of the project.
     INSTANCE_ROOT_NOT_MADE = "instance-root-not-made", Security, Operational, Configuration, None,
         "The project's machines are to trust a root that is not made yet";
+    /// The internal CA's root the project's machines trust ends within
+    /// `crate::project::Trust::WARNED_DAYS` days, or has ended
+    /// (Q-485: "the CLI warns well before expiry"): every machine's issuing
+    /// intermediate ends with it, and no build issues past it.
+    CA_ROOT_ENDING = "ca-root-ending", Security, Operational, Configuration, None,
+        "The project's CA root ends within two months, or has ended";
     /// An entry of a project's vault no machine of the project refers to
     /// (round 15): the vault's contents, not the configuration.
     VAULT_ENTRY_UNUSED = "vault-entry-unused", Security, Operational, Configuration, None,

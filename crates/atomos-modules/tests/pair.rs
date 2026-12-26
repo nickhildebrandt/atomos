@@ -366,17 +366,17 @@ fn wired(members: &[(Config, Rootfs); 2]) -> String {
 /// that is the project's own; and `gw-x`'s, a third holder of one of the
 /// pair's own, which no member is.
 fn failover_credentials(at: &std::path::Path, stranger: Option<&str>) {
-    use atomos_vault::authority::Root;
+    use atomos_pki::authority::{PairAuthority, Root};
 
     let now = std::time::SystemTime::now();
-    let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");
+    let pair = PairAuthority::made("office", "gw", "office.example.com", now).expect("a root");
     let project = Root::made("office", "office.example.com", now).expect("a root");
     let peers = pair.peers_lasting(now, 86_400).expect("issued");
-    let servers = project.servers_lasting(now, 86_400).expect("issued");
+    let servers = project.issuing(now).expect("issued");
     for member in ["gw-a", "gw-b", "gw-x"] {
         let name = format!("{member}.lan.office.example.com");
         let issued = if stranger == Some(member) {
-            servers.server(&[&name], now)
+            servers.server(&[&name], now, i64::MAX)
         } else {
             peers.peer(&[&name], now)
         }
@@ -1028,4 +1028,128 @@ fn a_pair_started_apart_serves_twice_and_comes_back_to_one_server_once_it_meets(
         logs(at)
     );
     eprintln!("{said}\n{}", logs(at));
+}
+
+/// The certificates each member's Kea is given under decision 10.2 (b)'s
+/// ceremony: a name-constrained intermediate of the project's root, for
+/// the pair's peers, issues each member's, and that intermediate alone --
+/// never the root -- is the anchor Kea is given.
+fn failover_credentials_of_the_project_root(at: &std::path::Path) {
+    use atomos_cryptography::certificate::{Certificate, Issuer};
+    use atomos_cryptography::key::PrivateKey;
+    use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
+    use atomos_cryptography::policy::keys::KeyKind;
+    use atomos_pki::authority::Root;
+    use atomos_pki::domain::ProjectDomain;
+    use atomos_pki::profile::{self, Profile, Usage};
+
+    let now = i64::try_from(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs(),
+    )
+    .expect("in range");
+    let domain = ProjectDomain::read("office.example.com").expect("a domain");
+    let root = Root::made("office", domain.as_str(), std::time::SystemTime::now())
+        .expect("a root")
+        .entry()
+        .expect("written");
+    let root_certificate = Certificate::read_pem(root.expose_secret()).expect("its certificate");
+    let root_key = PrivateKey::read_pem(root.expose_secret()).expect("its key");
+    let key = profile::key(KeyKind::probe(INTERNAL_CERTIFICATES.key)).expect("a key");
+    let intermediate = profile::issue(
+        &Profile::Intermediate {
+            domain: &domain,
+            name: "atomos office pair gw peers",
+            usage: Usage::Peering,
+        },
+        &key.public().expect("its public half"),
+        Issuer::Authority(&root_certificate, &root_key),
+        now - profile::BACKDATING,
+        now + 86_400,
+    )
+    .expect("issued");
+    for member in ["gw-a", "gw-b", "gw-x"] {
+        let name = format!("{member}.lan.office.example.com");
+        let own = profile::key(KeyKind::probe(INTERNAL_CERTIFICATES.key)).expect("a key");
+        let leaf = profile::issue(
+            &Profile::Leaf {
+                domain: &domain,
+                usage: Usage::Peering,
+                names: &[&name],
+            },
+            &own.public().expect("its public half"),
+            Issuer::Authority(&intermediate, &key),
+            now - profile::BACKDATING,
+            now + 86_400,
+        )
+        .expect("issued");
+        let directory = at.join(format!("{member}-credentials"));
+        std::fs::create_dir_all(&directory).expect("a directory");
+        let [certificate, private, anchor] = atomos_modules::kea::FAILOVER_CREDENTIALS;
+        let chain = format!(
+            "{}{}",
+            leaf.pem().expect("written"),
+            intermediate.pem().expect("written")
+        );
+        std::fs::write(directory.join(certificate), chain).expect("written");
+        std::fs::write(
+            directory.join(private),
+            own.pem().expect("written").expose_secret(),
+        )
+        .expect("written");
+        std::fs::write(directory.join(anchor), intermediate.pem().expect("written"))
+            .expect("written");
+    }
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned kea-dhcp4, ip, busybox and openssl, and nsenter and unshare, and the mechanism stage runs it"]
+fn a_pair_s_kea_given_an_intermediate_of_the_project_root_alone_as_its_anchor_refuses_its_partner()
+{
+    // The proof decision 10.2 (b) asks for (the coordinator's ruling of
+    // 2026-12-22 20:56): each member given a certificate a name-constrained
+    // intermediate of the project's root issued, and that intermediate as
+    // its one anchor, never the root. OpenSSL takes a chain to an anchor
+    // that is no root only where it is asked to (`X509_V_FLAG_PARTIAL_CHAIN`,
+    // `openssl verify -partial_chain`), and Kea asks no such thing: the
+    // certificates are good -- each verifies to the intermediate where
+    // partial chains are taken -- and Kea refuses its partner's all the
+    // same, so the two never reach hot standby. The proof fails: the pair
+    // keeps its own root (decision 0128), and 10.2 (b) goes back to the
+    // owner.
+    let members = members();
+    let temporary = scratch("atomos-kea-intermediate-");
+    let at = temporary.path();
+    failover_credentials_of_the_project_root(at);
+    let [certificate, _, anchor] = atomos_modules::kea::FAILOVER_CREDENTIALS;
+    let script = format!(
+        "{}\
+         state gw-a HOT-STANDBY 250 && echo a=hot-standby || echo a=waiting\n\
+         state gw-b HOT-STANDBY 10 && echo b=hot-standby || echo b=waiting\n\
+         openssl verify -partial_chain -CAfile {at}/gw-b-credentials/{anchor} \
+         {at}/gw-b-credentials/{certificate} >/dev/null 2>&1 && echo partial=verified \
+         || echo partial=refused\n\
+         openssl verify -CAfile {at}/gw-b-credentials/{anchor} \
+         {at}/gw-b-credentials/{certificate} >/dev/null 2>&1 && echo whole=verified \
+         || echo whole=refused\n",
+        started(&members, at, false, ""),
+        at = at.display(),
+    );
+    let (_, said) = contained(&[], &script);
+    for outcome in [
+        "a=waiting",
+        "b=waiting",
+        "partial=verified",
+        "whole=refused",
+    ] {
+        assert!(said.contains(outcome), "{outcome}:\n{said}\n{}", logs(at));
+    }
+    let primary = std::fs::read_to_string(at.join("gw-a.log")).unwrap_or_default();
+    assert!(
+        primary.contains("certificate verify failed") && !primary.contains("to HOT-STANDBY state"),
+        "{}",
+        logs(at)
+    );
 }

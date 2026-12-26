@@ -500,6 +500,16 @@ pub struct CertificateProfile {
     /// How many days an intermediate lives at the most, never past its
     /// root.
     pub intermediate_days: i64,
+    /// How many days a machine's issuing intermediate lives (Q-485, roadmap
+    /// M4.59): the monthly update rhythm's, as there is no revocation list
+    /// yet and its end is the one bound on a key taken off a machine --
+    /// three months, issued again by a build with two left, so that every
+    /// monthly build issues another; never shorter than a device's 30-day
+    /// certificate issued under it (D-20261225-1325).
+    pub issuing_days: i64,
+    /// How many days before a machine's issuing intermediate ends a build
+    /// issues another.
+    pub issuing_again_days: i64,
     /// How many random bits a serial has: positive and below 2^159, as
     /// RFC 5280, 4.1.2.2 allows twenty octets.
     pub serial_bits: i32,
@@ -508,7 +518,8 @@ pub struct CertificateProfile {
 /// The project CA's certificates (the row [`Purpose::InternalCertificates`]):
 /// ECDSA over P-384 with SHA-384, every TLS client's (Q-202); a root ten
 /// years (Q-162, Q-201), until 2035-12-31 at the latest; intermediates a
-/// year; serials of 159 bits.
+/// year, a machine's issuing intermediate ninety days, issued again with
+/// sixty left; serials of 159 bits.
 pub const INTERNAL_CERTIFICATES: CertificateProfile = CertificateProfile {
     key: Kind::EcdsaP384,
     root_days: 3650,
@@ -516,6 +527,8 @@ pub const INTERNAL_CERTIFICATES: CertificateProfile = CertificateProfile {
     root_latest: 2_082_758_399,
     root_latest_day: "2035-12-31",
     intermediate_days: 365,
+    issuing_days: 90,
+    issuing_again_days: 60,
     serial_bits: 159,
 };
 

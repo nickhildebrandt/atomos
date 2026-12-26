@@ -30,7 +30,11 @@ machine, and the keyring issues the intermediates from it at every boot.
    hand — and gives it, and the root's certificate, to the units the build
    says may have them, as it gives any credential (decision 0033). The code
    that makes and issues is the vault crate's, which the command and the
-   keyring both link; the build side's own copy goes.
+   keyring both link; the build side's own copy goes. **Superseded
+   2026-12-25 by Q-485** (caroot): the root's key leaves the machine for the
+   administrators' vault's compartment `signing/ca_root`; the keyring issues
+   from the machine's own issuing intermediate, `ca_issuing_<machine>`,
+   which the root issues at the build; the code is atomos-pki's.
 2. **Caddy, cut to atomos (§12e), with no site yet.** *Built, with step 3,
    in one: Caddy with no site serves nothing, and is not installed until
    there is one.* Debian's package, a
@@ -83,7 +87,7 @@ machine, and the keyring issues the intermediates from it at every boot.
    Debian's Caddy 2.6.2: a site bound to a unix socket under `/run/caddy`,
    which no network reaches, has Caddy obtain and renew its name's
    certificate -- the internal CA's, with a lifetime of its own (`issuer
-   internal { lifetime 30d }`, within the keyring's year-long intermediate)
+   internal { lifetime 30d }`, within the machine's ninety-day intermediate)
    -- under its data directory, `certificates/local/<name>/`, its own and
    `0600`; systemd's `LoadCredential=` reads it for the service as root, and
    a path unit restarts the service when Caddy renews it. Its first two

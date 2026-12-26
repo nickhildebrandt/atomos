@@ -34,7 +34,7 @@ use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_vault::authority::{Cluster, ClusterFile};
+use atomos_pki::authority::{Cluster, ClusterFile};
 
 /// Where k3s keeps its data on a member: its own default, on a dataset of
 /// the member's pool.
@@ -99,7 +99,7 @@ pub const ANSWER_WITHIN: Duration = Duration::from_secs(3);
 pub enum Error {
     /// The credential is not the cluster's authorities.
     #[error("the cluster's entry of the vault")]
-    Unreadable(#[from] atomos_vault::authority::Error),
+    Unreadable(#[from] atomos_pki::authority::Error),
     /// A file is not what the vault holds.
     #[error(
         "{path} is not the vault's {word}: an authority k3s signed with is the cluster's, and is \
@@ -571,7 +571,7 @@ mod tests {
     use std::path::Path;
     use std::time::SystemTime;
 
-    use atomos_vault::authority::{Cluster, ClusterFile};
+    use atomos_pki::authority::{Cluster, ClusterFile};
 
     use super::{
         Error, Joining, KERNEL, Laid, Places, Told, authorities, join, joined, joining, lay_down,
