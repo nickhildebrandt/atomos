@@ -21,6 +21,8 @@ mod workspaces;
 
 mod unheard;
 
+mod claims;
+
 mod monitors;
 
 use std::num::{NonZeroU32, NonZeroU64};
@@ -42,6 +44,7 @@ use monitors::MonitorBus;
 use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
+pub use claims::{ClaimsTold, PoweredOn, Watched};
 pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 

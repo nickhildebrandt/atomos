@@ -28,11 +28,10 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_testkit::qemu::{Machine, plain};
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::tail;
-use super::desktop::{as_ada, served};
+use super::desktop::{as_ada, console_end, console_past, served};
 
 /// What starts every line of the measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0155";
@@ -54,16 +53,22 @@ const TYPED: [&str; 9] = [
 const KEY_GAP: Duration = Duration::from_millis(120);
 
 /// Each output's frame record, which the compositor says after its
-/// statistics as it stops (roadmap M7.75): liveness alone, since QEMU
-/// draws in software and its speed is no measure -- the output counted
-/// the frames the session drew, and what it said of a fallen rate is
-/// printed with the measurement.
-fn the_frame_record(machine: &Machine) {
-    let record = said(
+/// statistics as it stops (roadmap M7.75), read from what the console said
+/// past `from`: liveness alone, since QEMU draws in software and its speed
+/// is no measure -- the output counted the frames the session drew, and
+/// what it said of a fallen rate is printed with the measurement.
+fn the_frame_record(machine: &Machine, from: usize) {
+    let record_line = |line: &str| line.contains(" presented, ") && line.contains(" missed at ");
+    let console = console_past(
         machine,
-        |line| line.contains(" presented, ") && line.contains(" missed at "),
-        Timeout::Answer.duration(),
+        from,
+        ("the output's frame record", Timeout::Answer.duration()),
+        |said| said.lines().any(record_line),
     );
+    let record = console
+        .lines()
+        .find(|line| record_line(line))
+        .expect("the line waited for");
     println!("{MEASURED}: frame record: {record}");
     let presented = record
         .split_once(" s: ")
@@ -73,7 +78,7 @@ fn the_frame_record(machine: &Machine) {
         presented.is_some_and(|count| count > 0),
         "the output's frame record counted no frame the session drew: {record}"
     );
-    for fell in plain(&machine.said())
+    for fell in console
         .lines()
         .filter(|line| line.contains(" in a second at "))
     {
@@ -81,47 +86,10 @@ fn the_frame_record(machine: &Machine) {
     }
 }
 
-/// The first line of `machine`'s console that `matches`, waited for within
-/// `patience`.
-pub(crate) fn said(
-    machine: &Machine,
-    matches: impl Fn(&str) -> bool,
-    patience: Duration,
-) -> String {
-    said_after(machine, 0, matches, patience)
-}
-
-/// [`said`], of what the console said past its first `before` bytes (as
-/// [`plain`] gives them): a line a program says again once it is started
-/// anew, read of the run that said it last.
-pub(crate) fn said_after(
-    machine: &Machine,
-    before: usize,
-    matches: impl Fn(&str) -> bool,
-    patience: Duration,
-) -> String {
-    let until = Instant::now() + patience;
-    loop {
-        let said = plain(&machine.said());
-        if let Some(line) = said
-            .get(before..)
-            .unwrap_or_default()
-            .lines()
-            .find(|line| matches(line))
-        {
-            return line.to_owned();
-        }
-        assert!(
-            Instant::now() < until,
-            "no such line on the console:\n{}",
-            tail(&said)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the console read every 500 ms for the line; the event it should wait on instead: the console's output, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
+/// Whether `line` is the compositor's statistics of its frames, which it
+/// says as it stops (`atomos_compositor::statistics`).
+pub(crate) fn statistics_line(line: &str) -> bool {
+    line.contains("frames: ") && line.contains(" differing;")
 }
 
 /// `signal` sent to the compositor by `ada`, whose session it is, logged in
@@ -142,20 +110,25 @@ fn signalled(port: u16, key: &Path, signal: &str) {
 /// The session's frames on `machine` while its apps draw and a sentence is
 /// typed, the check switched on where `checked`: the compositor's
 /// statistics line, printed, once it stopped. Where checked, no frame may
-/// differ from it drawn whole.
+/// differ from it drawn whole. What the compositor says is read from what
+/// the console said after this began: a compositor before the one that
+/// serves now -- stopped as a claim at boot stopped the workload -- said
+/// its own statistics.
 pub(crate) fn frames_of_a_session(
     machine: &Machine,
     port: u16,
     key: &Path,
     checked: bool,
 ) -> String {
-    served(machine);
+    served(machine.watched());
+    let from = console_end(machine);
     if checked {
         signalled(port, key, CHECK_SIGNAL);
-        said(
+        let _ = console_past(
             machine,
-            |line| line.contains("the check of every frame against it drawn whole is on"),
-            Timeout::Answer.duration(),
+            from,
+            ("the check switched on", Timeout::Answer.duration()),
+            |said| said.contains("the check of every frame against it drawn whole is on"),
         );
     }
     // The apps the session started, drawn and still.
@@ -194,15 +167,20 @@ pub(crate) fn frames_of_a_session(
     // The screen as the session left it, kept in the workspace.
     let _ = machine.screen();
     signalled(port, key, "TERM");
-    let statistics = said(
+    let console = console_past(
         machine,
-        |line| line.contains("frames: ") && line.contains(" differing;"),
-        Timeout::Answer.duration(),
+        from,
+        ("the compositor's statistics", Timeout::Answer.duration()),
+        |said| said.lines().any(statistics_line),
     );
+    let statistics = console
+        .lines()
+        .find(|line| statistics_line(line))
+        .expect("the line waited for")
+        .to_owned();
     println!("{MEASURED}: checked {checked}: {statistics}");
-    the_frame_record(machine);
+    the_frame_record(machine, from);
     if checked {
-        let console = plain(&machine.said());
         let differed: Vec<&str> = console
             .lines()
             .filter(|line| line.contains("differs from it drawn whole"))
