@@ -214,6 +214,13 @@ mod tests {
             limits("50", "MemFree: 1 kB\n", Ok(arcstats_of(1, 1))),
             Answer::Failed("/proc/meminfo says no MemTotal in kB".to_owned())
         );
+        // A file its one parser refuses is said with the parser's reason.
+        let unread = atomos_syscall_process::meminfo::read(b"MemTotal 1 kB\n")
+            .expect_err("a line without its colon");
+        assert_eq!(
+            limits("50", "MemTotal 1 kB\n", Ok(arcstats_of(1, 1))),
+            Answer::Failed(format!("/proc/meminfo: {}", atomos_error::said(&unread)))
+        );
         assert_eq!(
             limits("50", MEMINFO, Err("no ZFS".to_owned())),
             Answer::Failed("no ZFS".to_owned())
