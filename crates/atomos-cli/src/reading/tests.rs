@@ -505,7 +505,7 @@ fn each_finding_is_said_once_by_its_entry_or_as_acknowledged() {
 
 #[test]
 fn a_machine_keeps_its_own_keys_below_the_instance_s() {
-    // Two machines of one project are two identities; the internal CA's
+    // Two machines of one project are two identities; the project's CA
     // root is the whole instance's, above them.
     let machine = Place::Machine {
         project: PathBuf::from("office/atomos.project.yaml"),
@@ -708,7 +708,7 @@ fn a_machine_the_project_does_not_name_and_a_file_alone_that_does_not_read_are_r
     assert!(said.contains("unknown field `unknown`"), "{said}");
 }
 
-/// The internal CA's root a machine trusts is the one
+/// The project's CA root a machine trusts is the one
 /// certificate the build wrote, read from the first keys directory that
 /// holds it (`trusting`). Technique: partition of what is at the file --
 /// something that cannot be read as text, text that is no certificate,
@@ -748,20 +748,47 @@ fn the_root_a_machine_trusts_is_the_one_certificate_beside_it_or_refused() {
     assert_eq!(
         said(&mut config),
         format!(
-            "{} is not the one certificate the build writes of the internal CA's root: \
-                 `atomos key rotate ca-root` makes the root anew and writes it there",
+            "{} is not the one certificate the build writes of the project's CA root: \
+             `atomos key rotate ca-root` makes the root anew and writes it there",
             file.display()
         )
     );
-    let root = "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n";
-    std::fs::write(&file, root).expect("written");
-    super::trusting(&mut config, &[&empty, &keys]).expect("one certificate");
+    // One block, which OpenSSL reads as no certificate: refused the same,
+    // OpenSSL's word under it.
+    std::fs::write(
+        &file,
+        "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n",
+    )
+    .expect("written");
+    let unread = said(&mut config);
+    assert!(
+        unread.starts_with(&format!(
+            "{} is not the one certificate the build writes of the project's CA root: \
+             `atomos key rotate ca-root` makes the root anew and writes it there: ",
+            file.display()
+        )),
+        "{unread}"
+    );
+    let root = atomos_pki::authority::Root::made(
+        "office",
+        "office.example.com",
+        std::time::SystemTime::now(),
+    )
+    .expect("a root")
+    .certificate()
+    .expect("its certificate");
+    std::fs::write(&file, &root).expect("written");
+    // A root made now ends in ten years: nothing said of its end.
+    assert_eq!(
+        super::trusting(&mut config, &[&empty, &keys]).expect("one certificate"),
+        []
+    );
     assert_eq!(
         config
             .trust
             .as_ref()
             .and_then(|trust| trust.root.as_deref()),
-        Some(root)
+        Some(root.as_str())
     );
 }
 
