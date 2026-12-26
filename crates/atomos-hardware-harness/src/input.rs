@@ -11,10 +11,18 @@
 //!   `BTN_TOUCH` and `BTN_TOOL_FINGER`, and the pointer and buttonpad
 //!   properties, so that its events go through libinput's touchpad path
 //!   (its acceleration, its hysteresis and its palm and thumb checks);
-//! - a **keyboard**, the first 32 key codes -- Escape to S, Tab among
-//!   them, which udev's `input_id` reads a full keyboard by, so that
-//!   libinput takes it as one -- and the left Alt and Super keys; it has no
+//! - a **keyboard**, the key codes from Escape to L -- the first 32,
+//!   Escape to S, Tab among them, which udev's `input_id` reads a full
+//!   keyboard by, so that libinput takes it as one, and Return, the left
+//!   Ctrl and the letters D, F, G and L above them -- the left Shift, Alt
+//!   and Super keys, Home and the left and right arrows; it has no
 //!   autorepeat (`EV_REP`), so that a key held is pressed once;
+//! - a **placing pointer**, a mouse whose two axes are absolute and span
+//!   the screen's logical space unit by unit, and a left button: libinput
+//!   maps an absolute pointer's axis onto the space it is given --
+//!   `(value - minimum) * width / (maximum - minimum + 1)` --, so that a
+//!   value is a logical pixel exactly, as a virtual machine's tablet is
+//!   read, with no acceleration between the claim and the screen;
 //! - a **lid**, a switch, which udev tags as a power switch and logind
 //!   reads as the machine's lid.
 //!
@@ -29,9 +37,10 @@ use std::path::PathBuf;
 
 use atomos_syscall::uinput::{
     ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOOL_FINGER, BUTTON_TOUCH,
-    Description, Device, Event, KEY_ESCAPE, KEY_LEFT_ALT, KEY_LEFT_META, KEY_S, Kind,
-    MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID,
-    PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, SWITCH_LID,
+    Description, Device, Event, KEY_ESCAPE, KEY_HOME, KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_META,
+    KEY_LEFT_SHIFT, KEY_RIGHT, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT,
+    MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y,
+    SWITCH_LID,
 };
 use atomos_syscall_process::Errno;
 
@@ -226,11 +235,35 @@ pub fn lid_description() -> Description {
 /// The virtual keyboard.
 #[must_use]
 pub fn keyboard_description() -> Description {
-    let mut keys: Vec<u16> = (KEY_ESCAPE..=KEY_S).collect();
-    keys.extend([KEY_LEFT_ALT, KEY_LEFT_META]);
+    let mut keys: Vec<u16> = (KEY_ESCAPE..=KEY_L).collect();
+    keys.extend([
+        KEY_LEFT_SHIFT,
+        KEY_LEFT_ALT,
+        KEY_HOME,
+        KEY_LEFT,
+        KEY_RIGHT,
+        KEY_LEFT_META,
+    ]);
     Description {
         keys,
         ..described("atomos hardware harness keyboard", 4)
+    }
+}
+
+/// The virtual placing pointer over a logical space `width` by `height`
+/// pixels: each axis's values are its pixels, from 0 to the last.
+#[must_use]
+pub fn placing_description(width: u32, height: u32) -> Description {
+    let axis = |code, pixels: u32| Axis {
+        code,
+        minimum: 0,
+        maximum: i32::try_from(pixels.max(1) - 1).unwrap_or(i32::MAX),
+        resolution: 0,
+    };
+    Description {
+        keys: vec![BUTTON_LEFT],
+        absolute: vec![axis(ABSOLUTE_X, width), axis(ABSOLUTE_Y, height)],
+        ..described("atomos hardware harness placing pointer", 5)
     }
 }
 
@@ -269,6 +302,15 @@ pub fn touch_moved(x: i32, y: i32) -> Vec<Event> {
     vec![
         event(Kind::Absolute, MULTITOUCH_POSITION_X, x),
         event(Kind::Absolute, MULTITOUCH_POSITION_Y, y),
+        event(Kind::Absolute, ABSOLUTE_X, x),
+        event(Kind::Absolute, ABSOLUTE_Y, y),
+    ]
+}
+
+/// The placing pointer put at the logical pixel `x`, `y`.
+#[must_use]
+pub fn placed(x: i32, y: i32) -> Vec<Event> {
+    vec![
         event(Kind::Absolute, ABSOLUTE_X, x),
         event(Kind::Absolute, ABSOLUTE_Y, y),
     ]
@@ -338,16 +380,18 @@ mod tests {
     use std::cell::RefCell;
 
     use atomos_syscall::uinput::{
-        ABSOLUTE_X, BUTTON_TOOL_FINGER, BUTTON_TOUCH, Description, Event, KEY_LEFT_ALT,
-        KEY_LEFT_META, KEY_TAB, Kind, MULTITOUCH_SLOT, PROPERTY_BUTTONPAD, PROPERTY_POINTER,
-        RELATIVE_X, SWITCH_LID,
+        ABSOLUTE_X, ABSOLUTE_Y, Axis, BUTTON_LEFT, BUTTON_TOOL_FINGER, BUTTON_TOUCH, Description,
+        Event, KEY_D, KEY_E, KEY_ENTER, KEY_F, KEY_G, KEY_HOME, KEY_I, KEY_L, KEY_LEFT,
+        KEY_LEFT_ALT, KEY_LEFT_CTRL, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_R, KEY_RIGHT, KEY_S,
+        KEY_TAB, KEY_W, Kind, MULTITOUCH_SLOT, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X,
+        SWITCH_LID,
     };
     use atomos_syscall_process::Errno;
 
     use super::{
         Emitter, Error, Lid, Maker, TOUCHPAD_HEIGHT, TOUCHPAD_RESOLUTION, TOUCHPAD_WIDTH, Uinput,
-        VENDOR, key, keyboard_description, lid_description, motion, pointer_description,
-        touch_begun, touch_ended, touch_moved, touchpad_description,
+        VENDOR, key, keyboard_description, lid_description, motion, placed, placing_description,
+        pointer_description, touch_begun, touch_ended, touch_moved, touchpad_description,
     };
     use crate::machine::Machine;
 
@@ -425,12 +469,13 @@ mod tests {
             touchpad_description(),
             lid_description(),
             keyboard_description(),
+            placing_description(1_536, 864),
         ];
         for device in &devices {
             assert_eq!(device.vendor, VENDOR);
             assert!(device.name.starts_with("atomos hardware harness "));
         }
-        assert_eq!(devices.map(|device| device.product), [1, 2, 3, 4]);
+        assert_eq!(devices.map(|device| device.product), [1, 2, 3, 4, 5]);
         assert_eq!(pointer_description().relative, [RELATIVE_X, 1]);
         assert_eq!(lid_description().switches, [SWITCH_LID]);
     }
@@ -451,6 +496,27 @@ mod tests {
         for code in [KEY_TAB, KEY_LEFT_ALT, KEY_LEFT_META] {
             assert!(keyboard.keys.contains(&code), "{code}");
         }
+        // The keys `files-resize` types: the folder's name, Return, Ctrl+W,
+        // and the grid's moves with their modifiers.
+        for code in [
+            KEY_F,
+            KEY_I,
+            KEY_L,
+            KEY_E,
+            KEY_S,
+            KEY_G,
+            KEY_R,
+            KEY_D,
+            KEY_ENTER,
+            KEY_LEFT_CTRL,
+            KEY_W,
+            KEY_LEFT_SHIFT,
+            KEY_HOME,
+            KEY_LEFT,
+            KEY_RIGHT,
+        ] {
+            assert!(keyboard.keys.contains(&code), "{code}");
+        }
         assert_eq!(keyboard.relative, Vec::<u16>::new());
         assert_eq!(keyboard.absolute, Vec::new());
         assert_eq!(
@@ -462,6 +528,51 @@ mod tests {
             }]
         );
         assert_eq!(key(KEY_TAB, false)[0].value, 0);
+    }
+
+    /// The placing pointer's axes run from the first logical pixel to the
+    /// last, so that libinput's `(value - minimum) * width / (maximum -
+    /// minimum + 1)` is the value itself: a value a pixel. It has no
+    /// relative axis, and no touch, so that udev takes it as a mouse.
+    #[test]
+    fn the_placing_pointer_s_values_are_the_screen_s_logical_pixels() {
+        let placing = placing_description(1_536, 864);
+        assert_eq!(placing.keys, [BUTTON_LEFT]);
+        assert_eq!(placing.relative, Vec::<u16>::new());
+        assert_eq!(
+            placing.absolute,
+            [
+                Axis {
+                    code: ABSOLUTE_X,
+                    minimum: 0,
+                    maximum: 1_535,
+                    resolution: 0
+                },
+                Axis {
+                    code: ABSOLUTE_Y,
+                    minimum: 0,
+                    maximum: 863,
+                    resolution: 0
+                }
+            ]
+        );
+        // A space of no pixels is held to one.
+        assert_eq!(placing_description(0, 0).absolute[0].maximum, 0);
+        assert_eq!(
+            placed(767, 216),
+            [
+                Event {
+                    kind: Kind::Absolute,
+                    code: ABSOLUTE_X,
+                    value: 767
+                },
+                Event {
+                    kind: Kind::Absolute,
+                    code: ABSOLUTE_Y,
+                    value: 216
+                }
+            ]
+        );
     }
 
     #[test]
