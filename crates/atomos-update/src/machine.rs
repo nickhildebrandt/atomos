@@ -124,6 +124,15 @@ pub enum Error {
     /// The update's settings do not read.
     #[error("the update's settings")]
     Settings(#[from] crate::settings::Error),
+    /// The floor the image carries does not read.
+    #[error("{} is no floor of the machine's", path.display())]
+    HardwareFloor {
+        /// The floor's file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: atomos_hardware::requirements::Error,
+    },
     /// The administrators do not read.
     #[error("the administrators the image carries")]
     Administrators(#[from] crate::administrators::Error),
@@ -327,6 +336,29 @@ impl Machine {
     fn text(&self, relative: &str) -> Result<String, Error> {
         let path = self.path(relative);
         std::fs::read_to_string(&path).map_err(|source| Error::Read { path, source })
+    }
+
+    /// The floor the image carries ([`atomos_hardware::requirements::FLOOR_IN_IMAGE`]):
+    /// the least its configuration alone holds the machine to, the floor at
+    /// both levels, after the header of `#` lines every file atomos writes
+    /// carries.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`], or [`Error::HardwareFloor`] for a file that does not read.
+    pub fn hardware_floor(&self) -> Result<atomos_hardware::requirements::Requirements, Error> {
+        let relative = atomos_hardware::requirements::FLOOR_IN_IMAGE.trim_start_matches('/');
+        // The header every file atomos writes carries, `#` lines, before
+        // the two lines.
+        let text: String = self
+            .text(relative)?
+            .split_inclusive('\n')
+            .filter(|line| !line.starts_with('#'))
+            .collect();
+        atomos_hardware::requirements::read(&text).map_err(|source| Error::HardwareFloor {
+            path: self.path(relative),
+            source,
+        })
     }
 
     /// The hardware the machine has, as `atomos-update hardware` recorded it

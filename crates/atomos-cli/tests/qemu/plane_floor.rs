@@ -17,7 +17,7 @@ use crate::acceptance::vaulted::{
 };
 
 /// The claims of the machine's hardware reader, each of which holds the
-/// machine to what its running version needs (`atomos-update hardware`).
+/// machine to the floor its image carries (`atomos-update hardware`).
 const HARDWARE: [&str; 4] = [
     "updates:hardware",
     "updates:hardware_secure_boot",

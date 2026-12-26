@@ -787,6 +787,13 @@ impl Machine {
             atomos_update::settings::FILE,
             "# Written by atomos.\nproject office\nmachine gw\n",
         );
+        // The floor the configuration holds the machine to: none, as on
+        // every machine but the plane's.
+        let floor = atomos_hardware::requirements::Level::default();
+        self.write(
+            atomos_hardware::requirements::FLOOR_IN_IMAGE.trim_start_matches('/'),
+            atomos_hardware::requirements::Requirements::new(&floor, &floor).lines(),
+        );
         self.write(
             atomos_update::administrators::FILE,
             format!(

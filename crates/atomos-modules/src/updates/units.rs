@@ -504,8 +504,8 @@ fn raise(settable: bool) -> Service {
 
 /// The unit that reads the hardware the machine has and records it in
 /// [`atomos_hardware::inventory::RECORDED`] for the writer, which it is
-/// shown read-only, then holds it to what the version that runs needs
-/// (`atomos-update hardware`, decision 0099): the writer sees neither the
+/// shown read-only, then holds it to the floor the image carries
+/// (`atomos-update hardware`, decision 0099 as amended 2026-12-26, Q-513): the writer sees neither the
 /// machine's network interfaces, which its own network namespace hides,
 /// nor the inventory whole. At every start -- a reader's fault, or Secure
 /// Boot turned off, said at the highest priority on every machine, pushed
@@ -518,7 +518,7 @@ fn raise(settable: bool) -> Service {
 fn hardware() -> Service {
     let mut program = of_root(
         HARDWARE,
-        "Record the hardware this machine has, and hold it to the version that runs",
+        "Record the hardware this machine has, and hold it to its floor",
     )
     .running(&[PROGRAM, "hardware"])
     .reaching(Network::Interfaces);

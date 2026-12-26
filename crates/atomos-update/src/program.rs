@@ -15,7 +15,7 @@
 //! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]), which the unit its success starts is started on; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
 //! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0; 1 where it could not be read, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
-//! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, for which no update is refused |
+//! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, or where the machine is short of the floor its image carries or that floor does not read (Q-513), for none of which an update is refused |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0, 1 where the connection carried what is no call |
@@ -310,10 +310,11 @@ fn said_hardware(version: &str, hardware: &written::Hardware) {
 
 /// `hardware`: the hardware the machine has, read where it can be seen --
 /// the processor's answer to CPUID, the kernel's files -- recorded for the
-/// writer, which holds each version to it (decision 0099): 0 where it
-/// holds; 1 where it was not read, or where Secure Boot is off on the
-/// machine -- each said at the highest priority, as no update is refused
-/// for it.
+/// writer, which holds each version to it (decision 0099), and held to the
+/// floor the image carries: 0 where it holds; 1 where it was not read,
+/// where Secure Boot is off on the machine, or where the machine is short
+/// of its floor or the floor does not read -- each said at the highest
+/// priority, as no update is refused for it.
 fn hardware(machine: &Machine) -> u8 {
     let read = match machine.record_hardware(atomos_hardware::cpuid::capabilities()) {
         Ok(read) => read,
@@ -357,6 +358,37 @@ fn hardware(machine: &Machine) -> u8 {
                 read.secure_boot
             ),
         );
+    }
+    // The floor the configuration alone holds the machine to, which the
+    // image carries (decision 0099, amended 2026-12-26; Q-513): a machine
+    // short of it says so at every start. What the version that runs needs
+    // beyond it depends on its UKI's size and is not known here.
+    match machine.hardware_floor() {
+        Ok(floor) => {
+            let judgement = atomos_hardware::judged::judged(&floor, &read);
+            if judgement.refuses() {
+                held = false;
+                say(
+                    Priority::Critical,
+                    format_args!(
+                        "this machine is short of the floor its configuration holds it to -- {} \
+                         -- so it runs below what it was declared for: give it what it lacks, or \
+                         run what it carries on another machine",
+                        judgement.said()
+                    ),
+                );
+            }
+        }
+        Err(error) => {
+            held = false;
+            say(
+                Priority::Critical,
+                format_args!(
+                    "{}: the machine is held to no floor",
+                    atomos_error::said(&error)
+                ),
+            );
+        }
     }
     u8::from(!held)
 }
