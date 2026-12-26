@@ -97,6 +97,8 @@ static ROOT: Command = Command {
         &CARD_RETURNED,
         &XDP_CARRY,
         &GRANT_DEVICE,
+        &VIEW_LOCAL_ZONE,
+        &VIEW_LOCAL_ZONE_REMOVE,
         &HELD_BACK,
         &HOLD_KEY,
         &IO_URING,
@@ -1093,6 +1095,22 @@ pub static HOLD_KEY: Command = reading_itself(
      down: what `abandon` on the daemon's line runs.",
 );
 
+/// `view-local-zone WORD...`.
+pub static VIEW_LOCAL_ZONE: Command = reading_itself(
+    "view-local-zone",
+    "Set a zone in a view of the resolver",
+    "Sets a zone in a network's view of the machine's resolver over Unbound's control socket, as \
+     a breaker of a name the view answers asks.",
+);
+
+/// `view-local-zone-remove WORD...`.
+pub static VIEW_LOCAL_ZONE_REMOVE: Command = reading_itself(
+    "view-local-zone-remove",
+    "Take a zone of a view of the resolver away",
+    "Takes a zone a breaker set in a network's view of the machine's resolver away again, over \
+     Unbound's control socket.",
+);
+
 /// `held-back WORD...`.
 pub static HELD_BACK: Command = reading_itself(
     "held-back",
@@ -1500,6 +1518,14 @@ mod tests {
         (&["card-returned", "bond0"], &["card-returned"]),
         (&["xdp-carry", "7"], &["xdp-carry"]),
         (&["grant-device", "/dev/sdb", "-1"], &["grant-device"]),
+        (
+            &["view-local-zone", "private", "example.org.", "static"],
+            &["view-local-zone"],
+        ),
+        (
+            &["view-local-zone-remove", "private", "example.org."],
+            &["view-local-zone-remove"],
+        ),
         (&["held-back", "lan"], &["held-back"]),
         (&["hold-key", "capslock"], &["hold-key"]),
         (&["io-uring", "privileged"], &["io-uring"]),

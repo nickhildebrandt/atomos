@@ -191,6 +191,11 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
   the machine hands addresses out: the service that reads Kea's leases,
   holds each to what a lease on its network may be named, and tells the
   resolver the names over its control socket (decision 0076).
+- **`atomos-unbound-reload`**, as `/usr/lib/atomos/atomos-unbound-reload`,
+  where the machine runs its own resolver: Unbound's reload, which its unit
+  runs -- the resolver told to read its configuration again over its
+  control socket, and the reload done once it answers again with it
+  (decision 0313). No image carries Debian's `unbound-control`.
 
 ## What a block brings beyond its fields
 
