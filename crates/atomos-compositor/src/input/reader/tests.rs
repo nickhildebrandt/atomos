@@ -16,7 +16,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, mpsc};
 use std::time::Instant;
 
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_INPUT_DEVICE_ADDED, COMPOSITOR_INPUT_DEVICE_NOT_GIVEN_BACK,
+    COMPOSITOR_INPUT_DEVICE_REFUSED, COMPOSITOR_INPUT_DROPPED, COMPOSITOR_INPUT_NOT_LET_GO,
+    COMPOSITOR_INPUT_READER_FAILED_LATE,
+};
+use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
@@ -185,11 +190,7 @@ impl AsFd for Typed {
 }
 
 impl Source for Typed {
-    fn read(
-        &mut self,
-        events: &mut Vec<Event>,
-        said: &mut Vec<(Priority, String)>,
-    ) -> Result<(), Error> {
+    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Said>) -> Result<(), Error> {
         assert!(
             !self.asked.panicking.load(Ordering::SeqCst),
             "the source failed in itself, as a test asked"
@@ -198,6 +199,7 @@ impl Source for Typed {
         if self.asked.failing.load(Ordering::SeqCst) {
             said.push((
                 Priority::Info,
+                &COMPOSITOR_INPUT_DEVICE_ADDED,
                 String::from("the last line before the fault"),
             ));
             return Err(Error::Read(io::Error::other("the device went away")));
@@ -414,6 +416,7 @@ fn every_device_is_opened_by_the_loop_from_the_start_through_a_resume_to_the_sto
         reader.take_said(),
         [(
             Priority::Warning,
+            &COMPOSITOR_INPUT_DEVICE_REFUSED,
             String::from(
                 "the input device /dev/input/event1 is not the session's: /dev/input/event1 \
                  is no character device"
@@ -454,6 +457,7 @@ fn a_device_the_thread_opens_as_it_stops_is_refused_and_one_not_given_back_is_sa
         reader.take_said(),
         [(
             Priority::Warning,
+            &COMPOSITOR_INPUT_DEVICE_NOT_GIVEN_BACK,
             String::from(
                 "the input device 13:1 could not be given back: /dev/input/gone is no \
                  character device"
@@ -525,6 +529,7 @@ fn past_the_queue_s_bound_what_was_dropped_is_said() {
         reader.take_said(),
         [(
             Priority::Warning,
+            &COMPOSITOR_INPUT_DROPPED,
             String::from(
                 "the session took no input while 16384 events waited: 1 event(s) dropped and 0 \
                  pointer motion(s) merged"
@@ -549,6 +554,7 @@ fn a_read_that_fails_ends_the_reading_with_its_error_and_what_came_before_it_is_
     );
     assert!(reader.take_said().contains(&(
         Priority::Info,
+        &COMPOSITOR_INPUT_DEVICE_ADDED,
         String::from("the last line before the fault")
     )));
     // The thread has ended: what the loop asks then finds it gone.
@@ -561,6 +567,7 @@ fn a_read_that_fails_ends_the_reading_with_its_error_and_what_came_before_it_is_
         reader.take_said(),
         [(
             Priority::Warning,
+            &COMPOSITOR_INPUT_NOT_LET_GO,
             String::from(
                 "the input devices could not be let go: the thread that reads the input \
                  devices ended"
@@ -648,6 +655,7 @@ fn a_thread_that_does_not_answer_within_its_bound_is_said_and_its_late_answer_le
         .expect("let go");
     let late = (
         Priority::Warning,
+        &COMPOSITOR_INPUT_READER_FAILED_LATE,
         String::from(
             "the thread that reads the input devices failed in what it answered late: libinput \
              could not take the seat seat9",

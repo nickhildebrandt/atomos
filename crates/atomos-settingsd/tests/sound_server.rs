@@ -30,6 +30,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::Instant;
 
+use atomos_journal::message::settingsd::SETTINGSD_SOUND_CHANGE_REFUSED;
 use atomos_pulseaudio::Direction;
 use atomos_settingsd::sound::Change;
 use atomos_settingsd::sound::connection::Connection;
@@ -254,7 +255,12 @@ fn the_server_s_sound_is_read_and_each_change_acknowledged_by_it() {
             &log,
             |connection| connection.longest(Instant::now()).is_none(),
         );
-        assert!(!journal.text().contains("refused"), "{}", journal.text());
+        assert_eq!(
+            journal.count(&SETTINGSD_SOUND_CHANGE_REFUSED, ""),
+            0,
+            "{}",
+            journal.text()
+        );
     }
     // A recording begun: the input shown; ended: hidden again.
     let recording = daemon.recording("org.example.Recorder");

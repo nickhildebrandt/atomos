@@ -23,8 +23,9 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::{settings, translation};
 use atomos_journal::Priority;
+use atomos_journal::message::system_settings::SYSTEM_SETTINGS_NOT_SHOWN;
 use atomos_system_settings_model::keyboard;
 use atomos_system_settings_model::panel::{ALL, Panel};
 
@@ -111,12 +112,17 @@ pub fn application(sources: Sources) -> adw::Application {
     );
     program::connect_local_options(&application, |_, options, _| local_options(options));
     application.connect_startup(|_| {
-        resources::registered(resources::register());
+        resources::registered(resources::register(), &mut atomos_journal::Process);
         resources::icons();
     });
     program::connect_activate(&application, {
         let sources = sources.clone();
-        move |application, settings| shown(window(application, settings, &sources))
+        move |application, settings| {
+            shown(
+                window(application, settings, &sources),
+                &mut atomos_journal::Process,
+            );
+        }
     });
     program::connect_command_line(&application, move |application, settings, line| {
         commanded(application, settings, line, &sources)
@@ -127,12 +133,19 @@ pub fn application(sources: Sources) -> adw::Application {
 /// What an activation -- a launcher's `Activate` on the bus, the dock's
 /// (decision 0239) -- shows: the `window`, made where none was open,
 /// presented, as upstream's activation presents it; where the settings a
-/// window needs are not installed, which of them is missing, said to the
-/// journal.
-pub fn shown(window: Result<Window, settings::Error>) {
+/// window needs are not installed, which of them is missing, said to
+/// `journal`.
+pub fn shown(window: Result<Window, settings::Error>, journal: &mut dyn atomos_journal::Journal) {
     match window {
         Ok(window) => window.present(),
-        Err(error) => journal::failed(Priority::Error, "the Settings could not be shown", &error),
+        Err(error) => journal.say(
+            Priority::Error,
+            &SYSTEM_SETTINGS_NOT_SHOWN,
+            format_args!(
+                "the Settings could not be shown: {}",
+                atomos_error::said(&error)
+            ),
+        ),
     }
 }
 

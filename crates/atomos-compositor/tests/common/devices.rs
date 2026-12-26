@@ -15,7 +15,8 @@ use std::rc::Rc;
 
 use atomos_compositor::input::keyboard::Leds;
 use atomos_compositor::input::{Devices, Error, Event};
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_INPUT_DEVICE_ADDED;
+use atomos_journal::{Priority, Said};
 
 /// One entry of the queue.
 #[derive(Debug, Clone, Copy)]
@@ -42,7 +43,7 @@ pub(crate) struct Played {
     /// position on, in order.
     pub(crate) spans: Vec<(u32, u32)>,
     /// Lines to say.
-    pub(crate) said: Vec<(Priority, String)>,
+    pub(crate) said: Vec<Said>,
     /// Whether taking them again fails.
     pub(crate) refuses_resume: bool,
     /// Whether reading them fails.
@@ -92,9 +93,11 @@ impl Devices for FakeDevices {
             match queued {
                 Queued::Found(name) => {
                     played.calls.push(format!("set {name}"));
-                    played
-                        .said
-                        .push((Priority::Info, format!("the input device {name} is found")));
+                    played.said.push((
+                        Priority::Info,
+                        &COMPOSITOR_INPUT_DEVICE_ADDED,
+                        format!("the input device {name} is found"),
+                    ));
                 }
                 Queued::Event(event) => events.push(event),
             }
@@ -139,7 +142,7 @@ impl Devices for FakeDevices {
         self.descriptor.as_fd().try_clone_to_owned()
     }
 
-    fn take_said(&mut self) -> Vec<(Priority, String)> {
+    fn take_said(&mut self) -> Vec<Said> {
         std::mem::take(&mut self.played.borrow_mut().said)
     }
 }

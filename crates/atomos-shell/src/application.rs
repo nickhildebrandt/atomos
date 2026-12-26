@@ -20,8 +20,12 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
-use atomos_desktop_kit::{journal, translation};
-use atomos_journal::Priority;
+use atomos_desktop_kit::translation;
+use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
+use atomos_journal::message::shell::{
+    SHELL_BUS_NOT_REACHED, SHELL_COMPONENT_NOT_STARTED, SHELL_COMPOSITOR_CONNECTION_LOST,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_shell_interface::declaration;
 use atomos_shell_model::calendar;
 use atomos_shell_model::text;
@@ -69,13 +73,17 @@ pub fn run() -> glib::ExitCode {
         return glib::ExitCode::from(status);
     }
     // The command line is read before anything starts: a component started
-    // with one that names no role ends at once and says so in one line,
+    // with one that names no role ends at once and says so in one entry,
     // having opened no display, font or bus -- its unit starting it again
-    // and again costs the journal that line each time, and nothing more.
+    // and again costs the journal that entry each time, and nothing more.
     let role = match role_of(&arguments) {
         Ok(role) => role,
         Err(error) => {
-            glib::g_printerr!("atomos-shell: {}\n", atomos_error::said(&error));
+            atomos_journal::say(
+                Priority::Error,
+                &SHELL_COMPONENT_NOT_STARTED,
+                atomos_error::said(&error),
+            );
             return glib::ExitCode::FAILURE;
         }
     };
@@ -88,7 +96,11 @@ pub fn run() -> glib::ExitCode {
     // runs in.
     match connection::connected() {
         Err(error) => {
-            glib::g_printerr!("atomos-shell: {}\n", atomos_error::said(&error));
+            atomos_journal::say(
+                Priority::Error,
+                &SHELL_COMPONENT_NOT_STARTED,
+                atomos_error::said(&error),
+            );
             glib::ExitCode::FAILURE
         }
         // GApplication is given the program's name alone: the role is read.
@@ -174,10 +186,13 @@ pub fn role_of(arguments: &[String]) -> Result<Role, Usage> {
 pub fn own_icons(registered: Result<(), glib::Error>) {
     match registered {
         Ok(()) => crate::resources::icons(),
-        Err(error) => journal::failed(
+        Err(error) => atomos_journal::say(
             Priority::Warning,
-            "the shell's own icons could not be loaded",
-            &error,
+            &APP_RESOURCES_NOT_REGISTERED,
+            format_args!(
+                "the shell's own icons could not be loaded: {}",
+                atomos_error::said(&error)
+            ),
         ),
     }
 }
@@ -224,7 +239,14 @@ pub fn start(
         Role::Panel => {
             let interface = handed.settings(INTERFACE).ok();
             let clock = WallClock::system(wall_clock::format_of(interface.as_ref()));
-            panel(application, &state, interface, clock, handed);
+            panel(
+                application,
+                &state,
+                interface,
+                clock,
+                handed,
+                &mut atomos_journal::Process,
+            );
             reach_providers(&state, Role::Panel, installed);
             reach_quick_settings(&state);
         }
@@ -274,13 +296,14 @@ pub fn start(
 /// The panel of `application` on `state`, with the system's `clock`
 /// following the desktop's `interface` settings, its calendar's as it was
 /// `handed` them; a clock the kernel refused ends the component, said to
-/// the journal.
+/// `journal`.
 pub fn panel(
     application: &adw::Application,
     state: &State,
     interface: Option<gio::Settings>,
     clock: Result<WallClock, atomos_system_clock::Error>,
     handed: Handed,
+    journal: &mut dyn Journal,
 ) {
     match clock {
         Ok(clock) => {
@@ -299,7 +322,14 @@ pub fn panel(
             Panel::new(application, state, &clock, &calendar).present();
         }
         Err(error) => {
-            journal::failed(Priority::Error, "the clock could not be started", &error);
+            journal.say(
+                Priority::Error,
+                &SHELL_COMPONENT_NOT_STARTED,
+                format_args!(
+                    "the clock could not be started: {}",
+                    atomos_error::said(&error)
+                ),
+            );
             failed(application);
         }
     }
@@ -318,7 +348,14 @@ fn connect(application: &adw::Application, state: &State, socket: std::os::unix:
         #[weak]
         application,
         move |error: &connection::Error| {
-            journal::failed(Priority::Error, "the compositor's connection ended", error);
+            atomos_journal::say(
+                Priority::Error,
+                &SHELL_COMPOSITOR_CONNECTION_LOST,
+                format_args!(
+                    "the compositor's connection ended: {}",
+                    atomos_error::said(error)
+                ),
+            );
             failed(&application);
         }
     ));
@@ -328,10 +365,13 @@ fn connect(application: &adw::Application, state: &State, socket: std::os::unix:
             state.set_sink(Box::new(move |request| shell.request(request)));
         }
         Err(error) => {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Error,
-                "the compositor's connection could not be made",
-                &error,
+                &SHELL_COMPONENT_NOT_STARTED,
+                format_args!(
+                    "the compositor's connection could not be made: {}",
+                    atomos_error::said(&error)
+                ),
             );
             failed(application);
         }
@@ -407,6 +447,7 @@ fn reach_providers(state: &State, role: Role, installed: &Path) {
                 role,
                 &installed,
                 gio::bus_get_future(gio::BusType::Session).await,
+                &mut atomos_journal::Process,
             );
         }
     ));
@@ -414,13 +455,14 @@ fn reach_providers(state: &State, role: Role, installed: &Path) {
 
 /// The providers declared beneath `installed`, reached on `bus` by the
 /// component `role`: the top bar follows them, the overview asks them; a
-/// bus that could not be reached is said to the journal, and nothing is
+/// bus that could not be reached is said to `journal`, and nothing is
 /// provided.
 pub fn providers_on(
     state: &State,
     role: Role,
     installed: &Path,
     bus: Result<gio::DBusConnection, glib::Error>,
+    journal: &mut dyn Journal,
 ) {
     match bus {
         Ok(bus) => {
@@ -432,10 +474,13 @@ pub fn providers_on(
                 }
             }
         }
-        Err(error) => journal::failed(
+        Err(error) => journal.say(
             Priority::Warning,
-            "the session bus could not be reached for the providers",
-            &error,
+            &SHELL_BUS_NOT_REACHED,
+            format_args!(
+                "the session bus could not be reached for the providers: {}",
+                atomos_error::said(&error)
+            ),
         ),
     }
 }
@@ -449,7 +494,7 @@ fn reach_quick_settings(state: &State) {
         async move {
             let session = gio::bus_get_future(gio::BusType::Session).await;
             let system = gio::bus_get_future(gio::BusType::System).await;
-            quick_settings_on(&state, session, system);
+            quick_settings_on(&state, session, system, &mut atomos_journal::Process);
         }
     ));
 }
@@ -458,19 +503,23 @@ fn reach_quick_settings(state: &State) {
 /// daemon, the notification daemon, the session manager -- and logind on
 /// `system`; the top bar asks for the shell's name on `session`, which the
 /// notification daemon answers alone. A bus that could not be reached is
-/// said to the journal: without the system bus there is no Lock and no
+/// said to `journal`: without the system bus there is no Lock and no
 /// Suspend, without the session bus nothing of the menu's owners is shown.
 pub fn quick_settings_on(
     state: &State,
     session: Result<gio::DBusConnection, glib::Error>,
     system: Result<gio::DBusConnection, glib::Error>,
+    journal: &mut dyn Journal,
 ) {
     let system = system
         .inspect_err(|error| {
-            journal::failed(
+            journal.say(
                 Priority::Warning,
-                "the system bus could not be reached for the quick settings",
-                error,
+                &SHELL_BUS_NOT_REACHED,
+                format_args!(
+                    "the system bus could not be reached for the quick settings: {}",
+                    atomos_error::said(error)
+                ),
             );
         })
         .ok();
@@ -479,10 +528,13 @@ pub fn quick_settings_on(
             quick_settings::own_shell_name(&session);
             state.quick_settings().follow(&session, system.as_ref());
         }
-        Err(error) => journal::failed(
+        Err(error) => journal.say(
             Priority::Warning,
-            "the session bus could not be reached for the quick settings",
-            &error,
+            &SHELL_BUS_NOT_REACHED,
+            format_args!(
+                "the session bus could not be reached for the quick settings: {}",
+                atomos_error::said(&error)
+            ),
         ),
     }
 }
@@ -493,23 +545,37 @@ fn listen_to_launchers(state: &State) {
     glib::spawn_future_local(glib::clone!(
         #[weak]
         state,
-        async move { listen_on(&state, gio::bus_get_future(gio::BusType::Session).await) }
+        async move {
+            listen_on(
+                &state,
+                gio::bus_get_future(gio::BusType::Session).await,
+                &mut atomos_journal::Process,
+            );
+        }
     ));
 }
 
 /// The dock listens to the launcher entries on `bus`, and to their senders
-/// leaving it, and apps are started over it; a bus that could not be reached is said to the journal, and
-/// the dock shows no progress and starts no app.
-pub fn listen_on(state: &State, bus: Result<gio::DBusConnection, glib::Error>) {
+/// leaving it, and apps are started over it; a bus that could not be
+/// reached is said to `journal`, and the dock shows no progress and starts
+/// no app.
+pub fn listen_on(
+    state: &State,
+    bus: Result<gio::DBusConnection, glib::Error>,
+    journal: &mut dyn Journal,
+) {
     match bus {
         Ok(bus) => {
             state.set_bus(&bus);
             state.set_listening(launcher_entry::listen(&bus, state));
         }
-        Err(error) => journal::failed(
+        Err(error) => journal.say(
             Priority::Warning,
-            "the session bus could not be reached for the dock's progress",
-            &error,
+            &SHELL_BUS_NOT_REACHED,
+            format_args!(
+                "the session bus could not be reached for the dock's progress: {}",
+                atomos_error::said(&error)
+            ),
         ),
     }
 }

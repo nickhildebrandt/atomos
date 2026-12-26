@@ -12,6 +12,7 @@
 
 use adw::prelude::*;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
 
 /// Why an app's settings could not be opened.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -183,11 +184,16 @@ pub fn action(
         settings,
         move |action, wanted| {
             if let Some(wanted) = wanted {
-                crate::journal::failed_if(
-                    settings.set_value(key, wanted),
-                    Priority::Warning,
-                    "a setting could not be written",
-                );
+                if let Err(error) = settings.set_value(key, wanted) {
+                    atomos_journal::say(
+                        Priority::Warning,
+                        &APP_SETTING_NOT_WRITTEN,
+                        format_args!(
+                            "the setting {key} could not be written: {}",
+                            atomos_error::said(&error)
+                        ),
+                    );
+                }
                 action.set_state(&settings.value(key));
             }
         }

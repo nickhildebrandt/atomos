@@ -44,6 +44,10 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_directories::{Base, Directories};
 use atomos_event_loop::{EventLoop, Generic, PostAction, Signals};
 use atomos_journal::Priority;
+use atomos_journal::message::notifications::{
+    NOTIFICATIONS_NOT_SERVED, NOTIFICATIONS_RECORD_NOT_READ, NOTIFICATIONS_RECORD_NOT_WRITTEN,
+    NOTIFICATIONS_RECORD_WRITTEN_AGAIN, NOTIFICATIONS_SERVING, NOTIFICATIONS_STOPPING,
+};
 use atomos_notifications::caller;
 use atomos_notifications::pacing::{self, Pacer};
 use atomos_notifications::record;
@@ -92,7 +96,11 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     let Err(error) = run();
-    say(Priority::Error, &atomos_error::said(&error));
+    atomos_journal::say(
+        Priority::Error,
+        &NOTIFICATIONS_NOT_SERVED,
+        atomos_error::said(&error),
+    );
     ExitCode::FAILURE
 }
 
@@ -151,16 +159,21 @@ impl Daemon {
         match record::save(&self.store, &self.path) {
             Ok(()) => {
                 if self.failing {
-                    say(Priority::Info, "the record is written again");
+                    atomos_journal::say(
+                        Priority::Info,
+                        &NOTIFICATIONS_RECORD_WRITTEN_AGAIN,
+                        format_args!("{} is written again", self.path.display()),
+                    );
                 }
                 self.failing = false;
                 self.pacer.written(now);
             }
             Err(error) => {
                 if !self.failing {
-                    say(
+                    atomos_journal::say(
                         Priority::Error,
-                        &format!("{}; tried again each second", atomos_error::said(&error)),
+                        &NOTIFICATIONS_RECORD_NOT_WRITTEN,
+                        format_args!("{}; tried again each second", atomos_error::said(&error)),
                     );
                 }
                 self.failing = true;
@@ -183,9 +196,10 @@ fn run() -> Result<Infallible, Error> {
     let state = directories.base(Base::State).map_err(Error::NoState)?;
     let path = record::path(state);
     let store = record::load(&path).unwrap_or_else(|error| {
-        say(
+        atomos_journal::say(
             Priority::Warning,
-            &format!(
+            &NOTIFICATIONS_RECORD_NOT_READ,
+            format_args!(
                 "{}; starting with no notifications",
                 atomos_error::said(&error)
             ),
@@ -212,9 +226,10 @@ fn run() -> Result<Infallible, Error> {
     handle.insert_source(signals, |signal, stop: &mut Option<Signal>| {
         *stop = Some(signal);
     })?;
-    say(
+    atomos_journal::say(
         Priority::Info,
-        &format!(
+        &NOTIFICATIONS_SERVING,
+        format_args!(
             "serving {} notification(s) from {}",
             store.notifications().len(),
             path.display()
@@ -237,7 +252,11 @@ fn run() -> Result<Infallible, Error> {
         daemon.write(Instant::now());
     }
     let signal = served?;
-    say(Priority::Notice, &format!("stopping, as {signal} asked"));
+    atomos_journal::say(
+        Priority::Notice,
+        &NOTIFICATIONS_STOPPING,
+        format_args!("stopping, as {signal} asked"),
+    );
     // Ended here, the loop -- and with it the block of the stop signals --
     // still held: one more that came while it stopped, a second SIGTERM or
     // Ctrl-C, is read by nobody, rather than delivered as the block is
@@ -290,15 +309,4 @@ fn now_us() -> i64 {
         .map_or(0, |since| {
             i64::try_from(since.as_micros()).unwrap_or(i64::MAX)
         })
-}
-
-/// `text` said at `priority` in the process's journal, from the line that
-/// calls it (§5d rule 27, decision 0256).
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-fn say(priority: Priority, text: &str) {
-    atomos_journal::record(&atomos_journal::entry::Entry::unidentified(priority, text));
 }

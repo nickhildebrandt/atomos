@@ -14,8 +14,8 @@
 
 use std::sync::Once;
 
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
+use atomos_journal::{Journal, Priority};
 
 /// Where the resource's language definitions are.
 pub const LANGUAGES: &str = "/de/ts13/atomos/TextEditor/language-specs";
@@ -46,15 +46,18 @@ pub fn register() -> Result<(), glib::Error> {
     Ok(())
 }
 
-/// Says where the resource could not be registered: nftables, unit files
-/// and OpenSSH's configuration are shown without highlighting, and
-/// printing uses GtkSourceView's default scheme.
-pub fn loaded(registered: Result<(), glib::Error>) {
+/// Says in `journal` where the resource could not be registered: nftables,
+/// unit files and OpenSSH's configuration are shown without highlighting,
+/// and printing uses GtkSourceView's default scheme.
+pub fn loaded(registered: Result<(), glib::Error>, journal: &mut dyn Journal) {
     if let Err(error) = registered {
-        journal::failed(
+        journal.say(
             Priority::Warning,
-            "the languages and the printing scheme could not be loaded",
-            &error,
+            &APP_RESOURCES_NOT_REGISTERED,
+            format_args!(
+                "the languages and the printing scheme could not be loaded: {}",
+                atomos_error::said(&error)
+            ),
         );
     }
 }
@@ -70,6 +73,9 @@ pub fn prepend_search_paths() {
 
 #[cfg(test)]
 mod tests {
+    use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
+    use atomos_journal::{Priority, Recording};
+
     use super::{LANGUAGES, SCHEMES, loaded, register};
 
     /// Each file the manifest lists is found at its path once the resource
@@ -111,16 +117,31 @@ mod tests {
                 "{path} holds no {root}"
             );
         }
-        loaded(Ok(()));
+        let mut journal = Recording::default();
+        loaded(Ok(()), &mut journal);
+        assert_eq!(journal.said(), Vec::<&str>::new(), "a resource registered");
     }
 
-    /// A resource GIO refuses is said through the journal and nothing else
-    /// happens. Technique: error injection; oracle: the call returns.
+    /// A resource GIO refuses is said through the journal, once, as the
+    /// catalogue's resources not registered, and nothing else happens.
+    /// Technique: error injection; oracle: the call returns, and the
+    /// journal's entries by their message.
     #[test]
     fn a_resource_not_registered_is_said_and_nothing_else_happens() {
-        loaded(Err(glib::Error::new(
-            gio::ResourceError::Internal,
-            "not a resource",
-        )));
+        let mut journal = Recording::default();
+        loaded(
+            Err(glib::Error::new(
+                gio::ResourceError::Internal,
+                "not a resource",
+            )),
+            &mut journal,
+        );
+        assert_eq!(journal.said(), [APP_RESOURCES_NOT_REGISTERED.name]);
+        assert_eq!(journal.entries[0].priority, Priority::Warning);
+        assert!(
+            journal.entries[0].text.ends_with("not a resource"),
+            "{}",
+            journal.entries[0].text
+        );
     }
 }

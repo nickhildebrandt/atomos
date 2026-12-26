@@ -23,6 +23,7 @@ use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::{Headless, NAME};
 use atomos_compositor::session::Session;
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::COMPOSITOR_DIAGNOSIS;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::{xdg_positioner, xdg_wm_base};
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
@@ -298,6 +299,7 @@ fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
         assert!(
             switched.contains(&(
                 Priority::Notice,
+                &COMPOSITOR_DIAGNOSIS,
                 format!("the diagnosis of clients' ends and of each frame is {now}")
             )),
             "{switched:?}"
@@ -307,8 +309,8 @@ fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
             .session
             .take_said()
             .into_iter()
-            .filter(|(priority, _)| *priority == Priority::Debug)
-            .map(|(_, line)| line)
+            .filter(|(priority, _, _)| *priority == Priority::Debug)
+            .map(|(_, _, line)| line)
             .collect();
         if !on {
             assert_eq!(debug, Vec::<String>::new());

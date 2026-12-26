@@ -37,6 +37,10 @@ use atomos_compositor::session::{Drawing, Error, Flip, Head, Rendered, Screen, S
 use atomos_compositor::time::{Monotonic, now_us};
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_MONITORS_LAID_OUT, COMPOSITOR_SCREEN_FAILURE, COMPOSITOR_SCREEN_ON,
+    COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
+};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1;
@@ -967,9 +971,13 @@ fn a_monitor_unplugged_takes_its_output_and_brings_its_windows_onto_the_primary(
     // The window, on no monitor now, is centred on the primary.
     assert_eq!(first_window(&world).location, Point::new(140, 105));
     assert!(world.session.clock_of("RIGHT-1").is_none());
-    let said = world.session.take_said();
+    let said = common::named(world.session.take_said());
     assert!(
-        said.contains(&(Priority::Notice, String::from("the monitors are LEFT-1"))),
+        said.contains(&(
+            Priority::Notice,
+            COMPOSITOR_MONITORS_LAID_OUT.name,
+            String::from("the monitors are LEFT-1")
+        )),
         "{said:?}"
     );
     // Plugged in again: an output of its own once more, the global of the
@@ -1077,11 +1085,12 @@ fn a_screen_without_hot_plug_says_none_and_a_failure_is_said_whole() {
     world
         .session
         .say_failure("the monitors could not be read", &failure);
-    let said = world.session.take_said();
+    let said = common::named(world.session.take_said());
     assert_eq!(
         said.last(),
         Some(&(
             Priority::Warning,
+            COMPOSITOR_SCREEN_FAILURE.name,
             String::from(
                 "the monitors could not be read: the display's file descriptor failed: the card is gone"
             )
@@ -1165,7 +1174,7 @@ fn a_screen_of_one_head_that_cannot_be_plugged_reads_nothing_anew() {
         !session
             .take_said()
             .iter()
-            .any(|(_, line)| line.starts_with("the monitors are")),
+            .any(|(_, message, _)| *message == &COMPOSITOR_MONITORS_LAID_OUT),
     );
 }
 
@@ -1219,11 +1228,14 @@ fn the_global_of_a_monitor_gone_may_be_bound_until_its_time_is_up() {
 
 /// The session sent away from the front by `stand_in` and back to it; what
 /// it said meanwhile.
-fn away_and_back(world: &mut World<Pair>, stand_in: &LogindStandIn) -> Vec<(Priority, String)> {
+fn away_and_back(
+    world: &mut World<Pair>,
+    stand_in: &LogindStandIn,
+) -> Vec<(Priority, &'static str, String)> {
     let mut heard = Vec::new();
     for (active, said) in [
-        (false, "the session left the front"),
-        (true, "the session is in front again"),
+        (false, COMPOSITOR_SESSION_AWAY.name),
+        (true, COMPOSITOR_SESSION_IN_FRONT.name),
     ] {
         stand_in.say(Say::Active(active, !active));
         let started = std::time::Instant::now();
@@ -1232,8 +1244,8 @@ fn away_and_back(world: &mut World<Pair>, stand_in: &LogindStandIn) -> Vec<(Prio
                 .session
                 .read_logind(world.now_us())
                 .expect("logind read");
-            let lines = world.session.take_said();
-            let done = lines.iter().any(|(_, line)| line == said);
+            let lines = common::named(world.session.take_said());
+            let done = lines.iter().any(|(_, message, _)| *message == said);
             heard.extend(lines);
             if done {
                 break;
@@ -1264,6 +1276,7 @@ fn a_monitor_plugged_while_the_session_was_away_is_shown_when_it_comes_back() {
     assert!(
         said.contains(&(
             Priority::Warning,
+            COMPOSITOR_SCREEN_FAILURE.name,
             String::from(
                 "the monitors could not be read again: the display's file descriptor failed: the card is gone"
             )
@@ -1613,8 +1626,9 @@ fn a_kiosk_s_monitors_blank_together_and_one_plugged_while_off_stays_off_until_i
     world.session.take_said();
     world.tap(KEY_A);
     assert!(!world.session.is_blanked());
-    assert!(world.session.take_said().contains(&(
+    assert!(common::named(world.session.take_said()).contains(&(
         Priority::Info,
+        COMPOSITOR_SCREEN_ON.name,
         "the screen is on again: input woke it".to_owned()
     )));
     let until = std::time::Instant::now() + Timeout::Answer.duration();

@@ -23,6 +23,9 @@ use atomos_forecasts::forecast::{Forecast, Step};
 use atomos_forecasts::interface::{DESCRIPTION, INTERFACE};
 use atomos_forecasts::program::{CONNECTIONS_A_USER, LONGEST_RUN, Serving, run, serve};
 use atomos_forecasts::service::Service;
+use atomos_journal::Priority;
+use atomos_journal::message::forecasts::FORECASTS_SERVICE_NOT_STARTED;
+use atomos_journal::message::journal::CONNECTION_NOT_ACCEPTED;
 use atomos_testkit::published::Published;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
@@ -161,7 +164,11 @@ fn a_forecast_is_asked_over_varlink_and_given_for_the_cell_alone() {
     assert_eq!(published.heard().len(), 1);
     drop((client, other));
     served.ended();
-    assert!(!said.lines().contains("59.913"), "{}", said.lines());
+    assert!(
+        !said.every_text().contains("59.913"),
+        "{}",
+        said.every_text()
+    );
 }
 
 #[test]
@@ -309,15 +316,19 @@ fn connections_past_a_user_s_bound_are_answered_too_many_and_closed() {
     served.ended();
 }
 
+/// The text of the one entry `said` holds, an error of a start refused.
+fn not_started(said: &Said) -> String {
+    assert_eq!(said.said(), [FORECASTS_SERVICE_NOT_STARTED.name]);
+    said.texts(&FORECASTS_SERVICE_NOT_STARTED, Priority::Error)
+        .swap_remove(0)
+}
+
 #[test]
 fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
     let said = Said::default();
     let passwd = std::path::Path::new(atomos_forecasts::accounts::PASSWD);
     assert_eq!(run(None, (None, passwd), SERVING, &said.journal()), 1);
-    assert_eq!(
-        said.lines(),
-        "<3>atomos-forecasts: it is started by its socket alone, and systemd handed it none\n"
-    );
+    not_started(&said);
     // Short, as the client and the loop reach the socket by its path, which
     // must fit an address (CONTRIBUTING.md §5d rule 31).
     let directory = atomos_testkit::shallow::directory("forecasts").expect("a directory");
@@ -332,11 +343,9 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
         ),
         1
     );
-    assert_eq!(
-        said.lines(),
-        "<3>atomos-forecasts: it keeps its forecasts in the cache directory systemd names, and \
-         systemd named none (CACHE_DIRECTORY)\n"
-    );
+    // Said by the variable systemd names it by.
+    let refused = not_started(&said);
+    assert!(refused.contains("(CACHE_DIRECTORY)"), "{refused}");
     // Handed both, it first takes away a forecast its person last asked
     // for a day ago, and the person's directory left empty, then serves --
     // what is held, which asks MET nothing -- and ends once idle. The
@@ -396,13 +405,14 @@ fn the_program_is_started_by_its_socket_with_its_cache_or_says_why_not() {
         ),
         1
     );
-    assert_eq!(
-        said.lines(),
-        format!(
-            "<3>atomos-forecasts: it holds forecasts for the persons of the machine's accounts, \
-             and {} could not be read: entity not found\n",
+    // Said by the file, and the kind of the fault.
+    let refused = not_started(&said);
+    assert!(
+        refused.ends_with(&format!(
+            " {} could not be read: entity not found",
             unreadable.display()
-        )
+        )),
+        "{refused}"
     );
     // Accounts it could not read end it before it sweeps: nothing is taken.
     for kept in [&before, &removed, &person] {
@@ -496,13 +506,15 @@ fn a_socket_that_cannot_accept_is_said_waited_out_and_left_once_idle() {
     let cache = tempfile::tempdir().expect("a directory");
     let service = service(cache.path(), &Published::start(), &Moved::new(), &said);
     serve(&listener, &Arc::new(service), SERVING, &said.journal());
+    // The run of failures said from its first, a warning -- a socket whose
+    // peer is gone wants nothing of the machine's -- by the socket and the
+    // cause.
+    let failed = said.texts(&CONNECTION_NOT_ACCEPTED, Priority::Warning);
+    assert_eq!(said.said().first(), Some(&CONNECTION_NOT_ACCEPTED.name));
     assert!(
-        said.lines().starts_with(
-            "<4>atomos-forecasts: its socket: a connection could not be accepted, 1 time(s) in a \
-             row: Invalid argument"
-        ),
-        "{}",
-        said.lines()
+        failed[0].starts_with("its socket: ")
+            && failed[0].contains(&format!(": {}", std::io::Error::from_raw_os_error(22))),
+        "{failed:?}"
     );
 }
 

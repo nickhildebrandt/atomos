@@ -15,6 +15,7 @@ use std::time::Duration;
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_journal::message::settingsd::SETTINGSD_SERVING;
 use atomos_journal::notify::Supervisor;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
@@ -321,7 +322,7 @@ impl Machine {
         let mut machine = Self::start(setup);
         match machine
             .journal
-            .said_unless_ended("serving de.ts13.atomos.SettingsDaemon")
+            .said_unless_ended(&SETTINGSD_SERVING, "serving de.ts13.atomos.SettingsDaemon")
         {
             Outcome::Said => machine,
             Outcome::Ended => {

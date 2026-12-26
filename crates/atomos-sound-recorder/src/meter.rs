@@ -12,6 +12,7 @@
 //! are shown and dropped as they are hidden, and its pipeline stops with
 //! it. Nothing is written.
 
+use atomos_journal::message::sound_recorder::SOUND_RECORDER_LEVEL_NOT_MEASURED;
 use atomos_sound_recorder_model::peaks::amplitude;
 use gstreamer::prelude::*;
 
@@ -64,10 +65,13 @@ impl Meter {
                     heard(peak);
                 }
                 if let gstreamer::MessageView::Error(failure) = message.view() {
-                    atomos_desktop_kit::journal::failed(
+                    atomos_journal::say(
                         atomos_journal::Priority::Warning,
-                        "a microphone's level cannot be measured",
-                        &failure.error(),
+                        &SOUND_RECORDER_LEVEL_NOT_MEASURED,
+                        format_args!(
+                            "a microphone's level cannot be measured: {}",
+                            atomos_error::said(&failure.error())
+                        ),
                     );
                 }
                 glib::ControlFlow::Continue

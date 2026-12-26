@@ -19,6 +19,7 @@ pub mod row;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_journal::message::text_editor::TEXT_EDITOR_DOCUMENT_NOT_READ;
 
 use crate::document::Document;
 use crate::language_dialog::Query;
@@ -104,10 +105,14 @@ impl EncodingDialog {
             // its page shows (`Document::failure`), said to the journal here.
             document.until_idle().await;
             if let Err(error) = document.reload(Some(charset.as_str())).await {
-                atomos_desktop_kit::journal::failed(
+                atomos_journal::say(
                     atomos_journal::Priority::Warning,
-                    "reading a document in another encoding",
-                    &error,
+                    &TEXT_EDITOR_DOCUMENT_NOT_READ,
+                    format_args!(
+                        "{} could not be read again as {charset}: {}",
+                        document.title(),
+                        atomos_error::said(&error)
+                    ),
                 );
             }
         });

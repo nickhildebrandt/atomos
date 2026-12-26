@@ -92,6 +92,17 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_directories::Directories;
 use atomos_error::said;
 use atomos_journal::Priority;
+use atomos_journal::message::settingsd::{
+    SETTINGSD_BACKLIGHT_PASSED_OVER, SETTINGSD_CALL_REFUSED, SETTINGSD_DELAYS_CHANGED,
+    SETTINGSD_DOCKED_UNKNOWN, SETTINGSD_IDLE_PHASE_REACHED, SETTINGSD_IDLENESS_UNWATCHED,
+    SETTINGSD_INHIBITORS_CHANGED, SETTINGSD_INHIBITORS_UNKNOWN, SETTINGSD_LID_MOVED,
+    SETTINGSD_LOGIND_MOVED, SETTINGSD_LOGIND_READ_AGAIN, SETTINGSD_LOGIND_UNREAD,
+    SETTINGSD_MACHINE_SUSPENDING, SETTINGSD_MACHINE_WOKE, SETTINGSD_NO_PANEL_BACKLIGHT,
+    SETTINGSD_PANEL_BACKLIGHT_CHOSEN, SETTINGSD_PANEL_LEVEL_NOT_SET,
+    SETTINGSD_POWER_SERVICE_ABSENT, SETTINGSD_POWER_SERVICE_LOST,
+    SETTINGSD_POWER_STATE_PASSED_OVER, SETTINGSD_SERVING, SETTINGSD_SESSION_LOCKING,
+    SETTINGSD_VIRTUALISATION_UNKNOWN,
+};
 use atomos_journal::notify::Supervisor;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
@@ -436,9 +447,9 @@ impl Daemon {
         };
         daemon.apply(effects, journal)?;
         daemon.bluetooth_held(journal);
-        say(
-            journal,
+        journal.say(
             Priority::Info,
+            &SETTINGSD_SERVING,
             format_args!(
                 "serving {} for the session {}: dim, lock, blank, warning and suspend after {}",
                 interface::NAME,
@@ -483,9 +494,9 @@ impl Daemon {
             for heard in heard {
                 let effects = match heard {
                     Heard::Idled(phase) => {
-                        say(
-                            journal,
+                        journal.say(
                             Priority::Info,
+                            &SETTINGSD_IDLE_PHASE_REACHED,
                             format_args!("idle: {}", phase.word()),
                         );
                         // Dimmed from the level the panel has, which keys
@@ -570,9 +581,9 @@ impl Daemon {
         why: &str,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
-        say(
-            journal,
+        journal.say(
             Priority::Warning,
+            &SETTINGSD_LOGIND_READ_AGAIN,
             format_args!("{why}: logind's state read again, and the count starts again"),
         );
         let effects = self.count_again()?;
@@ -626,9 +637,9 @@ impl Daemon {
         owner: Option<String>,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
-        say(
-            journal,
+        journal.say(
             Priority::Notice,
+            &SETTINGSD_LOGIND_MOVED,
             format_args!(
                 "logind's name is held by {}",
                 owner.as_deref().unwrap_or("nobody")
@@ -740,9 +751,9 @@ impl Daemon {
                 let effects = match told {
                     Told::Inhibitors => {
                         let (idle, sleep) = inhibitors(&mut self.system, self.uid, journal);
-                        say(
-                            journal,
+                        journal.say(
                             Priority::Info,
+                            &SETTINGSD_INHIBITORS_CHANGED,
                             format_args!("held back by inhibitors: idle {idle}, sleep {sleep}"),
                         );
                         self.state.conditions_changed(Conditions {
@@ -760,9 +771,9 @@ impl Daemon {
                         ..conditions
                     }),
                     Told::Lid(closed) => {
-                        say(
-                            journal,
+                        journal.say(
                             Priority::Info,
+                            &SETTINGSD_LID_MOVED,
                             format_args!("the lid {}", if closed { "closed" } else { "opened" }),
                         );
                         let docked = closed && docked(&mut self.system, journal);
@@ -770,9 +781,9 @@ impl Daemon {
                     }
                     Told::Sleeping(true) => Vec::new(),
                     Told::Sleeping(false) => {
-                        say(
-                            journal,
+                        journal.say(
                             Priority::Info,
+                            &SETTINGSD_MACHINE_WOKE,
                             "the machine woke: the count starts again",
                         );
                         self.count_again()?
@@ -915,9 +926,9 @@ impl Daemon {
                     let effects = self.state.power_changed(power);
                     self.apply(effects, journal)?;
                 }
-                Err(why) => say(
-                    journal,
+                Err(why) => journal.say(
                     Priority::Warning,
+                    &SETTINGSD_POWER_STATE_PASSED_OVER,
                     format_args!("the power service's state is passed over: {why}"),
                 ),
             }
@@ -930,9 +941,9 @@ impl Daemon {
         drop(connection);
         if self.power_ran {
             self.power_unran = false;
-            say(
-                journal,
+            journal.say(
                 Priority::Notice,
+                &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
                 format_args!(
                     "the power service's subscription ended ({why}): subscribed again at once, the battery as it last said until it says its state"
                 ),
@@ -941,18 +952,18 @@ impl Daemon {
         }
         if !refused && !self.power_unran {
             self.power_unran = true;
-            say(
-                journal,
+            journal.say(
                 Priority::Notice,
+                &SETTINGSD_POWER_SUBSCRIBED_AGAIN,
                 format_args!(
                     "the power service's subscription ended ({why}) before it said its state: subscribed once more"
                 ),
             );
             return self.subscribe(journal);
         }
-        say(
-            journal,
+        journal.say(
             Priority::Warning,
+            &SETTINGSD_POWER_SERVICE_LOST,
             format_args!(
                 "the power service is gone ({why}) before it said its state: the battery is not known, asked no more"
             ),
@@ -971,9 +982,9 @@ impl Daemon {
         let stream = match UnixStream::connect(&self.power_place) {
             Ok(stream) => stream,
             Err(error) => {
-                say(
-                    journal,
+                journal.say(
                     Priority::Notice,
+                    &SETTINGSD_POWER_SERVICE_ABSENT,
                     format_args!(
                         "the power service at {} is not there ({}): the battery is not known, asked no more",
                         self.power_place.display(),
@@ -1008,7 +1019,11 @@ impl Daemon {
                     let _refused = self.set_level(&backlight, level, journal)?;
                 }
                 Effect::Lock => {
-                    say(journal, Priority::Info, "locking the session");
+                    journal.say(
+                        Priority::Info,
+                        &SETTINGSD_SESSION_LOCKING,
+                        "locking the session",
+                    );
                     let call = logind::lock(&self.session_path)?;
                     self.called(Bus::System, &call, journal);
                 }
@@ -1017,9 +1032,9 @@ impl Daemon {
                     self.called(Bus::System, &call, journal);
                 }
                 Effect::Suspend => {
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Notice,
+                        &SETTINGSD_MACHINE_SUSPENDING,
                         "suspending the machine: nobody used it",
                     );
                     let call = logind::suspend()?;
@@ -1042,9 +1057,9 @@ impl Daemon {
                 // Published below, with the battery's.
                 Effect::Display(_) | Effect::Brightness(_) => {}
                 Effect::Delays(delays) => {
-                    say(
-                        journal,
+                    journal.say(
                         Priority::Info,
+                        &SETTINGSD_DELAYS_CHANGED,
                         format_args!(
                             "dim, lock, blank, warning and suspend after {}",
                             self.state.delays()
@@ -1084,9 +1099,9 @@ impl Daemon {
             .call(&call, ANSWER)
             .map(drop)
             .inspect_err(|error| {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &SETTINGSD_PANEL_LEVEL_NOT_SET,
                     format_args!(
                         "logind did not set the panel's level to {level}: {}",
                         said(error)
@@ -1111,9 +1126,9 @@ impl Daemon {
             Ok(answer) => Some(answer),
             Err(error) => {
                 let member = call.member().map_or_default(|member| -> &str { member });
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &SETTINGSD_CALL_REFUSED,
                     format_args!("{member} was refused: {}", said(&error)),
                 );
                 None
@@ -1194,9 +1209,9 @@ fn conditions(
         .and_then(|call| call.on(system, ANSWER))
         .map_or_else(
             |error| {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &SETTINGSD_VIRTUALISATION_UNKNOWN,
                     format_args!(
                         "systemd did not say whether the machine is virtual, taken as not: {}",
                         said(&error)
@@ -1225,9 +1240,9 @@ fn inhibitors(
     journal: &mut dyn atomos_journal::Journal,
 ) -> (bool, bool) {
     listed_inhibitors(system, uid).unwrap_or_else(|error| {
-        say(
-            journal,
+        journal.say(
             Priority::Warning,
+            &SETTINGSD_INHIBITORS_UNKNOWN,
             format_args!(
                 "logind did not list its inhibitors, none taken as held: {}",
                 said(&error)
@@ -1281,9 +1296,9 @@ fn lid_closed(system: &mut Connection) -> Result<bool, Error> {
 /// The session locked where logind's state could not be read, `error`
 /// said: a lid closed unseen is not to leave it open.
 fn unread(error: &Error, journal: &mut dyn atomos_journal::Journal) -> Vec<Effect> {
-    say(
-        journal,
+    journal.say(
         Priority::Warning,
+        &SETTINGSD_LOGIND_UNREAD,
         format_args!(
             "logind's state could not be read, so the session is locked: {}",
             said(error)
@@ -1305,9 +1320,9 @@ fn docked(system: &mut Connection, journal: &mut dyn atomos_journal::Journal) ->
         )
         .map_or_else(
             |error| {
-                say(
-                    journal,
+                journal.say(
                     Priority::Warning,
+                    &SETTINGSD_DOCKED_UNKNOWN,
                     format_args!(
                         "logind did not say whether the machine is docked, taken as not: {}",
                         said(&error)
@@ -1331,9 +1346,9 @@ fn panel(backlights: &Path, journal: &mut dyn atomos_journal::Journal) -> Option
             .err()
             .map(|error| (&found.name, error))
     }) {
-        say(
-            journal,
+        journal.say(
             Priority::Warning,
+            &SETTINGSD_BACKLIGHT_PASSED_OVER,
             format_args!(
                 "the backlight {} is passed over: {}",
                 unread.0,
@@ -1346,9 +1361,9 @@ fn panel(backlights: &Path, journal: &mut dyn atomos_journal::Journal) -> Option
         Some((panel, level))
     });
     match &panel {
-        Some((panel, level)) => say(
-            journal,
+        Some((panel, level)) => journal.say(
             Priority::Info,
+            &SETTINGSD_PANEL_BACKLIGHT_CHOSEN,
             format_args!(
                 "the panel's backlight is {} ({}, {} levels above a floor of {}, scale {}), at level {level}",
                 panel.name(),
@@ -1358,9 +1373,9 @@ fn panel(backlights: &Path, journal: &mut dyn atomos_journal::Journal) -> Option
                 panel.scale().word()
             ),
         ),
-        None => say(
-            journal,
+        None => journal.say(
             Priority::Info,
+            &SETTINGSD_NO_PANEL_BACKLIGHT,
             "the machine has no backlight it can set",
         ),
     }
@@ -1374,9 +1389,9 @@ fn idling(
     journal: &mut dyn atomos_journal::Journal,
 ) -> Result<Option<Idling>, Error> {
     let Some(compositor) = compositor else {
-        say(
-            journal,
+        journal.say(
             Priority::Notice,
+            &SETTINGSD_IDLENESS_UNWATCHED,
             "the compositor handed the daemon no connection (WAYLAND_SOCKET), and the idle notifier is served on none other: nothing dims, locks or suspends by idleness (roadmap M22.71)",
         );
         return Ok(None);
@@ -1384,9 +1399,9 @@ fn idling(
     match Idling::over(compositor) {
         Ok(idling) => Ok(Some(idling)),
         Err(idling::Error::Missing(what)) => {
-            say(
-                journal,
+            journal.say(
                 Priority::Notice,
+                &SETTINGSD_IDLENESS_UNWATCHED,
                 format_args!(
                     "the compositor offers no {what}: nothing dims, locks or suspends by idleness until it does (roadmap M22.71)"
                 ),
@@ -1420,22 +1435,4 @@ fn read_level(root: &Path, panel: &Backlight) -> Option<u32> {
     std::fs::read_to_string(backlight::level_file(root, panel))
         .ok()
         .and_then(|text| backlight::read(&text).ok())
-}
-
-/// Says `text` to the journal at `priority`, as the daemon's entry, from
-/// the line that calls it (§5d rule 27, decision 0256).
-#[track_caller]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "free text of a program not yet converted to the journal's catalogue: a debt of ci/journal-unidentified.tsv (CONTRIBUTING.md §5d rule 27)"
-)]
-pub fn say(
-    journal: &mut dyn atomos_journal::Journal,
-    priority: Priority,
-    text: impl std::fmt::Display,
-) {
-    journal.record(&atomos_journal::entry::Entry::unidentified(
-        priority,
-        &format!("atomos-settingsd: {text}"),
-    ));
 }

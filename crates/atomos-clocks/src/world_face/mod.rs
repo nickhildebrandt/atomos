@@ -22,8 +22,8 @@ mod imp;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
+use atomos_journal::message::clocks::CLOCKS_WORLD_CLOCK_LEFT_OUT;
 use atomos_places::Place;
 
 use crate::clock::Clock;
@@ -297,9 +297,10 @@ impl WorldFace {
 fn known(identifier: &str) -> Option<&'static Place> {
     let place = places::place(identifier);
     if place.is_none() {
-        journal::say(
+        atomos_journal::say(
             Priority::Warning,
-            &format!("the world clock of {identifier} is left out: no such place is known"),
+            &CLOCKS_WORLD_CLOCK_LEFT_OUT,
+            format_args!("the world clock of {identifier} is left out: no such place is known"),
         );
     }
     place
@@ -310,10 +311,14 @@ fn known(identifier: &str) -> Option<&'static Place> {
 fn made((place, zone): Located, clock: &Clock) -> Option<WorldItem> {
     zone.map(|zone| WorldItem::new(place, zone, clock))
         .inspect_err(|error| {
-            journal::failed(
+            atomos_journal::say(
                 Priority::Warning,
-                &format!("the world clock of {} is left out", place.identifier),
-                error,
+                &CLOCKS_WORLD_CLOCK_LEFT_OUT,
+                format_args!(
+                    "the world clock of {} is left out: {}",
+                    place.identifier,
+                    atomos_error::said(error)
+                ),
             );
         })
         .ok()

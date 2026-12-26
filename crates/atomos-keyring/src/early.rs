@@ -289,7 +289,7 @@ fn serve_from(
         };
         match accept(left) {
             Ok(mut stream) => {
-                if let Some((priority, line)) = backoff.accepted(SOCKET) {
+                if let Some((priority, _, line)) = backoff.accepted(SOCKET) {
                     say!(priority, "{line}");
                 }
                 match give(&mut stream, &mut giving) {
@@ -314,7 +314,7 @@ fn serve_from(
             Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => return Err(error),
             Err(error) => {
                 let (waited, said) = backoff.failed(SOCKET, &error);
-                if let Some((priority, line)) = said {
+                if let Some((priority, _, line)) = said {
                     say!(priority, "{line}");
                 }
                 pause(waited.min(left));

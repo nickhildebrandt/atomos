@@ -72,6 +72,11 @@ use atomos_dbus::connection::{
     self, Connection, NAME_HAS_NO_OWNER, NO_REPLY, REPLY_TIMEOUT, SERVICE_UNKNOWN,
 };
 use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_MANAGER_AWAITED, COMPOSITOR_NESTED, COMPOSITOR_SESSION_NOT_STARTED,
+    COMPOSITOR_SESSION_START_ABANDONED, COMPOSITOR_SESSION_STARTED,
+};
 use atomos_systemd_client::Call;
 use atomos_systemd_client::manager::{self, Job, Mode};
 
@@ -185,7 +190,7 @@ fn held<T>(asked: Result<T, atomos_systemd_client::Error>) -> Result<bool, Error
 /// Asks the person's service manager on the bus at `address` to start
 /// `target`, waiting for the manager where nobody holds its name -- from
 /// the first time it was found missing, `bound` at the most -- unless
-/// `interlock` was closed first; every line said through `say`. Returns
+/// `interlock` was closed first; every entry said through `record`. Returns
 /// once the manager answered, the end closed the start, or the start
 /// failed.
 pub fn start(
@@ -193,39 +198,42 @@ pub fn start(
     target: &str,
     interlock: &Interlock,
     bound: Duration,
-    mut say: impl FnMut(Priority, &str),
+    mut record: impl FnMut(&Entry<'_>),
 ) {
-    match started(address, target, interlock, bound, &mut say) {
-        Ok(Started::Asked) => say(
+    match started(address, target, interlock, bound, &mut record) {
+        Ok(Started::Asked) => record(&Entry::new(
             Priority::Info,
+            &COMPOSITOR_SESSION_STARTED,
             &format!(
                 "the person's graphical session starts: {target} starts in their service manager"
             ),
-        ),
-        Ok(Started::Closed) => say(
+        )),
+        Ok(Started::Closed) => record(&Entry::new(
             Priority::Info,
+            &COMPOSITOR_SESSION_START_ABANDONED,
             &format!("the person's graphical session ends before {target} was started"),
-        ),
-        Err(error) => say(
+        )),
+        Err(error) => record(&Entry::new(
             Priority::Error,
+            &COMPOSITOR_SESSION_NOT_STARTED,
             &format!(
                 "the person's graphical session could not be started, and none of its apps runs: \
                  {target} was not started: {}",
                 atomos_error::said(&error)
             ),
-        ),
+        )),
     }
 }
 
 /// The start of `target` asked of the manager on the bus at `address`,
 /// once it holds its name, within `bound` of the first time it did not,
-/// unless `interlock` is closed; the wait said through `say`.
+/// unless `interlock` is closed; the wait said through `record`.
 fn started(
     address: &str,
     target: &str,
     interlock: &Interlock,
     bound: Duration,
-    say: &mut impl FnMut(Priority, &str),
+    record: &mut impl FnMut(&Entry<'_>),
 ) -> Result<Started, Error> {
     let mut connection = Connection::open(address, REPLY_TIMEOUT)?;
     connection.add_match(&manager::owner_changed()?, REPLY_TIMEOUT)?;
@@ -242,13 +250,14 @@ fn started(
             }
         }
         let since = *waiting.get_or_insert_with(|| {
-            say(
+            record(&Entry::new(
                 Priority::Notice,
+                &COMPOSITOR_MANAGER_AWAITED,
                 &format!(
                     "the person's service manager is not on the session's bus: {target} starts \
                      once it is"
                 ),
-            );
+            ));
             Instant::now()
         });
         // Until the bus says the name is held: any other message, and the
@@ -274,24 +283,25 @@ fn started(
 /// compositor's first frame ([`Session::once_shown`]), on a thread of its
 /// own, unless `interlock` is closed first, waiting for the manager
 /// [`MANAGER_COMES`] at the most, where `session` is its session's display
-/// server; says [`NESTED`] where it is not. Every line said through `say`.
+/// server; says [`NESTED`] where it is not. Every entry said through
+/// `record`.
 pub fn begin<S: Screen>(
     session: &mut Session<S>,
     (address, target): (String, String),
     interlock: Interlock,
-    mut say: impl FnMut(Priority, &str) + Clone + Send + 'static,
+    mut record: impl FnMut(&Entry<'_>) + Clone + Send + 'static,
 ) {
     if !session.is_display_server() {
-        say(Priority::Info, NESTED);
+        record(&Entry::new(Priority::Info, &COMPOSITOR_NESTED, NESTED));
         return;
     }
     session.once_shown(move || {
-        let asking = say.clone();
+        let asking = record.clone();
         spawned(
             std::thread::Builder::new()
                 .name(String::from("starting"))
                 .spawn(move || start(&address, &target, &interlock, MANAGER_COMES, asking)),
-            say,
+            record,
         );
     });
 }
@@ -300,24 +310,27 @@ pub fn begin<S: Screen>(
 /// not be started: none of its apps runs, and the compositor serves on.
 fn spawned(
     thread: Result<std::thread::JoinHandle<()>, std::io::Error>,
-    mut say: impl FnMut(Priority, &str),
+    mut record: impl FnMut(&Entry<'_>),
 ) {
     if let Err(error) = thread {
-        say(
+        record(&Entry::new(
             Priority::Error,
+            &COMPOSITOR_SESSION_NOT_STARTED,
             &format!(
                 "the person's graphical session could not be started, and none of its apps runs: \
                  its start could not be asked on a thread of its own: {}",
                 atomos_error::said(&error)
             ),
-        );
+        ));
     }
 }
 
 #[cfg(test)]
 mod tests {
     use atomos_dbus::connection;
-    use atomos_journal::Priority;
+    use atomos_journal::entry::Entry;
+    use atomos_journal::message::compositor::COMPOSITOR_SESSION_NOT_STARTED;
+    use atomos_journal::{Journal as _, Priority, Recording};
 
     use super::{Error, Interlock, held, spawned, start_call, unheld};
 
@@ -382,27 +395,27 @@ mod tests {
 
     #[test]
     fn a_start_whose_thread_could_not_be_started_is_said() {
-        let mut said = Vec::new();
+        let mut said = Recording::default();
         spawned(
             Err(std::io::Error::from_raw_os_error(11)),
-            |priority, line: &str| said.push((priority, line.to_owned())),
+            |entry: &Entry<'_>| said.record(entry),
         );
-        assert_eq!(said.len(), 1, "{said:?}");
-        assert_eq!(said[0].0, Priority::Error);
+        assert_eq!(said.said(), [COMPOSITOR_SESSION_NOT_STARTED.name]);
+        assert_eq!(said.entries[0].priority, Priority::Error);
+        // Why: its thread, with every cause.
         assert!(
-            said[0].1.starts_with(
-                "the person's graphical session could not be started, and none of its apps runs: \
-                 its start could not be asked on a thread of its own: "
-            ),
+            said.entries[0]
+                .text
+                .contains("its start could not be asked on a thread of its own: "),
             "{said:?}"
         );
         // A thread started says nothing here: its start says what it asked.
-        let mut quiet = Vec::new();
+        let mut quiet = Recording::default();
         spawned(
             std::thread::Builder::new().spawn(|| ()),
-            |priority, line: &str| quiet.push((priority, line.to_owned())),
+            |entry: &Entry<'_>| quiet.record(entry),
         );
-        assert_eq!(quiet, Vec::<(Priority, String)>::new());
+        assert_eq!(quiet, Recording::default());
     }
 
     #[test]

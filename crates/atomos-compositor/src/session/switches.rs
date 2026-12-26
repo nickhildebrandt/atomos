@@ -6,6 +6,10 @@
 //! each off as the session starts, and said as it is switched.
 
 use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_CLIENT_CONNECTION_ENDED, COMPOSITOR_DAMAGE_CHECK, COMPOSITOR_DIAGNOSIS,
+    COMPOSITOR_FRAME_DIAGNOSED, COMPOSITOR_PICTURES_DESTROYED,
+};
 use atomos_wayland::clients;
 
 use super::{Screen, Session};
@@ -31,11 +35,16 @@ impl<S: Screen> Session<S> {
     /// asked for a frame: the frame's own line follows when it is drawn.
     pub(super) fn diagnose_ends(&mut self, ended: &[clients::Ended], pictures_gone: usize) {
         for client in ended {
-            self.said.push((Priority::Debug, client.to_string()));
+            self.said.push((
+                Priority::Debug,
+                &COMPOSITOR_CLIENT_CONNECTION_ENDED,
+                client.to_string(),
+            ));
         }
         if pictures_gone > 0 {
             self.said.push((
                 Priority::Debug,
+                &COMPOSITOR_PICTURES_DESTROYED,
                 format!("{pictures_gone} surface(s) showing a picture destroyed"),
             ));
         }
@@ -49,6 +58,7 @@ impl<S: Screen> Session<S> {
         let now = if on { "on" } else { "off" };
         self.said.push((
             Priority::Notice,
+            &COMPOSITOR_DAMAGE_CHECK,
             format!("the check of every frame against it drawn whole is {now}"),
         ));
     }
@@ -59,6 +69,7 @@ impl<S: Screen> Session<S> {
     pub(super) fn diagnose_frame(&mut self, index: usize, took_us: i64, painted: &Painted) {
         self.said.push((
             Priority::Debug,
+            &COMPOSITOR_FRAME_DIAGNOSED,
             format!(
                 "a frame of {} drawn in {took_us} us: {} pixel(s) damaged, {} drawn, {} element(s)",
                 self.heads[index].name, painted.damaged, painted.drawn, painted.elements
@@ -76,6 +87,7 @@ impl<S: Screen> Session<S> {
         let now = if on { "on" } else { "off" };
         self.said.push((
             Priority::Notice,
+            &COMPOSITOR_DIAGNOSIS,
             format!("the diagnosis of clients' ends and of each frame is {now}"),
         ));
     }

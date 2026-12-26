@@ -38,6 +38,7 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_journal::message::compositor::COMPOSITOR_DMABUF_SERVED;
 use atomos_qemu::machine::Display;
 use atomos_testkit::qemu::{ClaimsTold, Machine, PoweredOn, plain, user_network, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -54,11 +55,12 @@ use crate::acceptance::desktop::{
     a_desktop_started, a_killed_compositor_takes_its_lock_s_record_back,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
     a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks,
-    an_ended_app_leaves_no_picture, as_ada, dmabuf_line, every_app_draws, from_power_on,
-    handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, served, spread,
-    the_compositor_s_cost, timed_by_fences,
+    an_ended_app_leaves_no_picture, as_ada, every_app_draws, from_power_on,
+    handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, spread,
+    the_compositor_s_cost,
 };
 use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
+use crate::acceptance::desktop_served::{dmabuf_line, served_as_watched, timed_by_fences};
 use crate::acceptance::frames::frames_of_a_session;
 use crate::acceptance::graphics_device::{
     the_console_stays_its_holder_s, the_graphics_device_is_the_compositor_s_alone,
@@ -98,8 +100,9 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
         told,
     } = powered_on.session();
     the_screen_s_console_claimed(&told);
-    the_compositor_s_cost(&machine, port, &at.join("keys/ssh-root"));
-    a_killed_compositor_takes_its_lock_s_record_back(&machine, port, &key);
+    let root = at.join("keys/ssh-root");
+    the_compositor_s_cost(port, &root);
+    a_killed_compositor_takes_its_lock_s_record_back(&machine, port, (&key, &root));
     a_session_that_cannot_start_gives_the_screen_to_the_consoles(&machine, port, &key);
     acceptance::desktop_shell::a_drawing_unit_that_fails_gives_the_screen_to_the_consoles(
         &machine,
@@ -133,8 +136,9 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
         told,
     } = powered_on.session();
     the_screen_s_console_claimed(&told);
-    the_compositor_s_cost(&machine, port, &at.join("keys/ssh-root"));
-    a_stopped_session_leaves_its_handover_frame(&machine, port, &key);
+    let root = at.join("keys/ssh-root");
+    the_compositor_s_cost(port, &root);
+    a_stopped_session_leaves_its_handover_frame(&machine, port, (&key, &root));
     acceptance::desktop_shell::the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
         &machine,
         port,
@@ -251,7 +255,12 @@ fn a_desktop_session_s_frames_drawn_by_their_damage_are_those_drawn_whole() {
     // session's apps draw and a sentence is typed -- and none differs.
     let at = workspace();
     let desktop = a_desktop_machine(&at).session();
-    frames_of_a_session(&desktop.machine, desktop.port, &desktop.key, true);
+    frames_of_a_session(
+        &desktop.machine,
+        desktop.port,
+        (&desktop.key, &at.join("keys/ssh-root")),
+        true,
+    );
 }
 
 #[test]
@@ -261,7 +270,12 @@ fn a_desktop_session_s_frames_measured() {
     // printed on lines that start with MEASURED 0155.
     let at = workspace();
     let desktop = a_desktop_machine(&at).session();
-    frames_of_a_session(&desktop.machine, desktop.port, &desktop.key, false);
+    frames_of_a_session(
+        &desktop.machine,
+        desktop.port,
+        (&desktop.key, &at.join("keys/ssh-root")),
+        false,
+    );
 }
 
 #[test]
@@ -840,7 +854,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         key,
         told,
     } = powered_on.session();
-    its_first_boot_holds_what_it_claims(&plain(told.said()));
+    its_first_boot_holds_what_it_claims(&plain(told.said()), port, &at.join("keys/ssh-root"));
     acceptance::journal::the_boot_said_no_error_and_its_sound_stack_no_warning(
         port,
         &at.join("keys/ssh-root"),
@@ -895,7 +909,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // (00-sessioncompose).
     acceptance::zone_change::a_change_of_zone_is_followed(port, &key, &at.join("keys/ssh-root"));
     acceptance::desktop_overview::the_overview_and_the_switcher(&machine, port, &key);
-    text_passes_between_two_apps(&machine, port, &key);
+    text_passes_between_two_apps(&machine, port, (&key, &at.join("keys/ssh-root")));
     acceptance::desktop::a_file_opened_in_files_opens_in_its_app(&machine, port, &key);
     acceptance::console::a_folder_s_action_opens_it_in_the_console(&machine, port, &key);
     acceptance::desktop_chromium::chromium_keeps_its_app_identity(port, &key);
@@ -962,39 +976,45 @@ fn its_start_said(powered_on: &PoweredOn<DesktopMachine>, at: &Path) {
     // The time is said for the reader of the run, and judged by nothing:
     // what a person waits is measured on a quiet machine (CONTRIBUTING.md
     // §5d rule 45), and this test shares its machine.
-    let after = served(powered_on.watched());
+    let after = served_as_watched(powered_on.watched());
     // From power-on to the first app's window, read from the screen only
     // once the compositor serves, so as not to slow the start measured
     // above: what the kiosk's power-on time is compared with.
-    let first_app =
-        acceptance::desktop::first_app_frame(powered_on.watched(), powered_on.powered_on(), after);
+    let first_app = acceptance::desktop_served::first_app_frame(
+        powered_on.watched(),
+        powered_on.powered_on(),
+        after,
+    );
     println!("the compositor served {after:?} after the kernel started");
     println!("the first app's window: {first_app:?} after power-on");
 }
 
 /// What `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`'s
 /// machine `said` of its first boot, held: DMA-BUF served, frames timed by
-/// their fences, the screen handed over, no kiosk's login, the manual and
-/// its browser, every claim it makes about itself, nothing failed to start.
+/// their fences -- the compositor's entries, read by root through `port`
+/// with `root`'s key --, the screen handed over, no kiosk's login, the
+/// manual and its browser, every claim it makes about itself, nothing
+/// failed to start.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-fn its_first_boot_holds_what_it_claims(said: &str) {
+fn its_first_boot_holds_what_it_claims(said: &str, port: u16, root: &Path) {
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
     // Mesa's Wayland platform in each app finds none to draw on, starts
     // again in software and draws into shared memory, and every app draws
     // as before (`every_app_draws`).
-    let dmabuf = dmabuf_line(said);
+    let (served_or_not, dmabuf) = dmabuf_line(port, root);
     assert!(
-        dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): ")
+        served_or_not == COMPOSITOR_DMABUF_SERVED.name
+            && dmabuf.contains("(zwp_linux_dmabuf_v1 version 5)")
             && dmabuf.ends_with(" formats and modifiers, sampled on the DRM device 226:0"),
-        "{dmabuf}"
+        "[{served_or_not}] {dmabuf}"
     );
     // Its frames are timed by their buffers' fences (M22.241): read at each
     // flip, the end of each frame's drawing is the frame clock's.
-    timed_by_fences(said);
+    timed_by_fences(port, root);
     it_handed_over(said);
     // A machine with a session for people never carries the kiosk's login
     // (M22.15): its unit is no unit systemd knows, held by the machine itself.
@@ -1172,7 +1192,7 @@ fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
     acceptance::pointer::the_pointer_moves_on_its_plane(
         &desktop.machine,
         desktop.port,
-        &desktop.key,
+        (&desktop.key, &at.join("keys/ssh-root")),
     );
     desktop
         .machine
@@ -1265,7 +1285,7 @@ fn the_desktop_s_time_from_the_kernel_s_start_to_the_compositor_serving() {
             .expect("a copy of the disk not yet started from");
         for (boot, boots) in [("the first time", &mut first), ("again", &mut again)] {
             let powered_on = a_desktop_started(&at, &one, &key);
-            let took = served(powered_on.watched());
+            let took = served_as_watched(powered_on.watched());
             let met = Contention::now();
             let stretch =
                 atomos_testkit::timed::slowest(&plain(&powered_on.watched().said()), took)
