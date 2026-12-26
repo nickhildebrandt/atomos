@@ -49,27 +49,31 @@ release_set() {
     fi
 }
 
-# The programs no image carries yet that a machine's test runs, one a line:
-# the package that builds it -- the program's name -- and the cargo profile
-# it would ship with. Read from atomos's one table of programs: the set
-# `tested`, which a crate declares with `tested_on_machines = true`
-# (crates/atomos-programs). The effect stage builds them after the programs
-# a release ships, in cargo runs of their own (`cargo xtask release
-# programs --tested`), so that the features cargo unifies for the release's
-# programs, and so their bytes, are the release's (stage_effect,
-# ci/legacy.sh); the release step never asks for them, and no package
-# carries them.
+# The programs no image carries yet that a machine's test runs, and the
+# tools of the build host's a machine's test runs, one a line: the package
+# that builds it -- the program's name --, the cargo profile it would ship
+# with, and the directory its role lays it in under an image's root, `-` for
+# a tool, which no image carries. Read from atomos's one table of programs:
+# the set `tested`, which a crate declares with `tested_on_machines = true`
+# (crates/atomos-programs), a program's beside `carried = false` and a
+# tool's beside `host = "tool"`. The effect stage builds them after the
+# programs a release ships, in cargo runs of their own, one a profile
+# (`cargo xtask release programs --tested`), so that the features cargo
+# unifies for the release's programs, and so their bytes, are the release's
+# (stage_effect, ci/legacy.sh); the machines' coverage builds them so for
+# measuring (coverage_machines); the release step never asks for them, and
+# no package carries them.
 #
 #   . ci/release-flags.sh; release_tested_programs <checkout>
 release_tested_programs() {
-    local table="$1/crates/atomos-programs/programs.tsv" program package profile set
+    local table="$1/crates/atomos-programs/programs.tsv" program package directory profile set
     if [ ! -r "$table" ]; then
         echo "release_tested_programs: the table of programs $table cannot be read" >&2
         return 1
     fi
-    while IFS=$'\t' read -r program package _ profile set; do
+    while IFS=$'\t' read -r program package directory profile set; do
         if [ "${program:0:1}" != "#" ] && [ "$set" = tested ]; then
-            printf '%s %s\n' "$package" "$profile"
+            printf '%s %s %s\n' "$package" "$profile" "$directory"
         fi
     done <"$table"
 }

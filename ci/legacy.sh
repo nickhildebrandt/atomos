@@ -5257,6 +5257,16 @@ coverage_machines() {
         LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw" \
             "$ATOMOS_CI_DRIVER" release programs --measured --target-dir "$build" \
             --messages "$machines/programs.json" || exit
+        # The programs no image carries and the tools that a machine's test
+        # runs, as the effect stage builds them -- by the one entry point, in
+        # cargo builds of their own, one a profile, after the release's
+        # (`release programs --tested`) --, built for measuring too, where
+        # the tests take them from. A unit that runs one is told the share
+        # and its counters are read back; a tool a test runs over SSH is told
+        # none, and counts nothing (atomos_engine::measured).
+        LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw" \
+            "$ATOMOS_CI_DRIVER" release programs --measured --tested --target-dir "$build" \
+            --messages "$machines/programs.json" || exit
         for target in "${order[@]}"; do
             cargo test --quiet -p "${target%%/*}" --test "${target#*/}" --features "${gated[$target]}" --no-run \
                 --message-format=json-render-diagnostics >>"$machines/programs.json" || exit
@@ -5916,40 +5926,45 @@ stage_effect() {
     # own. Built as a release ships them, by the one entry point: the
     # release step asks it again and takes these very bytes.
     release_built "L3-L4 tests" || return
-    # And the programs no image carries yet that a machine's test runs
-    # (the table's set `tested`): built as they would ship, by the one entry
-    # point with the release's flags, in cargo builds of their own after the
-    # release's, so that the programs a release ships keep the features
-    # cargo unified for them, and their bytes; the release step never asks
-    # for these, and no package carries them. A test takes one only through
-    # the table (atomos_programs::for_machines), which names a program
-    # built for no test.
-    if ! cargo_step "the programs no image carries that a machine's test runs, as they would ship" cargo \
+    # And the programs no image carries yet and the tools of the build
+    # host's that a machine's test runs (the table's set `tested`,
+    # ci/release-flags.sh's release_tested_programs): built as they would
+    # ship, by the one entry point with the release's flags, in cargo builds
+    # of their own, one a profile, after the release's, so that the programs
+    # a release ships keep the features cargo unified for them, and their
+    # bytes; the release step never asks for these, and no package carries
+    # them. A test takes one only through the table
+    # (atomos_testkit::measured::program), which names one built for no test.
+    if ! cargo_step "the programs no image carries and the tools that a machine's test runs, as they would ship" cargo \
          "$ATOMOS_CI_DRIVER" release programs --tested --target-dir "$REPO_ROOT/target"; then
         return
     fi
-    local tested package profile
+    local tested package profile directory
     local -A by_profile=()
     if ! tested="$(release_tested_programs "$REPO_ROOT")"; then
         fail "L3-L4 tests: the programs a machine's test runs could not be read from crates/atomos-programs/programs.tsv"
         return
     fi
-    while read -r package profile; do
+    while read -r package profile _; do
         [ -n "$package" ] && by_profile[$profile]+="${by_profile[$profile]:+ }$package"
     done <<<"$tested"
-    # And the crates each of them is built from, beside the release's
-    # (release_lay's crates): what `atomos` names beneath a program it lays
-    # into an image, which a machine's test lays them into too.
+    # And the crates each of those programs is built from, beside the
+    # release's (release_lay's crates): what `atomos` names beneath a program
+    # it lays into an image, which a machine's test lays them into too. A
+    # tool has no directory in an image (`-`), and no list.
     local named="" invocations=()
-    while read -r package profile; do
-        [ -n "$package" ] || continue
+    while read -r package _ directory; do
+        if [ -z "$package" ] || [ "$directory" = - ]; then
+            continue
+        fi
         named+="${named:+ }$package=$package"
     done <<<"$tested"
     # One cargo build a profile, as the entry point built them above.
     for profile in "${!by_profile[@]}"; do
         invocations+=("${by_profile[$profile]}")
     done
-    if [ ${#invocations[@]} -gt 0 ] && ! crates_listed "$REPO_ROOT" "$REPO_ROOT/target/release/crates" "$named" "${invocations[@]}"; then
+    # A tool alone names no program, and lists nothing.
+    if [ -n "$named" ] && ! crates_listed "$REPO_ROOT" "$REPO_ROOT/target/release/crates" "$named" "${invocations[@]}"; then
         fail "L3-L4 tests: the crates of the programs a machine's test runs could not be listed beside them (above)"
         return
     fi
