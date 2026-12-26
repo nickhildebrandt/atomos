@@ -72,10 +72,10 @@ atomos-http = { workspace = true }
 # How long a test waits, the publisher MET is stood for by, and the loopback
 # server a test's MET is.
 atomos-testkit = { workspace = true }
-# An answer packed with gzip, as MET packs it.
-flate2 = { workspace = true }
 # The user database a test's machine answers for its accounts with.
 atomos-user-database = { features = ["multiplexer"], workspace = true }
+# An answer packed with gzip, as MET packs it.
+flate2 = { workspace = true }
 # Its readers and the cell held to any input (§7); the afl targets are
 # fuzz/targets/read_forecasts_*.rs.
 proptest = { workspace = true }
