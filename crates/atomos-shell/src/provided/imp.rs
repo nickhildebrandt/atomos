@@ -6,6 +6,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::BTreeMap;
 
 use atomos_shell_model::provided::Item;
+use atomos_shell_model::search::Search;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
 
@@ -51,10 +52,9 @@ pub struct Provided {
     pub(super) clock: RefCell<Option<WallClock>>,
     /// What `CLOCK_BOOTTIME` says now.
     pub(super) boot_clock: Cell<BootClock>,
-    /// The search's generation: an answer of an older one is passed over.
-    pub(super) generation: Cell<u64>,
-    /// Each search provider's last terms and results, by its bus name.
-    pub(super) previous: RefCell<BTreeMap<String, super::Asked>>,
+    /// The search: its query shown, each provider's last answer and the
+    /// providers of the sections shown, in their order.
+    pub(super) search: RefCell<Search>,
 }
 
 impl Default for Provided {
@@ -73,8 +73,7 @@ impl Default for Provided {
             wake: RefCell::default(),
             clock: RefCell::default(),
             boot_clock: Cell::new(super::boot_time),
-            generation: Cell::new(0),
-            previous: RefCell::default(),
+            search: RefCell::default(),
         }
     }
 }
