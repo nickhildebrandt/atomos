@@ -2,8 +2,9 @@
 
 //! What a test asks of a session at its start ([`Switched`]): the check of
 //! every frame drawn against it drawn whole, and the compositor's debug
-//! detail -- each frame's record, and each client's end and each frame
-//! drawn diagnosed, said at the journal's debug priority -- each off unless
+//! detail -- each frame's record, each client's end and each frame drawn
+//! diagnosed, and the attribution of frames to whom they are for, said at
+//! the journal's debug priority -- each off unless
 //! the compositor's command line asks for it, and said as it is set. No
 //! signal switches either while the session runs (the coordinator's ruling
 //! of 2026-12-27, D-20261224-1421). The debug detail never holds a window's
@@ -77,7 +78,9 @@ impl<S: Screen> Session<S> {
     /// frame's record ([`crate::frame_record`]), each client whose
     /// connection ended, the surfaces with a picture destroyed in the same
     /// dispatch and every frame drawn -- its time, damage, pixels drawn and
-    /// elements -- are said at the journal's debug priority; no frame's
+    /// elements -- and whom the frames are for ([`crate::attribution`],
+    /// [`Session::set_attributing`]) are said at the journal's debug
+    /// priority; no frame's
     /// record or diagnosis while the session is locked or in a greeter's
     /// (`records_withheld`). Off, what was kept is said first,
     /// the frames still on their way unreported, and nothing more is
@@ -90,6 +93,7 @@ impl<S: Screen> Session<S> {
             self.said.push((Priority::Debug, lines));
         }
         self.switched.diagnosing = on;
+        self.set_attributing(on);
         let now = if on {
             "each frame's record and each client's end are said at debug priority"
         } else {

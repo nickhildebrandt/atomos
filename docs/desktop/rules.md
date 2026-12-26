@@ -1995,7 +1995,14 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   by `atomos-motion`'s values through the library, no call for a
   duration or a curve, and no view run per frame.
 - **R22.11** [A] An app that shows nothing changing commits no frames;
-  spinners only while work runs (FL-5).
+  spinners only while work runs (FL-5). A value that changes draws its
+  change and nothing more: a scrollbar is shown when a person scrolls or
+  moves over it, not when a number changes. GTK lays a window out again
+  for a label's new text and makes up a motion at the resting pointer
+  after it, which a scrolled window shows its scrollbar for; every window
+  of a kit app stops that motion before its widgets see it
+  (`atomos_desktop_kit::pointer`, roadmap M22.426: the System Monitor's
+  Resources page drew its scrollbar at the refresh on the test laptop).
 - **R22.12** [A] Each app's reference interaction (scroll, open, search)
   is in the fluidity harness with zero dropped frames as its budget
   (FL-17; R20.3).

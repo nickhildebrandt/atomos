@@ -568,6 +568,27 @@ fn a_test_asks_the_check_and_the_records_at_the_start_and_no_signal_switches_the
     }
 }
 
+/// `--frame-records` switches the attribution of frames on with the rest
+/// of the compositor's debug detail; the program's stop switches it off,
+/// so that what it counted last is said.
+///
+/// Verifies: M22.426. Technique: scenario. Oracle: the program's own
+/// lines.
+#[test]
+fn the_frame_records_switch_the_attribution_on_and_the_stop_switches_it_off() {
+    let mut command = atomos_testkit::run::command(PROGRAM);
+    command.arg("--frame-records");
+    let mut program = started_by(command, &[], &[]);
+    let on = "<5>the attribution of frames to whom they are for is on";
+    assert_eq!(line_after(&mut program.lines, on), on);
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert!(
+        said.contains("<5>the attribution of frames to whom they are for is off\n"),
+        "{said}"
+    );
+}
+
 #[test]
 fn a_hang_up_stops_it_cleanly_as_sigterm_does() {
     // logind's scope of a session sends SIGHUP right after SIGTERM: its
