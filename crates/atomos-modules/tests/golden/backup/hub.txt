@@ -833,14 +833,19 @@ for name in $(restored "$pool"); do
             zfs set "$property=$value" "$staged/$name"
         done
         zfs rename "$live" "$replaced/$name"
+    fi
+    # Never mounted, where a stop came between its rename and this too.
+    if zfs list -H -o name "$replaced/$name" >/dev/null 2>&1; then
         zfs set canmount=off "$replaced/$name"
     fi
     zfs rename "$staged/$name" "$live"
     echo "the dataset $name of $pool is its backup as of ${moment#atomos-} now"
 done
+# Recorded carried out first: a stop after it leaves the order done, one
+# before it the order taken up again at the next start, and recorded then.
+zfs set "atomos:restored=$order" "$pool"
 zfs inherit atomos:restore-order "$pool"
 zfs inherit atomos:restore-moment "$staged"
-zfs set "atomos:restored=$order" "$pool"
 echo "the restore $order of $pool is in place; what it replaced is kept in $replaced until it is confirmed"
 == /usr/lib/atomos/send-a-backup  file, 0755, 0:0
 #!/bin/sh

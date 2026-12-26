@@ -34,10 +34,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_config::schema::backup::{
-    ALLOWED_SIGNERS, NAMESPACE, REPLACED, SETTINGS, SIGNED, SNAPSHOT_PREFIX, STAGING,
-    order_check_unit, order_fetch_unit, order_restart_unit, pulled_claim, restore_unit,
+    ALLOWED_SIGNERS, MOMENT, NAMESPACE, ORDERED, REPLACED, RESTORED, SETTINGS, SIGNED,
+    SNAPSHOT_PREFIX, STAGING, order_check_unit, order_fetch_unit, order_restart_unit, pulled_claim,
+    restore_unit,
 };
 use atomos_config::schema::update::RECEIVE_PORT;
+use atomos_modules::backup::programs::RESTORE_PROGRAM;
 use atomos_qemu::machine::{self, Forward, Network};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{
@@ -48,6 +50,7 @@ use atomos_testkit::timeout::Timeout;
 use super::booted::tail;
 use super::building::{built_answering, enrolled_firmware, output, started_from, the_keys_of};
 use super::kept::vault_secret;
+use super::login::handed_as;
 use super::pooled::as_root;
 use super::projects::BACKED_UP;
 use super::slots::{Publishing, publishable, starting};
@@ -636,6 +639,94 @@ impl Site {
         said
     }
 
+    /// `files` started again by root, as it runs `version` -- the start
+    /// asked a moment after root's script has ended, so that the script's
+    /// answer is not cut by the stop -- and watched, the hub pulling it
+    /// meanwhile, until it said its daemon's summary after that start: what
+    /// it said from the ask on.
+    pub(crate) fn restarted(&mut self, version: &str) -> String {
+        let from = self.files.machine.said().len();
+        self.root("systemd-run -q --no-block --on-active=2 systemctl reboot");
+        let keeper = &mut self.keeper;
+        let machine = &self.files.machine;
+        let (said, refused) = pulled_meanwhile(keeper, || started_times(machine, from, version, 1));
+        self.kept(
+            &format!("started {version} again"),
+            &meanwhile(&said, &refused),
+        );
+        said
+    }
+
+    /// The value `property` holds on `dataset` of [`POOL`] as its own --
+    /// none where it holds it from nowhere but its parents or ZFS's default.
+    pub(crate) fn own_property(&self, dataset: &str, property: &str) -> Option<String> {
+        let said = self.root(&format!(
+            "zfs get -H -o value -s local {property} {dataset}"
+        ));
+        let value = said.trim_end_matches('\n');
+        (!value.is_empty()).then(|| value.to_owned())
+    }
+
+    /// What the order's check marked last on [`POOL`] itself -- its order,
+    /// its moment and each GUID it read whole -- as ZFS's own history of the
+    /// pool records the property the check set ([`ORDERED`]): what the
+    /// restore takes away once the order is in place.
+    pub(crate) fn marked(&self) -> String {
+        let history = self.root(&format!("zpool history {POOL}"));
+        let set = format!("zfs set {ORDERED}=");
+        let on_the_pool = format!(" {POOL}");
+        history
+            .lines()
+            .rev()
+            .find_map(|line| {
+                line.split_once(&set)
+                    .and_then(|(_, value)| value.strip_suffix(&on_the_pool))
+            })
+            .unwrap_or_else(|| panic!("the pool's history records no mark of a check:\n{history}"))
+            .to_owned()
+    }
+
+    /// `text` -- the restore program the image carries
+    /// ([`Site::restore_program`]), a stop written into it -- run by `sh`
+    /// as root for [`POOL`], from a file of `/run`, which goes with the
+    /// start: every command it runs is the image's own. What it said, and
+    /// last the status it ended with, as `ended <status>`.
+    pub(crate) fn restore_run_from(&self, text: &str) -> String {
+        let file = "/run/atomos-restore-as-written";
+        let (ran, said) = handed_as(
+            "root",
+            self.files.ssh,
+            &self.at.join("first/keys/ssh-root"),
+            &format!("cat > {file}"),
+            text.as_bytes(),
+        );
+        assert!(ran, "the restore was not written to {file}: {said}");
+        self.root(&format!(
+            "sh {file} {POOL}; echo \"ended $?\"; rm -f {file}"
+        ))
+    }
+
+    /// The restore program the image carries, as it is.
+    pub(crate) fn restore_program(&self) -> String {
+        self.root(&format!("cat {RESTORE_PROGRAM}"))
+    }
+
+    /// `unit`'s own lines in this start, those of `priority` and above
+    /// (`debug` for every line): none where it said nothing.
+    pub(crate) fn said(&self, unit: &str, priority: &str) -> String {
+        self.root(&format!(
+            "journalctl -b -q --no-pager -o cat -p {priority} _SYSTEMD_UNIT={unit}"
+        ))
+    }
+
+    /// How `unit` ended in this start, as systemd says its result:
+    /// `success`, or why it failed (`exit-code`).
+    pub(crate) fn result(&self, unit: &str) -> String {
+        self.root(&format!("systemctl show --property=Result --value {unit}"))
+            .trim()
+            .to_owned()
+    }
+
     /// The datasets of [`POOL`] and every snapshot and bookmark of them, a
     /// line each: name, GUID.
     pub(crate) fn held(&self) -> String {
@@ -733,9 +824,7 @@ impl Site {
 
     /// The errors `unit` said in this start, its own lines alone.
     pub(crate) fn refused(&self, unit: &str) -> String {
-        self.root(&format!(
-            "journalctl -b -q --no-pager -o cat -p err _SYSTEMD_UNIT={unit}"
-        ))
+        self.said(unit, "err")
     }
 
     /// The restart's condition in this start, as systemd says it.
@@ -760,14 +849,9 @@ impl Site {
     /// How the order's fetch and check ended in this start, as systemd says
     /// each unit's result: `success`, or why it failed (`exit-code`).
     pub(crate) fn fetched_and_checked(&self) -> (String, String) {
-        let result = |unit: String| {
-            self.root(&format!("systemctl show --property=Result --value {unit}"))
-                .trim()
-                .to_owned()
-        };
         (
-            result(order_fetch_unit(POOL)),
-            result(order_check_unit(POOL)),
+            self.result(&order_fetch_unit(POOL)),
+            self.result(&order_check_unit(POOL)),
         )
     }
 
@@ -807,6 +891,46 @@ impl Site {
         eprintln!(
             "===== {title}: what {POOL} holds\n{held}\n===== what the restore's units said\n{said}"
         );
+    }
+}
+
+/// Where a stop -- the restore program's `SIGKILL` of itself, as a stop of
+/// its unit ends it -- is written into the program the image carries
+/// ([`Site::restore_program`]), beside its line that records the order
+/// carried out ([`RESTORED`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Stop {
+    /// Right after the record, in place: wherever the program keeps it.
+    AfterTheRecord,
+    /// Right before the record, in place.
+    BeforeTheRecord,
+    /// Right before the record, the record moved after the two lines that
+    /// take the check's mark ([`ORDERED`]) and the fetch's moment
+    /// ([`MOMENT`]) away: the order of the records until 2026-12-26, the
+    /// breaker.
+    BeforeTheRecordRecordedLast,
+}
+
+impl Stop {
+    /// `program` with this stop written into it. The program holds its
+    /// record and the two lines that take away once each, in whatever
+    /// order.
+    pub(crate) fn written_into(self, program: &str) -> String {
+        let killed = "kill -KILL $$\n";
+        let recorded = format!("zfs set \"{RESTORED}=$order\" \"$pool\"\n");
+        let taken_away =
+            format!("zfs inherit {ORDERED} \"$pool\"\nzfs inherit {MOMENT} \"$staged\"\n");
+        assert_eq!(program.matches(&recorded).count(), 1, "{program}");
+        assert_eq!(program.matches(&taken_away).count(), 1, "{program}");
+        match self {
+            Self::AfterTheRecord => program.replacen(&recorded, &format!("{recorded}{killed}"), 1),
+            Self::BeforeTheRecord => program.replacen(&recorded, &format!("{killed}{recorded}"), 1),
+            Self::BeforeTheRecordRecordedLast => program.replacen(&recorded, "", 1).replacen(
+                &taken_away,
+                &format!("{taken_away}{killed}{recorded}"),
+                1,
+            ),
+        }
     }
 }
 
