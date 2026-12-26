@@ -225,12 +225,13 @@ impl Log {
 
 /// What `descriptor` -- inotify's watch, a counter or a socket of
 /// datagrams, set not to block -- says, read away until nothing is left:
-/// that it said something is all a wait takes from it.
+/// that it said something is all a wait takes from it: [`Log::until`]'s,
+/// and a wait of its caller's own on several machines' logs at once.
 ///
 /// # Errors
 ///
 /// What the kernel answered to the read but that nothing is left.
-fn read_away(descriptor: BorrowedFd<'_>) -> Result<(), Errno> {
+pub fn read_away(descriptor: BorrowedFd<'_>) -> Result<(), Errno> {
     let mut said = [0_u8; 4096];
     loop {
         match atomos_syscall::io::read(descriptor, &mut said) {
