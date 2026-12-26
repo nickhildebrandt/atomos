@@ -2894,3 +2894,62 @@ fn a_window_that_gives_its_frames_slower_is_named_by_its_application_as_the_rate
         world.now_us() - slowed
     );
 }
+
+/// Verifies: M7.75. Technique: state-transition. Oracle: specification --
+/// the coordinator's ruling of 2026-12-26: what the frame record keeps of
+/// a window lives as long as the window, and of a client as long as the
+/// client.
+///
+/// A window destroyed, and a client gone with its window alive as one that
+/// crashed, leave the frame record in the dispatch that ends them.
+#[test]
+fn a_window_destroyed_or_gone_with_its_client_leaves_the_frame_record_at_once() {
+    let mut world = World::new(60_000);
+    let ours = world.shown(64, 48, RED);
+    world.show(&ours.surface, 64, 48, GREEN);
+    let our_number = held(&world, &ours).number;
+    let mut guest = world.guest();
+    let theirs = world.as_guest(&mut guest, |world| {
+        let theirs = world.shown(48, 32, GREEN);
+        world.show(&theirs.surface, 48, 32, RED);
+        theirs
+    });
+    let numbers = |world: &World| -> Vec<WindowNumber> {
+        let mut numbers: Vec<WindowNumber> = world
+            .session
+            .desktop()
+            .windows()
+            .iter()
+            .map(|window| window.number)
+            .collect();
+        numbers.sort_unstable();
+        numbers
+    };
+    let both = numbers(&world);
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert!(both.contains(&our_number), "{both:?}");
+    assert_eq!(world.session.frame_record().windows_held(), both);
+    // Ours destroyed by its client: the record holds the guest's alone.
+    ours.toplevel.destroy();
+    ours.xdg_surface.destroy();
+    ours.surface.destroy();
+    world.until_session(
+        |session| session.desktop().windows().len() == 1,
+        "our window destroyed",
+    );
+    let theirs_number: Vec<WindowNumber> = both
+        .iter()
+        .copied()
+        .filter(|number| *number != our_number)
+        .collect();
+    assert_eq!(numbers(&world), theirs_number);
+    assert_eq!(world.session.frame_record().windows_held(), theirs_number);
+    // The guest's client goes with its window alive.
+    drop(theirs);
+    drop(guest);
+    world.until_session(
+        |session| session.desktop().windows().is_empty(),
+        "the guest's window gone with its client",
+    );
+    assert_eq!(world.session.frame_record().windows_held(), []);
+}
