@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The fuzzing job's record of its campaigns, the results' `fuzzing.tsv`:
-//! a line a campaign, appended whole when it ends -- when (UTC, RFC 3339 to
-//! the second), the revision of the targets it ran, the target, and how it
-//! ended: `completed`, AFL ran for the campaign's time, or `failed`, it did
-//! not (it never started, or stopped early). What the fuzzing job's last
+//! a line a campaign, appended whole when it ends -- when, the second it
+//! ended in ([`Second`], UTC, `YYYY-MM-DDTHH:MM:SSZ`), the revision of the
+//! targets it ran, the target, and how it ended: `completed`, AFL ran for
+//! the campaign's time, or `failed`, it did not (it never started, or
+//! stopped early). What the fuzzing job's last
 //! good run was is read from it ([`super::import`]), as a mutation run's
 //! is read from its directory's name and its baseline.
 //!
 //! A tab between two fields, as every list of the CI.
 
-use jiff::Timestamp;
-
+use super::tables::Second;
 use super::{is_name, is_revision};
 
 /// How a campaign ended.
@@ -37,8 +37,8 @@ impl Ended {
 /// A campaign, as the record keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Campaign {
-    /// When it ended.
-    pub ended_at: Timestamp,
+    /// The second it ended in.
+    pub ended_at: Second,
     /// The revision of the targets it ran.
     pub revision: String,
     /// The target.
@@ -53,7 +53,7 @@ impl Campaign {
     pub fn line(&self) -> String {
         format!(
             "{}\t{}\t{}\t{}\n",
-            self.ended_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            self.ended_at,
             self.revision,
             self.target,
             self.ended.word()
@@ -91,10 +91,9 @@ pub fn read(text: &str) -> Result<Vec<Campaign>, Misread> {
         let [when, revision, target, ended] = fields.as_slice() else {
             return Err(wrong("not four fields"));
         };
-        let ended_at = (when.len() == 20 && when.ends_with('Z'))
-            .then(|| when.parse::<Timestamp>().ok())
-            .flatten()
-            .ok_or_else(|| wrong("a time not written YYYY-MM-DDTHH:MM:SSZ"))?;
+        let ended_at = Second::read(when).ok_or_else(|| {
+            wrong("a time not written YYYY-MM-DDTHH:MM:SSZ, a whole second of UTC")
+        })?;
         if !is_revision(revision) {
             return Err(wrong("a revision not of seven to forty hexadecimal digits"));
         }
@@ -120,7 +119,7 @@ pub fn read(text: &str) -> Result<Vec<Campaign>, Misread> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Campaign, Ended, read};
+    use super::{Campaign, Ended, Second, read};
 
     /// Specification (the module's record): each field read.
     #[test]
@@ -146,12 +145,21 @@ mod tests {
         assert_eq!(why("a\tb"), "not four fields");
         assert_eq!(
             why("2026-12-22 11:03:59\t73472ece\tx\tcompleted"),
-            "a time not written YYYY-MM-DDTHH:MM:SSZ"
+            "a time not written YYYY-MM-DDTHH:MM:SSZ, a whole second of UTC"
         );
         assert_eq!(
             why("2026-13-22T11:03:59Z\t73472ece\tx\tcompleted"),
-            "a time not written YYYY-MM-DDTHH:MM:SSZ"
+            "a time not written YYYY-MM-DDTHH:MM:SSZ, a whole second of UTC"
         );
+        // A fraction of a second, in ISO 8601's basic form as long as the
+        // record's own and in the extended one: the record holds whole
+        // seconds (the tables' find, roadmap M0.439).
+        for fraction in ["2156-12-22T023142,1Z", "2026-12-22T11:03:59.5Z"] {
+            assert_eq!(
+                why(&format!("{fraction}\t73472ece\tx\tcompleted")),
+                "a time not written YYYY-MM-DDTHH:MM:SSZ, a whole second of UTC"
+            );
+        }
         assert_eq!(
             why("2026-12-22T11:03:59Z\t7347\tx\tcompleted"),
             "a revision not of seven to forty hexadecimal digits"
@@ -193,7 +201,9 @@ mod tests {
             completed: bool,
         ) {
             let campaign = Campaign {
-                ended_at: jiff::Timestamp::from_second(seconds).expect("in range"),
+                ended_at: Second::containing(
+                    jiff::Timestamp::from_second(seconds).expect("in range"),
+                ),
                 revision,
                 target,
                 ended: if completed { Ended::Completed } else { Ended::Failed },

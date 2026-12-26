@@ -66,7 +66,7 @@ use super::tables::crashes::{self, Crash, SAYS};
 use super::tables::jobs::{self, Good, Job, State};
 use super::tables::regressions;
 use super::tables::survivors::{self, Survivor};
-use super::tables::{self, field};
+use super::tables::{self, Second, field};
 use crate::process;
 
 /// How far before a fuzzing job's last good campaign the targets it ran
@@ -950,10 +950,16 @@ fn fuzzing(campaigns: &[Campaign]) -> State {
         .filter(|campaign| campaign.ended == Ended::Completed)
         .max_by_key(|campaign| campaign.ended_at)
         .map(|last| {
-            let since = last.ended_at.saturating_sub(DAY).unwrap_or(Timestamp::MIN);
+            let since = last
+                .ended_at
+                .instant()
+                .saturating_sub(DAY)
+                .unwrap_or(Timestamp::MIN);
             let ran: BTreeSet<&str> = campaigns
                 .iter()
-                .filter(|campaign| campaign.ended == Ended::Completed && campaign.ended_at >= since)
+                .filter(|campaign| {
+                    campaign.ended == Ended::Completed && campaign.ended_at.instant() >= since
+                })
                 .map(|campaign| campaign.target.as_str())
                 .collect();
             Good {
@@ -976,7 +982,9 @@ fn fuzzing(campaigns: &[Campaign]) -> State {
     }
 }
 
-/// When a run ended, where its outcomes say, or else when it began.
+/// When a run ended, where its outcomes say -- cargo-mutants to the
+/// nanosecond, which the jobs' table holds as the second it fell in -- or
+/// else when it began.
 fn ended(run: &Run) -> Timestamp {
     match &run.outcome {
         Outcome::Tested { ended, .. } => *ended,
@@ -996,7 +1004,7 @@ fn mutation(runs: &[Run]) -> State {
         })
         .max_by_key(|(run, ..)| ended(run))
         .map(|(run, tested, missed)| Good {
-            ended: ended(run),
+            ended: Second::containing(ended(run)),
             revision: run.name.revision().to_owned(),
             done: format!(
                 "{}: {tested} mutant(s) tested, {missed} survived",
@@ -1006,7 +1014,7 @@ fn mutation(runs: &[Run]) -> State {
     State {
         job: Job::Mutation,
         good,
-        newest: newest.map(ended),
+        newest: newest.map(|run| Second::containing(ended(run))),
         why: newest.map_or_else(
             || "the results hold no mutation run".to_owned(),
             |run| {
@@ -1224,11 +1232,10 @@ mod tests {
     use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
 
-    use jiff::Timestamp;
-
     use super::{Error, Held, Judge, Plan, Repository, Selection, Verdict, apply, holdable, plan};
     use crate::continuous::campaigns::{Campaign, Ended};
     use crate::continuous::results::{self, Snapshot};
+    use crate::continuous::tables::Second;
     use crate::continuous::tables::crashes::{self, Crash};
     use crate::continuous::tables::jobs::{self, Job};
     use crate::continuous::tables::survivors::{self, Survivor};
@@ -1315,8 +1322,8 @@ mod tests {
         text.parse().expect("a day")
     }
 
-    fn at(text: &str) -> Timestamp {
-        text.parse().expect("a time")
+    fn second(text: &str) -> Second {
+        Second::read(text).expect("a second")
     }
 
     fn crash(target: &str, input: &str) -> Crash {
@@ -2076,7 +2083,7 @@ mod tests {
             root,
             "00-d3e45266-20261209T0606",
             "Success",
-            "2026-12-09T07:00:00Z",
+            "2026-12-09T07:00:00.999999999Z",
             "a.rs:1:1: x\n",
             "a.rs:2:1: y\n",
         );
@@ -2090,7 +2097,7 @@ mod tests {
         );
         std::fs::create_dir_all(root.join("mutants/02-73472ece-20261222T1021")).expect("made");
         let campaign = |ended: &str, target: &str, end: Ended| Campaign {
-            ended_at: at(ended),
+            ended_at: second(ended),
             revision: "73472ece".to_owned(),
             target: target.to_owned(),
             ended: end,
@@ -2108,16 +2115,17 @@ mod tests {
         let plan = planned(&snapshot, &Repository::default());
         let fuzzing = &plan.jobs[0];
         let good = fuzzing.good.as_ref().expect("a good campaign");
-        assert_eq!(good.ended, at("2026-12-22T09:00:00Z"));
+        assert_eq!(good.ended, second("2026-12-22T09:00:00Z"));
         assert_eq!(good.done, "2 target(s) campaigned in the day before");
-        assert_eq!(fuzzing.newest, Some(at("2026-12-22T11:00:00Z")));
+        assert_eq!(fuzzing.newest, Some(second("2026-12-22T11:00:00Z")));
         assert_eq!(fuzzing.why, "lex_sql: its campaign did not run its time");
         let mutation = &plan.jobs[1];
         let good = mutation.good.as_ref().expect("a good run");
-        assert_eq!(good.ended, at("2026-12-09T07:00:00Z"));
+        // cargo-mutants' end to the nanosecond, as the second it fell in.
+        assert_eq!(good.ended, second("2026-12-09T07:00:00Z"));
         assert_eq!(good.revision, "d3e45266");
         assert_eq!(good.done, "shard 0: 2 mutant(s) tested, 1 survived");
-        assert_eq!(mutation.newest, Some(at("2026-12-22T10:21:00Z")));
+        assert_eq!(mutation.newest, Some(second("2026-12-22T10:21:00Z")));
         assert_eq!(
             mutation.why,
             "shard 2: it has not ended, running or stopped before its end: it left no outcomes.json"
@@ -2134,7 +2142,7 @@ mod tests {
         );
         assert_eq!(
             plan.jobs[1].newest,
-            Some(at("2026-12-22T09:30:00Z")),
+            Some(second("2026-12-22T09:30:00Z")),
             "its outcomes' end"
         );
         snapshot.runs.truncate(1);
