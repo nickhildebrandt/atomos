@@ -564,6 +564,9 @@ pub enum Button {
     /// The middle button: where X11 and Wayland paste the primary
     /// selection.
     Middle,
+    /// The wheel turned down by one notch: QMP names a notch a button,
+    /// `wheel-down`, whose press the guest reads as one click of the wheel.
+    WheelDown,
 }
 
 impl Button {
@@ -572,6 +575,7 @@ impl Button {
         match self {
             Self::Left => "left",
             Self::Middle => "middle",
+            Self::WheelDown => "wheel-down",
         }
     }
 }
@@ -1205,6 +1209,10 @@ mod tests {
         assert!(
             super::left_button(false)
                 .ends_with(r#"{"type":"btn","data":{"down":false,"button":"left"}}]}}"#)
+        );
+        assert!(
+            super::button_event(super::Button::WheelDown, true)
+                .ends_with(r#"{"type":"btn","data":{"down":true,"button":"wheel-down"}}]}}"#)
         );
     }
 
