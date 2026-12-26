@@ -219,13 +219,18 @@ pub enum Refusal {
     Unplaced(#[source] unit::Error),
 }
 
+/// The control group of user `uid`'s own service manager,
+/// `user@<uid>.service` in `user-<uid>.slice` of `user.slice`: every unit
+/// it starts has its group below, each the person's own.
+#[must_use]
+pub fn manager_group(uid: u32) -> String {
+    format!("/user.slice/user-{uid}.slice/user@{uid}.service")
+}
+
 /// The control group of `unit` of user `uid`'s manager.
 #[must_use]
 pub fn group_of(uid: u32, unit: &UserUnit<'_>) -> String {
-    format!(
-        "/user.slice/user-{uid}.slice/user@{uid}.service/{}/{}",
-        unit.slice, unit.name
-    )
+    format!("{}/{}/{}", manager_group(uid), unit.slice, unit.name)
 }
 
 /// The user at the other end of a Unix socket, as the kernel named it when
@@ -507,18 +512,20 @@ pub fn seated(uid: u32, roots: &Roots) -> Result<bool, Refusal> {
 /// What `judged` says of the process `pidfd` names, and that process's
 /// number, where that process is still there once it is said: the pidfd is
 /// readable once its process ended, and what was judged was the process
-/// that connected only if it is there now.
+/// that connected only if it is there now. A judgment that failed is the
+/// process's own failure only while it is there: one that ended meanwhile
+/// -- its files gone with it as it was waited for -- is gone.
 fn alive<T>(
     pidfd: &impl AsFd,
     judged: impl FnOnce(u32) -> Result<T, Refusal>,
 ) -> Result<(u32, T), Refusal> {
     let text = read(&Path::new("/proc/self/fdinfo").join(pidfd.as_fd().as_raw_fd().to_string()))?;
     let pid = fdinfo::read(&text).map_err(Refusal::Unnamed)?;
-    let verdict = judged(pid)?;
+    let verdict = judged(pid);
     if atomos_syscall::process::pidfd_ended(pidfd).map_err(untold)? {
         Err(Refusal::Gone)
     } else {
-        Ok((pid, verdict))
+        Ok((pid, verdict?))
     }
 }
 
@@ -718,7 +725,7 @@ mod tests {
     use super::logind::State;
     use super::{
         Caller, InSession, Refusal, Roots, SessionKind, User, UserUnit, group_of, judged_process,
-        judged_session_process,
+        judged_session_process, manager_group,
     };
 
     /// The unit the tests allow, of the desktop's infrastructure.
@@ -755,6 +762,10 @@ mod tests {
 
     #[test]
     fn a_unit_s_group_is_its_slice_of_the_person_s_own_manager() {
+        assert_eq!(
+            manager_group(1000),
+            "/user.slice/user-1000.slice/user@1000.service"
+        );
         assert_eq!(
             group_of(1000, &ASKING),
             "/user.slice/user-1000.slice/user@1000.service/session.slice/atomos-asking.service"
