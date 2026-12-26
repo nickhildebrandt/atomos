@@ -163,6 +163,7 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `cursor-plane` | the virtual pointer moved so that it shows, then each cursor plane i915 says shown in `i915_display_info` (debugfs, read-only) held to 64x64 pixels, the smallest size its planes recommend, which holds the ordinary pointer up to scale 8/3 -- a plane of 256x256 cost the lit, idle laptop 267 to 277 mW (measurement 0391); a pointer of the accessibility sizes takes a larger plane on purpose; no plane shown is unmet | M22.419 |
 | `pointer-latency`, `touchpad-latency` | uinput motions at random phases, each marked in the kernel's trace before it is written; input to latch judged by the fluidity harness (decision 0225) against a refresh and a millisecond at the 95th percentile | FL-8, R22.28, M22.102, R-112 |
 | `overview`, `window-switcher` | the shell's two keyboard animations on the machine's own panel, keys typed through a uinput keyboard: Super let go opens the overview (250 ms), the switcher's popup fades out on Alt's release (100 ms); each run marked as the fluidity harness's trigger, judged per run and as a batch with dropped frames gated (decision 0225), while each of the overview's frames still redraws the whole output (D-36); the recorder starts before the keys, and a run that fails half-way is finished -- its held keys let go -- and closed as a whole run is, never escaped (Escape alone reaches the focused window, Alt+Escape cycles the windows). Asked of the coordinator's shellpolish decision of 2026-12-22: it holds before M22 is "Feature done" | R22.53, FL-3, FL-20 to FL-22, D-36, M22.33 |
+| `files-resize`, `files-resize-reference` | Files' grid over a folder of 10,000 files the claim lays out in the person's home, its window resized from its left edge a logical pixel at each refresh -- the placing pointer's steps timed a quarter of a refresh after the panel's blanks -- from the middle of the screen to its left edge and back, judged per run and as a batch with dropped frames gated (decision 0225) and each step shown by the next refresh; the folder opened by the overview's search, the window placed by the compositor's tiling and its drag, the 5,000th item focused and five selected by the grid's keys; GNOME Files, opened by its operator, recorded beside it (amendment of 2026-12-25 below) | M22.398, M22.394, R22.53, FL-3, FL-20 to FL-22 |
 | `camera` | a capture node bound to its driver | R22.22, M22.33 |
 | `sound` | a card with playback and capture | M22.33 |
 | `wifi` | `wpa_supplicant` asked over the system bus (`fi.w1.wpa_supplicant1`, the interface's `CurrentAuthMode`), as the project's Wi-Fi claims ask it: associated by SAE alone | the cryptography standard of 2026-12-13, M22.33 |
@@ -837,3 +838,143 @@ is what a refusal costs, and when it is known.
   record's text into the tar's bytes, where the whole archive is searched,
   would be one more thing to get exactly right in the one check that must
   not be wrong.
+## Amended 2026-12-25: a window resized at the display rate, driven as a person drives it
+
+Block resizehardware, roadmap [M22.398](../planning/roadmap.md) (the
+coordinator's ruling on filesgrid's review, 2026-12-24): M22.394's window
+test holds Files' grid at every pixel of a resize in software, its frame
+times said and never bound; `files-resize` holds the same resize to the
+laptop's panel and GPU, and `files-resize-reference` records GNOME Files
+beside it.
+
+**Nothing outside an app can set its scene, so the claim drives it as a
+person does.** The person's session bus refuses root (`dbus-daemon`'s
+policy admits the bus's own user alone), Files serves no
+`org.freedesktop.FileManager1` (its porting record holds it for R14.2's
+amendment), the compositor has no keyboard resize (its porting record,
+D-23) and tells no one where a window is (M22.82), and C-PROCESS-2 grants
+no transient unit outside the Console's host. So the claim types and
+points:
+
+- **Keys go only to a session in front and unlocked.** After the
+  brief's half hour without input the session is locked (atomos-settingsd
+  locks it at five minutes idle), and its lock screen would take the
+  folder's name and Return for a password. Before its first key, and again
+  once the folder is open -- the reference's operator may take minutes --
+  the claim asks logind on the system bus where the compositor's session
+  stands (`GetSessionByPID`, `Active`, the `LockedHint` the compositor
+  sets): locked or behind another session the claim is unmet and types
+  nothing; where logind does not say, it is invalid and types nothing.
+  The brief's half hour without input is kept before the run -- the
+  laptop's person is away -- and its operator unlocks the session just
+  before asking each claim: the unlock ends the idle time, and the claim's
+  own keys keep the session from locking again while it runs.
+- **The folder** is laid out by the claim -- `filesgrid` in the home of
+  the compositor's own user, 10,000 empty files of that user's -- and
+  taken away by the names it gave them. The claim runs as root in a folder
+  the person writes, so it works by names in folders it holds open, never
+  by a path: the home reached beneath the root with no symbolic link
+  followed and owned by the person, each file made new without following
+  one and given by its own descriptor. A folder there already is no run's
+  to touch, and the claim is unmet until it is taken away. Super, its name
+  and Return open it through the overview's search, whose Files section
+  finds it (decision 0262); the name is typed by keys that write it on
+  QWERTY, QWERTZ and AZERTY alike. For the reference its operator opens
+  it within five minutes, in GNOME Files 51 started as a client of the
+  session from a throwaway root file system: a Debian root with GNOME
+  Files unpacked in a folder of the laptop, entered as the person with
+  the home, the session's runtime folder (its Wayland socket and session
+  bus) and `/dev`, `/proc` and `/sys` bound in, and `nautilus
+  ~/filesgrid` started there. Not a GNOME live medium: the reference is to
+  run in the claim's own session, on the same compositor, panel and
+  trace, and a live medium brings another compositor and no atomos
+  session for the claim to find. Either way the claim waits for the
+  folder's listing, heard by inotify (the folder opened and closed), never
+  for a while: for Files it watches the folder only once its search's
+  walks are over -- the search provider lists the folder as it walks the
+  home for each query typed, each walk within its 400 ms budget under the
+  shell's second -- just before Return, so the listing heard is the
+  window's. The window is closed with Ctrl+W only once it was heard
+  listed: before that the window in front may be the person's.
+- **The window's left edge is put where the claim knows it**: Super+Left
+  tiles the window, and Super held with the button pressed on its first
+  column and the pointer taken to the middle of the screen shakes it
+  loose -- floating under the pointer at the same share of its width,
+  none, with its own size, as Mutter's drag has it. A placing pointer of
+  absolute axes, each value a logical pixel of the space the compositor
+  maps an absolute pointer onto (libinput's `(value - minimum) * width /
+  (maximum - minimum + 1)`), presses in the client's resize border left of
+  that edge and steps a pixel at a time. The logical space and the refresh
+  are the panel's as the compositor says it at its start
+  (`<connector>: ..., <width>x<height> at <hertz> Hz, scale <scale>`),
+  read with the shipper's reader of the journal as `renderer` reads it.
+- **The scene** is set by keys. Ctrl+2 shows the folder as a grid
+  whichever view the person last chose -- Files' and GNOME Files' key for
+  it -- and the grid's own keys, counted in items so that they reach the
+  same item at any width, set the rest: Home, Right 4,999 times,
+  Shift+Right four times, Ctrl+Left four times -- the 5,000th focused, it
+  and the four after it selected.
+- **One step a refresh, by the display's blanks.** A client lays out one
+  size a frame; two steps between its frames would be one frame and a
+  blank without one. Each step is sent a quarter of a refresh after a
+  blank -- early in the refresh, with three quarters of it left for the
+  compositor to pass the size on and the client to lay it out and commit
+  before the next blank, and far from the blank, where a client's frame
+  begins -- timed on the monotonic clock DRM stamps the blanks by from the
+  latest blank in the trace recorded so far (`Tracefs::so_far`, which
+  reads `trace` without consuming it) and waited for by an absolute timer;
+  each is marked before it is sent, and a run whose step came more than an
+  eighth of a refresh from that moment is invalid
+  (`Invalidity::InputOffPhase`), the harness's timing and not the
+  client's.
+- **Each step shown by the next refresh.** Files holds only with no frame
+  dropped and the first step's frame shown by the blank after it (its
+  p95 within a refresh), tighter than the two refreshes the shell's
+  animations are given (FL-22): a later step shown later than the first
+  leaves a blank without a new frame, a dropped frame, so with none
+  dropped every step was shown as soon as the first. A batch with the
+  frames a refresh late fails by this bound alone, and its record says
+  so. The resize runs from the middle
+  of the screen to its left edge and back, so that the window ends as wide
+  as it began and the size Files keeps for its next window is its own.
+- **Every key and button held is let go on every way out**: the injector
+  keeps what its keyboard and placing pointer hold and lets each go before
+  it takes them away, whatever the claim's own script let go before.
+- **What drew the frames** judges both, as it judges the latency claims:
+  drawn in software they fail, with the renderer unknown a figure is
+  invalid (`ON_A_GPU`).
+
+**What it does not read.** The selection, the focus and the scroll
+position are set by keys and not read back after the resize: the image
+serves no accessibility bus (M22.39), and nothing else outside the app can
+say them. The window test holds them at every width; the record says they
+were not read. The first carrier that can read them is M22.39's bus; the
+read-back and its unit test (a held selection broken) are M22.398's open
+part until then.
+
+**What it cannot tell apart.** A new frame is the primary plane's
+(decision 0225); where the compositor draws the pointer into its frames
+rather than on a cursor plane, each step's pointer motion draws a frame
+whether Files laid the step out or not. The laptop's i915 shows the
+pointer on its cursor plane; the trace cannot say which was used until
+the recorder probes the cursor (M22.102).
+
+**The widths.** The window widens from the size it opened at -- half the
+screen -- to the screen's left edge and back, so that it ends as wide as
+it began and the size Files keeps for its next window is the person's
+own. The narrow widths, from R23.7's 360 to half the screen, where the
+fewest columns hold the most rows laid out anew at each pixel, are not
+resized on hardware yet: a sweep through them crosses the widths M22.397
+has yet to admit (401 to 501, 601 to 641), where a step changes no size
+and its blank would count as dropped. They are M22.398's open part, to
+be swept -- to 360, then to the screen's edge, then back -- once M22.397
+admits every width; the window test (M22.394) resizes them in software
+meanwhile.
+
+**Its time.** A run is a step a refresh across twice the half screen --
+about 27 s at 1,536 logical pixels and 60 Hz, 64 s at 3,840 -- and the
+reference waits up to five minutes for its operator. `cargo xtask
+hardware run` gives a resize claim 70 s a run (`--samples`, ten where it
+says nothing) and fifteen minutes besides, rather than the two seconds a
+sample the latency claims' motions take; `--within` still says it alone.
+
