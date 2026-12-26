@@ -36,7 +36,6 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::sync::{Arc, Mutex, PoisonError};
 
-use atomos_openssl::ec::EcGroup;
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::ssl::{
@@ -49,7 +48,9 @@ use atomos_secret::SecretString;
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
 use super::{Error, Stream, VERSION, unmade, unmet};
 use crate::certificate::Certificate;
+use crate::key::PrivateKey;
 use crate::policy;
+use crate::policy::keys::KeyKind;
 
 /// The key a machine's receiver answers with: what its project makes for it
 /// and keeps in its vault.
@@ -57,8 +58,9 @@ use crate::policy;
 pub struct Identity;
 
 impl Identity {
-    /// A new key, P-384: its private half as PKCS#8 in PEM, which the vault
-    /// keeps and the receiver reads, and its public half as a
+    /// A new key of the register's [`KeyKind::Receiver`], of its purpose's
+    /// algorithm: its private half as PKCS#8 in PEM, which the vault keeps
+    /// and the receiver reads, and its public half as a
     /// `SubjectPublicKeyInfo` in PEM, which `atomos publish` takes the
     /// machine by ([`Pin::read`]).
     ///
@@ -66,18 +68,11 @@ impl Identity {
     ///
     /// [`Error::Unmade`] where OpenSSL cannot make or write it.
     pub fn generated() -> Result<(SecretString, String), Error> {
-        let made = (|| {
-            let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
-            let key = PKey::generate_ec(&curve)?;
-            let private = key.private_key_to_pem_pkcs8()?;
-            let public = key.public_key_to_pem()?;
-            // PEM is ASCII alone: read as text, nothing is lost.
-            Ok((
-                SecretString::from(String::from_utf8_lossy(&private).into_owned()),
-                String::from_utf8_lossy(&public).into_owned(),
-            ))
-        })();
-        made.map_err(unmade)
+        let made = || -> Result<_, crate::Refused> {
+            let key = PrivateKey::made(KeyKind::Receiver)?;
+            Ok((key.pem()?, key.public()?.pem()?))
+        };
+        made().map_err(|why| Error::Unmade { why })
     }
 }
 

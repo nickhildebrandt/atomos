@@ -13,7 +13,8 @@
 use std::collections::BTreeMap;
 use std::error::Error;
 
-use atomos_cryptography::key::{Kind as KeyKind, PrivateKey};
+use atomos_cryptography::key::PrivateKey;
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::public_key::ecdsa_integers;
 use atomos_cryptography::{Refused, mac};
 use jiff::Timestamp;
@@ -196,7 +197,7 @@ impl Software {
     ///
     /// [`Unmade`], where OpenSSL made none.
     pub fn new() -> Result<Self, Unmade> {
-        let key = PrivateKey::generate(KeyKind::EcdsaP384).map_err(Unmade::Key)?;
+        let key = PrivateKey::made(KeyKind::TestAcmeAccount).map_err(Unmade::Key)?;
         let der = key
             .public()
             .and_then(|public| public.der())
