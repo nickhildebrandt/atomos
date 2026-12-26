@@ -8,6 +8,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_calculator_model::workspace::worksheet::Worksheet;
+use atomos_desktop_kit::tabs::ClosedTabs;
 use atomos_desktop_kit::utility_pane::UtilityPane;
 
 use crate::preferences::Preferences;
@@ -90,9 +91,9 @@ pub struct Window {
     /// The handlers on the selected tab, disconnected when another is
     /// selected.
     pub(super) followed: RefCell<Vec<(glib::Object, glib::SignalHandlerId)>>,
-    /// The worksheets of the tabs closed in this window, the newest last,
-    /// which Shift+Ctrl+T opens again.
-    pub(super) closed: RefCell<Vec<Worksheet>>,
+    /// The worksheets of the tabs closed in this window, which Shift+Ctrl+T
+    /// opens again, the newest first (the kit's one policy).
+    pub(super) closed: RefCell<ClosedTabs<Worksheet>>,
     /// Whether the view is being mirrored from the selected tab, rather
     /// than chosen: a chosen view gives the window its width.
     pub(super) mirroring: Cell<bool>,

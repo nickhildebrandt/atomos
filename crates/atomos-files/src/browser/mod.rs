@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! What a window browses: the place shown -- a folder, Recent, Starred or
-//! the trash -- its items, its history, and a search of it (GNOME Files
-//! 52.alpha's `NautilusWindowSlot`, `src/nautilus-window-slot.c`, with what
-//! `src/nautilus-directory.c` and `src/nautilus-search-engine.c` give it).
-//! The window's `ViewModel` (the rulebook, R4.2): it holds no widget, and the
-//! window binds to its properties and its list.
+//! What a tab browses: the place shown -- a folder, Recent, Starred or
+//! the trash -- its items, its history (the model's `navigation`), and a
+//! search of it (GNOME Files 52.alpha's `NautilusWindowSlot`,
+//! `src/nautilus-window-slot.c`, with what `src/nautilus-directory.c` and
+//! `src/nautilus-search-engine.c` give it). The tab's `ViewModel` (the
+//! rulebook, R4.2): it holds no widget, and the tab and, while the tab is
+//! shown, the window bind to its properties and its list.
 //!
 //! Every read runs off the main thread (R12.4) and listens to the flag the
 //! next place, query or reload raises (R12.3); a result that comes back
@@ -25,6 +26,7 @@ use atomos_desktop_kit::worker;
 use atomos_files_model::listing::{self, Entry, Kind};
 use atomos_files_model::location::Location;
 use atomos_files_model::messages::Text;
+use atomos_files_model::navigation::Navigation;
 use atomos_files_model::order::{self, Sorted};
 use atomos_files_model::search::{self, Hit, Query, SearchBounds};
 use atomos_files_model::starred::Starred;
@@ -122,13 +124,27 @@ impl Browser {
     /// The place shown.
     #[must_use]
     pub fn place(&self) -> Location {
-        self.imp().place.borrow().clone()
+        self.imp().navigation.borrow().place().clone()
+    }
+
+    /// The place shown and the places before and after it: what a tab
+    /// closed keeps, to be opened again by [`resume`](Self::resume).
+    #[must_use]
+    pub fn navigation(&self) -> Navigation {
+        self.imp().navigation.borrow().clone()
+    }
+
+    /// Shows the place of `navigation`, its places before and after it
+    /// taken as the history: a tab closed, opened again.
+    pub fn resume(&self, navigation: Navigation) {
+        self.imp().navigation.replace(navigation);
+        self.shown();
     }
 
     /// The folder shown; none in Recent, Starred and the trash.
     #[must_use]
     pub fn folder(&self) -> Option<PathBuf> {
-        match &*self.imp().place.borrow() {
+        match self.imp().navigation.borrow().place() {
             Location::Folder(folder) => Some(folder.clone()),
             _ => None,
         }
@@ -176,8 +192,8 @@ impl Browser {
     /// after the one it shows.
     #[must_use]
     pub fn untouched(&self) -> bool {
-        let imp = self.imp();
-        imp.back.borrow().is_empty() && imp.forward.borrow().is_empty()
+        let navigation = self.imp().navigation.borrow();
+        !navigation.can_go_back() && !navigation.can_go_forward()
     }
 
     /// Goes to `place`, the place shown so far kept in the history. The
@@ -186,40 +202,32 @@ impl Browser {
     /// starts at (Recent) too.
     pub fn go(&self, place: Location) {
         let imp = self.imp();
-        if *imp.place.borrow() == place
-            && imp.generation.get() > 0
-            && imp.state.get() != State::Failed
-        {
+        let read = imp.generation.get() > 0;
+        if read && *imp.navigation.borrow().place() == place && imp.state.get() != State::Failed {
             return;
         }
-        let previous = imp.place.replace(place);
-        if imp.generation.get() > 0 {
-            imp.back.borrow_mut().push(previous);
+        if read {
+            imp.navigation.borrow_mut().go(place);
+        } else {
+            imp.navigation.replace(Navigation::new(place));
         }
-        imp.forward.borrow_mut().clear();
         self.shown();
     }
 
     /// Goes back to the place before.
     pub fn back(&self) {
-        let imp = self.imp();
-        let Some(place) = imp.back.borrow_mut().pop() else {
-            return;
-        };
-        let previous = imp.place.replace(place);
-        imp.forward.borrow_mut().push(previous);
-        self.shown();
+        let went = self.imp().navigation.borrow_mut().back();
+        if went {
+            self.shown();
+        }
     }
 
     /// Goes forward to the place after.
     pub fn forward(&self) {
-        let imp = self.imp();
-        let Some(place) = imp.forward.borrow_mut().pop() else {
-            return;
-        };
-        let previous = imp.place.replace(place);
-        imp.back.borrow_mut().push(previous);
-        self.shown();
+        let went = self.imp().navigation.borrow_mut().forward();
+        if went {
+            self.shown();
+        }
     }
 
     /// Goes up to the folder above the folder shown.
@@ -285,9 +293,17 @@ impl Browser {
         self.set_root_label(root_label);
         self.set_root_icon_name(root_icon);
         self.set_location(location);
+        self.set_address(match &place {
+            Location::Folder(folder) => folder.to_string_lossy().into_owned(),
+            other => atomos_files_model::location::uri(other),
+        });
         self.set_title(title);
-        self.set_can_go_back(!imp.back.borrow().is_empty());
-        self.set_can_go_forward(!imp.forward.borrow().is_empty());
+        let (back, forward) = {
+            let navigation = imp.navigation.borrow();
+            (navigation.can_go_back(), navigation.can_go_forward())
+        };
+        self.set_can_go_back(back);
+        self.set_can_go_forward(forward);
         self.set_can_go_up(
             self.folder()
                 .is_some_and(|folder| folder.parent().is_some()),

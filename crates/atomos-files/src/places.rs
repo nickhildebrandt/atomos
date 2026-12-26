@@ -161,8 +161,8 @@ fn chosen(window: &Window, index: u32) {
         .borrow()
         .get(usize::try_from(index).unwrap_or(usize::MAX))
         .map(|place| place.location.clone());
-    if let Some(location) = location {
-        window.browser().go(location);
+    if let (Some(location), Some(browser)) = (location, window.browser()) {
+        browser.go(location);
         window.sidebar_chosen();
     }
 }
