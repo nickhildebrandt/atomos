@@ -179,6 +179,10 @@ fn runs_on_without_its_secrets(at: &Path) {
 /// found held.
 const FLOOR: &str = "atomos-update-floor.service";
 
+/// What sets the clock, kept from starting for the minimum's wait: the
+/// time service and its wait, which would hold `time-sync.target`.
+const CLOCK_KEEPERS: [&str; 2] = ["atomos-time.service", "atomos-time-wait.service"];
+
 /// How many times the breaker boots the machine with the mend taken back
 /// before it holds a power-off; each boot that does not costs a minute.
 const BREAKER_BOOTS: u32 = 3;
@@ -222,14 +226,27 @@ fn the_floor_still_ran(said: &str) -> bool {
 /// What the vaulted machine of `at`'s disk said, booted in `at`'s
 /// directory `named` with a credential that is not the passphrase and the
 /// `credentials` beside it, as it ran on without its secrets and was then
-/// powered off by its power button, as soon as it had reached its target
-/// and while the minimum's unit still ran -- which, the order given by
-/// what the machine said and never by a pause, the test says where it had
-/// ended first. Stopped, it holds its memory no more: gone before the test
-/// boots the next.
+/// powered off by its power button as soon as the minimum's unit had
+/// started, while it still ran -- which, the order given by what the
+/// machine said and never by a pause, the test says where it had ended
+/// first. The clock is kept unset for it: atomos-time not started, by
+/// drop-ins handed as credentials, so that the unit's wait for the clock
+/// takes its two minutes, as on a machine nothing has set the clock of
+/// yet; otherwise the hypervisor's clock sets it within seconds, the wait
+/// ends at once, and the unit is over before anything could stop it (the
+/// effect run of 2026-12-26). Stopped, it holds its memory no more: gone
+/// before the test boots the next.
 fn ran_on_without_its_secrets(at: &Path, named: &str, credentials: Vec<Credential>) -> String {
     let wrong = at.join(named);
     std::fs::create_dir_all(&wrong).expect("a directory for the machine");
+    let unset = CLOCK_KEEPERS.iter().map(|unit| {
+        Credential::kept(
+            &wrong.join(format!("{unit}.credential")),
+            &format!("systemd.unit-dropin.{unit}~atomos-test"),
+            "[Unit]\nConditionPathExists=/atomos-test-keeps-the-clock\n",
+        )
+        .expect("the drop-in handed as a credential")
+    });
     // On the floor of its image, a plane's, as every machine of it.
     let mut machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &wrong),
@@ -241,6 +258,7 @@ fn ran_on_without_its_secrets(at: &Path, named: &str, credentials: Vec<Credentia
                 disks: vec![booted_from(&started_from(at))],
                 cards: vec![vaulted_card()],
                 credentials: std::iter::once(credential("atomos.vault", "not the passphrase"))
+                    .chain(unset)
                     .chain(credentials)
                     .collect(),
                 ..described(&wrong)
@@ -253,12 +271,12 @@ fn ran_on_without_its_secrets(at: &Path, named: &str, credentials: Vec<Credentia
     // trial would fall back instead. No secret is handed out: what needs
     // one fails, and says why -- NetworkManager's connections that need the
     // vault's keys with the reason `no-secrets` (the run of 2026-12-24 saw
-    // the WireGuard tunnel and the line fail so).
+    // the WireGuard tunnel and the line fail so). Not `multi-user.target`:
+    // it wants the minimum's unit, and so is reached only once that ended.
     let said = plain(&machine.until(
         &[
             "atomos-keyring: the vault does not open",
             "(reason 'no-secrets'",
-            "Reached target multi-user.target",
             &format!("Starting {FLOOR}"),
         ],
         Timeout::Boot.duration(),
