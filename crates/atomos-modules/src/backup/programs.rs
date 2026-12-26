@@ -547,6 +547,17 @@ zfs set "@MOMENT@=$moment" "$pool/@STAGING@"
 echo "the datasets of $pool are fetched from the hub as of ${moment#@PREFIX@}"
 "#;
 
+/// What the check ([`CHECK_PROGRAM`]) does first, before it loads any key:
+/// of each dataset below the pool's [`STAGING`] that is its own encryption
+/// root and whose key is available -- one a check cut short left loaded --
+/// the key let go of, and said.
+pub const UNLOADED_FIRST: &str = r#"zfs list -H -o name,encryptionroot,keystatus -t filesystem -r "$staged" |
+while IFS='	' read -r left root status; do
+    [ "$left" = "$root" ] && [ "$status" = available ] || continue
+    zfs unload-key "$left"
+    echo "the key of $left, loaded before this check began, is let go of"
+done"#;
+
 /// What checks what [`FETCH`] fetched (Q-454), given the pool and `asked`,
 /// or `ordered` -- where the image carries a restore order not carried out
 /// yet, what was fetched for it, and nothing where it carries none. Each
@@ -557,7 +568,16 @@ echo "the datasets of $pool are fetched from the hub as of ${moment#@PREFIX@}"
 /// read whole: the pool's key loaded into it, its snapshot mounted
 /// read-only in the unit's own mount namespace, its [`MOMENT_MARKER`] held
 /// to naming the moment asked, and every file read, which
-/// verifies the MAC of every block, the key let go again however it ends.
+/// verifies the MAC of every block, the key let go again however the
+/// program ends. A stop ends it by `SIGKILL` -- its unit's, as the first
+/// process of a PID namespace of its own -- which ends the mount with the
+/// namespace and leaves the key loaded: every check lets go first of each
+/// key loaded below [`STAGING`] -- an encryption root's whose key is
+/// available ([`UNLOADED_FIRST`]) -- so that a key stays loaded at most
+/// until the next check reads, or the machine stops. Nothing else reads
+/// what was fetched: the pool's key, which alone opens it, is the check's,
+/// and the account that fetches holds no `load-key` ([`RESTORES`]) and is
+/// refused every call that mounts.
 /// For the order, the fetching account's powers over [`STAGING`] taken
 /// back, what it checked marked on the pool's own dataset ([`MARK`]), and
 /// word left in [`MARKED`] for the restart.
@@ -584,6 +604,11 @@ fi
 staged="$pool/@STAGING@"
 moment=$(zfs get -H -o value -s local @MOMENT@ "$staged" 2>/dev/null || true)
 case $moment in @PREFIX@*) ;; *) echo "<3>nothing of $pool was fetched"; exit 1 ;; esac
+# A key a check cut short left loaded, let go of before this one loads
+# any: its unit is stopped by SIGKILL, which runs no trap, and ZFS loads
+# no key twice. What it had mounted went with its unit's mount namespace,
+# which ends with its last process.
+@UNLOADED_FIRST@
 loaded= mounted=
 let_go() {
     [ -z "$mounted" ] || umount "$mounted"
@@ -876,6 +901,7 @@ pub fn program(text: &str) -> String {
         .replace("@PENDING@", PENDING)
         .replace("@MARK@", MARK)
         .replace("@RESTORED_DATASETS@", RESTORED_DATASETS)
+        .replace("@UNLOADED_FIRST@", UNLOADED_FIRST)
         .replace("@DATASETS@", DATASETS)
         .replace("@SETTINGS@", SETTINGS)
         .replace("@SOURCES@", SOURCES)
@@ -1718,7 +1744,7 @@ mod tests {
     mod restores {
         use atomos_config::schema::backup::{MOMENT, ORDERED, RESTORED};
 
-        use super::super::RESTORE;
+        use super::super::{CHECK, RESTORE};
         use super::{Machine, backed_up, fetched, program, told};
 
         /// The file of the order `line` -- a pool's line, as `atomos restore`
@@ -1882,6 +1908,85 @@ mod tests {
                     told(&check)
                 );
             }
+        }
+
+        /// Requirement: a check cut short -- its unit's stop is `SIGKILL`,
+        /// which runs no trap -- never stops the next one. Technique: fault
+        /// injection, the state such a cut leaves laid by hand: the key of
+        /// what it read still loaded. Oracle: OpenZFS loads no key twice
+        /// (`atomos_testkit::zfs_answers`: "Key already loaded").
+        #[test]
+        fn a_check_lets_go_first_of_a_key_a_check_cut_short_left_loaded() {
+            let (machine, _hub) = backed_up();
+            fetched(&machine, "20261215T020000Z");
+            let staged = "data/atomos-restore/srv";
+            let cut_short = |machine: &Machine| {
+                machine.zfs(&["load-key", "-L", "file:///run/key", staged]);
+                assert_eq!(machine.property(staged, "keystatus"), "available");
+            };
+            cut_short(&machine);
+            machine.write("calls", "");
+            let check = machine.run("check-a-restore", &["data", "asked"], None);
+            assert!(check.status.success(), "{}", told(&check));
+            assert!(
+                told(&check).contains(&format!(
+                    "the key of {staged}, loaded before this check began, is let go of\n"
+                )),
+                "{}",
+                told(&check)
+            );
+            assert!(
+                told(&check).contains("the dataset srv of data restores as of 20261215T020000Z"),
+                "{}",
+                told(&check)
+            );
+            assert_eq!(machine.property(staged, "keystatus"), "unavailable");
+            // Let go of before anything is loaded, and only the key that was
+            // loaded, an encryption root's: the staging, which holds none of
+            // its own, and the pool are never asked to let one go.
+            let calls = machine.calls();
+            let unloaded: Vec<&str> = calls
+                .lines()
+                .filter(|call| {
+                    call.starts_with("zfs unload-key ") || call.starts_with("zfs load-key ")
+                })
+                .collect();
+            assert_eq!(
+                unloaded,
+                [
+                    format!("zfs unload-key {staged}"),
+                    format!(
+                        "zfs load-key -L file://{}/keys/key {staged}",
+                        machine.at().display()
+                    ),
+                    format!("zfs unload-key {staged}"),
+                ],
+                "{calls}"
+            );
+            // Nothing left loaded: nothing let go of first, nothing said.
+            let check = machine.run("check-a-restore", &["data", "asked"], None);
+            assert!(check.status.success(), "{}", told(&check));
+            assert!(
+                !told(&check).contains("loaded before this check began"),
+                "{}",
+                told(&check)
+            );
+            // The breaker: without its first step the check fails at its
+            // load, as ZFS refuses a key loaded already.
+            cut_short(&machine);
+            atomos_testkit::executable::write(
+                machine.at().join("bin/check-without-the-first-unload"),
+                machine.moved(&program(&CHECK.replacen("@UNLOADED_FIRST@\n", "", 1))),
+                0o755,
+            );
+            let check = machine.run("check-without-the-first-unload", &["data", "asked"], None);
+            assert!(!check.status.success(), "{}", told(&check));
+            assert!(
+                told(&check).contains(&format!("Key already loaded for '{staged}'")),
+                "{}",
+                told(&check)
+            );
+            assert!(!told(&check).contains("restores as of"), "{}", told(&check));
         }
 
         #[test]
