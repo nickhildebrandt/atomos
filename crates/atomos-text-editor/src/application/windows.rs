@@ -126,12 +126,14 @@ impl Windows {
         let windows = self.clone();
         // The launch is done when its handler returns, before its window
         // shows: the application is held until then, or a process with no
-        // window yet would end at once.
+        // window yet would end at once, and busy, which GLib says on the bus
+        // (`org.gtk.Application`'s `Busy`), so that a launcher -- and a
+        // test -- hears when its window is there.
         let hold = self
             .0
             .session
             .application()
-            .map(|application| application.hold());
+            .map(|application| (application.hold(), application.mark_busy()));
         glib::spawn_future_local(async move {
             windows.start().await;
             match windows.current() {
@@ -164,12 +166,12 @@ impl Windows {
         }
         let windows = self.clone();
         let files = files.to_vec();
-        // Held until the window shows, as for an activation.
+        // Held, and busy, until the window shows, as for an activation.
         let hold = self
             .0
             .session
             .application()
-            .map(|application| application.hold());
+            .map(|application| (application.hold(), application.mark_busy()));
         glib::spawn_future_local(async move {
             windows.start().await;
             let window = match (new_window, windows.current()) {
