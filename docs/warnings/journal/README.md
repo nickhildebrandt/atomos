@@ -731,6 +731,9 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`time-servers-asked-again`](#time-servers-asked-again) | `atomos-time` | A route was made, and the servers waiting are asked again at once |
 | [`time-clock-jumped`](#time-clock-jumped) | `atomos-time` | The clock jumped ahead in this boot |
 | [`time-not-trusted`](#time-not-trusted) | `atomos-time` | No time is trusted |
+| [`unbound-reload-not-asked`](#unbound-reload-not-asked) | `atomos-unbound-reload` | The resolver's reload was asked wrongly |
+| [`unbound-reloaded`](#unbound-reloaded) | `atomos-unbound-reload` | The resolver read its configuration again |
+| [`unbound-not-reloaded`](#unbound-not-reloaded) | `atomos-unbound-reload` | The resolver did not read its configuration again |
 | [`update-mode-unknown`](#update-mode-unknown) | `atomos-update` | The updater was started in no mode it has |
 | [`update-answer-not-written`](#update-answer-not-written) | `atomos-update` | The updater's answer could not be written |
 | [`update-connection-unusable`](#update-connection-unusable) | `atomos-update` | A push's connection could not be held |
@@ -9564,6 +9567,42 @@ A program asked the time service for the trusted time -- the backup before it th
 ### What to do
 
 Nothing, where the time service has yet to synchronise: the next run thins. Where it never does, read the time service's entries of this boot.
+
+## unbound-reload-not-asked
+
+**The resolver's reload was asked wrongly.** · Said by `atomos-unbound-reload` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bebfdfcc66cb472b9ed8be1836b21c0a`
+
+### What it says
+
+atomos-unbound-reload takes no arguments: the resolver's unit runs it as its reload. It was given some, and told the resolver nothing.
+
+### What to do
+
+The unit that ran it is atomos's own: report the entry.
+
+## unbound-reloaded
+
+**The resolver read its configuration again.** · Said by `atomos-unbound-reload` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ac5f2041b2c34a6499d66e0ba680c12e`
+
+### What it says
+
+Unbound was told over its control socket to read its configuration again, and answers with it; the entry says its status.
+
+### What to do
+
+Nothing.
+
+## unbound-not-reloaded
+
+**The resolver did not read its configuration again.** · Said by `atomos-unbound-reload` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e623a52ae08644e1b3781f18e04862df`
+
+### What it says
+
+Unbound refused to read its configuration again, or could not be told, or did not answer with its status after it, as the entry says. The reload fails, and the resolver's unit says so.
+
+### What to do
+
+See Unbound's own entries: a configuration it refuses names its fault there.
 
 ## update-mode-unknown
 
