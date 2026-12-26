@@ -55,7 +55,8 @@ names and rules, and checked against the libraries' manuals and headers.
 
 - gmp-mpfr-sys `src/gmp.rs`, `src/mpfr.rs`, `src/mpc.rs` -> `raw`: the
   layouts of `mpz_t`, `mpq_t`, `mpfr_t` and `mpc_t` and the declarations
-  of the 130 functions called, for Debian's amd64 (no build script: the
+  of the functions called -- `raw`'s `extern` blocks, one for each
+  library -- for Debian's amd64 (no build script: the
   header values the crate's build script found are constants, held by the
   tests of precondition MP-1).
 - rug `src/ext/xmpz.rs`, `src/ext/xmpq.rs`, `src/ext/xmpfr.rs`,

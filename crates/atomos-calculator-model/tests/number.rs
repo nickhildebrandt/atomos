@@ -652,14 +652,18 @@ fn reciprocals_invert_both_ways() {
     for value in integer_axis().filter(|value| *value != 0) {
         let value = f64::from(value);
         let expected = 1.0 / value;
-        let found = double_number(value).reciprocal();
+        let found = double_number(value)
+            .reciprocal()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         tally.compare(
             453,
             || format!("({value:.6}).reciprocal ()"),
             &number_text(&found),
             &double_text(expected),
         );
-        let back = double_number(expected).reciprocal();
+        let back = double_number(expected)
+            .reciprocal()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         tally.compare(
             460,
             || format!("({expected:.6}).reciprocal ()"),

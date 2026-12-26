@@ -45,13 +45,16 @@ fn radix_of(radix: u32) -> u8 {
 
 impl Integer {
     /// The most bits a result of a sized operation -- a power, a factorial,
-    /// a binomial coefficient, a shift -- may take: 2^32 bits, 512 MiB.
-    /// GMP counts an integer's limbs in an `int` and aborts the process
-    /// where a result would need more than that counts (2^31 limbs, 2^37
-    /// bits) or its memory runs out; each sized operation bounds its
-    /// result from its operands before the call, and answers `None` beyond
-    /// this, so that no caller reaches the abort (decision 0131, amended
-    /// 2026-12-23).
+    /// a binomial coefficient -- may take: 2^32 bits, 512 MiB. GMP counts
+    /// an integer's limbs in an `int`: where a result would need more than
+    /// that counts (2^31 limbs, 2^37 bits), GMP 6.3.0 raises `SIGFPE`,
+    /// which ends the process, and aborts only if that returns
+    /// (`mpz/realloc.c`, `__gmp_overflow_in_mpz`, `errno.c`); where its
+    /// memory runs out, its allocator aborts (`memory.c`). Each sized
+    /// operation bounds its result from its operands before the call, and
+    /// answers `None` beyond this, so that no caller reaches the signal
+    /// (decision 0131, amended 2026-12-23); [`Integer::power_of_two`]'s
+    /// largest result, `2^u32::MAX`, is within it.
     pub const MOST_BITS: u64 = 1 << 32;
 
     /// Zero.
@@ -62,6 +65,11 @@ impl Integer {
 
     /// The integer a text writes in `radix`: an optional `+` or `-` and at
     /// least one digit of the radix, of either case, and nothing else.
+    ///
+    /// Its time grows with the text, in one call to GMP no flag reaches:
+    /// 10^9 decimal digits took 79 to 87 s on a build VM (archreview-r53).
+    /// The crate bounds no text; its caller bounds what it reads (the
+    /// Calculator reads an expression of at most 65,536 characters).
     ///
     /// # Errors
     ///
@@ -218,18 +226,6 @@ impl Integer {
         let mut power = Self::zero();
         raw::integer_shift_left(&mut power, &Self::from(1u32), bits);
         power
-    }
-
-    /// `self * 2^bits`, exact; none where it would take more than
-    /// [`Integer::MOST_BITS`].
-    #[must_use]
-    pub fn shifted_left(&self, bits: u32) -> Option<Self> {
-        if self.significant_bits().saturating_add(u64::from(bits)) > Self::MOST_BITS {
-            return None;
-        }
-        let mut shifted = Self::zero();
-        raw::integer_shift_left(&mut shifted, self, bits);
-        Some(shifted)
     }
 
     /// The greatest common divisor, never negative; that of zero and zero

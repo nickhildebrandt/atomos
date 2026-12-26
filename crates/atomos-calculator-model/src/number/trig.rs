@@ -81,7 +81,7 @@ impl Number {
         }
         let precision = self.precision();
         let quotient = match unit.half_circle() {
-            None => self.quotient(&Self::pi(precision)),
+            None => self.quotient_by_real(&Self::pi(precision)),
             Some(half_circle) => self.quotient_integer(half_circle),
         };
         if quotient.is_integer() {

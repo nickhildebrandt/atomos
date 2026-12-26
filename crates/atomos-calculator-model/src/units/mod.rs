@@ -131,7 +131,11 @@ impl Unit {
         let exponent = self.conversion.pi.value() - target.conversion.pi.value();
         if exponent != 0 {
             let pi = Number::pi(precision);
-            let pi_factor = if exponent > 0 { pi } else { pi.reciprocal() };
+            let pi_factor = if exponent > 0 {
+                pi
+            } else {
+                pi.real_reciprocal()
+            };
             for _ in 0..exponent.unsigned_abs() {
                 scaled = scaled.multiply(&pi_factor);
             }

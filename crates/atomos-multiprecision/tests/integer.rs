@@ -210,7 +210,7 @@ fn every_form_of_an_operator_gives_the_same_value() {
     assert_eq!(&left + right.clone(), expected);
     assert_eq!(Integer::from(12) / Integer::from(5), Integer::from(2));
     assert_eq!(-&left, Integer::from(12));
-    assert_eq!(left.shifted_left(2), Some(Integer::from(-48)));
+    assert_eq!(&left * &Integer::power_of_two(2), Integer::from(-48));
     assert_eq!(format!("{left:?}"), "-12");
     let mut sorted = vec![Integer::from(3), Integer::from(-1), Integer::from(2)];
     sorted.sort();
@@ -248,7 +248,7 @@ proptest! {
         prop_assert_eq!(x == y, a == b);
         prop_assert_eq!(x.sign(), a.cmp(&0));
         prop_assert_eq!(x.is_negative(), a < 0);
-        prop_assert_eq!(x.shifted_left(40), Some(big(a << 40)));
+        prop_assert_eq!(&x * &Integer::power_of_two(40), big(a << 40));
         prop_assert_eq!(
             x.greatest_common_divisor(&y),
             big(i128::try_from(euclid(a.unsigned_abs(), b.unsigned_abs())).unwrap_or(0))
@@ -296,12 +296,12 @@ proptest! {
 ///
 /// Each sized operation answers `None` where its result could take more
 /// than [`Integer::MOST_BITS`], before GMP is asked: a result GMP would
-/// abort the process for, or one of half a gibibyte, is never begun. The
+/// end the process for, or one of half a gibibyte, is never begun. The
 /// bound is of the result's size from its operands' -- `bits(base) *
 /// exponent`, `n * bits(n)` for `n!` -- so a test at it would make an
 /// integer of half a gibibyte; the cases here are each the first size
-/// beyond it, and sizes well within it, a zero's power and shift taking
-/// no bits at all.
+/// beyond it, and sizes well within it, a zero's power taking no bits at
+/// all.
 #[test]
 fn a_sized_operation_answers_none_beyond_its_bound() {
     let two = Integer::from(2);
@@ -313,22 +313,61 @@ fn a_sized_operation_answers_none_beyond_its_bound() {
     assert_eq!(Integer::factorial(1 << 28), None);
     assert_eq!(Integer::factorial(u32::MAX), None);
     assert_eq!(Integer::from(-4).binomial(u32::MAX), None);
-    assert_eq!(
-        Integer::power_of_two(100),
-        Integer::from(1).shifted_left(100).unwrap_or_default()
-    );
+    assert_eq!(Integer::power_of_two(100), Integer::from(1u128 << 100));
     assert_eq!(Integer::power_of_two(0), Integer::from(1));
     assert_eq!(
         Integer::from(5).binomial(u32::MAX),
         Some(Integer::new()),
         "none of five chosen beyond five is zero ways, however many"
     );
-    assert_eq!(two.shifted_left(u32::MAX), None);
-    let wide = Integer::from(1).shifted_left(1 << 20).unwrap_or_default();
+    let wide = Integer::power_of_two(1 << 20);
     assert_eq!(wide.power(1 << 12), None);
     assert_eq!(Rational::from(wide).power(1 << 12), None);
     assert_eq!(two.power(100), Some(Integer::from(1u128 << 100)));
     assert!(Integer::factorial(1000).is_some_and(|factorial| factorial.significant_bits() == 8530));
     assert_eq!(Integer::new().power(u32::MAX), Some(Integer::new()));
-    assert_eq!(Integer::new().shifted_left(u32::MAX), Some(Integer::new()));
+}
+
+/// Verifies: REQ-NUM-5. Technique: boundary. Oracle: specification.
+///
+/// Every public entry whose result's size comes from its operands, each at
+/// its largest operands -- where the result would take more limbs than
+/// GMP 6.3.0's `mpz_t` counts in an `int`, about 2^37 bits, and GMP would
+/// raise `SIGFPE` and end the process (`mpz/realloc.c`, `errno.c`) -- is
+/// refused with `None` before GMP is asked, and the test's own process
+/// goes on to the next. `natural_power(u32::MAX, u32::MAX)` is the probe
+/// that ended with status 136, `128 + SIGFPE`, before the sizes were
+/// bounded (archreview-r53); `factorial(u32::MAX)`, whose result would
+/// still be counted, is past [`Integer::MOST_BITS`] all the same.
+#[test]
+fn every_sized_entry_refuses_a_result_gmp_cannot_count_before_gmp_is_asked() {
+    let widest = Integer::from(u64::MAX);
+    let refused: [(&str, bool); 6] = [
+        ("Integer::power", widest.power(u32::MAX).is_none()),
+        (
+            "Integer::natural_power",
+            Integer::natural_power(u32::MAX, u32::MAX).is_none(),
+        ),
+        ("Integer::factorial", Integer::factorial(u32::MAX).is_none()),
+        (
+            "Integer::binomial of a negative n",
+            (-widest.clone()).binomial(u32::MAX).is_none(),
+        ),
+        (
+            "Integer::binomial of a positive n",
+            (&widest * &widest).binomial(u32::MAX).is_none(),
+        ),
+        (
+            "Rational::power",
+            Rational::fraction(widest.clone(), u64::MAX - 1)
+                .power(u32::MAX)
+                .is_none(),
+        ),
+    ];
+    let answered: Vec<&str> = refused
+        .iter()
+        .filter(|(_, refused)| !refused)
+        .map(|(entry, _)| *entry)
+        .collect();
+    assert!(answered.is_empty(), "not refused: {answered:?}");
 }

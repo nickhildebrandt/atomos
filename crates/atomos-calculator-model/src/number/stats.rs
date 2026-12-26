@@ -31,7 +31,7 @@ impl Number {
     #[must_use]
     pub fn signum(&self) -> Self {
         if self.is_complex() {
-            return self.quotient(&self.absolute());
+            return self.quotient_by_real(&self.absolute());
         }
         let sign = match self.real().sign() {
             Some(Ordering::Less) => -1,
@@ -231,7 +231,7 @@ impl Number {
             return Ok(Self::of_rational(precision, Rational::from(floored)));
         }
         let mut base = if exponent.is_negative() {
-            self.reciprocal()
+            self.reciprocal()?
         } else {
             self.clone()
         };

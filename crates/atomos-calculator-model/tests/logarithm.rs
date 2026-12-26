@@ -257,7 +257,7 @@ fn an_operand_its_float_does_not_hold_is_taken_as_its_exact_rational() {
 #[test]
 fn an_exact_operand_near_one_keeps_every_digit_of_its_logarithm() {
     let near_one = |bits: u32, precision: u32| {
-        let power = Integer::from(1).shifted_left(bits).unwrap_or_default();
+        let power = Integer::power_of_two(bits);
         Number::of_rational(
             precision,
             Rational::fraction(&power + Integer::from(1), power.clone()),
@@ -326,7 +326,7 @@ fn a_logarithm_near_a_midpoint_takes_more_rounds_and_rounds_to_its_side() {
         10,
     )
     .unwrap_or_default();
-    let below = Integer::from(1).shifted_left(300).unwrap_or_default();
+    let below = Integer::power_of_two(300);
     let x = Number::of_rational(53, Rational::fraction(numerator, below));
     let found = logarithm(&x, &exact(53, 3, 1));
     assert_eq!(found.real().to_hexadecimal(), "1.0000000000001@0");
