@@ -304,14 +304,15 @@ fn words(value: &str) -> Vec<String> {
 }
 
 /// The directories systemd reads a unit's drop-ins from, beside its own:
-/// the type's, `service.d`, and one for each prefix of its name that ends
-/// in a dash -- `a-.service.d` for `a-b.service` -- least specific first.
-fn drop_in_directories(name: &str) -> Vec<String> {
-    let stem = name.trim_end_matches(".service");
-    let mut out = vec!["service.d".to_owned()];
+/// the type's, `service.d` for a service, and one for each prefix of its
+/// name that ends in a dash -- `a-.service.d` for `a-b.service` -- least
+/// specific first; `kind` is the unit's type, `service` or `socket`.
+fn drop_in_directories(name: &str, kind: &str) -> Vec<String> {
+    let stem = name.trim_end_matches(&format!(".{kind}"));
+    let mut out = vec![format!("{kind}.d")];
     out.extend(
         stem.match_indices('-')
-            .map(|(at, _)| format!("{}-.service.d", &stem[..at])),
+            .map(|(at, _)| format!("{}-.{kind}.d", &stem[..at])),
     );
     out.push(format!("{name}.d"));
     out
@@ -323,6 +324,14 @@ fn drop_in_directories(name: &str) -> Vec<String> {
 /// directories, the one in `/etc` before a package's of the same name, read
 /// in the order of their names.
 pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
+    loaded(image, "service", "Service")
+}
+
+/// Every unit of the type `kind` of the image as systemd loads it, as
+/// [`services`] reads a service, the assignments of its section `own` in
+/// [`Loaded::service`]: a socket's `[Socket]`.
+fn loaded(image: &Rootfs, kind: &str, own: &str) -> Vec<Loaded> {
+    let suffix = format!(".{kind}");
     let entries = image.entries();
     let text = |path: &str| match entries.get(path).map(|entry| &entry.content) {
         Some(Content::File(contents)) => Some(String::from_utf8_lossy(contents).into_owned()),
@@ -335,7 +344,7 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
         for path in entries.keys() {
             if let Some(name) = path.strip_prefix(directory)
                 && !name.contains('/')
-                && name.ends_with(".service")
+                && name.ends_with(&suffix)
             {
                 units.entry(name).or_insert(path);
             }
@@ -347,7 +356,7 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
         .map(|(name, path)| {
             let mut drop_ins: BTreeMap<&str, String> = BTreeMap::new();
             for directory in [SHIPPED, WRITTEN] {
-                for within in drop_in_directories(name) {
+                for within in drop_in_directories(name, kind) {
                     let prefix = format!("{directory}{within}/");
                     for (file, _) in entries.range(prefix.clone()..) {
                         let Some(own) = file.strip_prefix(&prefix) else {
@@ -379,8 +388,78 @@ pub(crate) fn services(image: &Rootfs) -> Vec<Loaded> {
             Loaded {
                 path: format!("/{path}"),
                 unit: of("Unit"),
-                service: of("Service"),
+                service: of(own),
             }
+        })
+        .collect()
+}
+
+/// How many connections a socket accepts at once where it says none:
+/// systemd's default `MaxConnections=` (systemd.socket(5)).
+const CONNECTIONS_BY_DEFAULT: u64 = 64;
+
+/// Each service of the image's workload -- its `Slice=` the workload's, or
+/// a slice beneath it -- with the most tasks its files let it hold
+/// (decision 0152 §4): its `TasksMax=` where that is a number, times, for a
+/// template, the instances that may run at once -- as many as the
+/// `MaxConnections=` of a socket of its name that accepts, systemd's 64
+/// where it says none, or else as many as the image starts by name; none
+/// for a unit whose ceiling is no number, `infinity` or a share of the
+/// machine's, or which says none: it shares what the others leave. A
+/// template the image never starts runs nothing, and is not among them.
+pub(crate) fn workload_tasking(image: &Rootfs) -> Vec<atomos_config::requirements::Tasking> {
+    let sockets: BTreeMap<String, Loaded> = loaded(image, "socket", "Socket")
+        .into_iter()
+        .map(|socket| (socket.name().to_owned(), socket))
+        .collect();
+    let started: Vec<String> = image
+        .entries()
+        .keys()
+        .filter(|path| path.starts_with(WRITTEN) || path.starts_with(SHIPPED))
+        .filter_map(|path| path.rsplit('/').next().map(str::to_owned))
+        .collect();
+    services(image)
+        .iter()
+        .filter(|unit| {
+            unit.service.last("Slice").is_some_and(|slice| {
+                slice
+                    .strip_suffix(".slice")
+                    .is_some_and(|name| name == "workload" || name.starts_with("workload-"))
+            })
+        })
+        .filter_map(|unit| {
+            let name = unit.name();
+            let instances = match name.strip_suffix("@.service") {
+                None => 1,
+                Some(stem) => match sockets.get(&format!("{stem}.socket")) {
+                    Some(socket) if socket.service.last("Accept").is_some_and(yes) => socket
+                        .service
+                        .last("MaxConnections")
+                        .and_then(|value| value.parse().ok())
+                        .unwrap_or(CONNECTIONS_BY_DEFAULT),
+                    _ => {
+                        let begins = format!("{stem}@");
+                        let named: BTreeSet<&str> = started
+                            .iter()
+                            .filter(|file| {
+                                file.starts_with(&begins)
+                                    && file.ends_with(".service")
+                                    && file.len() > begins.len() + ".service".len()
+                            })
+                            .map(String::as_str)
+                            .collect();
+                        u64::try_from(named.len()).unwrap_or(u64::MAX)
+                    }
+                },
+            };
+            (instances > 0).then(|| atomos_config::requirements::Tasking {
+                unit: name.to_owned(),
+                most: unit
+                    .service
+                    .last("TasksMax")
+                    .and_then(|value| value.parse::<u64>().ok())
+                    .map(|tasks| tasks.saturating_mul(instances)),
+            })
         })
         .collect()
 }
@@ -420,7 +499,10 @@ fn assignments(contents: &str, section: &str) -> Vec<(String, String)> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Loaded, Section};
+    use atomos_config::requirements::Tasking;
+    use atomos_modulekit::rootfs::{Entry, Rootfs};
+
+    use super::{Loaded, Section, workload_tasking};
 
     /// A service of `settings`, each `key=value`, in order.
     fn service(settings: &[&str]) -> Loaded {
@@ -579,5 +661,109 @@ mod tests {
                 "{settings:?}"
             );
         }
+    }
+
+    /// Verifies: REQ-BOOT-212. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_workload_s_units_are_counted_by_their_ceilings_and_their_instances() {
+        // A unit of the workload and one beneath it; a template behind a
+        // socket that accepts, its connections said or systemd's 64; a
+        // template the image starts twice by name, and one it never starts;
+        // a packaged unit its drop-in puts in the workload; ceilings that
+        // are no number -- none, `infinity`, a share -- named as declaring
+        // none; units of the base and of a slice whose name only begins
+        // alike, not counted (systemd.resource-control(5), systemd.socket(5)).
+        let mut image = Rootfs::new();
+        let systemd = "/usr/lib/systemd/system";
+        let written = "/etc/systemd/system";
+        for (path, contents) in [
+            (
+                format!("{systemd}/a.service"),
+                "[Service]\nSlice=workload.slice\nTasksMax=4\n",
+            ),
+            (
+                format!("{systemd}/b.service"),
+                "[Service]\nSlice=workload-pods.slice\nTasksMax=6\n",
+            ),
+            (
+                format!("{systemd}/feed@.service"),
+                "[Service]\nSlice=workload.slice\nTasksMax=1\n",
+            ),
+            (
+                format!("{systemd}/feed.socket"),
+                "[Socket]\nAccept=yes\nMaxConnections=32\n",
+            ),
+            (
+                format!("{systemd}/each@.service"),
+                "[Service]\nSlice=workload.slice\nTasksMax=2\n",
+            ),
+            (format!("{systemd}/each.socket"), "[Socket]\nAccept=yes\n"),
+            (
+                format!("{systemd}/two@.service"),
+                "[Service]\nSlice=workload.slice\nTasksMax=4\n",
+            ),
+            (
+                format!("{systemd}/never@.service"),
+                "[Service]\nSlice=workload.slice\nTasksMax=9\n",
+            ),
+            (
+                format!("{systemd}/bluetooth.service"),
+                "[Service]\nExecStart=/usr/bin/true\n",
+            ),
+            (
+                format!("{written}/bluetooth.service.d/50-atomos.conf"),
+                "[Service]\nSlice=workload.slice\nTasksMax=1\n",
+            ),
+            (
+                format!("{systemd}/web.service"),
+                "[Service]\nSlice=workload.slice\n",
+            ),
+            (
+                format!("{systemd}/open.service"),
+                "[Service]\nSlice=workload.slice\nTasksMax=infinity\n",
+            ),
+            (
+                format!("{systemd}/share.service"),
+                "[Service]\nSlice=workload.slice\nTasksMax=15%\n",
+            ),
+            (
+                format!("{systemd}/agent.service"),
+                "[Service]\nSlice=base-agent.slice\nTasksMax=8\n",
+            ),
+            (
+                format!("{systemd}/alike.service"),
+                "[Service]\nSlice=workloads.slice\nTasksMax=8\n",
+            ),
+        ] {
+            image
+                .put(&path, Entry::file(contents, 0o644))
+                .expect("a unit's path");
+        }
+        for instance in ["two@mdns.service", "two@ssdp.service"] {
+            image
+                .link(
+                    &format!("{written}/multi-user.target.wants/{instance}"),
+                    &format!("{systemd}/two@.service"),
+                )
+                .expect("a link");
+        }
+        let unit = |unit: &str, most: Option<u64>| Tasking {
+            unit: unit.to_owned(),
+            most,
+        };
+        assert_eq!(
+            workload_tasking(&image),
+            [
+                unit("a.service", Some(4)),
+                unit("b.service", Some(6)),
+                unit("bluetooth.service", Some(1)),
+                unit("each@.service", Some(128)),
+                unit("feed@.service", Some(32)),
+                unit("open.service", None),
+                unit("share.service", None),
+                unit("two@.service", Some(8)),
+                unit("web.service", None),
+            ]
+        );
     }
 }

@@ -293,6 +293,86 @@ fn least_memory_holding(needs: u64, kept: u8) -> u64 {
         .unwrap_or(u64::MAX)
 }
 
+/// A unit of the workload, and the most tasks its files let it hold: its
+/// `TasksMax=`, times the instances a socket of its may start at once
+/// (`MaxConnections=`) or the image starts of a template -- none where it
+/// declares no ceiling, which shares what the others leave.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Tasking {
+    /// The unit's name, an instance's template's for a template.
+    pub unit: String,
+    /// The most tasks it holds, where it declares a ceiling.
+    pub most: Option<u64>,
+}
+
+/// The finding of a workload whose units' declared ceilings of tasks,
+/// summed, are more than the workload's bound of tasks
+/// ([`crate::layers::workload_tasks`]) at the image's least memory
+/// `memory`, the image's other slices keeping `kept` percent of it, as
+/// [`declared_need`] holds the workload's memory: each unit named with its
+/// ceiling, the bound, and the least memory at which the sum fits; and each
+/// unit that declares none named as sharing what is left -- never refused
+/// for it, as it declares nothing to hold it to. None where the sum fits.
+#[must_use]
+pub fn tasks_beyond_the_bound(units: &[Tasking], memory: u64, kept: u8) -> Option<Warning> {
+    let sum = units
+        .iter()
+        .filter_map(|unit| unit.most)
+        .fold(0_u64, u64::saturating_add);
+    let bound = crate::layers::workload_tasks(memory, kept);
+    if sum <= bound {
+        return None;
+    }
+    let declared: Vec<String> = units
+        .iter()
+        .filter_map(|unit| Some(format!("{} {}", unit.unit, unit.most?)))
+        .collect();
+    let sharing: Vec<&str> = units
+        .iter()
+        .filter(|unit| unit.most.is_none())
+        .map(|unit| unit.unit.as_str())
+        .collect();
+    let fits = least_memory_tasking(sum, kept);
+    let fits = if fits == u64::MAX {
+        "on no machine".to_owned()
+    } else {
+        format!("from {} on", atomos_hardware::requirements::mebibytes(fits))
+    };
+    let shared = if sharing.is_empty() {
+        String::new()
+    } else {
+        let (declare, share) = if sharing.len() == 1 {
+            ("declares", "shares")
+        } else {
+            ("declare", "share")
+        };
+        format!(
+            "; {} {declare} no ceiling and {share} what the others leave",
+            sharing.join(", ")
+        )
+    };
+    Some(Warning::new(
+        &warnings::WORKLOAD_TASKS_BEYOND_ITS_BOUND,
+        format!(
+            "the workload's units declare {sum} tasks at most -- {} -- and its bound holds {bound} \
+             at the image's least memory, {}: the sum fits {fits}{shared}",
+            declared.join(", "),
+            atomos_hardware::requirements::mebibytes(memory),
+        ),
+    ))
+}
+
+/// The least memory, in quarters of a gibibyte, whose workload's bound of
+/// tasks ([`crate::layers::workload_tasks`]) holds `tasks` where the
+/// image's other slices keep `kept` percent of it: the most there is where
+/// no machine up to [`SEARCH_MOST`] does.
+fn least_memory_tasking(tasks: u64, kept: u8) -> u64 {
+    (1..=SEARCH_MOST / SEARCH_STEP)
+        .map(|steps| steps * SEARCH_STEP)
+        .find(|memory| crate::layers::workload_tasks(*memory, kept) >= tasks)
+        .unwrap_or(u64::MAX)
+}
+
 /// What the machine `config` describes is held to at least: every floor
 /// that applies to it, each dimension the highest of them.
 #[must_use]
@@ -2028,6 +2108,54 @@ mod tests {
         assert_eq!(
             super::declared_need(&bare),
             atomos_hardware::requirements::Level::default()
+        );
+    }
+
+    /// Verifies: REQ-BOOT-212. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_workload_s_task_ceilings_are_refused_where_their_sum_is_beyond_its_bound() {
+        // The seated desktop's own units, 264 tasks: within the 1,123 its
+        // bound holds at a shipped desktop's 5 GiB, beyond the 262 at
+        // 2 GiB, and fitting from 2,304 MiB on -- the rule worked out apart
+        // (measurement 0432's table). A unit that declares no ceiling is
+        // named as sharing what is left, never counted; a sum no machine
+        // holds is said so.
+        use super::{Tasking, tasks_beyond_the_bound};
+        use crate::memory::Shares;
+        let seat = Shares::WITH_SEAT_SESSION.kept();
+        let unit = |unit: &str, most: Option<u64>| Tasking {
+            unit: unit.to_owned(),
+            most,
+        };
+        let desktop = [
+            unit("atomos-search-feed@.service", Some(64)),
+            unit("atomos-scand.service", Some(194)),
+            unit("atomos-realtime.service", Some(4)),
+            unit("atomos-wake.service", Some(2)),
+            unit("web.service", None),
+        ];
+        assert_eq!(tasks_beyond_the_bound(&desktop, 5 << 30, seat), None);
+        assert_eq!(crate::layers::workload_tasks(3 << 30, seat), 393);
+        let refused = tasks_beyond_the_bound(&desktop, 2 << 30, seat).expect("refused");
+        assert_eq!(refused.id(), "workload-tasks-beyond-its-bound");
+        assert_eq!(
+            refused.text,
+            "the workload's units declare 264 tasks at most -- atomos-search-feed@.service 64, \
+             atomos-scand.service 194, atomos-realtime.service 4, atomos-wake.service 2 -- and \
+             its bound holds 262 at the image's least memory, 2048 MiB: the sum fits from 2304 \
+             MiB on; web.service declares no ceiling and shares what the others leave"
+        );
+        assert!(crate::layers::workload_tasks(2304 << 20, seat) >= 264);
+        assert!(crate::layers::workload_tasks(2048 << 20, seat) < 264);
+        // Exactly the bound fits.
+        let at_the_bound = [unit("a.service", Some(262))];
+        assert_eq!(tasks_beyond_the_bound(&at_the_bound, 2 << 30, seat), None);
+        let nowhere =
+            tasks_beyond_the_bound(&[unit("a.service", Some(2))], 1 << 30, 100).expect("refused");
+        assert!(
+            nowhere.text.ends_with("the sum fits on no machine"),
+            "{}",
+            nowhere.text
         );
     }
 
