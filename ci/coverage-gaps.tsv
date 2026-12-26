@@ -16,23 +16,22 @@ crates/atomos-cli/src/material.rs	2	open: M0.383, until 2027-01-31: a lock the k
 crates/atomos-cli/src/placing.rs	1	open: M0.383, until 2027-01-31: a write cut short by a full disk
 crates/atomos-cli/src/program.rs	46	open: M0.383, until 2027-01-31: a build of a machine run through to its end and `atomos test <machine>`, which the QEMU tests reach
 crates/atomos-cli/src/testing/booting.rs	354
-crates/atomos-cli/src/testing/breaking.rs	168
+crates/atomos-cli/src/testing/breaking.rs	167
 crates/atomos-cli/src/testing/building.rs	44
-crates/atomos-cli/src/testing/disturbing.rs	185
+crates/atomos-cli/src/testing/disturbing.rs	191
 crates/atomos-cli/src/testing/handing.rs	90
-crates/atomos-cli/src/testing/mod.rs	121
+crates/atomos-cli/src/testing/mod.rs	102
 crates/atomos-cli/src/testing/plan.rs	3
-crates/atomos-cli/src/testing/qemu/mod.rs	29
+crates/atomos-cli/src/testing/qemu/mod.rs	38
 crates/atomos-cli/src/testing/report.rs	2
 crates/atomos-cli/src/testing/running.rs	133
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	32
-crates/atomos-cli/src/validate.rs	1	open: M0.383, until 2027-01-31: a plan the engine cannot derive and own sockets refused past the schema
+crates/atomos-cli/src/validate.rs	2	open: M0.383, until 2027-01-31: a plan the engine cannot derive and own sockets refused past the schema
 crates/atomos-cli/src/vault/mod.rs	3	open: M0.383, until 2027-01-31: the passphrase asked of a person for a QEMU test machine, and an entry whose seal holds but which does not open
 crates/atomos-config/src/project/mod.rs	1	open: M0.383, until 2027-01-31: an error arm `Config::validate`'s error type keeps, removed by narrowing it
 crates/atomos-dyndns/src/tsig.rs	1	open: M0.383, until 2027-01-31: OpenSSL refusing HMAC signing with a valid key
 crates/atomos-dyndns/src/update.rs	2	open: M0.383, until 2027-01-31: a DNS message past 65,535 bytes, which bounded names cannot make: an encoder in atomos-dns that cannot fail for them
-crates/atomos-engine/src/deliver.rs	2
 crates/atomos-engine/src/images.rs	21	open: M0.383, until 2027-01-31: a registry answering over a trust root of the test's own, which atomos-oci's client takes from no caller yet
 crates/atomos-engine/src/material.rs	13	open: M0.383, until 2027-01-31: OpenSSL or the randomness failing, and an Ed25519 key of another length, which a fixed-size accessor in atomos-cryptography makes unrepresentable
 crates/atomos-engine/src/sandbox/coverage.rs	2	open: M0.383, until 2027-01-31: what only a measured build does when its record cannot be placed
@@ -71,35 +70,35 @@ crates/atomos-provider-simulator/src/lib.rs	3	open: M0.383, until 2027-01-31: a 
 crates/atomos-qemu/src/monitor.rs	5
 crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, which needs the mark of a whole file system that only the first user namespace's root may make, claimed on the image
 crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk transfer in or out and a control transfer out return once the kernel made them, which only a USB device reaches: the usbredir device in QEMU runs them; every request number, structure and refusal before the call is held by atomos-syscall's tests against the kernel
-crates/atomos-testd/src/answer/mod.rs	53
+crates/atomos-testd/src/answer/mod.rs	52
 crates/atomos-testd/src/answer/running.rs	1
-crates/atomos-testd/src/asked.rs	22
-crates/atomos-testd/src/breaking.rs	29
+crates/atomos-testd/src/asked.rs	18
+crates/atomos-testd/src/breaking.rs	26
 crates/atomos-testd/src/dhcp.rs	5
 crates/atomos-testd/src/dns.rs	2
 crates/atomos-testd/src/full.rs	10
-crates/atomos-testd/src/main.rs	23	open: M0.101, the daemon in a booted test image only: the breaking run after the round (165-166) breaks the units of the machine it runs on; the arms of the line from the host (181-226) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (230) ends the image's round; ask-time's answer (628) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
+crates/atomos-testd/src/main.rs	28	open: M0.101, the daemon in a booted test image only: the breaking run after the round (165-166) breaks the units of the machine it runs on; the arms of the line from the host (181-226) run only once a command arrives on the image's serial line, and reboot, set radios, fill places, read routes and conntrack, ask, break and mend claims of that machine; the failing exit (230) ends the image's round; ask-time's answer (628) needs a time server on port 123 at the address given; the claims, breakers and atomos test in QEMU run them, and fill.rs, threads.rs and every verb a host can start are covered
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/crossing.rs	59
 crates/atomos-testd/src/probe/dhcp.rs	133
 crates/atomos-testd/src/probe/layout.rs	2
 crates/atomos-testd/src/probe/lookup.rs	60
-crates/atomos-testd/src/probe/mod.rs	128
+crates/atomos-testd/src/probe/mod.rs	123
 crates/atomos-testd/src/probe/pages.rs	30
 crates/atomos-testd/src/probe/ports.rs	38
 crates/atomos-testd/src/probe/provider.rs	90
 crates/atomos-testd/src/probe/ssh.rs	62
 crates/atomos-testd/src/probe/standing.rs	214
-crates/atomos-testd/src/probe/timing.rs	77
+crates/atomos-testd/src/probe/timing.rs	72
 crates/atomos-testd/src/probe/tls.rs	63
 crates/atomos-testd/src/probe/tunnels.rs	179
 crates/atomos-testd/src/probe/world.rs	190
 crates/atomos-testd/src/provider.rs	10
 crates/atomos-testd/src/radios.rs	129
-crates/atomos-testd/src/tls.rs	14
-crates/atomos-testd/src/tunnels.rs	27
+crates/atomos-testd/src/tls.rs	12
+crates/atomos-testd/src/tunnels.rs	22
 crates/atomos-testkit/src/pairwise.rs	1
-crates/atomos-testkit/src/qemu/mod.rs	36
+crates/atomos-testkit/src/qemu/mod.rs	54
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
 crates/atomos-tui/src/lib.rs	3	open: M0.383, until 2027-01-31: a terminal that refuses its echo being turned off, which only a background process group of its own session meets
