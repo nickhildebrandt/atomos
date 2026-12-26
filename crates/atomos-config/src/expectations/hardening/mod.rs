@@ -1322,6 +1322,14 @@ impl Excepted {
         }
     }
 
+    /// The grant, in the words a claim says it in.
+    #[must_use]
+    pub const fn grant(self) -> &'static str {
+        match self {
+            Self::ContainerHost => "the container host's exception",
+        }
+    }
+
     /// The grants a machine of `config` runs a unit under: the container
     /// host on a member of a site's cluster, none elsewhere.
     #[must_use]
@@ -1836,8 +1844,21 @@ const REACHING: &str = "/etc/systemd/system/atomos-broken-manager.service";
 /// own confinement by the daemon (`manager-out-of-reach`), every one that
 /// reaches it named. A security invariant (class S): an absence, because
 /// the absence is the property -- a process of root's that reaches the
-/// manager starts what it likes outside every confinement.
-fn manager_out_of_reach() -> Expectation {
+/// manager starts what it likes outside every confinement. The unit a
+/// grant of CONTRIBUTING §15 lifts whole on `config`'s machine ([`Excepted`])
+/// is named to the daemon with its grant, and said not judged: it holds
+/// every capability and the machine's `/proc`, and reaches PID 1 whatever
+/// is hidden from it (decision 0327's table).
+fn manager_out_of_reach(config: &Config) -> Expectation {
+    let mut argv = vec![
+        super::reading::TESTD.to_owned(),
+        "manager-out-of-reach".to_owned(),
+    ];
+    argv.extend(
+        Excepted::on(config)
+            .into_iter()
+            .map(|excepted| format!("{}={}", excepted.unit(), excepted.grant())),
+    );
     Expectation {
         // A unit of root's that may open a local socket and sees the
         // machine's /run, running.
@@ -1853,12 +1874,7 @@ fn manager_out_of_reach() -> Expectation {
         id: "hardening:manager_out_of_reach".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                super::reading::TESTD.to_owned(),
-                "manager-out-of-reach".to_owned(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -2366,7 +2382,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.push(every_process_profiled(config));
     }
     root_in_its_own_pids(&mut out);
-    out.push(manager_out_of_reach());
+    out.push(manager_out_of_reach(config));
 
     forwarding(config, &mut out);
     kubelet(config, &mut out);
