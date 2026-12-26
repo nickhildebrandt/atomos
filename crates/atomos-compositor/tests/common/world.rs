@@ -871,13 +871,12 @@ impl<S: Screen> World<S> {
         let shm: wl_shm::WlShm = self.bind("wl_shm", 1);
         let length = stride * height;
         let mut file = memory();
-        let bytes: Vec<u8> = pixel
-            .to_le_bytes()
-            .into_iter()
-            .cycle()
-            .take(usize::try_from(length).expect("a length"))
-            .collect();
-        file.write_all(&bytes).expect("the pixels written");
+        // Made by whole copies, not byte by byte: the tests of the reads'
+        // share make sixteen buffers of 33 MB.
+        let bytes = usize::try_from(length).expect("a length");
+        let mut pixels = pixel.to_le_bytes().repeat(bytes.div_ceil(4));
+        pixels.truncate(bytes);
+        file.write_all(&pixels).expect("the pixels written");
         let handle = self.handle();
         let pool = shm.create_pool(file.as_fd(), length, &handle, ());
         let buffer = pool.create_buffer(
