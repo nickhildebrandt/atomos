@@ -2306,27 +2306,52 @@ Where the configuration has a test of
 [steps](schema/README.md#where-your-own-assertions-fit) (decision 0277 §3,
 roadmap M3.152), the run takes each such test in a world of its own once
 the image's first boot has answered: the image and the prober booted again
-from their disks, in `steps/<name>` of the run's directory, and waited for
-until both have answered every claim -- the world settled. Then its steps,
-one after the other, as a step of its own on the route, `Take tests:<name>
-in a world of its own`:
+from their disks, in `steps/<name>` of the run's directory. The first boot
+-- the main world -- keeps its own record: each machine it started, by the
+SHA-256 of the image it started from (its UKI, which names its system by
+its root hash), and what both machines said there. A world whose machines
+all started from those images -- the image, the prober and each machine of
+the project beside them -- asks no claim again: its machines are waited for
+until they are ready, the image's daemon on its line and the prober
+standing on its wires, each saying it asked nothing (docs/boot/testd.md,
+`atomos.unasked`), and the world is held to what held in the main world,
+read from that record. A world of any other machine -- an image of another
+digest, or a machine the main world did not run -- is waited for until both
+have answered every claim, as the main world was, and held to what held
+then. Asking every claim again cost each of the gateway's eight tests of
+steps 300 to 435 seconds, 2792 seconds of a run of 5762 (2026-12-26). Then
+its steps, one after the other, as a step of its own on the route, `Take
+tests:<name> in a world of its own`:
 
 - a check is asked by its id once, of the machine's daemon -- and of the
   prober where the machine says it is asked from a network -- and never
-  again (Q-186);
+  again (Q-186); in a world held to the main world's record, one before
+  any act is asked of the machine as soon as it is ready, before anything
+  settled it, so a test whose first step needs what the machine does a
+  while after its start begins with a command that waits for it, under a
+  `timeout` of its own;
 - before each act, and each command, the machine's daemon marks where its
   journal ends, so that a `journal` step after it reads what was logged
   since alone;
 - an act is done -- `restart` by the machine's daemon, a disturbance as
   `--leave-out`'s disturbance of that word is done, once -- and the machine
   settled after it: every claim derived from its configuration that held
-  in the world's first round is asked again, both machines' rounds, until
-  each holds again, five minutes at most. A machine that does not settle
-  fails the act, naming each claim that did not hold again. A disturbance
-  with nothing to do on the machine -- `dhcp` on a network another machine
-  of the project runs, `time` on the real clock -- fails the step, saying
-  so, and nothing after it is asked; one the configuration alone has
-  nothing for is refused when it is read (docs/schema/README.md);
+  -- in the main world, or in the world's own first round where it asked
+  one -- is asked again, both machines' rounds, until each holds again,
+  five minutes at most, and each round is waited for five minutes -- but
+  the first round after the first act of a world held to the main world's
+  record is its machines' first round of the boot, so that settling has a
+  first round's fifteen minutes, for the round and in all: such a round
+  alone took over five (2026-12-26), and what it finds not yet holding
+  is asked again in the rounds after it --; what an act disturbs, nobody
+  knows beforehand, so each such round asks every one of them. A machine
+  that does not settle, or does not answer a round in its time, fails the
+  act, naming each claim that did not hold again or the round it did not
+  end. A disturbance with nothing to do on the machine -- `dhcp` on a
+  network another machine of the project runs, `time` on the real clock
+  -- fails the step, saying so, and nothing after it is asked; one the
+  configuration alone has nothing for is refused when it is read
+  (docs/schema/README.md);
 - a command, and a request of a method that changes what it reaches, is
   asked once and must hold, and the machine is settled after it as after
   an act.

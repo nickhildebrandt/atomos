@@ -121,6 +121,14 @@ const FAILING: &str = "/run/credentials/@system/atomos.failing";
 /// start, and every test that watches it, would meet.
 const ATTACKING: &str = "/run/credentials/@system/atomos.attacks";
 
+/// Whether this start asks no round of its own, only what it is asked on
+/// its line (decision 0277 §3): the system credential `atomos.unasked`,
+/// whatever it holds, as [`ATTACKING`] is handed -- by `atomos test` to a
+/// test of steps' world whose machines started from the images its first
+/// boot did, whose round answered every claim already. Its daemon says it
+/// asked nothing, at once, and is the world's on its line.
+const UNASKED: &str = "/run/credentials/@system/atomos.unasked";
+
 /// What a test's step reads the journal's end by: journald's own
 /// `journalctl`.
 const JOURNAL: &str = journal::JOURNALCTL;
@@ -184,9 +192,10 @@ fn main() -> ExitCode {
     // Each attack made once the machine is back as it was before the
     // round's first (decision 0152).
     let attacks = attacks::Round::begun();
-    let (held, failed) = round(
+    let unasked = std::path::Path::new(UNASKED).exists();
+    let (held, failed) = first_round(
         &rounded,
-        (&unreadable, &failing, attacking),
+        (&unreadable, &failing, attacking, unasked),
         &Monotonic,
         attacks.asking(fixtures::ask),
     );
@@ -504,6 +513,31 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
         Ok(()) => format!("TESTD {word} {id}"),
         Err(why) => format!("TESTD {word} {id}\t{why}"),
     }
+}
+
+/// What a start says when it asks no round of its own ([`UNASKED`]): the
+/// summary of a round of nothing, whose end whoever runs the machine waits
+/// for as for any round's.
+const NOTHING_ASKED: &str = "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt";
+
+/// The start's own round of `claims` ([`round`]) -- unless the start asks
+/// none, `unasked`: then nothing is asked, [`NOTHING_ASKED`] is said at
+/// once, and no claim held, none failed.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
+fn first_round(
+    claims: &[claim::Claim],
+    (unreadable, failing, attacking, unasked): (&[claim::Unreadable], &str, bool, bool),
+    clock: &impl settling::Clock,
+    ask: impl Fn(&claim::Claim) -> answer::Answer,
+) -> (Vec<bool>, usize) {
+    if unasked {
+        println!("{NOTHING_ASKED}");
+        return (vec![false; claims.len()], 0);
+    }
+    round(claims, (unreadable, failing, attacking), clock, ask)
 }
 
 /// Answer every claim, a line each and a summary -- asking again what the
@@ -993,6 +1027,49 @@ mod tests {
         assert_eq!(held, [false, true, true]);
         assert_eq!(failed, 0);
         assert_eq!(asked, ["system:hostname", "tests:reach"]);
+    }
+
+    /// Requirement decision 0277 §3 with the coordinator's ruling of
+    /// 2026-12-26 (a step's world held to the main world's record): a start
+    /// handed `atomos.unasked` asks nothing -- not a claim, not an attack,
+    /// not a pause -- and says the summary of a round of nothing, whose end
+    /// the run waits for as for any round's; one not handed it asks its
+    /// round as ever. Technique: partition of the start. Oracle: the
+    /// summary's form (docs/boot/testd.md, "What it says").
+    #[test]
+    fn a_start_that_asks_no_round_asks_nothing_and_says_so_and_another_asks_its_round() {
+        let claims = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\ttrue\n\
+                      tests:reach\t4\ttests:1\tcommand\ttrue\n\
+                      system:hostname\t2\tsystem:-\tfile-exists\t/etc/hostname\n";
+        let (claims, unreadable) = crate::claim::read(claims);
+        let started = |unasked| {
+            let clock = Moved::new();
+            let begun = clock.now();
+            let asked = RefCell::new(Vec::<String>::new());
+            let ask = |claim: &crate::claim::Claim| {
+                asked.borrow_mut().push(claim.id.clone());
+                Answer::Ok(crate::answer::content(""))
+            };
+            let (held, failed) =
+                super::first_round(&claims, (&unreadable, "", true, unasked), &clock, ask);
+            (held, failed, asked.into_inner(), clock.now() - begun)
+        };
+        let (held, failed, asked, took) = started(true);
+        assert_eq!(held, [false; 3], "none held: none was asked");
+        assert_eq!(failed, 0);
+        assert!(asked.is_empty(), "{asked:?}");
+        assert_eq!(took, std::time::Duration::ZERO, "not one pause");
+        assert_eq!(
+            super::NOTHING_ASKED,
+            "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt"
+        );
+        let (held, failed, asked, _) = started(false);
+        assert_eq!(held, [true; 3]);
+        assert_eq!(failed, 0);
+        assert_eq!(
+            asked,
+            ["system:hostname", "tests:reach", "exhaustion:fork_bomb"]
+        );
     }
 
     #[test]

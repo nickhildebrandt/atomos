@@ -141,9 +141,9 @@ fn asked_and_recorded(
     };
 
     let mut windows = Windows::of(run, carried.wires.len(), capture);
-    let (image_said, prober_said, disturbed) =
-        boot.booted(run, false, |image, prober, beside| {
-            asked_by_both(
+    let ((image_said, prober_said, disturbed), images) =
+        boot.booted(run, (false, None), |image, prober, beside, begun| {
+            let said = asked_by_both(
                 output,
                 (&display, &disturbing, &left),
                 carried,
@@ -151,11 +151,15 @@ fn asked_and_recorded(
                 (image, prober),
                 beside,
                 recorder.listening(Phase::First),
-            )
+            )?;
+            Ok((said, begun.images))
         })?;
     // Each test of steps in a world of its own (decision 0277 §3): its
-    // checks' lines read with the rest, and what the run answers itself.
-    let stepped = super::steps::asked(output, &boot, run, (&left, breaking))?;
+    // checks' lines read with the rest, and what the run answers itself --
+    // each world of the main world's machines held to the main world's
+    // record of them and of what both said here.
+    let main = super::steps::Main::new(images, (&image_said, &prober_said));
+    let stepped = super::steps::asked(output, (&boot, &main), run, (&left, breaking))?;
     let here = answered_here(carried, run, capture)?;
     let mut claims = stepped.answers(&carried.claims, (&image_said, &prober_said), (&left, here));
     told(&mut claims, carried, run, &display)?;
@@ -381,7 +385,7 @@ fn broke(
     let display = boot.display;
     let at = run.join("broken");
     std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
-    let said = boot.booted(&at, true, |image, prober, _| {
+    let said = boot.booted(&at, (true, None), |image, prober, _, _| {
         broken_by(
             output,
             (display, first),

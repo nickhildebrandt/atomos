@@ -212,6 +212,18 @@ and before the breaking run; an acceptance test hands it to the one machine
 it asks them of (`atomos_testkit::qemu::attacked`) -- a router's, a
 server's and a desktop's.
 
+**A start may ask no round at all** (decision 0277 §3). Handed the system
+credential `atomos.unasked` (whatever it holds), the daemon asks nothing at
+its start -- no claim, no attack, no settling -- says `TESTD summary 0
+answered, 0 failed, 0 elsewhere, 0 unbuilt` at once, and answers on its
+line as ever: a round, one claim, a step's mark or act. `atomos test` hands
+it to a test of steps' world whose machines started from the images its
+first boot did, each by its digest: that boot's round answered every claim
+of the same machine already, and its record says which held, which the
+world is held to ([`atomos test`](../cli.md#a-tests-steps)). The gateway's
+eight tests of steps waited 300 to 435 seconds each for that round again,
+2792 seconds of a run of 5762 (the effect run of 2026-12-26).
+
 **A machine is given time to settle.** A claim about what the machine *does* —
 level three or four — that fails is asked again, once a second, until
 sixty seconds after the round's first pass over every claim ended; one about
@@ -1067,8 +1079,9 @@ a claim's field (Q-159), `provider`, the terms of the provider
 the machine keeps its domain with, its secret among them, where it keeps one
 (Q-135), `left-out`, the claims the run
 leaves out (Q-187), and `unasked`
-on the boot that breaks what the machine claims, where it asks no round of
-its own -- the first boot's answered it -- says `TESTD probed summary 0
+on the boot that breaks what the machine claims, and on a test of steps'
+world held to the first boot's record (decision 0277 §3), where it asks no
+round of its own -- the first boot's answered it -- says `TESTD probed summary 0
 answered, 0 failed` once it stands on its wires, and asks only what it is
 asked on its line — the
 daemon is [the prober](../planning/the-prober.md) as well, started by [`atomos

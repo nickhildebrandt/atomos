@@ -30,7 +30,7 @@ use super::telling::{
 use super::{
     ANSWERING, ASKED_INSIDE, ASKED_OUTSIDE, Beside, Besides, Boot, Carried, Ends, FLOODS,
     MACHINE_STARTED, PROBER_MEMORY, PROBER_STARTED, PROBING, STANDING, Shadow, Wiring, disturbing,
-    plan, pulling, qemu, report, switch,
+    plan, pulling, qemu, report, steps, switch,
 };
 
 /// The machine `name` of the project, which `carried` describes, as its
@@ -379,16 +379,21 @@ impl Boot<'_> {
     /// Boot the image -- made for a test, or one that breaks what it claims
     /// once it has answered -- beside the prober and the providers it dials,
     /// their files in `at`, and wait for them as `waited` does, which is
-    /// handed the providers with the networks they are in front of, and the
-    /// conditions of the links of every wired segment the image is on.
+    /// handed the providers with the networks they are in front of, the
+    /// conditions of the links of every wired segment the image is on, and
+    /// how the machines were started ([`Begun`]): where every machine
+    /// started from the image the main world's did, by the main world's
+    /// record `main` ([`steps::held_to`]), neither daemon asks a round of
+    /// its own, and the boot is held to what held there.
     pub(super) fn booted<T>(
         &self,
         at: &Path,
-        breaking: bool,
+        (breaking, main): (bool, Option<&steps::Main>),
         waited: impl FnOnce(
             &qemu::Machine<'_>,
             Option<&qemu::Machine<'_>>,
             Alongside<'_>,
+            Begun,
         ) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let carried = self.carried;
@@ -438,11 +443,18 @@ impl Boot<'_> {
         let besides = self.beside_it(at, &providers, &conditions)?;
         let (own, plugged) = plugged(carried, (&providers, &besides.shared), at, &conditions)
             .with_context(|| format!("{}: the switches on its wires", self.display))?;
+        let (neighbours, started) = self.neighbours_started(at, &beside(at)?, &besides)?;
+        // Every machine by the image it started from: what says whether
+        // they are the main world's, whose record then holds the boot.
+        let probers = self.prober.map(|prober| prober.uki.as_slice());
+        let begun = begun((uki, probers), started, (main, &carried.claims));
         let mut keys = self.keys;
         keys.provided = (!besides.provided.is_empty()).then_some(besides.provided.as_str());
         keys.besides = Some(&besides);
-        keys.unasked = breaking;
-        let neighbours = self.neighbours_started(at, &beside(at)?, &besides)?;
+        // The prober asks no round of its own on a boot that breaks -- the
+        // first boot's round answered it -- nor on one the main world's
+        // record holds.
+        keys.unasked = breaking || begun.held.is_some();
         // On a run that breaks what the image claims, each machine has a line
         // to its daemon, which takes turns on it: the image breaking a claim,
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
@@ -464,6 +476,11 @@ impl Boot<'_> {
         let mut credentials = vec![credential("attacks", "asked")?];
         if let Some(left) = self.keys.left_out {
             credentials.push(credential("left-out", left)?);
+        }
+        // And on a boot the main world's record holds, the round left
+        // unasked: the daemon says it asked nothing, and answers on its line.
+        if begun.held.is_some() {
+            credentials.push(credential("unasked", "main")?);
         }
         let (mut image, prober) = machines(
             carried,
@@ -499,7 +516,8 @@ impl Boot<'_> {
         // member of its cluster beside it, where one is, which a
         // disturbance takes away a while (decision 0148).
         let wait = |member: Option<&qemu::Running>| {
-            waited(&image, prober.as_ref(), (&dialled, &conditions, member))
+            let alongside: Alongside<'_> = (&dialled, &conditions, member);
+            waited(&image, prober.as_ref(), alongside, begun)
         };
         let waited = self.pulled_meanwhile(neighbours, super::pulling::LINE, wait);
         drop(besides);
@@ -539,14 +557,16 @@ impl Boot<'_> {
     /// Each of the project's other machines, started on its cards: as it was
     /// built, its vault opened by its own passphrase, where it opens one --
     /// in `run`, the run's directory its wires and switches are in, its files
-    /// in `at`, a directory of their own below it ([`beside`]).
+    /// in `at`, a directory of their own below it ([`beside`]). With each
+    /// one's name and the digest of the image it started from.
     fn neighbours_started(
         &self,
         run: &Path,
         at: &Path,
         besides: &Besides,
-    ) -> Result<Vec<Running>, Error> {
+    ) -> Result<(Vec<Running>, steps::Beside), Error> {
         let mut running = Vec::with_capacity(self.neighbours.len());
+        let mut started = Vec::with_capacity(self.neighbours.len());
         for (neighbour, cards) in self.neighbours.iter().zip(&besides.cards) {
             let carried = &neighbour.carried;
             // As its own test boots it: made for a test, which trusts the
@@ -564,6 +584,10 @@ impl Boot<'_> {
                     atomos_engine::deliver::stands_in_for_setup(carried.vault),
                 )?)?
             };
+            started.push((
+                neighbour.name.clone(),
+                atomos_cryptography::digest::content(&fitted),
+            ));
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;
             let credential = at.join(format!("{}.vault.credential", neighbour.name));
             let vault = match (carried.vault, &neighbour.passphrase) {
@@ -599,7 +623,7 @@ impl Boot<'_> {
         // One the test stands in for atomos Setup for starts again once its
         // seal is staged (decision 0258): each waited for past that start,
         // after which a reboot it asks for ends it, as the image's does.
-        super::qemu::past_their_staged_starts(running)
+        Ok((super::qemu::past_their_staged_starts(running)?, started))
     }
 }
 
@@ -863,10 +887,38 @@ fn disturbs(disturbing: &[Disturbance], (image_said, prober_said): (&str, &str))
         && !failed(prober_said, Speaker::Prober)
 }
 
+/// How a boot's machines were started: each by the image it started from,
+/// and -- where those are the main world's machines, by its record -- what
+/// the boot is held to, its daemons having asked no round of their own.
+pub(super) struct Begun {
+    pub(super) images: steps::Images,
+    pub(super) held: Option<disturbing::Held>,
+}
+
+/// How machines started from the UKIs `image` and `prober` -- where there
+/// is one -- beside the project's machines `beside` are begun: each by the
+/// SHA-256 of what it started from, and held to the main world's record,
+/// `main`, of the image's `claims`, where every one is the main world's
+/// ([`steps::held_to`]).
+fn begun(
+    (image, prober): (&[u8], Option<&[u8]>),
+    beside: steps::Beside,
+    (main, claims): (Option<&steps::Main>, &str),
+) -> Begun {
+    let images = steps::Images {
+        image: atomos_cryptography::digest::content(image),
+        prober: prober.map(atomos_cryptography::digest::content),
+        beside,
+    };
+    let held = steps::held_to(main, &images, claims);
+    Begun { images, held }
+}
+
 /// The steps of a boot after the first on a route -- the breaking run's, a
 /// test of steps' world (decision 0277 §3) -- that start both machines and
 /// wait for them: the prober's start where there is one, the image's, and
-/// both machines' answers.
+/// both machines' answers -- or, where neither asks a round of its own,
+/// their saying so.
 pub(super) struct Again {
     standing: Option<usize>,
     starting: usize,
@@ -977,9 +1029,12 @@ impl Again {
 
 /// A test's world (decision 0277 §3), booted as the image's first boot is
 /// but for a run that breaks what it claims: both machines started again
-/// from their disks and waited for until each has answered every claim --
-/// what held of the claims derived from the configuration then is what the
-/// steps' acts settle on.
+/// from their disks. Where every machine started from the image the main
+/// world's did, by its record, each is waited for until it says it asked
+/// nothing -- the image's daemon on its line, the prober standing on its
+/// wires -- and what held of the claims derived from the configuration in
+/// the main world is what the steps' acts settle on; else until each has
+/// answered every claim, and what held then.
 impl super::steps::Boots for Boot<'_> {
     type Planned = Again;
 
@@ -1006,33 +1061,46 @@ impl super::steps::Boots for Boot<'_> {
     fn taken<T>(
         &self,
         at: &Path,
-        (route, again): (&atomos_output::Route, Again),
+        ((route, again), main): ((&atomos_output::Route, Again), &steps::Main),
         taken: impl FnOnce(&mut super::steps::Booted<'_>) -> Result<T, Error>,
     ) -> Result<T, Error> {
         let carried = self.carried;
-        self.booted(at, false, |image, prober, (dialled, links, member)| {
-            let Started {
-                mut running,
-                prober: mut prober_running,
-                image_said,
-                prober_said,
-            } = again.ran(route, self.display, (image, prober), at)?;
-            let mut machines = Machines {
-                image: &mut running,
-                cards: image.cards.len(),
-                prober: prober_running.as_mut(),
-                dialled,
-                member,
-                failover: super::plan::failover(&carried.networks, &carried.wires, &carried.world),
-                links,
-                claims: &carried.claims,
-            };
-            taken(&mut super::steps::Booted {
-                machines: &mut machines,
-                held: super::disturbing::Held::derived(&image_said, &prober_said, &carried.claims),
-                world: carried.world_beside(self.neighbours),
-            })
-        })
+        self.booted(
+            at,
+            (false, Some(main)),
+            |image, prober, (dialled, links, member), begun| {
+                let Started {
+                    mut running,
+                    prober: mut prober_running,
+                    image_said,
+                    prober_said,
+                } = again.ran(route, self.display, (image, prober), at)?;
+                let unasked = begun.held.is_some();
+                let held = begun.held.unwrap_or_else(|| {
+                    super::disturbing::Held::derived(&image_said, &prober_said, &carried.claims)
+                });
+                let mut machines = Machines {
+                    image: &mut running,
+                    cards: image.cards.len(),
+                    prober: prober_running.as_mut(),
+                    dialled,
+                    member,
+                    failover: super::plan::failover(
+                        &carried.networks,
+                        &carried.wires,
+                        &carried.world,
+                    ),
+                    links,
+                    claims: &carried.claims,
+                };
+                taken(&mut super::steps::Booted {
+                    machines: &mut machines,
+                    held,
+                    world: carried.world_beside(self.neighbours),
+                    unasked,
+                })
+            },
+        )
     }
 }
 
@@ -1560,6 +1628,52 @@ mod tests {
              ATOMOS_BLESS=1 writes it again, for its diff to be read\n{written}",
             path.display()
         );
+    }
+
+    /// Requirement decision 0277 §3 with the coordinator's ruling of
+    /// 2026-12-26 (a step's world held to the main world's record): each
+    /// machine named by the SHA-256 of the UKI it started from, and a boot
+    /// held to the record only where every one is the main world's -- the
+    /// same bytes, the main world's own boot with no record, and an image of
+    /// other bytes. Technique: partition. Oracle: FIPS 180-2's test vector
+    /// for "abc", and the record's own lines.
+    #[test]
+    fn a_boot_is_named_by_its_images_digests_and_held_to_the_record_only_of_the_same() {
+        let abc = [
+            0xba, 0x78, 0x16, 0xbf, 0x8f, 0x01, 0xcf, 0xea, 0x41, 0x41, 0x40, 0xde, 0x5d, 0xae,
+            0x22, 0x23, 0xb0, 0x03, 0x61, 0xa3, 0x96, 0x17, 0x7a, 0x9c, 0xb4, 0x10, 0xff, 0x61,
+            0xf2, 0x00, 0x15, 0xad,
+        ];
+        let beside = vec![("files".to_owned(), abc)];
+        let claims = "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\n";
+        let main_world = super::begun(
+            (b"abc".as_slice(), Some(b"prober".as_slice())),
+            beside.clone(),
+            (None, claims),
+        );
+        assert_eq!(main_world.images.image, abc);
+        assert_eq!(
+            main_world.images.prober,
+            Some(atomos_cryptography::digest::content(b"prober"))
+        );
+        assert_eq!(main_world.images.beside, beside);
+        assert!(main_world.held.is_none(), "the main world asks its round");
+        let main = super::steps::Main::new(
+            main_world.images,
+            ("TESTD ok dns:asks/lan [networks.role:4]\n", ""),
+        );
+        let again = super::begun(
+            (b"abc".as_slice(), Some(b"prober".as_slice())),
+            beside.clone(),
+            (Some(&main), claims),
+        );
+        assert!(again.held.is_some(), "the main world's machines");
+        let other = super::begun(
+            (b"abd".as_slice(), Some(b"prober".as_slice())),
+            beside,
+            (Some(&main), claims),
+        );
+        assert!(other.held.is_none(), "an image of other bytes");
     }
 
     #[test]

@@ -2,8 +2,7 @@
 
 //! A test's steps (decision 0277 §3, roadmap M3.152): each test of steps
 //! taken in a world of its own -- the image and the prober booted again from
-//! their disks and waited for as the first boot is, until both have answered
-//! every claim -- its steps one after the other. A check is asked once and
+//! their disks -- its steps one after the other. A check is asked once and
 //! never again (Q-186). An act is done, and the machine settled after it:
 //! every claim derived from the configuration that held is asked again,
 //! round after round, until each holds again, within
@@ -11,6 +10,19 @@
 //! that changes what it reaches, is a check and an act at once: asked, and
 //! the machine settled after it. The first step that does not hold ends the
 //! test; its outcome is the test's, and each step after it is not asked.
+//!
+//! What held is the main world's to say -- the run's first boot, which
+//! asked every claim -- by its own record ([`Main`]): the machines it
+//! started, each by the digest of the image it started from, and what both
+//! machines said there. A world whose machines all started from those
+//! images is not asked every claim again: it is waited for until both are
+//! ready -- the image's daemon on its line, the prober standing on its
+//! wires, each saying it asked nothing -- and held to what held in the main
+//! world, read from that record ([`held_to`]). A world of any other machine
+//! -- an image of another digest, or a machine the main world did not run
+//! -- is waited for until both have answered every claim, as the main world
+//! was, and held to what held then. Each round after an act asks as it
+//! always does: what an act disturbs, nobody knows beforehand.
 //!
 //! Each world is the test's alone, booted for it and gone after it, so no
 //! test of steps sees what another did, and the order they are taken in
@@ -353,12 +365,86 @@ pub(super) trait Pair {
 }
 
 /// A test's world as its machines run: what held of the claims derived from
-/// the configuration once both had answered them, and what of the world the
-/// image depends on.
+/// the configuration -- in the main world, by its record, where the world's
+/// machines are the main world's, else once both had answered them in the
+/// world itself -- and what of the world the image depends on.
 pub(super) struct Booted<'p> {
     pub(super) machines: &'p mut dyn Pair,
     pub(super) held: Held,
     pub(super) world: plan::World,
+    /// Whether its machines have asked no round of their own yet -- held
+    /// to the main world's record, they asked none as they started --: its
+    /// next settling is then their first round of the boot.
+    pub(super) unasked: bool,
+}
+
+/// How long the settling after an act waits for its first round, and how
+/// long it may take: where its first round is the machines' first round of
+/// the boot -- `unasked`, which it then clears -- a first round's time for
+/// both, as the main world's first round is given ([`super::PROBING`]):
+/// that round alone takes about five minutes, and what it finds not yet
+/// holding is asked again in the rounds after it. Else a round's after a
+/// disturbance ([`disturbing::RECOVERING`]) and the settling's bound
+/// ([`disturbing::SETTLING`], decision 0277 §3).
+fn settling(unasked: &mut bool) -> (std::time::Duration, std::time::Duration) {
+    if std::mem::take(unasked) {
+        (super::PROBING, super::PROBING)
+    } else {
+        (disturbing::RECOVERING, disturbing::SETTLING)
+    }
+}
+
+/// The SHA-256 of the image a machine started from: its UKI as it was
+/// started, which names its system by its root hash.
+pub(super) type Digest = [u8; 32];
+
+/// The project's machines started beside the image, each by its name and
+/// the digest of the image it started from, in the order they were started.
+pub(super) type Beside = Vec<(String, Digest)>;
+
+/// The machines a world started, each by the digest of the image it
+/// started from: the image under test, the prober where there is one, and
+/// each of the project's machines beside them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Images {
+    pub(super) image: Digest,
+    pub(super) prober: Option<Digest>,
+    pub(super) beside: Beside,
+}
+
+/// The main world's own record (decision 0277 §3): the machines the run's
+/// first boot started, by their images, and what both machines said there
+/// -- which claims held, as the run's answers read them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Main {
+    images: Images,
+    image: String,
+    prober: String,
+}
+
+impl Main {
+    /// The record of a main world whose machines started from `images`, and
+    /// in which the image's daemon said `image` and the prober `prober`.
+    pub(super) fn new(images: Images, (image, prober): (&str, &str)) -> Self {
+        Self {
+            images,
+            image: image.to_owned(),
+            prober: prober.to_owned(),
+        }
+    }
+}
+
+/// What a test's world whose machines started from `images` -- its image
+/// carrying `claims` -- is held to by the main world's record, `main`: what
+/// held there of the claims derived from the configuration, read from what
+/// both machines said there ([`Held::derived`]), where every machine of the
+/// world started from the image the main world's did. None where there is
+/// no record, or any machine differs -- an image of another digest, a
+/// machine the main world did not run, or one it ran that the world does
+/// not: that world asks every claim itself.
+pub(super) fn held_to(main: Option<&Main>, images: &Images, claims: &str) -> Option<Held> {
+    main.filter(|main| main.images == *images)
+        .map(|main| Held::derived(&main.image, &main.prober, claims))
 }
 
 /// What boots a test's world (decision 0277 §3): the image's own boot --
@@ -381,9 +467,11 @@ pub(super) trait Boots {
     /// Its steps, added to `route` before the test's own.
     fn planned(&self, route: &Route) -> Self::Planned;
 
-    /// A world booted, its files in `at`, its steps `planned` run on
-    /// `route`; and once both machines have answered every claim, `taken`
-    /// in it.
+    /// A world booted, its files in `at`, its steps planned run on their
+    /// route, both of `planned`; and `taken` in it once both machines are
+    /// ready and held to what held in the main world, by its record -- the
+    /// last of `planned` ([`held_to`]) -- or, where its machines are not the
+    /// main world's, once both have answered every claim.
     ///
     /// # Errors
     ///
@@ -391,15 +479,16 @@ pub(super) trait Boots {
     fn taken<T>(
         &self,
         at: &Path,
-        planned: (&Route, Self::Planned),
+        planned: ((&Route, Self::Planned), &Main),
         taken: impl FnOnce(&mut Booted<'_>) -> Result<T, Error>,
     ) -> Result<T, Error>;
 }
 
 /// Every test of steps the image `boots` boots claims -- but those `left`
 /// out -- each taken in a world of its own, booted in `run`'s
-/// [`WORLDS`]; and, `breaking`, each that held broken by breaking its last
-/// check there -- unless the run leaves it unbroken.
+/// [`WORLDS`] and held to the main world's record, `main`, where its
+/// machines are the main world's; and, `breaking`, each that held broken
+/// by breaking its last check there -- unless the run leaves it unbroken.
 ///
 /// # Errors
 ///
@@ -407,7 +496,7 @@ pub(super) trait Boots {
 /// world that could not be booted fails its test alone ([`each`]).
 pub(super) fn asked(
     output: &Output,
-    boots: &impl Boots,
+    (boots, main): (&impl Boots, &Main),
     run: &Path,
     (left, breaking): (&BTreeMap<String, String>, bool),
 ) -> Result<Stepped, Error> {
@@ -421,7 +510,7 @@ pub(super) fn asked(
         let at = run.join(WORLDS).join(name);
         std::fs::create_dir_all(&at).with_context(|| format!("creating {}", at.display()))?;
         let breaks = breaking && !boots.unbroken().contains_key(&test.id);
-        let (ran, came) = in_its_world(output, (boots, test, &at), breaks)?;
+        let (ran, came) = in_its_world(output, (boots, main, test, &at), breaks)?;
         broken.extend(came);
         Ok(ran)
     });
@@ -495,12 +584,14 @@ fn origin_of(claims: &str, id: &str) -> String {
 }
 
 /// One test's world, booted by `boots` in `at`: both machines started,
-/// waited for until each has answered every claim, the test's steps taken,
-/// and -- `breaking`, where every step held -- its last check broken,
-/// asked, mended and asked again: how the test came out of it, told.
+/// waited for until each is ready and held to the main world's record,
+/// `main` -- or until each has answered every claim, where they are not
+/// the main world's machines -- the test's steps taken, and -- `breaking`,
+/// where every step held -- its last check broken, asked, mended and asked
+/// again: how the test came out of it, told.
 fn in_its_world(
     output: &Output,
-    (boots, test, at): (&impl Boots, &Steps, &Path),
+    (boots, main, test, at): (&impl Boots, &Main, &Steps, &Path),
     breaking: bool,
 ) -> Result<(Ran, Option<BrokenClaim>), Error> {
     let claims = boots.claims();
@@ -518,7 +609,7 @@ fn in_its_world(
     });
     route.plan();
 
-    boots.taken(at, (&route, planned), |world| {
+    boots.taken(at, ((&route, planned), main), |world| {
         let ran = route.run(stepping, || {
             let ran = run(test, world);
             told(output, test, &ran, claims);
@@ -630,7 +721,8 @@ impl World for Booted<'_> {
             prober,
             dialled,
         } = self.machines.lines();
-        disturbing::settled((image, prober), dialled, &self.held, disturbing::SETTLING)
+        let patience = settling(&mut self.unasked);
+        disturbing::settled((image, prober), dialled, &self.held, patience)
     }
 }
 
@@ -1549,7 +1641,7 @@ mod tests {
         fn taken<T>(
             &self,
             at: &Path,
-            _: (&Route, ()),
+            _: ((&Route, ()), &super::Main),
             taken: impl FnOnce(&mut Booted<'_>) -> Result<T, Error>,
         ) -> Result<T, Error> {
             if self.failing.is_some_and(|name| at.ends_with(name)) {
@@ -1565,6 +1657,7 @@ mod tests {
                 machines: &mut disk,
                 held: Held::derived("", "", ""),
                 world: Depends::default(),
+                unasked: false,
             })
         }
     }
@@ -1600,7 +1693,132 @@ mod tests {
     /// what came of them.
     fn taken_in(disks: &Disks, run: &Path, breaking: bool) -> super::Stepped {
         let output = atomos_output::Output::new(false);
-        super::asked(&output, disks, run, (&BTreeMap::new(), breaking)).expect("read")
+        let main = super::Main::new(images(1, Some(2), &[]), ("", ""));
+        super::asked(&output, (disks, &main), run, (&BTreeMap::new(), breaking)).expect("read")
+    }
+
+    /// The machines of a world, each image's digest every byte `image`,
+    /// `prober` and each of `beside`'s, by its name.
+    fn images(image: u8, prober: Option<u8>, beside: &[(&str, u8)]) -> super::Images {
+        super::Images {
+            image: [image; 32],
+            prober: prober.map(|prober| [prober; 32]),
+            beside: beside
+                .iter()
+                .map(|(name, digest)| ((*name).to_owned(), [*digest; 32]))
+                .collect(),
+        }
+    }
+
+    /// What the main world's record holds a world to, `held` -- as what a
+    /// round that finds nothing held again loses of it, each claim with
+    /// where it was written.
+    fn holds(held: &Held) -> Vec<(String, String)> {
+        use crate::testing::disturbing::tests::Scripted;
+        let mut image = Scripted::saying(&["TESTD summary 0 answered, 0 failed\n"]);
+        let patience = (crate::testing::disturbing::RECOVERING, Duration::ZERO);
+        crate::testing::disturbing::settled((&mut image, None), &[], held, patience).expect("asked")
+    }
+
+    /// Requirement decision 0277 §3 with the coordinator's ruling of
+    /// 2026-12-26: a world held to the main world's record asked no round
+    /// as it started, so the first round of its first settling is its
+    /// machines' first round of the boot, and that settling is given a
+    /// first round's time, for the round and in all; every later one, and
+    /// every one of a world that asked its own round, a round's after a
+    /// disturbance and the settling's bound. Technique: scenario (a held
+    /// world settling twice; a world that asked). Oracle: the QEMU runs of
+    /// 2026-12-26 -- five held worlds' probers did not end that round in
+    /// five minutes, their voice floods answered one by one after the
+    /// rest; and where it ended, after five minutes, a voice flood not yet
+    /// holding was asked no round again.
+    #[test]
+    fn a_held_world_s_first_settling_has_a_first_round_s_time() {
+        let mut unasked = true;
+        let first = (crate::testing::PROBING, crate::testing::PROBING);
+        assert_eq!(super::settling(&mut unasked), first);
+        let disturbing = (
+            crate::testing::disturbing::RECOVERING,
+            crate::testing::disturbing::SETTLING,
+        );
+        assert_eq!(super::settling(&mut unasked), disturbing);
+        let mut asked = false;
+        assert_eq!(super::settling(&mut asked), disturbing);
+    }
+
+    /// Requirement decision 0277 §3 with the coordinator's ruling of
+    /// 2026-12-26 (a step's world held to the main world's record):
+    /// decision table over the record and the world's machines -- the
+    /// main world's, an image of another digest, another prober, a prober
+    /// the main world did not run, a machine beside it the main world did
+    /// not run, and no record at all. Oracle: the ruling -- only the main
+    /// world's machines, each by its image's digest, are held to its
+    /// record; any other asks every claim itself.
+    #[test]
+    fn a_world_is_held_to_the_main_world_s_record_only_where_every_machine_is_the_main_world_s() {
+        let beside = [("files", 3)];
+        let main = super::Main::new(
+            images(1, Some(2), &beside),
+            ("TESTD ok dns:asks/lan [networks.role:4]\n", ""),
+        );
+        let claims = "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\n";
+        let same = super::held_to(Some(&main), &images(1, Some(2), &beside), claims);
+        assert_eq!(
+            holds(&same.expect("the main world's machines")),
+            [("dns:asks/lan".to_owned(), "networks.role:4".to_owned())]
+        );
+        for (other, what) in [
+            (images(9, Some(2), &beside), "an image of another digest"),
+            (images(1, Some(9), &beside), "another prober"),
+            (images(1, None, &beside), "no prober"),
+            (images(1, Some(2), &[]), "nothing beside it"),
+            (
+                images(1, Some(2), &[("files", 3), ("desk", 4)]),
+                "a machine the main world did not run",
+            ),
+            (
+                images(1, Some(2), &[("files", 9)]),
+                "another machine beside",
+            ),
+        ] {
+            assert!(
+                super::held_to(Some(&main), &other, claims).is_none(),
+                "{what}"
+            );
+        }
+        assert!(
+            super::held_to(None, &images(1, Some(2), &beside), claims).is_none(),
+            "no record"
+        );
+    }
+
+    /// Requirement decision 0277 §3 and F2 (b): what a world held to the
+    /// main world's record settles on is read from what both machines said
+    /// there -- every claim derived from the configuration that held, the
+    /// image's and what the prober probed of it; never one that failed or
+    /// was asked elsewhere, an operator's own test, or what the prober's
+    /// own daemon said of the prober. Technique: partition of a record's
+    /// lines. Oracle: the daemons' line format (docs/boot/testd.md).
+    #[test]
+    fn the_main_world_s_record_holds_a_world_to_every_derived_claim_that_held_there() {
+        let image = "TESTD ok dns:asks/lan [networks.role:4]\n\
+                     TESTD failed time:synchronised [time.servers:2]\tno answer\n\
+                     TESTD elsewhere ssh:closed/lan [ssh:2]\tasked from a network\n\
+                     TESTD ok tests:reach [tests.reach:7:3]\n\
+                     TESTD summary 2 answered, 1 failed, 1 elsewhere, 0 unbuilt\n";
+        let prober = "TESTD ok identity:image_id [identity:1]\n\
+                      TESTD probed ok ssh:closed/lan [ssh:2]\n\
+                      TESTD probed ok tests:from-lan [tests.from:9:3]\n\
+                      TESTD probed summary 2 answered, 0 failed\n";
+        let main = super::Main::new(images(1, None, &[]), (image, prober));
+        let held = super::held_to(Some(&main), &images(1, None, &[]), "").expect("held");
+        assert_eq!(
+            holds(&held),
+            [
+                ("dns:asks/lan".to_owned(), "networks.role:4".to_owned()),
+                ("ssh:closed/lan".to_owned(), "ssh:2".to_owned()),
+            ]
+        );
     }
 
     /// Requirement decision 0277 §3 (order between tests never matters):

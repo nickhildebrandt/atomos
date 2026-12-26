@@ -215,7 +215,7 @@ impl Disturbance {
 
 /// How long a machine is given to answer every claim again after it was
 /// disturbed: it may be starting again, and its claims settling.
-const RECOVERING: Duration = Duration::from_mins(5);
+pub(crate) const RECOVERING: Duration = Duration::from_mins(5);
 
 /// How long the long run leaves a machine to itself (Q-266): three
 /// quarters of the hour it is given, the rest its boot and its answers. On
@@ -400,8 +400,9 @@ pub(crate) const SETTLING: Duration = Duration::from_mins(5);
 /// the prober, where there is one, across the networks `dialled` -- round
 /// after round, until each holds again or `within` is over: each round as
 /// long as the machines take to answer it, the daemons' own settling within
-/// it. Those that did not hold in the last round, each with where it was
-/// written; none where the machine settled.
+/// it, the first given `first` to be answered and every later one
+/// [`RECOVERING`]. Those that did not hold in the last round, each with
+/// where it was written; none where the machine settled.
 ///
 /// # Errors
 ///
@@ -410,9 +411,10 @@ pub(crate) fn settled(
     (image, mut prober): (&mut dyn Asked, Option<&mut dyn Asked>),
     dialled: &[(&str, &Concentrator)],
     held: &Held,
-    within: Duration,
+    (first, within): (Duration, Duration),
 ) -> Result<Vec<(String, String)>, Error> {
     let started = std::time::Instant::now();
+    let mut patience = first;
     loop {
         let again = asked_beside(
             &mut *image,
@@ -420,8 +422,9 @@ pub(crate) fn settled(
                 .as_mut()
                 .map(|prober| &mut **prober as &mut dyn Asked),
             (dialled, &held.tests),
-            "again",
+            ("again", patience),
         )?;
+        patience = RECOVERING;
         let lost = lost(held, &again);
         if lost.is_empty() || started.elapsed() >= within {
             return Ok(lost);
@@ -672,7 +675,7 @@ fn asked_again(
         prober,
         dialled,
         &report::left_to_the_prober(round),
-        "again",
+        ("again", RECOVERING),
     )?);
     Ok(said)
 }
@@ -680,13 +683,13 @@ fn asked_again(
 /// What the prober said of its round, asked now across the machine's
 /// networks -- once it is told where the machine is on each it dials -- and
 /// of the operator's `tests` it asks, once each: nothing where there is no
-/// prober. `when` the round is, as a wait that ends without it says:
-/// `meanwhile` or `again`.
+/// prober. `when` the round is, as a wait that ends without it says --
+/// `meanwhile` or `again` -- and how long it is waited for, `patience`.
 fn asked_across(
     prober: Option<&mut dyn Asked>,
     dialled: &[(&str, &Concentrator)],
     tests: &[String],
-    when: &str,
+    (when, patience): (&str, Duration),
 ) -> Result<String, Error> {
     let Some(prober) = prober else {
         return Ok(String::new());
@@ -694,7 +697,7 @@ fn asked_across(
     told_where(prober, dialled)?;
     let from = prober.said()?.len();
     prober.tell("ask")?;
-    let said = prober.until(&format!("the prober's round {when}"), RECOVERING, &|said| {
+    let said = prober.until(&format!("the prober's round {when}"), patience, &|said| {
         said.get(from..)
             .is_some_and(|since| report::summed_up(since, "TESTD probed "))
     })?;
@@ -758,7 +761,7 @@ fn degraded(
             .as_mut()
             .map(|prober| &mut **prober as &mut dyn Asked),
         (dialled, &held.tests),
-        "meanwhile",
+        ("meanwhile", RECOVERING),
     );
     let counted = links.clear();
     let mut said = meanwhile?;
@@ -767,7 +770,7 @@ fn degraded(
         &held.again(&said),
         &super::impairment::beyond_the_link(claims, impairment),
     );
-    let again = asked_beside(image, prober, (dialled, &held.tests), "again")?;
+    let again = asked_beside(image, prober, (dialled, &held.tests), ("again", RECOVERING))?;
     let lost = lost(held, &again);
     said.push_str(&again);
     Ok(Degraded {
@@ -785,24 +788,21 @@ fn degraded(
 /// asks them: the image told on its line, and while its daemon answers what
 /// it reads of the machine itself, the prober's round and the operator's
 /// `tests` it asks; then the image's round, to its summary. What both said,
-/// the image's round first. `when` the round is: `meanwhile` or `again`.
+/// the image's round first. `when` the round is -- `meanwhile` or `again`
+/// -- and how long each machine's round is waited for, `patience`.
 fn asked_beside(
     image: &mut dyn Asked,
     prober: Option<&mut dyn Asked>,
     (dialled, tests): (&[(&str, &Concentrator)], &[String]),
-    when: &str,
+    (when, patience): (&str, Duration),
 ) -> Result<String, Error> {
     let from = image.said()?.len();
     image.tell("ask")?;
-    let across = asked_across(prober, dialled, tests, when)?;
-    let said = image.until(
-        &format!("every claim answered {when}"),
-        RECOVERING,
-        &|said| {
-            said.get(from..)
-                .is_some_and(|since| report::summed_up(since, "TESTD "))
-        },
-    )?;
+    let across = asked_across(prober, dialled, tests, (when, patience))?;
+    let said = image.until(&format!("every claim answered {when}"), patience, &|said| {
+        said.get(from..)
+            .is_some_and(|since| report::summed_up(since, "TESTD "))
+    })?;
     let mut both = said.get(from..).unwrap_or_default().to_owned();
     both.push_str(&across);
     Ok(both)
@@ -1857,6 +1857,8 @@ pub(super) mod tests {
         said: String,
         answers: std::collections::VecDeque<&'static str>,
         pub(in crate::testing) told: Vec<String>,
+        /// How long each wait for what it says was to be.
+        pub(in crate::testing) waited: Vec<std::time::Duration>,
     }
 
     impl Scripted {
@@ -1865,6 +1867,7 @@ pub(super) mod tests {
                 said: "[ 1.0] booted\n".to_owned(),
                 answers: answers.iter().copied().collect(),
                 told: Vec::new(),
+                waited: Vec::new(),
             }
         }
 
@@ -1892,9 +1895,10 @@ pub(super) mod tests {
         fn until(
             &mut self,
             waiting_for: &str,
-            _: std::time::Duration,
+            patience: std::time::Duration,
             enough: &dyn Fn(&str) -> bool,
         ) -> Result<String, anyhow::Error> {
+            self.waited.push(patience);
             if enough(&self.said) {
                 Ok(self.said.clone())
             } else {
@@ -2097,7 +2101,11 @@ pub(super) mod tests {
         // held is asked again until it holds again, within a bound.
         // Technique: state transition -- a round that finds one lost, then
         // one that finds it again; and a bound already over after the
-        // first. Oracle: the daemons' own lines.
+        // first. The first round is waited for as long as it is given --
+        // a held world's first, its machines' first of the boot, a first
+        // round's time (the QEMU runs of 2026-12-26: two such probers'
+        // rounds took over five minutes) -- and every later one RECOVERING.
+        // Oracle: the daemons' own lines, and the waits each was given.
         let held = Held::derived(
             "TESTD ok dns:asks/lan [networks.role:4]\n",
             "TESTD probed ok ssh:closed/lan [ssh:2]\n",
@@ -2111,17 +2119,24 @@ pub(super) mod tests {
                      TESTD probed summary 1 answered, 0 failed\n";
         let mut image = Scripted::saying(&[lost, again]);
         let mut prober = Scripted::saying(&[round, round]);
-        let settled = super::settled((&mut image, Some(&mut prober)), &[], &held, super::SETTLING)
-            .expect("settled");
+        let first = crate::testing::PROBING;
+        let patience = (first, super::SETTLING);
+        let settled =
+            super::settled((&mut image, Some(&mut prober)), &[], &held, patience).expect("settled");
         assert!(settled.is_empty(), "{settled:?}");
         assert_eq!(image.told, ["ask", "ask"]);
+        let waits = [first, super::RECOVERING];
+        assert_eq!(
+            (image.waited, prober.waited),
+            (waits.to_vec(), waits.to_vec())
+        );
         let mut image = Scripted::saying(&[lost]);
         let mut prober = Scripted::saying(&[round]);
         let unsettled = super::settled(
             (&mut image, Some(&mut prober)),
             &[],
             &held,
-            std::time::Duration::ZERO,
+            (super::RECOVERING, std::time::Duration::ZERO),
         )
         .expect("asked");
         assert_eq!(
@@ -2138,7 +2153,8 @@ pub(super) mod tests {
     fn a_machine_that_does_not_answer_a_round_after_an_act_is_an_error() {
         let held = Held::derived("TESTD ok dns:asks/lan [networks.role:4]\n", "", "");
         let mut silent = Scripted::saying(&[]);
-        let refused = super::settled((&mut silent, None), &[], &held, super::SETTLING)
+        let patience = (super::RECOVERING, super::SETTLING);
+        let refused = super::settled((&mut silent, None), &[], &held, patience)
             .expect_err("nothing answered");
         assert!(
             atomos_error::said(refused.as_ref()).contains("every claim answered again"),
