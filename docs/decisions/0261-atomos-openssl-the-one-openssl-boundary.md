@@ -168,8 +168,10 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    and, module by module, the upstream files the code follows;
    `ci/adopted.tsv` and `ci/adopted/<upstream>.sha256` record them (the
    foreign-types pair followed to 0.5.0 and 0.3.1, read on 2026-12-22),
-   and the `deps` stage's `ci/adopted.py` fails on a newer release that
-   changes one of them until it is read. Its parsers are fuzzed through
+   and a newer release that changes one of them is a dated work item of
+   the scheduled job `upstream-watch` until it is read (*amended
+   2026-12-26*, block onewatch2: before, the `deps` stage's
+   `ci/adopted.py`). Its parsers are fuzzed through
    `atomos-cryptography`, the only crate that may name it: X.509 in DER and
    PEM (`decode_certificate`), PKCS #8, a traditional private key and SPKI
    in PEM (`decode_key`), and encrypted PKCS #8 in PEM, its PBES2

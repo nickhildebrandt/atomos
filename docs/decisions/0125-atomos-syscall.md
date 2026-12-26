@@ -21,7 +21,8 @@ socket's filter and its sender's credentials;
 by the coordinator (roadmap M0.123), the watch made a work item; by
 roadmap M21.7 (2026-12-23), the Network Manager's calls; and §6 amended
 2026-12-24 (block originmanifest, roadmap M0.377): the record declared in
-the manifest · **Supersedes:**
+the manifest; and 2026-12-26 (block onewatch2, roadmap M24.9): the watch in
+the CI's driver, every kind of upstream · **Supersedes:**
 [0090](0090-socket2-for-a-socket-bound-to-its-device.md) (`socket2` leaves
 the workspace, atomos-syscall binding a socket to its device, roadmap
 M21.7)
@@ -396,3 +397,60 @@ cause was that nothing declared what a crate is. So:
   and `protocol/wayland.dtd` as atomos-wayland-scanner's, each by its
   SHA-256; `cargo xtask adopted compare` holds the kept files to a
   release's and fails each one changed or gone.
+
+## Amendment of 2026-12-26 (block onewatch2; roadmap M24.9; archreview-r57 R57-10, archreview-r58 R58-9)
+
+§6's watch moved into the CI's driver (decision 0200: a check is written
+in Rust), and every kind of upstream a manifest declares is watched:
+
+- **One watcher, `upstream-watch`.** `ci/adopted.py` is deleted, and with
+  it `cargo xtask adopted register`, whose only reader it was. The
+  scheduled job `upstream-watch` (`crates/atomos-ci/src/watch/`,
+  `ci/jobs/atomos-upstream-watch.{service,timer}`) runs daily on the
+  router's VM, in the checkout of `develop` the technology choices' job
+  keeps, and reads what that checkout's manifests declare -- each upstream
+  once, however many crates follow it.
+- **By its kind.** A crates.io release, as before, with a file followed
+  from the repository beside the crate read at the commit its release was
+  packaged from; a Git tag, by the repository's tags read as versions; a
+  Git commit, by the commits after it on the default branch that change a
+  file followed or whose subject names the upstream (`hayro-syntax: ...`,
+  the commit subjects hayro writes), taken as one step to the newest of
+  them; and a generated crate's upstream, by its newest tag, a work item
+  to generate the crate anew by the commands `ci/generated.tsv` names for
+  its files (for the Wayland protocols' pins, `cargo xtask wayland
+  update`). A repository that answers from another
+  place than the one declared is a work item to declare its source anew.
+- **The records held both ways at the version followed.** Each file
+  `ci/adopted/<upstream>.sha256` keeps is the upstream's there, byte for
+  byte, and each unit `ci/adopted/<upstream>.units` records is there; and
+  of an upstream that is a crate (found by its manifest, at the
+  repository's root or a member of a workspace), each file of its `src/`
+  is beneath a unit recorded, kept or said not taken -- a file in neither
+  list is upstream code no record accounts for, urgent as a record not
+  read is. A unit holds a file kept or is said not taken (CONTRIBUTING's
+  adopted records), so a file not kept beneath a unit kept in part is no
+  finding; a project that is no crate records the units its code is cut
+  from, not all it has.
+- **Due by the intake's rule.** A release's item is due as roadmap M24.9's
+  intake rule makes it (`atomos_intake::rule::due`): a week after it came
+  out, by the day crates.io's index (`pubtime`), the tag's commit or the
+  first relevant commit says; at once where a line it changes in a file
+  followed or in its changelog speaks of security or is a safety comment
+  -- the watch's own predicate of a severe fix, rule 2's. Its deadline is
+  14 days, or 2 where urgent, after the later of the due day and the day
+  it is first found: §6's deadline counts from the day first found, as the
+  owner set it on 2026-12-22, and a release still in the intake's grace is
+  not due before the rule makes it so -- so an item of a release long out
+  is told before it is overdue, and one found in its week keeps that week
+  (the coordinator's ruling on the review of 2026-12-26). A version
+  followed that is yanked, unlisted, not the file recorded or recorded
+  with files not its own is urgent and due the day it is found.
+- **Both locks too.** Each crates.io crate `Cargo.lock` or
+  `fuzz/Cargo.lock` pins is an item once its newest stable release is past
+  the intake's week, said with its age (D-20261223-0713: the newest stable
+  version for everything atomos builds).
+- **A source not read is said.** The day each source was last read is
+  kept beside the items; one not read is said each run with that day,
+  stale past two days (decision 0147), its items kept as they were, and
+  the run fails -- never a silent pass.

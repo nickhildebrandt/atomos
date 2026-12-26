@@ -34,11 +34,14 @@ below with the release file their code stood in), and changed the release's
 and `type3` and every file of `hayro-cmap` but its data; the next release's
 watch flags every file named below that upstream changed since 0.6.0 and
 0.1.2 -- the commits this crate already took among them -- and each is read
-against what is here: `ci/adopted.py` fails the `deps` stage where a newer
-release changes a file named below, or where an advisory names the version
-followed. The watch reads upstream's commit subjects too (Q13): hayro writes
-`<crate>: <summary>`, and those of `hayro-font:` and `hayro-cmap:` are this
-crate's to read.
+against what is here: the upstream watch (`upstream-watch`, decision 0125
+§6) makes a newer release that changes a file named below a dated work
+item, and the `deps` stage fails where an advisory names the version
+followed. The watch reads an upstream's commit subjects where a crate
+follows a commit (Q13): hayro writes `<crate>: <summary>`, and those of
+`hayro-font:` and `hayro-cmap:` are this crate's to read once its
+manifest declares the commit; while it declares the releases, the
+releases are what the watch reads.
 
 ## Licence
 

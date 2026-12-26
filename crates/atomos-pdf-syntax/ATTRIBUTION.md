@@ -37,9 +37,11 @@ advisory names the version followed, a newer release that changes a file
 listed below is a dated work item, and the files followed are hashed in
 `ci/adopted/hayro-syntax.sha256` and `ci/adopted/hayro-postscript.sha256`,
 which stage 1's conformance rule C-ORIGIN-1 holds equal to the list. The
-watch reads upstream's commit subjects too (Q13): hayro writes
-`<crate>: <summary>`, and those of `hayro-syntax:` and
-`hayro-postscript:` are this crate's to read.
+watch reads an upstream's commit subjects where a crate follows a commit
+(Q13): hayro writes `<crate>: <summary>`, and those of `hayro-syntax:` and
+`hayro-postscript:` are this crate's to read once its manifest declares the
+commit it was taken at; while it declares the releases, the releases are
+what the watch reads.
 
 ## Licence
 

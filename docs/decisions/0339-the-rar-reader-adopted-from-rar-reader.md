@@ -163,4 +163,5 @@ The review before taking it in (this block, 2026-12-24):
   entries after it at once, by its name: extracting every entry in the
   archive's order decodes the stream once, whatever its data.
 - libarchive's later RAR fixes are read by hand at each of its releases,
-  as rar-reader's are by `ci/adopted.py`.
+  as rar-reader's are by the scheduled job `upstream-watch` (*amended
+  2026-12-26*, block onewatch2: before, by `ci/adopted.py`).

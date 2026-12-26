@@ -83,8 +83,10 @@ fixtures, and is the reference, not a candidate: C, and a program called.
   tests is gone: its tests use `encode::parity`, the one encoder.
 - The fuzz target can give a symbol's codewords and their damage directly,
   rather than only images.
-- qrcodegen's later releases are watched by `ci/adopted.py` for its one
-  file, and taken in by hand where they matter.
+- qrcodegen's later releases are watched by the scheduled job
+  `upstream-watch` for its one file (*amended 2026-12-26*, block
+  onewatch2: before, by `ci/adopted.py`), and taken in by hand where they
+  matter.
 
 ## Alternatives
 

@@ -73,6 +73,11 @@
 //! Beside the pipeline, the driver writes down what cargo resolves for the
 //! cache epochs, which no build script may ask cargo for ([`features`]).
 //!
+//! Beside the pipeline, the program watches the upstreams the code follows
+//! and the crates its locks pin for newer releases, each a dated work item
+//! of the scheduled job `upstream-watch` ([`watch`], decision 0125 §6,
+//! roadmap M24.9).
+//!
 //! Beside the pipeline, the program brings the router's continuous
 //! testing's finds back into the repository ([`continuous`], decision
 //! 0059): crashes as regressions and tasks, seeds, surviving mutants and
@@ -149,3 +154,4 @@ pub mod toolchain;
 pub mod tools;
 pub mod unicode;
 pub mod verdict;
+pub mod watch;
