@@ -294,7 +294,7 @@ fn serving<S: Read + Write + Bounded>(
         }
     };
     if principal == push::report_principal(&name) {
-        return report_handed(machine, &mut tls, (&administrator, peer));
+        return report_handed(machine, tls, (&administrator, peer));
     }
     let free = machine.free_slot()?;
     let socket = machine.path(&format!("{}{free}", crate::program::PUSHED_AT));
@@ -339,7 +339,7 @@ fn serving<S: Read + Write + Bounded>(
 /// whole: [`serving`]'s answer to the report's principal.
 fn report_handed<S: Read + Write>(
     machine: &Machine,
-    tls: &mut Stream<S>,
+    mut tls: Stream<S>,
     (administrator, peer): (&str, &str),
 ) -> Result<(), Error> {
     let socket = machine.path(crate::program::REPORTED_AT);

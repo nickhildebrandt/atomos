@@ -402,9 +402,9 @@ fn the_wait_with_no_bound_ends_well_only_once_the_service_says_synchronised() {
         );
         // The hypervisor's clock read after all: synchronised.
         serving.publish(synchronised());
-        let waited = waiter.join().expect("the waiter ends");
+        let ended = waiter.join().expect("the waiter ends");
         drop(serving);
-        (waited, said)
+        (ended, said)
     });
     let (waited, mut said) = waited;
     said.extend(lines.try_iter().flatten());

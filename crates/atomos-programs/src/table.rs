@@ -1262,7 +1262,6 @@ pub const LINKAGE: &[Linkage] = &[
             "libadwaita-1.so.0",
             "libc.so.6",
             "libgcc_s.so.1",
-            "libgdk_pixbuf-2.0.so.0",
             "libgio-2.0.so.0",
             "libglib-2.0.so.0",
             "libgobject-2.0.so.0",

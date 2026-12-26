@@ -318,7 +318,8 @@ mod tests {
             sender.send_to(said, &notified).expect("said");
         }
         held.heard(b"READY=1");
-        let ended = crate::run::finished(held.child, Timeout::Answer).expect("true ended");
+        let ended =
+            crate::run::finished(held.child, crate::timeout::Timeout::Answer).expect("true ended");
         assert!(ended.status.success(), "{ended:?}");
     }
 

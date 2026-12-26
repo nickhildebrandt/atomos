@@ -692,8 +692,7 @@ mod tests {
             progress.allows(0, Duration::from_secs(1));
             progress.began(0);
             // Over once the watchdog has looked at what runs, past both.
-            looked
-                .recv_timeout(Timeout::Answer.duration())
+            atomos_testkit::waited::received(&looked, Timeout::Answer)
                 .expect("what runs looked at");
         });
         let overran = overran.expect("past its limit");

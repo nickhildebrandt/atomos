@@ -851,6 +851,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-ecmascript-pattern",
  "atomos-error",
+ "atomos-journal",
  "atomos-namespace",
  "atomos-openapi",
  "atomos-testkit",
@@ -3816,6 +3817,7 @@ dependencies = [
 name = "atomos-time"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",

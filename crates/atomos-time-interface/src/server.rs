@@ -760,9 +760,7 @@ mod tests {
             // Stopped with its socket: the connection ended, the file left.
             drop(first);
             assert_eq!(
-                presences
-                    .recv_timeout(Timeout::Answer.duration())
-                    .expect("away said"),
+                atomos_testkit::waited::received(&presences, Timeout::Answer).expect("away said"),
                 "away"
             );
             // The directory changes, the socket stays away: nothing more is
@@ -811,9 +809,7 @@ mod tests {
                 )
             });
             assert!(
-                !presences
-                    .recv_timeout(Timeout::Answer.duration())
-                    .expect("away said")
+                !atomos_testkit::waited::received(&presences, Timeout::Answer).expect("away said")
             );
             let mut serving = server(
                 UnixListener::bind(&path).expect("bound"),
