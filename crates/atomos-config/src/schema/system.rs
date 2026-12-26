@@ -13,6 +13,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::{Error, Invalid};
+use crate::schema::registry::{Shape, Shaped, Value, Word};
 
 /// Whether the machine may sleep: suspend or hibernate, by its lid, its keys
 /// or idling. A choice where the machine provides nothing; one that
@@ -29,10 +30,29 @@ pub enum Sleep {
     Never,
 }
 
+impl Shaped for Sleep {
+    const SHAPE: Shape = {
+        let (Some(Self::Allowed | Self::Never) | None) = None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::Allowed.word(),
+                help: "As the system it is built from does: a lid closed or a sleep key suspends a \
+                    machine that has them.",
+            },
+            Word {
+                word: Self::Never.word(),
+                help: "Never: the lid, the sleep keys and idling are ignored, and asked to sleep \
+                    anyway the machine says it cannot -- a machine that works through the night, a \
+                    laptop with its lid shut among them.",
+            },
+        ]))
+    };
+}
+
 impl Sleep {
     /// The word a file writes it as.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub const fn word(self) -> &'static str {
         match self {
             Self::Allowed => "allowed",
             Self::Never => "never",
