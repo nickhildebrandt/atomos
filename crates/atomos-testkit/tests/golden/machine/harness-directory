@@ -40,3 +40,9 @@ tpm-crb,tpmdev=tpm0
 if=none,id=disk0,format=raw,file.driver=vvfat,file.dir=/var/tmp/atomos-qemu-0a1b2c-0123456789ab/rescue/esp,file.rw=on
 -device
 ide-hd,drive=disk0,bus=ide.0
+-device
+virtio-serial-pci,addr=0x1e
+-chardev
+socket,id=port0,path=answers.sock,server=on,wait=off
+-device
+virtserialport,chardev=port0,name=de.ts13.atomos.answers

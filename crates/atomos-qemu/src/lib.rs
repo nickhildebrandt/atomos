@@ -4,8 +4,9 @@
 //! and its firmware, the [`machine`] described once and told to QEMU, the
 //! [`variables`] its firmware starts with, the [`tpm`] every machine has,
 //! the [`monitor`] it is asked over, QMP, the [`directory`] it is
-//! started in, which its sockets are named in, and the [`verdict`] its
-//! kernel says of Secure Boot, held to what its variables say.
+//! started in, which its sockets are named in, the [`verdict`] its
+//! kernel says of Secure Boot, held to what its variables say, and the
+//! [`answers`] its test daemon writes to a port of their own, read.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -23,6 +24,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod answers;
 pub mod directory;
 pub mod machine;
 pub mod monitor;

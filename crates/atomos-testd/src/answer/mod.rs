@@ -72,14 +72,20 @@ impl Answer {
         }))
     }
 
-    /// The word that goes in the report.
+    /// The word that goes in the report: its verdict's.
     pub(crate) fn word(&self) -> &'static str {
+        self.verdict().word()
+    }
+
+    /// Its verdict, as the line says it ([`Self::word`]).
+    pub(crate) fn verdict(&self) -> atomos_test_world::answer::Verdict {
+        use atomos_test_world::answer::Verdict;
         match self {
-            Self::Ok | Self::Measured(_) => "ok",
-            Self::Compared(compared) if compared.holds => "ok",
-            Self::Failed(_) | Self::Compared(_) => "failed",
-            Self::Elsewhere(_) => "elsewhere",
-            Self::Unbuilt(_) => "unbuilt",
+            Self::Ok | Self::Measured(_) => Verdict::Ok,
+            Self::Compared(compared) if compared.holds => Verdict::Ok,
+            Self::Failed(_) | Self::Compared(_) => Verdict::Failed,
+            Self::Elsewhere(_) => Verdict::Elsewhere,
+            Self::Unbuilt(_) => Verdict::Unbuilt,
         }
     }
 
@@ -129,12 +135,7 @@ impl Answer {
         (from, took): (Option<&str>, std::time::Duration),
     ) -> String {
         use atomos_test_world::answer;
-        let verdict = match self.word() {
-            "ok" => answer::Verdict::Ok,
-            "failed" => answer::Verdict::Failed,
-            "elsewhere" => answer::Verdict::Elsewhere,
-            _ => answer::Verdict::Unbuilt,
-        };
+        let verdict = self.verdict();
         let (expected, found) = self.values().unzip();
         answer::Answer {
             reason: self.detail().to_owned(),

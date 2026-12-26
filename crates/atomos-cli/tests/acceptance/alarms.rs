@@ -26,7 +26,8 @@ use std::time::Duration;
 
 use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, plain};
+use atomos_test_world::answer::Speaker;
+use atomos_testkit::qemu::{Machine, answers, asked, booted_from, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
@@ -238,14 +239,14 @@ pub(crate) fn a_desktop_with(
             at,
             &machine::Machine {
                 disks: vec![booted_from(&started_from(at))],
-                ports: vec![asked(at)],
+                ports: vec![asked(at), answers(at)],
                 ..hardware(network)
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    it_handed_over(&plain(&machine.said_as_far_as(&answers)));
+    every_claim_it_makes_about_itself(&answers, &[], 20);
     let until = std::time::Instant::now() + Timeout::Boot.duration();
     while !logged_in_as("ada", port, &key, "true").0 {
         assert!(

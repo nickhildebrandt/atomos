@@ -46,7 +46,8 @@
 //!
 //! What the test daemon says of each claim, inside the machine and as the
 //! prober, is a line `atomos test` reads its record of the run from; that
-//! line is held here too ([`answer`]).
+//! line is held here too ([`answer`]), and the summary that ends a round
+//! of them, which every reader holds the round to ([`summary`]).
 //!
 //! ## The claims a test selects
 //!
@@ -71,6 +72,7 @@
 pub mod answer;
 pub mod clock;
 pub mod selection;
+pub mod summary;
 
 /// A kind of line the world holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]

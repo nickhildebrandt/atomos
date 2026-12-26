@@ -10,14 +10,15 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{
-    Machine, asked, booted_from, card, credential, described, enclosing, plain,
+    Machine, answers, asked, booted_from, card, credential, described, enclosing, plain,
 };
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{
-    claim_held, every_attack_made, every_claim_it_makes_about_itself, it_handed_over,
-    nothing_failed_to_start, tail,
+    answers_by_start, claim_held, every_attack_made, every_claim_it_makes_about_itself,
+    it_handed_over, nothing_failed_to_start, reported_at_start, tail,
 };
 use super::building::{
     built_answering, created_on_its_member, enrolled_firmware, output, signing_keys, started_from,
@@ -33,7 +34,8 @@ const POOLED_CONFIGURATION: &str = "data/machines/pooled/pooled.atomos.yaml";
 
 /// The pooled machine built in `at` and booted under Secure Boot, once
 /// every claim it makes about itself held and root logs in: the machine,
-/// the port its SSH is reached at, root's key, and what it said.
+/// the port its SSH is reached at, root's key, and what its daemon answered
+/// on its own port.
 pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
     let booted = started_on_its_pool(at, None);
     every_claim_it_makes_about_itself(&booted.3, &[], 20);
@@ -45,7 +47,8 @@ pub(crate) fn booted_on_its_pool(at: &Path) -> (Machine, u16, PathBuf, String) {
 /// ran off while the machine was off -- and at the host's moment otherwise:
 /// once it answered its claims and root logs in, whether they held left to
 /// the caller, which may read the machine first. The machine, the port its
-/// SSH is reached at, root's key, and what it said.
+/// SSH is reached at, root's key, and what its daemon answered on its own
+/// port.
 pub(crate) fn started_on_its_pool(
     at: &Path,
     clock: Option<&machine::Moment>,
@@ -74,7 +77,8 @@ pub(crate) fn booted_on_its_pool_attacked(at: &Path) -> (Machine, u16, PathBuf, 
 /// The pooled machine built in `at` ([`pooled_built`]) started as
 /// [`started_in`] starts it, its clock and what it is handed as `started`,
 /// once every claim it makes about itself held and root logs in: the
-/// machine, the port its SSH is reached at, root's key, and what it said.
+/// machine, the port its SSH is reached at, root's key, and what its daemon
+/// answered on its own port.
 fn pooled_booted(
     at: &Path,
     workspace: &Path,
@@ -83,10 +87,10 @@ fn pooled_booted(
     started: (Option<&machine::Moment>, &[machine::Credential]),
 ) -> (Machine, u16, PathBuf, String) {
     let (machine, port) = started_in(at, workspace, own, shape, started);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
-    (machine, port, root, said)
+    (machine, port, root, answers)
 }
 
 /// How many processors and how much memory the pooled machine is started
@@ -179,7 +183,7 @@ fn started_in(
                 credentials: std::iter::once(credential("atomos.vault", own))
                     .chain(handed.iter().cloned())
                     .collect(),
-                ports: vec![asked(workspace)],
+                ports: vec![asked(workspace), answers(workspace)],
                 // The TPM as it was left, in `at`: started where both are.
                 tpm: described(at).tpm,
                 directory: enclosing(&[at, workspace]),
@@ -225,15 +229,25 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    let said = plain(&machine.until(&[RESTARTING, "TESTD summary"], Timeout::Boot.duration() * 2));
+    // The kernel's last word of the first start, once everything of it has
+    // stopped, its daemon too: what that daemon answered is all there by
+    // then, and the start after's is the next.
+    let restarting = plain(&machine.until(&[RESTARTING], Timeout::Boot.duration()));
     assert!(
-        said.contains(RESTARTING),
+        restarting.contains(RESTARTING),
         "the reboot asked was not done:\n{}",
-        tail(&said)
+        tail(&restarting)
     );
+    let start = answers_by_start(&machine.answers()).len() + 1;
+    let answered = reported_at_start(&machine, start, Timeout::Boot.duration());
+    let answers = answers_by_start(&answered)
+        .get(start - 1)
+        .copied()
+        .unwrap_or_default();
+    let said = plain(&machine.said_as_far_as(&answered));
     it_handed_over(&said);
-    every_pool_claim_holds(&said);
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_pool_claim_holds(answers);
+    every_claim_it_makes_about_itself(answers, &[], 20);
     // Both starts, the shutdown between them included.
     nothing_failed_to_start(&said);
 }
@@ -247,7 +261,8 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
-    let (machine, port, root, said) = booted_on_its_pool_attacked(at);
+    let (machine, port, root, answers) = booted_on_its_pool_attacked(at);
+    let said = plain(&machine.said_as_far_as(&answers));
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",
@@ -306,7 +321,7 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
         mounted && answered.contains("data/srv zfs"),
         "not mounted:\n{answered}"
     );
-    every_pool_claim_holds(&said);
+    every_pool_claim_holds(&answers);
     holds_its_series_feature_set(port, &root);
     drop(machine);
 }
@@ -524,13 +539,13 @@ fn kept_on_the_pool(port: u16, root: &Path, line: &str) {
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn keeps_its_journal_on_the_pool_across_a_restart(at: &Path) {
-    let (machine, port, root, said) = booted_on_its_pool(at);
+    let (machine, port, root, answers) = booted_on_its_pool(at);
     assert!(
-        super::booted::reported(&said)
+        super::booted::reported(&answers)
             .iter()
             .any(|line| line.starts_with("TESTD ok journal:read_by_whom ")),
         "journal:read_by_whom was not answered:\n{}",
-        tail(&said)
+        tail(&answers)
     );
     assert_eq!(
         as_root(port, &root, "findmnt -n -o SOURCE /var/log/journal").trim(),
@@ -791,11 +806,11 @@ fn number_after(said: &str, name: &str) -> u64 {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) {
-    let (machine, port, root, said) = booted_on_its_pool(at);
+    let (machine, port, root, answers) = booted_on_its_pool(at);
     assert!(
-        claim_held(&said, "storage:block_cloning_off"),
+        claim_held(&answers, "storage:block_cloning_off"),
         "a copy cloned, or cloning is on:\n{}",
-        tail(&said)
+        tail(&answers)
     );
     let cloned = as_root(
         port,
@@ -831,25 +846,29 @@ pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) 
         .trim()
         .to_owned();
 
-    // Rebooted as a person asks for it, and only this start's lines read:
-    // the first start's summary is said already.
+    // Rebooted as a person asks for it, and only the next start's answers
+    // read: the first start's summary is said already.
+    let start = answers_by_start(&machine.answers()).len() + 1;
     let since = machine.said().len();
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    let again = machine.waiting_for(
-        "a restart and its summary",
-        Timeout::Boot.duration() * 2,
-        |said| {
-            said.get(since..)
-                .is_some_and(|own| own.contains(RESTARTING) && own.contains("TESTD summary"))
-        },
+    let answered = reported_at_start(&machine, start, Timeout::Boot.duration() * 2);
+    let again = answers_by_start(&answered)
+        .get(start - 1)
+        .copied()
+        .unwrap_or_default();
+    let restarted = plain(
+        machine
+            .said_as_far_as(&answered)
+            .get(since..)
+            .unwrap_or_default(),
     );
-    let again = plain(again.get(since..).unwrap_or_default());
     assert!(
-        again.contains(RESTARTING) && claim_held(&again, "storage:block_cloning_off"),
-        "the reboot was not done, or cloning is on after it:\n{}",
-        tail(&again)
+        restarted.contains(RESTARTING) && claim_held(again, "storage:block_cloning_off"),
+        "the reboot was not done, or cloning is on after it:\n{}\nits daemon answered:\n{}",
+        tail(&restarted),
+        tail(again)
     );
     root_logs_in(&machine, port, &root);
     let freed = as_root(
@@ -991,7 +1010,7 @@ pub(crate) fn keeps_its_journal_through_a_flood_on_a_full_pool(at: &Path) {
     // lines a second, QEMU, 2026-12-24).
     const FLOOD: u32 = 40_000;
     use atomos_config::expectations::reading;
-    let (machine, port, root, _said) = booted_on_its_pool(at);
+    let (machine, port, root, _answers) = booted_on_its_pool(at);
     // The claims at the start filled the pool and freed it: `zpool wait`
     // until ZFS has freed it, then two groups synced, as OpenZFS keeps a
     // freed block from use for `TXG_DEFER_SIZE`, two, groups.

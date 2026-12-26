@@ -51,6 +51,7 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use atomos_qemu::machine::{Credential, Moment};
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{self, Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -287,9 +288,13 @@ fn started_at_its_clock(
     let (machine, port) = pooled_started_as(at, at, own, (Some(&clock), set_aside));
     // The writer's units' claim waits out its two minutes for atomos-time, and
     // the time's claims theirs.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 4));
-    eprintln!("the claims answered slowly, at {clock}:\n{}", slow(&said));
-    every_claim_it_makes_about_itself(&said, &UNSTARTED, 20);
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration() * 4);
+    eprintln!(
+        "the claims answered slowly, at {clock}:\n{}",
+        slow(&answers)
+    );
+    every_claim_it_makes_about_itself(&answers, &UNSTARTED, 20);
+    let said = plain(&machine.said_as_far_as(&answers));
     assert!(
         said.contains(REFUSED),
         "the writer did not refuse the clock nobody confirmed in its own words, {REFUSED:?}"
@@ -335,27 +340,39 @@ fn powered_off(machine: &mut Machine) {
         });
 }
 
-/// The daemon's answers in `said` that came ten seconds or more after the
-/// one before, each with how long it took, by the kernel's clock of the
-/// console's lines: where a start's claims spent their time.
-fn slow(said: &str) -> String {
-    let mut before: Option<f64> = None;
+/// How long a claim's asking takes, in milliseconds, before [`slow`] names
+/// it.
+const SLOW: u64 = 10_000;
+
+/// The daemon's answers in `answers` whose asking took [`SLOW`] or longer,
+/// each with how long, by the `took=` its line on its own port says: where
+/// a start's claims spent their time.
+fn slow(answers: &str) -> String {
     let mut slow = String::new();
-    for line in said.lines().filter(|line| line.contains("TESTD ")) {
-        let Some(at) = line
-            .trim_start_matches('[')
-            .split(']')
-            .next()
-            .and_then(|seconds| seconds.trim().parse::<f64>().ok())
-        else {
-            continue;
-        };
-        if let Some(before) = before.filter(|before| at - before >= 10.0) {
-            writeln!(slow, "{:.0} s: {line}", at - before).expect("a string takes a line");
+    for line in answers.lines() {
+        let took = atomos_test_world::answer::Answer::read(line).and_then(|answer| answer.took);
+        if let Some(took) = took.filter(|took| *took >= SLOW) {
+            writeln!(slow, "{} s: {line}", took / 1000).expect("a string takes a line");
         }
-        before = Some(at);
     }
     slow
+}
+
+#[test]
+fn the_claims_answered_slowly_are_those_whose_asking_took_ten_seconds() {
+    // Requirement: the diagnostic names where a start's claims spent their
+    // time. Technique: example at the bound, below and above it. Oracle:
+    // each line's own took= (docs/boot/testd.md, "What it says").
+    let answers = "TESTD round 1\n\
+                   TESTD ok a:quick [a:-]\t\ttook=9999\n\
+                   TESTD ok b:bound [b:-]\t\ttook=10000\n\
+                   TESTD failed c:slow [c:-]\tno answer\ttook=12500\n\
+                   TESTD summary 2 answered, 1 failed, 0 elsewhere, 0 unbuilt\n";
+    assert_eq!(
+        slow(answers),
+        "10 s: TESTD ok b:bound [b:-]\t\ttook=10000\n\
+         12 s: TESTD failed c:slow [c:-]\tno answer\ttook=12500\n"
+    );
 }
 
 /// What the scrub's timer is on this start, as a script root runs prints

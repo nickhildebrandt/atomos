@@ -340,25 +340,19 @@ fn until_full(out: &mut impl std::io::Write, limit: Duration) -> Result<u64, Str
 
 /// Every place filled in turn, each said as `TESTD full <place> <bytes>`, or with
 /// why after a tab, and `TESTD full done` after the last.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub(crate) fn fill_each() {
-    let mut out = std::io::stdout().lock();
-    each_filled(MACHINE, &places(MACHINE), &mut out);
+    each_filled(MACHINE, &places(MACHINE), &mut crate::channel::say);
 }
 
-/// [`fill_each`], of `places`, by `programs`, said to `out`.
-fn each_filled(programs: Programs<'_>, places: &[Place], out: &mut impl std::io::Write) {
+/// [`fill_each`], of `places`, by `programs`, each line said by `say`.
+fn each_filled(programs: Programs<'_>, places: &[Place], say: &mut impl FnMut(&str)) {
     for place in places {
-        let _ = match one_filled(programs, place) {
-            Ok(bytes) => writeln!(out, "TESTD full {} {bytes}", place.name),
-            Err(why) => writeln!(out, "TESTD full {}\t{why}", place.name),
-        };
+        say(&match one_filled(programs, place) {
+            Ok(bytes) => format!("TESTD full {} {bytes}", place.name),
+            Err(why) => format!("TESTD full {}\t{why}", place.name),
+        });
     }
-    let _ = writeln!(out, "TESTD full done");
-    let _ = out.flush();
+    say("TESTD full done");
 }
 
 /// `place` filled through a dataset of the daemon's where it makes one:
@@ -533,14 +527,16 @@ mod tests {
         let parameter = gone.path().join("zfs_delete_blocks");
         std::fs::write(&parameter, "20480\n").expect("written");
         let parameter = parameter.display().to_string();
-        let mut out = Vec::new();
+        let mut said = Vec::new();
         let programs = Programs {
             delete_blocks: &parameter,
             ..with_zfs("zpool", &zfs)
         };
-        each_filled(programs, &places, &mut out);
-        let said = String::from_utf8(out).expect("UTF-8");
-        let lines: Vec<&str> = said.lines().collect();
+        each_filled(programs, &places, &mut |line: &str| {
+            said.push(line.to_owned());
+        });
+        let lines: Vec<&str> = said.iter().map(String::as_str).collect();
+        let said = said.join("\n");
         assert_eq!(lines.len(), 3, "{said}");
         assert_eq!(
             lines[0],

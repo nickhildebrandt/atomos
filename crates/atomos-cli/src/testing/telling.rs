@@ -283,9 +283,13 @@ pub(super) fn broken_told(line: &str) -> Option<Told> {
     })
 }
 
-/// Wait until a machine's daemon has said what `done` looks for -- or that it
-/// can ask nothing, which ends what it says as surely and is an error. `done`
-/// is asked of all it has said each time it has said more.
+/// Wait until a machine's daemon has answered on its port what `done` looks
+/// for -- or that it can ask nothing, which ends what it says as surely and
+/// is an error -- every round it ended by then held to its summary
+/// ([`qemu::Running::until_answered`], REQ-TEST-846): a round whose answers
+/// do not add up to it is an error as well, naming both numbers of each
+/// count that differs. `done` is asked of all it has answered each time it
+/// has answered more.
 pub(super) fn last_said(
     running: &mut qemu::Running,
     machine: &str,
@@ -294,13 +298,32 @@ pub(super) fn last_said(
     prefix: &str,
     mut done: impl FnMut(&str) -> bool,
 ) -> Result<String, Error> {
-    let said = running.until(waiting_for, patience, |said| {
+    let said = running.until_answered(waiting_for, patience, |said| {
         done(said) || report::could_not(said, prefix).is_some()
     })?;
-    match report::could_not(&said, prefix) {
-        Some(why) => bail!("{machine} could ask nothing: {why}"),
-        None => Ok(said),
+    if let Some(why) = report::could_not(&said, prefix) {
+        bail!("{machine} could ask nothing: {why}");
     }
+    Ok(said)
+}
+
+/// Every round `machine`'s daemon ended in `said`, what it answered on its
+/// port, held to its summary (REQ-TEST-846), its answers kept in `log`.
+///
+/// # Errors
+///
+/// A round's answers do not add up to its summary, or the daemon left
+/// lines unsent: each way said, with both numbers.
+pub(super) fn summed(machine: &str, said: &str, log: &std::path::Path) -> Result<(), Error> {
+    let unsummed = report::unsummed(said);
+    if !unsummed.is_empty() {
+        bail!(
+            "{machine}'s answers do not add up to what it summed up: {}; all it answered is in {}",
+            unsummed.join("; "),
+            log.display()
+        );
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -308,6 +331,179 @@ mod tests {
     use std::collections::BTreeMap;
 
     use atomos_test_world::answer::Speaker;
+
+    /// A machine whose daemon answered `answered` on its port, which is
+    /// ended then, its console a boot that says its Secure Boot verdict;
+    /// and the directory its files are in.
+    fn having_answered(answered: &str) -> (crate::testing::qemu::Running, tempfile::TempDir) {
+        use std::io::Write as _;
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-last-said-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let serial = temporary.path().join("serial.log");
+        std::fs::write(&serial, "[    0.0] Secure boot enabled\n").expect("its boot");
+        let (running, mut port) =
+            crate::testing::qemu::tests::running_answering(temporary.path(), serial);
+        port.write_all(answered.as_bytes()).expect("answered");
+        port.shutdown(std::net::Shutdown::Both)
+            .expect("its port ended");
+        (running, temporary)
+    }
+
+    /// What [`super::last_said`] comes to of the image that answered
+    /// `answered`, waiting for its summary.
+    fn last_said_of(answered: &str) -> Result<String, anyhow::Error> {
+        let (mut running, _directory) = having_answered(answered);
+        super::last_said(
+            &mut running,
+            "image",
+            "the summary of its answers",
+            atomos_testkit::timeout::Timeout::Answer.duration(),
+            "TESTD ",
+            |said| super::report::summed_up(said, "TESTD "),
+        )
+    }
+
+    /// A machine named gw whose QEMU has ended, left to be waited for, and
+    /// the far end of its answers port, in `directory`.
+    fn ended_answering(
+        directory: &std::path::Path,
+    ) -> (
+        crate::testing::qemu::Running,
+        std::os::unix::net::UnixStream,
+    ) {
+        use atomos_syscall_process::process::{Pid, WaitId, WaitIdOptions, waitid};
+
+        let serial = directory.join("serial.log");
+        std::fs::write(&serial, "[    0.0] Secure boot enabled\n").expect("its boot");
+        let guest = atomos_testkit::run::command("true")
+            .spawn()
+            .expect("it runs");
+        // Ended, and left to be waited for: its end is there to be seen at
+        // the first look.
+        let ended = Pid::from_child(guest.id()).expect("its ID");
+        waitid(
+            WaitId::Pid(ended),
+            WaitIdOptions::EXITED | WaitIdOptions::NOWAIT,
+        )
+        .expect("it ended");
+        let (mut running, port) = crate::testing::qemu::tests::running_answering(directory, serial);
+        let _ = running.guest.kill();
+        let _ = running.guest.wait();
+        running.guest = guest;
+        (running, port)
+    }
+
+    /// Verifies: REQ-TEST-845. Technique: state transitions -- its QEMU
+    /// ended, seen, and only then its summary read off its answers port.
+    /// Oracle: specification (what the port carried before QEMU ended is
+    /// read to the port's own end before QEMU's end is the verdict).
+    #[test]
+    fn a_summary_read_off_the_port_after_its_qemu_ended_is_answered() {
+        use std::io::Write as _;
+
+        use crate::testing::qemu::{Read, Watched};
+
+        const ROUND: &str = "TESTD round 1\n\
+                             TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let (mut running, mut port) = ended_answering(temporary.path());
+        let (looked, first_look) = std::sync::mpsc::channel::<()>();
+        let answering = std::thread::spawn(move || {
+            first_look.recv().expect("looked at once");
+            port.write_all(ROUND.as_bytes()).expect("answered");
+            port.shutdown(std::net::Shutdown::Both)
+                .expect("its port ended");
+        });
+        let mut looked = Some(looked);
+        let watched = running
+            .watched(
+                Read::Answers,
+                "its summary",
+                atomos_testkit::timeout::Timeout::Answer.duration(),
+                |heard| {
+                    if let Some(looked) = looked.take() {
+                        looked.send(()).expect("told");
+                    }
+                    heard == ROUND
+                },
+            )
+            .expect("answered before its QEMU's end was the verdict");
+        answering.join().expect("answered whole");
+        assert!(
+            matches!(&watched, Watched::Enough(heard) if heard == ROUND),
+            "{watched:?}"
+        );
+    }
+
+    /// Verifies: REQ-TEST-845. Technique: state transitions -- its QEMU
+    /// ended and its answers port ended short of the summary. Oracle:
+    /// specification (QEMU's end is the verdict, by the machine's name and
+    /// what was waited for).
+    #[test]
+    fn a_machine_whose_qemu_ended_before_its_summary_fails_by_its_name() {
+        use std::io::Write as _;
+
+        use crate::testing::qemu::Read;
+
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let (mut running, mut port) = ended_answering(temporary.path());
+        port.write_all(b"TESTD round 1\n").expect("answered");
+        port.shutdown(std::net::Shutdown::Both)
+            .expect("its port ended");
+        let stopped = running
+            .watched(
+                Read::Answers,
+                "its summary",
+                atomos_testkit::timeout::Timeout::Answer.duration(),
+                |heard| heard.contains("TESTD summary "),
+            )
+            .map(|_| ())
+            .expect_err("its QEMU ended before its summary");
+        let said = atomos_error::said(stopped.as_ref());
+        assert!(
+            said.starts_with("gw stopped (exit status: 0) before its summary"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-TEST-846. Technique: scenario. Oracle: specification.
+    #[test]
+    fn a_round_that_adds_up_to_its_summary_is_what_the_machine_answered() {
+        let answered = "TESTD round 1\nTESTD ok a:one [a:1]\n\
+                        TESTD failed a:two [a:2]\tno\n\
+                        TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt\n";
+        assert_eq!(last_said_of(answered).expect("whole"), answered);
+    }
+
+    /// Verifies: REQ-TEST-846. Technique: fault-injection. Oracle:
+    /// specification.
+    #[test]
+    fn a_round_whose_failed_answer_was_dropped_fails_the_run_naming_both_numbers() {
+        // The breaker: the round's failed answer lost on the way, its
+        // summary counting it all the same.
+        let summary = "TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt";
+        let refused = last_said_of(&format!("TESTD round 1\nTESTD ok a:one [a:1]\n{summary}\n"))
+            .expect_err("a round that does not add up");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with(&format!(
+                "gw's answers do not add up to what it summed up: `{summary}` counts 1 \
+                 failed, and 0 such answers were received; all it answered is in "
+            )),
+            "{said}"
+        );
+        assert!(said.ends_with("gw.answers.log"), "{said}");
+        // A daemon that could ask nothing says why, and that first.
+        let refused =
+            last_said_of("TESTD nothing /usr/lib/atomos/expectations could not be read\n")
+                .expect_err("nothing asked");
+        assert_eq!(
+            refused.to_string(),
+            "image could ask nothing: /usr/lib/atomos/expectations could not be read"
+        );
+    }
 
     #[test]
     fn each_claim_is_counted_once_as_it_is_first_told() {
@@ -407,7 +603,7 @@ mod tests {
     fn a_claim_that_failed_while_broken_is_told_with_why() {
         use atomos_output::Outcome;
         let told = super::broken_told(
-            "[ 39.0] TESTD broken failed a:two [a:2]\tnothing in /etc/hostname matched \"gw\"",
+            "TESTD broken failed a:two [a:2]\tnothing in /etc/hostname matched \"gw\"",
         )
         .expect("a line of the breaking run");
         assert_eq!(

@@ -49,6 +49,9 @@ use std::net::Ipv4Addr;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use atomos_test_world::answer::Speaker;
+use atomos_test_world::summary::{self, Summary};
+
 use self::audits::audited;
 use self::crossing::answering;
 use self::forged::source_port;
@@ -59,6 +62,7 @@ use self::tunnels::devices;
 use self::world::world;
 use crate::answer::{Answer, Running, output_within, start};
 use crate::asked::Service;
+use crate::channel;
 use crate::claim::Claim;
 use crate::settling;
 
@@ -1126,8 +1130,9 @@ fn flooded_on(claim: &Claim) -> Option<&str> {
     }
 }
 
-/// Every claim handed to the prober asked, again while it fails and the
-/// machine settles, a line each and a summary. The machine is given its
+/// Every claim handed to the prober asked in its round `number`, after the
+/// line that begins it, again while it fails and the machine settles, a
+/// line each and a summary. The machine is given its
 /// time from the end of the pass ([`settling`](crate::settling)): the scans
 /// of every port take longer than the whole of it, and a claim asked as the
 /// pass began was asked of a machine still coming up. Not the
@@ -1137,11 +1142,13 @@ fn flooded_on(claim: &Claim) -> Option<&str> {
 /// would be asked of a machine still coming up. Each claim asked `afresh`
 /// in a round after the first: the machine may have been broken since the
 /// prober took its lease, and what it hands out is asked of it again.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, afresh: bool) {
+fn asked_round(
+    prober: &Prober,
+    claims: &[Claim],
+    clock: &impl settling::Clock,
+    (number, afresh): (u32, bool),
+) {
+    channel::say(&summary::begun(Speaker::Prober, number));
     // The machine as it is now, asked once for this pass.
     prober.unsettled();
     let asked: Vec<&Claim> = claims.iter().filter(|claim| !claim.operators()).collect();
@@ -1185,42 +1192,44 @@ fn asked_round(prober: &Prober, claims: &[Claim], clock: &impl settling::Clock, 
         },
     );
 
-    let failed = answers.iter().filter(|(_, answer)| answer.fails()).count();
-    println!(
-        "TESTD probed summary {} answered, {failed} failed",
-        answers.len() - failed
+    channel::say(
+        &Summary::of(
+            Speaker::Prober,
+            answers.iter().map(|(_, answer)| answer.verdict()),
+            0,
+        )
+        .written(),
     );
+}
+
+/// The prober's first round, of a prober handed nothing to ask: its line
+/// and its summary, empty.
+fn unasked() -> [String; 2] {
+    [
+        summary::begun(Speaker::Prober, 1),
+        Summary::of(Speaker::Prober, [], 0).written(),
+    ]
 }
 
 /// The prober's answer to `claim`, asking it having taken `took`, said on
 /// its line with the network it was asked from.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn said_probed(prober: &Prober, claim: &Claim, answer: &Answer, took: Duration) {
-    println!(
-        "{}",
-        answer.line(
-            atomos_test_world::answer::Speaker::Prober,
-            claim,
-            (prober.asked_from(claim), took)
-        )
-    );
+    channel::say(&answer.line(Speaker::Prober, claim, (prober.asked_from(claim), took)));
+}
+
+/// Say what became of a disturbance's `gone` or `back` ([`serving_said`]).
+fn said_served(word: &str, service: Service, done: Result<usize, String>) {
+    channel::say(&serving_said(word, service, done));
 }
 
 /// What became of a disturbance's `gone` or `back`: the word and the
 /// service, and after a tab why nothing was done.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
-fn said_served(word: &str, service: Service, done: Result<usize, String>) {
+fn serving_said(word: &str, service: Service, done: Result<usize, String>) -> String {
     let service = service.word();
     match done {
-        Ok(0) => println!("TESTD probed {word} {service}\tthe prober serves none"),
-        Ok(_) => println!("TESTD probed {word} {service}"),
-        Err(why) => println!("TESTD probed {word} {service}\t{why}"),
+        Ok(0) => format!("TESTD probed {word} {service}\tthe prober serves none"),
+        Ok(_) => format!("TESTD probed {word} {service}"),
+        Err(why) => format!("TESTD probed {word} {service}\t{why}"),
     }
 }
 
@@ -1228,10 +1237,6 @@ fn said_served(word: &str, service: Service, done: Result<usize, String>) {
 /// printing each answer as the daemon prints its own, after `probed` -- and
 /// then stay there, the world the machine asks, until stopped: asked again on
 /// its line, where it has one. False where it could not stand on them.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub(crate) fn run_handed(handed: &Handed) -> bool {
     let (mut claims, _) = crate::claim::read(&handed.claims);
     crate::claim::leave_out(&mut claims, &handed.left_out);
@@ -1263,15 +1268,15 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
     let mut prober = match prober {
         Ok(prober) => prober,
         Err(why) => {
-            println!("TESTD probed nothing\t{why}");
+            channel::say(&format!("TESTD probed nothing\t{why}"));
             return false;
         }
     };
 
     if handed.unasked {
-        println!("TESTD probed summary 0 answered, 0 failed");
+        channel::say_each(&unasked());
     } else {
-        asked_round(&prober, &claims, &settling::Monotonic, false);
+        asked_round(&prober, &claims, &settling::Monotonic, (1, false));
     }
     // Asked on its line, where it has one: a round of its own -- the machine
     // after something was done to it -- and one claim at a time, once each
@@ -1283,14 +1288,15 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
         let (id, when) = match command {
             crate::asked::Command::Round => {
                 rounds += 1;
-                println!("TESTD probed round {rounds}");
-                asked_round(&prober, &claims, &settling::Monotonic, true);
+                asked_round(&prober, &claims, &settling::Monotonic, (rounds, true));
                 return;
             }
             crate::asked::Command::At(network, address) => {
                 match prober.moved(&network, address) {
-                    Ok(()) => println!("TESTD probed at {network} {address}"),
-                    Err(why) => println!("TESTD probed at {network} {address}\t{why}"),
+                    Ok(()) => channel::say(&format!("TESTD probed at {network} {address}")),
+                    Err(why) => {
+                        channel::say(&format!("TESTD probed at {network} {address}\t{why}"));
+                    }
                 }
                 return;
             }
@@ -1306,7 +1312,7 @@ pub(crate) fn run_handed(handed: &Handed) -> bool {
             crate::asked::Command::Beyond(id) => (id, tls::When::Beyond),
             _ => return,
         };
-        println!("{}", said_again(&prober, &claims, &id, when));
+        channel::say(&said_again(&prober, &claims, &id, when));
     });
     // And then it stays the world, whatever it was handed: the machine on
     // the other end of its wires still asks it for names, an address and the
@@ -1337,11 +1343,9 @@ fn said_again(prober: &Prober, claims: &[Claim], id: &str, when: tls::When) -> S
         Some((claim, answer?))
     });
     match answered {
-        Some((claim, (answer, took))) => answer.line(
-            atomos_test_world::answer::Speaker::Prober,
-            claim,
-            (prober.asked_from(claim), took),
-        ),
+        Some((claim, (answer, took))) => {
+            answer.line(Speaker::Prober, claim, (prober.asked_from(claim), took))
+        }
         None => format!("TESTD probed failed {id} [-]\tnot asked: no claim of the prober's"),
     }
 }
@@ -1372,7 +1376,10 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use super::layout::{networks, plan};
-    use super::{Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed};
+    use super::{
+        Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed, serving_said,
+        unasked,
+    };
     use crate::answer::Answer;
     use crate::settling::tests::Moved;
     use crate::settling::{Clock, SETTLING};
@@ -1432,7 +1439,7 @@ mod tests {
         );
         let clock = Moved::new();
         let started = clock.now();
-        asked_round(&standing_nowhere(), &claims, &clock, false);
+        asked_round(&standing_nowhere(), &claims, &clock, (1, false));
         assert_eq!(clock.now() - started, SETTLING);
     }
 
@@ -1498,12 +1505,54 @@ mod tests {
         let (claims, _) = crate::claim::read(
             "firewall:dhcp\t4\tfirewall:-\tport-open\tprivate\tudp/67\tprivate\n",
         );
-        for (afresh, waited) in [(false, std::time::Duration::ZERO), (true, SETTLING)] {
+        for (number, afresh, waited) in [(1, false, std::time::Duration::ZERO), (2, true, SETTLING)]
+        {
             let clock = Moved::new();
             let started = clock.now();
-            asked_round(&prober, &claims, &clock, afresh);
+            asked_round(&prober, &claims, &clock, (number, afresh));
             assert_eq!(clock.now() - started, waited, "afresh: {afresh}");
         }
+    }
+
+    #[test]
+    fn what_became_of_a_service_gone_or_back_is_said_with_why_nothing_was_done() {
+        // Requirement: a disturbance's gone or back is answered on the line
+        // (docs/boot/testd.md, "Asked on its line"). Technique: equivalence
+        // classes -- served by some, by none, refused. Oracle: specification.
+        use crate::asked::Service;
+
+        assert_eq!(
+            serving_said("gone", Service::Dhcp, Ok(2)),
+            "TESTD probed gone dhcp"
+        );
+        assert_eq!(
+            serving_said("back", Service::Dns, Ok(0)),
+            "TESTD probed back dns\tthe prober serves none"
+        );
+        assert_eq!(
+            serving_said("gone", Service::Dns, Err("no resolver stood up".to_owned())),
+            "TESTD probed gone dns\tno resolver stood up"
+        );
+    }
+
+    #[test]
+    fn a_prober_handed_nothing_to_ask_answers_its_first_round_empty() {
+        // Requirement: every round the prober answers is held to its summary
+        // (REQ-TEST-843). Technique: boundary, a round of no claim. Oracle:
+        // the one reading of rounds, which finds one round with no answer
+        // whose summary holds.
+        let said = unasked().join("\n");
+        let rounds = atomos_test_world::summary::rounds(&said);
+        assert_eq!(rounds.len(), 1, "{said}");
+        assert!(
+            rounds.iter().all(|round| round.answers.is_empty()),
+            "{said}"
+        );
+        assert_eq!(
+            atomos_test_world::summary::differences(&said),
+            Vec::new(),
+            "{said}"
+        );
     }
 
     #[test]
@@ -1516,7 +1565,7 @@ mod tests {
         );
         let clock = Moved::new();
         let started = clock.now();
-        asked_round(&standing_nowhere(), &claims, &clock, true);
+        asked_round(&standing_nowhere(), &claims, &clock, (2, true));
         assert_eq!(clock.now(), started);
     }
 

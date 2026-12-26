@@ -18,9 +18,9 @@ use atomos_qemu::verdict::Verdict;
 
 use super::workspaces::named_for;
 use super::{
-    Firmware, Machine, Served, asked, bench, beside, booted_from, card, connected, credential,
-    deeper_than_an_address, described, emulated, enclosing, esp, failing, heard, manufactured,
-    plain, prepared, socket_opened, stopped, user_network, waited, whole_lines,
+    Firmware, Machine, Served, answers, asked, bench, beside, booted_from, card, connected,
+    credential, deeper_than_an_address, described, emulated, enclosing, esp, failing, heard,
+    manufactured, plain, prepared, socket_opened, stopped, user_network, waited, whole_lines,
 };
 
 /// A caller in a source file of its own, beside this one: the name of a
@@ -86,6 +86,10 @@ fn answering(socket: &Path, connections: usize) -> std::thread::JoinHandle<Vec<S
     })
 }
 
+/// A second round, as the daemon answers it on its own port.
+const ROUND_TWO: &str = "TESTD round 2\nTESTD ok a:b [c:1]\n\
+                         TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
+
 #[test]
 fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
     // Technique: state transition, through every way the harness
@@ -130,28 +134,18 @@ fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
             r#"{"execute":"system_powerdown"}"#
         ]
     );
-    // The daemon's side of its line: asked, it answers a round.
-    let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
-    machine.asked = Some(ours);
-    let serial = machine.serial.clone();
+    // The daemon's side of its line: asked, it answers a round on its
+    // own port.
+    let (theirs, mut answering) = with_its_daemon(&mut machine, &workspace);
     let daemon = std::thread::spawn(move || {
         let mut asked = String::new();
         std::io::BufReader::new(theirs)
             .read_line(&mut asked)
             .expect("asked");
-        let mut console = std::fs::OpenOptions::new()
-            .append(true)
-            .open(serial)
-            .expect("the console");
-        console
-            .write_all(b"\nTESTD round 2 starts\nTESTD summary 2 ok\n")
-            .expect("answered");
+        answering.write_all(ROUND_TWO.as_bytes()).expect("answered");
         asked
     });
-    assert_eq!(
-        machine.ask_again(patience),
-        "TESTD round 2 starts\nTESTD summary 2 ok\n"
-    );
+    assert_eq!(machine.ask_again(patience), ROUND_TWO);
     assert_eq!(daemon.join().expect("asked"), "ask\n");
     crate::evidence::end(true).expect("kept");
     assert_eq!(
@@ -235,11 +229,11 @@ fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_lef
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let at = deeper_than_an_address(temporary.path());
     let machine = atomos_qemu::machine::Machine {
-        ports: vec![asked(&at)],
+        ports: vec![asked(&at), answers(&at)],
         ..described(&at)
     };
     // What a machine before left at each socket.
-    for left in ["serial.sock", "asked.sock", "qmp.sock"] {
+    for left in ["serial.sock", "asked.sock", "answers.sock", "qmp.sock"] {
         std::fs::write(at.join(left), b"left behind").expect("written");
     }
     let prepared = prepared(&machine);
@@ -255,6 +249,7 @@ fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_lef
     for (socket, name) in [
         (prepared.typed.as_ref().expect("typed at"), "serial.sock"),
         (prepared.testd.as_ref().expect("asked"), "asked.sock"),
+        (prepared.answers.as_ref().expect("answered"), "answers.sock"),
     ] {
         assert_eq!(socket.0, at.join(name));
         assert!(fd(&socket.1).ends_with(name), "{}", socket.1.display());
@@ -273,6 +268,73 @@ fn a_machine_is_prepared_with_each_socket_it_reaches_at_its_address_and_none_lef
     };
     let prepared = super::prepared(&connecting);
     assert!(prepared.typed.is_none() && prepared.testd.is_none());
+}
+
+/// Verifies: REQ-TEST-845. Technique: scenario, fault-injection. Oracle:
+/// specification (connected once QEMU listens, read for its life, none
+/// once QEMU ended).
+#[test]
+fn its_daemon_s_line_and_answers_port_are_connected_once_qemu_listens_on_them() {
+    use std::io::Write as _;
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let at = temporary.path();
+    let prepared = prepared(&atomos_qemu::machine::Machine {
+        ports: vec![asked(at), answers(at)],
+        ..described(at)
+    });
+    let listening = |port: &Option<(std::path::PathBuf, std::path::PathBuf)>| {
+        std::os::unix::net::UnixListener::bind(&port.as_ref().expect("given").1)
+            .expect("QEMU's end")
+    };
+    let (line, port) = (listening(&prepared.testd), listening(&prepared.answers));
+    let mut guest = crate::run::command("sleep")
+        .arg("60")
+        .spawn()
+        .expect("a stand-in for QEMU");
+    let (asked_on, answered) = super::connected_to_its_daemon(&prepared, &mut guest);
+    assert!(asked_on.is_some(), "its line connected");
+    let answered = answered.expect("its answers port connected");
+    let (mut machine, _) = port.accept().expect("connected");
+    machine.write_all(b"TESTD round 1\n").expect("answered");
+    let heard = answered
+        .awaited(
+            std::time::Instant::now() + crate::timeout::Timeout::Answer.duration(),
+            |heard| !heard.is_empty(),
+        )
+        .heard();
+    assert_eq!(heard, "TESTD round 1\n");
+    assert_eq!(answered.log(), at.join("answers.log"));
+    machine.shutdown(std::net::Shutdown::Both).expect("shut");
+    let _ = guest.kill();
+    let _ = guest.wait();
+    // Its QEMU ended before it listened: neither. Its sockets taken away,
+    // as a copy of a listener's descriptor a process forked meanwhile holds
+    // would still take a connection (§5d rule 42).
+    drop((line, port));
+    for given in [&prepared.testd, &prepared.answers] {
+        std::fs::remove_file(&given.as_ref().expect("given").0).expect("taken away");
+    }
+    let (asked_on, answered) = super::connected_to_its_daemon(&prepared, &mut ended_at_once());
+    assert!(asked_on.is_none() && answered.is_none());
+}
+
+/// Verifies: REQ-TEST-845. Technique: fault-injection. Oracle:
+/// specification (a log it cannot keep fails the test at once).
+#[test]
+#[should_panic(expected = "answers.log: ")]
+fn an_answers_port_whose_log_cannot_be_made_fails_the_test() {
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let at = temporary.path();
+    let prepared = prepared(&atomos_qemu::machine::Machine {
+        ports: vec![answers(at)],
+        ..described(at)
+    });
+    // A directory where its log would be.
+    std::fs::create_dir(at.join("answers.log")).expect("made");
+    let _port =
+        std::os::unix::net::UnixListener::bind(&prepared.answers.as_ref().expect("given").1)
+            .expect("QEMU's end");
+    let _ = super::connected_to_its_daemon(&prepared, &mut ended_at_once());
 }
 
 #[test]
@@ -408,9 +470,29 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
         line: None,
         qmp: workspace.join("qmp.sock"),
         asked: None,
+        answers: None,
         picture: workspace.join("screen.ppm"),
         tpm: Some(ended_at_once()),
     }
+}
+
+/// `machine` given a line to its daemon and its daemon's answers port,
+/// each a pair's end, its answers logged in `workspace`: the daemon's ends,
+/// the line it is told on and the port it answers on.
+fn with_its_daemon(
+    machine: &mut Machine,
+    workspace: &Path,
+) -> (
+    std::os::unix::net::UnixStream,
+    std::os::unix::net::UnixStream,
+) {
+    let (ours, told) = std::os::unix::net::UnixStream::pair().expect("a line");
+    machine.asked = Some(ours);
+    let (ours, answering) = std::os::unix::net::UnixStream::pair().expect("a port");
+    machine.answers = Some(
+        atomos_qemu::answers::Answers::read(ours, &workspace.join("answers.log")).expect("its log"),
+    );
+    (told, answering)
 }
 
 #[test]
@@ -1013,7 +1095,7 @@ fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
             .into_iter()
             .flatten()
             .collect(),
-            ports: vec![asked(&router)],
+            ports: vec![asked(&router), answers(&router)],
             ..described(&router)
         },
     );
@@ -1115,6 +1197,9 @@ fn a_machine_of_the_harness_is_a_pc_of_its_workspace_and_its_disks_are_said_once
     );
     assert_eq!(asked(at).socket, at.join("asked.sock"));
     assert_eq!(asked(at).name, "de.ts13.atomos.testd");
+    assert_eq!(answers(at).socket, at.join("answers.sock"));
+    assert_eq!(answers(at).name, "de.ts13.atomos.answers");
+    assert_eq!(described(at).ports, [answers(at)], "every machine answers");
     assert_eq!(
         bench(at),
         Identity::Bench {
@@ -1776,46 +1861,169 @@ mod told {
         assert_eq!(filled_in("TESTD round 1\n"), None, "nothing filled");
     }
 
+    /// Verifies: REQ-TEST-845. Technique: scenario. Oracle: specification
+    /// (an answer is read on the answers port, after the line told).
     #[test]
     fn a_line_told_the_daemon_is_on_its_line_and_its_answer_read_from_after_it() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(
             temporary.path(),
-            "[    0.000000] Secure boot enabled\nTESTD full old\n",
+            "[    0.000000] Secure boot enabled\nTESTD full upper 1\nTESTD full done\n",
         );
-        let (ours, daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
-        machine.asked = Some(ours);
-        let serial = machine.serial.clone();
-        // The daemon: reads what it is told, then says its answer on the
-        // console after what was said before.
-        let answering = std::thread::spawn(move || {
+        let (daemon, mut answering) = super::with_its_daemon(&mut machine, temporary.path());
+        answering
+            .write_all(b"TESTD full old\nTESTD full done\n")
+            .expect("said before");
+        let before = "TESTD full old\nTESTD full done\n";
+        let _ = machine.answered(
+            "what it said before",
+            crate::timeout::Timeout::Answer.duration(),
+            |heard| heard == before,
+        );
+        // The daemon: reads what it is told, then says its answer on its
+        // port after what it said before.
+        let answered = std::thread::spawn(move || {
             let mut heard = String::new();
             std::io::BufReader::new(daemon)
                 .read_line(&mut heard)
                 .expect("a line told");
-            let mut console = std::fs::OpenOptions::new()
-                .append(true)
-                .open(&serial)
-                .expect("the console");
-            console
+            answering
                 .write_all(b"TESTD full upper 7\nTESTD full done\n")
                 .expect("said");
             heard
         });
         let answer = machine.filled(crate::timeout::Timeout::Answer.duration());
-        assert_eq!(answering.join().expect("it answered"), "full\n");
-        // What was said before the line is no answer to it.
+        assert_eq!(answered.join().expect("it answered"), "full\n");
+        // What was said before the line is no answer to it, and the
+        // console's lines are none at all.
         assert_eq!(answer, "TESTD full upper 7\nTESTD full done\n");
     }
 
+    /// Verifies: REQ-TEST-845. Technique: boundary-value. Oracle:
+    /// specification.
     #[test]
     #[should_panic(expected = "no answer to \"ask\" within")]
     fn a_line_the_daemon_never_answers_ends_in_a_panic_that_says_which() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
         let mut machine = super::ended_before_its_line(temporary.path(), "");
-        let (ours, _daemon) = std::os::unix::net::UnixStream::pair().expect("a line");
-        machine.asked = Some(ours);
+        let (_daemon, _answering) = super::with_its_daemon(&mut machine, temporary.path());
         let _ = machine.ask_again(Duration::ZERO);
+    }
+
+    /// Verifies: REQ-TEST-844, REQ-TEST-845. Technique: fault-injection.
+    /// Oracle: specification (a round held to its summary).
+    #[test]
+    #[should_panic(expected = "counts 1 failed, and 0 such answers were received")]
+    fn a_round_asked_again_whose_failed_answer_was_lost_fails_its_test() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine = super::ended_before_its_line(temporary.path(), "");
+        let (daemon, mut answering) = super::with_its_daemon(&mut machine, temporary.path());
+        let _answered = std::thread::spawn(move || {
+            let mut heard = String::new();
+            std::io::BufReader::new(daemon)
+                .read_line(&mut heard)
+                .expect("a line told");
+            // The breaker: its failed answer dropped, its summary kept.
+            answering
+                .write_all(
+                    b"TESTD round 2\nTESTD ok a:b [c:1]\n\
+                      TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt\n",
+                )
+                .expect("said");
+            answering
+        });
+        let _ = machine.ask_again(crate::timeout::Timeout::Answer.duration());
+    }
+}
+
+mod reported {
+    use std::io::Write as _;
+
+    use atomos_test_world::answer::Speaker;
+
+    /// Verifies: REQ-TEST-845. Technique: scenario. Oracle: specification
+    /// (a summary waited for on the answers port, its round whole).
+    #[test]
+    fn a_report_is_every_answer_once_the_summary_came_its_rounds_whole() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine = super::ended_before_its_line(temporary.path(), "");
+        let (_daemon, mut answering) = super::with_its_daemon(&mut machine, temporary.path());
+        let machine_s = "TESTD round 1\nTESTD failed a:b [c:1]\twhy\nTESTD failed <line 3>\tno tab\n\
+                         TESTD summary 0 answered, 2 failed, 0 elsewhere, 0 unbuilt\n";
+        // A summary cut short is none: the report waits for the whole one.
+        answering
+            .write_all(b"TESTD summary 0 answered")
+            .expect("said");
+        let said = format!(
+            "{machine_s}TESTD probed round 1\nTESTD probed ok a:c [c:2]\n\
+             TESTD probed summary 1 answered, 0 failed\n"
+        );
+        answering
+            .write_all(format!("\n{said}").as_bytes())
+            .expect("said");
+        let said = format!("TESTD summary 0 answered\n{said}");
+        let patience = crate::timeout::Timeout::Answer.duration();
+        assert!(
+            machine
+                .reported(Speaker::Machine, patience)
+                .starts_with(&format!("TESTD summary 0 answered\n{machine_s}"))
+        );
+        assert_eq!(machine.reported(Speaker::Prober, patience), said);
+        assert_eq!(machine.answers(), said);
+    }
+
+    /// Verifies: REQ-TEST-845. Technique: fault-injection. Oracle:
+    /// specification (a machine that ends without its summary fails).
+    #[test]
+    #[should_panic(expected = "its answers port ended (Closed)")]
+    fn a_machine_that_ends_without_its_summary_fails_its_test_saying_so() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine = super::ended_before_its_line(temporary.path(), "boot\n");
+        let (_daemon, mut answering) = super::with_its_daemon(&mut machine, temporary.path());
+        answering
+            .write_all(b"TESTD round 1\nTESTD ok a:b [c:1]\n")
+            .expect("said");
+        // QEMU's end: its end of the port shut (§5d rule 42).
+        answering.shutdown(std::net::Shutdown::Both).expect("shut");
+        let _ = machine.reported(Speaker::Machine, crate::timeout::Timeout::Answer.duration());
+    }
+
+    /// Verifies: REQ-TEST-843, REQ-TEST-845. Technique: fault-injection.
+    /// Oracle: specification.
+    #[test]
+    #[should_panic(expected = "left 2 line(s) unsent")]
+    fn lines_the_daemon_could_not_send_fail_its_report() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine = super::ended_before_its_line(temporary.path(), "");
+        let (_daemon, mut answering) = super::with_its_daemon(&mut machine, temporary.path());
+        answering
+            .write_all(
+                b"TESTD round 1\nTESTD unsent 2\n\
+                  TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt\n",
+            )
+            .expect("said");
+        let _ = machine.reported(Speaker::Machine, crate::timeout::Timeout::Answer.duration());
+    }
+
+    /// Verifies: REQ-TEST-845. Technique: boundary-value. Oracle:
+    /// specification (a wait ends with its patience, saying so).
+    #[test]
+    #[should_panic(expected = "its daemon did not answer \"a round\" on its own port: 0ns passed")]
+    fn a_wait_for_answers_that_never_came_ends_with_its_patience() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine = super::ended_before_its_line(temporary.path(), "");
+        let (_daemon, _answering) = super::with_its_daemon(&mut machine, temporary.path());
+        let _ = machine.answered("\"a round\"", std::time::Duration::ZERO, |_| false);
+    }
+
+    /// Verifies: REQ-TEST-845. Technique: boundary-value. Oracle:
+    /// specification.
+    #[test]
+    #[should_panic(expected = "a machine started with its answers port")]
+    fn a_machine_without_its_answers_port_has_no_answers_to_read() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = super::ended_before_its_line(temporary.path(), "");
+        let _ = machine.answers();
     }
 }
 
@@ -1836,5 +2044,262 @@ mod rounds {
             )
         );
         assert_eq!(round_in("TESTD summary 1 answered\n"), None, "no round");
+    }
+}
+
+/// A console that carried a round's summary as the daemon said it there,
+/// after its kernel's verdict on Secure Boot.
+const CARRIED: &str = "[    0.000000] Secure boot enabled\n\
+                       [   30.1] atomos-testd[640]: TESTD round 1\n\
+                       [   30.2] atomos-testd[640]: TESTD ok a:b [c:1]\t\ttook=2\n\
+                       [   30.3] atomos-testd[640]: TESTD summary 1 answered, 0 failed, 0 elsewhere, \
+                       0 unbuilt\n";
+
+/// What its daemon answered on its own port of the round [`CARRIED`] says.
+const ANSWERED: &str = "TESTD round 1\nTESTD ok a:b [c:1]\t\ttook=2\n\
+                        TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt\n";
+
+#[test]
+fn its_console_is_read_once_it_carried_the_summary_its_port_did() {
+    // Verifies: REQ-TEST-845. Technique: example of a round's summary and
+    // of the breaking run's. Oracle: docs/boot/testd.md, "Its answers on a
+    // port of their own" -- the console is read as far as the port went.
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let machine = ended_before_its_line(temporary.path(), CARRIED);
+    assert_eq!(machine.said_as_far_as(ANSWERED), CARRIED);
+    let broken = format!(
+        "{CARRIED}[   40.0] atomos-testd[640]: TESTD broken summary 1 failed as they should, 0 \
+         did not, 0 without a breaker\n"
+    );
+    let other = tempfile::tempdir().expect("a directory of the test's own");
+    let machine = ended_before_its_line(other.path(), &broken);
+    let answers = format!(
+        "{ANSWERED}TESTD broken summary 1 failed as they should, 0 did not, 0 without a breaker\n"
+    );
+    assert_eq!(machine.said_as_far_as(&answers), broken);
+}
+
+#[test]
+fn a_console_that_never_carried_the_summary_its_port_did_fails_the_test() {
+    // Verifies: REQ-TEST-845. Technique: fault-injection -- the summary cut
+    // off the console, and a second start's summary the console carried
+    // once. Oracle: docs/boot/testd.md, "Its answers on a port of their own".
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let cut = CARRIED
+        .rsplit_once("[   30.3]")
+        .map_or_default(|(kept, _)| kept.to_owned());
+    let machine = ended_before_its_line(temporary.path(), &cut);
+    let told = failed_saying(|| machine.said_as_far_as(ANSWERED));
+    assert!(
+        told.contains(
+            "\"TESTD summary 1 answered, 0 failed, 0 elsewhere, 0 unbuilt\" on its console, 1 \
+             time(s), as on its own port"
+        ),
+        "{told}"
+    );
+    let other = tempfile::tempdir().expect("a directory of the test's own");
+    let machine = ended_before_its_line(other.path(), CARRIED);
+    let told = failed_saying(|| machine.said_as_far_as(&format!("{ANSWERED}{ANSWERED}")));
+    assert!(told.contains("on its console, 2 time(s)"), "{told}");
+    let told = failed_saying(|| machine.said_as_far_as("TESTD round 1\n"));
+    assert!(
+        told.contains("its daemon answered no summary to read its console as far as"),
+        "{told}"
+    );
+}
+
+/// A console that lost lines changes no judgement of a round (docs/boot/
+/// testd.md, "Its answers on a port of their own"): a round's real records,
+/// its answers port's and its console's, judged as a run judges them with
+/// lines taken out of the console; one of the audit's 23 consoles, which
+/// lost an answer before there was a port; and a console line torn across
+/// two answers. The records and where each came from:
+/// tests/fixtures/console-loss/README.md.
+mod console_loss {
+    use std::io::Write as _;
+
+    use atomos_test_world::answer::{Answer, Speaker};
+    use atomos_test_world::summary::{self, Counted, Difference};
+
+    use super::{Machine, ended_before_its_line, failed_saying, plain, with_its_daemon};
+    use crate::timeout::Timeout;
+
+    /// What the round's daemon answered on its own port, whole.
+    const PORT: &str = include_str!("../../tests/fixtures/console-loss/answers.log");
+
+    /// The machine's console of the same round, which carried every answer.
+    const CONSOLE: &str = include_str!("../../tests/fixtures/console-loss/serial.log");
+
+    /// The audit's console, of a run before the port, one answer short.
+    const AUDITED: &str = include_str!("../../tests/fixtures/console-loss/audited.serial.log");
+
+    /// Nine lines of a console of a run before the port, on whose fifth an
+    /// answer was cut in its middle and the next run on.
+    const TORN: &str = include_str!("../../tests/fixtures/console-loss/torn.serial.log");
+
+    /// The round's summary, on both.
+    const SUMMARY: &str = "TESTD summary 238 answered, 0 failed, 7 elsewhere, 0 unbuilt";
+
+    /// The lines of [`CONSOLE`] its round lies on, from `TESTD round 1` to
+    /// its summary, each counted from one.
+    const ROUND: std::ops::RangeInclusive<usize> = 1173..=2148;
+
+    /// The round of [`PORT`] judged as a run judges it, beside `console`:
+    /// the machine, in a directory of its own, and what its daemon answered
+    /// on its own port, waited for to its summary and held to it
+    /// ([`Machine::reported`]) -- its console to be read as far as the port
+    /// ([`Machine::said_as_far_as`]).
+    fn judged(console: &str) -> (tempfile::TempDir, Machine, String) {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine = ended_before_its_line(directory.path(), console);
+        let (_told, mut answering) = with_its_daemon(&mut machine, directory.path());
+        answering.write_all(PORT.as_bytes()).expect("answered");
+        answering
+            .shutdown(std::net::Shutdown::Both)
+            .expect("its port ended");
+        let answers = machine.reported(Speaker::Machine, Timeout::Answer.duration());
+        (directory, machine, answers)
+    }
+
+    /// [`CONSOLE`] without each line, counted from one, `out` holds of.
+    fn without(out: impl Fn(usize, &str) -> bool) -> String {
+        CONSOLE
+            .split_inclusive('\n')
+            .enumerate()
+            .filter(|(index, line)| !out(index + 1, line))
+            .map(|(_, line)| line)
+            .collect()
+    }
+
+    /// How many of the round's answers `console` carried.
+    fn answers_on(console: &str) -> usize {
+        plain(console)
+            .lines()
+            .filter(|line| line.contains("atomos-testd[660]: TESTD "))
+            .filter_map(Answer::read)
+            .count()
+    }
+
+    /// Verifies: REQ-TEST-845. Technique: fault-injection -- an answer, and
+    /// a run of lines among the answers, taken out of a round's real
+    /// console. Oracle: the round's real answers port, whole.
+    #[test]
+    fn a_console_that_lost_answers_changes_nothing_the_round_is_judged_by() {
+        let whole = answers_on(CONSOLE);
+        assert_eq!(whole, 245, "the console carried every answer the port did");
+        let (_directory, machine, answers) = judged(CONSOLE);
+        assert_eq!(answers, PORT);
+        assert_eq!(machine.said_as_far_as(&answers), CONSOLE);
+        // One answer, as the audit's consoles lost one; and a run of a
+        // hundred lines in the round's middle, the answers among them.
+        let one =
+            without(|_, line| line.contains("atomos-testd[660]: TESTD ok identity:image_id "));
+        let run = without(|number, _| (1500..1600).contains(&number));
+        assert!(
+            ROUND.contains(&1500) && ROUND.contains(&1599),
+            "the run lies in the round"
+        );
+        for (cut, lost) in [(one, 1), (run, 34)] {
+            assert_eq!(answers_on(&cut), whole - lost, "the answers the cut took");
+            let (_directory, machine, answers) = judged(&cut);
+            assert_eq!(answers, PORT, "the answers are the port's");
+            assert_eq!(
+                machine.said_as_far_as(&answers),
+                cut,
+                "and the console is read"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TEST-845. Technique: fault-injection -- the console's
+    /// last lines, and its summary alone, taken out. Oracle: the round's
+    /// real answers port, whole; specification (a console short of the
+    /// summary its port carried is said by name, not judged as an answer).
+    #[test]
+    fn a_console_that_lost_its_summary_is_said_by_name_and_the_answers_stay_the_ports() {
+        // From the round's last six answers on, its summary among them.
+        assert!(ROUND.contains(&2000), "the cut begins in the round");
+        let last = without(|number, _| number >= 2000);
+        let summary = without(|_, line| line.contains(SUMMARY));
+        for cut in [last, summary] {
+            let (_directory, machine, answers) = judged(&cut);
+            assert_eq!(answers, PORT, "the answers are the port's");
+            let told = failed_saying(|| machine.said_as_far_as(&answers));
+            assert!(
+                told.contains(&format!(
+                    "its daemon's summary {SUMMARY:?} on its console, 1 time(s), as on its own \
+                     port"
+                )),
+                "{told}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-TEST-844. Technique: scenario -- one of the audit's 23
+    /// consoles, kept from before the port. Oracle: the summary's own
+    /// definition ([`summary::differences`]), which the port's round is
+    /// held to.
+    #[test]
+    fn the_audits_console_held_as_the_round_s_record_is_one_answer_short() {
+        // The daemon's lines as the console carried them, to its round's
+        // summary: the run before the port said no `TESTD round 1`, so it
+        // is put before them, as a daemon now says it.
+        let carried: Vec<String> = plain(AUDITED)
+            .lines()
+            .filter_map(|line| line.find("TESTD ").map(|at| line[at..].to_owned()))
+            .collect();
+        let to = carried
+            .iter()
+            .position(|line| line.starts_with("TESTD summary "))
+            .expect("its summary on its console");
+        let record = format!("TESTD round 1\n{}\n", carried[..=to].join("\n"));
+        assert_eq!(
+            summary::differences(&record),
+            vec![Difference::Count {
+                summary: "TESTD summary 237 answered, 0 failed, 7 elsewhere, 0 unbuilt".to_owned(),
+                counted: Counted::Answered,
+                summed: 237,
+                received: 236,
+            }]
+        );
+    }
+
+    /// Verifies: REQ-TEST-845. Technique: scenario -- a console line on
+    /// which an answer was cut in its middle and the next run on, beside a
+    /// getty's reset of the terminal. Oracle: a real answers port of a
+    /// desktop machine, which answers the same two claims.
+    #[test]
+    fn a_console_line_torn_across_two_answers_answers_neither_and_the_port_both() {
+        const SCANNER: &str = "desktop:manual/desktop/document-scanner.html";
+        const KIOSK: &str = "desktop:no-kiosk";
+        let ids = |said: &str| -> Vec<String> {
+            said.lines()
+                .filter_map(Answer::read)
+                .map(|answer| answer.id)
+                .collect()
+        };
+        let on_the_console = ids(&plain(TORN));
+        assert_eq!(on_the_console.len(), 5, "{on_the_console:?}");
+        assert!(
+            !on_the_console.iter().any(|id| id == SCANNER || id == KIOSK),
+            "{on_the_console:?}"
+        );
+        let (_directory, _machine, answers) = judged(TORN);
+        let answered = |id: &str| {
+            answers
+                .lines()
+                .filter_map(Answer::read)
+                .find(|answer| answer.id == id)
+                .expect("answered on the port")
+        };
+        let scanner = answered(SCANNER);
+        assert!(
+            scanner
+                .reason
+                .ends_with("its search index, /usr/share/doc/atomos/html/searchindex-22351f2d.js"),
+            "{scanner:?}"
+        );
+        assert_eq!(scanner.took, Some(0));
+        assert_eq!(answered(KIOSK).took, Some(60));
     }
 }

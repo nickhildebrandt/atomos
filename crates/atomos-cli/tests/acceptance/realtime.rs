@@ -20,6 +20,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
@@ -176,9 +177,9 @@ fn threads_of(seated: &Seated, unit: &str) -> (u32, Vec<Thread>, String) {
 )]
 pub(crate) fn a_seated_desktop(at: &Path) -> Seated {
     let (machine, port, key) = a_desktop_machine(at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    it_handed_over(&plain(&machine.said_as_far_as(&answers)));
+    every_claim_it_makes_about_itself(&answers, &[], 30);
     let seated = Seated {
         machine,
         port,

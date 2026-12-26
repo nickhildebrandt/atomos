@@ -40,7 +40,9 @@
 //! - `consoles/<n>-<name>.gz`: each console of the test's machines, gzip
 //!   -- the serial line's log of every machine the harness started, in the
 //!   order they started, and then every other file in the workspace named
-//!   `serial.log` or `<machine>.serial.log` -- among them those a program
+//!   `serial.log` or `<machine>.serial.log`, or a log of what a machine's
+//!   test daemon answered on its own port, `answers.log` or
+//!   `<machine>.answers.log` -- among them those a program
 //!   kept in `consoles/<n>` of the workspace, where every program is told
 //!   [`CONSOLES`], and `atomos test` copies there its machines' consoles,
 //!   passed or failed --, numbered in that order and named by its path in
@@ -728,6 +730,8 @@ fn cut(path: &Path, bounds: Bounds) -> Result<String, Unkept> {
 
 /// The consoles in the workspace `workspace` that no machine of the harness
 /// said: every file named `serial.log` or `<machine>.serial.log` under it,
+/// and every log of a test daemon's answers, `answers.log` or
+/// `<machine>.answers.log`,
 /// in the order of their paths. A link is not followed, and a directory
 /// that cannot be read -- an overlay's `work`, a build's sandbox -- is
 /// passed over.
@@ -743,16 +747,13 @@ fn consoles_in(workspace: &Path) -> Vec<PathBuf> {
             let path = entry.path();
             match entry.file_type() {
                 Ok(kind) if kind.is_dir() => directories.push(path),
-                Ok(kind)
-                    if kind.is_file()
-                        && entry
-                            .file_name()
-                            .as_encoded_bytes()
-                            .ends_with(b"serial.log") =>
-                {
+                Ok(kind) if kind.is_file() => {
                     let name = entry.file_name();
                     let name = name.as_encoded_bytes();
-                    if name == b"serial.log" || name.ends_with(b".serial.log") {
+                    if [&b"serial.log"[..], b"answers.log"].iter().any(|log| {
+                        name.strip_suffix(*log)
+                            .is_some_and(|before| before.is_empty() || before.ends_with(b"."))
+                    }) {
                         found.push(path);
                     }
                 }
@@ -1786,6 +1787,43 @@ mod tests {
             })
             .collect();
         assert_eq!(kept.len(), 2, "{kept:?}");
+    }
+
+    /// Verifies: REQ-TEST-845. Technique: partition. Oracle: specification
+    /// (a machine's answers log is kept beside its console).
+    #[test]
+    fn a_machine_s_answers_log_is_kept_as_its_console_is_and_no_other_file() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-testkit-consoles-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let workspace = directory.path();
+        std::fs::create_dir(workspace.join("run")).expect("made");
+        for name in [
+            "serial.log",
+            "answers.log",
+            "run/gw01.answers.log",
+            "run/gw01.serial.log",
+            "xanswers.log",
+            "answers.log.old",
+            "run/answers.sock",
+        ] {
+            std::fs::write(workspace.join(name), "TESTD round 1\n").expect("written");
+        }
+        let found: Vec<PathBuf> = super::consoles_in(workspace)
+            .into_iter()
+            .map(|path| path.strip_prefix(workspace).expect("below").to_owned())
+            .collect();
+        assert_eq!(
+            found,
+            [
+                "answers.log",
+                "run/gw01.answers.log",
+                "run/gw01.serial.log",
+                "serial.log"
+            ]
+            .map(PathBuf::from)
+        );
     }
 
     #[test]

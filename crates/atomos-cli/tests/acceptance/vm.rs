@@ -13,10 +13,11 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Disk};
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{Machine, booted_from, described, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
-use super::atomos_test::broke_as_it_should_on;
+use super::atomos_test::{broke_as_it_should_on, broken_at_start};
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{
     Starting, around, built, created_on_its_member, enrolled_firmware, installer_written,
@@ -288,11 +289,8 @@ pub(crate) fn broken_again(
         },
     );
     // As its holding boot is held: every claim, every unit.
-    broke_as_it_should_on(
-        &plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration())),
-        untrue,
-        unbreakable,
-    );
+    let (said, answers) = broken_at_start(&machine, 1, Timeout::Scenario.duration());
+    broke_as_it_should_on(&said, &answers, untrue, unbreakable);
 }
 
 /// Wait until root logs in to `machine` at `port` by `key`: once sshd
@@ -374,7 +372,6 @@ pub(crate) fn every_pool_claim_holds(round: &str) {
             "{claim} was not answered:\n{round}"
         );
     }
-    super::booted::every_failure_read(round);
     assert!(
         !answers.iter().any(|line| line.starts_with("TESTD failed ")),
         "a claim failed once the pool was there:\n{round}"
@@ -493,13 +490,14 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
             ..described(&place)
         },
     );
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
     created_on_its_member(&said, "data", &disk, "/dev/vda");
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    every_claim_it_makes_about_itself(&answers, &[], 30);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{}: {why}", disk.display()));

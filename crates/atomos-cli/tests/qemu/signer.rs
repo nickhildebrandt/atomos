@@ -37,6 +37,7 @@ use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_signer::admission::{Admission, Admissions};
 use atomos_signer::protocol::Operation;
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::workspace;
 
 use crate::{
@@ -75,8 +76,8 @@ const ACCOUNTS: [(&str, u32); 4] = [
     ("/etc/gshadow", 0o640),
 ];
 
-/// What the one boot said on its console, from its first line to the test
-/// daemon's summary.
+/// What the one boot said on its console, from its first line to the end
+/// of the last of the test's callers, once the test daemon's round is over.
 fn console() -> &'static str {
     static SAID: OnceLock<String> = OnceLock::new();
     SAID.get_or_init(booted_with_the_signer)
@@ -199,7 +200,7 @@ fn signer_line(said: &str, start: &str) -> String {
 
 /// The machine of the sealed configuration without a pool built, its test
 /// image given the signer and its callers, started once on a TPM of its
-/// own, its console read until the test daemon's summary.
+/// own, its console read once the test daemon's round is over ([`console`]).
 fn booted_with_the_signer() -> String {
     let at = workspace();
     // The libraries the signer is linked against installed, as the step of
@@ -245,7 +246,16 @@ fn booted_with_the_signer() -> String {
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    // Its daemon's round over, on its own port; and on the console, the
+    // last of the callers ended, after the others: what each of them said
+    // is there by then.
+    let _answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    let finished = format!("Finished {ROLES}");
+    let failed = format!("Failed to start {ROLES}");
+    let said = plain(&machine.until_any(
+        &[finished.as_str(), failed.as_str()],
+        Timeout::Boot.duration(),
+    ));
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

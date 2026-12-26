@@ -175,6 +175,7 @@ use std::path::Path;
 
 use atomos_hardware::level::BASELINE;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{
     self, Machine, NETWORK_CARD, booted_from, card, credential, described, enclosing, plain,
     user_network, workspace,
@@ -194,10 +195,10 @@ use acceptance::booted::{
     reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    SIGNED_CONFIGURATION, Starting, after_staging, around, build_for_with_its_compositor,
-    build_from, build_the_image, built, built_answering, enrolled_firmware, flagship_bound,
-    flagship_staged, listed_on, on_its_floor, output, shipped, signed_as_built, signing_keys,
-    started_from, wire,
+    SIGNED_CONFIGURATION, Starting, after_staging, answered_after_staging, around,
+    build_for_with_its_compositor, build_from, build_the_image, built, built_answering,
+    enrolled_firmware, flagship_bound, flagship_staged, listed_on, on_its_floor, output, shipped,
+    signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::kept::{
     host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
@@ -399,22 +400,22 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // Without the terminal's own half of it: a boot is coloured, and a test
     // asserting on a sentence with escape sequences in the middle of it is a
     // test about a terminal.
-    let started = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration() * 2,
+    //
+    // The round of the start after the staging ended: what the claims
+    // below are read from is the daemon's whole answer on its own port,
+    // never a part of it, nor the start staged in.
+    let answers = answered_after_staging(&machine, Timeout::Boot.duration() * 2);
+    let answers = answers.as_str();
+    let came_up = "Reached target multi-user.target";
+    let started = plain(&machine.waiting_for(
+        &format!("{came_up:?} after the staging"),
+        Timeout::Boot.duration(),
+        |said| {
+            acceptance::slots::after_the_last(&plain(said), atomos_engine::deliver::SETUP_STAGED)
+                .contains(came_up)
+        },
     ));
     let said = after_staging(&started);
-    // The round of the start after the staging ended: what the claims
-    // below are read from is the daemon's whole answer, never a part of it
-    // -- the wait above fails where no summary came at all, and the
-    // summary it found may be the first start's (2026-12-24: the round of
-    // a machine whose clock nothing sets ran past the patience, and the
-    // claims asked by then held all the same).
-    assert!(
-        said.contains("TESTD summary"),
-        "the start after the staging said no summary of its round:\n{}",
-        tail(said)
-    );
 
     it_handed_over(said);
     the_system_came_up(said);
@@ -439,19 +440,19 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     );
     for claim in BUILT_WITHOUT_ITS_SETTINGS {
         assert!(
-            reported(said)
+            reported(answers)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(said)
+            tail(answers)
         );
     }
     // Every claim asked holds but the three told failing -- more than half
     // of them answered `ok`, the rest those only the prober or the
     // installer answers -- and none left out was asked: the credential
     // reached the daemon, which otherwise waits 195 s for what cannot hold.
-    every_claim_it_makes_about_itself(said, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
-    let unasked: Vec<String> = said
+    every_claim_it_makes_about_itself(answers, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
+    let unasked: Vec<String> = answers
         .lines()
         .filter_map(atomos_test_world::answer::Answer::read)
         .filter(|answer| {
@@ -471,14 +472,14 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // fail as their report.
     for (claim, why) in UNSET_WITHOUT_ITS_NETWORKS {
         assert!(
-            reported(said)
+            reported(answers)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD failed {claim} "))),
             "{claim} is not untrue, where {why}:\n{}",
-            tail(said)
+            tail(answers)
         );
     }
-    nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
+    nothing_failed_to_start_but(&started, answers, &UNSET_WITHOUT_ITS_NETWORKS);
 }
 
 /// What the gateway built without its settings claims untrue: no network
@@ -570,8 +571,9 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
             ..described(&at)
         },
     );
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
 
@@ -594,7 +596,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    every_claim_it_makes_about_itself(&said, &[], 40);
+    every_claim_it_makes_about_itself(&answers, &[], 40);
 
     // The page on the screen, in the machine's language.
     on_the_screen(&machine, IN_ITS_LANGUAGE, "the page, in German", &said);
@@ -969,7 +971,7 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
         after.split_whitespace().all(|used| used == "0"),
         "what the login that was killed wrote is still there: {after}"
     );
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = machine.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&again, &[], 20);
     drop(machine);
 }
@@ -1251,12 +1253,10 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             ..described(&prober_at)
         },
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
-    assert!(
-        standing.contains("TESTD probing"),
-        "the prober did not stand on its wires:\n{}",
-        tail(&standing)
-    );
+    // Standing on its wires: the wait panics, naming it, where it does not.
+    let _standing = prober.answered("TESTD probing", Timeout::Boot.duration(), |answers| {
+        answers.contains("TESTD probing")
+    });
 
     let gateway_cards: Vec<Card> = GATEWAY_WIRES
         .iter()
@@ -1281,12 +1281,12 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
             },
         ),
     );
-    let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
-    let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
+    let gateway_answers = gateway.reported(Speaker::Machine, Timeout::Boot.duration());
+    let prober_answers = prober.reported(Speaker::Prober, Timeout::Scenario.duration());
 
-    every_claim_it_makes_about_itself(&gateway_said, &[], 40);
-    every_claim_it_makes_about_itself(&prober_said, &[], 10);
-    the_prober_asked_every_one(&claims, &prober_said);
+    every_claim_it_makes_about_itself(&gateway_answers, &[], 40);
+    every_claim_it_makes_about_itself(&prober_answers, &[], 10);
+    the_prober_asked_every_one(&claims, &prober_answers);
 }
 
 // --- Secure Boot -------------------------------------------------------------
@@ -1366,13 +1366,14 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
             ..described(&tested_at)
         },
     );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    let said = plain(&machine.said_as_far_as(&answers));
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",
         tail(&said)
     );
-    every_claim_it_makes_about_itself(&said, &[], 10);
+    every_claim_it_makes_about_itself(&answers, &[], 10);
     drop(machine);
 
     // The UKI on its own, one byte of its initramfs at its end changed: the

@@ -7,6 +7,7 @@
 
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -28,7 +29,7 @@ const HARDWARE: [&str; 4] = [
 /// The vaulted machine built in `at`, its own vault's passphrase `own`,
 /// booted in `memory` mebibytes -- on its floor where `floored` -- behind its
 /// provider, from its overlay in `at`, its own files in `at`'s `name`: what
-/// it said until its daemon summed its claims up.
+/// its daemon answered on its own port until it summed its claims up.
 fn the_vaulted_machine_booted(
     at: &std::path::Path,
     name: &str,
@@ -64,15 +65,16 @@ fn the_vaulted_machine_booted(
         &here,
         &described,
     );
+    let answers = started.reported(Speaker::Machine, Timeout::Boot.duration());
     let said = plain(&started.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
     started
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
-    said
+    answers
 }
 
 /// Verifies: REQ-PLANE-14, REQ-PLANE-15. Technique: boundary-value. Oracle: specification.

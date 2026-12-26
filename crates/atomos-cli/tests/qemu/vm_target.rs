@@ -6,6 +6,7 @@
 //! machine from it.
 
 use atomos_qemu::machine::{self, Bus};
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -116,8 +117,9 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
             ..described(&at)
         },
     );
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
 
@@ -132,11 +134,11 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // Asked, and answered: not only claims that did not fail.
     for claim in ANSWERED_ON_ITS_DISK {
         assert!(
-            reported(&said)
+            reported(&answers)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answers)
         );
     }
     // The pool created on the partition the installer marked as its member,
@@ -144,7 +146,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // made, the pool's and both filesystems somebody else made.
     created_on_its_member(&said, "data", &file, "/dev/vda");
     nothing_failed_to_start(&said);
-    every_claim_it_makes_about_itself(&said, &UNSET_ON_A_BENCH, 30);
+    every_claim_it_makes_about_itself(&answers, &UNSET_ON_A_BENCH, 30);
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

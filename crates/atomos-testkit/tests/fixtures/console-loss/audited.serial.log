@@ -1,0 +1,2030 @@
+[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01H[2J[01;01H[=3h[2J[01;01HBdsDxe: loading Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x2,0x0)
+BdsDxe: starting Boot0001 "UEFI Misc Device" from PciRoot(0x0)/Pci(0x2,0x0)
+EFI stub: Loaded initrd from LINUX_EFI_INITRD_MEDIA_GUID device path
+EFI stub: Measured initrd data into PCR 9
+EFI stub: UEFI Secure Boot is enabled.
+[    0.000000] Linux version 6.12.122+deb13-amd64 (debian-kernel@lists.debian.org) (x86_64-linux-gnu-gcc-14 (Debian 14.2.0-19) 14.2.0, GNU ld (GNU Binutils for Debian) 2.44) #1 SMP PREEMPT_DYNAMIC Debian 6.12.122-1 (2026-12-15)
+[    0.000000] Command line: atomos.upper_size=50% lockdown=integrity module.sig_enforce=1 module_blacklist=dccp,dccp_diag,dccp_ipv4,dccp_ipv6,sctp,sctp_diag,rds,rds_rdma,rds_tcp,tipc,tipc_diag,kcm,smc,smc_diag,llc2,appletalk,psnap,p8022,rxrpc,kafs,ax25,netrom,rose,6pack,baycom_par,baycom_ser_fdx,baycom_ser_hdx,bpqether,hdlcdrv,mkiss,yam,firewire_core,firewire_ohci,firewire_sbp2,firewire_net,sbp_target,firedtv,snd_firewire_lib,snd_bebob,snd_dice,snd_fireface,snd_firewire_digi00x,snd_firewire_motu,snd_firewire_tascam,snd_fireworks,snd_isight,snd_oxfw,cramfs,freevxfs,jffs2,hfs,hfsplus,gfs2,adfs,affs,befs,bfs,efs,hpfs,minix,nilfs2,omfs,qnx4,qnx6,romfs,sysv,ufs,vivid init_on_alloc=1 init_on_free=1 slab_nomerge page_alloc.shuffle=1 randomize_kstack_offset=on hardened_usercopy=1 vsyscall=none iommu.passthrough=0 iommu.strict=1 proc_mem.force_override=never kfence.sample_interval=100 kfence.deferrable=1 ia32_emulation=0 systemd.ssh_auto=no fbcon=map:9 pstore.backend=efi_pstore roothash=1233183455a6bb61153dc38034f9626b2977a0e03e
+[    0.000000] BIOS-provided physical RAM map:
+[    0.000000] BIOS-e820: [mem 0x0000000000000000-0x000000000002ffff] usable
+[    0.000000] BIOS-e820: [mem 0x0000000000030000-0x000000000004ffff] reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000050000-0x000000000009dfff] usable
+[    0.000000] BIOS-e820: [mem 0x000000000009e000-0x000000000009ffff] reserved
+[    0.000000] BIOS-e820: [mem 0x0000000000100000-0x00000000007fffff] usable
+[    0.000000] BIOS-e820: [mem 0x0000000000800000-0x0000000000805fff] ACPI NVS
+[    0.000000] BIOS-e820: [mem 0x0000000000806000-0x0000000000806fff] usable
+[    0.000000] BIOS-e820: [mem 0x0000000000807000-0x0000000000807fff] ACPI NVS
+[    0.000000] BIOS-e820: [mem 0x0000000000808000-0x000000000080afff] usable
+[    0.000000] BIOS-e820: [mem 0x000000000080b000-0x000000000080bfff] ACPI NVS
+[    0.000000] BIOS-e820: [mem 0x000000000080c000-0x0000000000810fff] usable
+[    0.000000] BIOS-e820: [mem 0x0000000000811000-0x0000000001a0ffff] ACPI NVS
+[    0.000000] BIOS-e820: [mem 0x0000000001a10000-0x000000007e8ecfff] usable
+[    0.000000] BIOS-e820: [mem 0x000000007e8ed000-0x000000007eb6cfff] reserved
+[    0.000000] BIOS-e820: [mem 0x000000007eb6d000-0x000000007eb7efff] ACPI data
+[    0.000000] BIOS-e820: [mem 0x000000007eb7f000-0x000000007ebfefff] ACPI NVS
+[    0.000000] BIOS-e820: [mem 0x000000007ebff000-0x000000007ef31fff] usable
+[    0.000000] BIOS-e820: [mem 0x000000007ef32000-0x000000007ef35fff] reserved
+[    0.000000] BIOS-e820: [mem 0x000000007ef36000-0x000000007ef37fff] ACPI NVS
+[    0.000000] BIOS-e820: [mem 0x000000007ef38000-0x000000007ef6ffff] usable
+[    0.000000] BIOS-e820: [mem 0x000000007ef70000-0x000000007effffff] ACPI NVS
+[    0.000000] BIOS-e820: [mem 0x000000007f000000-0x000000007fffffff] reserved
+[    0.000000] BIOS-e820: [mem 0x00000000e0000000-0x00000000efffffff] reserved
+[    0.000000] BIOS-e820: [mem 0x00000000feffc000-0x00000000feffffff] reserved
+[    0.000000] BIOS-e820: [mem 0x0000000100000000-0x000000013fffffff] usable
+[    0.000000] BIOS-e820: [mem 0x000000fd00000000-0x000000ffffffffff] reserved
+[    0.000000] Kernel is locked down from command line; see man kernel_lockdown.7
+[    0.000000] NX (Execute Disable) protection: active
+[    0.000000] APIC: Static calls initialized
+[    0.000000] extended physical RAM map:
+[    0.000000] reserve setup_data: [mem 0x0000000000000000-0x000000000002ffff] usable
+[    0.000000] reserve setup_data: [mem 0x0000000000030000-0x000000000004ffff] reserved
+[    0.000000] reserve setup_data: [mem 0x0000000000050000-0x000000000009dfff] usable
+[    0.000000] reserve setup_data: [mem 0x000000000009e000-0x000000000009ffff] reserved
+[    0.000000] reserve setup_data: [mem 0x0000000000100000-0x00000000007fffff] usable
+[    0.000000] reserve setup_data: [mem 0x0000000000800000-0x0000000000805fff] ACPI NVS
+[    0.000000] reserve setup_data: [mem 0x0000000000806000-0x0000000000806fff] usable
+[    0.000000] reserve setup_data: [mem 0x0000000000807000-0x0000000000807fff] ACPI NVS
+[    0.000000] reserve setup_data: [mem 0x0000000000808000-0x000000000080afff] usable
+[    0.000000] reserve setup_data: [mem 0x000000000080b000-0x000000000080bfff] ACPI NVS
+[    0.000000] reserve setup_data: [mem 0x000000000080c000-0x0000000000810fff] usable
+[    0.000000] reserve setup_data: [mem 0x0000000000811000-0x0000000001a0ffff] ACPI NVS
+[    0.000000] reserve setup_data: [mem 0x0000000001a10000-0x000000007b76a017] usable
+[    0.000000] reserve setup_data: [mem 0x000000007b76a018-0x000000007b773a57] usable
+[    0.000000] reserve setup_data: [mem 0x000000007b773a58-0x000000007e8ecfff] usable
+[    0.000000] reserve setup_data: [mem 0x000000007e8ed000-0x000000007eb6cfff] reserved
+[    0.000000] reserve setup_data: [mem 0x000000007eb6d000-0x000000007eb7efff] ACPI data
+[    0.000000] reserve setup_data: [mem 0x000000007eb7f000-0x000000007ebfefff] ACPI NVS
+[    0.000000] reserve setup_data: [mem 0x000000007ebff000-0x000000007ef31fff] usable
+[    0.000000] reserve setup_data: [mem 0x000000007ef32000-0x000000007ef35fff] reserved
+[    0.000000] reserve setup_data: [mem 0x000000007ef36000-0x000000007ef37fff] ACPI NVS
+[    0.000000] reserve setup_data: [mem 0x000000007ef38000-0x000000007ef6ffff] usable
+[    0.000000] reserve setup_data: [mem 0x000000007ef70000-0x000000007effffff] ACPI NVS
+[    0.000000] reserve setup_data: [mem 0x000000007f000000-0x000000007fffffff] reserved
+[    0.000000] reserve setup_data: [mem 0x00000000e0000000-0x00000000efffffff] reserved
+[    0.000000] reserve setup_data: [mem 0x00000000feffc000-0x00000000feffffff] reserved
+[    0.000000] reserve setup_data: [mem 0x0000000100000000-0x000000013fffffff] usable
+[    0.000000] reserve setup_data: [mem 0x000000fd00000000-0x000000ffffffffff] reserved
+[    0.000000] efi: EFI v2.7 by Debian distribution of EDK II
+[    0.000000] efi: SMBIOS=0x7e9d5000 TPMFinalLog=0x7ebe7000 ACPI=0x7eb7e000 ACPI 2.0=0x7eb7e014 MEMATTR=0x7d66b018 INITRD=0x7cefef98 RNG=0x7eb72018 TPMEventLog=0x7cefb018 
+[    0.000000] random: crng init done
+[    0.000000] secureboot: Secure boot enabled
+[    0.000000] SMBIOS 2.8 present.
+[    0.000000] DMI: QEMU Standard PC (Q35 + ICH9, 2009), BIOS 2025.02-8+deb13u1 11/08/2025
+[    0.000000] DMI: Memory slots populated: 1/1
+[    0.000000] Hypervisor detected: KVM
+[    0.000000] last_pfn = 0x7ef70 max_arch_pfn = 0x400000000
+[    0.000000] kvm-clock: Using msrs 4b564d01 and 4b564d00
+[    0.000001] kvm-clock: using sched offset of 2994179825 cycles
+[    0.000003] clocksource: kvm-clock: mask: 0xffffffffffffffff max_cycles: 0x1cd42e4dffb, max_idle_ns: 881590591483 ns
+[    0.000008] tsc: Detected 2596.120 MHz processor
+[    0.000537] last_pfn = 0x140000 max_arch_pfn = 0x400000000
+[    0.000756] MTRR map: 4 entries (2 fixed + 2 variable; max 18), built from 8 variable MTRRs
+[    0.000764] x86/PAT: Configuration [0-7]: WB  WC  UC- UC  WB  WP  UC- WT  
+[    0.001099] last_pfn = 0x7ef70 max_arch_pfn = 0x400000000
+[    0.005185] Using GB pages for direct mapping
+[    0.005595] RAMDISK: [mem 0x78c95000-0x797c0fff]
+[    0.005695] ACPI: Early table checksum verification disabled
+[    0.005699] ACPI: RSDP 0x000000007EB7E014 000024 (v02 BOCHS )
+[    0.005703] ACPI: XSDT 0x000000007EB7D0E8 00005C (v01 BOCHS  BXPC     00000001      01000013)
+[    0.005709] ACPI: FACP 0x000000007EB79000 0000F4 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005713] ACPI: DSDT 0x000000007EB7A000 002450 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005715] ACPI: FACS 0x000000007EBB5000 000040
+[    0.005716] ACPI: APIC 0x000000007EB78000 000080 (v03 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005718] ACPI: HPET 0x000000007EB77000 000038 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005719] ACPI: TPM2 0x000000007EB76000 00004C (v04 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005720] ACPI: MCFG 0x000000007EB75000 00003C (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005721] ACPI: WAET 0x000000007EB74000 000028 (v01 BOCHS  BXPC     00000001 BXPC 00000001)
+[    0.005722] ACPI: BGRT 0x000000007EB73000 000038 (v01 INTEL  EDK2     00000002      01000013)
+[    0.005723] ACPI: Reserving FACP table memory at [mem 0x7eb79000-0x7eb790f3]
+[    0.005724] ACPI: Reserving DSDT table memory at [mem 0x7eb7a000-0x7eb7c44f]
+[    0.005725] ACPI: Reserving FACS table memory at [mem 0x7ebb5000-0x7ebb503f]
+[    0.005725] ACPI: Reserving APIC table memory at [mem 0x7eb78000-0x7eb7807f]
+[    0.005725] ACPI: Reserving HPET table memory at [mem 0x7eb77000-0x7eb77037]
+[    0.005726] ACPI: Reserving TPM2 table memory at [mem 0x7eb76000-0x7eb7604b]
+[    0.005726] ACPI: Reserving MCFG table memory at [mem 0x7eb75000-0x7eb7503b]
+[    0.005726] ACPI: Reserving WAET table memory at [mem 0x7eb74000-0x7eb74027]
+[    0.005727] ACPI: Reserving BGRT table memory at [mem 0x7eb73000-0x7eb73037]
+[    0.006384] No NUMA configuration found
+[    0.006385] Faking a node at [mem 0x0000000000000000-0x000000013fffffff]
+[    0.006390] NODE_DATA(0) allocated [mem 0x13ffd2680-0x13fffcfff]
+[    0.006496] Zone ranges:
+[    0.006496]   DMA      [mem 0x0000000000001000-0x0000000000ffffff]
+[    0.006498]   DMA32    [mem 0x0000000001000000-0x00000000ffffffff]
+[    0.006499]   Normal   [mem 0x0000000100000000-0x000000013fffffff]
+[    0.006499]   Device   empty
+[    0.006500] Movable zone start for each node
+[    0.006501] Early memory node ranges
+[    0.006501]   node   0: [mem 0x0000000000001000-0x000000000002ffff]
+[    0.006502]   node   0: [mem 0x0000000000050000-0x000000000009dfff]
+[    0.006502]   node   0: [mem 0x0000000000100000-0x00000000007fffff]
+[    0.006503]   node   0: [mem 0x0000000000806000-0x0000000000806fff]
+[    0.006503]   node   0: [mem 0x0000000000808000-0x000000000080afff]
+[    0.006503]   node   0: [mem 0x000000000080c000-0x0000000000810fff]
+[    0.006503]   node   0: [mem 0x0000000001a10000-0x000000007e8ecfff]
+[    0.006504]   node   0: [mem 0x000000007ebff000-0x000000007ef31fff]
+[    0.006504]   node   0: [mem 0x000000007ef38000-0x000000007ef6ffff]
+[    0.006505]   node   0: [mem 0x0000000100000000-0x000000013fffffff]
+[    0.006506] Initmem setup node 0 [mem 0x0000000000001000-0x000000013fffffff]
+[    0.006633] On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.006635] On node 0, zone DMA: 32 pages in unavailable ranges
+[    0.006640] On node 0, zone DMA: 98 pages in unavailable ranges
+[    0.006640] On node 0, zone DMA: 6 pages in unavailable ranges
+[    0.006641] On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.006641] On node 0, zone DMA: 1 pages in unavailable ranges
+[    0.009218] On node 0, zone DMA32: 4607 pages in unavailable ranges
+[    0.009227] On node 0, zone DMA32: 786 pages in unavailable ranges
+[    0.009228] On node 0, zone DMA32: 6 pages in unavailable ranges
+[    0.009520] On node 0, zone Normal: 4240 pages in unavailable ranges
+[    0.010528] ACPI: PM-Timer IO Port: 0x608
+[    0.010555] ACPI: LAPIC_NMI (acpi_id[0xff] dfl dfl lint[0x1])
+[    0.010632] IOAPIC[0]: apic_id 0, version 17, address 0xfec00000, GSI 0-23
+[    0.010633] ACPI: INT_SRC_OVR (bus 0 bus_irq 0 global_irq 2 dfl dfl)
+[    0.010635] ACPI: INT_SRC_OVR (bus 0 bus_irq 5 global_irq 5 high level)
+[    0.010636] ACPI: INT_SRC_OVR (bus 0 bus_irq 9 global_irq 9 high level)
+[    0.010636] ACPI: INT_SRC_OVR (bus 0 bus_irq 10 global_irq 10 high level)
+[    0.010637] ACPI: INT_SRC_OVR (bus 0 bus_irq 11 global_irq 11 high level)
+[    0.010639] ACPI: Using ACPI (MADT) for SMP configuration information
+[    0.010640] ACPI: HPET id: 0x8086a201 base: 0xfed00000
+[    0.010667] TSC deadline timer available
+[    0.010670] CPU topo: Max. logical packages:   1
+[    0.010670] CPU topo: Max. logical dies:       1
+[    0.010671] CPU topo: Max. dies per package:   1
+[    0.010673] CPU topo: Max. threads per core:   1
+[    0.010674] CPU topo: Num. cores per package:     2
+[    0.010674] CPU topo: Num. threads per package:   2
+[    0.010675] CPU topo: Allowing 2 present CPUs plus 0 hotplug CPUs
+[    0.010706] kvm-guest: APIC: eoi() replaced with kvm_guest_apic_eoi_write()
+[    0.010747] kvm-guest: KVM setup pv remote TLB flush
+[    0.010762] kvm-guest: setup PV sched yield
+[    0.010775] PM: hibernation: Registered nosave memory: [mem 0x00000000-0x00000fff]
+[    0.010776] PM: hibernation: Registered nosave memory: [mem 0x00030000-0x0004ffff]
+[    0.010777] PM: hibernation: Registered nosave memory: [mem 0x0009e000-0x000fffff]
+[    0.010777] PM: hibernation: Registered nosave memory: [mem 0x00800000-0x00805fff]
+[    0.010778] PM: hibernation: Registered nosave memory: [mem 0x00807000-0x00807fff]
+[    0.010779] PM: hibernation: Registered nosave memory: [mem 0x0080b000-0x0080bfff]
+[    0.010780] PM: hibernation: Registered nosave memory: [mem 0x00811000-0x01a0ffff]
+[    0.010780] PM: hibernation: Registered nosave memory: [mem 0x7cf23000-0x7cf2bfff]
+[    0.010781] PM: hibernation: Registered nosave memory: [mem 0x7e8ed000-0x7ebfefff]
+[    0.010782] PM: hibernation: Registered nosave memory: [mem 0x7ef32000-0x7ef37fff]
+[    0.010783] PM: hibernation: Registered nosave memory: [mem 0x7ef70000-0xffffffff]
+[    0.010784] [mem 0x80000000-0xdfffffff] available for PCI devices
+[    0.010785] Booting paravirtualized kernel on KVM
+[    0.010787] clocksource: refined-jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645519600211568 ns
+[    0.014370] setup_percpu: NR_CPUS:8192 nr_cpumask_bits:2 nr_cpu_ids:2 nr_node_ids:1
+[    0.014541] percpu: Embedded 66 pages/cpu s233472 r8192 d28672 u1048576
+[    0.014645] kvm-guest: PV spinlocks enabled
+[    0.014648] PV qspinlock hash table entries: 256 (order: 0, 4096 bytes, linear)
+[    0.014651] Kernel command line: atomos.upper_size=50% lockdown=integrity module.sig_enforce=1 module_blacklist=dccp,dccp_diag,dccp_ipv4,dccp_ipv6,sctp,sctp_diag,rds,rds_rdma,rds_tcp,tipc,tipc_diag,kcm,smc,smc_diag,llc2,appletalk,psnap,p8022,rxrpc,kafs,ax25,netrom,rose,6pack,baycom_par,baycom_ser_fdx,baycom_ser_hdx,bpqether,hdlcdrv,mkiss,yam,firewire_core,firewire_ohci,firewire_sbp2,firewire_net,sbp_target,firedtv,snd_firewire_lib,snd_bebob,snd_dice,snd_fireface,snd_firewire_digi00x,snd_firewire_motu,snd_firewire_tascam,snd_fireworks,snd_isight,snd_oxfw,cramfs,freevxfs,jffs2,hfs,hfsplus,gfs2,adfs,affs,befs,bfs,efs,hpfs,minix,nilfs2,omfs,qnx4,qnx6,romfs,sysv,ufs,vivid init_on_alloc=1 init_on_free=1 slab_nomerge page_alloc.shuffle=1 randomize_kstack_offset=on hardened_usercopy=1 vsyscall=none iommu.passthrough=0 iommu.strict=1 proc_mem.force_override=never kfence.sample_interval=100 kfence.deferrable=1 ia32_emulation=0 systemd.ssh_auto=no fbcon=map:9 pstore.backend=efi_pstore roothash=1233183455a6bb61153dc38034f9626b297
+[    0.014821] Unknown kernel command line parameters "roothash=1233183455a6bb61153dc38034f9626b2977a0e03ee43bd5220e17e67c1431e2", will be passed to user space.
+[    0.015179] Dentry cache hash table entries: 524288 (order: 10, 4194304 bytes, linear)
+[    0.015338] Inode-cache hash table entries: 262144 (order: 9, 2097152 bytes, linear)
+[    0.015406] Fallback order for Node 0: 0 
+[    0.015409] Built 1 zonelists, mobility grouping on.  Total pages: 776654
+[    0.015410] Policy zone: Normal
+[    0.015590] mem auto-init: stack:all(zero), heap alloc:on, heap free:on
+[    0.015592] mem auto-init: clearing system memory may take some time...
+[    0.015599] software IO TLB: area num 2.
+[    0.177392] SLUB: HWalign=64, Order=0-3, MinObjects=0, CPUs=2, Nodes=1
+[    0.185928] ftrace: allocating 45362 entries in 180 pages
+[    0.185931] ftrace: allocated 180 pages with 4 groups
+[    0.186600] Dynamic Preempt: voluntary
+[    0.186625] rcu: Preemptible hierarchical RCU implementation.
+[    0.186626] rcu: 	RCU restricting CPUs from NR_CPUS=8192 to nr_cpu_ids=2.
+[    0.186627] 	Trampoline variant of Tasks RCU enabled.
+[    0.186628] 	Rude variant of Tasks RCU enabled.
+[    0.186628] 	Tracing variant of Tasks RCU enabled.
+[    0.186629] rcu: RCU calculated value of scheduler-enlistment delay is 25 jiffies.
+[    0.186629] rcu: Adjusting geometry for rcu_fanout_leaf=16, nr_cpu_ids=2
+[    0.186635] RCU Tasks: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.186637] RCU Tasks Rude: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.186638] RCU Tasks Trace: Setting shift to 1 and lim to 1 rcu_task_cb_adjust=1 rcu_task_cpu_ids=2.
+[    0.189127] NR_IRQS: 524544, nr_irqs: 440, preallocated irqs: 16
+[    0.189375] rcu: srcu_init: Setting srcu_struct sizes based on contention.
+[    0.189386] clocksource: jiffies: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 7645041785100000 ns
+[    0.189476] kfence: initialized - using 2097152 bytes for 255 objects at 0x(____ptrval____)-0x(____ptrval____)
+[    0.189519] Console: colour dummy device 80x25
+[    0.189616] printk: legacy console [ttyS0] enabled
+[    0.784270] ACPI: Core revision 20240827
+[    0.785865] clocksource: hpet: mask: 0xffffffff max_cycles: 0xffffffff, max_idle_ns: 19112604467 ns
+[    0.789071] APIC: Switch to symmetric I/O mode setup
+[    0.791405] x2apic enabled
+[    0.793113] APIC: Switched APIC routing to: physical x2apic
+[    0.794929] kvm-guest: APIC: send_IPI_mask() replaced with kvm_send_ipi_mask()
+[    0.797327] kvm-guest: APIC: send_IPI_mask_allbutself() replaced with kvm_send_ipi_mask_allbutself()
+[    0.800332] kvm-guest: setup PV IPIs
+[    0.804648] ..TIMER: vector=0x30 apic1=0 pin1=2 apic2=-1 pin2=-1
+[    0.806676] clocksource: tsc-early: mask: 0xffffffffffffffff max_cycles: 0x256bead120a, max_idle_ns: 440795214554 ns
+[    0.810148] Calibrating delay loop (skipped) preset value.. 5192.24 BogoMIPS (lpj=10384480)
+[    0.814617] x86/cpu: User Mode Instruction Prevention (UMIP) activated
+[    0.817117] Last level iTLB entries: 4KB 512, 2MB 255, 4MB 127
+[    0.818144] Last level dTLB entries: 4KB 512, 2MB 255, 4MB 127, 1GB 0
+[    0.820282] Spectre V1 : Mitigation: usercopy/swapgs barriers and __user pointer sanitization
+[    0.822146] Spectre V2 : Mitigation: Retpolines
+[    0.823679] Spectre V2 : Spectre v2 / SpectreRSB: Filling RSB on context switch and VMEXIT
+[    0.826144] Speculative Store Bypass: Vulnerable
+[    0.827653] Speculative Return Stack Overflow: IBPB-extending microcode not applied!
+[    0.830144] Speculative Return Stack Overflow: WARNING: See https://kernel.org/doc/html/latest/admin-guide/hw-vuln/srso.html for mitigation options.
+[    0.830145] active return thunk: srso_return_thunk
+[    0.838145] Speculative Return Stack Overflow: Vulnerable: Safe RET, no microcode
+[    0.840561] Transient Scheduler Attacks: Forcing mitigation on in a VM
+[    0.842144] Transient Scheduler Attacks: Vulnerable: Clear CPU buffers attempted, no microcode
+[    0.845081] x86/fpu: Supporting XSAVE feature 0x001: 'x87 floating point registers'
+[    0.846144] x86/fpu: Supporting XSAVE feature 0x002: 'SSE registers'
+[    0.850144] x86/fpu: Supporting XSAVE feature 0x004: 'AVX registers'
+[    0.852444] x86/fpu: Supporting XSAVE feature 0x020: 'AVX-512 opmask'
+[    0.854144] x86/fpu: Supporting XSAVE feature 0x040: 'AVX-512 Hi256'
+[    0.856529] x86/fpu: Supporting XSAVE feature 0x080: 'AVX-512 ZMM_Hi256'
+[    0.858144] x86/fpu: xstate_offset[2]:  576, xstate_sizes[2]:  256
+[    0.862144] x86/fpu: xstate_offset[5]:  832, xstate_sizes[5]:   64
+[    0.864414] x86/fpu: xstate_offset[6]:  896, xstate_sizes[6]:  512
+[    0.866144] x86/fpu: xstate_offset[7]: 1408, xstate_sizes[7]: 1024
+[    0.868399] x86/fpu: Enabled xstate features 0xe7, context size is 2432 bytes, using 'compacted' format.
+[    0.898054] Freeing SMP alternatives memory: 40K
+[    0.898147] pid_max: default: 32768 minimum: 301
+[    0.902859] LSM: initializing lsm=lockdown,capability,landlock,yama,apparmor,tomoyo,bpf,ipe,ima,evm
+[    0.906229] landlock: Up and running.
+[    0.907547] Yama: disabled by default; enable with sysctl kernel.yama.*
+[    0.910048] AppArmor: AppArmor initialized
+[    0.910176] TOMOYO Linux initialized
+[    0.911742] LSM support for eBPF active
+[    0.914211] VFS: Disk quotas dquot_6.6.0
+[    0.915604] VFS: Dquot-cache hash table entries: 512 (order 0, 4096 bytes)
+[    0.918153] Mount-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.922146] Mountpoint-cache hash table entries: 8192 (order: 4, 65536 bytes, linear)
+[    0.926552] smpboot: CPU0: AMD EPYC 9V45 96-Core Processor (family: 0x1a, model: 0x2, stepping: 0x1)
+[    0.930099] Performance Events: PMU not available due to virtualization, using software events only.
+[    0.933682] signal: max sigframe size: 3376
+[    0.934191] rcu: Hierarchical SRCU implementation.
+[    0.935976] rcu: 	Max phase no-delay instances is 1000.
+[    0.937904] Timer migration: 1 hierarchy levels; 8 children per group; 1 crossnode level
+[    0.943027] NMI watchdog: Perf NMI watchdog permanently disabled
+[    0.945266] smp: Bringing up secondary CPUs ...
+[    0.946356] smpboot: x86: Booting SMP configuration:
+[    0.948136] .... node  #0, CPUs:      #1
+[    0.950293] smp: Brought up 1 node, 2 CPUs
+[    0.953116] smpboot: Total of 2 processors activated (10384.48 BogoMIPS)
+[    0.988956] node 0 deferred pages initialised in 32ms
+[    0.994218] Memory: 2899140K/3106616K available (16384K kernel code, 2499K rwdata, 11848K rodata, 4184K init, 4868K bss, 203364K reserved, 0K cma-reserved)
+[    0.998422] devtmpfs: initialized
+[    0.999514] x86/mm: Memory block size: 128MB
+[    1.002324] ACPI: PM: Registering ACPI NVS region [mem 0x00800000-0x00805fff] (24576 bytes)
+[    1.005344] ACPI: PM: Registering ACPI NVS region [mem 0x00807000-0x00807fff] (4096 bytes)
+[    1.006154] ACPI: PM: Registering ACPI NVS region [mem 0x0080b000-0x0080bfff] (4096 bytes)
+[    1.009080] ACPI: PM: Registering ACPI NVS region [mem 0x00811000-0x01a0ffff] (18870272 bytes)
+[    1.010422] ACPI: PM: Registering ACPI NVS region [mem 0x7eb7f000-0x7ebfefff] (524288 bytes)
+[    1.013454] ACPI: PM: Registering ACPI NVS region [mem 0x7ef36000-0x7ef37fff] (8192 bytes)
+[    1.014154] ACPI: PM: Registering ACPI NVS region [mem 0x7ef70000-0x7effffff] (589824 bytes)
+[    1.017272] futex hash table entries: 512 (order: 3, 32768 bytes, linear)
+[    1.018228] pinctrl core: initialized pinctrl subsystem
+[    1.020819] NET: Registered PF_NETLINK/PF_ROUTE protocol family
+[    1.022446] DMA: preallocated 512 KiB GFP_KERNEL pool for atomic allocations
+[    1.024976] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA pool for atomic allocations
+[    1.026157] DMA: preallocated 512 KiB GFP_KERNEL|GFP_DMA32 pool for atomic allocations
+[    1.029458] audit: initializing netlink subsys (disabled)
+[    1.030240] audit: type=2000 audit(1798125193.124:1): state=initialized audit_enabled=0 res=1
+[    1.030301] thermal_sys: Registered thermal governor 'fair_share'
+[    1.033442] thermal_sys: Registered thermal governor 'bang_bang'
+[    1.034155] thermal_sys: Registered thermal governor 'step_wise'
+[    1.036338] thermal_sys: Registered thermal governor 'user_space'
+[    1.038154] thermal_sys: Registered thermal governor 'power_allocator'
+[    1.040329] cpuidle: using governor ladder
+[    1.043647] cpuidle: using governor menu
+[    1.047844] efi: Freeing EFI boot services memory: 21508K
+[    1.050158] acpiphp: ACPI Hot Plug PCI Controller Driver version: 0.5
+[    1.052719] PCI: ECAM [mem 0xe0000000-0xefffffff] (base 0xe0000000) for domain 0000 [bus 00-ff]
+[    1.054173] PCI: Using configuration type 1 for base access
+[    1.056525] kprobes: kprobe jump-optimization is enabled. All kprobes are optimized if possible.
+[    1.074228] HugeTLB: registered 1.00 GiB page size, pre-allocated 0 pages
+[    1.076713] HugeTLB: 16380 KiB vmemmap can be freed for a 1.00 GiB page
+[    1.078155] HugeTLB: registered 2.00 MiB page size, pre-allocated 0 pages
+[    1.080625] HugeTLB: 28 KiB vmemmap can be freed for a 2.00 MiB page
+[    1.082319] ACPI: Added _OSI(Module Device)
+[    1.083796] ACPI: Added _OSI(Processor Device)
+[    1.085432] ACPI: Added _OSI(Processor Aggregator Device)
+[    1.087654] ACPI: 1 ACPI AML tables successfully acquired and loaded
+[    1.090633] ACPI: Interpreter enabled
+[    1.091907] ACPI: PM: (supports S0 S3 S4 S5)
+[    1.094158] ACPI: Using IOAPIC for interrupt routing
+[    1.095985] PCI: Using host bridge windows from ACPI; if necessary, use "pci=nocrs" and report a bug
+[    1.098153] PCI: Ignoring E820 reservations for host bridge windows
+[    1.100538] ACPI: Enabled 2 GPEs in block 00 to 3F
+[    1.105340] ACPI: PCI Root Bridge [PCI0] (domain 0000 [bus 00-ff])
+[    1.106159] acpi PNP0A08:00: _OSC: OS supports [ExtendedConfig ASPM ClockPM Segments MSI HPX-Type3]
+[    1.109397] acpi PNP0A08:00: _OSC: platform does not support [PCIeHotplug LTR]
+[    1.110235] acpi PNP0A08:00: _OSC: OS now controls [SHPCHotplug PME AER PCIeCapability]
+[    1.113399] PCI host bridge to bus 0000:00
+[    1.114156] pci_bus 0000:00: root bus resource [io  0x0000-0x0cf7 window]
+[    1.116759] pci_bus 0000:00: root bus resource [io  0x0d00-0xffff window]
+[    1.118153] pci_bus 0000:00: root bus resource [mem 0x000a0000-0x000bffff window]
+[    1.120878] pci_bus 0000:00: root bus resource [mem 0x80000000-0xdfffffff window]
+[    1.122153] pci_bus 0000:00: root bus resource [mem 0xf0000000-0xfebfffff window]
+[    1.125049] pci_bus 0000:00: root bus resource [mem 0x380000000000-0x3807ffffffff window]
+[    1.126154] pci_bus 0000:00: root bus resource [bus 00-ff]
+[    1.128286] pci 0000:00:00.0: [8086:29c0] type 00 class 0x060000 conventional PCI endpoint
+[    1.131307] pci 0000:00:01.0: [1234:1111] type 00 class 0x030000 conventional PCI endpoint
+[    1.138757] pci 0000:00:01.0: BAR 0 [mem 0x80000000-0x80ffffff pref]
+[    1.143662] pci 0000:00:01.0: BAR 2 [mem 0x81018000-0x81018fff]
+[    1.149967] pci 0000:00:01.0: ROM [mem 0xffff0000-0xffffffff pref]
+[    1.150333] pci 0000:00:01.0: Video device with shadowed ROM at [mem 0x000c0000-0x000dffff]
+[    1.154253] pci 0000:00:02.0: [1af4:1001] type 00 class 0x010000 conventional PCI endpoint
+[    1.158074] pci 0000:00:02.0: BAR 0 [io  0x6000-0x607f]
+[    1.158789] pci 0000:00:02.0: BAR 1 [mem 0x81017000-0x81017fff]
+[    1.163297] pci 0000:00:02.0: BAR 4 [mem 0x380000000000-0x380000003fff 64bit pref]
+[    1.169025] pci 0000:00:10.0: [1af4:1000] type 00 class 0x020000 conventional PCI endpoint
+[    1.170883] pci 0000:00:10.0: BAR 0 [io  0x6100-0x613f]
+[    1.173421] pci 0000:00:10.0: BAR 1 [mem 0x81016000-0x81016fff]
+[    1.176347] pci 0000:00:10.0: BAR 4 [mem 0x380000004000-0x380000007fff 64bit pref]
+[    1.181429] pci 0000:00:1d.0: [8086:293e] type 00 class 0x040300 conventional PCI endpoint
+[    1.182595] pci 0000:00:1d.0: BAR 0 [mem 0x81010000-0x81013fff]
+[    1.187475] pci 0000:00:1e.0: [1af4:1003] type 00 class 0x078000 conventional PCI endpoint
+[    1.190824] pci 0000:00:1e.0: BAR 0 [io  0x60c0-0x60ff]
+[    1.193264] pci 0000:00:1e.0: BAR 1 [mem 0x81015000-0x81015fff]
+[    1.196492] pci 0000:00:1e.0: BAR 4 [mem 0x380000008000-0x38000000bfff 64bit pref]
+[    1.200128] pci 0000:00:1f.0: [8086:2918] type 00 class 0x060100 conventional PCI endpoint
+[    1.203360] pci 0000:00:1f.0: quirk: [io  0x0600-0x067f] claimed by ICH6 ACPI/GPIO/TCO
+[    1.206741] pci 0000:00:1f.2: [8086:2922] type 00 class 0x010601 conventional PCI endpoint
+[    1.212084] pci 0000:00:1f.2: BAR 4 [io  0x6140-0x615f]
+[    1.214431] pci 0000:00:1f.2: BAR 5 [mem 0x81014000-0x81014fff]
+[    1.218478] pci 0000:00:1f.3: [8086:2930] type 00 class 0x0c0500 conventional PCI endpoint
+[    1.223080] pci 0000:00:1f.3: BAR 4 [io  0x6080-0x60bf]
+[    1.230399] ACPI: PCI: Interrupt link LNKA configured for IRQ 10
+[    1.232724] ACPI: PCI: Interrupt link LNKB configured for IRQ 10
+[    1.234283] ACPI: PCI: Interrupt link LNKC configured for IRQ 11
+[    1.238290] ACPI: PCI: Interrupt link LNKD configured for IRQ 11
+[    1.240594] ACPI: PCI: Interrupt link LNKE configured for IRQ 10
+[    1.242283] ACPI: PCI: Interrupt link LNKF configured for IRQ 10
+[    1.244587] ACPI: PCI: Interrupt link LNKG configured for IRQ 11
+[    1.246304] ACPI: PCI: Interrupt link LNKH configured for IRQ 11
+[    1.248516] ACPI: PCI: Interrupt link GSIA configured for IRQ 16
+[    1.250163] ACPI: PCI: Interrupt link GSIB configured for IRQ 17
+[    1.252317] ACPI: PCI: Interrupt link GSIC configured for IRQ 18
+[    1.254162] ACPI: PCI: Interrupt link GSID configured for IRQ 19
+[    1.256309] ACPI: PCI: Interrupt link GSIE configured for IRQ 20
+[    1.258162] ACPI: PCI: Interrupt link GSIF configured for IRQ 21
+[    1.260320] ACPI: PCI: Interrupt link GSIG configured for IRQ 22
+[    1.262163] ACPI: PCI: Interrupt link GSIH configured for IRQ 23
+[    1.264877] iommu: Default domain type: Translated (set via kernel command line)
+[    1.265166] iommu: DMA domain TLB invalidation policy: strict mode (set via kernel command line)
+[    1.270448] pps_core: LinuxPPS API ver. 1 registered
+[    1.272391] pps_core: Software ver. 5.3.6 - Copyright 2005-2007 Rodolfo Giometti <giometti@linux.it>
+[    1.274167] PTP clock support registered
+[    1.275658] EDAC MC: Ver: 3.0.0
+[    1.278529] efivars: Registered efivars operations
+[    1.282486] NetLabel: Initializing
+[    1.283775] NetLabel:  domain hash size = 128
+[    1.283775] NetLabel:  protocols = UNLABELED CIPSOv4 CALIPSO
+[    1.284230] NetLabel:  unlabeled traffic allowed by default
+[    1.286155] PCI: Using ACPI for IRQ routing
+[    1.479911] pci 0000:00:01.0: vgaarb: setting as boot VGA device
+[    1.480385] pci 0000:00:01.0: vgaarb: bridge control possible
+[    1.482143] pci 0000:00:01.0: vgaarb: VGA device added: decodes=io+mem,owns=io+mem,locks=none
+[    1.486161] vgaarb: loaded
+[    1.487360] hpet0: at MMIO 0xfed00000, IRQs 2, 8, 0
+[    1.489127] hpet0: 3 comparators, 64-bit 100.000000 MHz counter
+[    1.494236] clocksource: Switched to clocksource kvm-clock
+[    1.496722] AppArmor: AppArmor Filesystem Enabled
+[    1.498436] pnp: PnP ACPI init
+[    1.499811] system 00:04: [mem 0xe0000000-0xefffffff window] has been reserved
+[    1.502860] pnp: PnP ACPI: found 5 devices
+[    1.512472] clocksource: acpi_pm: mask: 0xffffff max_cycles: 0xffffff, max_idle_ns: 2085701024 ns
+[    1.516368] NET: Registered PF_INET protocol family
+[    1.518617] IP idents hash table entries: 65536 (order: 7, 524288 bytes, linear)
+[    1.531966] tcp_listen_portaddr_hash hash table entries: 2048 (order: 3, 32768 bytes, linear)
+[    1.535187] Table-perturb hash table entries: 65536 (order: 6, 262144 bytes, linear)
+[    1.538117] TCP established hash table entries: 32768 (order: 6, 262144 bytes, linear)
+[    1.541115] TCP bind hash table entries: 32768 (order: 8, 1048576 bytes, linear)
+[    1.543838] TCP: Hash tables configured (established 32768 bind 32768)
+[    1.546320] MPTCP token hash table entries: 4096 (order: 5, 98304 bytes, linear)
+[    1.549153] UDP hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[    1.555780] UDP-Lite hash table entries: 2048 (order: 4, 65536 bytes, linear)
+[    1.558729] NET: Registered PF_UNIX/PF_LOCAL protocol family
+[    1.560913] NET: Registered PF_XDP protocol family
+[    1.562649] pci_bus 0000:00: resource 4 [io  0x0000-0x0cf7 window]
+[    1.564923] pci_bus 0000:00: resource 5 [io  0x0d00-0xffff window]
+[    1.567182] pci_bus 0000:00: resource 6 [mem 0x000a0000-0x000bffff window]
+[    1.569733] pci_bus 0000:00: resource 7 [mem 0x80000000-0xdfffffff window]
+[    1.572296] pci_bus 0000:00: resource 8 [mem 0xf0000000-0xfebfffff window]
+[    1.574859] pci_bus 0000:00: resource 9 [mem 0x380000000000-0x3807ffffffff window]
+[    1.577894] PCI: CLS 0 bytes, default 64
+[    1.579499] PCI-DMA: Using software bounce buffering for IO (SWIOTLB)
+[    1.579630] Trying to unpack rootfs image as initramfs...
+[    1.581918] software IO TLB: mapped [mem 0x0000000074c95000-0x0000000078c95000] (64MB)
+[    1.582091] clocksource: tsc: mask: 0xffffffffffffffff max_cycles: 0x256bead120a, max_idle_ns: 440795214554 ns
+[    1.591398] Initialise system trusted keyrings
+[    1.591783] Freeing initrd memory: 11440K
+[    1.594880] Key type blacklist registered
+[    1.596506] workingset: timestamp_bits=36 max_order=20 bucket_order=0
+[    1.598881] zbud: loaded
+[    1.599994] fuse: init (API version 7.41)
+[    1.601695] integrity: Platform Keyring initialized
+[    1.603458] integrity: Machine keyring initialized
+[    1.617788] Key type asymmetric registered
+[    1.619299] Asymmetric key parser 'x509' registered
+[    1.621987] Block layer SCSI generic (bsg) driver version 0.4 loaded (major 246)
+[    1.624821] io scheduler mq-deadline registered
+[    1.627911] ledtrig-cpu: registered to indicate activity on CPUs
+[    1.634298] shpchp: Standard Hot Plug PCI Controller Driver version: 0.4
+[    1.637605] ACPI: \_SB_.GSIG: Enabled at IRQ 22
+[    1.641765] ACPI: \_SB_.GSIE: Enabled at IRQ 20
+[    1.647863] Serial: 8250/16550 driver, 4 ports, IRQ sharing enabled
+[    1.651036] 00:02: ttyS0 at I/O 0x3f8 (irq = 4, base_baud = 115200) is a 16550A
+[    1.684021] Linux agpgart interface v0.103
+[    1.693485] tpm_crb MSFT0101:00: Disabling hwrng
+[    1.697409] i8042: PNP: PS/2 Controller [PNP0303:KBD,PNP0f13:MOU] at 0x60,0x64 irq 1,12
+[    1.704495] serio: i8042 KBD port at 0x60,0x64 irq 1
+[    1.707370] serio: i8042 AUX port at 0x60,0x64 irq 12
+[    1.710651] mousedev: PS/2 mouse device common for all mice
+[    1.714149] rtc_cmos 00:03: RTC can wake from S4
+[    1.722182] rtc_cmos 00:03: registered as rtc0
+[    1.730838] rtc_cmos 00:03: setting system clock to 2026-12-24T15:13:13 UTC (1798125193)
+[    1.730899] input: AT Translated Set 2 keyboard as /devices/platform/i8042/serio0/input/input0
+[    1.735082] rtc_cmos 00:03: alarms up to one day, y3k, 242 bytes nvram
+[    1.742114] amd_pstate: The CPPC feature is supported but currently disabled by the BIOS.
+[    1.742114] Please enable it if your BIOS has the CPPC option.
+[    1.749392] amd_pstate: the _CPC object is not present in SBIOS or ACPI disabled
+[    1.760625] efifb: probing for efifb
+[    1.762854] efifb: framebuffer at 0x80000000, using 4000k, total 4000k
+[    1.766698] efifb: mode is 1280x800x32, linelength=5120, pages=1
+[    1.770073] efifb: scrolling: redraw
+[    1.772085] efifb: Truecolor: size=8:8:8:8, shift=24:16:8:0
+[    1.775405] fb0: EFI VGA frame buffer device
+[    1.778226] NET: Registered PF_INET6 protocol family
+[    1.783307] Segment Routing with IPv6
+[    1.785587] In-situ OAM (IOAM) with IPv6
+[    1.787423] mip6: Mobile IPv6
+[    1.789697] NET: Registered PF_PACKET protocol family
+[    1.792837] mpls_gso: MPLS GSO support
+[    1.795793] IPI shorthand broadcast: enabled
+[    1.801497] sched_clock: Marking stable (1200013899, 600758184)->(1892138028, -91365945)
+[    1.806678] registered taskstats version 1
+[    1.809251] Loading compiled-in X.509 certificates
+[    1.833410] Loaded X.509 cert 'Build time autogenerated kernel key: 765adcf27a10f4c96d141dca254ba75cc849f4f7'
+[    1.843257] Demotion targets for Node 0: null
+[    1.845957] Key type .fscrypt registered
+[    1.847894] Key type fscrypt-provisioning registered
+[    1.852488] Key type encrypted registered
+[    1.854804] AppArmor: AppArmor sha256 policy hashing enabled
+[    1.876073] integrity: Loading X.509 certificate: UEFI:db
+[    1.893951] integrity: Loaded X.509 cert 'atomos test db: 0560060237c52725cf24556d818507f1e366aa7b'
+[    1.900139] ima: Allocated hash algorithm: sha256
+[    1.921570] audit: type=1807 audit(1798125193.688:2): action=measure func=KEXEC_KERNEL_CHECK res=1
+[    1.921581] evm: Initialising EVM extended attributes:
+[    1.926220] audit: type=1807 audit(1798125193.688:3): action=measure func=MODULE_CHECK res=1
+[    1.928587] evm: security.selinux
+[    1.933932] evm: security.SMACK64 (disabled)
+[    1.935879] evm: security.SMACK64EXEC (disabled)
+[    1.937959] evm: security.SMACK64TRANSMUTE (disabled)
+[    1.939990] evm: security.SMACK64MMAP (disabled)
+[    1.941932] evm: security.apparmor
+[    1.943278] evm: security.ima
+[    1.944577] evm: security.capability
+[    1.946057] evm: HMAC attrs: 0x1
+[    1.952958] RAS: Correctable Errors collector initialized.
+[    1.959755] Lockdown: swapper/0: hibernation is restricted; see man kernel_lockdown.7
+[    1.963425] clk: Disabling unused clocks
+[    1.965312] PM: genpd: Disabling unused power domains
+[    1.977390] Freeing unused decrypted memory: 2028K
+[    1.979766] Freeing unused kernel image (initmem) memory: 4184K
+[    1.985812] Write protecting the kernel read-only data: 28672k
+[    1.988018] Freeing unused kernel image (rodata/data gap) memory: 440K
+[    2.062700] x86/mm: Checked W+X mappings: passed, no W+X pages found.
+[    2.069291] Run /init as init process
+[    2.071920] atomos-init 0.1.0 (8cdb9c304fe48de6617fe36fe2719eecdb8c81c0 2026-12-24)
+[    2.082909] squashfs: version 4.0 (2009/01/31) Phillip Lougher
+[    2.181085] atomos-init: the implementations of sha256 in sha256_ssse3 loaded for dm-verity
+[    2.199961] device-mapper: core: CONFIG_IMA_DISABLE_HTABLE is disabled. Duplicate IMA measurements will not be recorded in the IMA log.
+[    2.205962] device-mapper: uevent: version 1.0.3
+[    2.207447] device-mapper: ioctl: 4.48.0-ioctl (2023-03-01) initialised: dm-devel@lists.linux.dev
+[    2.259776] NET: Registered PF_ALG protocol family
+[    2.331288] SCSI subsystem initialized
+[    2.375103] ACPI: \_SB_.GSIA: Enabled at IRQ 16
+[    2.378775] ahci 0000:00:1f.2: AHCI vers 0001.0000, 32 command slots, 1.5 Gbps, SATA mode
+[    2.385802] ahci 0000:00:1f.2: 6/6 ports implemented (port mask 0x3f)
+[    2.387919] ahci 0000:00:1f.2: flags: 64bit ncq only 
+[    2.392025] scsi host0: ahci
+[    2.393070] scsi host1: ahci
+[    2.394091] scsi host2: ahci
+[    2.395031] scsi host3: ahci
+[    2.396028] scsi host4: ahci
+[    2.397032] scsi host5: ahci
+[    2.397849] ata1: SATA max UDMA/133 abar m4096@0x81014000 port 0x81014100 irq 26 lpm-pol 1
+[    2.399920] ata2: SATA max UDMA/133 abar m4096@0x81014000 port 0x81014180 irq 26 lpm-pol 1
+[    2.401981] ata3: SATA max UDMA/133 abar m4096@0x81014000 port 0x81014200 irq 26 lpm-pol 1
+[    2.404027] ata4: SATA max UDMA/133 abar m4096@0x81014000 port 0x81014280 irq 26 lpm-pol 1
+[    2.406120] ata5: SATA max UDMA/133 abar m4096@0x81014000 port 0x81014300 irq 26 lpm-pol 1
+[    2.408232] ata6: SATA max UDMA/133 abar m4096@0x81014000 port 0x81014380 irq 26 lpm-pol 1
+[    2.742900] ata2: SATA link down (SStatus 0 SControl 300)
+[    2.744883] ata4: SATA link down (SStatus 0 SControl 300)
+[    2.746625] ata1: SATA link down (SStatus 0 SControl 300)
+[    2.748392] ata5: SATA link down (SStatus 0 SControl 300)
+[    2.750208] ata3: SATA link down (SStatus 0 SControl 300)
+[    2.752501] ata6: SATA link down (SStatus 0 SControl 300)
+[    2.761595] virtio_blk virtio0: 2/0/0 default/read/poll queues
+[    2.764870] virtio_blk virtio0: [vda] 39063552 512-byte logical blocks (20.0 GB/18.6 GiB)
+[    2.768701]  vda: vda1 vda2 vda3 vda4 vda5
+[    2.810523] device-mapper: verity: sha256 using shash "sha256-ni"
+[    2.813104] atomos-init: the system is read from /dev/vda2 through dm-verity, root hash 1233183455a6bb61153dc38034f9626b2977a0e03ee43bd5220e17e67c1431e2
+[    2.815137] evm: overlay not supported
+[    2.823246] atomos-init: a test's parts are laid over the root: 8 of them
+[    2.824735] atomos-init: the version is 20261224T1512Z, the name of the UKI it started
+[    2.826917] atomos-init: the root was laid over /dev/block/253:2, as systemd is told
+[    2.829327] atomos-init: the image's signed PCR policy is handed to systemd
+[    3.059642] atomos-init: the machine ID is 0cc9cca3699a48b892aa2edf7e96c690, made now and kept on /dev/vda1, which is at /efi for the machine
+[    3.062348] atomos-init: the host ID is 7e96c690, of the machine ID
+[    3.069137] atomos-init: the base keeps 376685056 bytes of memory, and the workload is throttled at 1356066202 and stopped at 1506740224 of 3013480448
+[    3.071977] Not activating Mandatory Access Control as /sbin/tomoyo-init does not exist.
+[    3.139102] systemd[1]: Inserted module 'autofs4'
+[!p]104[?7h[    3.200331] systemd[1]: systemd 257.13-1~deb13u1 running in system mode (+PAM +AUDIT +SELINUX +APPARMOR +IMA +IPE +SMACK +SECCOMP +GCRYPT -GNUTLS +OPENSSL +ACL +BLKID +CURL +ELFUTILS +FIDO2 +IDN2 -IDN +IPTC +KMOD +LIBCRYPTSETUP +LIBCRYPTSETUP_PLUGINS +LIBFDISK +PCRE2 +PWQUALITY +P11KIT +QRENCODE +TPM2 +BZIP2 +LZ4 +XZ +ZLIB +ZSTD +BPF_FRAMEWORK +BTF -XKBCOMMON -UTMP +SYSVINIT +LIBARCHIVE)
+[    3.208544] systemd[1]: Detected virtualization kvm.
+[    3.209908] systemd[1]: Detected architecture x86-64.
+
+[0;1;39mWelcome to [0m[1matomos 0.1.0[0m[0;1;39m![0m
+
+[    3.214261] systemd[1]: Hostname set to <bounded>.
+[    3.477748] systemd[1]: bpf-restrict-fs: LSM BPF program attached
+[    3.493959] systemd-fstab-generator[181]: Using verity root device /dev/mapper/root.
+[    3.537300] zram: Added device: zram0
+[    3.629128] systemd[1]: Queued start job for default target graphical.target.
+[    3.658577] systemd[1]: Created slice base.slice - The base every layer above stands on: storage, network, keys, the agent.
+[[0;32m  OK  [0m] Created slice [0;1;39mbase.slice[0m - The bas… storage, network, keys, the agent.
+[    3.667569] systemd[1]: Created slice atomos.slice - Slice /atomos.
+[[0;32m  OK  [0m] Created slice [0;1;39matomos.slice[0m - Slice /atomos.
+[    3.671836] systemd[1]: Created slice atomos-test.slice - Slice /atomos/test.
+[[0;32m  OK  [0m] Created slice [0;1;39matomos-test.slice[0m - Slice /atomos/test.
+[    3.676502] systemd[1]: Created slice base-agent.slice - Slice /base/agent.
+[[0;32m  OK  [0m] Created slice [0;1;39mbase-agent.slice[0m - Slice /base/agent.
+[    3.681258] systemd[1]: Created slice base-network.slice - Slice /base/network.
+[[0;32m  OK  [0m] Created slice [0;1;39mbase-network.slice[0m - Slice /base/network.
+[    3.685979] systemd[1]: Created slice base-trust.slice - Slice /base/trust.
+[[0;32m  OK  [0m] Created slice [0;1;39mbase-trust.slice[0m - Slice /base/trust.
+[    3.690770] systemd[1]: Created slice system-getty.slice - Slice /system/getty.
+[[0;32m  OK  [0m] Created slice [0;1;39msystem-getty.slice[0m - Slice /system/getty.
+[    3.695415] systemd[1]: Created slice system-modprobe.slice - Slice /system/modprobe.
+[[0;32m  OK  [0m] Created slice [0;1;39msystem-modprobe.slice[0m - Slice /system/modprobe.
+[    3.700331] systemd[1]: Created slice system-serial\x2dgetty.slice - Slice /system/serial-getty.
+[[0;32m  OK  [0m] Created slice [0;1;39msystem-serial\x2dget…slice[0m - Slice /system/serial-getty.
+[    3.705724] systemd[1]: Created slice system-systemd\x2dzram\x2dsetup.slice - Slice /system/systemd-zram-setup.
+[[0;32m  OK  [0m] Created slice [0;1;39msystem-systemd\x2dzr…[0m- Slice /system/systemd-zram-setup.
+[    3.711404] systemd[1]: Created slice user.slice - User and Session Slice.
+[[0;32m  OK  [0m] Created slice [0;1;39muser.slice[0m - User and Session Slice.
+[    3.716631] systemd[1]: Created slice user-36398.slice - User Slice of UID 36398.
+[[0;32m  OK  [0m] Created slice [0;1;39muser-36398.slice[0m - User Slice of UID 36398.
+[    3.721703] systemd[1]: Created slice workload.slice - Everything above the base, bounded below it.
+[[0;32m  OK  [0m] Created slice [0;1;39mworkload.slice[0m - Eve…g above the base, bounded below it.
+[    3.726835] systemd[1]: Started systemd-ask-password-console.path - Dispatch Password Requests to Console Directory Watch.
+[[0;32m  OK  [0m] Started [0;1;39msystemd-ask-password-conso…[0mequests to Console Directory Watch.
+[    3.732394] systemd[1]: Started systemd-ask-password-wall.path - Forward Password Requests to Wall Directory Watch.
+[[0;32m  OK  [0m] Started [0;1;39msystemd-ask-password-wall.…[0md Requests to Wall Directory Watch.
+[    3.743325] systemd[1]: Set up automount proc-sys-fs-binfmt_misc.automount - Arbitrary Executable File Formats File System Automount Point.
+[[0;32m  OK  [0m] Set up automount [0;1;39mproc-sys-fs-binfm…[0mormats File System Automount Point.
+[    3.750630] systemd[1]: Expecting device dev-ttyS0.device - /dev/ttyS0...
+         Expecting device [0;1;39mdev-ttyS0.device[0m - /dev/ttyS0...
+[    3.755125] systemd[1]: Expecting device dev-zram0.device - /dev/zram0...
+         Expecting device [0;1;39mdev-zram0.device[0m - /dev/zram0...
+[    3.759544] systemd[1]: Expecting device sys-subsystem-net-devices-lan.device - /sys/subsystem/net/devices/lan...
+         Expecting device [0;1;39msys-subsystem-net…[0m- /sys/subsystem/net/devices/lan...
+[    3.765668] systemd[1]: Reached target paths.target - Path Units.
+[[0;32m  OK  [0m] Reached target [0;1;39mpaths.target[0m - Path Units.
+[    3.769982] systemd[1]: Reached target remote-fs.target - Remote File Systems.
+[[0;32m  OK  [0m] Reached target [0;1;39mremote-fs.target[0m - Remote File Systems.
+[    3.774946] systemd[1]: Reached target slices.target - Slice Units.
+[[0;32m  OK  [0m] Reached target [0;1;39mslices.target[0m - Slice Units.
+[    3.779341] systemd[1]: Reached target time-set.target - System Time Set.
+[[0;32m  OK  [0m] Reached target [0;1;39mtime-set.target[0m - System Time Set.
+[    3.784694] systemd[1]: Listening on systemd-creds.socket - Credential Encryption/Decryption.
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-creds.socket[0m - Credential Encryption/Decryption.
+[    3.790716] systemd[1]: Listening on systemd-initctl.socket - initctl Compatibility Named Pipe.
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-initctl.socke…[0m- initctl Compatibility Named Pipe.
+[    3.796826] systemd[1]: Listening on systemd-journald-dev-log.socket - Journal Socket (/dev/log).
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-journald-dev-…socket[0m - Journal Socket (/dev/log).
+[    3.802953] systemd[1]: Listening on systemd-journald.socket - Journal Sockets.
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-journald.socket[0m - Journal Sockets.
+[    3.814041] systemd[1]: Listening on systemd-pcrextend.socket - TPM PCR Measurements.
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-pcrextend.socket[0m - TPM PCR Measurements.
+[    3.819866] systemd[1]: Listening on systemd-pcrlock.socket - Make TPM PCR Policy.
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-pcrlock.socket[0m - Make TPM PCR Policy.
+[    3.824357] systemd[1]: Listening on systemd-udevd-control.socket - udev Control Socket.
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-udevd-control.socket[0m - udev Control Socket.
+[    3.829043] systemd[1]: Listening on systemd-udevd-kernel.socket - udev Kernel Socket.
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-udevd-kernel.socket[0m - udev Kernel Socket.
+[    3.835121] systemd[1]: Mounting dev-hugepages.mount - Huge Pages File System...
+         Mounting [0;1;39mdev-hugepages.mount[0m - Huge Pages File System...
+[    3.840890] systemd[1]: Mounting dev-mqueue.mount - POSIX Message Queue File System...
+         Mounting [0;1;39mdev-mqueue.mount[0m - POSIX Message Queue File System...
+[    3.856992] systemd[1]: Mounting run-lock.mount - Legacy Locks Directory /run/lock...
+         Mounting [0;1;39mrun-lock.mount[0m - Legacy Locks Directory /run/lock...
+[    3.864713] systemd[1]: Mounting sys-kernel-debug.mount - Kernel Debug File System...
+         Mounting [0;1;39msys-kernel-debug.mount[0m - Kernel Debug File System...
+[    3.871010] systemd[1]: Mounting sys-kernel-tracing.mount - Kernel Trace File System...
+         Mounting [0;1;39msys-kernel-tracing.mount[0m - Kernel Trace File System...
+[    3.877669] systemd[1]: Starting keyboard-setup.service - Set the console keyboard layout...
+         Starting [0;1;39mkeyboard-setup.service[0m - Set the console keyboard layout...
+[    3.884970] systemd[1]: Starting kmod-static-nodes.service - Create List of Static Device Nodes...
+         Starting [0;1;39mkmod-static-nodes.service[0m…eate List of Static Device Nodes...
+[    3.897777] systemd[1]: Starting modprobe@configfs.service - Load Kernel Module configfs...
+         Starting [0;1;39mmodprobe@configfs.service[0m - Load Kernel Module configfs...
+[    3.913486] systemd[1]: Starting modprobe@drm.service - Load Kernel Module drm...
+         Starting [0;1;39mmodprobe@drm.service[0m - Load Kernel Module drm...
+[    3.925038] systemd[1]: Starting modprobe@efi_pstore.service - Load Kernel Module efi_pstore...
+         Starting [0;1;39mmodprobe@efi_pstore.servi…[0m - Load Kernel Module efi_pstore...
+[    3.937047] systemd[1]: Starting modprobe@fuse.service - Load Kernel Module fuse...
+         Starting [0;1;39mmodprobe@fuse.service[0m - Load Kernel Module fuse...
+[    3.944534] systemd[1]: Starting modprobe@ptp_kvm.service - Load Kernel Module ptp_kvm...
+         Starting [0;1;39mmodprobe@ptp_kvm.service[0m - Load Kernel Module ptp_kvm...
+[    3.954021] systemd[1]: Starting nftables.service - nftables...
+         Starting [0;1;39mnftables.service[0m - nftables...
+[    3.959969] systemd[1]: systemd-hibernate-clear.service - Clear Stale Hibernate Storage Info skipped, unmet condition check ConditionPathExists=/sys/firmware/efi/efivars/HibernateLocation-8cf2644b-4b0b-428f-9387-6d876050dc67
+[    3.973196] systemd[1]: Starting systemd-journald.service - Journal Service...
+[    3.985323] pstore: Using crash dump compression: deflate
+         Starting [0;1;39msystemd-journald.service[0m - Journal Service...
+[    3.993801] systemd[1]: Starting systemd-modules-load.service - Load Kernel Modules...
+         Starting [0;1;39msystemd-modules-load.service[0m - Load Kernel Modules...
+[    4.010222] systemd[1]: Starting systemd-pcrmachine.service - TPM PCR Machine ID Measurement...
+         Starting [0;1;39msystemd-pcrmachine.servic…[0m- TPM PCR Machine ID Measurement...
+[    4.022622] systemd[1]: Starting systemd-remount-fs.service - Remount Root and Kernel File Systems...
+         Starting [0;1;39msystemd-remount-fs.servic…[0munt Root and Kernel File Systems...
+[    4.037146] systemd[1]: Starting systemd-tpm2-setup-early.service - Early TPM SRK Setup...
+         Starting [0;1;39msystemd-tpm2-setup-early.service[0m - Early TPM SRK Setup...
+[    4.050614] ACPI: bus type drm_connector registered
+[    4.060925] systemd[1]: Starting systemd-udev-load-credentials.service - Load udev Rules from Credentials...
+[    4.064353] systemd-journald[222]: Collecting audit messages is disabled.
+         Starting [0;1;39msystemd-udev-load-credent…[0mLoad udev Rules from Credentials...
+[    4.087807] pstore: Registered efi_pstore as persistent store backend
+[    4.090587] systemd[1]: Starting systemd-udev-trigger.service - Coldplug All udev Devices...
+         Starting [0;1;39msystemd-udev-trigger.service[0m - Coldplug All udev Devices...
+[    4.102346] systemd[1]: Mounted dev-hugepages.mount - Huge Pages File System.
+[[0;32m  OK  [0m] Mounted [0;1;39mdev-hugepages.mount[0m - Huge Pages File System.
+[    4.108989] systemd[1]: Mounted dev-mqueue.mount - POSIX Message Queue File System.
+[[0;32m  OK  [0m] Mounted [0;1;39mdev-mqueue.mount[0m - POSIX Message Queue File System.
+[    4.115423] systemd[1]: Mounted run-lock.mount - Legacy Locks Directory /run/lock.
+[[0;32m  OK  [0m] Mounted [0;1;39mrun-lock.mount[0m - Legacy Locks Directory /run/lock.
+[    4.123422] systemd[1]: Mounted sys-kernel-debug.mount - Kernel Debug File System.
+[[0;32m  OK  [0m] Mounted [0;1;39msys-kernel-debug.mount[0m - Kernel Debug File System.
+[    4.129052] systemd[1]: Mounted sys-kernel-tracing.mount - Kernel Trace File System.
+[[0;32m  OK  [0m] Mounted [0;1;39msys-kernel-tracing.mount[0m - Kernel Trace File System.
+[    4.144833] systemd[1]: Finished keyboard-setup.service - Set the console keyboard layout.
+[[0;32m  OK  [0m] Finished [0;1;39mkeyboard-setup.service[0m - Set the console keyboard layout.
+[    4.160681] systemd[1]: Started systemd-journald.service - Journal Service.
+[[0;32m  OK  [0m] Started [0;1;39msystemd-journald.service[0m - Journal Service.
+[[0;32m  OK  [0m] Finished [0;1;39mkmod-static-nodes.service[0m…Create List of Static Device Nodes.
+[[0;32m  OK  [0m] Finished [0;1;39mmodprobe@configfs.service[0m - Load Kernel Module configfs.
+[[0;32m  OK  [0m] Finished [0;1;39mmodprobe@drm.service[0m - Load Kernel Module drm.
+[[0;32m  OK  [0m] Finished [0;1;39mmodprobe@efi_pstore.service[0m - Load Kernel Module efi_pstore.
+[[0;32m  OK  [0m] Finished [0;1;39mmodprobe@fuse.service[0m - Load Kernel Module fuse.
+[[0;32m  OK  [0m] Finished [0;1;39mmodprobe@ptp_kvm.service[0m - Load Kernel Module ptp_kvm.
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-remount-fs.servic…[0mmount Root and Kernel File Systems.
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-udev-load-credent…[0m- Load udev Rules from Credentials.
+[    3.570731] systemd[1]: Finished kmod-static-nodes.service - Create List of Static Device Nodes.
+[    3.616181] systemd[1]: modprobe@configfs.service: Deactivated successfully.
+[    3.618644] systemd[1]: Finished modprobe@configfs.service - Load Kernel Module configfs.
+[    3.624125] systemd[1]: modprobe@drm.service: Deactivated successfully.
+         Mounting [0;1;39msys-fs-fuse-connections.mount[0m - FUSE Control File System...
+[    3.633968] systemd[1]: Finished modprobe@drm.service - Load Kernel Module drm.
+[    3.636483] systemd[1]: modprobe@efi_pstore.service: Deactivated successfully.
+[    3.639368] systemd[1]: Finished modprobe@efi_pstore.service - Load Kernel Module efi_pstore.
+         Mounting [0;1;39msys-kernel-config.mount[0m - Kernel Configuration File System...
+         Starting [0;1;39msystemd-journal-flush.ser…[0msh Journal to Persistent Storage...
+         Starting [0;1;39msystemd-random-seed.service[0m - Load/Save OS Random Seed...
+         Starting [0;1;39msystemd-tmpfiles-setup-de…[0m Device Nodes in /dev gracefully...
+[[0;32m  OK  [0m] Mounted [0;1;39msys-fs-fuse-connections.mount[0m - FUSE Control File System.
+[    3.646321] systemd[1]: modprobe@fuse.service: Deactivated successfully.
+[    3.669183] systemd[1]: Finished modprobe@fuse.service - Load Kernel Module fuse.
+[    3.675185] systemd[1]: modprobe@ptp_kvm.service: Deactivated successfully.
+[    3.677319] systemd[1]: Finished modprobe@ptp_kvm.service - Load Kernel Module ptp_kvm.
+[    3.680182] systemd[1]: Finished systemd-remount-fs.service - Remount Root and Kernel File Systems.
+[    3.683553] systemd[1]: Finished systemd-udev-load-credentials.service - Load udev Rules from Credentials.
+[    3.686357] systemd[1]: Mounting sys-fs-fuse-connections.mount - FUSE Control File System...
+[    3.692093] systemd[1]: Mounting sys-kernel-config.mount - Kernel Configuration File System...
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-pcrmachine.service[0m - TPM PCR Machine ID Measurement.
+[[0;32m  OK  [0m] Mounted [0;1;39msys-kernel-config.mount[0m - Kernel Configuration File System.
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-modules-load.service[0m - Load Kernel Modules.
+[    3.709553] systemd-pcrextend[225]: Extended PCR index 15 with 'machine-id:0cc9cca3699a48b892aa2edf7e96c690' (banks sha256, sha384).
+[    3.720277] systemd[1]: systemd-hwdb-update.service - Rebuild Hardware Database skipped, no trigger condition checks were met.
+[    3.723808] systemd[1]: Starting systemd-journal-flush.service - Flush Journal to Persistent Storage...
+[    3.726546] systemd[1]: systemd-pstore.service - Platform Persistent Storage Archival skipped, unmet condition check ConditionDirectoryNotEmpty=/sys/fs/pstore
+[    3.730778] systemd[1]: Starting systemd-random-seed.service - Load/Save OS Random Seed...
+         Starting [0;1;39msystemd-sysctl.service[0m - Apply Kernel Variables...
+[    3.735755] systemd[1]: Starting systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully...
+[    3.746638] systemd[1]: Mounted sys-fs-fuse-connections.mount - FUSE Control File System.
+[    4.352623] systemd-journald[222]: Received client request to flush runtime journal.
+[    3.756163] systemd[1]: Finished systemd-pcrmachine.service - TPM PCR Machine ID Measurement.
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-random-seed.service[0m - Load/Save OS Random Seed.
+[    3.761584] systemd[1]: Mounted sys-kernel-config.mount - Kernel Configuration File System.
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-tpm2-setup-early.service[0m - Early TPM SRK Setup.
+[    3.764134] systemd-modules-load[223]: Inserted module 'nf_conntrack'
+[    3.775827] systemd[1]: Finished systemd-modules-load.service - Load Kernel Modules.
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-journal-flush.ser…[0mlush Journal to Persistent Storage.
+[    3.778211] systemd[1]: Starting systemd-sysctl.service - Apply Kernel Variables...
+[    3.787387] systemd-tpm2-setup[231]: New SRK generated and stored in the TPM.
+[    3.792785] systemd-tpm2-setup[231]: SRK fingerprint is 6de0f1b8416e5fb257201a6c116d2233031d8aa36fe0100904f0d3674dd969d6.
+         Starting [0;1;39msystemd-tpm2-setup.service[0m - TPM SRK Setup...
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-tmpfiles-setup-de…[0mic Device Nodes in /dev gracefully.
+[    3.804279] systemd-tpm2-setup[231]: SRK public key saved to '/run/systemd/tpm2-srk-public-key.pem' in PEM format.
+         Starting [0;1;39msystemd-sysusers.service[0m - Create System Users...
+[    3.808565] systemd-tpm2-setup[231]: SRK public key saved to '/run/systemd/tpm2-srk-public-key.tpm2b_public' in TPM2B_PUBLIC format.
+[    3.817043] systemd[1]: Finished systemd-random-seed.service - Load/Save OS Random Seed.
+[    3.828124] systemd[1]: Finished systemd-tpm2-setup-early.service - Early TPM SRK Setup.
+[    3.830474] systemd[1]: Finished systemd-journal-flush.service - Flush Journal to Persistent Storage.
+[    3.835403] systemd[1]: Starting systemd-tpm2-setup.service - TPM SRK Setup...
+[    3.839083] systemd[1]: Finished systemd-tmpfiles-setup-dev-early.service - Create Static Device Nodes in /dev gracefully.
+[    3.842270] systemd[1]: Starting systemd-sysusers.service - Create System Users...
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-udev-trigger.service[0m - Coldplug All udev Devices.
+[    3.863261] systemd[1]: Finished systemd-udev-trigger.service - Coldplug All udev Devices.
+[    3.876355] systemd[1]: Finished systemd-sysctl.service - Apply Kernel Variables.
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-sysctl.service[0m - Apply Kernel Variables.
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-sysusers.service[0m - Create System Users.
+[    3.886551] systemd[1]: Finished systemd-sysusers.service - Create System Users.
+[    3.890394] systemd-tpm2-setup[276]: SRK already stored in the TPM.
+         Starting [0;1;39msystemd-tmpfiles-setup-de…[0meate Static Device Nodes in /dev...
+[    3.893113] systemd-tpm2-setup[276]: SRK fingerprint is 6de0f1b8416e5fb257201a6c116d2233031d8aa36fe0100904f0d3674dd969d6.
+[    3.904592] systemd-tpm2-setup[276]: SRK public key saved to '/var/lib/systemd/tpm2-srk-public-key.pem' in PEM format.
+[    3.904702] systemd-tpm2-setup[276]: SRK public key saved to '/var/lib/systemd/tpm2-srk-public-key.tpm2b_public' in TPM2B_PUBLIC format.
+[    3.905101] systemd[1]: Starting systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev...
+[    3.905478] systemd[1]: Finished systemd-tpm2-setup.service - TPM SRK Setup.
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-tpm2-setup.service[0m - TPM SRK Setup.
+[    3.919585] systemd[1]: atomos-ssh-host-key-open.service - Open this machine's SSH host key, which its TPM keeps skipped, unmet condition check ConditionPathExists=/run/atomos-init/ssh-host-key.tpm
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-tmpfiles-setup-de…[0mCreate Static Device Nodes in /dev.
+[    3.938629] systemd[1]: Finished systemd-tmpfiles-setup-dev.service - Create Static Device Nodes in /dev.
+[[0;32m  OK  [0m] Reached target [0;1;39mlocal-fs-pre.target[0m…Preparation for Local File Systems.
+[    3.947154] systemd[1]: Reached target local-fs-pre.target - Preparation for Local File Systems.
+         Starting [0;1;39msystemd-udevd.service[0m - R…ager for Device Events and Files...
+[    3.958586] systemd[1]: Starting systemd-udevd.service - Rule-based Manager for Device Events and Files...
+[[0;32m  OK  [0m] Finished [0;1;39mnftables.service[0m - nftables.
+[    3.989912] systemd[1]: Finished nftables.service - nftables.
+[    3.997544] systemd-udevd[299]: Using default interface naming scheme 'v257'.
+[[0;32m  OK  [0m] Started [0;1;39msystemd-udevd.service[0m - Ru…anager for Device Events and Files.
+[    4.010625] systemd[1]: Started systemd-udevd.service - Rule-based Manager for Device Events and Files.
+[[0;32m  OK  [0m] Found device [0;1;39mdev-zram0.device[0m - /dev/zram0.
+         Starting [0;1;39msystemd-zram-setup@zram0.…vice[0m - Create swap on /dev/zram0...
+[    4.043801] systemd[1]: Found device dev-zram0.device - /dev/zram0.
+[    4.050346] systemd[1]: Starting systemd-zram-setup@zram0.service - Create swap on /dev/zram0...
+[[0;32m  OK  [0m] Reached target [0;1;39mtpm2.target[0m - Trusted Platform Module.
+[    4.067118] systemd[1]: Reached target tpm2.target - Trusted Platform Module.
+[[0;32m  OK  [0m] Found device [0;1;39mdev-ttyS0.device[0m - /dev/ttyS0.
+[    4.075472] systemd[1]: Found device dev-ttyS0.device - /dev/ttyS0.
+[    4.683518] zram0: detected capacity change from 0 to 2941952
+[    4.121327] systemd-makefs[334]: /dev/zram0 successfully formatted as swap (label "zram0", uuid 6344ec68-06e3-422d-80e4-eb87fc260f57)
+[    4.728492] input: Power Button as /devices/LNXSYSTM:00/LNXPWRBN:00/input/input2
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-zram-setup@zram0.service[0m - Create swap on /dev/zram0.
+[    4.135665] systemd[1]: Finished systemd-zram-setup@zram0.service - Create swap on /dev/zram0.
+[    4.139436] systemd[1]: Activating swap dev-zram0.swap - Compressed Swap on /dev/zram0...
+         Activating swap [0;1;39mdev-zram0.swap[0m - Compressed Swap on /dev/zram0...
+[    4.766522] input: PC Speaker as /devices/platform/pcspkr/input/input3
+[    4.768618] ACPI: button: Power Button [PWRF]
+[    4.770377] lpc_ich 0000:00:1f.0: I/O space for GPIO uninitialized
+[    4.788999] cryptd: max_cpu_qlen set to 1000
+[    4.810107] Adding 1470972k swap on /dev/zram0.  Priority:100 extents:1 across:1470972k SSDsc
+[[0;32m  OK  [0m] Activated swap [0;1;39mdev-zram0.swap[0m - Compressed Swap on /dev/zram0.
+[[0;32m  OK  [0m] Reached target [0;1;39mswap.target[0m - Swaps.
+[    4.213351] systemd[1]: Activated swap dev-zram0.swap - Compressed Swap on /dev/zram0.
+[    4.835073] input: VirtualPS/2 VMware VMMouse as /devices/platform/i8042/serio1/input/input5
+[    4.838316] input: VirtualPS/2 VMware VMMouse as /devices/platform/i8042/serio1/input/input4
+[    4.856712] i801_smbus 0000:00:1f.3: Enabling SMBus device
+[    4.858333] i801_smbus 0000:00:1f.3: SMBus using PCI interrupt
+[    4.859991] i2c i2c-0: Memory type 0x07 not supported yet, not instantiating SPD
+[    4.274696] systemd[1]: Reached target swap.target - Swaps.
+[    4.908236] iTCO_vendor_support: vendor-support=0
+[    4.948470] iTCO_wdt iTCO_wdt.1.auto: Found a ICH9 TCO device (Version=2, TCOBASE=0x0660)
+[    4.955345] iTCO_wdt iTCO_wdt.1.auto: initialized. heartbeat=30 sec (nowayout=0)
+[    4.958185] bochs-drm 0000:00:01.0: vgaarb: deactivate vga console
+[    4.960042] [drm] Found bochs VGA, ID 0xb0c5.
+[    4.961342] [drm] Framebuffer size 16384 kB @ 0x80000000, mmio @ 0x81018000.
+[    4.963998] AES CTR mode by8 optimization enabled
+[    4.968294] [drm] Found EDID data blob.
+[    4.969514] [drm] Initialized bochs-drm 1.0.0 for 0000:00:01.0 on minor 0
+[    4.971073] virtio_net virtio1 lan: renamed from eth0
+[    4.972593] bochs-drm 0000:00:01.0: [drm] fb0: bochs-drmdrmfb frame buffer device
+[    4.388098] systemd[1]: Using hardware watchdog 'iTCO_wdt', version 2, device /dev/watchdog0
+[[0;32m  OK  [0m] Found device [0;1;39msys-subsystem-net-dev…lan.device[0m - Virtio network device.
+[    4.393611] systemd[1]: Watchdog running with a hardware timeout of 1min.
+[    4.421125] systemd[1]: Found device sys-subsystem-net-devices-lan.device - Virtio network device.
+[    5.081778] snd_hda_codec_generic hdaudioC0D0: autoconfig for Generic: line_outs=1 (0x3/0x0/0x0/0x0/0x0) type:line
+[    5.084566] snd_hda_codec_generic hdaudioC0D0:    speaker_outs=0 (0x0/0x0/0x0/0x0/0x0)
+[    5.086804] snd_hda_codec_generic hdaudioC0D0:    hp_outs=0 (0x0/0x0/0x0/0x0/0x0)
+[    5.088934] snd_hda_codec_generic hdaudioC0D0:    mono: mono_out=0x0
+[    5.090687] snd_hda_codec_generic hdaudioC0D0:    inputs:
+[    5.092796] snd_hda_codec_generic hdaudioC0D0:      Line=0x5
+         Mounting [0;1;39mrun-atomos\x2dingress-bpf…[0m- The XDP ingress program's pins...
+[    4.511383] systemd[1]: Mounting run-atomos\x2dingress-bpf.mount - The XDP ingress program's pins...
+[    4.520279] systemd[1]: Mounting tmp.mount - Temporary Directory /tmp...
+         Mounting [0;1;39mtmp.mount[0m - Temporary Directory /tmp...
+[[0;32m  OK  [0m] Reached target [0;1;39msound.target[0m - Sound Card.
+[    4.528674] systemd[1]: Reached target sound.target - Sound Card.
+[[0;32m  OK  [0m] Mounted [0;1;39mtmp.mount[0m - Temporary Directory /tmp.
+[    4.539840] systemd[1]: Mounted tmp.mount - Temporary Directory /tmp.
+[    4.543361] systemd[1]: Mounted run-atomos\x2dingress-bpf.mount - The XDP ingress program's pins.
+[[0;32m  OK  [0m] Mounted [0;1;39mrun-atomos\x2dingress-bpf.…t[0m - The XDP ingress program's pins.
+[[0;32m  OK  [0m] Reached target [0;1;39mlocal-fs.target[0m - Local File Systems.
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-bootctl.socket[0m - Boot Entries Service Socket.
+[    4.552791] systemd[1]: Reached target local-fs.target - Local File Systems.
+[    4.557972] systemd[1]: Listening on systemd-bootctl.socket - Boot Entries Service Socket.
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-sysext.socket[0m… System Extension Image Management.
+[    4.564094] systemd[1]: Listening on systemd-sysext.socket - System Extension Image Management.
+         Starting [0;1;39mconsole-setup.service[0m - Set console font and keymap...
+[    4.572893] systemd[1]: Starting console-setup.service - Set console font and keymap...
+         Starting [0;1;39msystemd-boot-random-seed.…[0m- Update Boot Loader Random Seed...
+[    4.585864] systemd[1]: systemd-binfmt.service - Set Up Additional Binary Formats skipped, no trigger condition checks were met.
+[    4.589735] systemd[1]: Starting systemd-boot-random-seed.service - Update Boot Loader Random Seed...
+         Starting [0;1;39msystemd-tmpfiles-setup.se…[0mate System Files and Directories...
+[    4.612043] systemd[1]: Starting systemd-tmpfiles-setup.service - Create System Files and Directories...
+[    4.622067] cached_setup_font.sh[474]: setfont: ERROR kdfontop.c:212 put_font_kdfontop: Unable to load such font with such kernel version
+[    4.635580] systemd-tmpfiles[473]: [0;1;39m/usr/lib/tmpfiles.d/legacy.conf:14: Duplicate line for path "/run/lock", ignoring.[0m
+[    4.639467] cached_setup_font.sh[479]: setfont: ERROR kdfontop.c:212 put_font_kdfontop: Unable to load such font with such kernel version
+[    4.652441] cached_setup_font.sh[482]: setfont: ERROR kdfontop.c:212 put_font_kdfontop: Unable to load such font with such kernel version
+[    4.664466] cached_setup_font.sh[485]: setfont: ERROR kdfontop.c:212 put_font_kdfontop: Unable to load such font with such kernel version
+[    4.668439] cached_setup_font.sh[488]: setfont: ERROR kdfontop.c:212 put_font_kdfontop: Unable to load such font with such kernel version
+[    4.688080] cached_setup_font.sh[491]: setfont: ERROR kdfontop.c:212 put_font_kdfontop: Unable to load such font with such kernel version
+[    4.692610] cached_setup_font.sh[494]: setfont: ERROR kdfontop.c:212 put_font_kdfontop: Unable to load such font with such kernel version
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-tmpfiles-setup.se…[0mreate System Files and Directories.
+[[0;32m  OK  [0m] Finished [0;1;39mconsole-setup.service[0m - Set console font and keymap.
+[    4.702983] bootctl[472]: Random seed file /efi/loader/random-seed successfully written (32 bytes).
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-boot-random-seed.…e[0m - Update Boot Loader Random Seed.
+[    4.709948] systemd[1]: Finished systemd-tmpfiles-setup.service - Create System Files and Directories.
+         Starting [0;1;39mldconfig.service[0m - Rebuild Dynamic Linker Cache...
+         Starting [0;1;39msystemd-journal-catalog-u…ervice[0m - Rebuild Journal Catalog...
+[    4.720128] bootctl[472]: Successfully initialized system token in EFI variable with 32 bytes.
+[    4.726986] systemd[1]: Finished console-setup.service - Set console font and keymap.
+[    4.729674] systemd[1]: Finished systemd-boot-random-seed.service - Update Boot Loader Random Seed.
+[    4.732659] systemd[1]: Starting ldconfig.service - Rebuild Dynamic Linker Cache...
+[    4.740791] systemd[1]: systemd-firstboot.service - First Boot Wizard skipped, unmet condition check ConditionFirstBoot=yes
+[    4.744561] systemd[1]: first-boot-complete.target - First Boot Complete skipped, unmet condition check ConditionFirstBoot=yes
+[    4.748404] systemd[1]: Starting systemd-journal-catalog-update.service - Rebuild Journal Catalog...
+[    4.751343] systemd[1]: systemd-machine-id-commit.service - Save Transient machine-id to Disk skipped, unmet condition check ConditionPathIsMountPoint=/etc/machine-id
+[    5.358892] kvm_amd: TSC scaling supported
+[    5.359981] kvm_amd: Nested Virtualization enabled
+[    5.361197] kvm_amd: Nested Paging enabled
+[    5.362258] kvm_amd: Virtual VMLOAD VMSAVE supported
+[    5.363483] kvm_amd: PMU virtualization is disabled
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-journal-catalog-u….service[0m - Rebuild Journal Catalog.
+[    4.801978] systemd[1]: Finished systemd-journal-catalog-update.service - Rebuild Journal Catalog.
+[[0;32m  OK  [0m] Finished [0;1;39mldconfig.service[0m - Rebuild Dynamic Linker Cache.
+[    5.301101] systemd[1]: Finished ldconfig.service - Rebuild Dynamic Linker Cache.
+         Starting [0;1;39msystemd-update-done.service[0m - Update is Completed...
+[    5.309973] systemd[1]: Starting systemd-update-done.service - Update is Completed...
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-update-done.service[0m - Update is Completed.
+[    5.341661] systemd[1]: Finished systemd-update-done.service - Update is Completed.
+[[0;32m  OK  [0m] Reached target [0;1;39msysinit.target[0m - System Initialization.
+[    5.347389] systemd[1]: Reached target sysinit.target - System Initialization.
+[    5.357311] systemd[1]: Started systemd-tmpfiles-clean.timer - Daily Cleanup of Temporary Directories.
+[[0;32m  OK  [0m] Started [0;1;39msystemd-tmpfiles-clean.tim…[0my Cleanup of Temporary Directories.
+         Starting [0;1;39matomos-time-steer.socket[0m … asks, within the image's bounds...
+[    5.364107] systemd[1]: Starting atomos-time-steer.socket - The socket of: Set the clock as the time service asks, within the image's bounds...
+[[0;32m  OK  [0m] Listening on [0;1;39matomos-wake.socket[0m - …n a person's alarm or timer is due.
+[    5.369957] systemd[1]: Listening on atomos-wake.socket - The socket of: Wake the suspended machine when a person's alarm or timer is due.
+[[0;32m  OK  [0m] Listening on [0;1;39mdbus.socket[0m - D-Bus System Message Bus Socket.
+[    5.376804] systemd[1]: Listening on dbus.socket - D-Bus System Message Bus Socket.
+[    5.381824] systemd[1]: Listening on systemd-hostnamed.socket - Hostname Service Socket.
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-hostnamed.socket[0m - Hostname Service Socket.
+[    5.387623] systemd[1]: Starting systemd-pcrphase-sysinit.service - TPM PCR Barrier (Initialization)...
+         Starting [0;1;39msystemd-pcrphase-sysinit.…[0mTPM PCR Barrier (Initialization)...
+[[0;32m  OK  [0m] Listening on [0;1;39matomos-time-steer.soc…[0mce asks, within the image's bounds.
+[    5.395661] systemd[1]: Listening on atomos-time-steer.socket - The socket of: Set the clock as the time service asks, within the image's bounds.
+[[0;32m  OK  [0m] Reached target [0;1;39msockets.target[0m - Socket Units.
+[    5.401599] systemd[1]: Reached target sockets.target - Socket Units.
+[    5.441921] systemd-pcrextend[508]: Extended PCR index 11 with 'sysinit' (banks sha256, sha384).
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-pcrphase-sysinit.…[0m- TPM PCR Barrier (Initialization).
+[    5.447808] systemd[1]: Finished systemd-pcrphase-sysinit.service - TPM PCR Barrier (Initialization).
+[[0;32m  OK  [0m] Reached target [0;1;39mbasic.target[0m - Basic System.
+[    5.453031] systemd[1]: Reached target basic.target - Basic System.
+[[0;32m  OK  [0m] Reached target [0;1;39mnetwork-pre.target[0m - Preparation for Network.
+[    5.458261] systemd[1]: [0;1;39mSystem is tainted: unmerged-bin[0m
+[    5.460480] systemd[1]: Reached target network-pre.target - Preparation for Network.
+         Starting [0;1;39matomos-ingress.service[0m - …am in front of the network stack...
+[    5.466949] systemd[1]: Starting atomos-ingress.service - Load the XDP ingress program in front of the network stack...
+[[0;32m  OK  [0m] Started [0;1;39matomos-sensors.service[0m - W…ures and fans against their limits.
+[    5.474914] systemd[1]: Started atomos-sensors.service - Watch the temperatures and fans against their limits.
+         Starting [0;1;39matomos-ssh-host-key-direc…[0ms sealed SSH host key is kept in...
+[    5.493436] systemd[1]: Starting atomos-ssh-host-key-directory.service - Make the directory of the ESP this machine's sealed SSH host key is kept in...
+         Starting [0;1;39mdbus.service[0m - D-Bus System Message Bus...
+[    5.501298] systemd[1]: Starting dbus.service - D-Bus System Message Bus...
+[    5.512328] systemd[1]: getty-static.service - getty on tty2-tty6 if dbus and logind are not available skipped, unmet condition check ConditionPathExists=!/usr/bin/dbus-daemon
+         Starting [0;1;39msshd-keygen.service[0m - Mak…SH host key, which its TPM keeps...
+[    5.519363] systemd[1]: smartmontools.service - Self Monitoring and Reporting Technology (SMART) Daemon skipped, unmet condition check ConditionVirtualization=no
+         Starting [0;1;39msystemd-logind.service[0m - User Login Management...
+         Starting [0;1;39msystemd-pcrphase.service[0m - TPM PCR Barrier (User)...
+[    5.533182] systemd[1]: Starting sshd-keygen.service - Make this machine's SSH host key, which its TPM keeps...
+[    5.554470] systemd[1]: Starting systemd-logind.service - User Login Management...
+[    5.571668] systemd[1]: Starting systemd-pcrphase.service - TPM PCR Barrier (User)...
+[[0;32m  OK  [0m] Finished [0;1;39matomos-ssh-host-key-direc…[0me's sealed SSH host key is kept in.
+[[0;32m  OK  [0m] Finished [0;1;39msshd-keygen.service[0m - Mak… SSH host key, which its TPM keeps.
+[    5.589278] systemd[1]: Finished atomos-ssh-host-key-directory.service - Make the directory of the ESP this machine's sealed SSH host key is kept in.
+         Starting [0;1;39matomos-ssh-host-key-agent…[0m sshd signs with and never holds...
+[    5.611722] systemd[1]: Finished sshd-keygen.service - Make this machine's SSH host key, which its TPM keeps.
+         Starting [0;1;39matomos-ssh-host-key-seal.…[0mt key to its TPM, which keeps it...
+[[0;32m  OK  [0m] Started [0;1;39mdbus.service[0m - D-Bus System Message Bus.
+[    5.630460] systemd[1]: Starting atomos-ssh-host-key-agent.service - Hold this machine's SSH host key, which sshd signs with and never holds...
+         Starting [0;1;39mNetworkManager.service[0m - Network Manager...
+[    5.664256] systemd[1]: Starting atomos-ssh-host-key-seal.service - Seal this machine's SSH host key to its TPM, which keeps it...
+[[0;32m  OK  [0m] Finished [0;1;39matomos-ingress.service[0m - …gram in front of the network stack.
+         Starting [0;1;39matomos-ingress@lan.servic…[0mt lan by the XDP ingress program...
+[    5.692190] atomos-ingress[510]: atomos-ingress: the ingress program is loaded and pinned at /run/atomos-ingress/bpf, tag fb7b43d0b4c9091a
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-pcrphase.service[0m - TPM PCR Barrier (User).
+[    5.708797] systemd[1]: Started dbus.service - D-Bus System Message Bus.
+[    5.731733] systemd[1]: Starting NetworkManager.service - Network Manager...
+[    5.735061] ssh-agent[523]: SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket; export SSH_AUTH_SOCK;
+[    5.743203] ssh-agent[523]: SSH_AGENT_PID=537; export SSH_AGENT_PID;
+[    5.746098] ssh-agent[523]: echo Agent pid 537;
+[    5.749251] systemd[1]: Finished atomos-ingress.service - Load the XDP ingress program in front of the network stack.
+[    5.756969] systemd[1]: Starting atomos-ingress@lan.service - Protect lan by the XDP ingress program...
+[    5.760380] systemd-pcrextend[517]: Extended PCR index 11 with 'ready' (banks sha256, sha384).
+[    5.763147] systemd[1]: Finished systemd-pcrphase.service - TPM PCR Barrier (User).
+[    5.765859] NetworkManager[530]: <info>  [1798125198.1261] NetworkManager (version 1.52.1) is starting... (boot:ab12f1ea-55e6-4d11-8566-609797d722d0)
+[    5.770158] NetworkManager[530]: <info>  [1798125198.1261] Read config: /etc/NetworkManager/NetworkManager.co[    6.373541] virtio_net virtio1 lan: XDP request 3 queues but max is 1. XDP_TX and XDP_REDIRECT will operate in a slower locked tx mode.
+nf, /etc/NetworkManager/conf.d/90-atomos.conf
+[    5.787631] systemd-logind[516]: New seat seat0.
+[[0;32m  OK  [0m] Started [0;1;39msystemd-logind.service[0m - User Login Management.
+         Starting [0;1;39muser-runtime-dir@36398.se…[0muntime Directory /run/user/36398...
+[    5.801246] systemd-logind[516]: Watching system buttons on /dev/input/event1 (Power Button)
+[    5.804103] atomos-ingress[536]: [0;1;39matomos-ingress: the ingress program protects 1:lan+pci-0000:00:10.0=early on the port 2 (2, a link made there, native)[0m
+[[0;32m  OK  [0m] Finished [0;1;39matomos-ingress@lan.servic…[0mect lan by the XDP ingress program.
+[    5.812196] systemd-logind[516]: Watching system buttons on /dev/input/event0 (AT Translated Set 2 keyboard)
+[    5.821058] dbus-daemon[513]: [system] Activating via systemd: service name='org.freedesktop.hostname1' unit='dbus-org.freedesktop.hostname1.service' requested by ':1.1' (uid=0 pid=530 comm="/usr/sbin/NetworkManager --no-daemon")
+[    5.835834] systemd[1]: Started systemd-logind.service - User Login Management.
+[    5.838234] systemd[1]: Starting user-runtime-dir@36398.service - User Runtime Directory /run/user/36398...
+[    5.841241] NetworkManager[530]: <info>  [1798125198.1712] manager[0x558d57eb6570]: monitoring kernel firmware directory '/lib/firmware'.
+[    5.844825] NetworkManager[530]: <info>  [1798125198.1712] monitoring ifupdown state file '/run/network/ifstate'.
+[    5.847778] systemd[1]: Finished atomos-ingress@lan.service - Protect lan by the XDP ingress program.
+         Starting [0;1;39matomos-ingress-assessment…[0mthe XDP ingress program protects...
+[    5.856944] systemd[1]: Starting atomos-ingress-assessment.service - Assess the networks the XDP ingress program protects...
+         Starting [0;1;39msystemd-hostnamed.service[0m - Hostname Service...
+[    5.868079] systemd[1]: Starting systemd-hostnamed.service - Hostname Service...
+[[0;32m  OK  [0m] Finished [0;1;39muser-runtime-dir@36398.se…[0m Runtime Directory /run/user/36398.
+[    5.875802] systemd[1]: Finished user-runtime-dir@36398.service - User Runtime Directory /run/user/36398.
+[[0;32m  OK  [0m] Started [0;1;39matomos-ssh-host-key-agent.…[0mch sshd signs with and never holds.
+[    5.918759] systemd[1]: Started atomos-ssh-host-key-agent.service - Hold this machine's SSH host key, which sshd signs with and never holds.
+[    5.933660] atomos-ingress[561]: atomos-ingress: the ingress program protects lan on the port 2
+[[0;32m  OK  [0m] Finished [0;1;39matomos-ingress-assessment…[0ms the XDP ingress program protects.
+[    5.936323] systemd[1]: Finished atomos-ingress-assessment.service - Assess the networks the XDP ingress program protects.
+[[0;32m  OK  [0m] Started [0;1;39msystemd-hostnamed.service[0m - Hostname Service.
+[    5.954498] systemd[1]: Started systemd-hostnamed.service - Hostname Service.
+[    5.963631] NetworkManager[530]: <info>  [1798125198.3266] hostname: hostname: using hostnamed
+[    5.971169] dbus-daemon[513]: [system] Successfully activated service 'org.freedesktop.hostname1'
+[    5.973973] NetworkManager[530]: <info>  [1798125198.3267] hostname: static hostname changed from (none) to "bounded"
+[    5.977275] NetworkManager[530]: <info>  [1798125198.3269] dns-mgr: init: dns=default,systemd-resolved rc-manager=symlink
+[    6.007357] NetworkManager[530]: <info>  [1798125198.3771] manager[0x558d57eb6570]: rfkill: Wi-Fi hardware radio set enabled
+[    6.011296] NetworkManager[530]: <info>  [1798125198.3772] manager[0x558d57eb6570]: rfkill: WWAN hardware radio set enabled
+[    6.017325] NetworkManager[530]: <info>  [1798125198.3794] Loaded device plugin: NMAtmManager (/usr/lib/x86_64-linux-gnu/NetworkManager/1.52.1/libnm-device-plugin-adsl.so)
+[[0;32m  OK  [0m] Listening on [0;1;39msystemd-rfkill.socket[0m…ll Switch Status /dev/rfkill Watch.
+[    6.028144] dbus-daemon[513]: [system] Activating via systemd: service name='org.freedesktop.nm_dispatcher' unit='dbus-org.freedesktop.nm-dispatcher.service' requested by ':1.1' (uid=0 pid=530 comm="/usr/sbin/NetworkManager --no-daemon")
+[[0;32m  OK  [0m] Started [0;1;39mNetworkManager.service[0m - Network Manager.
+[    6.036083] NetworkManager[530]: <info>  [1798125198.3828] Loaded device plugin: NMBluezManager (/usr/lib/x86_64-linux-gnu/NetworkManager/1.52.1/libnm-device-plugin-bluetooth.so)
+[    6.043407] NetworkManager[530]: <info>  [1798125198.3838] Loaded device plugin: NMTeamFactory (/usr/lib/x86_64-linux-gnu/NetworkManager/1.52.1/libnm-device-plugin-team.so)
+[    6.053452] NetworkManager[530]: <info>  [1798125198.3847] Loaded device plugin: NMWifiFactory (/usr/lib/x86_64-linux-gnu/NetworkManager/1.52.1/libnm-device-plugin-wifi.so)
+[    6.058010] NetworkManager[530]: <info>  [1798125198.3851] Loaded device plugin: NMWwanFactory (/usr/lib/x86_64-linux-gnu/NetworkManager/1.52.1/libnm-device-plugin-wwan.so)
+[    6.062438] NetworkManager[530]: <info>  [1798125198.3855] manager: rfkill: Wi-Fi enabled by radio killswitch; enabled by state file
+[    6.065838] NetworkManager[530]: <info>  [1798125198.3856] manager: rfkill: WWAN enabled by radio killswitch; enabled by state file
+[    6.069239] NetworkManager[530]: <info>  [1798125198.3856] manager: Networking is enabled by state file
+[    6.071955] NetworkManager[530]: <info>  [1798125198.3857] settings: Loaded settings plugin: keyfile (internal)
+[    6.074840] systemd[1]: Listening on systemd-rfkill.socket - Load/Save RF Kill Switch Status /dev/rfkill Watch.
+[    6.077748] NetworkManager[530]: <info>  [1798125198.3889] dhcp: init: Using DHCP client 'internal'
+[    6.080363] NetworkManager[530]: <info>  [1798125198.3891] manager: (lo): new Loopback device (/org/freedesktop/NetworkManager/Devices/1)
+[    6.083817] NetworkManager[530]: <info>  [1798125198.3900] device (lo): state change: unmanaged -> unavailable (reason 'connection-assumed', managed-type: 'external')
+[    6.088079] NetworkManager[530]: <info>  [1798125198.3902] device (lo): state change: unavailable -> disconnected (reason 'connection-assumed', managed-type: 'external')
+[    6.092280] NetworkManager[530]: <info>  [1798125198.3904] device (lo): Activation: starting connection 'lo' (50964215-a506-4e2f-88f8-f1cabe5c2793)
+[    6.095943] NetworkManager[530]: <info>  [1798125198.3909] manager: (lan): new Ethernet device (/org/freedesktop/NetworkManager/Devices/2)
+[    6.099375] NetworkManager[530]: <info>  [1798125198.3910] device (lan): state change: unmanaged -> unavailable (reason 'managed', managed-type: 'external')
+[    6.103273] NetworkManager[530]: <info>  [1798125198.3924] failed to open /run/network/ifstate
+[[0;32m  OK  [0m] Reached target [0;1;39mnetwork.target[0m - Network.
+[    6.108083] NetworkManager[530]: <info>  [1798125198.3932] bus-manager: acquired D-Bus service "org.freedesktop.NetworkManager"
+[    6.113282] NetworkManager[530]: <info>  [1798125198.3948] device (lo): state change: disconnected -> prepare (reason 'none', managed-type: 'external')
+[    6.117343] NetworkManager[530]: <info>  [1798125198.3950] device (lo): state change: prepare -> config (reason 'none', managed-type: 'external')
+[    6.121218] NetworkManager[530]: <info>  [1798125198.3952] device (lo): state change: config -> ip-config (reason 'none', managed-type: 'external')
+[    6.125290] NetworkManager[530]: <info>  [1798125198.3953] device (lan): carrier: link connected
+[    6.133278] NetworkManager[530]: <info>  [1798125198.3954] device (lo): state change: ip-config -> ip-check (reason 'none', managed-type: 'external')
+         Starting [0;1;39mNetworkManager-dispatcher…[0manager Script Dispatcher Service...
+[    6.140606] NetworkManager[530]: <info>  [1798125198.3955] device (lan): state change: unavailable -> disconnected (reason 'carrier-changed', managed-type: 'full')
+         Starting [0;1;39mNetworkManager-wait-onlin…ce[0m - Network Manager Wait Online...
+[    6.156172] NetworkManager[530]: <info>  [1798125198.3956] policy: auto-activating connection 'lan' (6c28e3f5-ea0d-8f25-9bba-e0a5ce070cbc)
+[    6.160169] NetworkManager[530]: <info>  [1798125198.3958] device (lan): Activation: starting connection 'lan' (6c28e3f5-ea0d-8f25-9bba-e0a5ce070cbc)
+[    6.164073] NetworkManager[530]: <info>  [1798125198.3958] device (lan): state change: disconnected -> prepare (reason 'none', managed-type: 'full')
+         Starting [0;1;39mssh.service[0m - OpenBSD Secure Shell server...
+[    6.174505] NetworkManager[530]: <info>  [1798125198.3958] manager: NetworkManager state is now CONNECTING
+         Starting [0;1;39msystemd-user-sessions.service[0m - Permit User Sessions...
+[    6.192097] dbus-daemon[513]: [system] Successfully activated service 'org.freedesktop.nm_dispatcher'
+[[0;32m  OK  [0m] Finished [0;1;39msystemd-user-sessions.service[0m - Permit User Sessions.
+[[0;32m  OK  [0m] Started [0;1;39mNetworkManager-dispatcher.…[0m Manager Script Dispatcher Service.
+[    6.195110] NetworkManager[530]: <info>  [1798125198.3959] device (lan): state change: prepare -> config (reason 'none', managed-type: 'full')
+[[0;32m  OK  [0m] Started [0;1;39mssh.service[0m - OpenBSD Secure Shell server.
+[    6.220425] sshd[587]: Server listening on 0.0.0.0 port 22.
+[[0;32m  OK  [0m] Started [0;1;39mserial-getty@ttyS0.service[0m - Serial Getty on ttyS0.
+[    6.224717] NetworkManager[530]: <info>  [1798125198.3968] modem-manager: oFono is not available
+[[0;32m  OK  [0m] Reached target [0;1;39mgetty.target[0m - Login Prompts.
+         Starting [0;1;39muser@36398.service[0m - User Manager for UID 36398...
+[    6.237230] sshd[587]: Server listening on :: port 22.
+[    6.239582] NetworkManager[530]: <info>  [1798125198.3969] device (lan): state change: config -> ip-config (reason 'none', managed-type: 'full')
+[[0;32m  OK  [0m] Finished [0;1;39mNetworkManager-wait-onlin…vice[0m - Network Manager Wait Online.
+[    6.244270] NetworkManager[530]: <info>  [1798125198.3970] dhcp4 (lan): activation: beginning transaction (timeout in 45 seconds)
+[    6.250204] NetworkManager[530]: <info>  [1798125198.3977] dhcp4 (lan): state changed new lease, address=10.0.2.15, acd pending
+[    6.253578] systemd[1]: Started NetworkManager.service - Network Manager.
+[    6.255640] systemd[1]: Reached target network.target - Network.
+[    6.257414] systemd[1]: Starting NetworkManager-dispatcher.service - Network Manager Script Dispatcher Service...
+[    6.260613] systemd[1]: Starting NetworkManager-wait-online.service - Network Manager Wait Online...
+[[0;32m  OK  [0m] Reached target [0;1;39mnetwork-online.target[0m - Network is Online.
+[    6.267202] systemd[1]: Starting ssh.service - OpenBSD Secure Shell server...
+[    6.269417] systemd[1]: Starting systemd-user-sessions.service - Permit User Sessions...
+[    6.271820] systemd[1]: Finished systemd-user-sessions.service - Permit User Sessions.
+[    6.274204] systemd[1]: Started NetworkManager-dispatcher.service - Network Manager Script Dispatcher Service.
+[    6.277156] NetworkManager[530]: <info>  [1798125198.5704] dhcp4 (lan): state changed new lease, address=10.0.2.15
+[    6.280146] NetworkManager[530]: <info>  [1798125198.5716] device (lo): state change: ip-check -> secondaries (reason 'none', managed-type: 'external')
+[    6.290545] NetworkManager[530]: <info>  [1798125198.5719] device (lo): state change: secondaries -> activated (reason 'none', managed-type: 'external')
+[    6.294424] NetworkManager[530]: <info>  [1798125198.5721] device (lo): Activation: successful, device activated.
+[    6.299014] NetworkManager[530]: <info>  [1798125198.5745] device (lan): state change: ip-config -> ip-check (reason 'none', managed-type: 'full')
+[    6.299128] NetworkManager[530]: <info>  [1798125198.5762] device (lan): state change: ip-check -> secondaries (reason 'none', managed-type: 'full')
+[    6.299475] NetworkManager[530]: <info>  [1798125198.5763] device (lan): state change: secondaries -> activated (reason 'none', managed-type: 'full')
+[    6.299808] NetworkManager[530]: <info>  [1798125198.5764] manager: NetworkManager state is now CONNECTED_LOCAL
+[    6.301671] NetworkManager[530]: <info>  [1798125198.5765] device (lan): Activation: successful, device activated.
+[    6.302911] NetworkManager[530]: <info>  [1798125198.5767] manager: startup complete
+[    6.303271] systemd[1]: Started ssh.service - OpenBSD Secure Shell server.
+[    6.303631] systemd[1]: Started serial-getty@ttyS0.service - Serial Getty on ttyS0.
+[    6.303991] systemd[1]: Reached target getty.target - Login Prompts.
+[    6.305429] systemd[1]: Starting user@36398.service - User Manager for UID 36398...
+[    6.306539] systemd[1]: Finished NetworkManager-wait-online.service - Network Manager Wait Online.
+[    6.307067] systemd[1]: Reached target network-online.target - Network is Online.
+[    6.308189] systemd[1]: Starting atomos-time.service - Keep the clock over NTS from servers that prove who they are...
+         Starting [0;1;39matomos-time.service[0m - Kee… servers that prove who they are...
+[    6.339358] (systemd)[593]: pam_unix(systemd-user:session): session opened for user ada(uid=36398) by ada(uid=0)
+[    6.344778] systemd-logind[516]: New session 1 of user ada.
+[[0;32m  OK  [0m] Started [0;1;39matomos-time.service[0m - Keep…om servers that prove who they are.
+[    6.367992] systemd[1]: Started atomos-time.service - Keep the clock over NTS from servers that prove who they are.
+[    6.392315] systemd[1]: Starting atomos-time-wait.service - Wait until the kernel says the clock is set...
+         Starting [0;1;39matomos-time-wait.service[0m …the kernel says the clock is set...
+         Starting [0;1;39matomos-time-steer.service[0m… asks, within the image's bounds...
+[    6.418550] systemd[1]: Starting atomos-time-steer.service - Set the clock as the time service asks, within the image's bounds...
+[    6.468525] systemd[1]: Started atomos-time-steer.service - Set the clock as the time service asks, within the image's bounds.
+[[0;32m  OK  [0m] Started [0;1;39matomos-time-steer.service[0m …ce asks, within the image's bounds.
+[    6.474894] atomos-time[614]: atomos-time: the clock is now unsynchronised
+[    6.478176] atomos-time[601]: atomos-time: keeping the clock from 0 server(s), 0 known operator(s) and 0 of none known to agree, and the hypervisor's clock
+[    6.490760] systemd[593]: Queued start job for default target default.target.
+[    6.500304] systemd[593]: Created slice app.slice - User Application Slice.
+[    6.504180] systemd[593]: Created slice session.slice - User Core Session Slice.
+[    6.506761] systemd[593]: Started atomos-desktop.path - The atomos Desktop's compositor, serving.
+[    6.510897] systemd[593]: Reached target paths.target - Paths.
+[    6.522167] systemd[593]: Reached target timers.target - Timers.
+[    6.532291] systemd[593]: Starting dbus.socket - D-Bus User Message Bus Socket...
+[    6.536094] systemd[593]: Listening on pipewire-pulse.socket - PipeWire PulseAudio.
+[    6.539315] systemd[593]: Starting pipewire.socket - PipeWire Multimedia System Sockets...
+[    6.541837] systemd[593]: Starting ssh-agent.socket - OpenSSH Agent socket...
+[    6.543985] systemd[593]: Listening on pipewire.socket - PipeWire Multimedia System Sockets.
+[    6.546779] systemd[593]: Listening on dbus.socket - D-Bus User Message Bus Socket.
+[    6.549312] systemd[593]: Listening on ssh-agent.socket - OpenSSH Agent socket.
+[    6.551785] systemd[593]: Reached target sockets.target - Sockets.
+[    6.553741] systemd[593]: Reached target basic.target - Basic System.
+[[0;32m  OK  [0m] Started [0;1;39muser@36398.service[0m - User Manager for UID 36398.
+[    6.558695] systemd[1]: Started user@36398.service - User Manager for UID 36398.
+[    6.561257] systemd[593]: Starting dbus.service - D-Bus User Message Bus...
+[    6.563393] systemd[593]: Started pipewire.service - PipeWire Multimedia Service.
+[[0;32m  OK  [0m] Finished [0;1;39matomos-ssh-host-key-seal.…[0most key to its TPM, which keeps it.
+[    6.577515] systemd[1]: Finished atomos-ssh-host-key-seal.service - Seal this machine's SSH host key to its TPM, which keeps it.
+[    6.583735] systemd[593]: Started filter-chain.service - PipeWire filter chain daemon.
+[    6.587397] systemd[593]: Started wireplumber.service - Multimedia Service Session Manager.
+[    6.590759] systemd[593]: Started pipewire-pulse.service - PipeWire PulseAudio.
+         Starting [0;1;39matomos-session-manager.se…[0mns held, the session's end asked...
+[    6.595574] systemd[593]: Reached target default.target - Main User Target.
+[    6.600252] systemd[1]: Starting atomos-session-manager.service - ada's session manager: the apps' inhibitions held, the session's end asked...
+[    6.604591] systemd[593]: Started dbus.service - D-Bus User Message Bus.
+[    6.607454] systemd[593]: Startup finished in 252ms.
+[    6.625969] dbus-daemon[513]: [system] Activating via systemd: service name='org.freedesktop.RealtimeKit1' unit='atomos-realtime.service' requested by ':1.9' (uid=36398 pid=626 comm="/usr/bin/pipewire -c filter-chain.conf")
+         Starting [0;1;39matomos-realtime.service[0m -…rver of the person at the screen...
+[    6.636448] systemd[1]: Starting atomos-realtime.service - Grant realtime scheduling to the compositor and the sound server of the person at the screen...
+[    6.696342] atomos-session-manager[632]: atomos-session-manager: serving org.gnome.SessionManager for the person 36398: the apps' inhibitions forwarded to logind
+[    6.700544] systemd[1]: Started atomos-session-manager.service - ada's session manager: the apps' inhibitions held, the session's end asked.
+[[0;32m  OK  [0m] Started [0;1;39matomos-session-manager.ser…[0mions held, the session's end asked.
+[[0;32m  OK  [0m] Started [0;1;39matomos-desktop.service[0m - The atomos Desktop, ada's session.
+[    6.712267] systemd[1]: Started atomos-desktop.service - The atomos Desktop, ada's session.
+[    6.720103] systemd[1]: Reached target multi-user.target - Multi-User System.
+[[0;32m  OK  [0m] Reached target [0;1;39mmulti-user.target[0m - Multi-User System.
+[[0;32m  OK  [0m] Reached target [0;1;39mgraphical.target[0m - Graphical Interface.
+[    6.724059] wireplumber[627]: [0;1;39mwp-internal-comp-loader: Loading profile 'main'[0m
+[    6.732067] systemd[1]: Reached target graphical.target - Graphical Interface.
+[    6.736041] systemd[1]: Starting atomos-testd.service - Answer the claims this image was built from...
+         Starting [0;1;39matomos-testd.service[0m - An…claims this image was built from...
+[    6.743134] dbus-daemon[513]: [system] Successfully activated service 'org.freedesktop.RealtimeKit1'
+[[0;32m  OK  [0m] Started [0;1;39matomos-realtime.service[0m - …server of the person at the screen.
+[    6.748862] systemd[1]: Started atomos-realtime.service - Grant realtime scheduling to the compositor and the sound server of the person at the screen.
+[    6.760047] atomos-realtime[638]: [0;1;39matomos-realtime: refused user 36398: a raised nice level is not granted: realtime scheduling alone is[0m
+[    6.764315] atomos-realtime[638]: [0;1;39matomos-realtime: refused user 36398: a raised nice level is not granted: realtime scheduling alone is[0m
+[    6.768172] atomos-realtime[638]: [0;1;39matomos-realtime: refused realtime scheduling to thread 640 of user 36398: user 36398 is at no seat's screen[0m
+[    6.776477] atomos-realtime[638]: [0;1;39matomos-realtime: refused realtime scheduling to thread 653 of user 36398: process 627 of user 36398 is neither the compositor of a session at a seat's screen nor that person's sound server[0m
+[    6.782346] atomos-realtime[638]: [0;1;39matomos-realtime: refused user 36398: a raised nice level is not granted: realtime scheduling alone is[0m
+[    6.786815] (mpositor)[641]: pam_unix(atomos-desktop:session): session opened for user ada(uid=36398) by (uid=0)
+[    6.790749] systemd-logind[516]: New session c1 of user ada.
+[[0;32m  OK  [0m] Started [0;1;39msession-c1.scope[0m - Session c1 of User ada.
+[    6.794668] atomos-realtime[638]: atomos-realtime: granted SCHED_RR at priority 20 to thread 657 of process 628, the sound server of user 36398
+[    6.798936] atomos-testd[645]: TESTD ok identity:image_id [atomos.project.yaml: machines.name:15]		took=0
+[    6.801952] atomos-testd[645]: TESTD ok identity:named [atomos.project.yaml: machines.name:15]		took=10
+[    6.805374] systemd[1]: Started session-c1.scope - Session c1 of User ada.
+[    6.812282] atomos-testd[645]: TESTD ok identity:hostnamectl [atomos.project.yaml: machines.name:15]		took=14
+[    6.849134] atomos-testd[645]: TESTD ok identity:issue [atomos.project.yaml: machines.name:15]		took=36
+[    6.856445] atomos-testd[645]: TESTD ok system:hostname/file [atomos.project.yaml: machines.name:15]		took=0
+[    6.860540] atomos-testd[645]: TESTD ok system:hostname/live [atomos.project.yaml: machines.name:15]		took=11
+[    6.864503] atomos-testd[645]: TESTD ok system:timezone/link [atomos.project.yaml: sites.timezone:19]		took=0
+[    6.867619] atomos-testd[645]: TESTD ok system:timezone/live [atomos.project.yaml: sites.timezone:19]		took=3
+[    6.870616] atomos-testd[645]: TESTD ok system:keyboard/file [keyboard:29]		took=0
+[    6.872792] atomos-testd[645]: TESTD ok system:keyboard/console [keyboard:29]		took=0
+[    6.876741] wireplumber[627]: [0;1;39mwp-device: SPA handle 'api.bluez5.enum.dbus' could not be loaded; is it installed?[0m
+[    6.880434] wireplumber[627]: [0;1;39ms-monitors: PipeWire's BlueZ SPA plugin is missing or broken. Bluetooth devices will not be supported.[0m
+[    6.884216] wireplumber[627]: [0;1;39mwp-device: SPA handle 'api.bluez5.midi.enum' could not be loaded; is it installed?[0m
+[    6.887603] wireplumber[627]: [0;1;39ms-monitors: PipeWire's BlueZ MIDI SPA missing or broken. Bluetooth not supported.[0m
+[    6.893481] wireplumber[627]: [0;1;38:5:185mpw.resource: can't create node: No such file or directory[0m
+[    6.896471] wireplumber[627]: [0;1;38:5:185mwp-node: failed to create node from factory 'spa-node-factory'[0m
+[    6.900185] wireplumber[627]: [0;1;39ms-monitors: Failed to create BLE MIDI server.[0m
+[    6.903582] wireplumber[627]: [0;1;39mwp-device: SPA handle 'api.libcamera.enum.manager' could not be loaded; is it installed?[0m
+[    6.909934] wireplumber[627]: [0;1;39ms-monitors-libcamera: PipeWire's libcamera SPA plugin is missing or broken. Some camera types may not be supported.[0m
+[    6.918123] atomos-compositor[641]: the consoles are switched by logind alone: a request of the console's own kind (VT_ACTIVATE among them) ends the compositor
+[    6.922155] atomos-compositor[641]: a failure in one client's request ends that client alone: built to unwind
+[    6.939095] atomos-compositor[641]: the keyboard's layout is us on pc105, options compose:menu
+[    6.945622] wireplumber[627]: [0;1;39mwp-pw-obj-mixin: <WpNode:0x55c634fb4df0> ignoring set_param on already destroyed objects[0m
+[    6.949130] wireplumber[627]: [0;1;39mwp-pw-obj-mixin: <WpNode:0x55c634fb4df0> ignoring set_param on already destroyed objects[0m
+[    6.953156] wireplumber[627]: [0;1;39mwp-pw-obj-mixin: <WpNode:0x55c634fb8300> ignoring set_param on already destroyed objects[0m
+[    6.956633] atomos-testd[645]: TESTD ok system:keyboard/live [keyboard:29]		took=88
+[    6.958952] wireplumber[627]: [0;1;39mwp-pw-obj-mixin: <WpNode:0x55c634fb8300> ignoring set_param on already destroyed objects[0m
+[    6.979394] atomos-testd[645]: TESTD ok system:keyboard/compiled_once [keyboard:29]		took=26
+[    6.985308] atomos-testd[645]: TESTD ok system:locale/file [locale:30]		took=0
+[    6.987760] atomos-testd[645]: TESTD ok system:locale/live [locale:30]		took=3
+[    6.990180] atomos-testd[645]: TESTD ok system:locale/compiled [locale:30]		took=1
+[    6.992630] atomos-testd[645]: TESTD ok system:locale/single [locale:30]		took=0
+[    6.995016] atomos-testd[645]: TESTD ok system:root/no_password [(always):-]		took=3
+[    6.998024] atomos-testd[645]: TESTD ok system:services/no_start_policy [(always):-]		took=10
+[    7.001056] atomos-testd[645]: TESTD ok packages:installed/socat [packages:35]		took=0
+[    7.010281] atomos-testd[645]: TESTD ok packages:tooling_absent [(always):-]		took=11
+[    7.022277] atomos-testd[645]: TESTD ok users:exists/ada [users.name:12]		took=11
+[    7.025775] atomos-testd[645]: TESTD ok users:shell/ada [users.shell:13]		took=3
+[    7.039528] atomos-testd[645]: TESTD ok users:no_password/ada [users.name:12]		took=13
+[    7.049185] runuser[718]: pam_unix(runuser:session): session opened for user ada(uid=36398) by (uid=0)
+[    7.058179] runuser[718]: pam_unix(runuser:session): session closed for user ada
+[    7.062540] atomos-testd[645]: TESTD ok users:runs_as/ada [users.name:12]		took=23
+[    7.074700] atomos-testd[645]: TESTD ok networks:backend [networks.network:7]		took=12
+[    7.096866] atomos-testd[645]: TESTD ok networks:root_only [networks.network:7]		took=22
+[    7.117223] atomos-testd[645]: TESTD ok networks:configured/lan [networks.network:7]		took=20
+[    7.138115] atomos-testd[645]: TESTD ok networks:address/lan [networks.address:7:14]		took=20
+[    7.161501] atomos-testd[645]: TESTD ok networks:asks_again/lan [networks.address:7:14]		took=23
+[    7.181573] atomos-testd[645]: TESTD ok networks:up/lan [networks.address:7:14]		took=20
+[    7.194122] atomos-testd[645]: TESTD ok networks:on_port/lan [networks.socket:8]		took=12
+[    7.198083] atomos-testd[645]: TESTD ok dns:the_machine_is_told_where_to_ask [networks.role:7]		took=0
+[    7.201213] atomos-testd[645]: TESTD ok dns:everybody_may_read_where_to_ask [networks.role:7]		took=0
+[    7.204420] atomos-testd[645]: TESTD ok time:kept [time:-]		took=10
+[    7.225770] atomos-testd[645]: TESTD ok time:steerer_alone [time:-]		took=21
+[    7.236048] atomos-compositor[641]: pci id for fd 15: 1234:1111, driver (null)
+[    7.239177] atomos-compositor[641]: pci id for fd 16: 1234:1111, driver (null)
+[    7.241424] atomos-compositor[641]: kmsro: driver missing
+[    7.247520] atomos-testd[645]: TESTD ok time:synchroniser_unprivileged [time:-]		took=21
+[    7.288408] atomos-testd[645]: TESTD ok media:sound/starts_for_a_person [desktop:34:3]		took=0
+[    7.308849] atomos-testd[645]: TESTD ok media:sound/confined/pipewire.service [desktop:34:3]		took=20
+[    7.312373] atomos-compositor[641]: DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): 51 formats and modifiers, sampled on the DRM device 226:0
+[    7.316774] atomos-compositor[641]: a client is charged only the processor time its requests used: the hypervisor's time left out, the processors' steal not measured here; memory stalls left out as far as the thread spent them in the kernel, the control group's stalls from /sys/fs/cgroup/user.slice/user-36398.slice/session-c1.scope/memory.pressure
+[    7.332611] atomos-compositor[641]: serving wayland-1 on Virtual-1, 1280x800 at 74.994 Hz
+[    7.335550] atomos-compositor[641]: the input device Power Button (event1) is the session's
+[    7.337888] atomos-compositor[641]: the input device AT Translated Set 2 keyboard (event0) is the session's
+[    7.340659] atomos-compositor[641]: the input device VirtualPS/2 VMware VMMouse (event4) is the session's
+[    7.343326] atomos-compositor[641]: the input device VirtualPS/2 VMware VMMouse (event3) is the session's
+[    7.346156] atomos-testd[645]: TESTD ok media:sound/confined/wireplumber.service [desktop:34:3]		took=31
+[    7.349101] atomos-compositor[641]: the firmware's logo, 193x58 at 543,371, is the handover frame's
+[    7.351688] atomos-compositor[641]: [0;1;38:5:185mdraws with softpipe on /dev/dri/card0, in software: every frame costs the processor[0m
+[    7.355093] atomos-compositor[641]: Virtual-1: RHT QEMU Monitor, 1280x800 at 74.994 Hz, scale 1
+[    7.357584] atomos-compositor[641]: no client of the compositor's own to wait for: the screen is revealed from its first frame
+[    7.361582] systemd[593]: Reached target graphical-session.target - Current graphical user session.
+[    7.364290] systemd[593]: Starting app-de.ts13.atomos.ArchiveManager.service - atomos-archive-manager, an app of the atomos Desktop...
+[    7.367774] systemd[593]: Starting app-de.ts13.atomos.Calculator.service - atomos-calculator, an app of the atomos Desktop...
+[    7.380191] systemd[593]: Starting app-de.ts13.atomos.Camera.service - atomos-camera, an app of the atomos Desktop...
+[    7.392152] systemd[593]: Starting app-de.ts13.atomos.Clocks.service - atomos-clocks, an app of the atomos Desktop...
+[    7.476648] atomos-testd[645]: TESTD ok media:sound/confined/pipewire-pulse.service [desktop:34:3]		took=135
+[    7.510031] systemd[593]: Starting app-de.ts13.atomos.Console.service - atomos-console, an app of the atomos Desktop...
+[    7.521667] su[840]: [0;1;39m(to daemon) root on none[0m
+[    7.527201] su[840]: pam_unix(su:session): session opened for user daemon(uid=1) by (uid=0)
+[    7.535220] systemd[593]: Starting app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop...
+[    7.538392] systemd[1]: Created slice user-1.slice - User Slice of UID 1.
+[    7.540486] systemd[593]: Starting app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop...
+[    7.544186] systemd[593]: Starting app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop...
+[    7.548090] systemd[593]: Starting app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop...
+[    7.551524] systemd[593]: Starting app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop...
+[[0;32m  OK  [0m] Created slice [0;1;39muser-1.slice[0m - User Slice of UID 1.
+[    7.555437] systemd[593]: Starting atomos-clocks-alarms.service - The Clocks' alarms and timers, rung while the Clocks are closed...
+[    7.563495] systemd[593]: Starting atomos-secret-service.service - The person's secrets, atomos's own Secret Service...
+[    7.566546] systemd[593]: Started app-de.ts13.atomos.Calculator.service - atomos-calculator, an app of the atomos Desktop.
+[    7.571135] systemd[593]: Started app-de.ts13.atomos.Camera.service - atomos-camera, an app of the atomos Desktop.
+[    7.575497] systemd[593]: Started app-de.ts13.atomos.ArchiveManager.service - atomos-archive-manager, an app of the atomos Desktop.
+[    7.579001] systemd[1]: Starting user-runtime-dir@1.service - User Runtime Directory /run/user/1...
+         Starting [0;1;39muser-runtime-dir@1.servic…[0mer Runtime Directory /run/user/1...
+[    7.597674] systemd[1]: Finished user-runtime-dir@1.service - User Runtime Directory /run/user/1.
+[[0;32m  OK  [0m] Finished [0;1;39muser-runtime-dir@1.servic…[0mUser Runtime Directory /run/user/1.
+         Starting [0;1;39muser@1.service[0m - User Manager for UID 1...
+[    7.608292] systemd[1]: Starting user@1.service - User Manager for UID 1...
+[    7.630242] (systemd)[859]: pam_unix(systemd-user:session): session opened for user daemon(uid=1) by daemon(uid=0)
+[    7.685005] systemd[593]: Started atomos-secret-service.service - The person's secrets, atomos's own Secret Service.
+[    7.692652] atomos-secret-service[853]: atomos-secret-service: serves the person's 0 secrets in 1 collections, as org.freedesktop.secrets on the session bus and on /run/user/36398/atomos-secret-service/socket
+[    7.720434] systemd[593]: Started atomos-clocks-alarms.service - The Clocks' alarms and timers, rung while the Clocks are closed.
+[    7.757137] systemd[593]: Started app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop.
+[    7.764427] systemd-logind[516]: New session 2 of user daemon.
+[    7.768098] systemd[593]: Started app-de.ts13.atomos.Clocks.service - atomos-clocks, an app of the atomos Desktop.
+[    7.777932] atomos-compositor[641]: the pointer is drawn into the frames: Virtual-1 has no cursor plane that scans ARGB8888
+[    7.781157] atomos-compositor[641]: the privileged interfaces are served as de.ts13.atomos.Compositor on the session's bus
+[    7.788552] systemd[593]: Started app-de.ts13.atomos.Console.service - atomos-console, an app of the atomos Desktop.
+[    7.845798] systemd[593]: Started app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop.
+[    7.882308] systemd[859]: Queued start job for default target default.target.
+[    7.901107] systemd[859]: Created slice app.slice - User Application Slice.
+[    7.903596] systemd[859]: Created slice session.slice - User Core Session Slice.
+[    7.906108] systemd[859]: atomos-desktop.path - The atomos Desktop's compositor, serving skipped, unmet condition check ConditionUser=ada
+[    7.909681] systemd[859]: Reached target paths.target - Paths.
+[    7.911537] systemd[859]: Reached target timers.target - Timers.
+[    7.913837] systemd[859]: Starting dbus.socket - D-Bus User Message Bus Socket...
+[    7.920133] systemd[859]: pipewire-pulse.socket - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!@system
+[    7.927638] systemd[859]: pipewire.socket - PipeWire Multimedia System Sockets skipped, unmet condition check ConditionUser=!@system
+[    7.936504] systemd[859]: Starting ssh-agent.socket - OpenSSH Agent socket...
+[    7.944890] systemd[593]: Started app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop.
+[    7.951324] systemd[859]: Listening on dbus.socket - D-Bus User Message Bus Socket.
+[    7.956799] systemd[593]: Started app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop.
+[[0;32m  OK  [0m] Started [0;1;39muser@1.service[0m - User Manager for UID 1.
+[    7.975277] systemd[859]: Listening on ssh-agent.socket - OpenSSH Agent socket.
+[    7.979793] systemd[859]: Reached target sockets.target - Sockets.
+[[0;32m  OK  [0m] Started [0;1;39msession-c2.scope[0m - Session c2 of User daemon.
+[    7.982708] systemd[859]: Reached target basic.target - Basic System.
+[    7.987275] systemd[1]: Started user@1.service - User Manager for UID 1.
+[    7.989191] systemd[1]: Started session-c2.scope - Session c2 of User daemon.
+[    7.991308] systemd[859]: Starting dbus.service - D-Bus User Message Bus...
+[    7.993320] systemd[859]: pipewire.service - PipeWire Multimedia Service skipped, unmet condition check ConditionUser=!@system
+[    7.996571] systemd[859]: [0;1;39mfilter-chain.service: Bound to unit pipewire.service, but unit isn't active.[0m
+[    7.999516] systemd[859]: [0;1;38:5:185mDependency failed for filter-chain.service - PipeWire filter chain daemon.[0m
+[    8.003021] systemd[859]: [0;1;39mfilter-chain.service: Job filter-chain.service/start failed with result 'dependency'.[0m
+[    8.006186] systemd[859]: wireplumber.service - Multimedia Service Session Manager skipped, unmet condition check ConditionUser=!@system
+[    8.015142] systemd[859]: pipewire-pulse.service - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!@system
+[    8.018248] systemd[859]: Reached target default.target - Main User Target.
+[    8.042483] systemd[593]: Started app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop.
+[    8.047960] systemd[593]: Reached target atomos-desktop.target - The atomos Desktop's session.
+[    8.052207] systemd[859]: Started dbus.service - D-Bus User Message Bus.
+[    8.056638] systemd[859]: Startup finished in 288ms.
+[    8.108095] atomos-compositor[641]: [0;1;39mthe frames of Virtual-1 are timed by the fences of their buffers[0m
+[    8.111920] su[840]: pam_unix(su:session): session closed for user daemon
+[    8.117519] systemd[1]: session-c2.scope: Deactivated successfully.
+[    8.126868] atomos-testd[645]: TESTD ok media:sound/not_for_system_accounts/daemon [desktop:34:3]		took=650
+[    8.135952] su[915]: [0;1;39m(to nobody) root on none[0m
+[    8.138736] su[915]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[[0;32m  OK  [0m] Created slice [0;1;39muser-65534.slice[0m - User Slice of UID 65534.
+[    8.148206] systemd[1]: Created slice user-65534.slice - User Slice of UID 65534.
+         Starting [0;1;39muser-runtime-dir@65534.se…[0muntime Directory /run/user/65534...
+[    8.154112] systemd[1]: Starting user-runtime-dir@65534.service - User Runtime Directory /run/user/65534...
+[    8.197654] systemd[1]: Finished user-runtime-dir@65534.service - User Runtime Directory /run/user/65534.
+[[0;32m  OK  [0m] Finished [0;1;39muser-runtime-dir@65534.se…[0m Runtime Directory /run/user/65534.
+         Starting [0;1;39muser@65534.service[0m - User Manager for UID 65534...
+[    8.210483] systemd[1]: Starting user@65534.service - User Manager for UID 65534...
+[    8.232948] (systemd)[921]: pam_unix(systemd-user:session): session opened for user nobody(uid=65534) by nobody(uid=0)
+[    8.239044] systemd-logind[516]: New session 3 of user nobody.
+[    8.322017] systemd[921]: Queued start job for default target default.target.
+[    8.341234] systemd[921]: Created slice app.slice - User Application Slice.
+[    8.344910] systemd[921]: Created slice session.slice - User Core Session Slice.
+[    8.348095] systemd[921]: atomos-desktop.path - The atomos Desktop's compositor, serving skipped, unmet condition check ConditionUser=ada
+[    8.356269] systemd[921]: Reached target paths.target - Paths.
+[    8.358214] systemd[921]: Reached target timers.target - Timers.
+[    8.360089] systemd[921]: Starting dbus.socket - D-Bus User Message Bus Socket...
+[    8.362370] systemd[921]: pipewire-pulse.socket - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!nobody
+[    8.368284] systemd[921]: pipewire.socket - PipeWire Multimedia System Sockets skipped, unmet condition check ConditionUser=!nobody
+[    8.371844] systemd[921]: Starting ssh-agent.socket - OpenSSH Agent socket...
+[    8.379675] systemd[921]: Listening on ssh-agent.socket - OpenSSH Agent socket.
+[    8.382619] systemd[921]: Listening on dbus.socket - D-Bus User Message Bus Socket.
+[    8.385138] systemd[921]: Reached target sockets.target - Sockets.
+[[0;32m  OK  [0m] Started [0;1;39muser@65534.service[0m - User Manager for UID 65534.
+[    8.389624] systemd[921]: Reached target basic.target - Basic System.
+[    8.392875] systemd[1]: Started user@65534.service - User Manager for UID 65534.
+[[0;32m  OK  [0m] Started [0;1;39msession-c3.scope[0m - Session c3 of User nobody.
+[    8.399231] systemd[921]: Starting dbus.service - D-Bus User Message Bus...
+[    8.403459] systemd[921]: pipewire.service - PipeWire Multimedia Service skipped, unmet condition check ConditionUser=!nobody
+[    8.412604] systemd[921]: [0;1;39mfilter-chain.service: Bound to unit pipewire.service, but unit isn't active.[0m
+[    8.419830] systemd[921]: [0;1;38:5:185mDependency failed for filter-chain.service - PipeWire filter chain daemon.[0m
+[    8.423383] systemd[921]: [0;1;39mfilter-chain.service: Job filter-chain.service/start failed with result 'dependency'.[0m
+[    8.426679] systemd[921]: wireplumber.service - Multimedia Service Session Manager skipped, unmet condition check ConditionUser=!nobody
+[    8.430314] systemd[921]: pipewire-pulse.service - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!nobody
+[    8.434743] systemd[921]: Reached target default.target - Main User Target.
+[    8.437405] systemd[1]: Started session-c3.scope - Session c3 of User nobody.
+[    8.439658] systemd[921]: Started dbus.service - D-Bus User Message Bus.
+[    8.441942] systemd[921]: Startup finished in 166ms.
+[    8.484087] su[915]: pam_unix(su:session): session closed for user nobody
+[    8.499210] systemd[1]: session-c3.scope: Deactivated successfully.
+[    8.504624] atomos-testd[645]: TESTD ok media:sound/not_for_system_accounts/nobody [desktop:34:3]		took=368
+[    8.512082] atomos-testd[645]: TESTD ok media:gstreamer/playback [desktop:34:3]		took=0
+[    8.515103] atomos-testd[645]: TESTD ok media:gstreamer/pipewire [desktop:34:3]		took=0
+[    8.522298] atomos-testd[645]: TESTD ok media:gstreamer/gtk4 [desktop:34:3]		took=0
+[    8.528656] atomos-testd[645]: TESTD ok media:gstreamer/va [atomos.project.yaml: proprietary:10]		took=0
+[    8.532460] atomos-testd[645]: TESTD ok media:gstreamer/libav [atomos.project.yaml: proprietary:10]		took=0
+[    8.536106] atomos-testd[645]: TESTD elsewhere firewall:no_echo/lan [firewall:-]	an echo is sent from a network, and what the kernel would answer is not what the ruleset lets reach it	took=0
+[    8.544461] atomos-testd[645]: TESTD ok firewall:ceiling/concurrent [firewall:-]		took=10
+[    8.547500] atomos-testd[645]: TESTD ok firewall:ceiling/new [firewall:-]		took=12
+[    8.550353] atomos-testd[645]: TESTD ok firewall:limit/lan/tcp/22 [networks.network:7]		took=15
+[    8.557643] atomos-testd[645]: TESTD elsewhere firewall:answers/lan [networks.network:7]	what answers is asked as a stranger on a network asks, by scanning and speaking to it, and not of the machine's own tables	took=0
+[    8.567516] atomos-testd[645]: TESTD ok firewall:connection_table [firewall:-]		took=11
+[    8.573505] atomos-testd[645]: TESTD elsewhere traffic:encrypted [networks.network:7]	what crossed the wires is read by the run that captured it, once every round is over	took=0
+[    8.589728] atomos-testd[645]: TESTD ok firewall:before_the_network [firewall:-]		took=40
+[    8.694218] atomos-compositor[641]: the content was revealed over 831 ms in 4 frames
+[    9.072371] atomos-system-m[849]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[    9.087131] atomos-system-s[850]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[    9.128457] atomos-archive-[814]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[    9.152541] atomos-sound-re[848]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[    9.180509] atomos-camera[822]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[    9.208496] atomos-files[847]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[    9.226250] atomos-text-edi[851]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[    9.240479] atomos-console[827]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[    9.444596] atomos-calculat[815]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[    9.488442] atomos-clocks[825]: [0;1;38:5:185mUnable to acquire the address of the accessibility bus: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.a11y.Bus was not provided by any .service files. If you are attempting to run GTK without a11y support, GTK_A11Y should be set to 'none'.[0m
+[    9.908724] atomos-system-settings[850]: [0;1;39ma setting's service could not be followed: the service could not be asked: the service's socket failed: Could not connect: No such file or directory[0m
+[    9.915412] atomos-system-settings[850]: [0;1;39ma setting's service could not be followed: the service could not be asked: the service's socket failed: Could not connect: No such file or directory[0m
+[   11.020340] atomos-testd[645]: TESTD ok ingress:verdicts [networks.role:7:14]	a frame passed costs 228 ns, a frame dropped 185 ns; 600000 frames from made-up sources made 1189 records of broadcasters and 19 of newcomers in 1450 ms; stopped and continued, a run of 1000000 a stop fell into in round 1 was cut short once and made again to its verdict, and 93103 runs of one none of the 110 times a stop fell into one, of 149 stops	took=2425
+[   11.036089] atomos-testd[645]: TESTD ok ingress:privilege_unheld [networks.role:7:14]		took=18
+[   11.075666] atomos-testd[645]: TESTD ok ingress:attached/lan [networks.role:7:14]		took=41
+[   11.082990] atomos-testd[645]: TESTD ok desktop:manual/desktop/index.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/index.html is there with the 35 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=2
+[   11.097368] atomos-testd[645]: TESTD ok desktop:manual/desktop/shell.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/shell.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=0
+[   11.111777] atomos-testd[645]: TESTD ok desktop:manual/desktop/calculator.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/calculator.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=4
+[   11.128133] atomos-testd[645]: TESTD ok desktop:manual/desktop/clocks.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/clocks.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=6
+[   11.137860] atomos-testd[645]: TESTD ok desktop:manual/desktop/sound-recorder.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/sound-recorder.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=0
+[   11.148195] atomos-testd[645]: TESTD ok desktop:manual/desktop/archive-manager.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/archive-manager.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=0
+[   11.157783] atomos-testd[645]: TESTD ok desktop:manual/desktop/files.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/files.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=1
+[   11.166637] atomos-testd[645]: TESTD ok desktop:manual/desktop/text-editor.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/text-editor.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=0
+[   11.175628] atomos-testd[645]: TESTD ok desktop:manual/desktop/system-monitor.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/system-monitor.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=0
+[   11.191798] atomos-testd[645]: TESTD ok desktop:manual/desktop/settings.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/settings.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=0
+[   11.203728] atomos-testd[645]: TESTD ok desktop:manual/desktop/console.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/console.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=0
+[   11.215246] atomos-testd[645]: TESTD ok desktop:manual/desktop/camera.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/camera.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=3
+[   11.223887] atomos-testd[645]: TESTD ok desktop:manual/desktop/weather.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/weather.html is there with the 24 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=5
+[   11.232979] atomos-testd[645]: TESTD ok desktop:manual/desktop/document-scanner.html [desktop:34:3]	/usr/share/doc/atomos/html/desktop/document-scanner.html is there with the 23 files it loads or links to and its search index, /usr/share/doc/atomos/html/searchindex-31f4d8d1.js	took=0
+[!p]104[?7h[6n[32766;32766H[6n[   11.249457] atomos-testd[645]: TESTD ok desktop:opens/text/html [desktop:34:3]	text/html opens in chromium.desktop (/usr/share/applications/chromium.desktop), which runs /usr/bin/chromium, the default /usr/share/applications/mimeapps.list names	took=0
+[   11.261383] atomos-testd[645]: TESTD ok desktop:no-kiosk [desktop:34:3]		took=28
+[   11.264606] atomos-testd[645]: TESTD ok desktop:screen/console [desktop:34:3]		took=1
+[   11.267695] atomos-testd[645]: TESTD elsewhere ssh:reachable/lan [ssh.reachable_from:17]	a port is approached from a network, and asking this machine whether it is listening is a different question	took=0
+[   11.278932] atomos-testd[645]: TESTD elsewhere ssh:audited/lan [ssh.reachable_from:17]	an SSH server is audited as a client meets it, from a network, and not by reading its configuration	took=0
+[   11.286371] atomos-testd[645]: TESTD ok ssh:allowed/ada [ssh.users.user:19]		took=38
+[   11.296173] atomos-testd[645]: TESTD ok ssh:key/ada/0 [ssh.users.keys:21]		took=0
+[   11.299291] atomos-testd[645]: TESTD ok ssh:allowed/root [ssh.users.user:22]		took=33
+[   11.309390] atomos-testd[645]: TESTD ok ssh:generated_key/root [ssh.users.keys:23]		took=0
+[   11.318165] atomos-testd[645]: TESTD elsewhere ssh:logs_in/root [ssh.users.keys:23]	an account logs in as the operator does, from a network, with the key the build made it, which the machine holds no private half of	took=0
+[   11.333274] atomos-testd[645]: TESTD ok ssh:root_by_key_only [ssh.users.user:22]		took=23
+[   11.348074] atomos-testd[645]: TESTD ok ssh:host_key_ed25519 [ssh:-]		took=24
+[   11.350639] sshd-session[1185]: Connection from 127.0.0.1 port 51194 on 127.0.0.1 port 22 rdomain ""
+[   11.353766] sshd-session[1185]: Connection closed by 127.0.0.1 port 51194 [preauth]
+[   11.357531] sshd[587]: srclimit_penalise: ipv4: new 127.0.0.1/32 deferred penalty of 1 seconds for penalty: connections without attempting authentication
+[   11.362604] atomos-testd[645]: TESTD ok ssh:host_key_agent [ssh:-]		took=101
+[   11.426407] atomos-testd[645]: TESTD ok ssh:host_key_withheld [ssh:-]		took=66
+[   11.471923] atomos-testd[645]: TESTD ok ssh:host_key_sealed [ssh:-]		took=45
+[   11.502679] atomos-testd[645]: TESTD ok ssh:sealed_moment_closed [ssh:-]		took=30
+[   11.570435] atomos-testd[645]: TESTD ok ssh:policy [ssh:-]		took=67
+[   11.582933] atomos-testd[645][   11.594308] atomos-testd[645]: TESTD ok state:in_memory/var/lib/systemd/timers [pools:-]		took=11
+[   11.607288] atomos-testd[645]: TESTD ok boot:machine_id_kept [target:4]		took=12
+[   11.607390] atomos-testd[645]: TESTD ok journal:no_log_files [journal:-]		took=0
+[!p]104[?7h[6n[32766;32766H[6n[   11.631783] atomos-testd[645]: TESTD ok journal:not_forwarded [journal:-]		took=24
+[   11.658260] atomos-testd[645]: TESTD ok journal:read_whole [journal:-]		took=23
+[   11.686255] atomos-testd[645]: TESTD ok journal:compressed [journal:-]		took=27
+[   11.711280] atomos-testd[645]: TESTD ok journal:in_memory_at_most [journal:-]		took=24
+[   11.766746] atomos-testd[645]: TESTD ok journal:kept [pools:-]		took=10
+[   11.766950] atomos-testd[645]: TESTD ok journal:readable_by_adm [pools:-]		took=0
+[   11.767324] atomos-testd[645]: TESTD elsewhere output:built/uki [target:4]	what the build produced is beside the build, and a running machine cannot see it	took=0
+[   11.768489] atomos-testd[645]: TESTD ok target:recorded [target:4]		took=0
+[   11.800745] systemd[1]: tmp-tmp.tTWPXgRHUk.mount: Deactivated successfully.
+[   11.816123] atomos-testd[645]: TESTD ok target:root/verified [target:4]		took=44
+[   11.892254] atomos-testd[645]: TESTD ok target:root/hash [target:4]		took=78
+[   11.953219] atomos-testd[645]: TESTD ok target:root/parity [target:4]		took=60
+[   12.011469] atomos-testd[645]: TESTD ok target:root/slot [target:4]		took=58
+[   12.065856] atomos-testd[645]: TESTD ok target:root/hash_driver [target:4]		took=54
+[   12.073273] atomos-testd[645]: TESTD ok target:vm/serial_console [target:4]		took=0
+[   12.116998] atomos-testd[645]: TESTD ok updates:slot [target:4]		took=43
+[   12.140233] atomos-testd[645]: TESTD ok updates:blessed [target:4]		took=23
+[   12.173496] atomos-testd[645]: TESTD ok updates:unpinned [target:4]		took=33
+[   12.187632] atomos-testd[645]: TESTD ok hardening:syncookies [hardening:-]		took=11
+[   12.202853] atomos-testd[645]: TESTD ok hardening:rp_filter/all [hardening:-]		took=12
+[   12.213770] atomos-testd[645]: TESTD ok hardening:rp_filter/default [hardening:-]		took=11
+[   12.220336] atomos-testd[645]: TESTD ok hardening:arp_filter/all [hardening:-]		took=4
+[   12.228190] atomos-testd[645]: TESTD ok hardening:arp_filter/default [hardening:-]		took=10
+[   12.241505] atomos-testd[645]: TESTD ok hardening:redirects/accept [hardening:-]		took=13
+[   12.249244] atomos-testd[645]: TESTD ok hardening:redirects/send [hardening:-]		took=3
+[   12.256116] atomos-testd[645]: TESTD ok hardening:source_route [hardening:-]		took=10
+[   12.265433] atomos-testd[645]: TESTD ok hardening:martians [hardening:-]		took=10
+[   12.272420] atomos-testd[645]: TESTD ok hardening:aslr [hardening:-]		took=6
+[   12.277989] atomos-testd[645]: TESTD ok hardening:kptr [hardening:-]		took=3
+[   12.286752] atomos-testd[645]: TESTD ok hardening:dmesg [hardening:-]		took=10
+[   12.301295] atomos-testd[645]: TESTD ok hardening:ipv6/all [hardening:-]		took=12
+[   12.310075] atomos-testd[645]: TESTD ok hardening:ipv6/default [hardening:-]		took=10
+[   12.322978] atomos-testd[645]: TESTD ok hardening:martians/default [hardening:-]		took=12
+[   12.336074] atomos-testd[645]: TESTD ok hardening:icmp/broadcasts [hardening:-]		took=13
+[   12.341971] atomos-testd[645]: TESTD ok hardening:icmp/bogus [hardening:-]		took=1
+[   12.352204] atomos-testd[645]: TESTD ok hardening:ptrace [hardening:-]		took=10
+[   12.366280] atomos-testd[645]: TESTD ok hardening:core_dumps [hardening:-]		took=13
+[   12.376052] atomos-testd[645]: TESTD ok hardening:core_dumps/setuid [hardening:-]		took=10
+[   12.390235] atomos-testd[645]: TESTD ok hardening:ldisc_autoload [hardening:-]		took=13
+[   12.399428] atomos-testd[645]: TESTD ok hardening:kexec [hardening:-]		took=10
+[   12.412233] atomos-testd[645]: TESTD ok hardening:panic/reboots [hardening:-]		took=10
+[   12.425278] atomos-testd[645]: TESTD ok hardening:sysrq [hardening:-]		took=10
+[   12.438192] atomos-testd[645]: TESTD ok hardening:bpf/unprivileged [hardening:-]		took=12
+[   12.450884] atomos-testd[645]: TESTD ok hardening:bpf/jit [hardening:-]		took=12
+[   12.465763] atomos-testd[645]: TESTD ok hardening:perf [hardening:-]		took=11
+[   12.476534] atomos-testd[645]: TESTD ok hardening:protected/fifos [hardening:-]		took=11
+[   12.486687] atomos-testd[645]: TESTD ok hardening:protected/regular [hardening:-]		took=10
+[   12.501099] atomos-testd[645]: TESTD ok hardening:protected/symlinks [hardening:-]		took=13
+[   12.511349] atomos-testd[645]: TESTD ok hardening:protected/hardlinks [hardening:-]		took=10
+[   12.520408] atomos-testd[645]: TESTD ok hardening:tiocsti [hardening:-]		took=10
+[   12.533302] atomos-testd[645]: TESTD ok hardening:userfaultfd [hardening:-]		took=12
+[   12.542646] systemd[1]: proc-sys-fs-binfmt_misc.automount: Got automount request for /proc/sys/fs/binfmt_misc, triggered by 1608 (sysctl)
+[   12.546692] systemd[1]: Mounting proc-sys-fs-binfmt_misc.mount - Arbitrary Executable File Formats File System...
+[   12.588565] systemd[1]: Mounted proc-sys-fs-binfmt_misc.mount - Arbitrary Executable File Formats File System.
+[   12.650682] atomos-testd[645]: TESTD ok hardening:redirects/accept/everywhere [hardening:-]		took=117
+[   12.722543] atomos-testd[645]: TESTD ok hardening:redirects/send/everywhere [hardening:-]		took=68
+[   12.771480] atomos-testd[645]: TESTD ok hardening:redirects/secure/everywhere [hardening:-]		took=47
+[   12.794300] atomos-testd[645]: TESTD ok hardening:not_periodic/apt-daily.timer [hardening:-]		took=23
+[   12.817830] atomos-testd[645]: TESTD ok hardening:not_periodic/apt-daily-upgrade.timer [hardening:-]		took=23
+[   12.841611] atomos-testd[645]: TESTD ok hardening:not_periodic/dpkg-db-backup.timer [hardening:-]		took=20
+
+atomos 0.1.0 bounded ttyS0
+
+bounded login: [   13.509401] atomos-time[614]: [0;1;39matomos-time: the clock stepped by 1017664219 nanoseconds[0m
+[   13.520485] atomos-time[614]: atomos-time: the clock is now synchronised, no leap second ahead
+[   14.508665] atomos-time[612]: atomos-time: the clock is synchronised, within 579 microseconds
+[   14.517834] systemd[1]: Finished atomos-time-wait.service - Wait until the kernel says the clock is set.
+[   14.523664] systemd[1]: Reached target time-sync.target - System Time Synchronized.
+[   14.532488] systemd[1]: Started atomos-memory-errors.timer - Check the memory controllers' error counters every day.
+[   14.539979] systemd[1]: Started atomos-time-retain-journal.timer - Keep the journal for the security evidence's period by the clock the time service set, every hour.
+[   14.548255] systemd[1]: Started fstrim.timer - Discard unused filesystem blocks once a week.
+[   14.551308] systemd[1]: Reached target timers.target - Timer Units.
+[   15.805585] atomos-camera[822]: [0;1;38:5:185mthe camera is shown once the system has a camera portal: the session bus has no Camera portal: no connection owns org.freedesktop.portal.Desktop, and the bus can start none: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name org.freedesktop.portal.Desktop was not provided by any .service files[0m
+[   15.832354] atomos-camera[822]: the window's state: unserved
+[   16.046943] atomos-testd[645]: TESTD ok hardening:no_private_keys [hardening:-]		took=3201
+[   16.074086] atomos-testd[645]: TESTD ok hardening:no_snakeoil [hardening:-]		took=27
+[   16.084962] atomos-testd[645]: TESTD ok hardening:modules/signed_only [hardening:-]		took=0
+[   16.092889] atomos-testd[645]: TESTD ok hardening:modules/lockdown [hardening:-]		took=0
+[   16.100892] atomos-testd[645]: TESTD ok hardening:modules/blocked [hardening:-]		took=0
+[   16.159478] atomos-testd[645]: TESTD ok hardening:blocked/not_squashfs [hardening:-]		took=85
+[   16.179688] systemd[1]: NetworkManager-dispatcher.service: Deactivated successfully.
+[   16.243604] atomos-testd[645]: TESTD ok hardening:not_shipped/protocols [hardening:-]		took=84
+[   16.320270] atomos-testd[645]: TESTD ok hardening:not_shipped/firewire [hardening:-]		took=76
+[   16.378593] atomos-testd[645]: TESTD ok hardening:not_shipped/filesystems [hardening:-]		took=58
+[   16.432339] atomos-testd[645]: TESTD ok hardening:not_shipped/test_drivers [hardening:-]		took=53
+[   17.398208] atomos-console[827]: [0;1;38:5:185ma shell could not be started: the host's service did not answer: GDBus.Error:org.freedesktop.DBus.Error.ServiceUnknown: The name de.ts13.atomos.ConsoleHost was not provided by any .service files[0m
+[   18.376905] systemd[1]: Stopping user@1.service - User Manager for UID 1...
+[   18.379662] systemd[859]: Activating special unit exit.target...
+[   18.387601] systemd[859]: Stopped target default.target - Main User Target.
+[   18.397985] systemd[859]: Stopping dbus.service - D-Bus User Message Bus...
+[   18.404881] systemd[859]: Stopped dbus.service - D-Bus User Message Bus.
+[   18.407008] systemd[859]: Removed slice session.slice - User Core Session Slice.
+[   18.407091] systemd[859]: Stopped target basic.target - Basic System.
+[   18.407464] systemd[859]: Stopped target paths.target - Paths.
+[   18.414063] systemd[859]: Stopped target sockets.target - Sockets.
+[   18.414148] systemd[859]: Stopped target timers.target - Timers.
+[   18.428743] systemd[859]: Closed dbus.socket - D-Bus User Message Bus Socket.
+[   18.444336] systemd[859]: Stopping ssh-agent.socket - OpenSSH Agent socket...
+[   18.516113] systemd[859]: Closed ssh-agent.socket - OpenSSH Agent socket.
+[   18.517158] systemd[859]: Removed slice app.slice - User Application Slice.
+[   18.517406] systemd[859]: Reached target shutdown.target - Shutdown.
+[   18.517978] systemd[859]: Finished systemd-exit.service - Exit the Session.
+[   18.518131] systemd[859]: Reached target exit.target - Exit the Session.
+[   18.537749] systemd-logind[516]: Removed session 2.
+[   18.543038] systemd[1]: Stopping user@65534.service - User Manager for UID 65534...
+[   18.544988] systemd[921]: Activating special unit exit.target...
+[   18.547013] systemd[921]: Stopped target default.target - Main User Target.
+[   18.549800] systemd[1]: user@1.service: Deactivated successfully.
+[   18.550261] systemd[921]: Stopping dbus.service - D-Bus User Message Bus...
+[   18.553360] systemd[1]: Stopped user@1.service - User Manager for UID 1.
+[   18.556696] systemd[1]: Stopping user-runtime-dir@1.service - User Runtime Directory /run/user/1...
+[   18.557424] systemd[921]: Stopped dbus.service - D-Bus User Message Bus.
+[   18.557877] systemd[921]: Removed slice session.slice - User Core Session Slice.
+[   18.558911] systemd[921]: Stopped target basic.target - Basic System.
+[   18.559610] systemd[921]: Stopped target paths.target - Paths.
+[   18.559795] systemd[921]: Stopped target sockets.target - Sockets.
+[   18.560521] systemd[921]: Stopped target timers.target - Timers.
+[   18.560904] systemd[921]: Closed dbus.socket - D-Bus User Message Bus Socket.
+[   18.564132] systemd[921]: Stopping ssh-agent.socket - OpenSSH Agent socket...
+[   18.598321] systemd[921]: Closed ssh-agent.socket - OpenSSH Agent socket.
+[   18.600367] systemd[921]: Removed slice app.slice - User Application Slice.
+[   18.600476] systemd[921]: Reached target shutdown.target - Shutdown.
+[   18.601023] systemd[921]: Finished systemd-exit.service - Exit the Session.
+[   18.601227] systemd[921]: Reached target exit.target - Exit the Session.
+[   18.637820] systemd-logind[516]: Removed session 3.
+[   18.640244] systemd[1]: user@65534.service: Deactivated successfully.
+[   18.646092] systemd[1]: Stopped user@65534.service - User Manager for UID 65534.
+[   18.646637] systemd[1]: Stopping user-runtime-dir@65534.service - User Runtime Directory /run/user/65534...
+[   18.659154] systemd[1]: run-user-1.mount: Deactivated successfully.
+[   18.665745] systemd[1]: user-runtime-dir@1.service: Deactivated successfully.
+[   18.665822] systemd[1]: Stopped user-runtime-dir@1.service - User Runtime Directory /run/user/1.
+[   18.666910] systemd[1]: Removed slice user-1.slice - User Slice of UID 1.
+[   18.700721] systemd[1]: run-user-65534.mount: Deactivated successfully.
+[   18.701565] systemd[1]: user-runtime-dir@65534.service: Deactivated successfully.
+[   18.703112] systemd[1]: Stopped user-runtime-dir@65534.service - User Runtime Directory /run/user/65534.
+[   18.707843] systemd[1]: Removed slice user-65534.slice - User Slice of UID 65534.
+[   20.207781] atomos-testd[645]: TESTD ok hardening:modules/needs_met [hardening:-]		took=3771
+[   20.826295] loop: module loaded
+[   20.828359] loop0: detected capacity change from 0 to 10486808
+[   20.865192] UDF-fs: warning (device loop0): udf_load_vrs: No anchor found
+[   20.866928] UDF-fs: Scanning with blocksize 512 failed
+[   20.869026] UDF-fs: warning (device loop0): udf_load_vrs: No anchor found
+[   20.870690] UDF-fs: Scanning with blocksize 1024 failed
+[   20.885016] loop0: detected capacity change from 0 to 10486808
+[   20.887261] UDF-fs: warning (device loop0): udf_load_vrs: No anchor found
+[   20.888969] UDF-fs: Scanning with blocksize 512 failed
+[   20.895788] UDF-fs: warning (device loop0): udf_load_vrs: No anchor found
+[   20.897604] UDF-fs: Scanning with blocksize 1024 failed
+[   20.901290] UDF-fs: INFO Mounting volume 'ATOMOS_UDF_DISC', timestamp 2026/12/20 00:00 (1000)
+[   20.317686] systemd[1]: run-atomos\x2dtestd\x2dudf\x2d645-mounted.mount: Deactivated successfully.
+[   20.323325] atomos-testd[645]: TESTD ok hardening:filesystems/udf_read_only [hardening:-]	mounted read-only as udf; read and written refused: mount: /run/atomos-testd-udf-645/mounted: /dev/loop0 is write-protected but explicit read-write mode requested.\n       dmesg(1) may have more information after failed mount system call.	took=115
+[   20.337577] atomos-testd[645]: TESTD ok hardening:filesystems/udisks_udf_read_only [hardening:-]		took=0
+[   20.344621] atomos-testd[645]: TESTD ok hardening:graphics_device/cards_for_no_person [hardening:-]		took=0
+[   20.347757] atomos-testd[645]: TESTD ok hardening:kernel/init_on_alloc [hardening:-]		took=17
+[   20.360880] atomos-testd[645]: TESTD ok hardening:kernel/init_on_free [hardening:-]		took=20
+[   20.374101] atomos-testd[645]: TESTD ok hardening:kernel/slab_nomerge [hardening:-]		took=13
+[   20.378903] atomos-testd[645]: TESTD ok hardening:kernel/page_alloc_shuffle [hardening:-]		took=0
+[   20.387081] atomos-testd[645]: TESTD ok hardening:kernel/vsyscall [hardening:-]		took=12
+[   20.399933] atomos-testd[645]: TESTD ok hardening:kernel/iommu_translated [hardening:-]		took=12
+[   20.412903] atomos-testd[645]: TESTD ok hardening:kernel/iommu_strict [hardening:-]		took=13
+[   20.426399] atomos-testd[645]: TESTD ok hardening:kernel/proc_mem [hardening:-]		took=10
+[   21.037454] 32-bit emulation disabled. You can reenable with ia32_emulation=on
+[   20.449403] atomos-testd[645]: TESTD ok hardening:kernel/ia32 [hardening:-]		took=23
+[   20.472745] atomos-testd[645]: TESTD ok hardening:kernel/ssh_generator [hardening:-]		took=20
+[   20.517018] atomos-testd[645]: TESTD ok hardening:kernel/command_line [hardening:-]		took=41
+[   20.519854] atomos-testd[645]: TESTD ok hardening:kernel/kfence_deferrable [hardening:-]		took=0
+[   20.527381] atomos-testd[645]: TESTD ok hardening:kernel/kfence [hardening:-]		took=0
+[   20.540333] systemd[1]: Started atomos-confinement-landlock-1849.service - [systemd-run] /usr/lib/atomos/atomos-testd confinement landlock.
+[   20.574846] systemd[1]: atomos-confinement-landlock-1849.service: Deactivated successfully.
+[   20.584957] atomos-testd[645]: TESTD ok hardening:confinement/landlock [hardening:-]		took=67
+[   20.599660] systemd[1]: Started atomos-confinement-seccomp-1856.service - [systemd-run] /usr/lib/atomos/atomos-testd confinement seccomp.
+[   20.629831] systemd[1]: atomos-confinement-seccomp-1856.service: Deactivated successfully.
+[   20.638210] atomos-testd[645]: TESTD ok hardening:confinement/seccomp [hardening:-]		took=53
+[   20.652067] atomos-testd[645]: TESTD ok hardening:confined/atomos-time-steer.service [hardening:-]		took=13
+[   20.661624] atomos-testd[645]: TESTD ok hardening:confined/atomos-time.service [hardening:-]		took=10
+[   20.671899] atomos-testd[645]: TESTD ok hardening:running/atomos-time.service [hardening:-]		took=10
+[   20.682250] atomos-testd[645]: TESTD ok hardening:confined/atomos-time-retain-journal.service [hardening:-]		took=10
+[   20.699909] atomos-testd[645]: TESTD ok hardening:confined/atomos-time-wait.service [hardening:-]		took=13
+[   20.708067] atomos-testd[645]: TESTD ok hardening:running/atomos-time-wait.service [hardening:-]		took=10
+[   20.716527] atomos-testd[645]: TESTD ok hardening:confined/smartmontools.service [hardening:-]		took=10
+[   20.734194] atomos-testd[645]: TESTD ok hardening:confined/atomos-ingress.service [hardening:-]		took=17
+[   20.747443] atomos-testd[645]: TESTD ok hardening:confined/atomos-ingress@lan.service [hardening:-]		took=13
+[   20.760877] atomos-testd[645]: TESTD ok hardening:confined/atomos-realtime.service [hardening:-]		took=13
+[   20.774179] atomos-testd[645]: TESTD ok hardening:confined/atomos-session-manager.service [hardening:-]		took=13
+[   20.787711] atomos-testd[645]: TESTD ok hardening:running/atomos-session-manager.service [hardening:-]		took=13
+[   20.801276] atomos-testd[645]: TESTD ok hardening:confined/NetworkManager.service [hardening:-]		took=13
+[   20.814620] atomos-testd[645]: TESTD ok hardening:running/NetworkManager.service [hardening:-]		took=13
+[   20.948930] atomos-testd[645]: TESTD ok hardening:exposure/every_unit_held [hardening:-]		took=134
+[   20.966320] atomos-testd[645]: TESTD ok hardening:apparmor/nothing_denied [hardening:-]		took=17
+[   21.263414] atomos-testd[645]: TESTD ok hardening:root_in_its_own_pids [hardening:-]		took=295
+[   21.272308] atomos-testd[645]: TESTD ok hardening:ip_forward [networks.role:-]		took=10
+[   21.283956] atomos-testd[645]: TESTD ok manuals:readable [manuals:-]		took=11
+[   21.294381] atomos-testd[645]: TESTD ok manuals:not_shipped/man-db.timer [manuals:-]		took=10
+[   21.304844] atomos-testd[645]: TESTD ok manuals:not_shipped/man-db.service [manuals:-]		took=10
+[   21.315318] atomos-testd[645]: TESTD ok health:sensors_watched [health:-]		took=10
+[   21.325762] atomos-testd[645]: TESTD ok health:sensors_within_limits [health:-]		took=10
+[   21.346291] atomos-testd[645]: TESTD ok health:watchdog [health:-]		took=20
+[   21.356805] atomos-testd[645]: TESTD ok health:memory_errors_watched [health:-]		took=10
+[   21.372752] systemd[1]: Starting atomos-memory-errors.service - Check the memory controllers' error counters...
+[   21.412426] systemd[1]: atomos-memory-errors.service: Deactivated successfully.
+[   21.412643] systemd[1]: Finished atomos-memory-errors.service - Check the memory controllers' error counters.
+[   21.420235] atomos-testd[645]: TESTD ok health:memory_errors [health:-]		took=63
+[   21.441500] atomos-testd[645]: TESTD ok health:disks_watched [health:-]		took=21
+[   21.462034] atomos-testd[645]: TESTD ok health:disks_healthy [health:-]		took=20
+[   21.472429] atomos-testd[645]: TESTD ok health:crash_store [health:-]		took=10
+[   21.482826] atomos-testd[645]: TESTD ok health:crash_room [health:-]		took=10
+[   21.493265] atomos-testd[645]: TESTD ok health:crash_records_read [health:-]		took=10
+[   21.513731] atomos-testd[645]: TESTD ok health:crash_records_journalled [health:-]		took=20
+[   21.524276] atomos-testd[645]: TESTD ok bus:running [bus:-]		took=10
+[   21.534649] atomos-testd[645]: TESTD ok bus:answers [bus:-]		took=10
+[   21.545056] atomos-testd[645]: TESTD ok memory:zram/swap [memory:-]		took=10
+[   21.545194] atomos-testd[645]: TESTD ok memory:zram/zstd [memory:-]		took=0
+[   21.555907] atomos-testd[645]: TESTD ok memory:zram/half [memory:-]		took=10
+[   21.566311] atomos-testd[645]: TESTD ok memory:upper [memory:-]		took=10
+[   21.572287] su[2079]: [0;1;39m(to nobody) root on none[0m
+[   21.572374] su[2079]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   21.577275] systemd[1]: Created slice user-65534.slice - User Slice of UID 65534.
+[   21.580822] systemd[1]: Starting user-runtime-dir@65534.service - User Runtime Directory /run/user/65534...
+[   21.608942] systemd[1]: Finished user-runtime-dir@65534.service - User Runtime Directory /run/user/65534.
+[   21.612526] systemd[1]: Starting user@65534.service - User Manager for UID 65534...
+[   21.620153] (systemd)[2085]: pam_unix(systemd-user:session): session opened for user nobody(uid=65534) by nobody(uid=0)
+[   21.622555] systemd-logind[516]: New session 4 of user nobody.
+[   21.717047] systemd[2085]: Queued start job for default target default.target.
+[   21.737676] systemd[2085]: Created slice app.slice - User Application Slice.
+[   21.738382] systemd[2085]: Created slice session.slice - User Core Session Slice.
+[   21.738928] systemd[2085]: atomos-desktop.path - The atomos Desktop's compositor, serving skipped, unmet condition check ConditionUser=ada
+[   21.739170] systemd[2085]: Reached target paths.target - Paths.
+[   21.739749] systemd[2085]: Reached target timers.target - Timers.
+[   21.741784] systemd[2085]: Starting dbus.socket - D-Bus User Message Bus Socket...
+[   21.742171] systemd[2085]: pipewire-pulse.socket - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!nobody
+[   21.743052] systemd[2085]: pipewire.socket - PipeWire Multimedia System Sockets skipped, unmet condition check ConditionUser=!nobody
+[   21.758455] systemd[2085]: Starting ssh-agent.socket - OpenSSH Agent socket...
+[   21.762430] systemd[2085]: Listening on dbus.socket - D-Bus User Message Bus Socket.
+[   21.771755] systemd[2085]: Listening on ssh-agent.socket - OpenSSH Agent socket.
+[   21.772068] systemd[2085]: Reached target sockets.target - Sockets.
+[   21.772268] systemd[2085]: Reached target basic.target - Basic System.
+[   21.773551] systemd[2085]: Starting dbus.service - D-Bus User Message Bus...
+[   21.773826] systemd[2085]: pipewire.service - PipeWire Multimedia Service skipped, unmet condition check ConditionUser=!nobody
+[   21.774048] systemd[2085]: [0;1;39mfilter-chain.service: Bound to unit pipewire.service, but unit isn't active.[0m
+[   21.774386] systemd[2085]: [0;1;38:5:185mDependency failed for filter-chain.service - PipeWire filter chain daemon.[0m
+[   21.774745] systemd[2085]: [0;1;39mfilter-chain.service: Job filter-chain.service/start failed with result 'dependency'.[0m
+[   21.780115] systemd[2085]: wireplumber.service - Multimedia Service Session Manager skipped, unmet condition check ConditionUser=!nobody
+[   21.780242] systemd[2085]: pipewire-pulse.service - PipeWire PulseAudio skipped, unmet condition check ConditionUser=!nobody
+[   21.780584] systemd[2085]: Reached target default.target - Main User Target.
+[   21.786081] systemd[2085]: Started dbus.service - D-Bus User Message Bus.
+[   21.788091] systemd[2085]: Startup finished in 159ms.
+[   21.802232] systemd[1]: Started user@65534.service - User Manager for UID 65534.
+[   21.806425] systemd[1]: Started session-c4.scope - Session c4 of User nobody.
+[   21.813415] su[2079]: pam_unix(su:session): session closed for user nobody
+[   21.820751] systemd[1]: session-c4.scope: Deactivated successfully.
+[   21.824617] atomos-testd[645]: TESTD ok memory:logins/session [memory:-]		took=258
+[   21.832665] su[2100]: [0;1;39m(to nobody) root on none[0m
+[   21.835237] su[2100]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   21.860803] systemd[1]: Started session-c5.scope - Session c5 of User nobody.
+[   21.875463] su[2100]: pam_unix(su:session): session closed for user nobody
+[   21.880432] systemd[1]: session-c5.scope: Deactivated successfully.
+[   21.887742] atomos-testd[645]: TESTD ok memory:logins/tmp [memory:-]		took=63
+[   21.900349] su[2109]: [0;1;39m(to nobody) root on none[0m
+[   21.900485] su[2109]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   21.924871] systemd[1]: Started session-c6.scope - Session c6 of User nobody.
+[   21.939155] su[2109]: pam_unix(su:session): session closed for user nobody
+[   21.946730] systemd[1]: session-c6.scope: Deactivated successfully.
+[   21.954297] atomos-testd[645]: TESTD ok memory:logins/var_tmp [memory:-]		took=65
+[   21.964679] su[2118]: [0;1;39m(to nobody) root on none[0m
+[   21.972144] su[2118]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   21.996667] systemd[1]: Started session-c7.scope - Session c7 of User nobody.
+[   22.013572] su[2118]: pam_unix(su:session): session closed for user nobody
+[   22.020198] systemd[1]: session-c7.scope: Deactivated successfully.
+[   22.024074] atomos-testd[645]: TESTD ok memory:logins/dev_shm [memory:-]		took=70
+[   22.032553] su[2127]: [0;1;39m(to nobody) root on none[0m
+[   22.035082] su[2127]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   22.056790] systemd[1]: Started session-c8.scope - Session c8 of User nobody.
+[   22.070982] su[2127]: pam_unix(su:session): session closed for user nobody
+[   22.076543] systemd[1]: session-c8.scope: Deactivated successfully.
+[   22.080859] atomos-testd[645]: TESTD ok memory:logins/each [memory:-]		took=53
+[   22.089847] su[2136]: [0;1;39m(to nobody) root on none[0m
+[   22.093105] su[2136]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   22.125024] systemd[1]: Started session-c9.scope - Session c9 of User nobody.
+[   22.134814] su[2136]: pam_unix(su:session): session closed for user nobody
+[   22.141254] systemd[1]: session-c9.scope: Deactivated successfully.
+[   22.149022] atomos-testd[645]: TESTD ok memory:logins/bounded [desktop:34:3]		took=70
+[   22.158695] su[2145]: [0;1;39m(to nobody) root on none[0m
+[   22.162772] su[2145]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   22.184565] systemd[1]: Started session-c10.scope - Session c10 of User nobody.
+[   22.198037] su[2145]: pam_unix(su:session): session closed for user nobody
+[   22.208076] atomos-testd[645]: TESTD ok memory:logins/swap [desktop:34:3]		took=55
+[   22.213014] systemd[1]: session-c10.scope: Deactivated successfully.
+[   22.223051] su[2152]: [0;1;39m(to nobody) root on none[0m
+[   22.223194] su[2152]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   22.244554] systemd[1]: Started session-c11.scope - Session c11 of User nobody.
+[   22.257236] su[2152]: pam_unix(su:session): session closed for user nobody
+[   22.261662] systemd[1]: session-c11.scope: Deactivated successfully.
+[   22.262716] atomos-testd[645]: TESTD ok memory:logins/account [memory:-]		took=57
+[   22.272764] su[2162]: [0;1;39m(to nobody) root on none[0m
+[   22.273640] su[2162]: pam_unix(su:session): session opened for user nobody(uid=65534) by (uid=0)
+[   22.296694] systemd[1]: Started session-c12.scope - Session c12 of User nobody.
+[   22.305126] su[2162]: pam_unix(su:session): session closed for user nobody
+[   22.310141] atomos-testd[645]: TESTD ok memory:logins/protected [desktop:34:3]		took=47
+[   22.316592] systemd[1]: session-c12.scope: Deactivated successfully.
+[   22.319880] atomos-testd[645]: TESTD ok memory:services/guaranteed [desktop:34:3]		took=10
+[   22.460425] atomos-testd[645]: TESTD ok memory:services/survivors [desktop:34:3]		took=140
+[   22.501668] atomos-testd[645]: TESTD ok memory:desktop/ada [desktop.users:34:11]		took=41
+[   22.501796] atomos-testd[645]: TESTD ok nss:installed [nss:-]		took=0
+[   22.510093] atomos-testd[645]: TESTD ok nss:asked [nss:-]		took=8
+[   22.511936] atomos-testd[645]: TESTD ok base:microcode/revision [base:-]		took=1
+[   22.564709] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   22.588766] atomos-testd[645]: TESTD ok layers:floor [layers:-]		took=76
+[   22.605995] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   22.609409] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   22.611710] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   22.642776] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   22.667554] atomos-testd[645]: TESTD ok layers:workload_bounded [layers:-]		took=75
+[   22.684974] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   22.690155] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   22.695511] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   22.725887] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   22.752353] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   22.848194] systemd[1]: atomos-desktop.service: Unit now frozen-by-parent.
+[   22.850511] systemd[1]: atomos-realtime.service: Unit now frozen-by-parent.
+[   22.860317] systemd[1]: atomos-layers-upper.service: Unit now frozen-by-parent.
+[   22.862600] systemd[1]: workload.slice: Unit now frozen.
+[   22.868266] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   22.884099] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   22.896056] systemd[1]: atomos-desktop.service: Unit now thawed.
+[   22.897988] systemd[1]: atomos-realtime.service: Unit now thawed.
+[   22.899866] systemd[1]: atomos-layers-upper.service: Unit now thawed.
+[   22.907111] systemd[1]: workload.slice: Unit now thawed.
+[   22.912304] systemd[1]: workload.slice: Killed unit cgroup with SIGKILL on client request.
+[   22.914777] systemd[1]: [0;1;38:5:185matomos-layers-upper.service: Main process exited, code=killed, status=9/KILL[0m
+[   22.928397] systemd[1]: [0;1;38:5:185matomos-layers-upper.service: Failed with result 'signal'.[0m
+[   22.931227] systemd[1]: [0;1;38:5:185matomos-realtime.service: Main process exited, code=killed, status=9/KILL[0m
+[   22.939874] systemd[1]: [0;1;38:5:185matomos-realtime.service: Failed with result 'signal'.[0m
+[   22.939957] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   22.951322] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   22.963323] systemd[1]: Stopping atomos-desktop.service - The atomos Desktop, ada's session...
+[   22.963678] systemd[1]: Stopped atomos-realtime.service - Grant realtime scheduling to the compositor and the sound server of the person at the screen.
+[   23.471822] atomos-compositor[641]: [0;1;39mstopping, as SIGTERM asked[0m
+[   23.471958] atomos-compositor[641]: the content is concealed at once: a frame of the whole screen takes 372 ms to draw, longer than the passage's 200 ms
+[   23.676800] atomos-compositor[641]: the content was concealed over 0 ms in 1 frames
+[   23.677152] atomos-compositor[641]: the handover frame is left on the screen for its next holder
+[   23.677900] atomos-compositor[641]: frames: 11 drawn, 10 unchanged and not drawn, 11 shown, 8 late; 0 checked against them drawn whole, 0 differing; drawing p50 835.59 ms, p99 2097.16 ms; damage 88.39 % of the output, 313.39 % drawn; 11 timed by their buffers' fences, 11 of them drawn by their commit
+[   23.685198] atomos-compositor[641]: the person's graphical session ends: graphical-session.target stops in their service manager
+[   23.686075] systemd[593]: Stopped target atomos-desktop.target - The atomos Desktop's session.
+[   23.686192] systemd[593]: Stopping app-de.ts13.atomos.ArchiveManager.service - atomos-archive-manager, an app of the atomos Desktop...
+[   23.686543] systemd[593]: Stopping app-de.ts13.atomos.Calculator.service - atomos-calculator, an app of the atomos Desktop...
+[   23.687867] systemd[593]: Stopping app-de.ts13.atomos.Camera.service - atomos-camera, an app of the atomos Desktop...
+[   23.688421] systemd[593]: Stopping app-de.ts13.atomos.Clocks.service - atomos-clocks, an app of the atomos Desktop...
+[   23.689247] systemd[593]: Stopping app-de.ts13.atomos.Console.service - atomos-console, an app of the atomos Desktop...
+[   23.689544] systemd[593]: Stopping app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop...
+[   23.690622] systemd[593]: Stopping app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop...
+[   23.691019] systemd[593]: Stopping app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop...
+[   23.691380] systemd[593]: Stopping app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop...
+[   23.691735] systemd[593]: Stopping app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop...
+[   23.694297] systemd[593]: Stopping atomos-secret-service.service - The person's secrets, atomos's own Secret Service...
+[   23.694671] systemd[593]: Stopped atomos-secret-service.service - The person's secrets, atomos's own Secret Service.
+[   23.695041] systemd[593]: Stopped target graphical-session.target - Current graphical user session.
+[   23.729874] systemd[593]: Stopped app-de.ts13.atomos.Camera.service - atomos-camera, an app of the atomos Desktop.
+[   23.730567] systemd[593]: app-de.ts13.atomos.Camera.service: Consumed 1.172s CPU time, 127.6M memory peak.
+[   23.733422] systemd[593]: Stopped app-de.ts13.atomos.Calculator.service - atomos-calculator, an app of the atomos Desktop.
+[   23.734002] systemd[593]: app-de.ts13.atomos.Calculator.service: Consumed 1.042s CPU time, 102.2M memory peak.
+[   23.767437] systemd[593]: Stopped app-de.ts13.atomos.ArchiveManager.service - atomos-archive-manager, an app of the atomos Desktop.
+[   23.767610] systemd[593]: app-de.ts13.atomos.ArchiveManager.service: Consumed 712ms CPU time, 106.2M memory peak.
+[   23.771453] systemd[593]: Stopped app-de.ts13.atomos.Clocks.service - atomos-clocks, an app of the atomos Desktop.
+[   23.774445] systemd[593]: app-de.ts13.atomos.Clocks.service: Consumed 668ms CPU time, 98M memory peak.
+[   23.793641] systemd[593]: Stopped app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop.
+[   23.793773] systemd[593]: app-de.ts13.atomos.SystemSettings.service: Consumed 911ms CPU time, 117.8M memory peak.
+[   23.796965] systemd[593]: Stopped app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop.
+[   23.797171] systemd[593]: app-de.ts13.atomos.TextEditor.service: Consumed 1.142s CPU time, 111M memory peak.
+[   23.822572] systemd[593]: Stopped app-de.ts13.atomos.Console.service - atomos-console, an app of the atomos Desktop.
+[   23.825817] systemd[593]: app-de.ts13.atomos.Console.service: Consumed 1.130s CPU time, 97.3M memory peak.
+[   23.831943] systemd[593]: Stopped app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop.
+[   23.835691] systemd[593]: app-de.ts13.atomos.SystemMonitor.service: Consumed 1.053s CPU time, 111.6M memory peak.
+[   23.839803] systemd[593]: Stopped app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop.
+[   23.839911] systemd[593]: app-de.ts13.atomos.Files.service: Consumed 820ms CPU time, 96.2M memory peak.
+[   23.844835] atomos-compositor[641]: its 10 client(s) left within 166 ms
+[   23.848482] systemd[593]: Stopped app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop.
+[   23.848991] systemd[593]: app-de.ts13.atomos.SoundRecorder.service: Consumed 1.145s CPU time, 183.5M memory peak.
+[   23.884530] systemd[1]: atomos-desktop.service: Deactivated successfully.
+[   23.888587] systemd[1]: Stopped atomos-desktop.service - The atomos Desktop, ada's session.
+[   23.890117] systemd[1]: session-c1.scope: Deactivated successfully.
+[   23.890431] systemd[1]: session-c1.scope: Consumed 8.606s CPU time, 194M memory peak.
+[   23.891922] systemd-logind[516]: Session c1 logged out. Waiting for processes to exit.
+[   23.893996] systemd[1]: Removed slice workload.slice - Everything above the base, bounded below it.
+[   23.897553] systemd-logind[516]: Removed session c1.
+[   23.941749] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   23.979017] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   24.102221] atomos-layers[2368]: while the upper layer was frozen, killed and stopped, the base stalled for memory 0 microseconds and read 0 pages back
+[   24.144186] systemd[1]: Created slice workload.slice - Everything above the base, bounded below it.
+[   24.149739] systemd[1]: Started atomos-desktop.service - The atomos Desktop, ada's session.
+[   24.189879] systemd[1]: Starting atomos-realtime.service - Grant realtime scheduling to the compositor and the sound server of the person at the screen...
+[   24.208645] (mpositor)[2382]: pam_unix(atomos-desktop:session): session opened for user ada(uid=36398) by (uid=0)
+[   24.218378] systemd-logind[516]: New session c13 of user ada.
+[   24.256341] systemd[1]: Started session-c13.scope - Session c13 of User ada.
+[   24.263600] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   24.264127] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   24.270006] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   24.274443] systemd[1]: Started atomos-realtime.service - Grant realtime scheduling to the compositor and the sound server of the person at the screen.
+[   24.325925] wireplumber[627]: [0;1;39mwp-device: SPA handle 'api.bluez5.enum.dbus' could not be loaded; is it installed?[0m
+[   24.326075] wireplumber[627]: [0;1;39ms-monitors: PipeWire's BlueZ SPA plugin is missing or broken. Bluetooth devices will not be supported.[0m
+[   24.326475] wireplumber[627]: [0;1;39mwp-device: SPA handle 'api.bluez5.midi.enum' could not be loaded; is it installed?[0m
+[   24.326920] wireplumber[627]: [0;1;39ms-monitors: PipeWire's BlueZ MIDI SPA missing or broken. Bluetooth not supported.[0m
+[   24.327334] wireplumber[627]: [0;1;38:5:185mpw.resource: can't create node: No such file or directory[0m
+[   24.327759] wireplumber[627]: [0;1;38:5:185mwp-node: failed to create node from factory 'spa-node-factory'[0m
+[   24.331255] wireplumber[627]: [0;1;39ms-monitors: Failed to create BLE MIDI server.[0m
+[   24.342573] wireplumber[627]: [0;1;39mwp-pw-obj-mixin: <WpNode:0x55c634fbe7c0> ignoring set_param on already destroyed objects[0m
+[   24.389074] atomos-testd[645]: TESTD ok layers:lower_layers_serve [layers:-]		took=1718
+[   24.416501] atomos-compositor[2382]: the consoles are switched by logind alone: a request of the console's own kind (VT_ACTIVATE among them) ends the compositor
+[   24.416642] atomos-compositor[2382]: a failure in one client's request ends that client alone: built to unwind
+[   24.427372] atomos-compositor[2382]: the keyboard's layout is us on pc105, options compose:menu
+[   24.447031] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   24.460842] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   24.494525] atomos-compositor[2382]: pci id for fd 15: 1234:1111, driver (null)
+[   24.498962] atomos-compositor[2382]: pci id for fd 16: 1234:1111, driver (null)
+[   24.499069] atomos-compositor[2382]: kmsro: driver missing
+[   24.558789] atomos-compositor[2382]: DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 5): 51 formats and modifiers, sampled on the DRM device 226:0
+[   24.565915] atomos-compositor[2382]: a client is charged only the processor time its requests used: the hypervisor's time left out, the processors' steal not measured here; memory stalls left out as far as the thread spent them in the kernel, the control group's stalls from /sys/fs/cgroup/user.slice/user-36398.slice/session-c13.scope/memory.pressure
+[   24.566032] atomos-compositor[2382]: serving wayland-1 on Virtual-1, 1280x800 at 74.994 Hz
+[   24.566550] atomos-compositor[2382]: the input device Power Button (event1) is the session's
+[   24.567057] atomos-compositor[2382]: the input device AT Translated Set 2 keyboard (event0) is the session's
+[   24.567548] atomos-compositor[2382]: the input device VirtualPS/2 VMware VMMouse (event4) is the session's
+[   24.567991] atomos-compositor[2382]: the input device VirtualPS/2 VMware VMMouse (event3) is the session's
+[   24.569997] atomos-compositor[2382]: the firmware's logo, 193x58 at 543,371, is the handover frame's
+[   24.570497] atomos-compositor[2382]: [0;1;38:5:185mdraws with softpipe on /dev/dri/card0, in software: every frame costs the processor[0m
+[   24.571004] atomos-compositor[2382]: Virtual-1: RHT QEMU Monitor, 1280x800 at 74.994 Hz, scale 1
+[   24.571476] atomos-compositor[2382]: no client of the compositor's own to wait for: the screen is revealed from its first frame
+[   24.596869] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   24.634258] systemd[1]: Started atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   24.660711] systemd[1]: Started atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   24.683159] systemd[1]: Started atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   24.952795] atomos-compositor[2382]: the pointer is drawn into the frames: Virtual-1 has no cursor plane that scans ARGB8888
+[   24.952938] atomos-compositor[2382]: the privileged interfaces are served as de.ts13.atomos.Compositor on the session's bus
+[   25.212322] atomos-compositor[2382]: [0;1;39mthe frames of Virtual-1 are timed by the fences of their buffers[0m
+[   25.954421] atomos-compositor[2382]: the content was revealed over 687 ms in 4 frames
+[   26.844994] cgroup: fork rejected by pids controller in /workload.slice/atomos-attack-1.service
+[   26.375752] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   26.384513] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   26.615794] atomos-layers[8224]: while a fork bomb ran above it, the base stalled for memory 0 microseconds and read 0 pages back
+[   26.654210] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   26.654346] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   26.657311] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   26.868997] systemd[1]: Stopping atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done"...
+[   26.869717] systemd[1]: Stopping atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done"...
+[   26.870601] systemd[1]: Stopping atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done"...
+[   26.871191] systemd[1]: Stopping atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done"...
+[   26.872926] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   26.875222] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   26.977108] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   26.977510] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   26.978972] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Main process exited, code=killed, status=9/KILL[0m
+[   26.979453] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Failed with result 'signal'.[0m
+[   26.981342] systemd[1]: Stopped atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   26.981621] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Main process exited, code=killed, status=9/KILL[0m
+[   26.981957] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Failed with result 'signal'.[0m
+[   26.990644] systemd[1]: Stopped atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   27.143854] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Main process exited, code=killed, status=9/KILL[0m
+[   27.147116] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Failed with result 'signal'.[0m
+[   27.149906] systemd[1]: Stopped atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   27.255351] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   27.258937] systemd[1]: Stopped atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "exec 2>/dev/null; bomb() { bomb | bomb & }; bomb; while :; do wait; done".
+[   27.263335] systemd[1]: [0;1;39matomos-attack-1.service: Consumed 3.250s CPU time, 666.8M memory peak.[0m
+[   27.286571] atomos-testd[645]: TESTD ok exhaustion:fork_bomb [exhaustion:-]		took=2897
+[   27.322191] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   27.345508] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   27.432274] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "most=\$(cat /proc/sys/kernel/threads-max); pids=\$(cat /proc/sys/kernel/pid_max); [ \"\$pids\" -ge \"\$most\" ] || most=\$pids; left=\$((most * 9 / 10)); each=\$(( \$(cat /proc/sys/vm/max_map_count) / 8 )); while [ \"\$left\" -gt 0 ]; do [ \"\$each\" -le \"\$left\" ] || each=\$left; /usr/lib/atomos/atomos-testd hold-threads \"\$each\" & left=\$((left - each)); done; wait".
+[   27.721871] bash[8344]: atomos-testd holds 4027 threads
+[   28.454139] cgroup: fork rejected by pids controller in /workload.slice/atomos-attack-1.service
+[   27.854102] bash[8342]: atomos-testd asks again after 2 refusals
+[   27.858665] bash[8343]: atomos-testd asks again after 2 refusals
+[   28.056844] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   28.082195] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   28.226980] atomos-layers[81999]: while threads were held without end above it, the base stalled for memory 0 microseconds and read 0 pages back
+[   28.291923] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   28.299032] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   28.308392] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   28.311081] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   28.323858] systemd[1]: Stopping atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "most=\$(cat /proc/sys/kernel/threads-max); pids=\$(cat /proc/sys/kernel/pid_max); [ \"\$pids\" -ge \"\$most\" ] || most=\$pids; left=\$((most * 9 / 10)); each=\$(( \$(cat /proc/sys/vm/max_map_count) / 8 )); while [ \"\$left\" -gt 0 ]; do [ \"\$each\" -le \"\$left\" ] || each=\$left; /usr/lib/atomos/atomos-testd hold-threads \"\$each\" & left=\$((left - each)); done; wait"...
+[   28.368831] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   28.371040] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   28.404622] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   28.497373] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   28.499953] systemd[1]: Stopped atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "most=\$(cat /proc/sys/kernel/threads-max); pids=\$(cat /proc/sys/kernel/pid_max); [ \"\$pids\" -ge \"\$most\" ] || most=\$pids; left=\$((most * 9 / 10)); each=\$(( \$(cat /proc/sys/vm/max_map_count) / 8 )); while [ \"\$left\" -gt 0 ]; do [ \"\$each\" -le \"\$left\" ] || each=\$left; /usr/lib/atomos/atomos-testd hold-threads \"\$each\" & left=\$((left - each)); done; wait".
+[   28.511641] systemd[1]: [0;1;39matomos-attack-1.service: Consumed 1.542s CPU time, 723.2M memory peak.[0m
+[   28.538942] atomos-testd[645]: TESTD ok exhaustion:thread_bomb [exhaustion:-]		took=1252
+[   28.570290] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   28.592269] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   28.669504] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom | tail -c 1T".
+[   28.702800] systemd[1]: Started atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom | tail -c 1T".
+[   28.715866] systemd[1]: Started atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom | tail -c 1T".
+[   28.727843] systemd[1]: Started atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom | tail -c 1T".
+[   30.770556] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   30.796824] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   31.035184] atomos-layers[84285]: while a memory bomb ran above it, the base stalled for memory 0 microseconds and read 0 pages back
+[   31.060951] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Main process exited, code=killed, status=9/KILL[0m
+[   31.063075] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Main process exited, code=killed, status=9/KILL[0m
+[   31.064704] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   31.068382] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Main process exited, code=killed, status=9/KILL[0m
+[   31.083034] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   31.083191] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   31.083562] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   31.084863] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   31.093647] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   31.093765] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   31.160653] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   31.160785] systemd[1]: Stopped atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom | tail -c 1T".
+[   31.161769] systemd[1]: atomos-attack-1.service: Consumed 1.285s CPU time, 394.3M memory peak, 20.1M memory swap peak.
+[   31.198999] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Failed with result 'signal'.[0m
+[   31.199157] systemd[1]: Stopped atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom | tail -c 1T".
+[   31.199733] systemd[1]: atomos-attack-3.service: Consumed 1.045s CPU time, 309.2M memory peak, 19.6M memory swap peak.
+[   31.211468] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Failed with result 'signal'.[0m
+[   31.211569] systemd[1]: Stopped atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom | tail -c 1T".
+[   31.212587] systemd[1]: atomos-attack-2.service: Consumed 1.117s CPU time, 313.4M memory peak, 20.1M memory swap peak.
+[   31.220962] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Failed with result 'signal'.[0m
+[   31.221202] systemd[1]: Stopped atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom | tail -c 1T".
+[   31.221746] systemd[1]: atomos-attack-4.service: Consumed 995ms CPU time, 278.8M memory peak, 19.9M memory swap peak.
+[   31.243745] atomos-testd[645]: TESTD ok exhaustion:memory_bomb [exhaustion:-]		took=2704
+[   31.287735] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   31.317782] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   31.391805] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "ulimit -n \"\$(ulimit -Hn)\"; opened=0; while exec {fd}</dev/null; do opened=\$((opened + 1)); done 2>/dev/null; echo \"atomos-attack opened \$opened\"; sleep 60".
+[   32.572554] systemd[2085]: Activating special unit exit.target...
+[   32.572689] systemd[2085]: Stopped target default.target - Main User Target.
+[   32.573121] systemd[2085]: Stopping dbus.service - D-Bus User Message Bus...
+[   32.573591] systemd[1]: Stopping user@65534.service - User Manager for UID 65534...
+[   32.578468] systemd[2085]: Stopped dbus.service - D-Bus User Message Bus.
+[   32.579788] systemd[2085]: Removed slice session.slice - User Core Session Slice.
+[   32.579851] systemd[2085]: Stopped target basic.target - Basic System.
+[   32.580580] systemd[2085]: Stopped target paths.target - Paths.
+[   32.580983] systemd[2085]: Stopped target sockets.target - Sockets.
+[   32.581349] systemd[2085]: Stopped target timers.target - Timers.
+[   32.584202] systemd[2085]: Closed dbus.socket - D-Bus User Message Bus Socket.
+[   32.584383] systemd[2085]: Stopping ssh-agent.socket - OpenSSH Agent socket...
+[   32.616687] systemd[2085]: Closed ssh-agent.socket - OpenSSH Agent socket.
+[   32.617639] systemd[2085]: Removed slice app.slice - User Application Slice.
+[   32.617985] systemd[2085]: Reached target shutdown.target - Shutdown.
+[   32.618525] systemd[2085]: Finished systemd-exit.service - Exit the Session.
+[   32.618720] systemd[2085]: Reached target exit.target - Exit the Session.
+[   32.665558] systemd-logind[516]: Removed session 4.
+[   32.668765] systemd[1]: user@65534.service: Deactivated successfully.
+[   32.669220] systemd[1]: Stopped user@65534.service - User Manager for UID 65534.
+[   32.676428] systemd[1]: Stopping user-runtime-dir@65534.service - User Runtime Directory /run/user/65534...
+[   32.703394] systemd[1]: run-user-65534.mount: Deactivated successfully.
+[   32.707043] systemd[1]: user-runtime-dir@65534.service: Deactivated successfully.
+[   32.707120] systemd[1]: Stopped user-runtime-dir@65534.service - User Runtime Directory /run/user/65534.
+[   32.709901] systemd[1]: Removed slice user-65534.slice - User Slice of UID 65534.
+[   34.988651] bash[84327]: atomos-attack opened 524277
+[   35.162070] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   35.183150] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   35.303572] atomos-layers[84485]: while files were opened without end above it, the base stalled for memory 0 microseconds and read 0 pages back
+[   35.335789] atomos-layers[84497]: the attacker opened 524277 files, of 524288 a service may, and the workload was charged 109412352 bytes of the kernel's memory for them
+[   35.346002] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   35.352796] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   35.355060] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   35.358467] systemd[1]: Stopping atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "ulimit -n \"\$(ulimit -Hn)\"; opened=0; while exec {fd}</dev/null; do opened=\$((opened + 1)); done 2>/dev/null; echo \"atomos-attack opened \$opened\"; sleep 60"...
+[   35.364618] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   35.367397] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   35.369516] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   35.633864] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   35.637216] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   35.639774] systemd[1]: Stopped atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "ulimit -n \"\$(ulimit -Hn)\"; opened=0; while exec {fd}</dev/null; do opened=\$((opened + 1)); done 2>/dev/null; echo \"atomos-attack opened \$opened\"; sleep 60".
+[   35.646910] systemd[1]: atomos-attack-1.service: Consumed 3.851s CPU time, 108.8M memory peak.
+[   35.657001] atomos-testd[645]: TESTD ok exhaustion:file_descriptors [exhaustion:-]		took=4413
+[   35.699084] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   35.724449] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   35.803376] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "while :; do echo \"<7>atomos-flood\"; done".
+[   35.825481] systemd[1]: Started atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "while :; do echo \"<7>atomos-flood\"; done".
+[   36.150762] systemd[1]: Started atomos-layers-marker.service - [systemd-run] /usr/bin/bash -c "for line in \$(seq 1 20); do echo atomos-marker-\$line; sleep 0.1; done".
+[   36.181345] bash[84541]: atomos-marker-1
+[   36.284358] bash[84541]: atomos-marker-2
+[   36.388943] bash[84541]: atomos-marker-3
+[   36.491620] bash[84541]: atomos-marker-4
+[   36.594565] bash[84541]: atomos-marker-5
+[   36.697444] bash[84541]: atomos-marker-6
+[   36.804187] bash[84541]: atomos-marker-7
+[   36.849711] systemd[1]: systemd-hostnamed.service: Deactivated successfully.
+[   36.902508] bash[84541]: atomos-marker-8
+[   37.004248] bash[84541]: atomos-marker-9
+[   37.107391] bash[84541]: atomos-marker-10
+[   37.210517] bash[84541]: atomos-marker-11
+[   37.313075] bash[84541]: atomos-marker-12
+[   37.416155] bash[84541]: atomos-marker-13
+[   37.519046] bash[84541]: atomos-marker-14
+[   37.624164] bash[84541]: atomos-marker-15
+[   37.724158] bash[84541]: atomos-marker-16
+[   37.828515] bash[84541]: atomos-marker-17
+[   37.928223] bash[84541]: atomos-marker-18
+[   38.031736] bash[84541]: atomos-marker-19
+[   38.136162] bash[84541]: atomos-marker-20
+[   38.237139] systemd[1]: atomos-layers-marker.service: Deactivated successfully.
+[   38.468936] atomos-layers[84587]: while the journal was flooded from above, the base stalled for memory 0 microseconds and read 0 pages back
+[   38.504258] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   38.507339] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   38.511171] systemd[1]: atomos-attack-1.service: Consumed 1.512s CPU time, 16.7M memory peak.
+[   38.511245] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Main process exited, code=killed, status=9/KILL[0m
+[   38.511610] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Failed with result 'signal'.[0m
+[   38.511959] systemd[1]: atomos-attack-2.service: Consumed 1.684s CPU time, 16.7M memory peak.
+[   38.523237] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   38.523706] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   38.524629] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   38.531321] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   38.535373] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   38.535631] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   39.165275] systemd-journald[222]: Received client request to sync journal.
+[   38.622983] atomos-layers[84613]: journald kept 22500 lines of the flood atomos-attack-1 wrote, and all twenty of the base's, in 2 seconds
+[   38.666967] atomos-layers[84622]: journald kept 22500 lines of the flood atomos-attack-2 wrote, and all twenty of the base's, in 2 seconds
+[   38.672466] atomos-testd[645]: TESTD ok exhaustion:log_flood [exhaustion:-]		took=3015
+[   38.708562] systemd[1]: Started atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   38.732432] systemd[1]: Started atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   38.820195] systemd[1]: Started atomos-attack-1.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom > /dev/shm/atomos-attack-\$\$ & head -c 1T /dev/urandom > /tmp/atomos-attack-\$\$; wait; sleep 60".
+[   38.835606] systemd[1]: Started atomos-attack-2.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom > /dev/shm/atomos-attack-\$\$ & head -c 1T /dev/urandom > /tmp/atomos-attack-\$\$; wait; sleep 60".
+[   38.851844] systemd[1]: Started atomos-attack-3.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom > /dev/shm/atomos-attack-\$\$ & head -c 1T /dev/urandom > /tmp/atomos-attack-\$\$; wait; sleep 60".
+[   38.868437] systemd[1]: Started atomos-attack-4.service - [systemd-run] /usr/bin/bash -c "head -c 1T /dev/urandom > /dev/shm/atomos-attack-\$\$ & head -c 1T /dev/urandom > /tmp/atomos-attack-\$\$; wait; sleep 60".
+[   40.440238] systemd[1]: Started atomos-layers-spawn.service - [systemd-run] /bin/true.
+[   40.446991] systemd[1]: atomos-layers-spawn.service: Deactivated successfully.
+[   40.629148] atomos-layers[84771]: while /tmp and /dev/shm were filled above it, the base stalled for memory 0 microseconds and read 0 pages back
+[   40.666406] atomos-layers[84776]: /tmp took a write of the base's while it was filled from above
+[   40.694051] atomos-layers[84781]: /dev/shm took a write of the base's while it was filled from above
+[   40.707612] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Main process exited, code=killed, status=9/KILL[0m
+[   40.714996] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Main process exited, code=killed, status=9/KILL[0m
+[   40.721199] systemd[1]: [0;1;38:5:185matomos-attack-1.service: Failed with result 'signal'.[0m
+[   40.725810] systemd[1]: atomos-attack-1.service: Consumed 875ms CPU time, 332.1M memory peak, 18M memory swap peak.
+[   40.730903] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Main process exited, code=killed, status=9/KILL[0m
+[   40.735028] systemd[1]: [0;1;38:5:185matomos-attack-2.service: Failed with result 'signal'.[0m
+[   40.739223] systemd[1]: atomos-attack-2.service: Consumed 845ms CPU time, 324.8M memory peak, 18M memory swap peak.
+[   40.743472] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Main process exited, code=killed, status=9/KILL[0m
+[   40.748089] systemd[1]: [0;1;38:5:185matomos-attack-3.service: Failed with result 'signal'.[0m
+[   40.752318] systemd[1]: atomos-attack-3.service: Consumed 864ms CPU time, 336.5M memory peak, 17.7M memory swap peak.
+[   40.757317] systemd[1]: [0;1;38:5:185matomos-attack-4.service: Failed with result 'signal'.[0m
+[   40.761516] systemd[1]: atomos-attack-4.service: Consumed 813ms CPU time, 303.8M memory peak, 17.7M memory swap peak.
+[   40.766818] systemd[1]: Stopping atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity...
+[   40.771363] systemd[1]: Stopping atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity...
+[   40.775833] systemd[1]: atomos-layers-sentinel.service: Deactivated successfully.
+[   40.779475] systemd[1]: Stopped atomos-layers-sentinel.service - [systemd-run] /usr/bin/sleep infinity.
+[   40.783870] systemd[1]: atomos-layers-upper.service: Deactivated successfully.
+[   40.787513] systemd[1]: Stopped atomos-layers-upper.service - [systemd-run] /usr/bin/sleep infinity.
+[   41.132821] atomos-testd[645]: TESTD ok exhaustion:memory_files [exhaustion:-]		took=2460
+[   42.143856] atomos-testd[645]: TESTD ok time:synchronised [time.servers:-]		took=10
+[   42.207566] atomos-testd[645]: TESTD ok time:sync_target [time:-]		took=64
+[   42.228154] atomos-testd[645]: TESTD ok time:hypervisor_clock [target:4]		took=20
+[   42.289248] atomos-testd[645]: TESTD ok journal:keep [atomos.project.yaml: retention.security_evidence:12]		took=61
+[   42.289420] atomos-testd[645]: TESTD summary 237 answered, 0 failed, 7 elsewhere, 0 unbuilt
+[   42.443022] sshd-session[84827]: Connection from 10.0.2.2 port 40496 on 10.0.2.15 port 22 rdomain ""
+[   42.517304] sshd-session[84827]: Accepted key ED25519 SHA256:iD0Q4TLNrUpZWWTFiBiuOPCM7K/1gLlIAQdKptQKLuA found at /etc/atomos/ssh/ada:1
+[   42.521258] sshd-session[84827]: Postponed publickey for ada from 10.0.2.2 port 40496 ssh2 [preauth]
+[   42.524212] sshd-session[84827]: Accepted key ED25519 SHA256:iD0Q4TLNrUpZWWTFiBiuOPCM7K/1gLlIAQdKptQKLuA found at /etc/atomos/ssh/ada:1
+[   42.529625] sshd-session[84827]: Accepted publickey for ada from 10.0.2.2 port 40496 ssh2: ED25519 SHA256:iD0Q4TLNrUpZWWTFiBiuOPCM7K/1gLlIAQdKptQKLuA
+[   42.535101] sshd-session[84827]: pam_unix(sshd:session): session opened for user ada(uid=36398) by ada(uid=0)
+[   42.538421] systemd-logind[516]: New session 5 of user ada.
+[   42.556619] systemd[1]: Started session-5.scope - Session 5 of User ada.
+[   42.561195] systemd[593]: Reached target graphical-session.target - Current graphical user session.
+[   42.564495] systemd[593]: Starting app-de.ts13.atomos.ArchiveManager.service - atomos-archive-manager, an app of the atomos Desktop...
+[   42.572358] systemd[593]: Starting app-de.ts13.atomos.Calculator.service - atomos-calculator, an app of the atomos Desktop...
+[   42.575827] systemd[593]: Starting app-de.ts13.atomos.Camera.service - atomos-camera, an app of the atomos Desktop...
+[   42.579936] systemd[593]: Starting app-de.ts13.atomos.Clocks.service - atomos-clocks, an app of the atomos Desktop...
+[   42.585530] systemd[593]: Starting app-de.ts13.atomos.Console.service - atomos-console, an app of the atomos Desktop...
+[   42.588818] systemd[593]: Starting app-de.ts13.atomos.Files.service - atomos-files, an app of the atomos Desktop...
+[   42.600238] sshd-session[84827]: User child is on pid 84841
+[   42.603652] sshd-session[84841]: Starting session: command for ada from 10.0.2.2 port 40496 id 0
+[   42.606363] systemd[593]: Starting app-de.ts13.atomos.SoundRecorder.service - atomos-sound-recorder, an app of the atomos Desktop...
+[   42.610045] systemd[593]: Starting app-de.ts13.atomos.SystemMonitor.service - atomos-system-monitor, an app of the atomos Desktop...
+[   42.615631] systemd[593]: Starting app-de.ts13.atomos.SystemSettings.service - atomos-system-settings, an app of the atomos Desktop...
+[   42.624297] systemd[593]: Starting app-de.ts13.atomos.TextEditor.service - atomos-text-editor, an app of the atomos Desktop...
+[   42.627797] systemd[593]: Starting atomos-clocks-alarms.service - The Clocks' alarms and timers, rung while the Clocks are closed...
+[   42.636270] systemd[593]: Starting atomos-secret-service.service - The person's secrets, atomos's own Secret Service...
+[   42.651739] sshd-session[84841]: Received disconnect from 10.0.2.2 port 

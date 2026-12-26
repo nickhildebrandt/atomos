@@ -21,10 +21,11 @@ use atomos_output::{Output, Summary};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::Speaker;
 
+use super::asked::Asked;
 use super::failing_over;
 use super::impairment::{Conditions, Impairment};
 use super::plan::World;
-use super::qemu::{self, Asked, Running};
+use super::qemu::{self, Running};
 use super::{DISTURBED, report};
 use crate::command_line::arguments::LeftOut;
 
@@ -477,7 +478,7 @@ fn member_back(what: Disturbance, member: Option<&Running>) -> Result<(), Error>
 /// them, a degraded link's rounds first, which the run's record reads.
 fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<Disturbed, Error> {
     let image = &mut *machines.image;
-    let from = image.said()?.len();
+    let from = image.answered().len();
     // Where each session is now, which one dialled again after the
     // disturbance is not.
     let before: Vec<_> = machines
@@ -553,7 +554,7 @@ fn once(what: Disturbance, machines: &mut Machines<'_>, held: &Held) -> Result<D
     )?;
     // Its round: asked for after the cables, and the first round of a boot
     // after a reset or a reboot -- each ending in its summary.
-    let said = image.until("every claim answered again", RECOVERING, |said| {
+    let said = image.until_answered("every claim answered again", RECOVERING, |said| {
         said.get(from..)
             .is_some_and(|since| report::summed_up(since, "TESTD "))
     })?;
@@ -605,7 +606,7 @@ fn asked_across(
         return Ok(String::new());
     };
     told_where(prober, dialled)?;
-    let from = prober.said()?.len();
+    let from = prober.answered().len();
     prober.tell("ask")?;
     let said = prober.until(&format!("the prober's round {when}"), RECOVERING, &|said| {
         said.get(from..)
@@ -705,7 +706,7 @@ fn asked_beside(
     (dialled, tests): (&[(&str, &Concentrator)], &[String]),
     when: &str,
 ) -> Result<String, Error> {
-    let from = image.said()?.len();
+    let from = image.answered().len();
     image.tell("ask")?;
     let across = asked_across(prober, dialled, tests, when)?;
     let said = image.until(
@@ -751,8 +752,8 @@ fn filled(
     from: usize,
     held: &BTreeMap<String, String>,
 ) -> Result<String, Error> {
-    let line = image.told("full", FILLED, |line| line.contains("TESTD full done"))?;
-    let said = image.said()?;
+    let line = image.told("full", FILLED, |line| line == "TESTD full done")?;
+    let said = image.answered();
     each_filled(said.get(from..).unwrap_or(&line), &pools_of(held))
 }
 
@@ -776,7 +777,7 @@ const ROOM_CLAIM: &str = "storage:room/";
 fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
     let said: Vec<&str> = since
         .lines()
-        .filter_map(|line| line.split_once("TESTD full ").map(|(_, after)| after))
+        .filter_map(|line| line.strip_prefix("TESTD full "))
         .filter(|after| *after != "done")
         .collect();
     let unfilled: Vec<&str> = said
@@ -790,8 +791,7 @@ fn each_filled(since: &str, pools: &[&str]) -> Result<String, Error> {
             unfilled.join("; ").replace('\t', ": ")
         );
     }
-    // Each once, though the console may carry a line twice: as the daemon
-    // said it, and as the journal gives it back.
+    // Each once, however often the daemon said it.
     let mut places: Vec<&str> = Vec::new();
     for place in said
         .iter()
@@ -842,7 +842,7 @@ fn served_away(what: Disturbance, prober: Option<&mut Running>) -> Result<(), Er
 fn served(prober: &mut Running, word: &str, service: &str) -> Result<(), Error> {
     let told = format!("TESTD probed {word} {service}");
     let line = prober.told(&format!("{word} {service}"), A_TEST, |line| {
-        line.contains(&told)
+        line.starts_with(&told)
     })?;
     if let Some((_, why)) = line.split_once('\t') {
         anyhow::bail!("the prober could not do {word} {service}: {why}");
@@ -855,11 +855,10 @@ fn served(prober: &mut Running, word: &str, service: &str) -> Result<(), Error> 
 fn aired(image: &mut Running, on: bool) -> Result<(), Error> {
     let word = if on { "on" } else { "off" };
     let told = format!("TESTD air {word}");
-    // Where the console has it, after the journal's stamp: the whole of it,
-    // or with why after a tab.
+    // The whole of it, or with why after a tab.
     let after = |line: &str| {
-        line.split_once(&told)
-            .map(|(_, after)| after.to_owned())
+        line.strip_prefix(&told)
+            .map(str::to_owned)
             .filter(|after| after.is_empty() || after.starts_with('\t'))
     };
     let line = image.told(&format!("air {word}"), A_TEST, |line| after(line).is_some())?;
@@ -968,7 +967,7 @@ fn told_where(prober: &mut dyn Asked, dialled: &[(&str, &Concentrator)]) -> Resu
         let Some(at) = at else { continue };
         let told = format!("TESTD probed at {network} {at}");
         let line = prober.told(&format!("at {network} {at}"), A_TEST, &|line| {
-            line.contains(&told)
+            line.starts_with(&told)
         })?;
         if let Some((_, why)) = line.split_once('\t') {
             anyhow::bail!("the prober could not follow the machine to {at} on {network}: {why}");
@@ -1071,10 +1070,10 @@ mod tests {
 
     #[test]
     fn each_place_the_daemon_filled_is_said_and_one_it_could_not_with_why() {
-        // Each line as the daemon said it, and once more as the journal
-        // gives it back to the console.
-        let filled = "TESTD full upper 1073741824\r\n\
-                      [ 9.1] atomos-testd[1]: TESTD full upper 1073741824\r\n\
+        // Each line as the daemon answered it on its port, one place said
+        // twice; and a console's line, which is none of its answers.
+        let filled = "TESTD full upper 1073741824\nTESTD full upper 1073741824\n\
+                      [ 9.1] atomos-testd[1]: TESTD full pool lost at /srv 1\n\
                       TESTD full pool data at /srv/home 1006632960\nTESTD full done\n";
         assert_eq!(
             super::each_filled(filled, &["data"]).expect("each filled"),
@@ -1728,7 +1727,7 @@ mod tests {
     impl Scripted {
         fn saying(answers: &[&'static str]) -> Self {
             Self {
-                said: "[ 1.0] booted\n".to_owned(),
+                said: "TESTD round 1\n".to_owned(),
                 answers: answers.iter().copied().collect(),
                 told: Vec::new(),
             }
@@ -1736,8 +1735,8 @@ mod tests {
     }
 
     impl super::Asked for Scripted {
-        fn said(&self) -> Result<String, anyhow::Error> {
-            Ok(self.said.clone())
+        fn answered(&self) -> String {
+            self.said.clone()
         }
 
         fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {

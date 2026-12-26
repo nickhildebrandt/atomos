@@ -182,8 +182,11 @@ pub(crate) struct Evidence {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub(crate) enum Kept {
-    /// A machine's serial console: the daemon's lines, the kernel's and the
-    /// journal's.
+    /// What a machine's test daemon answered on its own port: its answers,
+    /// whole and in order, which the claim's answer was read from.
+    AnswersLog,
+    /// A machine's serial console: the kernel's lines and the journal's,
+    /// the boot's own words beside the answers.
     SerialLog,
     /// Every frame of a card of the machine's, as pcap.
     Capture,
@@ -196,7 +199,7 @@ impl Kept {
     /// Its media type, as an attachment names it.
     pub(crate) const fn media_type(self) -> &'static str {
         match self {
-            Self::SerialLog | Self::ProviderLog => "text/plain",
+            Self::AnswersLog | Self::SerialLog | Self::ProviderLog => "text/plain",
             Self::Capture => "application/vnd.tcpdump.pcap",
         }
     }
@@ -405,10 +408,10 @@ impl Subject {
     }
 
     /// The files kept of `asker`'s answers in `phase` that are there now:
-    /// the daemon's console where a daemon answered, and every card's
-    /// frames and every provider's log where the answer is about what
-    /// crossed the wires -- the prober's or the run's. None where nobody
-    /// answered.
+    /// where a daemon answered, what it answered on its port and its
+    /// machine's console; and every card's frames and every provider's log
+    /// where the answer is about what crossed the wires -- the prober's or
+    /// the run's. None where nobody answered.
     fn evidence(&self, phase: Phase, asker: Option<Asker>) -> Vec<Evidence> {
         let at = match phase {
             Phase::Breaking => self.run.join("broken"),
@@ -416,20 +419,22 @@ impl Subject {
         };
         // The breaking run's both: the prober breaks what it asks while it
         // asks, and the machine says how each came out.
-        let consoles: &[&str] = match (phase, asker) {
-            (Phase::Breaking, _) => &["image.serial.log", "prober.serial.log"],
-            (_, Some(Asker::Machine)) => &["image.serial.log"],
-            (_, Some(Asker::Prober)) => &["prober.serial.log"],
+        let machines: &[&str] = match (phase, asker) {
+            (Phase::Breaking, _) => &["image", "prober"],
+            (_, Some(Asker::Machine)) => &["image"],
+            (_, Some(Asker::Prober)) => &["prober"],
             (_, Some(Asker::Run) | None) => &[],
         };
-        let mut kept: Vec<Evidence> = consoles
+        let mut kept: Vec<Evidence> = machines
             .iter()
-            .map(|console| at.join(console))
-            .filter(|path| path.is_file())
-            .map(|path| Evidence {
-                what: Kept::SerialLog,
-                path,
+            .flat_map(|machine| {
+                [
+                    (Kept::AnswersLog, at.join(format!("{machine}.answers.log"))),
+                    (Kept::SerialLog, at.join(format!("{machine}.serial.log"))),
+                ]
             })
+            .filter(|(_, path)| path.is_file())
+            .map(|(what, path)| Evidence { what, path })
             .collect();
         // Each card's and each provider's, from the first, up to the first
         // a run kept none of.
@@ -1498,6 +1503,35 @@ mod tests {
         }
 
         #[test]
+        fn the_evidence_of_a_daemon_s_answer_is_what_it_answered_on_its_port_then_its_console() {
+            // Technique: partition -- a machine's answer, the prober's,
+            // each with the log of its port beside its console's. Oracle:
+            // docs/boot/testd.md, "Its answers on a port of their own": the
+            // answer read from the port's log, the console the boot's own
+            // words beside it.
+            let run = kept_run();
+            for kept in ["image.answers.log", "prober.answers.log"] {
+                std::fs::write(run.path().join(kept), kept).expect("written");
+            }
+            let entries = subject(run.path()).first(&answered());
+            let evidence = |id: &str| -> Vec<(Kept, std::path::PathBuf)> {
+                of(&entries, id)
+                    .evidence
+                    .iter()
+                    .map(|kept| (kept.what, kept.path.clone()))
+                    .collect()
+            };
+            assert_eq!(
+                evidence("tests:forwarding-off"),
+                [
+                    (Kept::AnswersLog, run.path().join("image.answers.log")),
+                    (Kept::SerialLog, run.path().join("image.serial.log")),
+                ]
+            );
+            assert_eq!(Kept::AnswersLog.media_type(), "text/plain");
+        }
+
+        #[test]
         fn every_outcome_of_the_breaking_run_comes_from_its_lines() {
             let forwarding = "/proc/sys/net/ipv4/ip_forward holds \"1\"";
             let run = kept_run();
@@ -2368,7 +2402,12 @@ mod tests {
             ),
             collection::vec(
                 (
-                    sample::select(vec![Kept::SerialLog, Kept::Capture, Kept::ProviderLog]),
+                    sample::select(vec![
+                        Kept::AnswersLog,
+                        Kept::SerialLog,
+                        Kept::Capture,
+                        Kept::ProviderLog,
+                    ]),
                     "/run/[a-z]{1,6}/[a-z0-9.]{1,10}",
                 ),
                 0..3,

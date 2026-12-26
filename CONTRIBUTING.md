@@ -1307,7 +1307,7 @@ can test.
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
 | `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
-| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
+| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, QMP, the protocol it is asked over, and the reader of what a machine's test daemon answers on its own port, for `atomos test` and the acceptance tests |
 | `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line; the service manager's notification, with the descriptors kept in its store, and the named descriptors it hands back; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
@@ -2037,8 +2037,9 @@ inherited from the workspace, each by the crate it is:
   cards, slots and identity) and told to QEMU by one
   function, the variables that firmware starts with, a project's db
   certificate enrolled in them (roadmap M0.47), and QMP, which a machine's
-  buttons and cables are worked over -- and two sides start one: `atomos
-  test` (§15.9) and the harness. Neither writes a word of QEMU's command
+  buttons and cables are worked over, and `answers`, the one reader of
+  what the test daemon answers on a port of its own (roadmap M0.430) --
+  and two sides start one: `atomos test` (§15.9) and the harness. Neither writes a word of QEMU's command
   line of its own, and nothing else in the project does: a switch or a
   provider a card is plugged into hands what the card is plugged into, as
   the description says it, and the description tells QEMU. The `contract`
@@ -2476,7 +2477,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-netlink`, the one reading of netlink (decision 0312). A
   simulation's failing seed is named with the commit the test was built
   from, as every program says it: `atomos-version` (decision 0068, roadmap
-  M0.139). It is never linked
+  M0.139). A machine's test daemon's answers are held to the summary of each
+  round by the one definition of their lines, `atomos-test-world`, a leaf
+  (roadmap M0.430). It is never linked
   the other way: no crate depends on it but as a development dependency,
   except `atomos-desktop-testkit`, a harness built on it for the timeouts
   every test of atomos waits by, itself a development dependency alone

@@ -8,15 +8,19 @@
 //! where it asked, the image's where it answered, and otherwise that nobody
 //! asked it -- which is never a pass.
 //!
-//! The lines are the test daemon's specification (`docs/boot/testd.md`),
-//! found anywhere on a line of a serial log: a console interleaves what the
-//! kernel and the journal say, and the journal says a line again when it
-//! forwards it. A claim answered twice is answered by its last line.
+//! The lines are the test daemon's specification (`docs/boot/testd.md`), as
+//! each machine's daemon answers them on its own port ("Its answers on a
+//! port of their own"): a line each, from its beginning, nothing of the
+//! kernel's or the journal's between them -- the console, which interleaves
+//! those and tears what it carries, is no record of them. A claim answered
+//! twice is answered by its last line, and each round is held to the
+//! summary that ends it ([`unsummed`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::expectations::OPERATORS_TEST;
 use atomos_test_world::answer::{ATTACK, Answer as Line, Speaker, THE_ATTACK_ROUND, Verdict};
+use atomos_test_world::summary;
 
 /// How a claim came out.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -128,32 +132,43 @@ fn reason(said: Option<&Line>) -> String {
     said.map_or_else(String::new, |said| said.reason.clone())
 }
 
-/// Whether a daemon has said its last line -- the image's summary, or the
-/// prober's -- and ended it. A log is read while it is written, and a line
-/// reaches it in more than one write: `TESTD summary 72` is a summary not yet
-/// said.
-pub(crate) fn summed_up(said: &str, prefix: &str) -> bool {
-    let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
-    whole.lines().any(|line| {
-        line.find(prefix)
-            .is_some_and(|at| line[at + prefix.len()..].starts_with("summary "))
+/// Whether a daemon has said its last line -- the image's summary, the
+/// prober's, or the breaking run's -- in `answered`, every whole line it
+/// answered on its port: a line that begins with `prefix` and `summary `.
+pub(crate) fn summed_up(answered: &str, prefix: &str) -> bool {
+    answered.lines().any(|line| {
+        line.strip_prefix(prefix)
+            .is_some_and(|rest| rest.starts_with("summary "))
     })
 }
 
-/// Why a daemon could ask nothing at all, where it said so: `TESTD nothing`
-/// for a claims file it could not open, `TESTD probed nothing` for wires the
-/// prober could not stand on. A last line as much as a summary is.
-pub(crate) fn could_not(said: &str, prefix: &str) -> Option<String> {
-    let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
-    whole.lines().find_map(|line| {
-        let at = line.find(prefix)?;
+/// Why a daemon could ask nothing at all, where it said so in `answered`:
+/// `TESTD nothing` for a claims file it could not open, `TESTD probed
+/// nothing` for wires the prober could not stand on. A last line as much as
+/// a summary is.
+pub(crate) fn could_not(answered: &str, prefix: &str) -> Option<String> {
+    answered.lines().find_map(|line| {
         // A space after the word for the daemon's own claims, a tab for the
         // prober's: what follows is the reason either way.
-        line[at + prefix.len()..]
+        line.strip_prefix(prefix)?
             .strip_prefix("nothing")
             .filter(|why| why.starts_with([' ', '\t']))
             .map(|why| why.trim().to_owned())
     })
+}
+
+/// Each way the rounds a daemon ended in `answered` -- every whole line it
+/// answered on its port -- do not add up to their summaries, each naming
+/// both numbers where it has two
+/// ([`atomos_test_world::summary::differences`]): a round's answers lost on
+/// the way, or said and not counted, a round begun again before its
+/// summary, and the lines it said it could not send. Nothing where every
+/// round holds whole.
+pub(crate) fn unsummed(answered: &str) -> Vec<String> {
+    summary::differences(answered)
+        .iter()
+        .map(ToString::to_string)
+        .collect()
 }
 
 /// What `speaker` said of each claim, by its id, each by its last line:
@@ -170,12 +185,10 @@ fn one(line: &str, speaker: Speaker) -> Option<Line> {
     Line::read(line).filter(|said| said.speaker == speaker)
 }
 
-/// A line of the breaking run's about one claim, anywhere on a line of a
-/// console: the word after `TESTD broken `, the claim's id, its origin and
-/// why.
+/// A line of the breaking run's about one claim: the word after `TESTD
+/// broken `, which it begins with, the claim's id, its origin and why.
 fn parts(line: &str) -> Option<(&str, &str, &str, String)> {
-    const BROKEN: &str = "TESTD broken ";
-    let rest = &line[line.find(BROKEN)? + BROKEN.len()..];
+    let rest = line.strip_prefix("TESTD broken ")?;
     let (word, rest) = rest.split_once(' ')?;
     let (claim, why) = rest.split_once('\t').unwrap_or((rest, ""));
     let (id, origin) = claim.split_once(" [")?;
@@ -304,8 +317,7 @@ pub(crate) fn broken_line(id: &str, origin: &str, came: &Broken) -> String {
 /// answer to that: `TESTD <word> <id>` -- done -- or why it was not, after a
 /// tab.
 pub(crate) fn done(line: &str, word: &str, id: &str) -> Option<Result<(), String>> {
-    let prefix = format!("TESTD {word} ");
-    let rest = line[line.find(&prefix)? + prefix.len()..].trim_end_matches('\r');
+    let rest = line.strip_prefix(&format!("TESTD {word} "))?;
     if rest == id {
         return Some(Ok(()));
     }
@@ -359,27 +371,28 @@ mod tests {
         services:ntp/dmz\t4\tnetworks.role:31\tport-open\tdmz\tudp/123\tdmz\n\
         output:built/uki\t1\ttarget:2\tartefact\tuki\n";
 
-    /// What the image said, as the document shows it, with what a console
-    /// puts around it: the kernel's time, the journal's line again.
-    const IMAGE: &str = "[    3.1] Welcome to gw!\n\
+    /// What the image answered on its port, as the document shows it.
+    const IMAGE: &str = "TESTD round 1\n\
         TESTD ok system:hostname/live [hostname:4]\n\
-        [   12.0] atomos-testd[431]: TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched\n\
+        TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]\tnothing matched\n\
         TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
         TESTD elsewhere ssh:reachable/uplink [ssh.reachable_from:20]\ta port is answered from a network, not from here\n\
         TESTD elsewhere services:ntp/dmz [networks.role:31]\ta port is answered from a network, not from here\n\
         TESTD unbuilt vault:sealed [vault.unlock:-]\tthe TPM's seal waits for the installer\n\
         TESTD elsewhere output:built/uki [target:2]\twhat the build produced is beside the build\n\
-        TESTD summary 1 answered, 1 failed, 3 elsewhere, 1 unbuilt\n";
+        TESTD summary 1 answered, 1 failed, 4 elsewhere, 1 unbuilt\n";
 
     /// The prober's report, with its own machine's claims before it, which
     /// are about the prober and not counted.
-    const PROBER: &str = "TESTD ok system:hostname/live [hostname:2]\n\
+    const PROBER: &str = "TESTD round 1\n\
+        TESTD ok system:hostname/live [hostname:2]\n\
         TESTD failed dns:reaches/9.9.9.9 [dns.upstream:1]\tthe prober's own\n\
-        TESTD summary 1 answered, 1 failed\n\
+        TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt\n\
         TESTD probing: on every wire, waiting for the machine\n\
+        TESTD probed round 1\n\
         TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n\
         TESTD probed failed services:ntp/dmz [networks.role:31]\tudp/123 at 172.16.20.1 does not answer from dmz\n\
-        TESTD probed summary 2 answered, 1 failed\n";
+        TESTD probed summary 1 answered, 1 failed\n";
 
     fn answer<'a>(claims: &'a [super::Claim], id: &str) -> &'a Answer {
         &claims
@@ -561,9 +574,9 @@ mod tests {
         assert_eq!(could_not(IMAGE, "TESTD "), None);
         assert_eq!(could_not(PROBER, "TESTD probed "), None);
         assert_eq!(
-            could_not("TESTD probed nothing\tprivate", "TESTD probed "),
+            could_not("[ 1.0] TESTD probed nothing\tprivate\n", "TESTD probed "),
             None,
-            "a line not yet ended"
+            "a line read from its beginning"
         );
     }
 
@@ -575,8 +588,45 @@ mod tests {
         assert!(summed_up(PROBER, "TESTD "), "the prober's own summary");
         assert!(!summed_up("TESTD ok a [b]\n", "TESTD "));
         assert!(
-            !summed_up("TESTD ok a [b]\nTESTD summary 72", "TESTD "),
-            "a line not yet ended"
+            !summed_up("[ 2.0] TESTD summary 1 answered\n", "TESTD "),
+            "a line read from its beginning"
+        );
+    }
+
+    /// Verifies: REQ-TEST-846. Technique: scenario. Oracle: specification.
+    /// Both machines' rounds, each whole to its summary: nothing to say.
+    #[test]
+    fn rounds_that_add_up_to_their_summaries_are_nothing_to_say() {
+        assert_eq!(super::unsummed(IMAGE), Vec::<String>::new());
+        assert_eq!(super::unsummed(PROBER), Vec::<String>::new());
+        assert_eq!(super::unsummed(""), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-TEST-846. Technique: fault-injection. Oracle:
+    /// specification. A failed answer dropped on the way -- its summary
+    /// counts it, no line says it -- and lines the daemon could not send,
+    /// within a round and outside every round: each said with its numbers.
+    #[test]
+    fn rounds_that_do_not_add_up_to_their_summaries_are_said_with_both_numbers() {
+        let summary = "TESTD summary 1 answered, 1 failed, 0 elsewhere, 0 unbuilt";
+        let dropped = format!("TESTD round 1\nTESTD ok a:one [a:1]\n{summary}\n");
+        assert_eq!(
+            super::unsummed(&dropped),
+            [format!(
+                "`{summary}` counts 1 failed, and 0 such answers were received"
+            )]
+        );
+        let within = format!("TESTD round 1\nTESTD ok a:one [a:1]\nTESTD unsent 2\n{summary}\n");
+        let said = super::unsummed(&within);
+        assert_eq!(said.len(), 2, "{said:?}");
+        assert!(said[1].contains("left 2 line(s) unsent"), "{said:?}");
+        let outside = "TESTD unsent 3\nTESTD tracked 1 2\n";
+        assert_eq!(
+            super::unsummed(outside),
+            [
+                "3 line(s) were left unsent outside every round: its port's other end read \
+                 nothing until they outgrew the daemon's bound"
+            ]
         );
     }
 
@@ -623,20 +673,17 @@ mod tests {
 
     #[test]
     fn the_breaking_run_is_read_as_the_specification_shows_it() {
-        // The lines of docs/boot/testd.md, a console's prefix before each and
-        // the journal saying one again.
+        // The lines of docs/boot/testd.md as the port carries them, one
+        // said again -- the later answer of a claim being its own -- and the
+        // same line torn into a console's, which is no answer.
         let shown: Vec<&str> = include_str!("../../../../docs/boot/testd.md")
             .lines()
             .filter(|line| line.starts_with("TESTD broken "))
             .collect();
         assert_eq!(shown.len(), 5, "{shown:?}");
         let said = format!(
-            "{}\n[   40.1] atomos-testd[612]: {}\n",
-            shown
-                .iter()
-                .map(|line| format!("[   39.0] {line}"))
-                .collect::<Vec<_>>()
-                .join("\n"),
+            "{}\n{}\n[   40.1] atomos-testd[612]: TESTD broken held dns:forwards [x:1]\n",
+            shown.join("\n"),
             shown[1]
         );
         let claim = |id: &str, origin: &str, broken| BrokenClaim {
@@ -703,15 +750,12 @@ mod tests {
         // nothing about another claim whose id begins the same.
         assert_eq!(done("TESTD broke a:b", "broke", "a:b"), Some(Ok(())));
         assert_eq!(
-            done(
-                "[ 3.0] TESTD mended a:b\tit is not broken\r",
-                "mended",
-                "a:b"
-            ),
+            done("TESTD mended a:b\tit is not broken", "mended", "a:b"),
             Some(Err("it is not broken".to_owned()))
         );
         assert_eq!(done("TESTD broke a:bc", "broke", "a:b"), None);
         assert_eq!(done("TESTD mended a:b", "broke", "a:b"), None);
+        assert_eq!(done("[ 3.0] TESTD broke a:b", "broke", "a:b"), None);
         // Said as the breaking run says it, and read back as it is read.
         for came in [
             Broken::Failed(String::new()),

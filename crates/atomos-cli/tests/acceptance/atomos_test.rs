@@ -736,8 +736,13 @@ pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String
 /// of the run unseen. Then that it said so of each, and as it should: none
 /// held while broken, none was left unmended, and none was without a
 /// breaker -- a claim its module says is unbreakable says why.
-pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
-    broke_as_it_should_on(said, not_built, &[]);
+///
+/// `said` is what the boot said on its console by the time its daemon's
+/// first summary came, before anything was broken ([`broken_at_start`]);
+/// `answers` what that start's daemon answered on its own port, to the end
+/// of its breaking run.
+pub(crate) fn broke_as_it_should(said: &str, answers: &str, not_built: &[(&str, &str)]) {
+    broke_as_it_should_on(said, answers, not_built, &[]);
 }
 
 /// [`broke_as_it_should`], on hardware where the claims `unbreakable` hold
@@ -746,30 +751,37 @@ pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
 /// and every other claim broke.
 pub(crate) fn broke_as_it_should_on(
     said: &str,
+    answers: &str,
     not_built: &[(&str, &str)],
     unbreakable: &[(&str, &str)],
 ) {
-    // What it said until its daemon's first summary: the boot, and every
-    // claim asked once before anything was broken.
-    let holding = said
+    // What its daemon answered until its first summary: every claim asked
+    // once before anything was broken.
+    let holding = answers
         .find("TESTD summary ")
-        .and_then(|at| said[at..].find('\n').map(|end| &said[..at + end]))
-        .unwrap_or_else(|| panic!("the daemon did not report before it broke:\n{}", tail(said)));
+        .and_then(|at| {
+            let end = answers.get(at..)?.find('\n')?;
+            answers.get(..at + end)
+        })
+        .unwrap_or_else(|| {
+            panic!(
+                "the daemon did not report before it broke:\n{}",
+                tail(answers)
+            )
+        });
     every_claim_it_makes_about_itself(holding, not_built, 20);
-    nothing_failed_to_start(holding);
-    // Once each: the journal says on the console again what the daemon said.
-    let lines: Vec<&str> = reported(said)
+    nothing_failed_to_start(said);
+    // Each once, as its port carries each once.
+    let lines: Vec<&str> = reported(answers)
         .into_iter()
         .filter(|line| line.starts_with("TESTD broken "))
-        .collect::<std::collections::BTreeSet<_>>()
-        .into_iter()
         .collect();
     assert!(
         lines
             .iter()
             .any(|line| line.starts_with("TESTD broken summary ")),
         "the breaking run did not end:\n{}",
-        tail(said)
+        tail(answers)
     );
     // For whoever runs it by hand, with --nocapture: what was broken how.
     println!("{}", lines.join("\n"));
@@ -820,6 +832,34 @@ pub(crate) fn broke_as_it_should_on(
             .collect::<Vec<_>>()
             .join("\n")
     );
+}
+
+/// What [`broke_as_it_should`] reads of the start number `start` of
+/// `machine`'s daemon, counted as [`super::booted::answers_by_start`] counts them:
+/// what its console said, escape sequences gone, once that start's first
+/// round's summary came on the daemon's own port -- the breaking run begins
+/// after it -- and its console carried it too
+/// ([`atomos_testkit::qemu::Machine::said_as_far_as`]); and that start's
+/// answers once its breaking run ended, each waited for within `patience`.
+///
+/// # Panics
+///
+/// As [`super::booted::answered_at_start`], where that start said no
+/// summary, or no end of its breaking run.
+#[track_caller]
+pub(crate) fn broken_at_start(
+    machine: &atomos_testkit::qemu::Machine,
+    start: usize,
+    patience: Duration,
+) -> (String, String) {
+    let holding = super::booted::reported_at_start(machine, start, patience);
+    let said = atomos_testkit::qemu::plain(&machine.said_as_far_as(&holding));
+    let answers =
+        super::booted::answered_at_start(machine, start, "TESTD broken summary ", patience);
+    let answered = super::booted::answers_by_start(&answers)
+        .get(start.saturating_sub(1))
+        .map_or_default(|answered| (*answered).to_owned());
+    (said, answered)
 }
 
 /// That `atomos test` said it started the machine under Secure Boot, on

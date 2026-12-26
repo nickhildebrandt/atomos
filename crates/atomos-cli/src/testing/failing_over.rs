@@ -15,8 +15,8 @@ use std::time::{Duration, Instant};
 use anyhow::Error;
 use atomos_test_world::answer::Speaker;
 
+use super::asked::Asked;
 use super::plan::Failover;
-use super::qemu::Asked;
 use super::report;
 
 /// How long a machine with several ways out is given to go out by the next
@@ -205,8 +205,8 @@ fn gone_by(
 /// `way`): the way out where the world answered by it, and the way, a tab
 /// and why where it did not. None where the line says nothing of it.
 fn way(line: &str, world: Ipv4Addr) -> Option<String> {
-    let (_, after) = line.split_once(&format!("TESTD way {world} "))?;
-    Some(after.trim_end().to_owned())
+    line.strip_prefix(&format!("TESTD way {world} "))
+        .map(str::to_owned)
 }
 
 #[cfg(test)]
@@ -221,8 +221,8 @@ mod tests {
         ASKED_AGAIN, FAILING_BACK, FAILING_OVER, LINKED_AGAIN, PULLED, SAYING, Wire, failed_over,
         unplugged,
     };
+    use crate::testing::asked::Asked;
     use crate::testing::plan::Failover;
-    use crate::testing::qemu::Asked;
 
     /// A machine that answers what it is told from a script, in order, and
     /// whose time passes only as it is left.
@@ -261,8 +261,8 @@ mod tests {
     }
 
     impl Asked for Scripted {
-        fn said(&self) -> Result<String, Error> {
-            Ok(self.done.join("\n"))
+        fn answered(&self) -> String {
+            self.done.join("\n")
         }
 
         fn tell(&mut self, line: &str) -> Result<(), Error> {
@@ -323,7 +323,7 @@ mod tests {
     fn the_first_way_out_is_pulled_until_the_next_answers_and_plugged_until_it_does_again() {
         let mut machine = Scripted::new(&[
             "TESTD way 9.9.9.9 fibre\t9.9.9.9:53 did not answer",
-            "[ 12.5] atomos-testd[1]: TESTD way 9.9.9.9 lte\r",
+            "TESTD way 9.9.9.9 lte",
             "TESTD way 9.9.9.9 lte",
             "TESTD way 9.9.9.9 fibre",
         ]);
@@ -455,10 +455,11 @@ mod tests {
         );
         let world = Ipv4Addr::new(9, 9, 9, 9);
         assert_eq!(
-            super::way("TESTD way 9.9.9.9 lte\r\n", world),
+            super::way("TESTD way 9.9.9.9 lte", world),
             Some("lte".to_owned())
         );
         assert_eq!(super::way("TESTD way 9.9.9.99 lte", world), None);
+        assert_eq!(super::way("[ 12.5] TESTD way 9.9.9.9 lte", world), None);
     }
 
     #[test]

@@ -45,4 +45,10 @@ user,ipv6=off,id=card0
 -device
 virtio-net-pci,netdev=card0,romfile=,mac=52:54:00:12:34:56,speed=1000,duplex=full,addr=0x03
 -device
+virtio-serial-pci,addr=0x1e
+-chardev
+socket,id=port0,path=answers.sock,server=on,wait=off
+-device
+virtserialport,chardev=port0,name=de.ts13.atomos.answers
+-device
 VGA,addr=0x01

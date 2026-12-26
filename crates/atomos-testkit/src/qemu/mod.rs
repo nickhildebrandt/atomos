@@ -26,15 +26,18 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use atomos_qemu::answers::{Answers, Awaited};
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
-    self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, HardwareAddress,
-    Identity, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber, Sound, Start,
-    TESTD_PORT, Written,
+    self, ANSWERS_PORT, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format,
+    HardwareAddress, Identity, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber, Sound,
+    Start, TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
+use atomos_test_world::answer::Speaker;
+use atomos_test_world::summary;
 
 use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
@@ -203,7 +206,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
         cards: Vec::new(),
         handed: Vec::new(),
         credentials: Vec::new(),
-        ports: Vec::new(),
+        ports: vec![answers(workspace)],
         display: Display::None,
         sound: Sound::None,
         measurement: None,
@@ -359,6 +362,19 @@ pub fn asked(workspace: &Path) -> Port {
     }
 }
 
+/// The port the daemon of the machine of `workspace` writes every line it
+/// says to as well, which [`Machine::answered`] and [`Machine::reported`]
+/// read (docs/boot/testd.md, "Its answers on a port of their own"): every
+/// machine [`described`] has it, and a description that names its ports
+/// names it beside the others.
+#[must_use]
+pub fn answers(workspace: &Path) -> Port {
+    Port {
+        name: ANSWERS_PORT.to_owned(),
+        socket: workspace.join(ANSWERS),
+    }
+}
+
 /// The claims a test knows fail where it boots the machine, each an id or
 /// the beginning of ids ending in `/` or `:`: the system credential
 /// `atomos.failing`, by which the daemon asks and says them, and does not
@@ -405,6 +421,10 @@ pub fn bench(workspace: &Path) -> Identity {
 /// The socket of the line to the daemon, in the machine's workspace.
 const ASKED: &str = "asked.sock";
 
+/// The socket of the daemon's answers, in the machine's workspace: its log
+/// is beside it, `answers.log`.
+const ANSWERS: &str = "answers.sock";
+
 /// A running machine: a PC under Secure Boot, on [`Firmware`] that enrols a
 /// db certificate, with a TPM, `swtpm`, its state in its workspace (decision
 /// 0063) -- its kernel held to that at every reading of what it says
@@ -425,6 +445,9 @@ pub struct Machine {
     qmp: PathBuf,
     /// The line to its daemon, where it is asked again.
     asked: Option<std::os::unix::net::UnixStream>,
+    /// What its daemon answered on its own port, read for its life, where
+    /// it has the port ([`answers`]).
+    answers: Option<Answers>,
     /// Where a picture of its screen is written.
     picture: PathBuf,
     /// The emulator its TPM is: stopped with it.
@@ -493,12 +516,7 @@ impl Machine {
             });
         }
 
-        // Connected for its life as well, where it is asked again: the daemon
-        // reads nothing from a port with nobody on the other end.
-        let asked = prepared
-            .testd
-            .as_ref()
-            .and_then(|testd| connected(testd, &mut guest));
+        let (asked, answers) = connected_to_its_daemon(&prepared, &mut guest);
 
         Self {
             guest,
@@ -507,6 +525,7 @@ impl Machine {
             line,
             qmp: prepared.qmp,
             asked,
+            answers,
             picture: workspace.join("screen.ppm"),
             tpm,
             _directory: prepared.directory,
@@ -514,22 +533,23 @@ impl Machine {
     }
 
     /// Every claim answered again, in a round of its own (docs/boot/testd.md,
-    /// "Asked on its line"): what the machine said from the round's line to its
-    /// summary's, which the round's answers are in.
+    /// "Asked on its line"): what its daemon answered on its own port from
+    /// the round's line to its summary's, which the round's answers are in.
     ///
     /// # Panics
     ///
-    /// Where it was not started to be asked again ([`asked`]), or no
-    /// round ended within `patience`.
+    /// Where it was not started to be asked again ([`asked`]), no round
+    /// ended within `patience`, or the round's answers do not add up to its
+    /// summary.
     pub fn ask_again(&mut self, patience: Duration) -> String {
         self.told("ask", round_in, patience)
     }
 
     /// Each place it writes to filled until a write is refused, held full
     /// and emptied, by its daemon
-    /// (docs/boot/testd.md, "Asked on its line"; Q-265): what it said of
-    /// each place, `TESTD full <place> <bytes>` or why after a tab, to its
-    /// `TESTD full done`.
+    /// (docs/boot/testd.md, "Asked on its line"; Q-265): what it answered of
+    /// each place on its own port, `TESTD full <place> <bytes>` or why after
+    /// a tab, to its `TESTD full done`.
     ///
     /// # Panics
     ///
@@ -539,9 +559,10 @@ impl Machine {
         self.told("full", filled_in, patience)
     }
 
-    /// `line` told the daemon on its line, and what the machine said from
-    /// then that `answered` finds the whole answer in -- once it does,
-    /// within `patience`.
+    /// `line` told the daemon on its line, and what it answered on its own
+    /// port from then that `answered` finds the whole answer in -- once it
+    /// does, within `patience`: each round in it held to its summary
+    /// ([`Self::reported`]).
     fn told(
         &mut self,
         line: &str,
@@ -549,7 +570,7 @@ impl Machine {
         patience: Duration,
     ) -> String {
         let _told = crate::evidence::told(&self.serial, line);
-        let from = self.said().len();
+        let from = self.answers().len();
         std::io::Write::write_all(
             self.asked
                 .as_mut()
@@ -557,23 +578,110 @@ impl Machine {
             format!("{line}\n").as_bytes(),
         )
         .expect("the line to the daemon");
-        let deadline = Instant::now() + patience;
-        loop {
-            let said = self.said();
-            if let Some(answer) = said.get(from..).and_then(answered) {
-                return answer.to_owned();
+        let since = |heard: &str| heard.get(from..).and_then(answered).map(str::to_owned);
+        // Within the phase of its telling, which the mark above began.
+        let awaited = self
+            .answers_port()
+            .awaited(Instant::now() + patience, |heard| since(heard).is_some());
+        crate::evidence::heard(&self.serial);
+        match awaited {
+            Awaited::Enough(heard) => {
+                let answer = since(&heard).unwrap_or_default();
+                held_to_their_summaries(&answer);
+                answer
             }
-            assert!(
-                Instant::now() < deadline,
-                "{}",
-                crate::timed::unanswered(line, patience, said.get(from..).unwrap_or_default())
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll of what the serial line said until a round is in it; the event is the reader thread's word on a channel as it appends a line"
-            )]
-            std::thread::sleep(Duration::from_millis(200));
+            other => {
+                let heard = other.heard();
+                panic!(
+                    "{}",
+                    crate::timed::unanswered(line, patience, heard.get(from..).unwrap_or_default())
+                )
+            }
         }
+    }
+
+    /// Every whole line its daemon answered on its own port so far, in
+    /// order, each with its newline (docs/boot/testd.md, "Its answers on a
+    /// port of their own").
+    ///
+    /// # Panics
+    ///
+    /// Where it was not started with the port ([`answers`]).
+    #[must_use]
+    pub fn answers(&self) -> String {
+        self.answers_port().heard()
+    }
+
+    /// Its answers port, read.
+    fn answers_port(&self) -> &Answers {
+        self.answers
+            .as_ref()
+            .expect("a machine started with its answers port, connected before QEMU ended: its ports hold qemu::answers")
+    }
+
+    /// [`Answers::awaited`] within `patience`, heard by the test's record.
+    fn answered_within(&self, patience: Duration, enough: impl Fn(&str) -> bool) -> Awaited {
+        let _waiting = crate::evidence::waiting(&self.serial);
+        let awaited = self
+            .answers_port()
+            .awaited(Instant::now() + patience, enough);
+        crate::evidence::heard(&self.serial);
+        awaited
+    }
+
+    /// Wait until `enough` is true of every whole line its daemon answered
+    /// on its own port, `awaited` saying what, and return them: woken as
+    /// each line arrives, and as QEMU ends.
+    ///
+    /// # Panics
+    ///
+    /// Where QEMU ended first -- nothing more is coming -- or `patience`
+    /// ran out: naming `awaited`, how the wait ended, the last lines it
+    /// answered and the last its console said.
+    #[must_use]
+    #[track_caller]
+    pub fn answered(
+        &self,
+        awaited: &str,
+        patience: Duration,
+        enough: impl Fn(&str) -> bool,
+    ) -> String {
+        let (heard, how) = match self.answered_within(patience, enough) {
+            Awaited::Enough(heard) => return heard,
+            Awaited::Ended(heard, ended) => (heard, format!("its answers port ended ({ended:?})")),
+            Awaited::Waited(heard) => (heard, format!("{patience:?} passed")),
+        };
+        panic!(
+            "its daemon did not answer {awaited} on its own port: {how}; it answered last:\n{}\n\
+             its console said last:\n{}",
+            last_lines(&heard),
+            last_lines(&self.said())
+        )
+    }
+
+    /// Wait until its daemon has said the summary of a round on its own
+    /// port, whole -- the daemon's inside the machine, or the prober's where
+    /// `speaker` says so -- and return every line it answered: each round
+    /// that ended held to its summary, count by count
+    /// ([`atomos_test_world::summary::differences`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::answered`], where no such summary came; where a round's
+    /// answers do not add up to its summary, naming both numbers; where a
+    /// round began again before its summary; or where the daemon said it
+    /// left lines unsent.
+    #[must_use]
+    #[track_caller]
+    pub fn reported(&self, speaker: Speaker, patience: Duration) -> String {
+        let summary = format!("{}summary ", speaker.prefix());
+        let heard = self.answered(&format!("{summary:?}"), patience, |heard| {
+            heard.lines().any(|line| {
+                summary::Summary::read(line).is_some_and(|read| read.speaker() == speaker)
+            })
+        });
+        held_to_their_summaries(&heard);
+        heard
     }
 
     /// Pull the cable of its card `index` -- in the order its cards were
@@ -715,6 +823,51 @@ impl Machine {
             panic!("{}", verdict::refusal(*expected, breach, variables));
         }
         said
+    }
+
+    /// [`Self::said`], once its console carried the last summary in
+    /// `answers` -- what its daemon answered on its own port: a round's, the
+    /// prober's or the breaking run's -- as many times as `answers` holds
+    /// it: a reading that judges the boot by its console reads it as far as
+    /// the daemon's own line went. The console lags the port, by whole
+    /// seconds on a busy machine, and a unit that failed as a round ended is
+    /// said there after its summary came on the port.
+    ///
+    /// # Panics
+    ///
+    /// Where `answers` holds no summary, or the console did not carry it
+    /// within an answer's patience ([`crate::timeout::Timeout::Answer`]) --
+    /// naming it, how the wait ended and the last lines it said -- and as
+    /// [`Self::said`] does.
+    #[must_use]
+    #[track_caller]
+    pub fn said_as_far_as(&self, answers: &str) -> String {
+        let Some(last) = answers.lines().rev().find(|line| summed_up(line)) else {
+            panic!(
+                "its daemon answered no summary to read its console as far as:\n{}",
+                last_lines(answers)
+            );
+        };
+        let times = answers.lines().filter(|line| *line == last).count();
+        let carried = |said: &str| {
+            plain(said)
+                .lines()
+                .filter(|line| line.ends_with(last))
+                .count()
+                >= times
+        };
+        if let Err(unheard) =
+            self.try_waiting_for(crate::timeout::Timeout::Answer.duration(), carried)
+        {
+            panic!(
+                "{}",
+                unheard.told(&format!(
+                    "its daemon's summary {last:?} on its console, {times} time(s), as on its \
+                     own port"
+                ))
+            );
+        }
+        self.said()
     }
 
     /// Wait until the machine has stopped itself, and return what it said.
@@ -1258,6 +1411,7 @@ struct Prepared {
     serial: PathBuf,
     typed: Option<(PathBuf, PathBuf)>,
     testd: Option<(PathBuf, PathBuf)>,
+    answers: Option<(PathBuf, PathBuf)>,
     qmp: PathBuf,
     directory: Directory,
     /// Its start, a phase of the test's record ([`crate::evidence`]) for
@@ -1304,6 +1458,9 @@ fn prepared(described: &machine::Machine) -> Prepared {
     let testd = described
         .port(TESTD_PORT)
         .map(|port| addressed(&port.socket));
+    let answers = described
+        .port(ANSWERS_PORT)
+        .map(|port| addressed(&port.socket));
     let (_, qmp) = addressed(&described.monitor);
     let starting = crate::evidence::started(&serial, &described.directory);
     Prepared {
@@ -1311,10 +1468,42 @@ fn prepared(described: &machine::Machine) -> Prepared {
         serial,
         typed,
         testd,
+        answers,
         qmp,
         directory,
         _starting: starting,
     }
+}
+
+/// The line to its daemon and its daemon's answers port, each connected
+/// where `prepared` has one, once QEMU, `guest`, listens on it; none where
+/// QEMU ended first.
+///
+/// # Panics
+///
+/// Where the log of its answers cannot be made, or QEMU did not open a
+/// port ([`connected`]).
+fn connected_to_its_daemon(
+    prepared: &Prepared,
+    guest: &mut Child,
+) -> (Option<std::os::unix::net::UnixStream>, Option<Answers>) {
+    // Connected for its life, where it is asked again: the daemon reads
+    // nothing from a port with nobody on the other end.
+    let asked = prepared
+        .testd
+        .as_ref()
+        .and_then(|testd| connected(testd, guest));
+    // And what its daemon answers, read from before it runs for as long as
+    // QEMU holds the port: a port nobody reads holds the daemon back.
+    let answers =
+        prepared.answers.as_ref().and_then(|port| {
+            let stream = connected(port, guest)?;
+            let log = port.0.with_extension("log");
+            Some(Answers::read(stream, &log).unwrap_or_else(|error| {
+                panic!("{}: {}", log.display(), atomos_error::said(&error))
+            }))
+        });
+    (asked, answers)
 }
 
 /// The serial line's socket, connected at its address once QEMU listens on
@@ -1344,8 +1533,37 @@ fn connected(
     }
 }
 
-/// What the daemon said of the places it filled in `said`: from its first
-/// `TESTD full ` line to its `TESTD full done` line, once that has ended.
+/// Every round its daemon answered in `heard`, the lines of its answers
+/// port, held to its summary ([`atomos_test_world::summary::differences`]).
+///
+/// # Panics
+///
+/// Where a round's answers do not add up to its summary, naming both
+/// numbers of each count that differs, a round began again before its
+/// summary, or the daemon said it left lines unsent.
+#[track_caller]
+pub fn held_to_their_summaries(heard: &str) {
+    let differences: Vec<String> = summary::differences(heard)
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+    assert!(
+        differences.is_empty(),
+        "what the daemon answered does not add up to what it said it answered:\n  {}",
+        differences.join("\n  ")
+    );
+}
+
+/// The last lines of `said`, at most forty: where a wait that ended without
+/// its answer stopped.
+fn last_lines(said: &str) -> String {
+    let lines: Vec<&str> = said.lines().collect();
+    lines[lines.len().saturating_sub(40)..].join("\n")
+}
+
+/// What the daemon said of the places it filled in `said`, what it answered
+/// on its own port: from its first `TESTD full ` line to its
+/// `TESTD full done` line, once that has ended.
 fn filled_in(said: &str) -> Option<&str> {
     let from = said.find("TESTD full ")?;
     let done = from + said[from..].find("TESTD full done")?;
@@ -1353,14 +1571,21 @@ fn filled_in(said: &str) -> Option<&str> {
     Some(&said[from..to])
 }
 
-/// The first round of answers in `said` that has ended: from the line that
-/// starts it to the end of its summary's, wherever on a line of a console
-/// either stands.
+/// The first round of answers in `said`, what a daemon answered on its own
+/// port, that has ended: from the line that starts it to the end of its
+/// summary's.
 fn round_in(said: &str) -> Option<&str> {
     let from = said.find("TESTD round ")?;
     let summary = from + said[from..].find("TESTD summary ")?;
     let to = summary + said[summary..].find('\n')? + 1;
     Some(&said[from..to])
+}
+
+/// Whether `line`, one its daemon answered on its own port, is a summary:
+/// of a round, the machine's or the prober's ([`summary::Summary::read`]),
+/// or of its breaking run (`TESTD broken summary `).
+fn summed_up(line: &str) -> bool {
+    summary::Summary::read(line).is_some() || line.starts_with("TESTD broken summary ")
 }
 
 #[cfg(test)]

@@ -30,6 +30,9 @@ fn claims_it_cannot_read_are_said_and_the_run_fails() {
     }
 }
 
+/// Verifies: REQ-TEST-843. Technique: scenario. Oracle: specification (a
+/// machine without the answers port is as it was: its round on its
+/// standard output, begun and summed up).
 #[test]
 fn no_claims_are_answered_by_a_summary_of_nothing_and_the_run_holds() {
     let temporary = tempfile::Builder::new()
@@ -45,8 +48,9 @@ fn no_claims_are_answered_by_a_summary_of_nothing_and_the_run_holds() {
     assert!(out.status.success(), "{out:?}");
     let said = String::from_utf8_lossy(&out.stdout);
     assert!(
-        said.lines()
-            .any(|line| line == "TESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt"),
+        said.starts_with(
+            "TESTD round 1\nTESTD summary 0 answered, 0 failed, 0 elsewhere, 0 unbuilt\n"
+        ),
         "{said}"
     );
     assert!(

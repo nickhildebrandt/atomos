@@ -67,9 +67,10 @@ pub(super) struct Hub<'a, L> {
     pause: Duration,
 }
 
-/// What watches what the hub says -- typing its vault's passphrase where it
-/// asks for it -- until a test of it is true or a patience is over:
-/// everything it said, or why it stopped or halted.
+/// What watches what the hub's daemon answers on its port -- its console
+/// watched all the same, its vault's passphrase typed where it asks for it
+/// -- until a test of it is true or a patience is over: everything it
+/// answered, or why it stopped or halted.
 pub(super) type Watch<L> =
     fn(&mut L, &str, Duration, &mut dyn FnMut(&str) -> bool) -> Result<String, Error>;
 
@@ -81,12 +82,15 @@ pub(super) type Line<L> = (fn(&mut L, &str) -> Result<(), Error>, Watch<L>);
 /// and [`qemu::Running::watch`].
 pub(super) const LINE: Line<qemu::Running> = (qemu::Running::tell, qemu::Running::watch);
 
-/// Whether `said`, what the hub said since it was asked, answers the ask of
-/// `claim`: the claim held, or did not -- why is the hub's own to say.
+/// Whether `said`, what the hub answered on its port since it was asked,
+/// answers the ask of `claim`: a line of it says the claim held, or did not
+/// -- why is the hub's own to say.
 fn answered(said: &str, claim: &str) -> bool {
-    ["ok", "failed"]
-        .iter()
-        .any(|verdict| said.contains(&format!("TESTD {verdict} {claim} ")))
+    said.lines().any(|line| {
+        ["ok", "failed"]
+            .iter()
+            .any(|verdict| line.starts_with(&format!("TESTD {verdict} {claim} ")))
+    })
 }
 
 /// `during` run while `hub`, where there is one, is asked on its line to
@@ -229,9 +233,7 @@ mod tests {
             daemon.told.push(line.to_owned());
             if daemon.answers {
                 let claim = line.trim_start_matches("ask ");
-                daemon
-                    .said
-                    .push_str("[  101.97] atomos-testd[915]: TESTD ok ");
+                daemon.said.push_str("TESTD ok ");
                 daemon.said.push_str(claim);
                 daemon.said.push_str(" [pools.holds:20]\n");
             }
@@ -304,12 +306,17 @@ mod tests {
 
     #[test]
     fn an_answer_is_the_hub_s_verdict_on_its_pull_of_this_machine_and_nothing_else() {
-        // Partition of what the daemon says on its console (docs/boot/
+        // Partition of what the daemon answers on its port (docs/boot/
         // testd.md, "Asked on its line"): held, failed, a longer id, another
-        // machine's pull, another claim, a summary, and the id alone.
-        // Oracle: the daemon's line format, `TESTD <verdict> <id> [<origin>]`.
+        // machine's pull, another claim, a summary, the id alone, and a
+        // console's line, which is no answer. Oracle: the daemon's line
+        // format, `TESTD <verdict> <id> [<origin>]`.
         let claim = "backup:pulled/files";
         assert!(answered(
+            "TESTD round 1\nTESTD ok backup:pulled/files [pools.holds:20]\n",
+            claim
+        ));
+        assert!(!answered(
             "[  101.97] atomos-testd[915]: TESTD ok backup:pulled/files [pools.holds:20]\n",
             claim
         ));

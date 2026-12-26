@@ -9,7 +9,8 @@ use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
 use std::time::Duration;
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_test_world::answer::Speaker;
+use atomos_testkit::qemu::{Machine, answers, asked, booted_from, card, described, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
@@ -332,14 +333,14 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
                     memory,
                     disks: vec![booted_from(&started_from(at))],
                     cards: vec![card("52:54:00:00:04:02", Some(0x10), network)],
-                    ports: vec![asked(at)],
+                    ports: vec![asked(at), answers(at)],
                     ..described(at)
                 },
             ),
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    it_handed_over(&plain(&machine.said_as_far_as(&answers)));
     for claim in [
         "memory:logins/session",
         "memory:logins/tmp",
@@ -351,14 +352,14 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
         "memory:logins/account",
     ] {
         assert!(
-            reported(&said)
+            reported(&answers)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answers)
         );
     }
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answers, &[], 20);
 
     let until = std::time::Instant::now() + Timeout::Boot.duration();
     while !logged_in(port, &key, "true").0 {

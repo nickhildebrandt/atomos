@@ -14,6 +14,7 @@
 //! (measurement 0250), and what a copy costs with cloning off (0348).
 
 use atomos_qemu::machine;
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -84,9 +85,10 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                 },
             )
         });
-        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        let answered = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+        let said = plain(&machine.said_as_far_as(&answered));
         it_handed_over(&said);
-        let answers = reported(&said);
+        let answers = reported(&answered);
         for claim in [
             "storage:early_encrypted/data",
             "storage:early_key_sealed/data",
@@ -105,10 +107,10 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                     .iter()
                     .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
                 "{claim} was not answered on the {name} boot:\n{}",
-                tail(&said)
+                tail(&answered)
             );
         }
-        every_claim_it_makes_about_itself(&said, &[], 20);
+        every_claim_it_makes_about_itself(&answered, &[], 20);
         let key = at.join("keys/ssh-root");
         root_logs_in(&machine, port, &key);
         let (read, sealed) = logged_in_as(

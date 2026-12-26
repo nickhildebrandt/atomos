@@ -7,6 +7,7 @@
 
 use std::time::Duration;
 
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::workspace;
 
 use crate::{
@@ -78,15 +79,15 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     assert!(
-        reported(&said)
+        reported(&answers)
             .iter()
             .any(|line| line.starts_with("TESTD ok vault:opened_by/passphrase ")),
         "the vault was not opened by its passphrase:\n{}",
-        tail(&said)
+        tail(&answers)
     );
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answers, &[], 20);
 
     let key = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &key);

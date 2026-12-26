@@ -172,6 +172,11 @@ pub const SERIAL_NUMBER_LENGTH: usize = 20;
 /// (docs/boot/testd.md, "Asked on its line").
 pub const TESTD_PORT: &str = atomos_namespace::reverse_domain!("testd");
 
+/// The name of the port of a machine under test its daemon writes every
+/// line it says to as well (docs/boot/testd.md, "Its answers on a port of
+/// their own"), read by [`crate::answers`].
+pub const ANSWERS_PORT: &str = atomos_namespace::reverse_domain!("answers");
+
 /// The name of the port of a prober beside a machine on the virtual clock
 /// that it reads the world's time on (docs/boot/testd.md, "The world's
 /// clock"): the time of the machine's own clock, which the harness reads

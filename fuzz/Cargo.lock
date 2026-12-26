@@ -1506,6 +1506,7 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
+ "atomos-error",
  "atomos-namespace",
  "hex",
  "thiserror",
@@ -1909,6 +1910,7 @@ dependencies = [
  "atomos-secret-patterns",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-test-world",
  "atomos-version",
  "flate2",
  "hex",

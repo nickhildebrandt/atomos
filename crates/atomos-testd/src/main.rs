@@ -50,6 +50,7 @@ mod arc;
 mod asked;
 mod attacks;
 mod breaking;
+mod channel;
 mod claim;
 mod confinement;
 mod desktop;
@@ -83,7 +84,8 @@ mod way;
 
 use std::process::ExitCode;
 
-use atomos_test_world::answer::THE_ATTACK_ROUND;
+use atomos_test_world::answer::{Speaker, THE_ATTACK_ROUND};
+use atomos_test_world::summary::{self, Counted, Summary};
 
 use self::settling::Monotonic;
 
@@ -125,10 +127,6 @@ const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 /// Where the kernel says how full its connection table is, and how large.
 const TRACKED: &str = "/proc/sys/net/netfilter";
 
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().collect();
     // A program started with no name at all has no arguments after it.
@@ -146,10 +144,14 @@ fn main() -> ExitCode {
         .cloned()
         .unwrap_or_else(|| CLAIMS.to_owned());
 
+    // Every line it says from here on on its own port as well, where the
+    // machine has one (docs/boot/testd.md, "Its answers on a port of their
+    // own").
+    let _finishing = channel::open();
     let Ok(contents) = std::fs::read_to_string(&path) else {
         // Not a failed claim: a machine with no claims on it is a machine
         // nobody asked anything about, and saying that clearly is the answer.
-        println!("TESTD nothing {path} could not be read");
+        channel::say_last(&format!("TESTD nothing {path} could not be read"));
         return ExitCode::FAILURE;
     };
 
@@ -173,6 +175,7 @@ fn main() -> ExitCode {
     let attacks = attacks::Round::begun();
     let (held, failed) = round(
         &claims,
+        1,
         (&unreadable, &failing, attacking),
         &Monotonic,
         attacks.asking(fixtures::ask),
@@ -201,10 +204,10 @@ fn main() -> ExitCode {
     asked::serve(|command| match command {
         asked::Command::Round => {
             rounds += 1;
-            println!("TESTD round {rounds}");
             // A round on the line is no start: its attacks are not made
             // again.
-            let _ = round(&claims, (&[], &failing, false), &Monotonic, fixtures::ask);
+            let again = (&[][..], failing.as_str(), false);
+            let _ = round(&claims, rounds, again, &Monotonic, fixtures::ask);
         }
         asked::Command::Breaking if breaking::asked() => {
             let _ = breaking::run_over(&claims, &held, (&breakers, &unbroken), systemd::MACHINE);
@@ -222,11 +225,11 @@ fn main() -> ExitCode {
         // on the way up as at the first boot. Said first, as nothing is
         // after.
         asked::Command::Reboot => {
-            println!("TESTD rebooting");
+            channel::say_last("TESTD rebooting");
             match answer::output_within(&["systemctl", "reboot"], REBOOTING) {
                 Ok(ran) if ran.worked => {}
-                Ok(ran) => println!("TESTD rebooting failed\t{}", ran.said.trim()),
-                Err(why) => println!("TESTD rebooting failed\t{why}"),
+                Ok(ran) => channel::say(&format!("TESTD rebooting failed\t{}", ran.said.trim())),
+                Err(why) => channel::say(&format!("TESTD rebooting failed\t{why}")),
             }
         }
         // Its access points, on a machine that joins a WLAN: off the air,
@@ -238,7 +241,7 @@ fn main() -> ExitCode {
         asked::Command::Way(address) => way::tell(address),
         // How full the connection table is, around a flood (measurement
         // 0097).
-        asked::Command::Tracked => println!("{}", tracked::said(tracked::read(TRACKED))),
+        asked::Command::Tracked => channel::say(&tracked::said(tracked::read(TRACKED))),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),
@@ -413,12 +416,8 @@ fn say(priority: atomos_journal::Priority, line: &str) {
 
 /// What came of breaking or mending the claim `id`, answered on the
 /// daemon's line ([`said`]).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn reply(word: &str, id: &str, came: Result<(), String>) {
-    println!("{}", said(word, id, came));
+    channel::say(&said(word, id, came));
 }
 
 /// What came of breaking or mending the claim `id`, as the daemon says it:
@@ -440,18 +439,16 @@ fn said(word: &str, id: &str, came: Result<(), String>) -> String {
 /// round of their own, after every other claim -- asked where `attacking`,
 /// each said to be that round's where not. Which claims held, and how many
 /// failed.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn round(
     claims: &[claim::Claim],
+    number: u32,
     (unreadable, failing, attacking): (&[claim::Unreadable], &str, bool),
     clock: &impl settling::Clock,
     ask: impl Fn(&claim::Claim) -> answer::Answer,
 ) -> (Vec<bool>, usize) {
+    channel::say(&summary::begun(Speaker::Machine, number));
     for bad in unreadable {
-        println!("TESTD failed <line {}>\t{}", bad.line, bad.why);
+        channel::say(&format!("TESTD failed <line {}>\t{}", bad.line, bad.why));
     }
 
     // What a file says does not change while the machine settles; what the
@@ -543,28 +540,17 @@ fn round(
         .collect();
 
     let held: Vec<bool> = answers.iter().map(answer::Answer::holds).collect();
-    let count = |word: &str| {
-        answers
-            .iter()
-            .filter(|answer| answer.word() == word)
-            .count()
-    };
-    let failed = count("failed") + unreadable.len();
-    println!(
-        "TESTD summary {} answered, {failed} failed, {} elsewhere, {} unbuilt",
-        count("ok"),
-        count("elsewhere"),
-        count("unbuilt")
+    let summary = Summary::of(
+        Speaker::Machine,
+        answers.iter().map(answer::Answer::verdict),
+        unreadable.len(),
     );
+    channel::say(&summary.written());
     evidence::said("the round");
-    (held, failed)
+    (held, summary.count(Counted::Failed).unwrap_or_default())
 }
 
 /// The claim `id` asked once and said, or said to be none of the machine's.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn asked_once(claims: &[claim::Claim], id: &str) {
     match claim::by_id(claims, id) {
         Some(claim) => {
@@ -572,26 +558,15 @@ fn asked_once(claims: &[claim::Claim], id: &str) {
             let answer = fixtures::ask(claim);
             tell(claim, &answer, started.elapsed());
         }
-        None => println!("TESTD failed {id} [-]\tnot asked: no such claim"),
+        None => channel::say(&format!("TESTD failed {id} [-]\tnot asked: no such claim")),
     }
 }
 
 /// One claim's answer, said as the daemon says it, asking it having taken
 /// `took`. The origin travels with the answer: a claim that failed is a line
 /// somebody wrote, and the first question is always which one (§6).
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn tell(claim: &claim::Claim, answer: &answer::Answer, took: std::time::Duration) {
-    println!(
-        "{}",
-        answer.line(
-            atomos_test_world::answer::Speaker::Machine,
-            claim,
-            (None, took)
-        )
-    );
+    channel::say(&answer.line(Speaker::Machine, claim, (None, took)));
 }
 
 /// `serve-dhcp <device> <own> <address> <prefix> <taken>`.
@@ -750,7 +725,8 @@ mod tests {
             asked.borrow_mut().push(claim.id.clone());
             answers(&claim.id, before, &clock)
         };
-        let (held, failed) = super::round(&claims, (&unreadable, failing, attacking), &clock, ask);
+        let (held, failed) =
+            super::round(&claims, 1, (&unreadable, failing, attacking), &clock, ask);
         (held, failed, asked.into_inner(), clock.now() - started)
     }
 

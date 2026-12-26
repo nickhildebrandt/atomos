@@ -8,28 +8,30 @@
 //! with the wall clock two days ahead neither resetting nor shortening the
 //! count. Each boots a machine of `acceptance::slots`.
 
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
-    Braking, CO_SIGNER, Started, Updated, after_the_last, co_signer_key, held_with_the_updater,
-    until_said, updated_braked, writes_said,
+    Braking, CO_SIGNER, Started, Updated, co_signer_key, held_with_the_updater,
+    reported_at_the_next_start, started_so_far, updated_braked, writes_said,
 };
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
 
 /// What `machine` said until the newest version started, where it is
-/// `update.after`, and once its boot after was reported.
-fn started_into_the_update(machine: &Machine, update: &Updated) -> String {
+/// `update.after`, and once its boot after was reported; and what its
+/// daemon answered on its own port at that start.
+fn started_into_the_update(machine: &Machine, update: &Updated) -> (String, String) {
     let started = format!("atomos-init: the version is {}", update.after);
-    let said = machine.waiting_for(
-        &format!("TESTD summary after the last {started:?}"),
+    // Said as the update's start begins, before its daemon starts.
+    let _starting = machine.until(&[started.as_str()], Timeout::Scenario.duration());
+    let answers = reported_at_the_next_start(
+        machine,
+        started_so_far(machine),
         Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
     );
-    let said = plain(&said);
-    assert!(said.contains(&started), "{}", tail(&said));
-    said
+    (plain(&machine.said_as_far_as(&answers)), answers)
 }
 
 /// `update` pushed to `machine` behind `port` and blocked by its velocity
@@ -78,8 +80,8 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
-    held_with_the_updater(&said, &["updates:slot"]);
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    held_with_the_updater(&answers, &["updates:slot"]);
     let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -111,7 +113,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     // it: four eyes are a second administrator's, and waiting is no
     // release.
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let _answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let again = pushed_and_blocked(&update, (&machine, port), &update.after);
     assert!(
         again.contains("stays blocked until approved"),
@@ -130,7 +132,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     let second = update.approved(&at, &co_signer_key(&at));
     assert!(second.contains("Approved"), "{second}");
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, _answers) = started_into_the_update(&machine, &update);
     assert!(
         said.contains(&format!(
             "{} passes the velocity brake approved by tester and {CO_SIGNER}",
@@ -159,7 +161,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let _answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let (published, publication) = update.publishing_planned(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -180,7 +182,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         "{said}"
     );
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, answers) = started_into_the_update(&machine, &update);
     assert!(
         said.contains(&format!(
             "{} passes the velocity brake approved by tester and {CO_SIGNER}",
@@ -194,13 +196,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         "{}",
         tail(&said)
     );
-    held_with_the_updater(
-        after_the_last(
-            &said,
-            &format!("atomos-init: the version is {}", update.after),
-        ),
-        &["updates:slot", "updates:blessed"],
-    );
+    held_with_the_updater(&answers, &["updates:slot", "updates:blessed"]);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 }
@@ -222,9 +218,9 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let _answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let publishing = update.publishing(port);
-    let said = started_into_the_update(&machine, &update);
+    let (said, _answers) = started_into_the_update(&machine, &update);
     assert!(
         said.contains(&format!(
             "{} reaches half a limit of the velocity brake",
@@ -254,7 +250,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     .parse::<atomos_qemu::machine::Moment>()
     .expect("a moment of the clock's");
     let Started { machine, port } = update.started_clocked(&at, &base);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let _answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let (published, publication) = update.publishing_of(&image, port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(

@@ -1887,8 +1887,8 @@ fn test_layer(
          # Apart from every unit of the machine's, as the test's own: what a\n\
          # claim about the machine's processes passes over.\n\
          Slice={TEST_SLICE}\n\
-         # On the console as well as in the journal: the harness reads a\n\
-         # serial line and cannot log in to ask.\n\
+         # On the console as well as in the journal, and on its own port\n\
+         # where the machine has one, which the harness reads.\n\
          StandardOutput=journal+console\n\
          StandardError=journal+console\n\
          ExecStart={DAEMON} {CLAIMS}\n\

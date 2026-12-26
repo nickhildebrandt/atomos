@@ -15,13 +15,14 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
+use crate::acceptance::building::answered_after_staging;
 use crate::acceptance::slots::{
-    Sealed, Started, after_the_last, held_with_the_updater, sealed_by_its_tpm, starting,
-    the_firmware, writes_said,
+    Sealed, Started, after_the_last, held_with_the_updater, reported_at_the_next_start,
+    sealed_by_its_tpm, started_so_far, starting, the_firmware, writes_said,
 };
 
 /// What `atomos-init` says of a full seal it hands on.
@@ -73,25 +74,19 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     // before sysinit.target, nothing asked and no credential the keyring
     // opens it by, sealed again in full -- into the directory Setup made,
     // which the unit that makes one leaves -- and the TPM's mark left.
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after {STAGED_BY_THE_STAND_IN:?}"),
-        Timeout::Boot.duration() * 2,
-        |said| {
-            let said = plain(said);
-            said.contains(STAGED_BY_THE_STAND_IN)
-                && after_the_last(&said, STAGED_BY_THE_STAND_IN).contains("TESTD summary")
-        },
-    ));
-    assert!(said.contains(&starting(&sealed.first)), "{}", tail(&said));
-    let first = after_the_last(&said, STAGED_BY_THE_STAND_IN);
-    for line in [
+    let answers = answered_after_staging(&machine, Timeout::Boot.duration() * 2);
+    let sealed_again = [
         HANDED_STAGED,
         "Finished atomos-vault-open.service",
         "unmet condition check ConditionPathIsDirectory=!/efi/EFI/atomos/vault",
         "Finished atomos-vault-seal.service",
         MARKED,
         "Finished atomos-vault-mark.service",
-    ] {
+    ];
+    let said = said_after_the_last(&machine, STAGED_BY_THE_STAND_IN, &sealed_again);
+    assert!(said.contains(&starting(&sealed.first)), "{}", tail(&said));
+    let first = after_the_last(&said, STAGED_BY_THE_STAND_IN);
+    for line in sealed_again {
         assert!(first.contains(line), "{line}:\n{}", tail(first));
     }
     assert_eq!(
@@ -105,19 +100,19 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         "a vault the TPM opens asks for nothing:\n{}",
         tail(&said)
     );
-    held_with_the_updater(first, &OPENED);
+    held_with_the_updater(&answers, &OPENED);
 
     // The second version, pushed: started, the vault opened by the full seal
-    // alone, nothing sealed again, and marked good.
+    // alone, nothing sealed again, and marked good -- its daemon's next
+    // start.
+    let before = started_so_far(&machine);
     let publishing = Sealed::publishing(&sealed.second, port);
     let second = starting(&sealed.second.version);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after the last {second:?}"),
-        Timeout::Scenario.duration(),
-        |said| after_the_last(&plain(said), &second).contains("TESTD summary"),
-    ));
+    let answers = reported_at_the_next_start(&machine, before, Timeout::Scenario.duration());
+    let opened = [HANDED_IN_FULL, "Finished atomos-vault-open.service"];
+    let said = said_after_the_last(&machine, &second, &opened);
     let booted = after_the_last(&said, &second);
-    for line in [HANDED_IN_FULL, "Finished atomos-vault-open.service"] {
+    for line in opened {
         assert!(booted.contains(line), "{line}:\n{}", tail(booted));
     }
     for line in [
@@ -128,26 +123,33 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     ] {
         assert!(!booted.contains(line), "{line}:\n{}", tail(booted));
     }
-    held_with_the_updater(booted, &OPENED);
+    held_with_the_updater(&answers, &OPENED);
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
 
     // The third, spoiled past its parity: each try fails, and after three
-    // the second starts again and opens the vault as before.
+    // the second starts again and opens the vault as before -- its daemon's
+    // next start once the third try restarted, no try having started it.
     let publishing = Sealed::publishing(&sealed.third, port);
-    let said = plain(&machine.waiting_for(
-        &format!("TESTD summary after a third {ON_TRIAL:?}"),
-        Timeout::Scenario.duration() * 4,
+    let _tried = machine.waiting_for(
+        &format!("a third {ON_TRIAL:?}, then a restart"),
+        Timeout::Scenario.duration() * 3,
         |said| {
             let said = plain(said);
             said.matches(ON_TRIAL).count() >= 3
-                && after_the_last(&said, ON_TRIAL).contains("TESTD summary")
+                && after_the_last(&said, ON_TRIAL).contains("reboot: Restarting system")
         },
-    ));
+    );
+    let answers = reported_at_the_next_start(
+        &machine,
+        started_so_far(&machine),
+        Timeout::Scenario.duration(),
+    );
+    let said = said_after_the_last(&machine, ON_TRIAL, &[second.as_str(), HANDED_IN_FULL]);
     let back = after_the_last(&said, ON_TRIAL);
     assert!(back.contains(&second), "{}", tail(back));
     assert!(back.contains(HANDED_IN_FULL), "{}", tail(back));
-    held_with_the_updater(back, &OPENED);
+    held_with_the_updater(&answers, &OPENED);
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(!published, "{publication}");
@@ -191,4 +193,20 @@ fn runs_on_without_its_vault(sealed: &Sealed, at: &Path) {
     for line in [HALTED, "atomos-ask-password-serial"] {
         assert!(!refused.contains(line), "{line}:\n{}", tail(&refused));
     }
+}
+
+/// What `machine` said, escape sequences gone, once what it said after the
+/// last `marker` holds every one of `lines`, within an answer's patience:
+/// the boot's own words, which its console may say after its daemon's
+/// summary came on its own port.
+fn said_after_the_last(machine: &Machine, marker: &str, lines: &[&str]) -> String {
+    plain(&machine.waiting_for(
+        &format!("{lines:?} after the last {marker:?}"),
+        Timeout::Answer.duration(),
+        |said| {
+            let said = plain(said);
+            let after = after_the_last(&said, marker);
+            lines.iter().all(|line| after.contains(line))
+        },
+    ))
 }

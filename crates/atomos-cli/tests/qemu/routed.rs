@@ -6,6 +6,7 @@
 //! 0176's (`real_world`).
 
 use atomos_qemu::machine;
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{
     Machine, attacked, booted_from, card, described, enclosing, plain, workspace,
 };
@@ -100,19 +101,17 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &world_at,
         &world_described,
     );
-    let standing = world.until(&["TESTD probing"], Timeout::Boot.duration());
-    assert!(
-        standing.contains("TESTD probing"),
-        "the prober did not stand as the router's world:\n{}",
-        tail(&standing)
-    );
+    let _standing = world.answered("TESTD probing", Timeout::Boot.duration(), |answers| {
+        answers.contains("TESTD probing")
+    });
     let mut router = Machine::start(
         &enrolled_firmware(&router_at.join("keys"), &router_at),
         &router_at,
         &router_described,
     );
+    let router_answers = router.reported(Speaker::Machine, Timeout::Boot.duration());
     let router_said = plain(&router.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     // The client once the router answers, so that what it is handed is the
@@ -122,8 +121,9 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         &client_at,
         &client_described,
     );
+    let client_answers = client.reported(Speaker::Machine, Timeout::Boot.duration());
     let client_said = plain(&client.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
 
@@ -138,9 +138,9 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
             "something failed to start: {failures:?}"
         );
     }
-    every_claim_it_makes_about_itself(&router_said, ROUTER_NOT_BUILT_YET, 30);
-    every_attack_made(&router_said);
-    every_claim_it_makes_about_itself(&client_said, &[], 20);
+    every_claim_it_makes_about_itself(&router_answers, ROUTER_NOT_BUILT_YET, 30);
+    every_attack_made(&router_answers);
+    every_claim_it_makes_about_itself(&client_answers, &[], 20);
     // The world stood up whole: past its first line, the prober waits for
     // the router on its wire -- three minutes at most, then it goes on
     // without it -- and lays its routes, and says its round, empty, as it
@@ -148,9 +148,15 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // stands no more. Either line ends it: the prober says one of them,
     // never both (until 2026-12-24 a wait for both sat out its patience
     // in every run).
-    let stood = world.until_any(
-        &["TESTD probed summary", "TESTD probed nothing"],
+    let stood = world.answered(
+        "\"TESTD probed summary \" or \"TESTD probed nothing\"",
         Timeout::Scenario.duration(),
+        |answers| {
+            answers.lines().any(|line| {
+                line.starts_with("TESTD probed summary ")
+                    || line.starts_with("TESTD probed nothing")
+            })
+        },
     );
     assert!(
         stood.contains("TESTD probed summary 0 answered, 0 failed"),

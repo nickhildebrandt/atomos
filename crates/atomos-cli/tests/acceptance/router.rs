@@ -5,15 +5,16 @@
 //! the router measurement 0176 boots on QEMU's user network, too.
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use atomos_qemu::machine::{self, Handed, Network};
 use atomos_testkit::qemu::{
-    Machine, asked, booted_from, card, credential, described, failing, plain,
+    Machine, answers, asked, booted_from, card, credential, described, failing,
 };
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, reported, tail};
+use super::booted::{
+    answers_by_start, every_claim_it_makes_about_itself, reported, reported_at_start,
+};
 use super::building::{built, built_answering, on_its_floor, started_from, wire};
 use super::kept::vault_secret;
 use super::prober::{PROBER_CONFIGURATION, handed, the_world_handed};
@@ -179,7 +180,7 @@ pub(crate) fn the_router(
             credentials: std::iter::once(credential("atomos.vault", own))
                 .chain(failing(failing_where_it_boots))
                 .collect(),
-            ports: vec![asked(at)],
+            ports: vec![asked(at), answers(at)],
             ..described(at)
         },
     )
@@ -306,7 +307,7 @@ pub(crate) fn settings_binding(
 /// cables out, the network over them is down; put back, and after a reset,
 /// every claim holds again.
 pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
-    let settled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let settled = router.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&settled, &[], 30);
 
     for card in [1, 2] {
@@ -314,7 +315,7 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, false)
             .unwrap_or_else(|why| panic!("pulling the cable of card {card}: {why}"));
     }
-    let pulled = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let pulled = router.ask_again(Timeout::Scenario.duration());
     assert!(
         reported(&pulled)
             .iter()
@@ -327,34 +328,20 @@ pub(crate) fn cables_pulled_and_reset(router: &mut Machine) {
             .cable(card, true)
             .unwrap_or_else(|why| panic!("plugging the cable of card {card} in: {why}"));
     }
-    let back = plain(&router.ask_again(Timeout::Scenario.duration()));
+    let back = router.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&back, &[], 30);
 
     // Reset: the machine starts again, nothing shut down, and its daemon
-    // answers on the way up as at its first boot.
-    let from = router.said().len();
+    // answers on the way up as at its first boot -- a start of its own,
+    // after those so far.
+    let start = answers_by_start(&router.answers()).len() + 1;
     router
         .reset()
         .unwrap_or_else(|why| panic!("pressing the reset button: {why}"));
-    let started = std::time::Instant::now();
-    let again = loop {
-        let said = router.said();
-        let since = said.get(from..).unwrap_or_default();
-        if let Some(at) = since.find("TESTD summary ")
-            && since[at..].contains('\n')
-        {
-            break plain(since);
-        }
-        assert!(
-            started.elapsed() < Timeout::Scenario.duration(),
-            "it did not answer again after its reset:\n{}",
-            tail(since)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): testd's summary after the reset, the console's log read again every half second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    };
-    every_claim_it_makes_about_itself(&again, &[], 30);
+    let answered = reported_at_start(router, start, Timeout::Scenario.duration());
+    let again = answers_by_start(&answered)
+        .get(start - 1)
+        .copied()
+        .unwrap_or_default();
+    every_claim_it_makes_about_itself(again, &[], 30);
 }

@@ -53,8 +53,10 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_config::expectations::{derive, wire as wired};
 use atomos_config::schema::journal::RETENTION;
 use atomos_qemu::machine::{self, Handed, Moment};
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{
-    Machine, asked, bench, booted_from, card, credential, described, enclosing, plain, workspace,
+    Machine, answers, asked, bench, booted_from, card, credential, described, enclosing, plain,
+    workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -200,8 +202,9 @@ fn as_the_clock_starts(moment: SystemTime) -> Moment {
 fn set_once_and_slewed_after(at: &Path, off: Off) {
     let earliest = SystemTime::now();
     let starts_at = off.of_now();
-    let (machine, port, root, said) =
+    let (machine, port, root, answers) =
         started_on_its_pool(at, Some(&as_the_clock_starts(starts_at)));
+    let said = plain(&machine.said_as_far_as(&answers));
     let latest = SystemTime::now();
     // What the journal kept of this boot across the step, kept as evidence
     // before anything is judged: its files and their first and last
@@ -211,7 +214,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         as_root(port, &root, ACROSS_THE_STEP)
     );
     // The claims about the clock as the machine answered them.
-    let claims: Vec<&str> = reported(&said)
+    let claims: Vec<&str> = reported(&answers)
         .into_iter()
         .filter(|line| line.contains(" time:"))
         .collect();
@@ -222,7 +225,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not held:\n{}",
-            tail(&said)
+            tail(&answers)
         );
     }
     let told: Vec<&str> = said
@@ -286,7 +289,7 @@ fn set_once_and_slewed_after(at: &Path, off: Off) {
         "the journal holds no step of {step} ns:\n{journal}"
     );
     // And every claim the machine makes held, the clock's among them.
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answers, &[], 20);
     kept_across_the_step(step, port, &root);
     slewed_after_a_pause(&machine, port, &root);
     drop(machine);
@@ -1043,7 +1046,8 @@ fn the_image_s_date(at: &Path) -> SystemTime {
 /// its clock -- with a card on the prober's wire in `prober_at` and one on
 /// the host's network, which forwards a port to its SSH, its real-time clock
 /// starting at `clock`. Once it answered its claims and root logs in: the
-/// machine, that port, root's key and what it said.
+/// machine, that port, root's key and what its daemon answered on its own
+/// port.
 fn saved_started(
     (at, prober_at, workspace): (&Path, &Path, &Path),
     clock: &Moment,
@@ -1063,7 +1067,7 @@ fn saved_started(
                     card(ITS_OWN_CARD.0, Some(ITS_OWN_CARD.1), network),
                 ],
                 credentials: vec![credential("atomos.vault", &own)],
-                ports: vec![asked(workspace)],
+                ports: vec![asked(workspace), answers(workspace)],
                 // Its TPM as it was left, in `at`: started where all three
                 // are.
                 tpm: described(at).tpm,
@@ -1072,10 +1076,10 @@ fn saved_started(
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
-    (machine, port, root, said)
+    (machine, port, root, answers)
 }
 
 /// The host's time now, moved `ahead`: the world's, in nanoseconds since
@@ -1124,7 +1128,7 @@ fn started_again_with_its_battery_dead(saved: Off) {
     std::fs::create_dir_all(&again).expect("a directory for the second start");
     let restarted = the_world_s(ahead);
     let dead: Moment = DEAD.parse().expect("a moment a clock starts at");
-    let (machine, port, root, said) = saved_started((&at, &prober_at, &again), &dead);
+    let (machine, port, root, answers) = saved_started((&at, &prober_at, &again), &dead);
     // Kept as evidence before anything is judged: the journal across the
     // raise and the step, and what journald forwarded to the console as
     // it took it.
@@ -1134,7 +1138,8 @@ fn started_again_with_its_battery_dead(saved: Off) {
     );
     eprintln!(
         "the time service's lines on the console:\n{}",
-        said.lines()
+        plain(&machine.said())
+            .lines()
             .filter(|line| line.contains("atomos-time") || line.contains("journal"))
             .collect::<Vec<_>>()
             .join("\n")
@@ -1169,7 +1174,7 @@ fn started_again_with_its_battery_dead(saved: Off) {
     reads_the_time(port, &root, ahead);
     started_at_the_image_s_date_alone(port, &root);
     journal_whole(port, &root, (step, Some(raised)), epoch);
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answers, &[], 20);
     drop(machine);
     drop(prober);
 }
@@ -1191,12 +1196,9 @@ fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration)
             ..described(prober_at)
         },
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
-    assert!(
-        standing.contains("TESTD probing"),
-        "the prober did not stand on its wire:\n{}",
-        tail(&standing)
-    );
+    let _standing = prober.answered("TESTD probing", Timeout::Boot.duration(), |answers| {
+        answers.contains("TESTD probing")
+    });
     prober
 }
 
@@ -1213,12 +1215,12 @@ fn saved_and_moved(
     ahead: Duration,
 ) -> (SystemTime, i128, i128) {
     let first = the_world_s(ahead);
-    let (mut machine, port, root, said) = saved_started(
+    let (mut machine, port, root, answers) = saved_started(
         (at, prober_at, at),
         &as_the_clock_starts(SystemTime::now() + ahead),
     );
     each_held(
-        &said,
+        &answers,
         &["time:kept", "time:synchronised", "time:sync_target"],
     );
     // The time saved by the service itself, once the clock was set: a
@@ -1547,9 +1549,13 @@ const PAST_ITS_END: Duration = Duration::from_hours(60 * 24);
 /// [`SKEWED_CONFIGURATION`] with `servers` in its project's place, built in
 /// a directory of the test's workspace and started as a bench with its
 /// clock `off`, the prober -- built in a directory of its own -- the network and the world
-/// beyond it: what the machine said until its claims' summary, the moment
+/// beyond it: what the machine said on its console once its daemon said its
+/// claims' summary, what the daemon answered on its own port, the moment
 /// its clock started at, and the test's readings around its start.
-fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTime, SystemTime)) {
+fn kept_by_the_world(
+    servers: &str,
+    off: Off,
+) -> (String, String, SystemTime, (SystemTime, SystemTime)) {
     let workspace = workspace();
     let at = workspace.directory("machine");
     let configuration = changed_in_its_project(&at, SKEWED_CONFIGURATION, |fixture| fixture);
@@ -1578,12 +1584,9 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
             ..described(&prober_at)
         },
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
-    assert!(
-        standing.contains("TESTD probing"),
-        "the prober did not stand on its wire:\n{}",
-        tail(&standing)
-    );
+    let _standing = prober.answered("TESTD probing", Timeout::Boot.duration(), |answers| {
+        answers.contains("TESTD probing")
+    });
 
     let earliest = SystemTime::now();
     let starts_at = off.of_now();
@@ -1609,7 +1612,8 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
         },
     );
     let latest = SystemTime::now();
-    let said = plain(&skewed.until(&["TESTD summary"], Timeout::Scenario.duration()));
+    let answers = skewed.reported(Speaker::Machine, Timeout::Scenario.duration());
+    let said = plain(&skewed.said_as_far_as(&answers));
     drop(skewed);
     // The world's time servers are atomos-time serve itself, its sockets
     // bound in the world's namespace -- at addresses only that namespace
@@ -1629,7 +1633,7 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
         "the time service's lines on the console:\n{}",
         the_time_service_s(&said)
     );
-    (said, starts_at, (earliest, latest))
+    (said, answers, starts_at, (earliest, latest))
 }
 
 /// What the prober is handed for the machine of `configuration`, written
@@ -1680,15 +1684,16 @@ fn the_time_service_s(said: &str) -> String {
         .join("\n")
 }
 
-/// That each claim of `claims` was answered held in what a machine `said`.
-fn each_held(said: &str, claims: &[&str]) {
+/// That each claim of `claims` was answered held in what a machine's
+/// daemon `answers` on its own port.
+fn each_held(answers: &str, claims: &[&str]) {
     for claim in claims {
         assert!(
-            reported(said)
+            reported(answers)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not held:\n{}",
-            tail(said)
+            tail(answers)
         );
     }
 }
@@ -1703,7 +1708,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
     // agree, so the clock is stepped back once, and each server is asked
     // for keys again, its certificate now judged by the clock.
     let off = Off::Ahead(PAST_ITS_END);
-    let (said, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
+    let (said, answers, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
     let told = the_time_service_s(&said);
     for server in ["ptbtime1.ptb.de", "sth1.nts.netnod.se"] {
         for line in [
@@ -1721,7 +1726,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_set_back_where_two_operators_a
         "a second step was asked for:\n{told}"
     );
     each_held(
-        &said,
+        &answers,
         &["time:kept", "time:synchronised", "time:sync_target"],
     );
 }
@@ -1732,7 +1737,7 @@ fn a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_
     // alone: a lapsed certificate counts only beside a second operator, so
     // nothing sets the clock -- the price decision 0207 states -- and the
     // claim that it is synchronised fails.
-    let (said, ..) = kept_by_the_world(ONE_OPERATOR, Off::Ahead(PAST_ITS_END));
+    let (said, answers, ..) = kept_by_the_world(ONE_OPERATOR, Off::Ahead(PAST_ITS_END));
     let told = the_time_service_s(&said);
     for server in ["ptbtime1.ptb.de", "ptbtime4.ptb.de"] {
         assert!(
@@ -1745,11 +1750,11 @@ fn a_clock_ahead_past_its_servers_certificates_is_left_where_one_operator_alone_
         "one operator alone stepped the clock on a lapsed certificate:\n{told}"
     );
     assert!(
-        reported(&said)
+        reported(&answers)
             .iter()
             .any(|line| line.starts_with("TESTD failed time:synchronised ")),
         "the clock was taken as synchronised:\n{}",
-        tail(&said)
+        tail(&answers)
     );
 }
 
@@ -1760,7 +1765,7 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     // A certificate not valid yet is taken while the clock is not set, none
     // is lapsed, and the servers step the clock forward once.
     let off = Off::Behind(Duration::from_hours(8760));
-    let (said, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
+    let (said, answers, starts_at, around) = kept_by_the_world(TWO_OPERATORS, off);
     let told = the_time_service_s(&said);
     assert!(
         !told.contains(LAPSED),
@@ -1770,7 +1775,7 @@ fn a_clock_a_year_before_its_servers_certificates_began_is_set_forward_by_them()
     stepped_soon_after_the_keys(&told);
     stepped_by_what_it_was_off(step, off, starts_at, around);
     each_held(
-        &said,
+        &answers,
         &["time:kept", "time:synchronised", "time:sync_target"],
     );
 }

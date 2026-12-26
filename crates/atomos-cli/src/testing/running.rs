@@ -228,14 +228,14 @@ fn seen(
 
 /// The warning that the prober of the run in `run` doubts itself: its
 /// claims about itself did not all hold, so what it answered may be wrong
-/// too, and its serial log says what it said.
+/// too, and the log of what it answered on its port says what it said.
 fn doubting(run: &Path) -> Warning {
     Warning::new(
         &warnings::PROBER_DOUBTS_ITSELF,
         format!(
             "the prober's claims about itself did not all hold, so what it answered may be wrong \
              too: what it said is in {}",
-            run.join("prober.serial.log").display()
+            run.join("prober.answers.log").display()
         ),
     )
 }
@@ -453,7 +453,7 @@ mod tests {
     #[test]
     fn a_prober_that_doubts_itself_is_warned_of_with_where_it_said_so() {
         // Oracle: docs/warnings, prober-doubts-itself -- the warning names
-        // the prober's serial log in the run's directory.
+        // the log of the prober's answers in the run's directory.
         let warning = super::doubting(std::path::Path::new("/run/gw"));
         assert_eq!(
             warning.entry,
@@ -462,7 +462,7 @@ mod tests {
         assert_eq!(
             warning.text,
             "the prober's claims about itself did not all hold, so what it answered may be wrong \
-             too: what it said is in /run/gw/prober.serial.log"
+             too: what it said is in /run/gw/prober.answers.log"
         );
     }
 

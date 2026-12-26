@@ -9,6 +9,7 @@
 //! back.
 
 use atomos_qemu::machine;
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::received::Received;
 use atomos_testkit::timeout::Timeout;
@@ -100,8 +101,9 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
     );
     let admitted_at = std::time::SystemTime::now();
 
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     let booted_after = booting.elapsed();
@@ -112,14 +114,14 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
         "hardening:running/atomos-node-journal.service",
     ] {
         assert!(
-            reported(&said)
+            reported(&answers)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answers)
         );
     }
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answers, &[], 20);
 
     // Taken: the journal from its first entry, and the shipper's notice
     // that the receiver takes it again -- after the warning it wrote while

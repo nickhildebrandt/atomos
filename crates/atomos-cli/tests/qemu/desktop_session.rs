@@ -27,6 +27,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_qemu::machine::{Display, Network};
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -116,20 +117,20 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
 }
 
 /// That `machine` claimed no virtual console on its screen
-/// (`desktop:screen/console`), read from its claims' summary: anywhere in
-/// a line, as the serial line runs together what two writers said at once
-/// -- the claim's answer after another's and the terminal's queries.
+/// (`desktop:screen/console`), read from what its daemon answered on its
+/// own port once it said its claims' summary: the serial line runs
+/// together, and loses, what the daemon says among the terminal's resets.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn the_screen_s_console_claimed(machine: &Machine) {
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    let claim = "TESTD ok desktop:screen/console";
-    let console = said
-        .lines()
-        .find_map(|line| line.find(claim).map(|at| &line[at..]))
-        .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(&said)));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    let claim = "TESTD ok desktop:screen/console ";
+    let console = reported(&answers)
+        .into_iter()
+        .find(|line| line.starts_with(claim))
+        .unwrap_or_else(|| panic!("the screen's console was not claimed:\n{}", tail(&answers)));
     println!("{console}");
 }
 
@@ -320,7 +321,8 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
 
     let at = workspace();
     let (machine, port, key) = a_desktop_machine(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    let said = plain(&machine.said_as_far_as(&answers));
     it_handed_over(&said);
     nothing_failed_to_start(&said);
     let root = at.join("keys/ssh-root");
@@ -418,9 +420,9 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     // The desktop's effect test of the attacks as well (decision
     // 0152): its start asks their round.
     let (mut machine, port, key) = a_desktop_machine_attacked(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
-    every_attack_made(&said);
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    it_handed_over(&plain(&machine.said_as_far_as(&answers)));
+    every_attack_made(&answers);
     for claim in [
         "memory:logins/each",
         "memory:logins/bounded",
@@ -432,19 +434,19 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
         "memory:desktop/ada",
     ] {
         assert!(
-            reported(&said)
+            reported(&answers)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answers)
         );
     }
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    every_claim_it_makes_about_itself(&answers, &[], 30);
     let root = at.join("keys/ssh-root");
     a_login_that_fills_memory_leaves_the_session(&machine, port, (&key, &root));
     a_second_account_meets_its_own_bound(&machine, port, (&key, &root));
     a_program_of_the_session_meets_the_logins_bound(&machine, port, (&key, &root));
-    let again = plain(&machine.ask_again(Timeout::Scenario.duration()));
+    let again = machine.ask_again(Timeout::Scenario.duration());
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
 
@@ -507,7 +509,8 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     let first_app = acceptance::desktop::first_app_frame(&machine, powered_on, after);
     println!("the compositor served {after:?} after the kernel started");
     println!("the first app's window: {first_app:?} after power-on");
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    let said = plain(&machine.said_as_far_as(&answers));
     // linux-dmabuf served at version 5, naming the device the compositor
     // draws on: bochs-drm's card0, 226:0, which has no render node -- so
     // Mesa's Wayland platform in each app finds none to draw on, starts
@@ -525,13 +528,13 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     it_handed_over(&said);
     // A machine with a session for people never carries the kiosk's login
     // (M22.15): its unit is no unit systemd knows, held by the machine itself.
-    let no_kiosk = reported(&said)
+    let no_kiosk = reported(&answers)
         .into_iter()
         .find(|line| line.starts_with("TESTD ok desktop:no-kiosk "))
-        .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(&said)));
+        .unwrap_or_else(|| panic!("desktop:no-kiosk was not held:\n{}", tail(&answers)));
     println!("{no_kiosk}");
-    the_manual_and_its_browser_answered(&said);
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    the_manual_and_its_browser_answered(&answers);
+    every_claim_it_makes_about_itself(&answers, &[], 30);
     nothing_failed_to_start(&said);
     acceptance::desktop::the_compositor_is_told_its_session_by_systemd(
         port,

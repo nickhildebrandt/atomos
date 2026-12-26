@@ -113,7 +113,7 @@ pub(super) fn broken_by(
         })?;
     }
     let said = route.run(breaking, || {
-        let from = running.said()?.len();
+        let from = running.answered().len();
         running.tell("break")?;
         let mut telling = Telling::new(output, broken_told)
             .counted(&counting)
@@ -135,15 +135,18 @@ pub(super) fn broken_by(
     // What AppArmor refused while every claim was broken and mended, asked
     // at the end of the breaking run.
     none_refused(&refusals(&mut running, carried)?, display)?;
-    Ok(told_while_broken(output, display, said) + &asked_from_the_networks)
+    Ok(told_while_broken(output, display, &running.said()?, said) + &asked_from_the_networks)
 }
 
-/// `said`, the breaking run's console, once [`while_broken`]'s lines are
-/// said for each claim of it that held while broken or was not mended: what
-/// `display` did while it was broken -- who started or stopped what, and
-/// when -- relayed as the console said it.
-fn told_while_broken(output: &Output, display: &str, said: String) -> String {
-    for (id, lines) in while_broken(&said) {
+/// `said`, the breaking run's answers, once [`while_broken`]'s lines are
+/// said of `console` -- what the machine's console said, the breaking run's
+/// lines among it -- for each claim that held while broken or was not
+/// mended: what `display` did while it was broken -- who started or
+/// stopped what, and when -- relayed as the console said it. A diagnosis,
+/// read beside the answers and never instead of them: which claim came out
+/// how is the answers port's alone.
+fn told_while_broken(output: &Output, display: &str, console: &str, said: String) -> String {
+    for (id, lines) in while_broken(console) {
         output.note(&format!(
             "what {display}'s console said while {id} was broken, its last {} lines:",
             lines.len()
@@ -163,16 +166,19 @@ const CONSOLE_WHILE_BROKEN: usize = 40;
 /// journal's lines -- the console carries them -- of the unit it broke and
 /// of every unit beside it, the last [`CONSOLE_WHILE_BROKEN`] of them. A breaker
 /// that went wrong is said with what started, stopped or asked for what
-/// while it ran, so that what went wrong is read rather than guessed.
+/// while it ran, so that what went wrong is read rather than guessed. The
+/// console carries the daemon's lines too, after the journal's stamp, and
+/// they place each outcome among its lines: a line torn there misplaces a
+/// window at most, and decides nothing.
 fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
     let mut found = Vec::new();
     let mut since: Vec<&str> = Vec::new();
     for line in said.lines() {
-        if !line.contains("TESTD ") {
+        let Some(at) = line.find("TESTD ") else {
             since.push(line);
             continue;
-        }
-        if let Some(claim) = report::broken(line) {
+        };
+        if let Some(claim) = report::broken(&line[at..]) {
             if matches!(claim.broken, Broken::Held(_) | Broken::Unmended(_)) {
                 let from = since.len().saturating_sub(CONSOLE_WHILE_BROKEN);
                 found.push((claim.id, since.split_off(from)));
@@ -192,7 +198,7 @@ fn while_broken(said: &str) -> Vec<(String, Vec<&str>)> {
 ///
 /// The answer says the claim failed.
 fn none_refused(denied: &str, display: &str) -> Result<(), Error> {
-    if denied.contains("TESTD failed ") {
+    if denied.starts_with("TESTD failed ") {
         anyhow::bail!(
             "AppArmor refused something on {display} while its claims were broken and mended: {}",
             denied.trim_end()
@@ -239,7 +245,7 @@ fn standing_on_its_wires(prober: &qemu::Machine<'_>, run: &Path) -> Result<qemu:
         "standing on its wires",
         STANDING,
         "TESTD probed ",
-        |said| said.contains("TESTD probing"),
+        super::booting::probing,
     )?;
     Ok(running)
 }
@@ -564,10 +570,10 @@ mod tests {
             while_broken("[ 1.0] TESTD broken failed a:one [a:1]\tbroken\n"),
             []
         );
-        // Said, and the console handed on whole.
+        // Said, of the console, and the answers handed on whole.
         assert_eq!(
-            told_while_broken(&Output::new(false), "gw.efi", said.to_owned()),
-            said
+            told_while_broken(&Output::new(false), "gw.efi", said, "answers".to_owned()),
+            "answers"
         );
     }
 

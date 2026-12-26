@@ -10,6 +10,7 @@
 //! lacks to start one, a network a virtual machine cannot be wired to --
 //! refuses before the prober is built, which on a first run takes minutes.
 
+mod asked;
 mod booting;
 mod breaking;
 mod building;
@@ -1215,9 +1216,10 @@ fn shown_on(screens: &[atomos_config::expectations::wire::Shown]) -> atomos_qemu
     atomos_qemu::machine::Display::for_screen(!screens.is_empty())
 }
 
-/// Whether the prober said a claim about itself does not hold.
+/// Whether the prober answered on its port, in `said`, that a claim about
+/// itself does not hold.
 fn prober_doubts_itself(said: &str) -> bool {
-    said.lines().any(|line| line.contains("TESTD failed "))
+    said.lines().any(|line| line.starts_with("TESTD failed "))
 }
 
 /// What the test found: how many claims came out how, and each that did not
@@ -1595,6 +1597,10 @@ mod tests {
             "TESTD answered 3\nTESTD failed testd:prober/clock\n"
         ));
         assert!(!prober_doubts_itself("TESTD answered 3\nTESTD passed\n"));
+        assert!(
+            !prober_doubts_itself("[ 3.0] TESTD failed testd:prober/clock\n"),
+            "a line of its port, read from its beginning"
+        );
     }
 
     #[test]

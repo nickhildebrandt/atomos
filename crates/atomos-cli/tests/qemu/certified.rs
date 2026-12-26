@@ -14,6 +14,7 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::workspace;
 
 use crate::common::administrator::acknowledging;
@@ -236,7 +237,8 @@ const ANOTHER_KEY: &[&str] = &["ssh:host_key_sealed", "ssh:host_certified"];
 
 /// The machine built in `at` started as `name` on the TPM whose directory is
 /// `tpm`, its daemon told that the claims `failing` names fail there: what
-/// it said on its console, the Ed25519 host key it showed a client, and
+/// its daemon answered on its own port, the Ed25519 host key it showed a
+/// client, and
 /// what `ssh -v` said connecting as `bounded` with `known` as its one
 /// `known_hosts`, `StrictHostKeyChecking yes`.
 fn started_and_asked(
@@ -263,12 +265,13 @@ fn started_and_asked(
             },
         )
     });
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
-    acceptance::booted::failed_as_told(&said, failing);
+    acceptance::booted::failed_as_told(&answers, failing);
     let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
     let connected = atomos_testkit::run::command("ssh")
         .args(["-v", "-F", "none", "-o", "BatchMode=yes"])
@@ -302,5 +305,5 @@ fn started_and_asked(
     {
         eprintln!("{name}:   {line}");
     }
-    (said, keys[0].clone(), client)
+    (answers, keys[0].clone(), client)
 }

@@ -28,9 +28,9 @@ use atomos_qemu::directory::Directory;
 use atomos_qemu::monitor;
 use atomos_test_world::clock::serve;
 
-/// How long the prober's QEMU is given to listen on the port's socket once
-/// it was started.
-const LISTENING: Duration = Duration::from_secs(30);
+/// How long a machine's QEMU is given to listen on a port's socket once it
+/// was started.
+pub(super) const LISTENING: Duration = Duration::from_secs(30);
 
 /// The world's clock answered on `port`, the socket of the prober's port in
 /// `directory`, the run's, from a thread of its own until the prober's QEMU
@@ -67,7 +67,7 @@ pub(super) fn answering(directory: &Path, port: PathBuf, machine: PathBuf) -> Re
             };
             world(SystemTime::now(), behind)
         };
-        let ended = listened(&opened, &port, Instant::now() + LISTENING)
+        let ended = listened(&opened, &port, Instant::now() + LISTENING, &mut || false)
             .and_then(|stream| serve(BufReader::new(stream.try_clone()?), stream, now));
         if let Err(error) = ended {
             let _ = std::fs::write(
@@ -101,22 +101,31 @@ fn world(host: SystemTime, behind: Option<i64>) -> Result<u128, String> {
         })
 }
 
-/// The prober's port at `socket` in `directory`, connected to once its QEMU
-/// listens -- tried until `until`.
-fn listened(
+/// A machine's port at `socket` in `directory` -- the prober's clock port,
+/// a machine's answers port -- connected to once its QEMU listens, tried
+/// until `until`, or until `ended` says its QEMU ended, which listens no
+/// more.
+pub(super) fn listened(
     directory: &Directory,
     socket: &Path,
     until: Instant,
+    ended: &mut dyn FnMut() -> bool,
 ) -> Result<UnixStream, std::io::Error> {
     let address = directory.address(socket).map_err(std::io::Error::from)?;
     loop {
         match UnixStream::connect(&address) {
             Ok(stream) => return Ok(stream),
             Err(error) if Instant::now() >= until => return Err(error),
+            Err(error) if ended() => {
+                return Err(std::io::Error::other(format!(
+                    "its QEMU ended before it listened: {}",
+                    said(&error)
+                )));
+            }
             Err(_) => {
                 #[expect(
                     clippy::disallowed_methods,
-                    reason = "debt (ci/polls.tsv): a poll of the port until the prober's QEMU listens on it; the event \
+                    reason = "debt (ci/polls.tsv): a poll of the port until its machine's QEMU listens on it; the event \
                               would be QEMU's own word that it is up, its parent's exit under \
                               -daemonize once its character devices listen"
                 )]
@@ -165,7 +174,7 @@ mod tests {
         let socket = directory.path().join("prober.clock.sock");
         let listener = UnixListener::bind(&socket).expect("bound");
         let opened = atomos_qemu::directory::Directory::open(directory.path()).expect("opened");
-        assert!(listened(&opened, &socket, Instant::now()).is_ok());
+        assert!(listened(&opened, &socket, Instant::now(), &mut || false).is_ok());
         // A port listened on only a moment after it is first tried: tried
         // again until it is.
         let later = directory.path().join("later.clock.sock");
@@ -183,19 +192,27 @@ mod tests {
             })
         };
         let until = Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-        assert!(listened(&opened, &later, until).is_ok());
+        assert!(listened(&opened, &later, until, &mut || false).is_ok());
         drop(listening.join().expect("the listener"));
         // A port nobody listens on is given up on when its time is up.
         drop(listener);
         std::fs::remove_file(&socket).expect("removed");
-        assert!(listened(&opened, &socket, Instant::now()).is_err());
+        assert!(listened(&opened, &socket, Instant::now(), &mut || false).is_err());
         assert!(
             listened(
                 &opened,
                 std::path::Path::new("/elsewhere/clock.sock"),
-                Instant::now()
+                Instant::now(),
+                &mut || false
             )
             .is_err()
+        );
+        // And at once where its QEMU ended, whatever time is left.
+        let ended = listened(&opened, &socket, until, &mut || true).expect_err("ended");
+        let ended = atomos_error::said(&ended);
+        assert!(
+            ended.starts_with("its QEMU ended before it listened: "),
+            "{ended}"
         );
     }
 

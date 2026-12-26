@@ -37,6 +37,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine::{self, Display};
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{Machine, NETWORK_CARD, booted_from, card, described, plain};
 use atomos_testkit::timed::kernel_time;
 use atomos_testkit::timeout::Timeout;
@@ -770,11 +771,10 @@ pub(crate) fn the_screen_blanks_and_wakes(kiosk: &OneProgram, before: &Running) 
 /// machine makes about itself held -- the kiosk's among them, what the
 /// compositor is handed of its screen too.
 pub(crate) fn it_came_up(kiosk: &OneProgram) {
-    let said = plain(
-        &kiosk
-            .machine
-            .until(&["TESTD summary"], Timeout::Boot.duration()),
-    );
+    let answers = kiosk
+        .machine
+        .reported(Speaker::Machine, Timeout::Boot.duration());
+    let said = plain(&kiosk.machine.said_as_far_as(&answers));
     it_handed_over(&said);
     let failures: Vec<&str> = said
         .lines()
@@ -784,7 +784,7 @@ pub(crate) fn it_came_up(kiosk: &OneProgram) {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    every_claim_it_makes_about_itself(&said, &[], 30);
+    every_claim_it_makes_about_itself(&answers, &[], 30);
     for claim in [
         "kiosk:display",
         "kiosk:apart",
@@ -794,9 +794,9 @@ pub(crate) fn it_came_up(kiosk: &OneProgram) {
         "kiosk:devices",
     ] {
         assert!(
-            said.contains(&format!("TESTD ok {claim} ")),
+            answers.contains(&format!("TESTD ok {claim} ")),
             "{claim} was not held:\n{}",
-            tail(&said)
+            tail(&answers)
         );
     }
 }

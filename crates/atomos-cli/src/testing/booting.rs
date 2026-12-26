@@ -863,7 +863,8 @@ fn disturbs(disturbing: &[Disturbance], (image_said, prober_said): (&str, &str))
         && !failed(prober_said, Speaker::Prober)
 }
 
-/// The prober started, once it says it stands on its wires.
+/// The prober started, once it answers that it stands on its wires
+/// ([`probing`]).
 fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running, Error> {
     let mut running = prober.start(run, run)?;
     last_said(
@@ -872,9 +873,17 @@ fn standing_prober(prober: &qemu::Machine<'_>, run: &Path) -> Result<Running, Er
         "standing on its wires",
         STANDING,
         "TESTD probed ",
-        |said| said.contains("TESTD probing"),
+        probing,
     )?;
     Ok(running)
+}
+
+/// Whether the prober answered, in `answered`, that it stands on every
+/// wire and asks: its line `TESTD probing`.
+pub(super) fn probing(answered: &str) -> bool {
+    answered
+        .lines()
+        .any(|line| line.starts_with("TESTD probing"))
 }
 
 /// Each flood of `floods` the prober held, as it said in `prober_said`,
@@ -1662,6 +1671,18 @@ mod tests {
         assert!(!super::disturbs(&time, (failed, "")));
         assert!(!super::disturbs(&time, (all_held, held)));
         assert!(!super::disturbs(&[], (all_held, "")));
+    }
+
+    #[test]
+    fn the_prober_stands_on_its_wires_once_it_answers_that_it_probes() {
+        // Technique: partition -- its line among its answers, none, and the
+        // same words not at a line's beginning. Oracle: docs/boot/testd.md,
+        // the prober's `TESTD probing` line on its port.
+        assert!(super::probing(
+            "TESTD round 1\nTESTD probing: on every wire, waiting for the machine\n"
+        ));
+        assert!(!super::probing("TESTD round 1\n"));
+        assert!(!super::probing("[ 9.0] TESTD probing: on every wire\n"));
     }
 
     #[test]

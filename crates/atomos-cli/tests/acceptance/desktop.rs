@@ -17,7 +17,8 @@ use std::time::{Duration, Instant};
 
 use atomos_palette::BACKGROUND;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_test_world::answer::Speaker;
+use atomos_testkit::qemu::{Machine, answers, asked, booted_from, card, described, plain};
 use atomos_testkit::screen::{Picture, Recent};
 use atomos_testkit::timeout::Timeout;
 
@@ -161,7 +162,7 @@ fn a_desktop_started_showing(
             workspace,
             &machine::Machine {
                 disks: vec![booted_from(&started_from(workspace))],
-                ports: vec![asked(workspace)],
+                ports: vec![asked(workspace), answers(workspace)],
                 display,
                 credentials: handed.clone(),
                 ..its_hardware(workspace, network)
@@ -1514,12 +1515,7 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
     // The image's claims answered first: one of them kills the workload and
     // starts it again (`layers:lower_layers_serve`), the person's session
     // among it, which a screen read meanwhile would see go.
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    assert!(
-        said.contains("TESTD summary"),
-        "the image's claims were not all answered:\n{}",
-        tail(&said)
-    );
+    let _answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     until_logged_in(machine, port, key);
     let units = app_units();
     // The session started every one: each is running, once it has come

@@ -9,6 +9,7 @@ use std::time::Duration;
 
 use atomos_provider_simulator::{Concentrator, Proof};
 use atomos_qemu::machine::{self, Card, Credential};
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -58,18 +59,19 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
                 .collect(),
         ),
     );
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
+        &["Reached target multi-user.target"],
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
     for claim in VAULTED_CLAIMS {
         assert!(
-            reported(&said)
+            reported(&answers)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answers)
         );
     }
     let failures: Vec<&str> = said
@@ -80,7 +82,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         failures.is_empty(),
         "something failed to start: {failures:?}"
     );
-    every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
+    every_claim_it_makes_about_itself(&answers, BEHIND_THE_PROVIDER, 20);
     assert!(
         !said.contains("the ISP's password"),
         "the secret itself reached the console"
@@ -248,10 +250,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     for claim in [
         "vault:held_open/passphrase",
         "vault:opened_by/passphrase",
@@ -260,21 +259,21 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
         "vault:network_never_waits/passphrase",
     ] {
         assert!(
-            reported(&said)
+            reported(&answers)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answers)
         );
     }
-    every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
+    every_claim_it_makes_about_itself(&answers, BEHIND_THE_PROVIDER, 20);
     declined_for(&provider.seen(), Proof::MsChapV1, Proof::Chap);
     assert!(
-        reported(&said)
+        reported(&answers)
             .iter()
             .any(|line| line.starts_with("TESTD ok networks:pppoe_authentication/external ")),
         "the profile does not admit PAP as acknowledged:\n{}",
-        tail(&said)
+        tail(&answers)
     );
     // REQ: A-7, Q-547's answer -- PAP admitted is PAP agreed to where the
     // concentrator takes nothing else. Technique: state transition (hung
@@ -317,10 +316,7 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
         &at,
         &behind(&at, &provider, vec![credential("atomos.vault", &own)]),
     );
-    let said = plain(&machine.until(
-        &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
-    ));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let seen = provider.seen();
     assert!(
         seen.iter().any(|saw| saw == "LCP asked for PAP again"),
@@ -330,20 +326,20 @@ fn a_line_without_the_acknowledgement_stays_down_against_a_concentrator_that_tak
         !seen.iter().any(|saw| saw.starts_with("PAP ")),
         "the machine sent its password in the clear: {seen:?}"
     );
-    let reported = reported(&said);
+    let reported = reported(&answers);
     assert!(
         reported
             .iter()
             .any(|line| line.starts_with("TESTD failed networks:pppoe_session/external ")),
         "the session is not reported down:\n{}",
-        tail(&said)
+        tail(&answers)
     );
     assert!(
         reported
             .iter()
             .any(|line| line.starts_with("TESTD ok tests:the-session-failed-on-the-line ")),
         "the journal does not say the session failed:\n{}",
-        tail(&said)
+        tail(&answers)
     );
 }
 

@@ -40,9 +40,9 @@ fn an_update_of_a_day_before_the_minimum_is_refused_though_newer_than_the_versio
     // The version that runs is below the minimum: its record and floor
     // fail, as the test says, so the daemon is told and waits for neither.
     let below = ["updates:floor", "updates:recorded"];
-    let said = update.refused_below_the_minimum(&update.started_failing(&at, &below));
-    held_with_the_updater(&said, &["updates:slot"]);
-    failed_as_told(&said, &below);
+    let answers = update.refused_below_the_minimum(&update.started_failing(&at, &below));
+    held_with_the_updater(&answers, &["updates:slot"]);
+    failed_as_told(&answers, &below);
 }
 
 #[test]
@@ -90,8 +90,8 @@ fn a_tpm_whose_owner_another_system_set_is_named_and_no_update_is_written() {
     let at = workspace();
     let update = with_the_tpm_s_owner_elsewhere(&at);
     let unrecorded = ["updates:floor", "updates:recorded"];
-    let said = said_the_owner_is_elsewhere(&update, &update.started_failing(&at, &unrecorded));
-    failed_as_told(&said, &unrecorded);
+    let answers = said_the_owner_is_elsewhere(&update, &update.started_failing(&at, &unrecorded));
+    failed_as_told(&answers, &unrecorded);
 }
 
 #[test]
@@ -100,8 +100,8 @@ fn a_counter_that_starts_ahead_of_the_clock_locks_no_update_out() {
     let at = workspace();
     let update = with_a_counter_ahead(&at);
     let unenforced = ["updates:floor"];
-    let said = taken_with_the_minimum_ahead(&update, &update.started_failing(&at, &unenforced));
-    failed_as_told(&said, &unenforced);
+    let answers = taken_with_the_minimum_ahead(&update, &update.started_failing(&at, &unenforced));
+    failed_as_told(&answers, &unenforced);
 }
 
 #[test]

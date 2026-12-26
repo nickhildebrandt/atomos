@@ -17,15 +17,14 @@ use std::path::Path;
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
+use crate::acceptance::booted::{
+    answers_by_start, every_claim_it_makes_about_itself, reported_at_start, tail,
+};
 use crate::acceptance::pooled::{as_root, booted_on_its_pool};
 
 /// What the kernel says as `sysrq` makes it panic, on the console and in
 /// the record it leaves.
 const PANICKED: &str = "Kernel panic - not syncing: sysrq triggered crash";
-
-/// What every start of the machine says last of its first round, once.
-const ROUND: &str = "TESTD summary";
 
 /// The identifier the test's own lines go into the journal under.
 const IDENTIFIER: &str = "atomos-crash";
@@ -33,7 +32,7 @@ const IDENTIFIER: &str = "atomos-crash";
 #[test]
 fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_is_off() {
     let at = workspace();
-    let (machine, port, root, said) = booted_on_its_pool(&at);
+    let (machine, port, root, answers) = booted_on_its_pool(&at);
     for claim in [
         "health:crash_store",
         "health:crash_room",
@@ -41,9 +40,9 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
         "health:crash_records_journalled",
     ] {
         assert!(
-            said.contains(&format!("TESTD ok {claim} ")),
+            answers.contains(&format!("TESTD ok {claim} ")),
             "{claim} was not held at the first start:\n{}",
-            tail(&said)
+            tail(&answers)
         );
     }
     // What the machine is before anything is done to it, kept in the test's
@@ -80,7 +79,7 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
         after.contains("in the store 0\n"),
         "the record was left in the firmware's store:\n{after}"
     );
-    let round = second_round(&machine.said(), 2);
+    let round = of_start(&machine.answers(), 2);
     every_claim_it_makes_about_itself(&round, &[], 20);
     assert!(
         round.contains("TESTD ok health:crash_records_read "),
@@ -110,11 +109,12 @@ fn a_kernel_that_panics_is_read_back_after_it_starts_again_and_not_once_pstore_i
 }
 
 /// The machine made to panic once it has said what it is about to, and
-/// waited for until its next start's round, the `boots`th: the mark its
-/// lines before carry. Written to the kernel's log, which the record holds;
-/// and said to the journal at the critical level, which journald writes
-/// to the pool at once, and at the informational one, which it writes when
-/// it next syncs -- what became of that one said, not held.
+/// waited for until its daemon's next start reported its first round on its
+/// own port, the `boots`th start: the mark its lines before carry. Written
+/// to the kernel's log, which the record holds; and said to the journal at
+/// the critical level, which journald writes to the pool at once, and at
+/// the informational one, which it writes when it next syncs -- what became
+/// of that one said, not held.
 fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
     let mark = format!(
         "{:x}",
@@ -134,15 +134,12 @@ fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
              </dev/null >/dev/null 2>&1 &"
         ),
     );
-    let said = machine.waiting_for(
-        &format!("{ROUND:?} {boots} times"),
-        Timeout::Boot.duration(),
-        |said| said.matches(ROUND).count() >= boots,
-    );
+    let answers = reported_at_start(machine, boots, Timeout::Boot.duration());
     // A panic for each start after the first: the machine started again
     // because it panicked, not for another reason.
+    let said = machine.said_as_far_as(&answers);
     assert!(
-        said.matches(ROUND).count() >= boots && said.matches(PANICKED).count() >= boots - 1,
+        said.matches(PANICKED).count() >= boots - 1,
         "the machine did not panic and start again:\n{}",
         tail(&plain(&said))
     );
@@ -170,15 +167,12 @@ fn read_back(mark: &str) -> String {
     )
 }
 
-/// What the machine said from its `boots`th start on.
-fn second_round(said: &str, boots: usize) -> String {
-    let plain = plain(said);
-    let starts: Vec<usize> = plain
-        .match_indices("Linux version ")
-        .map(|(at, _)| at)
-        .collect();
-    let from = *starts
+/// What the daemon of the machine's `boots`th start answered on its own
+/// port, of all it `answered` there ([`answers_by_start`]).
+fn of_start(answered: &str, boots: usize) -> String {
+    let answers = answers_by_start(answered)
         .get(boots - 1)
-        .unwrap_or_else(|| panic!("the machine's start {boots} is not in what it said"));
-    plain[from..].to_owned()
+        .copied()
+        .unwrap_or_else(|| panic!("the daemon's start {boots} is not in what it answered"));
+    answers.to_owned()
 }

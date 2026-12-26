@@ -629,12 +629,15 @@ itself.
 
 ## What it says
 
-One line per claim on standard output — the answer, the claim, where in the
-configuration it came from in brackets, and after a tab what there is to say
-about it, then the values the answer has, how long asking took among them on
-every line the daemon writes — and a summary:
+One line per claim on standard output, and on [its own
+port](#its-answers-on-a-port-of-their-own) where the machine has one — the
+answer, the claim, where in the configuration it came from in brackets, and
+after a tab what there is to say about it, then the values the answer has,
+how long asking took among them on every line the daemon writes — after the
+line that begins the round, `TESTD round 1` on every start, and a summary:
 
 ```
+TESTD round 1
 TESTD ok system:hostname/live [hostname:4]		took=1
 TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"	took=2004
 TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here	took=0
@@ -678,7 +681,9 @@ answer's origin, its values on a later line (the project's acceptance test,
 stands in a field that is no field of the answer's, the answer is what came
 before it -- its verdict, its claim and what values it had said -- and the
 rest is the other writer's. The daemon writes each answer as one line; the
-console is what splits it.
+console is what splits it. A reader of the daemon's own port meets no such line: the
+harness reads the answers there, and the console only for the boot's own
+words.
 
 The kinds that carry values, and which:
 
@@ -789,8 +794,9 @@ tracked
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
-lines and the same settling as the first, after a line that numbers it from
-two:
+lines and the same settling as the first, after a line that numbers it -- the
+first round of every start is `TESTD round 1`, and each asked after it the
+next:
 
 ```
 TESTD round 2
@@ -838,8 +844,9 @@ refusal of AppArmor that came after the claim was first asked -- of the
 prober's traffic, a disturbance, a breaker -- is its answer then
 (STD-SEC-38).
 **`ask`**, to the prober, is its round again: every claim it was handed
-asked, with the same settling as the first, after a line that numbers it
-from two, `TESTD probed round 2`, and with its summary. Each claim is
+asked, with the same settling as the first, after a line that numbers it,
+`TESTD probed round 2` after its first, `TESTD probed round 1`, and with its
+summary. Each claim is
 asked afresh, as one asked by its id is: whether the machine's DHCP server
 answers, which the first round reads from the lease the prober took as the
 machine came up, is asked of a machine that may have been broken since --
@@ -935,6 +942,74 @@ the operator's own tests, and the machine under test its own wherever it is
 breaking or disturbing it. Any other line is ignored, and a machine without
 the port answers once.
 
+### Its answers on a port of their own
+
+Every line the daemon says to whoever runs the machine — each answer, the
+line that begins each round and its summary, what each command on its line
+came to, the breaking run's lines, the listing of the pools after each
+summary — goes to its standard output, which the journal keeps and forwards
+to the console, and, where whoever runs the machine gives it one, to a port
+of QEMU's virtio console named `de.ts13.atomos.answers`, which the machine
+has as `/dev/virtio-ports/de.ts13.atomos.answers`: each line whole, in the
+order it was said, and nothing else on it. `atomos test` gives every machine
+of a run the port, and the acceptance tests' harness every machine it
+starts; both read the answers there alone, by one reader
+(`atomos_qemu::answers`), into a log beside the machine's serial log,
+`answers.log` or `<machine>.answers.log`. The console stays the boot's.
+
+The console is no record of the answers. systemd's serial getty on it is
+started once the boot has been idle five seconds (`Type=idle`), which on a
+test image is in the middle of the daemon's first round, and resets the
+terminal and flushes what the line still held to send — systemd, then
+agetty: lines were lost there and torn into one another (a summary of 224
+answers `ok` over 216 such lines on the console, 2026-12-25). A port no
+other program writes to, and no terminal sits on, loses nothing: the
+hypervisor hands on what the guest writes as it writes it, and holds the
+guest back while the other end does not read.
+
+The daemon never waits for the port. A line is handed to a thread of its own
+that writes it; what that has still to write is bounded at a mebibyte, and a
+line that finds it full is left out, the next line written saying how many
+were:
+
+```
+TESTD unsent 12
+```
+
+A port whose other end is not connected, or closed again, refuses nothing:
+it holds the write back, as one that does not read does, until the bound
+leaves lines out. Its end, and a reboot it asks for, wait for what it has
+still to write at most ten seconds. A port it cannot open, or one taken
+away while it writes, is said in the journal, and its lines on the console
+alone from then; a machine without the port is as it was.
+
+**A round held to its summary.** Each claim of a round is answered once, on
+the line said as its answer is final, so a round's answers add up to its
+summary: `answered` the answers `ok` — of the prober every answer that did
+not fail — `failed` the answers `failed` and each line of the claims file
+the daemon could not read, `elsewhere` and `unbuilt` theirs. Every wait for
+a round -- `atomos test`'s for each of its rounds, the harness's for a
+report or a round asked again -- holds each round that ended by then to its
+summary (`atomos_test_world::summary`):
+a count its answers do not add up to, or a `TESTD unsent` line, fails the
+test, naming both numbers — `TESTD summary 224 answered, 0 failed, 7
+elsewhere, 0 unbuilt` counts 224 answered, and 216 such answers were
+received. So does a round begun again before its summary ended the one
+before it — the daemon ended, or the machine started again, in the middle
+of a round — as what that round counted is unknown. A machine that ends
+without the summary a test waits for on the port fails it, saying so.
+
+**Each start apart, and the console as far as the port.** A machine started
+more than once begins each start's answers with its first round's line,
+`TESTD round 1`, or, where it had no claims to read, with `TESTD nothing`:
+a wait for one start's line ends at once where the next start began
+without it, naming both. The console lags the port, by whole seconds on a
+busy machine, so a reading of it that judges the boot -- a unit that
+failed to start, the boot's handover -- reads it once it carried the last
+summary the port did, as many times, within an answer's patience, or the
+test fails naming the summary. `atomos test` reads what the port carried
+to the port's own end once QEMU ended, before QEMU's end is its verdict.
+
 ### As the prober
 
 Handed another machine's claims, networks and wires through QEMU's firmware
@@ -970,6 +1045,7 @@ fifteen seconds after the router took its lease):
 
 ```
 TESTD probing: on every wire, waiting for the machine
+TESTD probed round 1
 TESTD probed ok ssh:reachable/private [ssh.reachable_from:47]
 TESTD probed ok firewall:closed/uplink->private [firewall.routes:-]
 TESTD probed failed services:ntp/dmz [networks.role:31]	udp/123 at 172.16.20.1 does not answer from dmz

@@ -200,6 +200,42 @@ pub(crate) fn after_staging(said: &str) -> &str {
     super::slots::after_the_last(said, atomos_engine::deliver::SETUP_STAGED)
 }
 
+/// What the daemon of `machine` answered on its own port at its start after
+/// the test's stand-in for atomos Setup staged its vault's seal and started
+/// it again -- the start that is held to its claims -- once its round's
+/// summary came: its console waited for until `atomos-init` speaks after the
+/// staging, which the start staged in is over by, and that start's answers
+/// then waited for, each within `patience` ([`super::booted::answers_by_start`]).
+///
+/// # Panics
+///
+/// Where the console said no start after the staging, or the daemon of that
+/// start no summary, within `patience`; as
+/// [`super::booted::held_to_their_summaries`].
+#[track_caller]
+pub(crate) fn answered_after_staging(
+    machine: &atomos_testkit::qemu::Machine,
+    patience: std::time::Duration,
+) -> String {
+    let staged = atomos_engine::deliver::SETUP_STAGED;
+    let _said = machine.waiting_for(
+        "its start after the stand-in for atomos Setup",
+        patience,
+        |said| {
+            let words = atomos_testkit::qemu::plain(said);
+            words
+                .find(staged)
+                .and_then(|at| words.get(at..))
+                .is_some_and(|after| after.contains("atomos-init: "))
+        },
+    );
+    let start = super::booted::answers_by_start(&machine.answers()).len() + 1;
+    let answers = super::booted::reported_at_start(machine, start, patience);
+    super::booted::answers_by_start(&answers)
+        .get(start - 1)
+        .map_or_default(|answered| (*answered).to_owned())
+}
+
 /// That the checkout's flagship example holds nothing a build writes beside
 /// a project: no `atomos.project.*` but the project's own file.
 pub(crate) fn the_flagship_is_as_checked_out() {

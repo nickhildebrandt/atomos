@@ -8,6 +8,7 @@
 
 use atomos_image::fat::State;
 use atomos_qemu::machine;
+use atomos_test_world::answer::Speaker;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -17,7 +18,7 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::enrolled_firmware;
 use crate::acceptance::slots::{
     Laying, Started, Update, fell_back_after_three_tries, in_its_slot,
-    pushed_started_and_marked_good, until_said, updated, with_its_system_spoiled,
+    pushed_started_and_marked_good, updated, with_its_system_spoiled,
 };
 
 #[test]
@@ -37,14 +38,15 @@ fn a_flipped_bit_in_the_system_is_repaired_by_its_parity_and_the_machine_starts(
             ..described(&at)
         },
     );
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    let said = plain(&machine.said_as_far_as(&answers));
     it_handed_over(&said);
     assert!(
         said.contains("verity-fec") && said.contains("corrected"),
         "the kernel did not say it repaired the block:\n{}",
         tail(&said)
     );
-    every_claim_it_makes_about_itself(&said, &[], 10);
+    every_claim_it_makes_about_itself(&answers, &[], 10);
 }
 
 #[test]
@@ -65,10 +67,11 @@ fn a_processor_without_sha_extensions_reads_its_system_hashed_by_the_best_it_has
         ..described(&at)
     };
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), &at), &at, &description);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    let said = plain(&machine.said_as_far_as(&answers));
     it_handed_over(&said);
     hashed_by(&said, &description);
-    every_claim_it_makes_about_itself(&said, &[], 10);
+    every_claim_it_makes_about_itself(&answers, &[], 10);
 }
 
 #[test]
@@ -112,14 +115,26 @@ fn a_system_spoiled_past_its_parity_is_refused_and_the_machine_says_so() {
             ..described(&at)
         },
     );
-    let said = plain(&machine.until_any(
-        &["A rescue shell was asked for", "TESTD summary"],
+    // The rescue shell on its console, or -- a spoiled system started -- its
+    // daemon's report on its own port, whichever comes first.
+    let reported = || {
+        machine
+            .answers()
+            .lines()
+            .any(|line| line.starts_with("TESTD summary "))
+    };
+    let said = plain(&machine.waiting_for(
+        "a rescue shell, or its daemon's report",
         Timeout::Boot.duration(),
+        |said| plain(said).contains("A rescue shell was asked for") || reported(),
     ));
+    let answers = machine.answers();
     assert!(
-        !said.contains("TESTD summary"),
+        !answers
+            .lines()
+            .any(|line| line.starts_with("TESTD summary ")),
         "a spoiled system was started:\n{}",
-        tail(&said)
+        tail(&answers)
     );
     assert!(
         said.contains("is corrupted"),
@@ -192,7 +207,7 @@ fn a_version_pushed_that_never_starts_falls_back_to_the_version_before_said() {
     let at = workspace();
     let update = updated(&at, Update::Spoiled);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let _answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
     let publishing = update.publishing(port);
     fell_back_after_three_tries(&update, &machine);
     let (published, publication) = publishing.ended(Timeout::Scenario);
@@ -247,7 +262,8 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
     };
     for which in ["first", "second"] {
         let mut machine = start();
-        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+        let said = plain(&machine.said_as_far_as(&answers));
         it_handed_over(&said);
         assert_eq!(
             of_the_volume(&said),
@@ -293,7 +309,8 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
     );
 
     let mut machine = start();
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let answers = machine.reported(Speaker::Machine, Timeout::Boot.duration());
+    let said = plain(&machine.said_as_far_as(&answers));
     it_handed_over(&said);
     assert_eq!(
         of_the_volume(&said),
