@@ -641,25 +641,26 @@ fn early_giving(
     next: impl FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
 ) -> Result<early::Giving, Failure> {
     let written = || std::fs::read_to_string(carried).map_err(Failure::Unreadable);
-    let (vault, handed) = match way {
+    let vault = match way {
         // Opened by the TPM here, by this unit itself, as the keyring opens
-        // it: nothing is handed on between them.
+        // it.
         "tpm" => {
             let unlock = from_the_tpm(tpm)?;
-            let vault = Vault::open_with(&written()?, unlock).map_err(early::Unopened::Vault)?;
-            (vault, false)
+            Vault::open_with(&written()?, unlock).map_err(early::Unopened::Vault)?
         }
         // Handed over once, and never asked again: a credential that does
         // not open it leaves the key shut (Q-499).
         "hypervisor" => {
             let passphrase = hypervisor::passphrase(credentials)?;
-            let vault = Vault::open(&written()?, &passphrase).map_err(early::Unopened::Vault)?;
-            (vault, true)
+            Vault::open(&written()?, &passphrase).map_err(early::Unopened::Vault)?
         }
-        "passphrase" => (early::opened(&written()?, next)?, true),
+        "passphrase" => early::opened(&written()?, next)?,
         other => return Err(Failure::Way(other.to_owned())),
     };
     let key = vault.early_key().map_err(early::Unopened::Vault)?;
+    // Held for the keyring on the ways the keyring's unit is shown this
+    // unit's socket on: the one answer both read.
+    let handed = atomos_vault::hands_on_the_unlock_key(way);
     Ok(early::Giving {
         key: Some(key),
         unlock: handed.then(|| vault.into_unlock_key()),
@@ -1338,7 +1339,10 @@ mod tests {
                 "{way}"
             );
             // A passphrase is derived once: its unlock key is handed to the
-            // keyring. The TPM's the keyring takes itself.
+            // keyring. The TPM's the keyring takes itself. The ways are the
+            // ones the keyring's unit is shown this unit's socket on, by the
+            // one answer both read.
+            assert_eq!(handed, atomos_vault::hands_on_the_unlock_key(way), "{way}");
             assert_eq!(
                 giving.unlock.as_ref().map(bytes),
                 handed.then(|| bytes(&unlock)),

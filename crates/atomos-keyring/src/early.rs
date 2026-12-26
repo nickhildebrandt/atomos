@@ -59,11 +59,22 @@ pub const KEY: &str = "key";
 /// The unit that opens the vault, which is given the unlock key.
 pub const KEYRING_UNIT: &str = "atomos-keyring.service";
 
-/// How long the unlock key is held for the keyring once the early key is
-/// open: the keyring starts once the machine's basic services have, which is
-/// seconds; five minutes leave a slow machine its room, and a keyring that
-/// comes later asks the person again.
+/// How long the early unit gives what it holds once it is open: the early
+/// key to the unit that loads it, which starts as soon as the pool is
+/// imported, and the unlock key to the keyring; five minutes leave a slow
+/// machine its room, and a keyring that comes later asks the person again
+/// -- or, on the hypervisor's way, opens the vault from its own credential.
 pub const PATIENCE: Duration = Duration::from_mins(5);
+
+/// How long the unlock key is held for the keyring once the early key is
+/// given, at most: the keyring starts once the machine's basic services and
+/// its vault's mount have, 2.3 s after the early unit was ready on a QEMU
+/// machine of the tests (the encrypted pool's console, 2026-12-26), so a
+/// minute leaves a slow machine twenty-five times that. The key is held for
+/// as short as the keyring needs: a keyring that failed, or never started,
+/// takes it from nobody, and a slower one opens the vault the way it opens
+/// without it.
+pub const HELD_FOR_THE_KEYRING: Duration = Duration::from_mins(1);
 
 /// How long a read of one connection may wait, which no signal ends sooner:
 /// whoever asks reads at once.
@@ -177,12 +188,22 @@ pub fn serve(
     )
 }
 
+/// Until when what is left of `giving` is held, from `until`, at `now`: the
+/// unlock key alone, the early key given, [`HELD_FOR_THE_KEYRING`] at most.
+fn held_until(until: Instant, giving: &Giving, now: Instant) -> Instant {
+    if giving.key.is_none() && giving.unlock.is_some() {
+        until.min(now + HELD_FOR_THE_KEYRING)
+    } else {
+        until
+    }
+}
+
 /// [`serve`], each connection from `accept`, given how long is left, and a
 /// failure to accept waited out by `pause`.
 fn serve_from(
     mut accept: impl FnMut(Duration) -> Result<UnixStream, std::io::Error>,
     mut giving: Giving,
-    until: Instant,
+    mut until: Instant,
     mut pause: impl FnMut(Duration),
 ) -> Result<(), std::io::Error> {
     let mut backoff = atomos_journal::accepting::Backoff::default();
@@ -191,15 +212,15 @@ fn serve_from(
             .checked_duration_since(Instant::now())
             .filter(|left| !left.is_zero())
         else {
+            let (what, within) = if giving.key.is_some() {
+                ("the early key", PATIENCE)
+            } else {
+                ("the unlock key", HELD_FOR_THE_KEYRING)
+            };
             say!(
                 Priority::Warning,
-                "{} was not asked for within {} seconds, and is given to nobody now",
-                if giving.key.is_some() {
-                    "the early key"
-                } else {
-                    "the unlock key"
-                },
-                PATIENCE.as_secs()
+                "{what} was not asked for within {} seconds, and is given to nobody now",
+                within.as_secs()
             );
             return Ok(());
         };
@@ -209,7 +230,10 @@ fn serve_from(
                     say!(priority, "{line}");
                 }
                 match give(&mut stream, &mut giving) {
-                    Ok(said) => crate::audit(Priority::Info, said),
+                    Ok(said) => {
+                        crate::audit(Priority::Info, said);
+                        until = held_until(until, &giving, Instant::now());
+                    }
                     // Closed with nothing written: nothing given, never
                     // somebody else's.
                     Err(why) => say!(
@@ -425,7 +449,7 @@ mod tests {
 
     use atomos_secret::SecretBox;
 
-    use super::{Giving, Unopened, opened, serve_from};
+    use super::{Giving, HELD_FOR_THE_KEYRING, Unopened, held_until, opened, serve_from};
 
     fn phrase(text: &str) -> SecretBox<str> {
         SecretBox::new(text.into())
@@ -495,6 +519,34 @@ mod tests {
             None,
             "every one asked"
         );
+    }
+
+    #[test]
+    fn the_unlock_key_alone_is_held_a_minute_at_most_once_the_early_key_is_given() {
+        // Decision 0258 as amended 2026-12-23: what the early unit holds for
+        // the keyring is held no longer than the keyring needs to take it --
+        // while the early key is still to give, the unit's own deadline; the
+        // early key given, a minute from then at most, never later than the
+        // deadline; nothing left, nothing held.
+        let opened = atomos_vault::Vault::open(&vault("p"), &phrase("p")).expect("a vault");
+        let unlock = || atomos_vault::UnlockKey::unsealed(&[7; 32]).expect("32 bytes");
+        let giving = |key: bool, held: bool| Giving {
+            key: key.then(|| opened.early_key().expect("a key")),
+            unlock: held.then(unlock),
+            user: u32::MAX,
+            processes: std::path::PathBuf::from("/nonexistent"),
+        };
+        let now = std::time::Instant::now();
+        let late = now + 5 * HELD_FOR_THE_KEYRING;
+        let soon = now + HELD_FOR_THE_KEYRING / 2;
+        assert_eq!(held_until(late, &giving(true, true), now), late);
+        assert_eq!(
+            held_until(late, &giving(false, true), now),
+            now + HELD_FOR_THE_KEYRING
+        );
+        assert_eq!(held_until(soon, &giving(false, true), now), soon);
+        assert_eq!(held_until(late, &giving(false, false), now), late);
+        assert_eq!(HELD_FOR_THE_KEYRING.as_secs(), 60);
     }
 
     #[test]

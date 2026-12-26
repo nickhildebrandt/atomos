@@ -397,10 +397,12 @@ fn manifest(way: Unlock, runtime: bool) -> ProgramManifest {
     // A `/dev` of its own where it is granted no device: the TPM's way
     // grants it the TPM.
     program.private_devices = program.devices.is_empty();
-    if way == Unlock::Passphrase {
-        // What the person typed for the early key, where there is one, given
-        // on the early unit's socket in its runtime directory (Q-399): a
-        // machine without one asks the person.
+    if way.hands_on_the_unlock_key() {
+        // The unlock key the early unit opened the vault with, where there
+        // is one, given on its socket in its runtime directory (Q-399,
+        // decision 0258 as amended 2026-12-23) -- on the way the early unit
+        // reads too, so that what it holds is taken and it ends: a machine
+        // without one opens the vault itself.
         program
             .own_run
             .get_or_insert_with(Vec::new)
@@ -998,13 +1000,22 @@ mod tests {
                 Unlock::Hypervisor | Unlock::Tpm => vec![],
             };
             assert_eq!(set(&unit, "BindPaths"), shown, "{unit}");
-            // What the person typed for the early key, given where there is
-            // one, for a passphrase alone (Q-399).
+            // The unlock key the early unit opened the vault with, taken
+            // where there is one, on every way but the TPM's, whose seal the
+            // keyring opens itself (Q-399, decision 0258 as amended
+            // 2026-12-23): the way the early unit holds it for the keyring
+            // is the way the keyring is shown its socket, so that it is
+            // taken and the early unit ends.
+            let shown_early = match way {
+                Unlock::Hypervisor | Unlock::Passphrase => true,
+                Unlock::Tpm => false,
+            };
             assert_eq!(
                 holds(&unit, "BindReadOnlyPaths=-/run/atomos-early"),
-                way == Unlock::Passphrase,
+                shown_early,
                 "{unit}"
             );
+            assert_eq!(shown_early, way.hands_on_the_unlock_key(), "{unit}");
         }
     }
 

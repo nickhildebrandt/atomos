@@ -54,7 +54,7 @@ use atomos_secret::{KEY, Key, SecretBox};
 
 use format::Half;
 
-pub use early::{EARLY_KEY, EarlyKey};
+pub use early::{EARLY_KEY, EarlyKey, hands_on_the_unlock_key};
 pub use format::Error;
 pub use unlock::{UNLOCK_KEY, UnlockKey};
 

@@ -324,8 +324,13 @@ from a passphrase once, and where the TPM opens the vault, never (decision
 the keyring nothing: each opens the seal in its own process. An unlock key
 handed over that does not open the vault is said and passed over for the
 way's own means: the hypervisor's credential read, or the passphrase asked.
-Each is given once; it ends when both are, or after five minutes, saying
-what was not taken. A key that does not open is said as a vault that does
+Each is given once; it ends when both are, saying what was not taken
+where it was not: after five minutes for the early key, and for the unlock
+key a minute at most after the early key was given -- the keyring starts
+seconds after, and one that does not opens the vault the way it opens
+without it. The way the early unit holds the unlock key on is the way the
+keyring's unit is shown its socket: one answer, read by both
+(`atomos_vault::hands_on_the_unlock_key`). A key that does not open is said as a vault that does
 not open is, and ends its unit without giving it, which keeps shut the
 datasets it opens and nothing else (Q-499). Its unit is the keyring's, confined the same way,
 with no device but the TPM where the TPM opens the vault, held under the
