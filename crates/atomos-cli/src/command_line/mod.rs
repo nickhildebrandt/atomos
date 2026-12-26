@@ -83,6 +83,73 @@ mod tests {
     use super::{command, documented, page_name};
 
     #[test]
+    fn every_command_the_register_of_keys_names_is_a_command_of_atomos() {
+        // Verifies: M4.62 ("a row whose rotation command does not exist"),
+        // said positively: each command the register names -- a rotation's,
+        // and those its rotations, revocations and losses quote, with their
+        // flags -- is a command of the grammar.
+        // Class: C.
+        // Technique: property over every kind (oracle: the command tree
+        // the CLI is built from).
+        use atomos_cryptography::policy::keys::{KeyKind, Rotation};
+        let grammar = command();
+        // The command `words` names, with each flag it is given and each
+        // value one of its positional arguments takes -- the key's kind of
+        // `key rotate <KEY>`.
+        let held = |words: &str| {
+            let mut at = &grammar;
+            for word in words.split_whitespace() {
+                match word.strip_prefix("--") {
+                    Some(flag) => assert!(
+                        at.get_arguments().any(|arg| arg.get_long() == Some(flag)),
+                        "atomos {words}: --{flag}"
+                    ),
+                    None => match at.find_subcommand(word) {
+                        Some(command) => at = command,
+                        None => assert!(
+                            at.get_positionals().any(|arg| arg
+                                .get_possible_values()
+                                .iter()
+                                .any(|value| value.matches(word, false))),
+                            "atomos {words}: {word}"
+                        ),
+                    },
+                }
+            }
+            at
+        };
+        // The spans of `text` written as code.
+        let quoted = |text: &'static str| text.split('`').skip(1).step_by(2);
+        let mut named = 0;
+        for kind in KeyKind::ALL {
+            let row = kind.row();
+            let mut texts = vec![row.revocation, row.loss];
+            if let Rotation::Command { words, given } = row.rotation {
+                let rotating = held(words);
+                for flag in quoted(given).filter_map(|span| span.strip_prefix("--")) {
+                    assert!(
+                        rotating
+                            .get_arguments()
+                            .any(|arg| arg.get_long() == Some(flag)),
+                        "{kind:?}: atomos {words} --{flag}"
+                    );
+                }
+                texts.push(given);
+                named += 1;
+            }
+            for words in texts
+                .into_iter()
+                .flat_map(quoted)
+                .filter_map(|span| span.strip_prefix("atomos "))
+            {
+                held(words);
+                named += 1;
+            }
+        }
+        assert!(named > 20, "{named}");
+    }
+
+    #[test]
     fn every_command_for_people_is_documented_with_every_operand_and_none_hidden() {
         let grammar = Command::new("atomos")
             .subcommand(
