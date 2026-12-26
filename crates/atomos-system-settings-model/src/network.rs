@@ -230,6 +230,7 @@ impl Networks {
                 key: "wired",
                 title: Some(Text::of(messages::WIRED)),
                 description: Some(Text::of(messages::DECLARED)),
+                header: Vec::new(),
                 rows,
             }],
             status: None,

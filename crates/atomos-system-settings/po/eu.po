@@ -294,8 +294,38 @@ msgstr "Irteera"
 msgid "_Output Device"
 msgstr "_Irteerako gailua"
 
+msgid "_Configuration"
+msgstr "_Konfigurazioa"
+
 msgid "O_utput Volume"
 msgstr "I_rteerako bolumena"
+
+msgid "_Balance"
+msgstr "_Balantzea"
+
+msgid "Fad_e"
+msgstr "Irau_ngi"
+
+msgid "_Subwoofer"
+msgstr "_Subwoofer-a"
+
+msgid "Balance"
+msgstr "Balantzea"
+
+msgid "Fade"
+msgstr "Iraungi"
+
+msgid "Subwoofer"
+msgstr "Subwoofer-a"
+
+msgid "_Test"
+msgstr "_Probatu"
+
+msgid "Test Speakers"
+msgstr "Probatu bozgorailuak"
+
+msgid "Select a Speaker"
+msgstr "Hautatu bozgorailua"
 
 msgid "Output Device"
 msgstr "Irteerako gailua"
@@ -308,6 +338,9 @@ msgstr "Sarrera"
 
 msgid "_Input Device"
 msgstr "_Sarrerako gailua"
+
+msgid "Con_figuration"
+msgstr "Kon_figurazioa"
 
 msgid "I_nput Volume"
 msgstr "S_arrerako bolumena"
@@ -326,6 +359,51 @@ msgstr "Eten mututasuna"
 
 msgid "Volume"
 msgstr "Bolumena"
+
+msgid "Volume Levels"
+msgstr "Bolumen-mailak"
+
+msgid "No Sound Playing"
+msgstr "Ez dago soinurik erreproduzitzen"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Izena"

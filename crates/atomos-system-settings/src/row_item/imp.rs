@@ -53,7 +53,11 @@ pub struct RowItem {
     /// Whether a volume is muted.
     #[property(get, set = Self::set_muted, explicit_notify)]
     pub(super) muted: Cell<bool>,
-    /// A level row's or a volume's level, from 0 to 1.
+    /// A slider's lowest value: `-1` for a balance or a fade, nought for a
+    /// level; its level then the share of the way from it to one.
+    #[property(get, set, construct_only, minimum = -1.0, maximum = 0.0)]
+    pub(super) lower: Cell<f64>,
+    /// A level row's, a volume's or a slider's level, from 0 to 1.
     #[property(get, set = Self::set_level, explicit_notify, minimum = 0.0, maximum = 1.0)]
     pub(super) level: Cell<f64>,
 }

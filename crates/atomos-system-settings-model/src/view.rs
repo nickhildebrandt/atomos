@@ -48,8 +48,28 @@ pub struct Group {
     pub title: Option<Text>,
     /// The sentence under its title.
     pub description: Option<Text>,
+    /// What stands at the end of its title, libadwaita's `header-suffix`,
+    /// in order.
+    pub header: Vec<Header>,
     /// Its rows, in order.
     pub rows: Vec<Row>,
+}
+
+/// What stands at the end of a group's title.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Header {
+    /// A meter, upstream's `CcLevelBar`: a level the page is fed live, apart
+    /// from its views, under the name `key`.
+    Meter(&'static str),
+    /// A button: activating it activates `action` with `target`.
+    Button {
+        /// Its label, with its access key.
+        label: Message,
+        /// The action.
+        action: &'static str,
+        /// What it is activated with.
+        target: String,
+    },
 }
 
 /// A row of a group.
@@ -137,6 +157,21 @@ pub enum Kind {
         /// The name of the entry chosen.
         active: String,
     },
+    /// A slider without a button, upstream's balance, fade and subwoofer
+    /// sliders: a scale from `lower` to a thousand, in thousandths, a mark
+    /// at nought where it leans both ways. Moving it activates `action`
+    /// with `(target, value)`, the value in ones (`-1` to `1`).
+    Slider {
+        /// The action.
+        action: &'static str,
+        /// What it is of: a device's name.
+        target: String,
+        /// Where it stands, in thousandths.
+        value: i32,
+        /// Its lowest value, in thousandths: `-1000` for a balance or a
+        /// fade, nought for a level.
+        lower: i32,
+    },
     /// A volume, upstream's `CcVolumeSlider`: a button that mutes, and a
     /// scale from 0 to 100 percent. Moving the scale activates `action`
     /// with `(target, percent)`; the button activates `mute` with
@@ -184,16 +219,18 @@ impl View {
             .and_then(|found| found.rows.iter().find(|row| row.key == key))
     }
 
-    /// Whether `other` has the same groups and rows, by their keys and
-    /// kinds' shape -- all but a value, a level, a picture, the toggle or
-    /// entry chosen and a volume's level and muting, which change in place
-    /// -- so that it is drawn by changing those.
+    /// Whether `other` has the same groups and rows, by their keys,
+    /// headers and kinds' shape -- all but a value, a level, a picture, the
+    /// toggle or entry chosen, a slider's value and a volume's level and
+    /// muting, which change in place -- so that it is drawn by changing
+    /// those.
     #[must_use]
     pub fn same_shape(&self, other: &Self) -> bool {
         self.status == other.status
             && self.groups.len() == other.groups.len()
             && self.groups.iter().zip(&other.groups).all(|(mine, theirs)| {
                 mine.key == theirs.key
+                    && mine.header == theirs.header
                     && mine.rows.len() == theirs.rows.len()
                     && mine.rows.iter().zip(&theirs.rows).all(|(row, other)| {
                         row.key == other.key
@@ -237,6 +274,24 @@ impl View {
                                     action == others_action
                                         && mute == others_mute
                                         && target == others_target
+                                }
+                                (
+                                    Kind::Slider {
+                                        action,
+                                        target,
+                                        lower,
+                                        ..
+                                    },
+                                    Kind::Slider {
+                                        action: others_action,
+                                        target: others_target,
+                                        lower: others_lower,
+                                        ..
+                                    },
+                                ) => {
+                                    action == others_action
+                                        && target == others_target
+                                        && lower == others_lower
                                 }
                                 (
                                     Kind::Toggles {
@@ -287,7 +342,7 @@ impl Row {
 mod tests {
     use atomos_gettext::Message;
 
-    use super::{Entry, Group, Kind, Row, Status, Toggle, View};
+    use super::{Entry, Group, Header, Kind, Row, Status, Toggle, View};
     use crate::text::Text;
 
     fn view(keys: &[&str], kind: &Kind) -> View {
@@ -296,6 +351,7 @@ mod tests {
                 key: "group",
                 title: None,
                 description: None,
+                header: Vec::new(),
                 rows: keys
                     .iter()
                     .map(|key| Row::new(key, Text::verbatim(key), kind.clone()))
@@ -415,6 +471,31 @@ mod tests {
         assert!(before.same_shape(&view(&["a"], &volume("p", 70, true))));
         assert!(!before.same_shape(&view(&["a"], &volume("q", 40, false))));
         assert!(!before.same_shape(&view(&["a"], &picture(None))));
+    }
+
+    #[test]
+    fn a_slider_changes_in_place_and_a_header_is_part_of_the_shape() {
+        let slider = |target: &str, value: i32, lower: i32| Kind::Slider {
+            action: "sound.balance",
+            target: target.to_owned(),
+            value,
+            lower,
+        };
+        let before = view(&["a"], &slider("p", 0, -1000));
+        assert!(before.same_shape(&view(&["a"], &slider("p", 500, -1000))));
+        assert!(!before.same_shape(&view(&["a"], &slider("q", 0, -1000))));
+        assert!(!before.same_shape(&view(&["a"], &slider("p", 0, 0))));
+        let mut metered = before.clone();
+        metered.groups[0].header = vec![Header::Meter("output")];
+        assert!(!before.same_shape(&metered));
+        let mut tested = metered.clone();
+        tested.groups[0].header.push(Header::Button {
+            label: Message::new("_Test"),
+            action: "sound.test",
+            target: String::from("p"),
+        });
+        assert!(!metered.same_shape(&tested));
+        assert!(tested.same_shape(&tested.clone()));
     }
 
     #[test]

@@ -8,12 +8,16 @@
 //! session's do: each made by a `pw-cli` of its own and destroyed with that
 //! client as it quits.
 
+use std::io::{Read as _, Write as _};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::Duration;
 
+use atomos_cryptography::tls::Uninterrupted;
+use atomos_pulseaudio::{self as pulse, DESCRIPTOR, Direction, Packet, Request};
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
+use atomos_system_settings::settings::SCHEMA;
 use atomos_testkit::bus::{CLOSED, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
 
@@ -173,6 +177,67 @@ impl Daemon {
         self.directory.path().join("native")
     }
 
+    /// The values of the server's reply to `request`, asked on a
+    /// connection of its own, authenticated and named as a client of the
+    /// test's: what the server holds, as another client sees it.
+    pub(crate) fn asked(&self, request: &Request) -> Vec<u8> {
+        let mut stream = Uninterrupted::new(
+            UnixStream::connect(self.socket())
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+            Timeout::Answer.duration(),
+        );
+        let mut properties = std::collections::BTreeMap::new();
+        properties.insert(String::from("application.name"), String::from("Test"));
+        let requests = [
+            Request::Authenticate,
+            Request::Name(properties),
+            request.clone(),
+        ];
+        let mut values = Vec::new();
+        for (tag, sent) in (0..).zip(&requests) {
+            stream
+                .write_all(&pulse::packet(sent, tag))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            values = loop {
+                let mut descriptor = [0; DESCRIPTOR];
+                stream
+                    .read_exact(&mut descriptor)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                let mut payload =
+                    vec![
+                        0;
+                        pulse::length(&descriptor)
+                            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                    ];
+                stream
+                    .read_exact(&mut payload)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                match pulse::read(&payload) {
+                    Ok(Packet::Reply {
+                        tag: replied,
+                        values,
+                    }) if replied == tag => break values,
+                    Ok(Packet::Failed { tag: replied, code }) if replied == tag => {
+                        panic!("{sent:?} refused: {code}")
+                    }
+                    _ => {}
+                }
+            };
+        }
+        values
+    }
+
+    /// The streams of `direction` the server lists, as another client
+    /// asks: what plays (an output's), or what records.
+    pub(crate) fn streams(&self, direction: Direction) -> Vec<pulse::streams::Stream> {
+        let (request, recorded) = match direction {
+            Direction::Output => (Request::Playbacks, false),
+            Direction::Input => (Request::Recordings, true),
+        };
+        pulse::streams::streams(&self.asked(&request), recorded)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
     /// What the daemon said.
     fn log(&self) -> String {
         std::fs::read_to_string(self.directory.path().join("daemon.log")).unwrap_or_default()
@@ -219,6 +284,29 @@ impl Daemon {
     /// A sink named `name`, described as `description`, held until the
     /// returned device is dropped; listed once the server lists it.
     pub(crate) fn sink(&self, name: &str, description: &str) -> Device {
+        self.node(&format!(
+            "factory.name = support.null-audio-sink node.name = \"{name}\" \
+             node.description = \"{description}\" media.class = Audio/Sink audio.position = [ FL FR ]"
+        ))
+    }
+
+    /// An application's stream playing, named `name` -- a node of the
+    /// class the server lists as a sink input, as a player's stream is --
+    /// held until the returned device is dropped. It gives itself the
+    /// Settings' own `application.id`, as any program may: the breaker of
+    /// a page that passed over a stream by the name it gives itself.
+    pub(crate) fn player(&self, name: &str) -> Device {
+        self.node(&format!(
+            "factory.name = support.null-audio-sink node.name = \"atomos_test_player\" \
+             media.name = \"{name}\" application.name = \"{name}\" \
+             application.id = \"{SCHEMA}\" \
+             media.class = Stream/Output/Audio audio.position = [ FL FR ]"
+        ))
+    }
+
+    /// A node of the adapter of `properties`, held by a `pw-cli` of its own
+    /// until the returned device is dropped.
+    fn node(&self, properties: &str) -> Device {
         let mut child = atomos_testkit::run::command("pw-cli")
             .arg("-r")
             .arg("pipewire-0")
@@ -234,10 +322,7 @@ impl Daemon {
                     atomos_error::said(&error)
                 )
             });
-        let command = format!(
-            "create-node adapter {{ factory.name = support.null-audio-sink node.name = \"{name}\" \
-             node.description = \"{description}\" media.class = Audio/Sink audio.position = [ FL FR ] }}\n"
-        );
+        let command = format!("create-node adapter {{ {properties} }}\n");
         if let Some(input) = child.stdin.as_mut() {
             std::io::Write::write_all(input, command.as_bytes())
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
