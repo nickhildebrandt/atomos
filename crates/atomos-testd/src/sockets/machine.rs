@@ -34,7 +34,7 @@ const DUMP: u16 = 0x300;
 
 /// Room for one part of a dump: the kernel makes none longer than 32 KiB
 /// (`netlink_dump`).
-const PART: usize = 64 * 1024;
+pub(super) const PART: usize = 64 * 1024;
 
 /// Where the processes and the control groups are read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -441,7 +441,7 @@ fn dumped<Q: NetlinkSerializable, A: NetlinkDeserializable, T>(
 /// # Errors
 ///
 /// A datagram longer than what it was read into.
-fn held_whole(copied: usize, whole: usize) -> Result<usize, std::io::Error> {
+pub(super) fn held_whole(copied: usize, whole: usize) -> Result<usize, std::io::Error> {
     if whole > copied {
         return Err(std::io::Error::other(format!(
             "a netlink datagram of {whole} bytes, longer than the {copied} it was read into"
@@ -451,7 +451,7 @@ fn held_whole(copied: usize, whole: usize) -> Result<usize, std::io::Error> {
 }
 
 /// A netlink socket of `protocol`'s family, bound.
-fn netlink(protocol: Protocol) -> Result<OwnedFd, std::io::Error> {
+pub(super) fn netlink(protocol: Protocol) -> Result<OwnedFd, std::io::Error> {
     let socket = atomos_syscall::net::netlink::socket(protocol, Waiting::Blocks)?;
     atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
     Ok(socket)
