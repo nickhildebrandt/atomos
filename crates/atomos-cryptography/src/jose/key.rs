@@ -450,7 +450,7 @@ pub(crate) mod tests {
     /// A P-384 key nobody has seen, the scheme the policy verifies from
     /// any party.
     fn p384() -> Jwk {
-        let der = PrivateKey::generate(Kind::EcdsaP384)
+        let der = PrivateKey::made(crate::policy::keys::KeyKind::probe(Kind::EcdsaP384))
             .and_then(|key| key.public())
             .and_then(|public| public.der())
             .expect("a key");
