@@ -156,6 +156,10 @@ atomos-image = { workspace = true }
 # the disk it goes through: atomos-init's, which PID 1 repairs the volume
 # with (§5).
 atomos-init = { workspace = true }
+# The admission register's log in a project without a plane: its
+# checkpoint's composite key, made from a seed the vault keeps, and the
+# verifier the register is read with (decisions 0307 and 0379).
+atomos-ledger = { workspace = true }
 atomos-modulekit = { workspace = true }
 atomos-modules = { workspace = true }
 atomos-mounts = { workspace = true }
@@ -185,6 +189,9 @@ atomos-programs = { workspace = true }
 # (Q-157).
 atomos-provider-simulator = { workspace = true }
 atomos-qemu = { workspace = true }
+# The admission register (decision 0379): what `atomos device` writes in a
+# project without a plane, and what `atomos publish` reads before a push.
+atomos-register = { workspace = true }
 # A directory taken away whole -- a kept version, a test's run -- as `cargo
 # xtask` takes the oracles' tree away (CONTRIBUTING.md §5d rule 41).
 atomos-removal = { workspace = true }

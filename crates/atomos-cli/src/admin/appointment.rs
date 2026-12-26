@@ -191,6 +191,14 @@ pub(crate) fn rights(
     vault::asked_for_opening(project, asking)?;
     let own = vault::administrator_key(asking)?;
     let owner = acting(project, &own)?;
+    // The register's scope judged, and kept pending, before anything is
+    // written: one it refuses appoints nobody anew.
+    let logging = crate::register::listing(
+        project,
+        &own,
+        &crate::register::Change::Scope(&record.key, &appointment.rights),
+        output,
+    )?;
     let signature = first.admitted_by(&own, &appointment)?.to_string();
     let original = crate::reading::hand_written(project)?;
     let changed = admitted_in(
@@ -240,7 +248,9 @@ pub(crate) fn rights(
         }
     };
     written.anchored(&anchor)?;
+    crate::register::pended(logging.as_ref())?;
     together(project, (&original, changed), (&path, &written), APPOINTING)?;
+    crate::register::listed(project, logging, output)?;
     output.summary(&summary);
     Ok(())
 }

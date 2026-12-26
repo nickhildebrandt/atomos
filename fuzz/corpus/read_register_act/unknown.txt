@@ -1,0 +1,13 @@
+atomos-register-act
+project office
+kind quarantine
+id 6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b
+subject service 5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f5f
+until the next audit
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg6kpsY+KcUgq+9VB7Ey7F+ZVHdq
+6+vnuSQh7qaRRG0iwAAAAaYXRvbW9zLXJlZ2lzdGVyLXF1YXJhbnRpbmUAAAAAAAAABnNo
+YTUxMgAAAFMAAAALc3NoLWVkMjU1MTkAAABAV8QqCxEJzYRBj12CCWZfNSHQcwvxcS9NVL
+9eI9Gnx7qJoWSKklY9twRVEptaX3CjNlzkA1aqS0RMazwQVU5iDA==
+-----END SSH SIGNATURE-----

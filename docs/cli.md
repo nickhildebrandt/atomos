@@ -393,6 +393,84 @@ opens the vault: it ships the certificate kept and says, as
 how long it holds once it is within 60 days of its end, or that the image
 carries none; `validate` says the same of the certificate kept.
 
+## `atomos device <verb> [-p <path>] [-n] <machine>`
+
+The admission register of a project without a plane
+([decision 0379](decisions/0379-one-admission-register-of-signed-acts-certified-by-the-majority.md),
+item 15): every decision on whether one of the project's machines is
+admitted is an act your administrator key signs, judged by the register's
+rule of who signs and by the [velocity brake](decisions/0097-the-velocity-brake.md),
+and appended to the register's log -- kept beside the project's file as
+`atomos.project.register`, the project's store until the store of roadmap
+M9.38 holds it. Without a plane a project has exactly one administrator,
+who acts alone (D-20261225-0852): the register's first act, logged by the
+first command that writes it, grants your key `full` until the day the
+project's file says it expires, and it must be an owner's key the
+project's file admits; where the file names a recovery key, the second
+act, signed by you, names it, so that the register's history replays from
+its log alone. A project with a plane is refused: its register is the
+plane's, written by the majority of its sites.
+
+Every verb takes the project as `-p/--project <path>`, its file or its
+directory -- the one in the working directory where none is named -- and
+rehearses with `-n/--dry-run`: the act made, signed and judged by the
+register's rule against the register as it stands, founded first in the
+rehearsal where it is not yet, and the standing it would leave said;
+nothing is written, neither the register nor the vault. The velocity brake
+weighs an act only as it is logged, over the entries and the time then.
+Every act is judged so before anything is written for it: one the rule
+refuses -- the founding by a key that is no owner's among them -- leaves
+the vault and the project's directory as they were.
+
+| Verb | |
+| --- | --- |
+| `admit <machine> --identity <file>` | Admit the machine by its public identity: the file of its TPM's endorsement key's public area, as the TPM writes it, or -- with `--subject foreign` -- a foreign device's WireGuard key in base64; `--subject guest` for a virtual machine. `--role infrastructure` for a machine that serves others (a router, a server), `endpoint` (the default) for one that serves a person; `--site <name>` where the project's file places it at none, and a `--key-sha256 <SHA-256>` for each key bound to it -- its TPM's usage keys, its WireGuard key. No class and no owner are admitted yet: the project's file declares no classes of machines, and without a plane only the administrator's key signs. Its id is the SHA-256 of the project, its kind and its identity; it is admitted once |
+| `lock <machine>` | Lock it: reversible by `unlock`. An infrastructure machine's lock first says what the register and the project's file place at its site, and is confirmed by typing its name -- under `--yes` by giving it, `--yes=gw`; an endpoint's lock reads no name, and refuses one given |
+| `unlock <machine>` | End its lock; refused once it is wiped, which `revoke` and then `lift` admit again |
+| `revoke <machine>` | Revoke it: final until `lift` |
+| `lift <machine>` | End its revocation |
+| `wipe <machine>` | Order it, locked, to wipe itself |
+
+Each says the act, its id, the machine's standing now and its entry in the
+log; an act past one of the brake's limits is logged -- the one
+administrator holds `full`, which no limit holds back (D-20261224-1452) --
+and said as an alert, one at half a limit as a note. `atomos publish`
+reads the register before every push and pushes nothing to a machine it
+locked, wiped or revoked.
+
+Where the project keeps a register, its one administrator is the only
+one: `atomos admin add` -- by the recovery key too, `--recovery` -- admits
+nobody, refused before anything is written, as a grant to any other
+person is (D-20261225-0852). Each entry of the project's file is one
+person with one key, so that your own new key is a renewal. Owners the
+file lists beside you are nobody to the register: what they change of the
+list is no act of it, and what it would have to log it refuses. The
+administrator list's other changes are its acts: `atomos admin rights` a
+scope and `atomos admin remove` a removal of a key it lists, and `atomos
+admin recovery-key` -- made, replaced with `--rotate`, or replaced by
+`atomos admin remove --rotate-recovery` -- an act naming the recovery key,
+counted by the brake as an administrator added. Each is judged by the
+register's rule and the velocity brake before the project's file is
+written, so that one they refuse changes nothing, and is kept as
+`atomos.project.register/pending` until the file is written, then logged.
+A run stopped between the two leaves it there, and the next command that
+writes the register finishes it first: logged where the project's file now
+says it -- the rights given, the key no longer listed, the recovery key
+named -- and discarded, with an alert saying which act, where the file
+does not. `atomos admin renew` logs the renewal as one act once the files
+are written: the new key granted to the same person with the same rights
+in place of the old, which it removes, signed by the old key alone -- a
+key past the days it renews itself on renews itself no more (Q-389). A run
+stopped before is finished by the next, which finds the register still
+listing the key before and logs the renewal -- `--forget-previous` keeps
+that key until it has. The log's
+checkpoint is signed by a key made from a seed the project's vault keeps,
+`register_checkpoint`, made by the first write and never printed; its
+verifier is kept as `atomos.project.register/verifier`, so that a push
+reads the register without opening the vault. Whoever can write the
+project's directory can replace the register with its verifier, as they
+can take it away.
+
 ## `atomos validate [config]`
 
 Reads a configuration, checks it, and says what it describes. Builds nothing.

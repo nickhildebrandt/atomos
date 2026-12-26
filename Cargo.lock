@@ -453,6 +453,7 @@ dependencies = [
  "atomos-https",
  "atomos-image",
  "atomos-init",
+ "atomos-ledger",
  "atomos-login",
  "atomos-modulekit",
  "atomos-modules",
@@ -470,6 +471,7 @@ dependencies = [
  "atomos-programs",
  "atomos-provider-simulator",
  "atomos-qemu",
+ "atomos-register",
  "atomos-removal",
  "atomos-report-oracles",
  "atomos-scan",
@@ -2499,6 +2501,23 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-register"
+version = "0.1.0"
+dependencies = [
+ "atomos-brake",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-ledger",
+ "atomos-secret",
+ "atomos-testkit",
+ "atomos-vault",
+ "hex",
+ "proptest",
  "tempfile",
  "thiserror",
 ]

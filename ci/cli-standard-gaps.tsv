@@ -23,8 +23,6 @@ cli-gap-010	CLI-010 atomos admin renew	Q-501	until: 2027-01-31	row: M3.43	not a 
 cli-gap-011	CLI-010 atomos admin rights	Q-501	until: 2027-01-31	row: M3.44	a noun as a verb: `admin set <NAME> --right <RIGHT>...`
 cli-gap-012	CLI-010 atomos cache collect	Q-501	until: 2027-01-31	row: M3.44	not a verb of the list: collecting what nothing reaches is `prune`, as git names it (`git prune`)
 cli-gap-013	CLI-010 atomos settings check	Q-501	until: 2027-01-31	row: M3.44	`check` is no verb: `validate --settings <FILE>`
-cli-gap-014	CLI-010 atomos ssh admit	decision 0268; Q-501	until: 2027-01-31	row: M3.44	`admit` is no verb of the list: recording a machine's host key is `add` of it, or `set` of the machine's
-cli-gap-015	CLI-010 atomos ssh revoke	decision 0268; Q-501	until: 2027-01-31	row: M3.44	`revoke` is no verb of the list: a host key revoked is `remove`d from those trusted, or `retire`d
 cli-gap-016	CLI-010 atomos ssh trust	decision 0268; Q-501	until: 2027-01-31	row: M3.44	`trust` is no verb of the list: writing the client's `known_hosts` and `config` is `write`
 cli-gap-017	CLI-010 atomos vault check	Q-501	until: 2027-01-31	row: M3.44	`check` is no verb: `vault verify`
 cli-gap-018	CLI-010 atomos vault generate	Q-501	until: 2027-01-31	row: M3.44	not a verb of the list: `vault set <ENTRY> --generate`

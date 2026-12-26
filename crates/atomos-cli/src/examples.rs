@@ -85,6 +85,13 @@ const BACKED_UP: &str = "it needs a machine whose pools a hub backs up";
 /// Why an example that reads a machine's settings file is not run.
 const SETTINGS: &str = "it reads a machine's settings file, which a person writes for its wiring";
 
+/// Why an example that admits a machine is not run: its identity is read
+/// off its TPM, or is a foreign device's key.
+const IDENTITY: &str = "it needs a machine's public identity, read off its TPM, or a WireGuard key";
+
+/// Why an example that decides an admitted machine's standing is not run.
+const ADMITTED: &str = "it needs a machine the project's admission register admits";
+
 /// Every command's examples, by the command's words.
 pub const EXAMPLES: &[(&str, &[Example])] = &[
     (
@@ -285,6 +292,77 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
                 runs: Runs::Elsewhere(RECORDED),
             },
         ],
+    ),
+    (
+        "atomos device",
+        &[Example {
+            does: "Admit the machine first-image by its TPM's endorsement key.",
+            line: "atomos device admit first-image --identity first-image.ek.pub",
+            runs: Runs::Elsewhere(IDENTITY),
+        }],
+    ),
+    (
+        "atomos device admit",
+        &[
+            Example {
+                does: "Admit the machine first-image by its TPM's endorsement key.",
+                line: "atomos device admit first-image --identity first-image.ek.pub",
+                runs: Runs::Elsewhere(IDENTITY),
+            },
+            Example {
+                does: "Admit a phone atomos does not build by its WireGuard key, at the site home.",
+                line: "atomos device admit phone --identity phone.wg.pub --subject foreign --site home",
+                runs: Runs::Elsewhere(IDENTITY),
+            },
+        ],
+    ),
+    (
+        "atomos device lift",
+        &[Example {
+            does: "End the revocation of the machine first-image.",
+            line: "atomos device lift first-image",
+            runs: Runs::Elsewhere(ADMITTED),
+        }],
+    ),
+    (
+        "atomos device lock",
+        &[
+            Example {
+                does: "Lock the machine first-image: nothing is pushed to it until it is unlocked.",
+                line: "atomos device lock first-image",
+                runs: Runs::Elsewhere(ADMITTED),
+            },
+            Example {
+                does: "Rehearse the lock: signed and judged by the register's rule, nothing \
+                       written.",
+                line: "atomos device lock first-image --dry-run",
+                runs: Runs::Elsewhere(ADMITTED),
+            },
+        ],
+    ),
+    (
+        "atomos device revoke",
+        &[Example {
+            does: "Revoke the admission of the machine first-image, until it is lifted.",
+            line: "atomos device revoke first-image",
+            runs: Runs::Elsewhere(ADMITTED),
+        }],
+    ),
+    (
+        "atomos device unlock",
+        &[Example {
+            does: "End the lock of the machine first-image.",
+            line: "atomos device unlock first-image",
+            runs: Runs::Elsewhere(ADMITTED),
+        }],
+    ),
+    (
+        "atomos device wipe",
+        &[Example {
+            does: "Order the locked machine first-image to wipe itself.",
+            line: "atomos device wipe first-image",
+            runs: Runs::Elsewhere(ADMITTED),
+        }],
     ),
     (
         "atomos dns",

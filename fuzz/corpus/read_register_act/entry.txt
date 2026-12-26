@@ -1,0 +1,17 @@
+atomos-register-entry
+logged 1798206842000
+alarm device_locks actor hour 6 5
+alert device_locks actor day 6 10
+alarm infrastructure_locks actor day 2 1
+atomos-register-act
+project office
+kind lock
+id 6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b6b
+subject device f29814ce205b08151677bb7fd614a028337796ea8075a525f5ddc6abbd5781f4
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAg6kpsY+KcUgq+9VB7Ey7F+ZVHdq
+6+vnuSQh7qaRRG0iwAAAAUYXRvbW9zLXJlZ2lzdGVyLWxvY2sAAAAAAAAABnNoYTUxMgAA
+AFMAAAALc3NoLWVkMjU1MTkAAABAxlakcFcNacvWgNqnAPiMcLfo1o8WTXa2WTIBtHOmZ4
+/vlr0YCnjOklmt340JSzQjoAImF6BGEmtVVqEuGiilBA==
+-----END SSH SIGNATURE-----
