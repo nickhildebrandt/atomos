@@ -76,6 +76,11 @@ pub enum Claim {
     Overview,
     /// The window switcher's popup fades out at the display rate.
     WindowSwitcher,
+    /// Files' grid over 10,000 files keeps the display rate while its
+    /// window is resized a pixel a refresh.
+    FilesResize,
+    /// GNOME Files resized as Files is, recorded beside it.
+    FilesResizeReference,
     /// Closing the lid sleeps the machine, and opening it wakes it.
     Lid,
     /// The machine's camera is there and bound to its driver.
@@ -103,7 +108,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 20] = [
+    pub const ALL: [Self; 22] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -114,6 +119,8 @@ impl Claim {
         Self::TouchpadLatency,
         Self::Overview,
         Self::WindowSwitcher,
+        Self::FilesResize,
+        Self::FilesResizeReference,
         Self::Lid,
         Self::Camera,
         Self::Sound,
@@ -140,6 +147,8 @@ impl Claim {
             Self::TouchpadLatency => "touchpad-latency",
             Self::Overview => "overview",
             Self::WindowSwitcher => "window-switcher",
+            Self::FilesResize => "files-resize",
+            Self::FilesResizeReference => "files-resize-reference",
             Self::Lid => "lid",
             Self::Camera => "camera",
             Self::Sound => "sound",
@@ -169,7 +178,10 @@ impl Claim {
             Self::Renderer => &["shader-cache-lines"],
             Self::CursorPlane => &["cursor-plane-pixels"],
             Self::PointerLatency | Self::TouchpadLatency => &["latency-p95"],
-            Self::Overview | Self::WindowSwitcher => &["dropped"],
+            Self::Overview
+            | Self::WindowSwitcher
+            | Self::FilesResize
+            | Self::FilesResizeReference => &["dropped"],
             Self::Lid => &["resume"],
             Self::Camera => &["capture-nodes"],
             Self::Sound | Self::RollbackTrial => &[],
