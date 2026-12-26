@@ -43,9 +43,12 @@
 //!
 //! What it cannot see, said: a method called on a value, whose type Clippy
 //! resolves and a syntax tree does not -- no row of a way to start a
-//! program is one -- a function a crate of the workspace exports again
-//! under a path of its own, which the row's path does not end with, and a
-//! macro of another file's.
+//! program is one; the build sandbox's ways in (`Installation::installed`,
+//! a recipe's `run`, `Question::asked`) are, so a module's code lifts each
+//! on the one statement that calls it, which review reads whole -- a
+//! function a crate of the workspace exports again under a path of its
+//! own, which the row's path does not end with, and a macro of another
+//! file's.
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;

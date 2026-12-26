@@ -184,7 +184,8 @@ fn compiled(directory: &std::path::Path) -> Vec<u8> {
     for (name, bytes) in atomos_ingress::xdp::layout::SOURCES {
         std::fs::write(directory.join(name), bytes).expect("a source");
     }
-    let mut command = atomos_modules::ingress::commands().remove(0);
+    let recipe = atomos_modulekit::recipes::Recipe::XdpIngress(atomos_modules::ingress::recipe());
+    let mut command = recipe.commands().expect("the compile").remove(0);
     assert_eq!(command[..2], ["env", "-C"]);
     command[2] = directory.display().to_string();
     let out = atomos_testkit::run::cleared(&command[0])

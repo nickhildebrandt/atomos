@@ -164,6 +164,21 @@ disallowed-methods = [
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    # Who runs a program in the build sandbox (§3, §15.5, §15.11, §15.18): the
+    # dpkg step is the package module's, a package atomos built is installed by
+    # the module that built it, each recipe of the facility's closed list is
+    # its own module's, the question the image programs' build's, and the
+    # image's cache builders the engine's stage that makes the image's caches.
+    # The doors into the sandbox are atomos-modulekit's own (pub(crate)); these
+    # are the one way through each, held to their files here; a module's code
+    # lifts each on the one statement that calls it.
+    { path = "atomos_modulekit::packages::Installation::installed", reason = "runs dpkg and the maintainer scripts in the image: the package module's dpkg step alone (§15.5)", allow-invalid = true },
+    { path = "atomos_modules::apt::install_local", reason = "installs a package atomos built, its maintainer scripts run by dpkg: the module that built it alone (§15.5)", allow-invalid = true },
+    { path = "atomos_modulekit::recipes::OpenZfs::run", reason = "runs OpenZFS's recipe in the build facility: the OpenZFS module alone (§15.11)", allow-invalid = true },
+    { path = "atomos_modulekit::recipes::XdpIngress::run", reason = "runs the XDP program's recipe in the build facility: the ingress module alone (§15.11)", allow-invalid = true },
+    { path = "atomos_modulekit::recipes::ImagePrograms::run", reason = "runs the image programs' recipe in the build facility: the engine's build of them alone (§15.11)", allow-invalid = true },
+    { path = "atomos_modulekit::recipes::Question::asked", reason = "runs the facility's question in an environment: the image programs' build alone (§15.11)", allow-invalid = true },
+    { path = "atomos_modulekit::sandbox::Cache::made", reason = "runs the image's seven cache builders over the tree it is given: the engine's stage that makes the image's caches alone (§15.18)", allow-invalid = true },
 ]
 
 disallowed-types = [

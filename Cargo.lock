@@ -1759,6 +1759,7 @@ dependencies = [
  "atomos-config",
  "atomos-error",
  "atomos-graph",
+ "atomos-ingress",
  "atomos-programs",
  "atomos-testkit",
  "proptest",

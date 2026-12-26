@@ -23,7 +23,7 @@
 crates/atomos-engine/src/plan.rs	the planner and cache-key derivation -- The plan
 crates/atomos-engine/src/order.rs	the planner and cache-key derivation -- The order a build's steps run in
 crates/atomos-engine/src/keys.rs	the planner and cache-key derivation -- Cache keys
-crates/atomos-engine/src/run.rs	the planner and cache-key derivation -- Doing what the plan says
+crates/atomos-engine/src/run/mod.rs	the planner and cache-key derivation -- Doing what the plan says
 crates/atomos-engine/src/layer.rs	the planner and cache-key derivation -- What a step did, as bytes
 crates/atomos-engine/src/store.rs	the planner and cache-key derivation -- The cache, from the build's side
 crates/atomos-engine/src/variables.rs	the planner and cache-key derivation -- The resolution phase

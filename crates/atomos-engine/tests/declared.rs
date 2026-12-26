@@ -8,8 +8,6 @@
 //! -- including making the directories on the way to a declared path, and
 //! looking at what it has written -- is not.
 
-use std::collections::BTreeMap;
-
 use atomos_engine::store::Cache;
 use atomos_engine::{plan, run};
 use atomos_modulekit::build::Build;
@@ -69,6 +67,10 @@ impl Module for Declares {
                 .writes(Place::path("/etc/deep/declared"))
         }])
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the step that runs a program undeclared runs the dpkg step, as the package module does (§7a rule 17)"
+    )]
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), atomos_modulekit::module::Error> {
         let tree = |source| {
             atomos_modulekit::module::Error::tree(
@@ -100,7 +102,8 @@ impl Module for Declares {
                 let _ = build.image.entries().len();
             }
             Does::RunsAProgram => {
-                let _ = build.sandbox.dpkg(build.image, &[], &BTreeMap::new());
+                let _ = atomos_modulekit::packages::Installation::default()
+                    .installed(build.sandbox, build.image);
             }
         }
         Ok(())

@@ -20,8 +20,10 @@
 //! each cache, in this order:
 //!
 //! 1. the image's seven cache builders, its own programs, in the build
-//!    sandbox under the grant of their own (CONTRIBUTING §15.18, Q-664,
-//!    [`atomos_modulekit::sandbox::Cache`]): the linker's cache, the fonts',
+//!    sandbox under the grant of their own (CONTRIBUTING §15.18, Q-664),
+//!    through the module kit's one step to them,
+//!    [`atomos_modulekit::sandbox::Cache::made`], which is given the
+//!    finished tree and names no program: the linker's cache, the fonts',
 //!    the icon themes', the compiled schemas, GIO's modules', the MIME
 //!    database and gdk-pixbuf's loaders'. The tree is compared before and
 //!    after, and a path none of them declares stops the build; `ldconfig`'s
@@ -54,7 +56,7 @@ use std::collections::{BTreeMap, BTreeSet};
 // claim that none of them ran reads too.
 use atomos_config::expectations::UPDATED_IN_THE_BUILD;
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_modulekit::sandbox::{Cache, LIBRARIES_AUXILIARY, Refusal, Sandbox};
+use atomos_modulekit::sandbox::{Cache, Refusal, Sandbox};
 
 pub(crate) use view::{Is, View};
 
@@ -187,8 +189,9 @@ pub enum Error {
         /// The unit's file.
         path: String,
     },
-    /// The image's cache builders could not run over the finished tree, or
-    /// changed what none of them declares (CONTRIBUTING §15.18).
+    /// The image's cache builders could not run over the finished tree,
+    /// changed what none of them declares, or left an auxiliary cache that
+    /// could not be taken out (CONTRIBUTING §15.18).
     #[error("the image's cache builders, run last over the finished tree")]
     Builders(#[source] Refusal),
     /// The tree could not be written.
@@ -502,13 +505,12 @@ pub struct Made {
 pub fn built(tree: &mut Rootfs, sandbox: &dyn Sandbox, epoch: Option<u64>) -> Result<Made, Error> {
     let before = tree.mark();
     every_update_is_done(tree)?;
-    let ran = sandbox.caches(tree, epoch).map_err(Error::Builders)?;
-    // The auxiliary cache records the sandbox's inode numbers, and only
-    // ldconfig reads it: taken out, as the package module empties
-    // /var/cache/ldconfig after an install.
-    if ran.contains(&Cache::Libraries) {
-        laid(tree, LIBRARIES_AUXILIARY, None)?;
-    }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the engine's stage that makes the image's caches alone runs the image's cache builders, once, over the finished tree (§15.18, §7a rule 17)"
+    )]
+    let ran = Cache::made(sandbox, tree, epoch);
+    let ran = ran.map_err(Error::Builders)?;
     let mut written = Vec::new();
     let catalogue = catalogue::made(&catalogue::view(tree))?;
     if catalogue.is_some() {
