@@ -51,6 +51,7 @@ use serde::Deserialize;
 
 use super::at;
 use crate::error::Error;
+use crate::schema::registry::{Shape, Shaped, Value, Word};
 
 /// The name on the system bus of the supplicant [`Hardware::Wifi`] brings,
 /// `wpa_supplicant`: the name the drivers module's bus policy is for, and
@@ -104,6 +105,34 @@ pub const REMOVED: &str = "nvidia_graphics is no hardware category: atomos 1.0 s
      parameter, and no card tests it. Delete the word; a machine whose only graphics card is \
      NVIDIA's runs no desktop or graphical kiosk, and one with Intel or AMD graphics beside it \
      names `intel_graphics` or `amd_graphics` and draws there";
+
+impl Shaped for Hardware {
+    const SHAPE: Shape = {
+        let (Some(Self::AmdGraphics | Self::IntelGraphics | Self::Audio | Self::Wifi) | None) =
+            None::<Self>;
+        Shape::Value(Value::Word(&[
+            Word {
+                word: Self::AmdGraphics.word(),
+                help: "An AMD or ATI graphics card: `amdgpu`, its firmware, and the Mesa stack.",
+            },
+            Word {
+                word: Self::IntelGraphics.word(),
+                help: "Intel integrated graphics: `i915` or `xe`, its firmware, and the Mesa \
+                    stack.",
+            },
+            Word {
+                word: Self::Audio.word(),
+                help: "A sound card: the kernel's own drivers need firmware on most modern \
+                    machines, and something has to be listening for them.",
+            },
+            Word {
+                word: Self::Wifi.word(),
+                help: "Wireless networking: the firmware for the chipsets Debian can distribute, \
+                    and what the backend needs to authenticate with them.",
+            },
+        ]))
+    };
+}
 
 impl Hardware {
     /// Every category, in their order.
