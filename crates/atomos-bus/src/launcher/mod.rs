@@ -41,7 +41,6 @@
 pub mod listening;
 
 use std::ffi::{OsStr, OsString};
-use std::io::Write;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
 use std::process::ExitCode;
@@ -51,7 +50,7 @@ use atomos_confinement::launch::{Helper, Program};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
-use atomos_journal::Priority;
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use atomos_syscall::net::{AddressFamily, SocketType, socketpair};
@@ -251,7 +250,7 @@ pub fn run(
     listener: OwnedFd,
     broker: &Path,
     processes: &Path,
-    journal: &mut dyn Write,
+    journal: &mut dyn Journal,
 ) -> u8 {
     if std::fs::File::open(processes.join("1").join("cgroup")).is_err() {
         say(
@@ -394,7 +393,7 @@ struct Supervised<'a> {
     connection: PeerConnection,
     /// Where each connection's process is read.
     processes: &'a Path,
-    journal: &'a mut dyn Write,
+    journal: &'a mut dyn Journal,
 }
 
 /// What a wait of the launcher's found.

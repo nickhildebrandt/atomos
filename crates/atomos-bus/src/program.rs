@@ -35,10 +35,13 @@
 //!
 //! **What it says.** Each connection the bus ends, with why, and each
 //! call it refuses for access go to the journal, each naming the
-//! connection's unit as the launcher's verdict named it.
+//! connection's unit as the launcher's verdict named it: a refusal before
+//! the connection's end, also where both come in one round, so that the
+//! line still has its unit, and before the bus's answer is written, so
+//! that a client told `AccessDenied` finds the line said. Each line is one
+//! write to the stream the broker shares with its launcher ([`say`]).
 
 use std::collections::BTreeMap;
-use std::io::Write;
 use std::ops::ControlFlow;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::time::{Duration, Instant};
@@ -47,7 +50,8 @@ use atomos_confinement::layers::{self, Confinement, Limits};
 use atomos_confinement::system_calls::{AllowList, Restriction};
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::{Journal, Priority};
 use atomos_syscall::process::{Resource, getrlimit};
 
 use crate::broker::{Broker, Ending, Instance, PeerId};
@@ -148,7 +152,7 @@ pub fn confine() {
 
 /// The broker's work on `controller`, the end of its launcher's socket
 /// pair, its journal written to `journal`: the status it ends with.
-pub fn serve(controller: OwnedFd, journal: &mut dyn Write) -> u8 {
+pub fn serve(controller: OwnedFd, journal: &mut dyn Journal) -> u8 {
     let (connection, mut event_loop) = match started(controller) {
         Ok(started) => started,
         Err(why) => {
@@ -240,7 +244,7 @@ struct Known {
 /// controller.
 struct Controlled<'a> {
     connection: PeerConnection,
-    journal: &'a mut dyn Write,
+    journal: &'a mut dyn Journal,
     known: BTreeMap<PeerId, Known>,
     /// The status the broker ends with, once the loop is told to stop.
     status: u8,
@@ -255,7 +259,7 @@ struct Controlled<'a> {
 impl<'a> Controlled<'a> {
     /// The supervisor at the other end of `connection`, saying what the
     /// bus does to `journal`.
-    fn new(connection: PeerConnection, journal: &'a mut dyn Write) -> Self {
+    fn new(connection: PeerConnection, journal: &'a mut dyn Journal) -> Self {
         Self {
             connection,
             journal,
@@ -468,9 +472,73 @@ impl Supervisor for Controlled<'_> {
 }
 
 /// `text` said to `journal` at `priority`, as every atomos program inside
-/// an image says a line (§5d rule 27): the one way both of the bus's
-/// programs say theirs. Where the journal is gone, there is nobody to
-/// tell.
-pub fn say(journal: &mut dyn Write, priority: Priority, text: &str) {
-    let _ = writeln!(journal, "{priority}{text}");
+/// an image says a line (§5d rule 27, decision 0256): the one way both of
+/// the bus's programs say theirs. On a stream -- the broker's standard
+/// error is its launcher's, one stream two processes write -- the entry
+/// is one write, its priority, text and end together
+/// ([`atomos_journal::Journal`]'s), so that no line of the other's comes
+/// between its parts. Where the journal is gone, there is nobody to tell.
+#[track_caller]
+pub fn say(journal: &mut dyn Journal, priority: Priority, text: &str) {
+    journal.record(&Entry::new(priority, text));
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_journal::Priority;
+
+    use super::say;
+
+    /// A stream that keeps each write it is handed apart, as a stream two
+    /// processes write keeps each `write(2)`: what comes between two of one
+    /// writer's is the other's.
+    #[derive(Debug, Default)]
+    struct Writes(Vec<Vec<u8>>);
+
+    impl std::io::Write for Writes {
+        fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+            self.0.push(bytes.to_vec());
+            Ok(bytes.len())
+        }
+
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    impl Writes {
+        /// Each write, as text.
+        fn texts(&self) -> Vec<String> {
+            self.0
+                .iter()
+                .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+                .collect()
+        }
+    }
+
+    /// Verifies: REQ-PERM-268. Technique: partition -- an entry of one line
+    /// and one of two. Oracle: specification -- sd-daemon(3)'s line, its
+    /// priority `<N>` before each line's text.
+    ///
+    /// An entry is one write, its priority, its text and its end together,
+    /// so that no line of the launcher's, which writes the same stream,
+    /// comes between its parts: journald would read the priority of one and
+    /// the text of the other as one line.
+    #[test]
+    fn an_entry_is_written_whole_in_one_write() {
+        let mut writes = Writes::default();
+        say(
+            &mut writes,
+            Priority::Notice,
+            "the bus refused :1.1 (unit a.service, user 1000): not this",
+        );
+        say(&mut writes, Priority::Error, "one\ntwo");
+        assert_eq!(
+            writes.texts(),
+            [
+                "<5>the bus refused :1.1 (unit a.service, user 1000): not this\n",
+                "<3>one\n<3>two\n",
+            ]
+        );
+    }
 }
