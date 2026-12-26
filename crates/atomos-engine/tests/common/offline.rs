@@ -28,8 +28,8 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module};
-use atomos_modulekit::packages::{Chosen, Variant};
-use atomos_modulekit::sandbox::{Dpkg, Refusal};
+use atomos_modulekit::packages::{Installation, Variant};
+use atomos_modulekit::sandbox::Refusal;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
@@ -130,25 +130,10 @@ pub(crate) const LAYING: &str = "lay the root from the test archive";
 /// What the installing step is called.
 pub(crate) const INSTALLING: &str = "install from the test archive";
 
-/// Where the sandbox hands the packages over, in the tree.
-const HANDED: &str = "/var/cache/atomos/packages";
-
 /// How much the test module's programs may write (Q-308): its packages are
 /// a handful of kibibytes, and dpkg's records of them.
 pub(crate) const ROOM: atomos_modulekit::room::Room =
     atomos_modulekit::room::Room::mebibytes(64, 4096);
-
-/// `dpkg --install` of `packages`, as they are handed over, depending on
-/// nothing installed first where `depends_forced`.
-fn dpkg(depends_forced: bool, packages: &[Chosen]) -> Dpkg {
-    Dpkg::Install {
-        archives: packages
-            .iter()
-            .map(|chosen| format!("{HANDED}/{}", chosen.file.file))
-            .collect(),
-        depends_forced,
-    }
-}
 
 impl Installs {
     /// The root: the essential packages' files laid, an empty database, and
@@ -182,24 +167,16 @@ impl Installs {
 
 /// Install `names`, and what they need, into the tree `build` holds, as
 /// `atomos_modules::apt::install` installs Debian's: chosen and fetched by
-/// the extractor, and installed by dpkg in the sandbox, a batch a run.
+/// the extractor, and installed by the dpkg step in the sandbox, a batch a
+/// run.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test archive's package step runs the dpkg step, as the package module does (§7a rule 17)"
+)]
 pub(crate) fn install(build: &mut Build<'_>, names: &[String]) -> Result<(), Error> {
     let refused = |refusal| Error::sandboxed(INSTALLS, "installing the package", refusal);
-    let packages = build
-        .sandbox
-        .packages()
-        .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
-    let batches = packages.resolve(build.image, names).map_err(refused)?;
-    let files: Vec<_> = batches
-        .iter()
-        .flatten()
-        .map(|chosen| chosen.file.clone())
-        .collect();
-    build.sandbox.fetch(&files).map_err(refused)?;
-    let commands: Vec<Dpkg> = batches.iter().map(|batch| dpkg(false, batch)).collect();
-    build
-        .sandbox
-        .dpkg(build.image, &commands, &environment())
+    Installation::resolved(build, names)
+        .and_then(|installation| installation.installed(build.sandbox, build.image))
         .map_err(refused)
 }
 
@@ -208,45 +185,23 @@ pub(crate) fn install(build: &mut Build<'_>, names: &[String]) -> Result<(), Err
 /// laid, an empty database, and dpkg over them and the rest -- one package a
 /// run, in the same order, where `reference` asks for the differential
 /// test's reference.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test archive's root is laid by the dpkg step, as the package module lays Debian's (§7a rule 17)"
+)]
 pub(crate) fn lay(build: &mut Build<'_>, variant: Variant, reference: bool) -> Result<(), Error> {
     let refused = |refusal| Error::sandboxed(INSTALLS, "laying the root", refusal);
-    let packages = build
-        .sandbox
-        .packages()
-        .ok_or_else(|| refused(Refusal("no extractor".to_owned())))?;
-    let root = packages.root(variant).map_err(refused)?;
-    let files: Vec<_> = root.all().map(|chosen| chosen.file.clone()).collect();
-    build.sandbox.fetch(&files).map_err(refused)?;
-    packages
-        .extract(build.image, &root.essential)
-        .map_err(refused)?;
+    let root = Installation::root(build, variant).map_err(refused)?;
     build
         .image
         .write("/var/lib/dpkg/status", b"", 0o644)
         .map_err(|source| Error::tree(INSTALLS, "dpkg's database", source))?;
-    let commands: Vec<Dpkg> = if reference {
-        // One package a run, in the same order. Not `--unpack` each and
-        // `--configure` them after, as the reference with Debian's dpkg
-        // does (docs/measurements/0091): busybox's `--configure` writes
-        // back the database without the control fields of what it
-        // configured.
-        root.all()
-            .map(|chosen| dpkg(true, std::slice::from_ref(chosen)))
-            .collect()
-    } else {
-        std::iter::once(dpkg(true, &root.essential))
-            .chain(root.rest.iter().map(|batch| dpkg(false, batch)))
-            .collect()
-    };
-    build
-        .sandbox
-        .dpkg(build.image, &commands, &environment())
-        .map_err(refused)
-}
-
-/// What dpkg and the maintainer scripts run with.
-fn environment() -> std::collections::BTreeMap<String, String> {
-    [("PATH".to_owned(), "/usr/sbin:/usr/bin".to_owned())].into()
+    // One package a run, in the same order. Not `--unpack` each and
+    // `--configure` them after, as the reference with Debian's dpkg does
+    // (docs/measurements/0091): busybox's `--configure` writes back the
+    // database without the control fields of what it configured.
+    let root = if reference { root.singly() } else { root };
+    root.installed(build.sandbox, build.image).map_err(refused)
 }
 
 impl Module for Installs {

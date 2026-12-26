@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The sandbox's own unit tests: what it reads, refuses and says without
-//! entering a namespace of its own. What it does in one is in
-//! `tests/sandbox.rs`.
+//! The sandbox's own pieces held to their words: its command line, how a
+//! run ended, what it notices and says, and what the log says of a
+//! recipe it built -- beside the real sandbox's tests in `tests/sandbox.rs`.
 
 #![cfg(test)]
 
@@ -102,6 +102,72 @@ fn how_a_run_ended_is_read_from_what_the_inside_wrote_down() {
 /// line feed, a carriage return and ESC, one carrying none, and lines
 /// that are no notice). Oracle: round trip (what the build reads back
 /// is what the sandbox said).
+/// Requirement: the log says of a recipe built in the sandbox each
+/// command under the grant's holder, by name, then its outcome -- the
+/// output handed back, or the refusal with what the programs said last
+/// (CONTRIBUTING §15.11; roadmap M24.6; the coordinator's 2026-12-27
+/// ruling (A') on grantdoorsthree's fold). Technique: one outcome of each
+/// kind, as the sandbox makes them: an output tree, and the refusal
+/// `why_it_failed` makes of a program that wrote on both its streams and
+/// failed. Oracle: the whole logged text.
+#[test]
+fn a_recipe_s_build_is_said_under_its_holder_with_how_it_ended() {
+    use std::os::unix::process::ExitStatusExt as _;
+    const HOLDER: &str = "the build facility's grant (CONTRIBUTING §15.11)";
+    let commands = [vec![
+        "env".to_owned(),
+        "-C".to_owned(),
+        "/build".to_owned(),
+        "clang-19".to_owned(),
+        "-c".to_owned(),
+        "s.c".to_owned(),
+        "-o".to_owned(),
+        "/out/s.o".to_owned(),
+    ]];
+    let took = std::time::Duration::from_millis(1200);
+    let mut output = super::Rootfs::new();
+    output
+        .write("/s.o", b"\x7fELF", 0o644)
+        .expect("a tree the image can hold");
+    assert_eq!(
+        super::recipe_said(&HOLDER, &commands, &Ok(output), took),
+        [
+            "in the recipe's sandbox, under the build facility's grant (CONTRIBUTING \
+             §15.11): env -C /build clang-19 -c s.c -o /out/s.o",
+            "the recipe's sandbox handed back its output, 1 path, in 1.2s",
+        ]
+    );
+    // The inside writes down the command and how it ended; the
+    // programs' standard output and error both reach the sandbox's, the
+    // last of their lines kept.
+    let heard = super::Heard {
+        programs: [
+            "s.c:1: written on standard output",
+            "s.c:2: error: written on standard error",
+        ]
+        .map(str::to_owned)
+        .into(),
+        own: Vec::new(),
+        failed: None,
+    };
+    let failed = super::why_it_failed(
+        "env -C /build clang-19 -c s.c -o /out/s.o exit status: 1",
+        "env".to_owned(),
+        std::process::ExitStatus::from_raw(1 << 8),
+        &heard,
+    );
+    assert_eq!(
+        super::recipe_said(&HOLDER, &commands, &Err(failed), took),
+        [
+            "in the recipe's sandbox, under the build facility's grant (CONTRIBUTING \
+             §15.11): env -C /build clang-19 -c s.c -o /out/s.o",
+            "the recipe's sandbox refused in 1.2s: env in the sandbox: env -C /build clang-19 \
+             -c s.c -o /out/s.o exit status: 1; the last the programs said:\n    s.c:1: \
+             written on standard output\n    s.c:2: error: written on standard error",
+        ]
+    );
+}
+
 #[test]
 fn a_notice_is_one_line_whatever_it_carries_and_read_back_as_it_was() {
     // The line as `notice` writes it.

@@ -20,6 +20,7 @@ pub mod migration;
 pub mod module;
 pub mod packages;
 pub mod preset;
+pub mod recipes;
 pub mod registry;
 pub mod room;
 pub mod rootfs;
