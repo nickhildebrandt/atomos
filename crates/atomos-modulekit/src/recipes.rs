@@ -1,43 +1,36 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! What the build facility runs ([decision 0056], CONTRIBUTING §15.11): a
-//! closed list of recipes, [`Recipe`], and the one question it asks of an
-//! environment, [`Question`] -- each with its commands written here, and
-//! nowhere else.
+//! closed list of recipes, [`Recipe`], each with its commands written here,
+//! and nowhere else.
 //!
-//! The facility's doors into its sandbox are this crate's
-//! ([`crate::facility`]), and only this module calls them. So a module runs
+//! The facility's door into its sandbox is this crate's
+//! ([`crate::facility`]), and only this module calls it. So a module runs
 //! no command of its own: it names one of these recipes, gives it what is
 //! its module's to give -- the names of its files, the headers it builds
-//! against, the toolchain's place -- and the recipe runs the commands
-//! written here: OpenZFS and the XDP program as a build over a
-//! [`facility::Recipe`]'s root, read-only, their sources in
-//! [`BUILD_DIRECTORY`] and their answer what [`OUTPUT_DIRECTORY`] holds
-//! (roadmap M24.6); the image programs in an [`Environment`], a type the
-//! image is not (a granted file could still swap the two trees; review
-//! holds that). Each program a recipe runs,
-//! and each option, is written here -- the XDP compile's are the ones the
-//! ingress program pins its object with ([decision 0086]) -- and the image
-//! programs' cargo is the one of the toolchain the build verified. What a
-//! recipe is given is refused unless each place is an absolute path with no
-//! `.` or `..` in it and each name a file's name alone, so that neither is
-//! read as an option, nor reaches out of the place it is in.
+//! against -- and the recipe runs the commands written here, as a build
+//! over a [`facility::Recipe`]'s root, read-only, its sources in
+//! [`BUILD_DIRECTORY`] and its answer what [`OUTPUT_DIRECTORY`] holds
+//! (roadmap M24.6). Each program a recipe runs, and each option, is
+//! written here -- the XDP compile's are the ones the ingress program pins
+//! its object with ([decision 0086]). What a recipe is given is refused
+//! unless each place is an absolute path with no `.` or `..` in it and each
+//! name a file's name alone, so that neither is read as an option, nor
+//! reaches out of the place it is in.
 //!
 //! Who runs a recipe is held by the compiler, by file: each recipe's door
-//! ([`OpenZfs::build`], [`XdpIngress::build`], [`ImagePrograms::run`]) and
-//! [`Question::asked`] is refused by its path, as the owner table
-//! `ci/owners.tsv` writes into Clippy's `disallowed-methods` (§7a rule 17),
-//! in every file but its own module's -- OpenZFS's, the ingress module's,
-//! the engine's build of the image programs -- and its tests'. A recipe
-//! more is a change to this list, to §15.11, which grants it, and a row of
-//! the owner table.
+//! ([`OpenZfs::build`], [`XdpIngress::build`]) is refused by its path, as
+//! the owner table `ci/owners.tsv` writes into Clippy's `disallowed-methods`
+//! (§7a rule 17), in every file but its own module's -- OpenZFS's, the
+//! ingress module's -- and its tests'. A recipe more is a change to this
+//! list, to §15.11, which grants it, and a row of the owner table.
 //!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 //! [decision 0086]: ../../../docs/decisions/0086-xdp-and-the-dhcp-limit.md
 
 use std::collections::BTreeMap;
 
-use crate::facility::{self, BUILD_DIRECTORY, Environment, Facility, OUTPUT_DIRECTORY};
+use crate::facility::{self, BUILD_DIRECTORY, Facility, OUTPUT_DIRECTORY};
 use crate::packages::PATH;
 use crate::rootfs::Rootfs;
 use crate::sandbox::Refusal;
@@ -57,16 +50,11 @@ pub enum Recipe<'a> {
     ///
     /// [decision 0086]: ../../../docs/decisions/0086-xdp-and-the-dhcp-limit.md
     XdpIngress(XdpIngress<'a>),
-    /// atomos's own image programs, built by cargo from the workspace
-    /// ([decision 0045]).
-    ///
-    /// [decision 0045]: ../../../docs/decisions/0045-a-static-cli-and-image-programs-built-on-trixie.md
-    ImagePrograms(ImagePrograms<'a>),
 }
 
 impl Recipe<'_> {
     /// Its commands, in order, each a program by its path and its
-    /// arguments: what its `run` runs, and nothing else.
+    /// arguments: what its `build` runs, and nothing else.
     ///
     /// # Errors
     ///
@@ -77,7 +65,6 @@ impl Recipe<'_> {
         match self {
             Self::OpenZfs(recipe) => recipe.commands(),
             Self::XdpIngress(recipe) => recipe.commands(),
-            Self::ImagePrograms(recipe) => recipe.commands(),
         }
     }
 
@@ -87,22 +74,7 @@ impl Recipe<'_> {
         match self {
             Self::OpenZfs(recipe) => recipe.variables(),
             Self::XdpIngress(_) => owned(&[("PATH", PATH), ("LC_ALL", LOCALE), ("LANG", LOCALE)]),
-            Self::ImagePrograms(recipe) => recipe.variables(),
         }
-    }
-
-    /// Run it in `environment`, in `facility`'s sandbox, under the build
-    /// facility's grant: the environment is what its commands left. The
-    /// image programs' `run` calls it, so that the owner table grants the
-    /// recipe to its files by a row of its own (§7a rule 17).
-    ///
-    /// # Errors
-    ///
-    /// As [`Recipe::commands`], before anything runs; and what the sandbox
-    /// refused, or the first command that failed.
-    fn run(&self, facility: &dyn Facility, environment: &mut Environment) -> Result<(), Refusal> {
-        let commands = self.commands()?;
-        facility.run(environment, &commands, &self.variables())
     }
 
     /// Build it over `over`, in `facility`'s sandbox, under the build
@@ -161,24 +133,6 @@ impl XdpIngress<'_> {
         over: &facility::Recipe<'_>,
     ) -> Result<Rootfs, Refusal> {
         Recipe::XdpIngress(*self).build(facility, over)
-    }
-}
-
-impl ImagePrograms<'_> {
-    /// Run it in `environment`, in `facility`'s sandbox, under the build
-    /// facility's grant: the engine's build of the image programs alone, as
-    /// the owner table grants it (§7a rule 17).
-    ///
-    /// # Errors
-    ///
-    /// As [`Recipe::commands`], before anything runs; and what the sandbox
-    /// refused, or the first command that failed.
-    pub fn run(
-        &self,
-        facility: &dyn Facility,
-        environment: &mut Environment,
-    ) -> Result<(), Refusal> {
-        Recipe::ImagePrograms(*self).run(facility, environment)
     }
 }
 
@@ -381,172 +335,6 @@ impl XdpIngress<'_> {
     }
 }
 
-/// atomos's own image programs, as [`Recipe::ImagePrograms`] builds them:
-/// cargo of the toolchain at [`ImagePrograms::toolchain`] once for every
-/// package, locked and offline, each program copied out into
-/// [`ImagePrograms::out`], and everything the compile was given and made
-/// but them taken away.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ImagePrograms<'a> {
-    /// The toolchain's directory, as rustup lays one: its `bin/cargo` is
-    /// what runs.
-    pub toolchain: &'a str,
-    /// The workspace's place: its `Cargo.toml`, and its `target/`.
-    pub checkout: &'a str,
-    /// cargo's home: its configuration, and the crates.
-    pub cargo_home: &'a str,
-    /// rustup's home, below which the toolchain is.
-    pub rustup_home: &'a str,
-    /// Where the programs are put, and nothing else.
-    pub out: &'a str,
-    /// The programs, by their packages' names: each its crate's one.
-    pub packages: &'a [&'a str],
-    /// The revision the workspace is, `(commit, date)`, as the tooling
-    /// states it; none where none was stated.
-    pub revision: Option<(&'a str, &'a str)>,
-    /// The moment of the archive's state the environment was laid at, in
-    /// seconds since 1970, where that state has one: what every program
-    /// the sandbox runs is dated by (Q-277).
-    pub epoch: Option<u64>,
-}
-
-impl ImagePrograms<'_> {
-    /// Where cargo compiles to: the workspace's `target/`, as on a build
-    /// machine.
-    fn target(&self) -> String {
-        format!("{}/target", self.checkout)
-    }
-
-    /// Its commands: cargo once for every program, each copied out, and
-    /// the trees taken away.
-    ///
-    /// # Errors
-    ///
-    /// [`Refusal`]: a place or a name it is given that is none.
-    fn commands(&self) -> Result<Vec<Vec<String>>, Refusal> {
-        for path in [
-            self.toolchain,
-            self.checkout,
-            self.cargo_home,
-            self.rustup_home,
-            self.out,
-        ] {
-            place(path)?;
-        }
-        for package in self.packages {
-            name(package)?;
-        }
-        let mut cargo = owned_words(&[
-            &format!("{}/bin/cargo", self.toolchain),
-            "build",
-            "--release",
-            "--locked",
-            "--offline",
-            "--manifest-path",
-            &format!("{}/Cargo.toml", self.checkout),
-        ]);
-        for package in self.packages {
-            cargo.extend(owned_words(&["--package", package]));
-        }
-        let mut install = owned_words(&["/usr/bin/install", "-D", "-m", "0755", "-t", self.out]);
-        install.extend(
-            self.packages
-                .iter()
-                .map(|package| format!("{}/release/{package}", self.target())),
-        );
-        Ok(vec![
-            cargo,
-            install,
-            owned_words(&[
-                "/usr/bin/rm",
-                "-rf",
-                self.checkout,
-                self.cargo_home,
-                self.rustup_home,
-            ]),
-        ])
-    }
-
-    /// Its variables, fixed whatever the builder's own: the toolchain
-    /// first on the path, cargo's home and target, one locale, nothing that
-    /// colours or animates, and the revision as it was stated, where it
-    /// was, for `atomos-version`'s build script to hold to its form and
-    /// every program to say (decision 0068). `SOURCE_DATE_EPOCH` is the
-    /// archive's state's (Q-277), [`ImagePrograms::epoch`], where it has
-    /// one, as a grant the build passes on dates every program it runs.
-    fn variables(&self) -> BTreeMap<String, String> {
-        let mut variables = owned(&[
-            ("HOME", "/root"),
-            ("CARGO_HOME", self.cargo_home),
-            ("CARGO_TERM_COLOR", "never"),
-            ("CARGO_TERM_PROGRESS_WHEN", "never"),
-            ("LC_ALL", LOCALE),
-            ("LANG", LOCALE),
-        ]);
-        variables.insert(
-            "PATH".to_owned(),
-            format!("{}/bin:/usr/bin", self.toolchain),
-        );
-        variables.insert("CARGO_TARGET_DIR".to_owned(), self.target());
-        if let Some((commit, date)) = self.revision {
-            variables.insert("ATOMOS_COMMIT".to_owned(), commit.to_owned());
-            variables.insert("ATOMOS_COMMIT_DATE".to_owned(), date.to_owned());
-        }
-        if let Some(epoch) = self.epoch {
-            variables.insert(
-                crate::sandbox::SOURCE_DATE_EPOCH.to_owned(),
-                epoch.to_string(),
-            );
-        }
-        variables
-    }
-}
-
-/// The one question the build facility asks of an environment: which ids
-/// its namespace maps, as the kernel says it (`user_namespaces(7)`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Question {
-    /// `/proc/self/uid_map`.
-    UserIds,
-    /// `/proc/self/gid_map`.
-    GroupIds,
-}
-
-impl Question {
-    /// The map asked for, as the kernel names its file.
-    #[must_use]
-    pub fn map(self) -> &'static str {
-        match self {
-            Self::UserIds => "uid_map",
-            Self::GroupIds => "gid_map",
-        }
-    }
-
-    /// Its one command: the environment's `cat`, of the map.
-    fn command(self) -> Vec<String> {
-        owned_words(&["/usr/bin/cat", &format!("/proc/self/{}", self.map())])
-    }
-
-    /// Ask it in `environment`, in `facility`'s sandbox, under the build
-    /// facility's grant: what the map says. The owner table grants who
-    /// calls it (§7a rule 17).
-    ///
-    /// # Errors
-    ///
-    /// What the sandbox refused, or the program's failure.
-    pub fn asked(
-        self,
-        facility: &dyn Facility,
-        environment: &mut Environment,
-    ) -> Result<Vec<u8>, Refusal> {
-        facility.ask(
-            environment,
-            &self.command(),
-            &owned(&[("PATH", PATH), ("LC_ALL", LOCALE)]),
-        )
-    }
-}
-
 /// Whether `path` is a place a recipe is given: absolute, and each of its
 /// words a name -- no `.` or `..`, nothing empty -- so that it reaches out
 /// of nowhere and is never read as an option.
@@ -597,7 +385,7 @@ fn owned(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
 #[cfg(test)]
 #[expect(
     clippy::disallowed_methods,
-    reason = "the recipes' own tests run them and ask the question, of a facility that records what it is asked (§7a rule 17)"
+    reason = "the recipes' own tests build them, of a facility that records what it is asked (§7a rule 17)"
 )]
 mod tests {
     use std::collections::BTreeMap;
@@ -605,8 +393,8 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{ImagePrograms, OpenZfs, Question, Recipe, XdpIngress};
-    use crate::facility::{self, Environment, Facility, Lay, Made, Package, Pinned};
+    use super::{OpenZfs, Recipe, XdpIngress};
+    use crate::facility::{self, Facility, Lay, Made, Package, Pinned};
     use crate::rootfs::Rootfs;
     use crate::sandbox::{Grant, Holder, Refusal, SOURCE_DATE_EPOCH, Sandbox};
 
@@ -636,24 +424,6 @@ mod tests {
         }
     }
 
-    /// The image programs' recipe over `toolchain`, saying `revision`.
-    fn image_programs<'a>(
-        toolchain: &'a str,
-        packages: &'a [&'a str],
-        revision: Option<(&'a str, &'a str)>,
-    ) -> ImagePrograms<'a> {
-        ImagePrograms {
-            toolchain,
-            checkout: "/atomos",
-            cargo_home: "/cargo",
-            rustup_home: "/rustup",
-            out: "/usr/src/atomos-programs",
-            packages,
-            revision,
-            epoch: None,
-        }
-    }
-
     /// What a build runs over: an empty root, no source, nothing declared.
     fn over(root: &Rootfs) -> facility::Recipe<'_> {
         facility::Recipe {
@@ -666,15 +436,12 @@ mod tests {
     /// No declaration.
     static EMPTY: BTreeMap<String, facility::Declared> = BTreeMap::new();
 
-    /// `recipe` through its door into `facility`: OpenZFS and the XDP
-    /// program built over an empty root, the image programs run in an empty
-    /// environment.
+    /// `recipe` through its door into `facility`: built over an empty root.
     fn through(recipe: Recipe<'_>, facility: &dyn Facility) -> Result<(), Refusal> {
         let root = Rootfs::new();
         match recipe {
             Recipe::OpenZfs(zfs) => zfs.build(facility, &over(&root)).map(drop),
             Recipe::XdpIngress(xdp) => xdp.build(facility, &over(&root)).map(drop),
-            Recipe::ImagePrograms(programs) => programs.run(facility, &mut Environment::new()),
         }
     }
 
@@ -692,9 +459,9 @@ mod tests {
     /// variables.
     type Granted = (Holder, Vec<Vec<String>>, BTreeMap<String, String>);
 
-    /// A facility whose environment records what it ran and was asked,
-    /// under whose grant, with which variables, and answers a map of ids
-    /// -- or, `refusing`, refuses everything and records nothing.
+    /// A facility whose environment records what it built, under whose
+    /// grant, with which variables -- or, `refusing`, refuses everything and
+    /// records nothing.
     #[derive(Default)]
     struct Facilitating {
         refusing: bool,
@@ -712,11 +479,6 @@ mod tests {
                 grant.variables().clone(),
             ));
             Ok(())
-        }
-
-        fn ask(&self, image: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
-            self.run(image, grant)?;
-            Ok(b"0 100000 65536\n".to_vec())
         }
 
         fn build(&self, _: &facility::Recipe<'_>, grant: &Grant) -> Result<Rootfs, Refusal> {
@@ -908,116 +670,21 @@ mod tests {
         }
     }
 
-    /// Verifies: the image programs are one cargo of the toolchain given,
-    /// locked and offline, for every package, each copied out, the trees
-    /// taken away, and the revision said where it was stated. Technique:
-    /// specification-based, with and without a revision. Oracle: decision
-    /// 0045 and decision 0068.
+    /// Verifies: a recipe is built over its root through the facility's
+    /// sandbox, under the build facility's grant, its commands and its
+    /// variables. Technique: specification-based. Oracle: §15.11 and
+    /// roadmap M24.6.
     #[test]
-    fn the_image_programs_are_one_locked_offline_cargo_each_copied_out_and_the_trees_taken() {
-        let packages = ["atomos-init", "atomos-testd"];
-        let toolchain = "/rustup/toolchains/1.101.0-x86_64-unknown-linux-gnu";
-        let recipe = Recipe::ImagePrograms(image_programs(toolchain, &packages, None));
-        let run = recipe.commands().expect("its commands");
-        assert_eq!(
-            run[0],
-            [
-                &format!("{toolchain}/bin/cargo"),
-                "build",
-                "--release",
-                "--locked",
-                "--offline",
-                "--manifest-path",
-                "/atomos/Cargo.toml",
-                "--package",
-                "atomos-init",
-                "--package",
-                "atomos-testd"
-            ]
-        );
-        assert_eq!(
-            run[1],
-            [
-                "/usr/bin/install",
-                "-D",
-                "-m",
-                "0755",
-                "-t",
-                "/usr/src/atomos-programs",
-                "/atomos/target/release/atomos-init",
-                "/atomos/target/release/atomos-testd"
-            ]
-        );
-        assert_eq!(
-            run[2],
-            ["/usr/bin/rm", "-rf", "/atomos", "/cargo", "/rustup"]
-        );
-        let variables = recipe.variables();
-        assert_eq!(variables["PATH"], format!("{toolchain}/bin:/usr/bin"));
-        assert_eq!(variables["CARGO_TARGET_DIR"], "/atomos/target");
-        assert_eq!(variables.len(), 8);
-        let stated = Recipe::ImagePrograms(image_programs(
-            toolchain,
-            &packages,
-            Some(("7d6ca9a5fb", "2026-12-24")),
-        ))
-        .variables();
-        assert_eq!(stated["ATOMOS_COMMIT"], "7d6ca9a5fb");
-        assert_eq!(stated["ATOMOS_COMMIT_DATE"], "2026-12-24");
-        assert_eq!(stated.len(), 10);
-        // The archive's state's moment, where the environment has one, as
-        // every program in the sandbox is given it (Q-277).
-        let dated = Recipe::ImagePrograms(ImagePrograms {
-            epoch: Some(1_790_812_800),
-            ..image_programs(toolchain, &packages, None)
-        })
-        .variables();
-        assert_eq!(dated[SOURCE_DATE_EPOCH], "1790812800");
-        assert_eq!(dated.len(), variables.len() + 1);
-    }
-
-    /// Verifies: a recipe is built over its root, or runs in its
-    /// environment, through the facility's sandbox, under the build
-    /// facility's grant, its commands and its variables; the question is
-    /// the environment's `cat` of the map, answered as it was said.
-    /// Technique: specification-based. Oracle: §15.11, roadmap M24.6, and
-    /// `user_namespaces(7)` for the maps' files.
-    #[test]
-    fn a_recipe_and_the_question_run_through_the_facility_s_doors_under_its_grant() {
+    fn a_recipe_is_built_through_the_facility_s_door_under_its_grant() {
         let recording = Facilitating::default();
-        let mut environment = Environment::new();
         let root = Rootfs::new();
-        let packages = ["atomos-init"];
-        let (zfs, xdp, programs) = (
+        let (zfs, xdp) = (
             open_zfs("zfs-2.4.5", &["spl", "zfs"]),
             xdp_ingress("clang-19"),
-            image_programs("/rustup/toolchains/1", &packages, None),
         );
         zfs.build(&recording, &over(&root)).expect("built");
         xdp.build(&recording, &over(&root)).expect("built");
-        programs.run(&recording, &mut environment).expect("ran");
-        for (question, map) in [
-            (Question::UserIds, "uid_map"),
-            (Question::GroupIds, "gid_map"),
-        ] {
-            assert_eq!(question.map(), map);
-            assert_eq!(
-                question
-                    .asked(&recording, &mut environment)
-                    .expect("answered"),
-                b"0 100000 65536\n"
-            );
-        }
         let ran = recording.ran.into_inner().expect("nothing else holds it");
-        let path = || {
-            BTreeMap::from(
-                [
-                    ("LC_ALL", "C.UTF-8"),
-                    ("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"),
-                ]
-                .map(|(name, value)| (name.to_owned(), value.to_owned())),
-            )
-        };
         let recipe = |recipe: Recipe<'_>| {
             (
                 Holder::BuildFacility,
@@ -1030,52 +697,22 @@ mod tests {
             [
                 recipe(Recipe::OpenZfs(zfs)),
                 recipe(Recipe::XdpIngress(xdp)),
-                recipe(Recipe::ImagePrograms(programs)),
-                (
-                    Holder::BuildFacility,
-                    vec![vec![
-                        "/usr/bin/cat".to_owned(),
-                        "/proc/self/uid_map".to_owned()
-                    ]],
-                    path()
-                ),
-                (
-                    Holder::BuildFacility,
-                    vec![vec![
-                        "/usr/bin/cat".to_owned(),
-                        "/proc/self/gid_map".to_owned()
-                    ]],
-                    path()
-                ),
             ]
         );
     }
 
-    /// Verifies: what the facility's sandbox refuses -- a recipe's run,
-    /// the question asked -- is passed on as it said it, each recipe and
-    /// each question alike. Technique: fault injection. Oracle:
-    /// CONTRIBUTING §7a rule 11, every failure's error.
+    /// Verifies: what the facility's sandbox refuses -- a recipe's build
+    /// -- is passed on as it said it, each recipe alike. Technique: fault
+    /// injection. Oracle: CONTRIBUTING §7a rule 11, every failure's error.
     #[test]
-    fn what_the_facility_refuses_is_passed_on_for_every_recipe_and_question() {
+    fn what_the_facility_refuses_is_passed_on_for_every_recipe() {
         let refusing = Facilitating {
             refusing: true,
             ..Facilitating::default()
         };
-        let mut environment = Environment::new();
-        let packages = ["atomos-init"];
         let refusals = [
             through(Recipe::OpenZfs(open_zfs("zfs-2.4.5", &["zfs"])), &refusing),
             through(Recipe::XdpIngress(xdp_ingress("clang-19")), &refusing),
-            through(
-                Recipe::ImagePrograms(image_programs("/rustup/toolchains/1", &packages, None)),
-                &refusing,
-            ),
-            Question::UserIds
-                .asked(&refusing, &mut environment)
-                .map(drop),
-            Question::GroupIds
-                .asked(&refusing, &mut environment)
-                .map(drop),
         ];
         for refused in refusals {
             let Err(Refusal(why)) = refused else {
@@ -1089,9 +726,10 @@ mod tests {
         );
     }
 
-    /// Verifies: a place that is no absolute path of its own and a name
-    /// that is more than a file's are refused, in every recipe, and
-    /// nothing runs. Technique: error guessing -- an option, a way out, a
+    /// Verifies: a place that is no absolute path of its own -- the one
+    /// place a recipe takes, OpenZFS's kernel headers -- and a name that
+    /// is more than a file's, in every recipe, are refused, and nothing
+    /// runs. Technique: error guessing -- an option, a way out, a
     /// relative path, nothing. Oracle: the commands' own lines, on which
     /// `-` begins an option.
     #[test]
@@ -1100,28 +738,22 @@ mod tests {
             "-rf", "relative", "/a/../b", "/a/./b", "/a//b", "/", "", "/a\0b",
         ] {
             let modules = ["zfs"];
-            let packages = ["atomos-init"];
-            for recipe in [
-                Recipe::OpenZfs(OpenZfs {
-                    headers: Some((refused, "/usr/src/linux-headers-7-amd64")),
-                    ..open_zfs("zfs-2.4.5", &modules)
-                }),
-                Recipe::ImagePrograms(image_programs(refused, &packages, None)),
-            ] {
-                let recording = Facilitating::default();
-                let Err(Refusal(why)) = through(recipe, &recording) else {
-                    panic!("{refused:?} was taken for a place");
-                };
-                assert!(why.contains(&format!("{refused:?} is none")), "{why}");
-                assert_eq!(
-                    recording.ran.into_inner().expect("nothing else holds it"),
-                    Vec::<Granted>::new()
-                );
-            }
+            let recipe = Recipe::OpenZfs(OpenZfs {
+                headers: Some((refused, "/usr/src/linux-headers-7-amd64")),
+                ..open_zfs("zfs-2.4.5", &modules)
+            });
+            let recording = Facilitating::default();
+            let Err(Refusal(why)) = through(recipe, &recording) else {
+                panic!("{refused:?} was taken for a place");
+            };
+            assert!(why.contains(&format!("{refused:?} is none")), "{why}");
+            assert_eq!(
+                recording.ran.into_inner().expect("nothing else holds it"),
+                Vec::<Granted>::new()
+            );
         }
         for refused in ["--pre-invoke=x", "../x", ".hidden", "a/b", "", "a\0b"] {
             let modules = [refused];
-            let packages = [refused];
             for recipe in [
                 Recipe::OpenZfs(open_zfs("zfs-2.4.5", &modules)),
                 Recipe::OpenZfs(open_zfs(refused, &["zfs"])),
@@ -1129,7 +761,6 @@ mod tests {
                     object: refused,
                     ..xdp_ingress("clang-19")
                 }),
-                Recipe::ImagePrograms(image_programs("/t", &packages, None)),
             ] {
                 let Err(Refusal(why)) = recipe.commands() else {
                     panic!("{refused:?} was taken for a name");
@@ -1154,7 +785,6 @@ mod tests {
             work in prop_oneof![".*", "(/[a-z.-]{1,4}){1,3}"],
             unpacked in prop_oneof![".*", "[a-z.-]{1,6}"],
             module in prop_oneof![".*", "[a-z.-]{1,6}"],
-            toolchain in prop_oneof![".*", "(/[a-z.-]{1,4}){1,3}"],
         ) {
             // The oracle is std's reading of a path: absolute, and no step up.
             let inside = |path: &str| {
@@ -1188,15 +818,6 @@ mod tests {
                 prop_assert_eq!(&compile[0][..4], ["env", "-C", "/build", "clang-19"]);
                 prop_assert!(!(unpacked.starts_with('-') || unpacked.contains('/')));
                 prop_assert!(!(module.starts_with('-') || module.contains('/')));
-            }
-            let packages = [unpacked.as_str()];
-            let image = Recipe::ImagePrograms(image_programs(&toolchain, &packages, None));
-            if image.commands().is_ok() {
-                let programs = programs(image);
-                prop_assert_eq!(&programs[1..], ["/usr/bin/install", "/usr/bin/rm"]);
-                prop_assert_eq!(&programs[0], &format!("{toolchain}/bin/cargo"));
-                prop_assert!(inside(&toolchain));
-                prop_assert!(!unpacked.starts_with('-'));
             }
         }
     }
