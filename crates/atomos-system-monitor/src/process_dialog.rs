@@ -9,8 +9,8 @@
 //! the process had ended, and showed an empty list where libgtop could not
 //! read it; here the banner says either.
 
-use atomos_desktop_kit::journal;
-use atomos_journal::Priority;
+use atomos_journal::message::system_monitor::SYSTEM_MONITOR_PROCESS_UNREAD;
+use atomos_journal::{Journal, Priority};
 use atomos_system_monitor_model::processes::Process as Value;
 use atomos_system_monitor_model::reader;
 
@@ -25,24 +25,25 @@ pub fn subtitle(value: &Value) -> String {
     )
 }
 
-/// Says in `banner` why the process's files could not be read, and in the
-/// journal, whole, where the banner did not say it already: an open dialog
-/// reads its process again with every table, and one failure is journalled
-/// once while it lasts. Whether the banner says something new.
-#[expect(
-    clippy::must_use_candidate,
-    reason = "the dialogs act on the banner alone; the answer is for the tests, which hold the journal to one line a failure"
-)]
-pub fn say(banner: &adw::Banner, error: &reader::Error) -> bool {
+/// Says in `banner` why the process's files could not be read, and in
+/// `journal`, whole, where the banner did not say it already: an open
+/// dialog reads its process again with every table, and one failure is
+/// journalled once while it lasts. A process that has ended is no failure
+/// to journal. Whether the banner says something new: the dialogs act on
+/// the banner alone, and the answer is for the tests.
+pub fn say(banner: &adw::Banner, error: &reader::Error, journal: &mut dyn Journal) -> bool {
     let sentence = said(error);
     if banner.is_revealed() && banner.title() == sentence {
         return false;
     }
     if !matches!(error, reader::Error::Gone { .. }) {
-        journal::failed(
+        journal.say(
             Priority::Warning,
-            "a process's files could not be read",
-            error,
+            &SYSTEM_MONITOR_PROCESS_UNREAD,
+            format_args!(
+                "a process's files could not be read: {}",
+                atomos_error::said(error)
+            ),
         );
     }
     banner.set_title(&sentence);

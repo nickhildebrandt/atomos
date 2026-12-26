@@ -373,6 +373,31 @@ pub fn say(priority: Priority, message: &'static Message, text: impl Display) {
     record(&Entry::new(priority, message, &text));
 }
 
+/// Says the error of `outcome`, an instance of the catalogue's `message`, at
+/// `priority` in the process's journal, after `what` failed ([`failure`]); a
+/// success says nothing. For a call whose failure the program only reports
+/// -- a thread not started, a setting not written, an action gone -- and
+/// that no test can make fail on a working machine: the one arm every such
+/// caller shares.
+#[track_caller]
+pub fn failed_if<T, E: std::error::Error>(
+    outcome: &Result<T, E>,
+    priority: Priority,
+    message: &'static Message,
+    what: impl Display,
+) {
+    if let Err(error) = outcome {
+        say(priority, message, failure(what, error));
+    }
+}
+
+/// What [`failed_if`] says: `what`, and the error with every cause under it
+/// (§5d rule 39).
+#[must_use]
+pub fn failure(what: impl Display, error: &dyn std::error::Error) -> String {
+    format!("{what}: {}", atomos_error::said(error))
+}
+
 #[cfg(test)]
 mod tests {
     use std::io;
@@ -428,6 +453,30 @@ mod tests {
     fn temporary() -> tempfile::TempDir {
         atomos_testkit::shallow::directory("journal")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// A failure is said with every cause under it, after what failed; a
+    /// success says nothing (oracle: §5d rule 39's form, written out).
+    #[test]
+    fn a_failure_is_said_with_its_cause_and_a_success_not_at_all() {
+        #[derive(Debug, thiserror::Error)]
+        #[error("the history could not be opened")]
+        struct Unopened(#[source] io::Error);
+        let error = Unopened(io::Error::new(io::ErrorKind::NotFound, "no such file"));
+        assert_eq!(
+            super::failure("the app could not start", &error),
+            "the app could not start: the history could not be opened: no such file"
+        );
+        // The two say through the process's journal, on the test's standard
+        // error, which the runner keeps.
+        let ok: Result<(), Unopened> = Ok(());
+        super::failed_if(&ok, Priority::Warning, &ENTRIES_LEFT_OUT, "nothing failed");
+        super::failed_if(
+            &Err::<(), _>(error),
+            Priority::Warning,
+            &ENTRIES_LEFT_OUT,
+            "the change could not be said",
+        );
     }
 
     #[test]
