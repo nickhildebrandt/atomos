@@ -59,11 +59,10 @@ use std::fmt;
 use std::rc::Rc;
 use std::time::Duration;
 
-use atomos_syscall::time::ClockId;
 use wayland_server::backend::ClientId;
 use wayland_server::backend::protocol::Interface;
 
-use super::deadline::{self, Dispatch};
+use super::deadline::Dispatch;
 
 thread_local! {
     /// The call of the backend under way on this thread, where one is
@@ -264,9 +263,7 @@ struct UnderWay {
     /// The call the deadline watches: its mark, where its account begins,
     /// and what is released at the clean-up's start.
     dispatch: Rc<Dispatch>,
-    /// The dispatching thread's processor clock.
-    clock: ClockId,
-    /// Where the clean-up began, on that clock: [`Duration::ZERO`] for a
+    /// Where the clean-up began, on the dispatch's clock: [`Duration::ZERO`] for a
     /// call that is one from its start.
     released: Option<Duration>,
     /// The handlers under way, one inside another: the outermost alone is
@@ -303,7 +300,7 @@ impl UnderWay {
             return;
         };
         let from = self.read.map_or(mark, |read| read.max(mark));
-        let now = deadline::used(self.clock).unwrap_or(from);
+        let now = self.dispatch.used().unwrap_or(from);
         self.read = Some(now);
         let part = if self.released.is_some() {
             &mut self.account.clean_up
@@ -350,7 +347,6 @@ impl Accounting {
         UNDER_WAY.with_borrow_mut(|under_way| {
             *under_way = Some(UnderWay {
                 dispatch: Rc::clone(dispatch),
-                clock: dispatch.clock(),
                 released: dispatched.is_none().then_some(Duration::ZERO),
                 depth: 0,
                 read: None,
@@ -370,7 +366,7 @@ impl Accounting {
         // Taken: nothing is left for its drop to forget.
         drop(self);
         under_way.map_or_default(|under_way| {
-            let now = deadline::used(under_way.clock).unwrap_or(Duration::ZERO);
+            let now = under_way.dispatch.used().unwrap_or(Duration::ZERO);
             under_way.ended(now)
         })
     }

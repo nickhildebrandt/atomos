@@ -79,6 +79,16 @@
 //! dispatched with something to read. Arming, releasing and disarming
 //! take a lock the thread holds only to look, to sample the machine, and
 //! to shut and drain a socket.
+//!
+//! The thread's clock is read through a [`ProcessorClock`]: the kernel's,
+//! [`ThreadClocks`], in the compositor. A test hands the clients one of its
+//! own ([`super::Clients::on`]), which moves only by what its requests
+//! cost: the kernel's counts, besides the steal and the stalls the machine
+//! measures, the interrupts handled on the thread's processor, which no
+//! source says, and on a kernel without `CONFIG_PARAVIRT_TIME_ACCOUNTING`
+//! the hypervisor's time where `/proc/stat` says no steal, as a Hyper-V
+//! guest's does. A stall of 100 ms the kernel charged to the thread inside
+//! a test's burst of 150 ms ended its client by this deadline (M0.434).
 
 use std::cell::Cell;
 use std::io::Read as _;
@@ -96,6 +106,29 @@ use atomos_syscall_process::process::Pid;
 use super::Judged;
 use super::machine::{Machine, Observation};
 use crate::locking::locked;
+
+/// A clock of the processor time a thread used: what a dispatch's
+/// deadline counts, and what the clients' windows add up.
+pub trait ProcessorClock: std::fmt::Debug + Send + Sync {
+    /// The processor time the thread whose clock is `clock` used.
+    ///
+    /// # Errors
+    ///
+    /// What the clock answered where it could not be read: the kernel's of
+    /// a thread that ended.
+    fn used(&self, clock: ClockId) -> Result<Duration, Errno>;
+}
+
+/// The kernel's clock of each thread, `CLOCK_THREAD_CPUTIME_ID` as
+/// `clock_gettime(2)` reads it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct ThreadClocks;
+
+impl ProcessorClock for ThreadClocks {
+    fn used(&self, clock: ClockId) -> Result<Duration, Errno> {
+        used(clock)
+    }
+}
 
 /// A dispatch's deadline, kept by a thread of its own: the thread ends,
 /// and is joined, as the deadline is dropped.
@@ -134,6 +167,8 @@ struct Shared {
     changed: Condvar,
     /// Where what the machine took is read.
     machine: Arc<Machine>,
+    /// The clock the dispatching thread's processor time is read on.
+    processor: Arc<dyn ProcessorClock>,
 }
 
 /// The call under way, and what the deadline did about it.
@@ -257,17 +292,40 @@ struct Judging {
 impl Deadline {
     /// A deadline of `budget` of processor time, the last `judged` of
     /// which a dispatch must have used as its own, the machine's share read
-    /// from `machine`, and of each call's account kept once it used
-    /// `accounted`; its thread started.
+    /// from `machine`, of each call's account kept once it used
+    /// `accounted`, and the processor time on the kernel's clock of the
+    /// dispatching thread; its thread started: the deadline its tests
+    /// count, the clients counting on the clock they are given
+    /// ([`Deadline::on`]).
     ///
     /// # Errors
     ///
     /// When the thread cannot be started.
+    #[cfg(test)]
     pub(crate) fn new(
         budget: Duration,
         judged: Duration,
         accounted: Duration,
         machine: Arc<Machine>,
+    ) -> Result<Self, std::io::Error> {
+        Self::on(budget, judged, accounted, machine, Arc::new(ThreadClocks))
+    }
+
+    /// A deadline of `budget` of processor time, the last `judged` of
+    /// which a dispatch must have used as its own, the machine's share read
+    /// from `machine`, of each call's account kept once it used
+    /// `accounted`, and the processor time read on `processor`; its thread
+    /// started.
+    ///
+    /// # Errors
+    ///
+    /// When the thread cannot be started.
+    pub(crate) fn on(
+        budget: Duration,
+        judged: Duration,
+        accounted: Duration,
+        machine: Arc<Machine>,
+        processor: Arc<dyn ProcessorClock>,
     ) -> Result<Self, std::io::Error> {
         let bound = Bound {
             budget,
@@ -278,11 +336,12 @@ impl Deadline {
             slot: Mutex::default(),
             changed: Condvar::new(),
             machine,
+            processor,
         });
         let keeping = Arc::clone(&shared);
         let keeping = std::thread::Builder::new()
             .name("client deadline".to_owned())
-            .spawn(move || keep(&keeping, bound, used))?;
+            .spawn(move || keep(&keeping, bound))?;
         Ok(Self {
             bound,
             shared,
@@ -317,7 +376,7 @@ impl Deadline {
     fn begin(&self, socket: Option<Arc<UnixStream>>, accounted: bool) -> Result<Dispatch, Errno> {
         let thread = atomos_syscall::thread::gettid()?;
         let clock = ClockId::ThreadCpuTime(thread);
-        let began = used(clock)?;
+        let began = self.shared.processor.used(clock)?;
         let mark = Arc::new(Mark::new(accounted.then_some(began)));
         // A call no client is charged is released from its start.
         let released = Cell::new(socket.is_none().then_some(began));
@@ -358,7 +417,11 @@ impl Deadline {
         };
         // The calling thread's own clock, which it read at the arming:
         // there to be read again.
-        let now = used(dispatch.clock).unwrap_or(dispatch.began);
+        let now = self
+            .shared
+            .processor
+            .used(dispatch.clock)
+            .unwrap_or(dispatch.began);
         let charged = dispatch.released.get().unwrap_or(now);
         Disarmed {
             shut,
@@ -379,6 +442,16 @@ impl Dispatch {
         self.clock
     }
 
+    /// The processor time the dispatching thread used, read on the clock
+    /// the deadline counts.
+    ///
+    /// # Errors
+    ///
+    /// What the clock answered where it could not be read.
+    pub(crate) fn used(&self) -> Result<Duration, Errno> {
+        self.shared.processor.used(self.clock)
+    }
+
     /// What the client is charged ends here: the call goes on with work
     /// that is not the client's -- the clean-up after clients gone --, and
     /// its socket is never shut for it. The thread's clock now, once;
@@ -390,7 +463,7 @@ impl Dispatch {
         let mut slot = locked(&self.shared.slot);
         // Read with the lock held, which the deadline's thread holds as it
         // looks: the dispatch was shut before this, or is never shut.
-        let now = used(self.clock).unwrap_or(self.began);
+        let now = self.used().unwrap_or(self.began);
         if let Some(armed) = slot
             .armed
             .as_mut()
@@ -414,10 +487,6 @@ impl Drop for Deadline {
         let _ended = self.keeping.take().map(JoinHandle::join);
     }
 }
-
-/// How the deadline reads a dispatching thread's processor clock: the
-/// time it counted, or why it could not be read.
-type ProcessorClock = fn(ClockId) -> Result<Duration, Errno>;
 
 /// The processor time `clock` counted.
 pub(crate) fn used(clock: ClockId) -> Result<Duration, Errno> {
@@ -537,7 +606,7 @@ impl Slot {
     fn next(
         &mut self,
         now: Instant,
-        read: ProcessorClock,
+        read: impl Fn(ClockId) -> Result<Duration, Errno>,
         bound: Bound,
         machine: &Machine,
     ) -> Next {
@@ -572,10 +641,11 @@ impl Slot {
 
 /// The thread: shuts the armed socket once its dispatch used the budget,
 /// judged so, and sets a call's mark once its account is to be kept, the
-/// dispatching thread's clock read by `read`; sleeps without a time once
-/// no call was armed for as long as one takes to be looked at first
-/// ([`Slot::next`]).
-fn keep(shared: &Shared, bound: Bound, read: ProcessorClock) {
+/// dispatching thread's clock read on the shared processor clock;
+/// sleeps without a time once no call was armed for as long as one
+/// takes to be looked at first ([`Slot::next`]).
+fn keep(shared: &Shared, bound: Bound) {
+    let read = |clock| shared.processor.used(clock);
     let mut slot = locked(&shared.slot);
     while !slot.stopping {
         slot = match slot.next(Instant::now(), read, bound, &shared.machine) {
