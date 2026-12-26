@@ -58,7 +58,7 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_event_loop::{EventLoop, Received, RegistrationToken};
-use atomos_journal::Priority;
+use atomos_journal::{Journal, Priority};
 use atomos_systemd_client::manager::{self, Mode};
 
 use crate::session::{self, Screen, Session};
@@ -136,7 +136,8 @@ pub fn ask(address: &str) -> Result<(), Error> {
 /// `listening` socket removed, where it has one,
 /// its graphical session asked to end through the session's bus at `bus`
 /// where there is one, once `start` is closed, and its clients waited for;
-/// every line said through `say`.
+/// every line said through `say`, but the debug detail, which `journal`
+/// takes ([`Session::say_said`]).
 ///
 /// # Errors
 ///
@@ -148,6 +149,7 @@ pub fn end<S: Screen + 'static>(
     listening: Option<RegistrationToken>,
     (bus, start): (Option<&str>, &Interlock),
     mut say: impl FnMut(Priority, &str),
+    journal: &mut dyn Journal,
 ) -> Result<(), session::Error> {
     if let Some(listening) = listening {
         event_loop.handle().remove(listening)?;
@@ -164,7 +166,7 @@ pub fn end<S: Screen + 'static>(
     let asked_us = now_us()?;
     let mut answer = None;
     loop {
-        session.say_said(&mut say);
+        session.say_said(&mut say, journal);
         if let Some((state, (priority, line))) = told.borrow_mut().take() {
             say(priority, &line);
             answer = Some(state);

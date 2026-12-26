@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A session served: the signals that stop it, the loop that turns it and
-//! the sources it reads -- the clients' sockets, the seat's devices and
-//! logind's bus, the sandboxes' listening sockets -- and the turns, which
-//! tell systemd the session is alive.
+//! A session served: the signals that stop it or switch what it does,
+//! the loop that turns it and the sources it reads -- the clients'
+//! sockets, the seat's devices and logind's bus, the sandboxes' listening
+//! sockets -- and the turns, which tell systemd the session is alive.
 
 use std::io;
 use std::time::{Duration, Instant};
@@ -17,37 +17,42 @@ use atomos_wayland::socket::ListeningSocketSource;
 use super::{Error, Screen, Session, watch_questions, watch_read_backs};
 use crate::time::now_us;
 
-/// The signal that switches the check of every frame drawn against it
-/// drawn whole on, and off again ([`crate::compose`]): what the desktop's
-/// QEMU tests send the compositor, as the person whose session it is.
-pub const CHECK_SIGNAL: Signal = Signal::USR1;
-
-/// The signal that switches the diagnosis of clients' ends and of each
-/// frame on, and off again ([`Session::set_diagnosing`]): lines at the
-/// journal's debug level, off as the session starts: detail switched at
-/// run time, as systemd's own services switch theirs, never by a rebuild.
-pub const DIAGNOSIS_SIGNAL: Signal = Signal::USR2;
-
-/// SIGTERM, SIGINT and SIGHUP, which stop the session, [`CHECK_SIGNAL`]
-/// and [`DIAGNOSIS_SIGNAL`], blocked in the calling thread and read from a
-/// descriptor: made before any other thread starts -- Mesa starts its own
-/// with the screen -- so that every thread inherits the block, and no
-/// signal can end the process by its default action or go unread. SIGHUP
-/// is how a session ends as much as SIGTERM: logind's scope of a session
-/// sends it right after SIGTERM (`SendSIGHUP=yes`), and its default action
-/// ended the compositor before it could give anything back.
+/// SIGTERM, SIGINT and SIGHUP, which stop the session, and the signals
+/// that would switch something while it runs -- SIGUSR1, SIGUSR2 and every
+/// real-time signal, `systemd(1)`'s log level's among them --, blocked in
+/// the calling thread and read from a descriptor: made before any other
+/// thread starts -- Mesa starts its own with the screen -- so that every
+/// thread inherits the block, and no signal can end the process by its
+/// default action or go unread. SIGHUP is how a session ends as much as
+/// SIGTERM: logind's scope of a session sends it right after SIGTERM
+/// (`SendSIGHUP=yes`), and its default action ended the compositor before
+/// it could give anything back. No signal turns work on or off (the
+/// coordinator's ruling of 2026-12-27, D-20261224-1421): what a test asks
+/// of the compositor is asked by its command line at the start.
 ///
 /// # Errors
 ///
 /// When the signals cannot be blocked or their descriptor made.
 pub fn signals() -> Result<Signals, Error> {
-    Ok(Signals::new(&[
-        Signal::TERM,
-        Signal::INT,
-        Signal::HUP,
-        CHECK_SIGNAL,
-        DIAGNOSIS_SIGNAL,
-    ])?)
+    let mut blocked = STOPPING.to_vec();
+    blocked.extend([Signal::USR1, Signal::USR2]);
+    blocked.extend(Signal::every_realtime());
+    Ok(Signals::new(&blocked)?)
+}
+
+/// The signals the compositor acts on, each to stop the session: SIGTERM,
+/// SIGINT and SIGHUP. Every other of [`signals`] is read and does nothing.
+pub const STOPPING: [Signal; 3] = [Signal::TERM, Signal::INT, Signal::HUP];
+
+impl<S: Screen> Session<S> {
+    /// Does what `signal`, one of [`signals`], asks: the session asked to
+    /// stop where it is one of [`STOPPING`]; any other is read and does
+    /// nothing.
+    pub fn signalled(&mut self, signal: Signal) {
+        if STOPPING.contains(&signal) {
+            self.ask_to_stop(&signal.to_string());
+        }
+    }
 }
 
 /// Adds the sources of `session`'s clients to the loop of `handle`, each
@@ -102,15 +107,7 @@ pub fn event_loop<S: Screen + 'static>(
     let handle = event_loop.handle();
     serve_clients(&handle, session)?;
     handle.insert_source(signals, |signal, session: &mut Session<S>| {
-        if signal == CHECK_SIGNAL {
-            session.set_checking(!session.switched.checking);
-            return;
-        }
-        if signal == DIAGNOSIS_SIGNAL {
-            session.set_diagnosing(!session.switched.diagnosing);
-            return;
-        }
-        session.ask_to_stop(&signal.to_string());
+        session.signalled(signal);
     })?;
     session.screen.register(&handle)?;
     watch_read_backs(&handle, session)?;
@@ -263,7 +260,7 @@ pub fn serve<S: Screen + 'static>(
         if stopping {
             session.give_up_screen();
         }
-        session.say_said(&mut say);
+        session.say_said(&mut say, journal);
         session.say_records(journal);
         if stopping {
             break;

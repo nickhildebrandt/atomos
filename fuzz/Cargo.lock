@@ -1207,6 +1207,7 @@ dependencies = [
  "atomos-hardware",
  "atomos-journal",
  "atomos-json",
+ "atomos-motion",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-node",
