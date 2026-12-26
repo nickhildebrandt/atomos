@@ -141,6 +141,7 @@ crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(1)	a limit handed to
 crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	the claim: a command past its limit is stopped within it
 crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(130)	a value the code under test answers
 crates/atomos-testd/src/answer/tests.rs	Duration::from_secs(310)	a value the code under test answers
+crates/atomos-testd/src/said.rs	Duration::from_millis(42)	how long asking a suite's claim took, which its record says
 crates/atomos-testd/src/breaking.rs	Duration::from_millis(100)	a time handed to the code under test
 crates/atomos-testd/src/systemd.rs	Duration::from_millis(100)	a limit handed to the code under test
 crates/atomos-testd/src/probe/audits.rs	Duration::from_millis(20)	a pause between looks

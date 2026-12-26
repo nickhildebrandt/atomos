@@ -753,9 +753,12 @@ separator says where a record begins, so that a reader finds the next
 record after anything that is none; the checksum says the line is the one
 written. A line holds no line break: one in what the daemon says -- a
 command's complaint -- is folded into `; `, as a failed command's lines
-are. The daemon holds the port's writer while it writes a record: no two
-of its threads write into each other's records. The port is opened as the
-daemon says its first line; one that has not opened within a minute of
+are, in the journal and in the record alike, so that no output of a
+command's reads as a line of its own. An answer is lines the daemon wrote,
+each escaped: a suite's claim and each of its cases travel as one record,
+a line each, and are each a line of the journal's. The daemon holds the
+port's writer while it writes a record: no two of its threads write into
+each other's records. The port is opened as the daemon says its first line; one that has not opened within a minute of
 that is said in its journal, and the daemon answers without it. The
 journal's line is written and let go before the record waits for the
 port: a record held by a harness not yet on the line keeps no other line

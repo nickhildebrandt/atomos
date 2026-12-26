@@ -700,9 +700,9 @@ mod tests {
         }));
         assert!(!reported.holds());
         assert_eq!(reported.values(), None);
-        let said = reported.line(Speaker::Machine, &claim, (None, took));
+        let said = reported.lines(Speaker::Machine, &claim, (None, took));
         let read: Vec<Line> = said
-            .lines()
+            .iter()
             .map(|line| Line::read(line).expect("an answer line"))
             .collect();
         assert_eq!(
@@ -750,7 +750,7 @@ mod tests {
         }));
         assert!(!unasked.holds() && !unasked.fails());
         assert_eq!(unasked.values(), None);
-        let read = Line::read(&unasked.line(Speaker::Machine, &claim, (None, took)))
+        let read = Line::read(&unasked.lines(Speaker::Machine, &claim, (None, took))[0])
             .expect("an answer line");
         assert_eq!(
             (read.verdict, read.reason.as_str()),
