@@ -219,9 +219,10 @@ pub enum Error {
         pid: u32,
         /// What it was to be asked for.
         question: Question,
-        /// Why.
+        /// Why, boxed: the error a run says is larger than the others,
+        /// and every result of the instrument carries its size.
         #[source]
-        source: run::Error,
+        source: Box<run::Error>,
     },
     /// `vgdb` ended without the answer.
     #[error(
@@ -1114,7 +1115,7 @@ impl Memcheck {
             .map_err(|source| Error::Asked {
                 pid,
                 question,
-                source,
+                source: Box::new(source),
             })?;
         answer_of(pid, question, &output, &self.said(), reader)
     }
@@ -2075,10 +2076,10 @@ mod tests {
             Error::Asked {
                 pid: 7,
                 question: Question::Search { full: false },
-                source: run::Error::NotStarted {
+                source: Box::new(run::Error::NotStarted {
                     ran: "vgdb".to_owned(),
                     source: gone(),
-                },
+                }),
             },
             Error::Refused {
                 pid: 7,
@@ -2095,10 +2096,10 @@ mod tests {
             Error::Asked {
                 pid: 7,
                 question: Question::Descriptors,
-                source: run::Error::NotStarted {
+                source: Box::new(run::Error::NotStarted {
                     ran: "vgdb".to_owned(),
                     source: gone(),
-                },
+                }),
             },
             Error::Unread {
                 pid: 7,
