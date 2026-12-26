@@ -632,6 +632,23 @@ pub fn moved(from: Name<'_>, to: Name<'_>, existing: Existing) -> Result<(), io:
     moved_with(KERNEL, from, to, existing)
 }
 
+/// The names of `one` and `other` swapped in one step, `RENAME_EXCHANGE`:
+/// what was at `one` is at `other` and the other way round, a file and a
+/// directory alike, and at no moment is either name without one of the
+/// two -- how one thing takes another's place where something else may
+/// write that place meanwhile, which a removal and a new name after it
+/// would leave empty between them. Not synced, as [`moved`].
+///
+/// # Errors
+///
+/// What the kernel answered: [`io::ErrorKind::NotFound`] where either
+/// name holds nothing; `EINVAL` on a file system that cannot exchange.
+pub fn exchanged(one: Name<'_>, other: Name<'_>) -> Result<(), io::Error> {
+    let (first, second) = (c(one.path)?, c(other.path)?);
+    (KERNEL.renamed)(one.at, &first, other.at, &second, libc::RENAME_EXCHANGE)
+        .map_err(io::Error::from)
+}
+
 /// [`moved`], the kernel asked as `kernel` does.
 fn moved_with(
     kernel: Kernel,
@@ -962,7 +979,7 @@ mod tests {
     use super::{
         Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, Name, Observer, Owner,
         Permissions, Replacement, STAGING_PREFIX, Staging, Step, Uncommitted, Unowned,
-        directory_of, moved, moved_with, replace, staged_in, without_unnamed_files,
+        directory_of, exchanged, moved, moved_with, replace, staged_in, without_unnamed_files,
     };
     use crate::Errno;
     use crate::file::renameat2;
@@ -2028,6 +2045,39 @@ mod tests {
         .expect("moved");
         assert_eq!(names(at), ["old"]);
         assert_eq!(held(at, "old"), "new");
+    }
+
+    /// Verifies: REQ-FILE-6. Technique: state transition -- a file and a
+    /// directory swap names, and swap back; a name holding nothing.
+    /// Oracle: the file system read back by std: each name holds what the
+    /// other held, and the refusal leaves both as they were.
+    #[test]
+    fn two_names_swap_what_they_hold() {
+        let directory = scratch();
+        let at = directory.path();
+        fs::write(at.join("session"), b"written").expect("made");
+        fs::create_dir(at.join("folder")).expect("made");
+        fs::write(at.join("folder").join("inside"), b"x").expect("made");
+        exchanged(
+            Name::path(&at.join("folder")),
+            Name::path(&at.join("session")),
+        )
+        .expect("exchanged");
+        assert!(at.join("session").join("inside").is_file());
+        assert_eq!(held(at, "folder"), "written");
+        exchanged(
+            Name::path(&at.join("session")),
+            Name::path(&at.join("folder")),
+        )
+        .expect("exchanged back");
+        assert_eq!(held(at, "session"), "written");
+        let error = exchanged(
+            Name::path(&at.join("absent")),
+            Name::path(&at.join("session")),
+        )
+        .expect_err("absent");
+        assert_eq!(error.kind(), io::ErrorKind::NotFound);
+        assert_eq!(names(at), ["folder", "session"]);
     }
 
     /// Verifies: REQ-FILE-4, REQ-FILE-5. Technique: fault injection -- on

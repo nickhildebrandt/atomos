@@ -241,6 +241,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
         ports: Vec::new(),
         display: Display::None,
         monitors: None,
+        vbe_writes: None,
         sound: Sound::None,
         measurement: None,
     }
