@@ -47,7 +47,11 @@ fn opened_or_said<J: std::io::Write>(
     journal: impl Fn() -> J,
 ) -> Option<std::fs::File> {
     crate::asked::opened(path, attempts).unwrap_or_else(|why| {
-        told(&format!("TESTD unsaid on its line\t{why}"), journal, None);
+        told(
+            &[&format!("TESTD unsaid on its line\t{why}")],
+            journal,
+            None,
+        );
         None
     })
 }
@@ -65,15 +69,16 @@ fn journal() -> std::io::StdoutLock<'static> {
 /// Say `line`: to the journal, and as a record on the daemon's line where
 /// it has one. A line it says is one line: a line break in what it says --
 /// a command's complaint, say -- is folded into `; `, as a failed command's
-/// lines are said (docs/boot/testd.md), so that a reader that reads the
-/// records' lines one after another reads each whole.
+/// lines are said (docs/boot/testd.md), in the journal and in the record
+/// alike, so that no text the daemon did not write -- a command's output --
+/// ever reads as a line of its own, an answer it never gave.
 ///
 /// The journal first, and let go before the record: a record waits while
 /// nobody is on the harness's end of the port, or while it drains slowly,
 /// and neither a person reading the journal nor another of the daemon's
 /// threads writing to its standard output is kept waiting for it.
 pub(crate) fn line(line: &str) {
-    told(line, journal, port());
+    told(&[line], journal, port());
 }
 
 /// Each of `lines` said, as [`line`] says one.
@@ -81,34 +86,51 @@ pub(crate) fn lines<'a>(lines: impl IntoIterator<Item = &'a str>) {
     lines.into_iter().for_each(line);
 }
 
-/// `line` written to the journal `journal` gives, ended, the journal let
-/// go, and then as a record on `onto` where the daemon has a line, held
-/// while it is written ([`WRITING`]): what it could not write is said to
-/// the journal, never fatal -- the daemon's answers are the journal's as
-/// well.
-fn told<J: std::io::Write>(line: &str, journal: impl Fn() -> J, onto: Option<&std::fs::File>) {
-    let folded;
-    let line = if line.contains(['\n', '\r']) {
-        folded = line
-            .split(['\n', '\r'])
+/// Say an answer, the lines that say it ([`crate::answer::Answer::lines`]):
+/// a claim's and, for a suite, each case's after it, each a line of the
+/// journal's, and all of them one record, a line each -- the claim and its
+/// cases read together and whole, as [`line`] says each.
+pub(crate) fn answered(lines: &[String]) {
+    told(
+        &lines.iter().map(String::as_str).collect::<Vec<_>>(),
+        journal,
+        port(),
+    );
+}
+
+/// `line`, each line break in it folded into `; ` ([`line`]).
+fn folded(line: &str) -> std::borrow::Cow<'_, str> {
+    if line.contains(['\n', '\r']) {
+        line.split(['\n', '\r'])
             .filter(|part| !part.is_empty())
             .collect::<Vec<_>>()
-            .join("; ");
-        folded.as_str()
+            .join("; ")
+            .into()
     } else {
-        line
-    };
+        line.into()
+    }
+}
+
+/// `lines`, each folded ([`folded`]), written to the journal `journal`
+/// gives, each ended, the journal let go, and then as one record on `onto`
+/// where the daemon has a line, a line each, held while it is written
+/// ([`WRITING`]): what it could not write is said to the journal, never
+/// fatal -- the daemon's answers are the journal's as well.
+fn told<J: std::io::Write>(lines: &[&str], journal: impl Fn() -> J, onto: Option<&std::fs::File>) {
+    let lines: Vec<_> = lines.iter().map(|line| folded(line)).collect();
     {
-        // The journal held for this line alone, never while the record
+        // The journal held for these lines alone, never while the record
         // waits for the port.
         let mut journal = journal();
-        let _ = writeln!(journal, "{line}");
+        for line in &lines {
+            let _ = writeln!(journal, "{line}");
+        }
         let _ = journal.flush();
     }
     let Some(onto) = onto else {
         return;
     };
-    let written = atomos_test_world::record::encoded(line)
+    let written = atomos_test_world::record::encoded(&lines.join("\n"))
         .map_err(|error| atomos_error::said(&error))
         .and_then(|record| {
             // No thread panics while it holds the line: `write_all` does
@@ -187,7 +209,7 @@ mod tests {
         let (written, waited) = mpsc::channel();
         let writer = std::thread::spawn(move || {
             told(
-                "TESTD ok waiting [a:1]",
+                &["TESTD ok waiting [a:1]"],
                 || {
                     let journal = journal();
                     let _ = holding.send(());
@@ -201,7 +223,7 @@ mod tests {
             .expect("the record's writer took the journal");
         let (said, other) = mpsc::channel();
         let another = std::thread::spawn(move || {
-            told("TESTD ok another [a:2]", journal, None);
+            told(&["TESTD ok another [a:2]"], journal, None);
             let _ = said.send(());
         });
         assert_eq!(
@@ -230,7 +252,7 @@ mod tests {
         assert!(port().is_none(), "asked once, and the answer kept");
     }
 
-    /// Verifies: REQ-TEST-2. Technique: partition. Oracle: specification (one record a line, a line break folded).
+    /// Verifies: REQ-TEST-2. Technique: partition. Oracle: specification (one record a line, a line break folded in both).
     #[test]
     fn a_line_goes_to_the_journal_and_as_one_record_on_the_line() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -243,11 +265,15 @@ mod tests {
             .expect("a file standing for the port");
         let journal = Kept::default();
         told(
-            "TESTD rebooting failed\tfailed:\r\nonce\n",
+            &["TESTD rebooting failed\tfailed:\r\nonce\n"],
             || journal.clone(),
             Some(&file),
         );
-        told("TESTD summary 1 answered", || journal.clone(), Some(&file));
+        told(
+            &["TESTD summary 1 answered"],
+            || journal.clone(),
+            Some(&file),
+        );
         assert_eq!(
             journal.said(),
             "TESTD rebooting failed\tfailed:; once\nTESTD summary 1 answered\n"
@@ -266,11 +292,99 @@ mod tests {
         assert!(reading.damaged.is_empty() && reading.pending == 0);
     }
 
+    /// Verifies: REQ-TEST-2. Technique: partition. Oracle: specification (docs/boot/testd.md, "A suite's cases", read by the one reader, `atomos_test_world::answer`).
+    #[test]
+    fn a_suite_s_answer_and_each_of_its_cases_reach_the_reader_whole() {
+        // The daemon's writer and the harness's reader, each the real one:
+        // the claim's answer and every case read back as the answers they
+        // are, each value whole -- `took` above all, which a line folded
+        // into its cases' ran into (the 347b01ad5b effect run, `suited`).
+        use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
+
+        use crate::answer::Answer;
+        use crate::answer::suite::{Said, Suite};
+
+        let claim = crate::claim::Claim {
+            id: "tests:suite".to_owned(),
+            live: false,
+            origin: "tests.report:9:7".to_owned(),
+            kind: "command-reports".to_owned(),
+            fields: Vec::new(),
+        };
+        let case = |name: &str, verdict, message: &str, took| Said {
+            id: atomos_test_world::answer::case(&claim.id, name, 1),
+            verdict,
+            message: message.to_owned(),
+            took: Some(took),
+        };
+        let answer = Answer::Reported(Box::new(Suite {
+            answer: Answer::Failed("1 of 2 cases failed, the first login page".to_owned()),
+            cases: vec![
+                case("api health", Verdict::Ok, "", 12),
+                case("login page", Verdict::Failed, "expected 200", 93),
+            ],
+        }));
+        let said = answer.lines(
+            Speaker::Machine,
+            &claim,
+            (None, std::time::Duration::from_millis(42)),
+        );
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut file = std::fs::File::options()
+            .create(true)
+            .truncate(true)
+            .read(true)
+            .write(true)
+            .open(directory.path().join("line"))
+            .expect("a file standing for the port");
+        let journal = Kept::default();
+        told(
+            &said.iter().map(String::as_str).collect::<Vec<_>>(),
+            || journal.clone(),
+            Some(&file),
+        );
+        file.rewind().expect("rewound");
+        let mut written = Vec::new();
+        file.read_to_end(&mut written).expect("read back");
+        let reading = atomos_test_world::record::read(&written);
+        assert!(reading.damaged.is_empty() && reading.pending == 0);
+        let read: Vec<Line> = reading
+            .said()
+            .lines()
+            .map(|line| Line::read(line).unwrap_or_else(|| panic!("an answer: {line:?}")))
+            .collect();
+        let line = |verdict, id: &str, reason: &str, took| Line {
+            reason: reason.to_owned(),
+            took: Some(took),
+            ..Line::new(Speaker::Machine, verdict, id, "tests.report:9:7")
+        };
+        assert_eq!(
+            read,
+            [
+                line(
+                    Verdict::Failed,
+                    "tests:suite",
+                    "1 of 2 cases failed, the first login page",
+                    42
+                ),
+                line(Verdict::Ok, "tests:suite/api%20health", "", 12),
+                line(
+                    Verdict::Failed,
+                    "tests:suite/login%20page",
+                    "expected 200",
+                    93
+                ),
+            ]
+        );
+        // The journal's, for a person: the same lines, each its own.
+        assert_eq!(journal.said(), format!("{}\n", said.join("\n")));
+    }
+
     /// Verifies: REQ-TEST-2. Technique: partition. Oracle: specification (no port, the journal alone).
     #[test]
     fn a_daemon_without_a_line_says_it_to_the_journal_alone() {
         let journal = Kept::default();
-        told("TESTD ok a [b:1]", || journal.clone(), None);
+        told(&["TESTD ok a [b:1]"], || journal.clone(), None);
         assert_eq!(journal.said(), "TESTD ok a [b:1]\n");
     }
 
@@ -283,7 +397,7 @@ mod tests {
         std::fs::write(&path, b"").expect("written");
         let line = std::fs::File::open(&path).expect("opened");
         let journal = Kept::default();
-        told("TESTD ok a [b:1]", || journal.clone(), Some(&line));
+        told(&["TESTD ok a [b:1]"], || journal.clone(), Some(&line));
         let said = journal.said();
         assert!(
             said.starts_with("TESTD ok a [b:1]\nTESTD unsaid on its line\t"),
@@ -292,7 +406,7 @@ mod tests {
         // A line longer than a record carries is said so too.
         let long = "x".repeat(atomos_test_world::record::LONGEST + 1);
         let journal = Kept::default();
-        told(&long, || journal.clone(), Some(&line));
+        told(&[&long], || journal.clone(), Some(&line));
         let said = journal.said();
         assert!(
             said.ends_with(
