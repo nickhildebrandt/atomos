@@ -37,10 +37,11 @@ use std::ops::Range;
 
 use adw::prelude::*;
 use atomos_journal::Priority;
+use atomos_journal::message::desktop::APP_COMMAND_LEFT_OUT;
 use atomos_matching::Pattern;
 
 use crate::program::Program;
-use crate::{journal, menu, shortcuts, translation, widgets};
+use crate::{menu, shortcuts, translation, widgets};
 
 /// The application's action that opens the command search over its active
 /// window, and closes it where it is open.
@@ -131,10 +132,10 @@ pub fn of(window: &impl IsA<gtk::Window>, program: &Program) -> Vec<Command> {
             }),
             // A malformed name runs nothing by its key either; the kit's
             // conformance test refuses it (`keys::violations`).
-            Err(error) => journal::failed(
+            Err(error) => atomos_journal::say(
                 Priority::Warning,
-                "a key's action was left out of the command search",
-                &error,
+                &APP_COMMAND_LEFT_OUT,
+                atomos_error::said(&error),
             ),
         }
     }
