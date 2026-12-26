@@ -1045,6 +1045,8 @@ dependencies = [
  "atomos-journal",
  "atomos-mounts",
  "atomos-node",
+ "atomos-peer",
+ "atomos-programs",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
