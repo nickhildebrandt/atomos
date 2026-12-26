@@ -51,5 +51,5 @@ pub mod written;
 
 pub use read::{
     Assignment, BLANKS, LONGEST_LINE, PassedOver, Passing, Refusal, Refused, Section, Statement,
-    UnitFile, statements,
+    UnitFile, lines, statements,
 };
