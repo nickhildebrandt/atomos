@@ -296,8 +296,38 @@ msgstr "Jessude"
 msgid "_Output Device"
 msgstr "Dispositîf di _jessude"
 
+msgid "_Configuration"
+msgstr "_Configurazion"
+
 msgid "O_utput Volume"
 msgstr "Vol_um di jessude"
+
+msgid "_Balance"
+msgstr "_Belançament"
+
+msgid "Fad_e"
+msgstr "Sfant_e"
+
+msgid "_Subwoofer"
+msgstr "Sub_woofer"
+
+msgid "Balance"
+msgstr "Belançament"
+
+msgid "Fade"
+msgstr "Sfantâ"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr "_Prove"
+
+msgid "Test Speakers"
+msgstr "Prove lis cassis"
+
+msgid "Select a Speaker"
+msgstr "Selezione un casse"
 
 msgid "Output Device"
 msgstr "Dispositîf di jessude"
@@ -310,6 +340,9 @@ msgstr "Ingrès"
 
 msgid "_Input Device"
 msgstr "Dispositîf di _input"
+
+msgid "Con_figuration"
+msgstr "Con_figurazion"
 
 msgid "I_nput Volume"
 msgstr "Volum di _jentrade"
@@ -328,6 +361,51 @@ msgstr "Ative audio"
 
 msgid "Volume"
 msgstr "Volum"
+
+msgid "Volume Levels"
+msgstr "Nivei di volum"
+
+msgid "No Sound Playing"
+msgstr "Nissun sun in riproduzion"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Non"

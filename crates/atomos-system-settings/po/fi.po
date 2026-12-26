@@ -297,8 +297,38 @@ msgstr "Ulostulo"
 msgid "_Output Device"
 msgstr "Ul_ostulolaite"
 
+msgid "_Configuration"
+msgstr "_Määritys"
+
 msgid "O_utput Volume"
 msgstr "_Ulostulon äänenvoimakkuus"
+
+msgid "_Balance"
+msgstr "_Tasapaino"
+
+msgid "Fad_e"
+msgstr "_Häivytä"
+
+msgid "_Subwoofer"
+msgstr "_Subwoofer"
+
+msgid "Balance"
+msgstr "Tasapaino"
+
+msgid "Fade"
+msgstr "Häivytys"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr "_Testaa"
+
+msgid "Test Speakers"
+msgstr "Testaa kaiuttimia"
+
+msgid "Select a Speaker"
+msgstr "Valitse kaiutin"
 
 msgid "Output Device"
 msgstr "Ulostulolaite"
@@ -311,6 +341,9 @@ msgstr "Sisääntulo"
 
 msgid "_Input Device"
 msgstr "S_isääntulolaite"
+
+msgid "Con_figuration"
+msgstr "Mää_ritys"
 
 msgid "I_nput Volume"
 msgstr "Sisää_ntulon äänenvoimakkuus"
@@ -329,6 +362,51 @@ msgstr "Palauta ääni"
 
 msgid "Volume"
 msgstr "Äänenvoimakkuus"
+
+msgid "Volume Levels"
+msgstr "Äänitasot"
+
+msgid "No Sound Playing"
+msgstr "Ääntä ei toisteta"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Nimi"

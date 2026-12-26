@@ -295,8 +295,38 @@ msgstr "आउटपुट"
 msgid "_Output Device"
 msgstr "आउटपुट उपकरण (_O)"
 
+msgid "_Configuration"
+msgstr "विन्यास (_C)"
+
 msgid "O_utput Volume"
 msgstr "आउटपुट आवाज़ (_u)"
+
+msgid "_Balance"
+msgstr "संतुलित (_B)"
+
+msgid "Fad_e"
+msgstr "फीका (_e)"
+
+msgid "_Subwoofer"
+msgstr "सबवूफर (_S)"
+
+msgid "Balance"
+msgstr "संतुलित"
+
+msgid "Fade"
+msgstr "फीका"
+
+msgid "Subwoofer"
+msgstr "सबवूफर"
+
+msgid "_Test"
+msgstr "जांचे (_T)"
+
+msgid "Test Speakers"
+msgstr "स्पीकर जांचे"
+
+msgid "Select a Speaker"
+msgstr "स्पीकर चुनें"
 
 msgid "Output Device"
 msgstr "आउटपुट उपकरण"
@@ -309,6 +339,9 @@ msgstr "इनपुट"
 
 msgid "_Input Device"
 msgstr "इनपुट उपकरण (_I)"
+
+msgid "Con_figuration"
+msgstr "विन्यास (_f)"
 
 msgid "I_nput Volume"
 msgstr "इनपुट आवाज़ (_n)"
@@ -327,6 +360,51 @@ msgstr "अमूक"
 
 msgid "Volume"
 msgstr "आवाज़"
+
+msgid "Volume Levels"
+msgstr "आवाज़ का स्तर"
+
+msgid "No Sound Playing"
+msgstr "कोई ध्वनि नहीं बज रही"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "नाम (_N)"

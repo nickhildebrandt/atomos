@@ -19,8 +19,10 @@
 //! says the one it speaks as it authenticates ([`VERSION`]), the server its
 //! own, and both write what the lower of the two has
 //! (`pulse/introspect.c`'s readers, `pulsecore/protocol-native.c`'s
-//! writers). Audio itself goes over the other channels, as memory blocks;
-//! this client opens no stream, and refuses them.
+//! writers). Audio itself goes over the other channels, a stream's on the
+//! channel its opening names ([`streams`]): a frame's descriptor says its
+//! channel ([`frame`]), and a client that opened no stream refuses any but
+//! the commands' ([`length`]).
 //!
 //! What a server sends is bounded: a payload longer than [`LIMIT`] is
 //! refused before it is read, and every read checks the room left.
@@ -35,8 +37,14 @@
 
 #![forbid(unsafe_code)]
 
+pub mod cards;
+pub mod channels;
+pub mod streams;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+
+use channels::Position;
 
 /// Where the server listens in the person's runtime directory `runtime`:
 /// `pulse/native`, as libpulse finds it (`pulse/util.c`'s runtime path and
@@ -86,22 +94,36 @@ pub mod command {
     pub const ERROR: u32 = 0;
     /// A reply.
     pub const REPLY: u32 = 2;
+    /// Opens a playback stream.
+    pub const CREATE_PLAYBACK_STREAM: u32 = 3;
+    /// Closes a playback stream.
+    pub const DELETE_PLAYBACK_STREAM: u32 = 4;
+    /// Opens a record stream.
+    pub const CREATE_RECORD_STREAM: u32 = 5;
+    /// Closes a record stream.
+    pub const DELETE_RECORD_STREAM: u32 = 6;
     /// Authenticates, saying the version spoken.
     pub const AUTH: u32 = 8;
     /// Names the client.
     pub const SET_CLIENT_NAME: u32 = 9;
+    /// Answers once what a playback stream holds has played.
+    pub const DRAIN_PLAYBACK_STREAM: u32 = 12;
     /// The server's information: its default devices among it.
     pub const GET_SERVER_INFO: u32 = 20;
     /// Every sink.
     pub const GET_SINK_INFO_LIST: u32 = 22;
     /// Every source.
     pub const GET_SOURCE_INFO_LIST: u32 = 24;
+    /// Every sink input: what plays to a sink.
+    pub const GET_SINK_INPUT_INFO_LIST: u32 = 30;
     /// Every source output: what records from a source.
     pub const GET_SOURCE_OUTPUT_INFO_LIST: u32 = 32;
     /// Asks for events.
     pub const SUBSCRIBE: u32 = 35;
     /// Sets a sink's volume.
     pub const SET_SINK_VOLUME: u32 = 36;
+    /// Sets a sink input's volume.
+    pub const SET_SINK_INPUT_VOLUME: u32 = 37;
     /// Sets a source's volume.
     pub const SET_SOURCE_VOLUME: u32 = 38;
     /// Mutes a sink, or not.
@@ -112,13 +134,34 @@ pub mod command {
     pub const SET_DEFAULT_SINK: u32 = 44;
     /// Chooses the default source.
     pub const SET_DEFAULT_SOURCE: u32 = 45;
+    /// The bytes the server asks a playback stream for.
+    pub const REQUEST: u32 = 61;
+    /// The server ended a playback stream.
+    pub const PLAYBACK_STREAM_KILLED: u32 = 64;
+    /// The server ended a record stream.
+    pub const RECORD_STREAM_KILLED: u32 = 65;
     /// An event the server sends.
     pub const SUBSCRIBE_EVENT: u32 = 66;
+    /// Mutes a sink input, or not.
+    pub const SET_SINK_INPUT_MUTE: u32 = 69;
+    /// Every card.
+    pub const GET_CARD_INFO_LIST: u32 = 89;
+    /// Chooses a card's profile.
+    pub const SET_CARD_PROFILE: u32 = 90;
+    /// Chooses a sink's port.
+    pub const SET_SINK_PORT: u32 = 96;
+    /// Chooses a source's port.
+    pub const SET_SOURCE_PORT: u32 = 97;
+    /// Sets a source output's volume.
+    pub const SET_SOURCE_OUTPUT_VOLUME: u32 = 98;
+    /// Mutes a source output, or not.
+    pub const SET_SOURCE_OUTPUT_MUTE: u32 = 99;
 }
 
 /// What a subscription asks to be told of, a mask of the protocol's
 /// (`pa_subscription_mask_t`): [`Events::DEVICES`], and with them
-/// [`Events::RECORDINGS`] where a client follows what records.
+/// [`Events::RECORDINGS`] where a client follows what records,
+/// [`Events::PLAYBACKS`] what plays and [`Events::CARDS`] the cards.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Events(u32);
 
@@ -130,6 +173,14 @@ impl Events {
     /// The source outputs: a recording begun or ended
     /// (`PA_SUBSCRIPTION_MASK_SOURCE_OUTPUT`).
     pub const RECORDINGS: Self = Self(0x0008);
+
+    /// The sink inputs: something begun or ended playing
+    /// (`PA_SUBSCRIPTION_MASK_SINK_INPUT`).
+    pub const PLAYBACKS: Self = Self(0x0004);
+
+    /// The cards: a profile chosen, a card come or gone
+    /// (`PA_SUBSCRIPTION_MASK_CARD`).
+    pub const CARDS: Self = Self(0x0200);
 
     /// These events and `other`'s.
     #[must_use]
@@ -148,35 +199,37 @@ impl Events {
 pub const ACCESS: u32 = 1;
 
 /// The tags of a tagstruct's values.
-mod tag {
+pub(crate) mod tag {
     /// A string.
-    pub(super) const STRING: u8 = b't';
+    pub(crate) const STRING: u8 = b't';
     /// No string.
-    pub(super) const STRING_NULL: u8 = b'N';
+    pub(crate) const STRING_NULL: u8 = b'N';
     /// A 32-bit number.
-    pub(super) const U32: u8 = b'L';
+    pub(crate) const U32: u8 = b'L';
     /// An 8-bit number.
-    pub(super) const U8: u8 = b'B';
+    pub(crate) const U8: u8 = b'B';
     /// A sample format, channel count and rate.
-    pub(super) const SAMPLE_SPEC: u8 = b'a';
+    pub(crate) const SAMPLE_SPEC: u8 = b'a';
     /// Bytes of a length.
-    pub(super) const ARBITRARY: u8 = b'x';
+    pub(crate) const ARBITRARY: u8 = b'x';
     /// True.
-    pub(super) const TRUE: u8 = b'1';
+    pub(crate) const TRUE: u8 = b'1';
     /// False.
-    pub(super) const FALSE: u8 = b'0';
+    pub(crate) const FALSE: u8 = b'0';
     /// A time, in microseconds.
-    pub(super) const USEC: u8 = b'U';
+    pub(crate) const USEC: u8 = b'U';
+    /// A signed 64-bit number.
+    pub(crate) const S64: u8 = b'r';
     /// A channel map.
-    pub(super) const CHANNEL_MAP: u8 = b'm';
+    pub(crate) const CHANNEL_MAP: u8 = b'm';
     /// A volume per channel.
-    pub(super) const CVOLUME: u8 = b'v';
+    pub(crate) const CVOLUME: u8 = b'v';
     /// Properties.
-    pub(super) const PROPLIST: u8 = b'P';
+    pub(crate) const PROPLIST: u8 = b'P';
     /// A volume.
-    pub(super) const VOLUME: u8 = b'V';
+    pub(crate) const VOLUME: u8 = b'V';
     /// A format and its properties.
-    pub(super) const FORMAT_INFO: u8 = b'f';
+    pub(crate) const FORMAT_INFO: u8 = b'f';
 }
 
 /// Why a packet could not be read.
@@ -233,44 +286,117 @@ pub enum Request {
     Devices(Direction),
     /// Asks for every recording: each source output.
     Recordings,
+    /// Asks for everything that plays: each sink input.
+    Playbacks,
+    /// Asks for every card.
+    Cards,
     /// Sets the volume of the device named, a volume per channel.
     Volume(Direction, String, Vec<u32>),
     /// Mutes the device named, or not.
     Mute(Direction, String, bool),
     /// Chooses the device named as the default of its direction.
     Default(Direction, String),
+    /// Chooses the port named of the device named.
+    Port(Direction, String, String),
+    /// Chooses the profile named of the card of the index.
+    Profile(u32, String),
+    /// Sets the volume of the stream of the index -- a sink input's for an
+    /// output, a source output's for an input -- a volume per channel.
+    StreamVolume(Direction, u32, Vec<u32>),
+    /// Mutes the stream of the index, or not.
+    StreamMute(Direction, u32, bool),
+    /// Opens a record stream of the peaks of the device of a direction named
+    /// ([`streams`]), for the application named.
+    Peaks {
+        /// The device's direction: an output's peaks are its monitor's.
+        direction: Direction,
+        /// The device's name.
+        device: String,
+        /// The application, its `application.id`.
+        application: String,
+    },
+    /// Opens a playback stream of one channel to a position of the sink
+    /// named ([`streams`]), for the application named.
+    Playback {
+        /// The sink's name.
+        sink: String,
+        /// Where the one channel sounds.
+        position: Position,
+        /// The samples' rate.
+        rate: u32,
+        /// How many bytes the sound is.
+        bytes: u32,
+        /// The application, its `application.id`.
+        application: String,
+    },
+    /// Answers once what the playback stream of the channel holds has
+    /// played.
+    Drain(u32),
+    /// Closes the stream of the channel: a playback stream's for an output,
+    /// a record stream's for an input.
+    Close(Direction, u32),
 }
 
 /// A tagstruct, written.
 #[derive(Debug, Default)]
-struct Written(Vec<u8>);
+pub(crate) struct Written(pub(crate) Vec<u8>);
 
 impl Written {
+    /// An 8-bit number.
+    pub(crate) fn byte(&mut self, value: u8) {
+        self.0.push(tag::U8);
+        self.0.push(value);
+    }
+
+    /// A signed 64-bit number.
+    #[cfg(test)]
+    pub(crate) fn signed(&mut self, value: i64) {
+        self.0.push(tag::S64);
+        self.0.extend_from_slice(&value.to_be_bytes());
+    }
+
+    /// A sample specification: its format, its channels, its rate.
+    pub(crate) fn sample_spec(&mut self, format: u8, channels: u8, rate: u32) {
+        self.0.push(tag::SAMPLE_SPEC);
+        self.0.push(format);
+        self.0.push(channels);
+        self.0.extend_from_slice(&rate.to_be_bytes());
+    }
+
+    /// A channel map: each channel's position, at most 255 channels.
+    pub(crate) fn channel_map(&mut self, positions: &[Position]) {
+        self.0.push(tag::CHANNEL_MAP);
+        let positions = &positions[..positions.len().min(usize::from(u8::MAX))];
+        self.0
+            .push(u8::try_from(positions.len()).unwrap_or(u8::MAX));
+        self.0.extend(positions.iter().map(|position| position.0));
+    }
+
     /// A 32-bit number.
-    fn number(&mut self, value: u32) {
+    pub(crate) fn number(&mut self, value: u32) {
         self.0.push(tag::U32);
         self.0.extend_from_slice(&value.to_be_bytes());
     }
 
     /// A string.
-    fn string(&mut self, value: &str) {
+    pub(crate) fn string(&mut self, value: &str) {
         self.0.push(tag::STRING);
         self.0.extend_from_slice(value.as_bytes());
         self.0.push(0);
     }
 
     /// No string.
-    fn none(&mut self) {
+    pub(crate) fn none(&mut self) {
         self.0.push(tag::STRING_NULL);
     }
 
     /// A truth.
-    fn truth(&mut self, value: bool) {
+    pub(crate) fn truth(&mut self, value: bool) {
         self.0.push(if value { tag::TRUE } else { tag::FALSE });
     }
 
     /// Bytes, with their length.
-    fn bytes(&mut self, value: &[u8]) {
+    pub(crate) fn bytes(&mut self, value: &[u8]) {
         self.0.push(tag::ARBITRARY);
         self.0
             .extend_from_slice(&u32::try_from(value.len()).unwrap_or(u32::MAX).to_be_bytes());
@@ -278,7 +404,7 @@ impl Written {
     }
 
     /// A volume per channel, at most 255 channels.
-    fn volumes(&mut self, value: &[u32]) {
+    pub(crate) fn volumes(&mut self, value: &[u32]) {
         self.0.push(tag::CVOLUME);
         let channels = &value[..value.len().min(usize::from(u8::MAX))];
         self.0.push(u8::try_from(channels.len()).unwrap_or(u8::MAX));
@@ -289,7 +415,7 @@ impl Written {
 
     /// Properties: each its key, its value's length and its value, a
     /// string's with its NUL, as `pa_proplist_sets` keeps it.
-    fn properties(&mut self, value: &BTreeMap<String, String>) {
+    pub(crate) fn properties(&mut self, value: &BTreeMap<String, String>) {
         self.0.push(tag::PROPLIST);
         for (key, text) in value {
             let mut held = text.as_bytes().to_vec();
@@ -302,49 +428,46 @@ impl Written {
     }
 }
 
+/// The command `request` is sent as.
+const fn command_of(request: &Request) -> u32 {
+    match request {
+        Request::Authenticate => command::AUTH,
+        Request::Name(_) => command::SET_CLIENT_NAME,
+        Request::Subscribe(_) => command::SUBSCRIBE,
+        Request::Server => command::GET_SERVER_INFO,
+        Request::Devices(Direction::Output) => command::GET_SINK_INFO_LIST,
+        Request::Devices(Direction::Input) => command::GET_SOURCE_INFO_LIST,
+        Request::Recordings => command::GET_SOURCE_OUTPUT_INFO_LIST,
+        Request::Playbacks => command::GET_SINK_INPUT_INFO_LIST,
+        Request::Cards => command::GET_CARD_INFO_LIST,
+        Request::Volume(Direction::Output, ..) => command::SET_SINK_VOLUME,
+        Request::Volume(Direction::Input, ..) => command::SET_SOURCE_VOLUME,
+        Request::Mute(Direction::Output, ..) => command::SET_SINK_MUTE,
+        Request::Mute(Direction::Input, ..) => command::SET_SOURCE_MUTE,
+        Request::Default(Direction::Output, _) => command::SET_DEFAULT_SINK,
+        Request::Default(Direction::Input, _) => command::SET_DEFAULT_SOURCE,
+        Request::Port(Direction::Output, ..) => command::SET_SINK_PORT,
+        Request::Port(Direction::Input, ..) => command::SET_SOURCE_PORT,
+        Request::Profile(..) => command::SET_CARD_PROFILE,
+        Request::StreamVolume(Direction::Output, ..) => command::SET_SINK_INPUT_VOLUME,
+        Request::StreamVolume(Direction::Input, ..) => command::SET_SOURCE_OUTPUT_VOLUME,
+        Request::StreamMute(Direction::Output, ..) => command::SET_SINK_INPUT_MUTE,
+        Request::StreamMute(Direction::Input, ..) => command::SET_SOURCE_OUTPUT_MUTE,
+        Request::Peaks { .. } => command::CREATE_RECORD_STREAM,
+        Request::Playback { .. } => command::CREATE_PLAYBACK_STREAM,
+        Request::Drain(_) => command::DRAIN_PLAYBACK_STREAM,
+        Request::Close(Direction::Output, _) => command::DELETE_PLAYBACK_STREAM,
+        Request::Close(Direction::Input, _) => command::DELETE_RECORD_STREAM,
+    }
+}
+
 /// `request` as a whole packet, its descriptor and its payload, tagged
 /// `tag`.
 #[must_use]
 pub fn packet(request: &Request, tag: u32) -> Vec<u8> {
     let mut payload = Written::default();
-    let (command, device) = match request {
-        Request::Authenticate => (command::AUTH, None),
-        Request::Name(_) => (command::SET_CLIENT_NAME, None),
-        Request::Subscribe(_) => (command::SUBSCRIBE, None),
-        Request::Server => (command::GET_SERVER_INFO, None),
-        Request::Devices(Direction::Output) => (command::GET_SINK_INFO_LIST, None),
-        Request::Devices(Direction::Input) => (command::GET_SOURCE_INFO_LIST, None),
-        Request::Recordings => (command::GET_SOURCE_OUTPUT_INFO_LIST, None),
-        Request::Volume(direction, name, _) => (
-            match direction {
-                Direction::Output => command::SET_SINK_VOLUME,
-                Direction::Input => command::SET_SOURCE_VOLUME,
-            },
-            Some(name),
-        ),
-        Request::Mute(direction, name, _) => (
-            match direction {
-                Direction::Output => command::SET_SINK_MUTE,
-                Direction::Input => command::SET_SOURCE_MUTE,
-            },
-            Some(name),
-        ),
-        Request::Default(direction, _) => (
-            match direction {
-                Direction::Output => command::SET_DEFAULT_SINK,
-                Direction::Input => command::SET_DEFAULT_SOURCE,
-            },
-            None,
-        ),
-    };
-    payload.number(command);
+    payload.number(command_of(request));
     payload.number(tag);
-    // A device is named, not indexed: its index is left invalid, as
-    // `pa_context_set_sink_volume_by_name` leaves it.
-    if let Some(name) = device {
-        payload.number(INVALID);
-        payload.string(name);
-    }
     match request {
         Request::Authenticate => {
             payload.number(VERSION);
@@ -352,10 +475,56 @@ pub fn packet(request: &Request, tag: u32) -> Vec<u8> {
         }
         Request::Name(properties) => payload.properties(properties),
         Request::Subscribe(events) => payload.number(events.mask()),
-        Request::Volume(_, _, volumes) => payload.volumes(volumes),
-        Request::Mute(_, _, muted) => payload.truth(*muted),
+        // A device or a card is named, not indexed: its index is left
+        // invalid, as `pa_context_set_sink_volume_by_name` leaves it.
+        Request::Volume(_, name, volumes) => {
+            payload.number(INVALID);
+            payload.string(name);
+            payload.volumes(volumes);
+        }
+        Request::Mute(_, name, muted) => {
+            payload.number(INVALID);
+            payload.string(name);
+            payload.truth(*muted);
+        }
         Request::Default(_, name) => payload.string(name),
-        Request::Server | Request::Devices(_) | Request::Recordings => {}
+        Request::Port(_, name, port) => {
+            payload.number(INVALID);
+            payload.string(name);
+            payload.string(port);
+        }
+        // A card is indexed, as the device that names it names it.
+        Request::Profile(card, profile) => {
+            payload.number(*card);
+            payload.none();
+            payload.string(profile);
+        }
+        Request::StreamVolume(_, index, volumes) => {
+            payload.number(*index);
+            payload.volumes(volumes);
+        }
+        Request::StreamMute(_, index, muted) => {
+            payload.number(*index);
+            payload.truth(*muted);
+        }
+        Request::Peaks {
+            direction,
+            device,
+            application,
+        } => streams::peaks(&mut payload, *direction, device, application),
+        Request::Playback {
+            sink,
+            position,
+            rate,
+            bytes,
+            application,
+        } => streams::playback(&mut payload, sink, *position, *rate, *bytes, application),
+        Request::Drain(channel) | Request::Close(_, channel) => payload.number(*channel),
+        Request::Server
+        | Request::Devices(_)
+        | Request::Recordings
+        | Request::Playbacks
+        | Request::Cards => {}
     }
     let mut packet = Vec::with_capacity(DESCRIPTOR + payload.0.len());
     for word in [
@@ -371,13 +540,22 @@ pub fn packet(request: &Request, tag: u32) -> Vec<u8> {
     packet
 }
 
-/// The length of the payload a packet's `descriptor` announces.
+/// What a frame's descriptor announces: the channel its payload is on and
+/// the payload's length.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Frame {
+    /// The channel: the commands' ([`streams::commands`]), or a stream's.
+    pub channel: u32,
+    /// The payload's length.
+    pub length: usize,
+}
+
+/// The frame a `descriptor` announces, of a client that opened streams.
 ///
 /// # Errors
 ///
-/// [`Error::Channel`] for a packet that is no command's,
-/// [`Error::TooLong`] for one longer than [`LIMIT`].
-pub fn length(descriptor: &[u8; DESCRIPTOR]) -> Result<usize, Error> {
+/// [`Error::TooLong`] for a payload longer than [`LIMIT`].
+pub fn frame(descriptor: &[u8; DESCRIPTOR]) -> Result<Frame, Error> {
     let word = |at: usize| {
         u32::from_be_bytes([
             descriptor[at],
@@ -386,15 +564,29 @@ pub fn length(descriptor: &[u8; DESCRIPTOR]) -> Result<usize, Error> {
             descriptor[at + 3],
         ])
     };
-    let channel = word(4);
-    if channel != CONTROL {
-        return Err(Error::Channel(channel));
-    }
     let length = usize::try_from(word(0)).unwrap_or(usize::MAX);
     if length > LIMIT {
         return Err(Error::TooLong(length));
     }
-    Ok(length)
+    Ok(Frame {
+        channel: word(4),
+        length,
+    })
+}
+
+/// The length of the payload a packet's `descriptor` announces, of a
+/// client that opened no stream: every frame a command's.
+///
+/// # Errors
+///
+/// [`Error::Channel`] for a packet that is no command's,
+/// [`Error::TooLong`] for one longer than [`LIMIT`].
+pub fn length(descriptor: &[u8; DESCRIPTOR]) -> Result<usize, Error> {
+    let frame = frame(descriptor)?;
+    if !streams::commands(frame.channel) {
+        return Err(Error::Channel(frame.channel));
+    }
+    Ok(frame.length)
 }
 
 /// A packet the server sent, read.
@@ -417,12 +609,28 @@ pub enum Packet {
     /// Something changed: one of the sinks, the sources or the server's
     /// defaults.
     Event,
+    /// The playback stream of `channel` asks for `length` bytes more.
+    Request {
+        /// The stream's channel.
+        channel: u32,
+        /// How many bytes it asks for.
+        length: u32,
+    },
+    /// The server ended the stream of `direction` on `channel`: its device
+    /// went. A playback stream's channels and a record stream's are
+    /// counted apart (`protocol-native.c`'s two index sets).
+    Killed {
+        /// The stream's direction: a playback stream's is an output.
+        direction: Direction,
+        /// The stream's channel.
+        channel: u32,
+    },
     /// A command the client does not take, which it passes over.
     Other(u32),
 }
 
 /// A tagstruct, read.
-struct Read<'a> {
+pub(crate) struct Read<'a> {
     /// The bytes.
     bytes: &'a [u8],
     /// Where the next value begins.
@@ -431,8 +639,13 @@ struct Read<'a> {
 
 impl<'a> Read<'a> {
     /// `bytes`, from their start.
-    const fn new(bytes: &'a [u8]) -> Self {
+    pub(crate) const fn new(bytes: &'a [u8]) -> Self {
         Self { bytes, at: 0 }
+    }
+
+    /// Whether every byte was read.
+    pub(crate) const fn done(&self) -> bool {
+        self.at >= self.bytes.len()
     }
 
     /// The next `count` bytes.
@@ -465,19 +678,19 @@ impl<'a> Read<'a> {
     }
 
     /// A 32-bit number.
-    fn number(&mut self) -> Result<u32, Error> {
+    pub(crate) fn number(&mut self) -> Result<u32, Error> {
         self.tagged(tag::U32)?;
         self.word()
     }
 
     /// An 8-bit number.
-    fn byte(&mut self) -> Result<u8, Error> {
+    pub(crate) fn byte(&mut self) -> Result<u8, Error> {
         self.tagged(tag::U8)?;
         Ok(self.take(1)?[0])
     }
 
     /// A string, or none.
-    fn string(&mut self) -> Result<Option<String>, Error> {
+    pub(crate) fn string(&mut self) -> Result<Option<String>, Error> {
         let at = self.at;
         if self.bytes.get(at) == Some(&tag::STRING_NULL) {
             self.at += 1;
@@ -495,7 +708,7 @@ impl<'a> Read<'a> {
     }
 
     /// A truth.
-    fn truth(&mut self) -> Result<bool, Error> {
+    pub(crate) fn truth(&mut self) -> Result<bool, Error> {
         let at = self.at;
         match self.take(1)?[0] {
             tag::TRUE => Ok(true),
@@ -505,39 +718,48 @@ impl<'a> Read<'a> {
     }
 
     /// A 64-bit number, of `kind`, passed over.
-    fn wide(&mut self, kind: u8) -> Result<(), Error> {
+    pub(crate) fn wide(&mut self, kind: u8) -> Result<(), Error> {
         self.tagged(kind)?;
         self.take(8).map(|_| ())
     }
 
+    /// A signed 64-bit number, passed over.
+    pub(crate) fn signed(&mut self) -> Result<(), Error> {
+        self.wide(tag::S64)
+    }
+
     /// A sample specification, passed over: format, channels, rate.
-    fn sample_spec(&mut self) -> Result<(), Error> {
+    pub(crate) fn sample_spec(&mut self) -> Result<(), Error> {
         self.tagged(tag::SAMPLE_SPEC)?;
         self.take(6).map(|_| ())
     }
 
-    /// A channel map, passed over.
-    fn channel_map(&mut self) -> Result<(), Error> {
+    /// A channel map: each channel's position.
+    pub(crate) fn channel_map(&mut self) -> Result<Vec<Position>, Error> {
         self.tagged(tag::CHANNEL_MAP)?;
         let channels = self.take(1)?[0];
-        self.take(usize::from(channels)).map(|_| ())
+        Ok(self
+            .take(usize::from(channels))?
+            .iter()
+            .map(|position| Position(*position))
+            .collect())
     }
 
     /// A volume per channel.
-    fn volumes(&mut self) -> Result<Vec<u32>, Error> {
+    pub(crate) fn volumes(&mut self) -> Result<Vec<u32>, Error> {
         self.tagged(tag::CVOLUME)?;
         let channels = self.take(1)?[0];
         (0..channels).map(|_| self.word()).collect()
     }
 
     /// A volume, passed over.
-    fn volume(&mut self) -> Result<(), Error> {
+    pub(crate) fn volume(&mut self) -> Result<(), Error> {
         self.tagged(tag::VOLUME)?;
         self.word().map(|_| ())
     }
 
     /// Properties: those whose value is a string, by their keys.
-    fn properties(&mut self) -> Result<BTreeMap<String, String>, Error> {
+    pub(crate) fn properties(&mut self) -> Result<BTreeMap<String, String>, Error> {
         self.tagged(tag::PROPLIST)?;
         let mut properties = BTreeMap::new();
         while let Some(key) = self.string()? {
@@ -559,14 +781,14 @@ impl<'a> Read<'a> {
     }
 
     /// A format and its properties, passed over.
-    fn format(&mut self) -> Result<(), Error> {
+    pub(crate) fn format(&mut self) -> Result<(), Error> {
         self.tagged(tag::FORMAT_INFO)?;
         self.byte()?;
         self.properties().map(|_| ())
     }
 
     /// Whether every value was read.
-    fn ended(&self) -> Result<(), Error> {
+    pub(crate) fn ended(&self) -> Result<(), Error> {
         match self.bytes.len() - self.at {
             0 => Ok(()),
             left => Err(Error::Trailing(left)),
@@ -598,6 +820,22 @@ pub fn read(payload: &[u8]) -> Result<Packet, Error> {
             read.number()?;
             read.ended()?;
             Packet::Event
+        }
+        command::REQUEST => {
+            let channel = read.number()?;
+            let length = read.number()?;
+            read.ended()?;
+            Packet::Request { channel, length }
+        }
+        command::PLAYBACK_STREAM_KILLED | command::RECORD_STREAM_KILLED => {
+            let channel = read.number()?;
+            read.ended()?;
+            let direction = if command == command::PLAYBACK_STREAM_KILLED {
+                Direction::Output
+            } else {
+                Direction::Input
+            };
+            Packet::Killed { direction, channel }
         }
         other => Packet::Other(other),
     })
@@ -671,6 +909,42 @@ pub fn defaults(values: &[u8]) -> Result<Defaults, Error> {
     Ok(Defaults { output, input })
 }
 
+/// Whether a port can be used: the protocol's `pa_port_available_t`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Availability {
+    /// The server cannot tell: a port without jack detection.
+    Unknown,
+    /// Not: nothing is plugged into its jack.
+    No,
+    /// Yes: something is plugged in.
+    Yes,
+}
+
+impl Availability {
+    /// The availability of the protocol's number: anything but 1 and 2 is
+    /// unknown.
+    #[must_use]
+    pub const fn of(number: u32) -> Self {
+        match number {
+            1 => Self::No,
+            2 => Self::Yes,
+            _ => Self::Unknown,
+        }
+    }
+}
+
+/// A port of a device: a connector it sounds or listens through --
+/// speakers, a headphone jack, a microphone jack.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Port {
+    /// Its name, which choosing it names.
+    pub name: String,
+    /// What a person is shown.
+    pub description: String,
+    /// Whether it can be used.
+    pub available: Availability,
+}
+
 /// A device, as the Sound page shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Device {
@@ -680,11 +954,17 @@ pub struct Device {
     pub description: String,
     /// Its volume, per channel.
     pub volumes: Vec<u32>,
+    /// Where each channel sounds, in the volumes' order.
+    pub positions: Vec<Position>,
     /// Whether it is muted.
     pub muted: bool,
     /// Whether it is a source that only listens to a sink: a monitor,
     /// which upstream does not offer as an input. Never a sink.
     pub monitor: bool,
+    /// The index of its card, where it has one.
+    pub card: Option<u32>,
+    /// Its ports.
+    pub ports: Vec<Port>,
     /// The name of its active port, where it has ports:
     /// `analog-output-headphones`, `analog-output-speaker`.
     pub port: Option<String>,
@@ -703,7 +983,7 @@ pub struct Device {
 pub fn devices(values: &[u8], direction: Direction) -> Result<Vec<Device>, Error> {
     let mut read = Read::new(values);
     let mut devices = Vec::new();
-    while read.at < values.len() {
+    while !read.done() {
         devices.push(device(&mut read, direction)?);
     }
     Ok(devices)
@@ -712,11 +992,12 @@ pub fn devices(values: &[u8], direction: Direction) -> Result<Vec<Device>, Error
 /// One device of a list: a sink's or a source's fields, which are the
 /// same but for the meaning of the monitor's.
 fn device(read: &mut Read<'_>, direction: Direction) -> Result<Device, Error> {
+    // Its index.
     read.number()?;
     let name = read.string()?.unwrap_or_default();
     let description = read.string()?.unwrap_or_default();
     read.sample_spec()?;
-    read.channel_map()?;
+    let positions = read.channel_map()?;
     // The module that owns it.
     read.number()?;
     let volumes = read.volumes()?;
@@ -735,17 +1016,23 @@ fn device(read: &mut Read<'_>, direction: Direction) -> Result<Device, Error> {
     // The state, the volume's steps, the card, the ports.
     read.number()?;
     read.number()?;
-    read.number()?;
-    let ports = read.number()?;
+    let card = read.number()?;
+    let count = read.number()?;
+    let mut ports = Vec::new();
     // Each port's name, description, priority, availability, availability
     // group and type.
-    for _ in 0..ports {
-        read.string()?;
+    for _ in 0..count {
+        let name = read.string()?.unwrap_or_default();
+        let description = read.string()?.unwrap_or_default();
+        read.number()?;
+        let available = Availability::of(read.number()?);
         read.string()?;
         read.number()?;
-        read.number()?;
-        read.string()?;
-        read.number()?;
+        ports.push(Port {
+            name,
+            description,
+            available,
+        });
     }
     let port = read.string()?;
     let formats = read.byte()?;
@@ -758,59 +1045,14 @@ fn device(read: &mut Read<'_>, direction: Direction) -> Result<Device, Error> {
         name,
         description,
         volumes,
+        positions,
         muted,
         monitor: direction == Direction::Input && monitor != INVALID,
+        card: (card != INVALID).then_some(card),
+        ports,
         port,
         form_factor: properties.remove("device.form_factor"),
     })
-}
-
-/// A recording: a source output, what records from a source.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Recording {
-    /// The application that records, as its `application.id` property names
-    /// it, where it names one.
-    pub application: Option<String>,
-}
-
-/// The recordings a reply to [`Request::Recordings`] lists, as a version
-/// of [`OLDEST`] or later writes them: each source output's fields, in
-/// `pulsecore/protocol-native.c`'s `source_output_fill_tagstruct` order.
-///
-/// # Errors
-///
-/// [`Error`] where the reply is not a list of source outputs.
-pub fn recordings(values: &[u8]) -> Result<Vec<Recording>, Error> {
-    let mut read = Read::new(values);
-    let mut recordings = Vec::new();
-    while read.at < values.len() {
-        // Its index, its media's name, its module, its client, its source.
-        read.number()?;
-        read.string()?;
-        for _ in 0..3 {
-            read.number()?;
-        }
-        read.sample_spec()?;
-        read.channel_map()?;
-        // Its latency and its source's, its resampler and its driver.
-        read.wide(tag::USEC)?;
-        read.wide(tag::USEC)?;
-        read.string()?;
-        read.string()?;
-        let mut properties = read.properties()?;
-        // Whether it is corked, its volume, whether it is muted, has a
-        // volume and may have it written, and its format.
-        read.truth()?;
-        read.volumes()?;
-        for _ in 0..3 {
-            read.truth()?;
-        }
-        read.format()?;
-        recordings.push(Recording {
-            application: properties.remove("application.id"),
-        });
-    }
-    Ok(recordings)
 }
 
 /// The level of `volumes` in percent of [`NORM`]: its loudest channel's,
@@ -849,9 +1091,10 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        DESCRIPTOR, Defaults, Device, Direction, Error, Events, INVALID, LIMIT, NORM, OLDEST,
-        Packet, Recording, Request, VERSION, Written, acknowledged, command, defaults, devices,
-        length, named, packet, percent, read, recordings, scaled, socket, tag, version,
+        Availability, DESCRIPTOR, Defaults, Device, Direction, Error, Events, Frame, INVALID,
+        LIMIT, NORM, OLDEST, Packet, Port, Position, Request, VERSION, Written, acknowledged,
+        command, defaults, devices, frame, length, named, packet, percent, read, scaled, socket,
+        tag, version,
     };
 
     /// The payload of `packet`, its descriptor checked.
@@ -978,6 +1221,60 @@ mod tests {
                 Request::Default(Direction::Input, name.clone()),
                 command::SET_DEFAULT_SOURCE,
             ),
+            (Request::Playbacks, command::GET_SINK_INPUT_INFO_LIST),
+            (Request::Cards, command::GET_CARD_INFO_LIST),
+            (
+                Request::Port(Direction::Output, name.clone(), name.clone()),
+                command::SET_SINK_PORT,
+            ),
+            (
+                Request::Port(Direction::Input, name.clone(), name.clone()),
+                command::SET_SOURCE_PORT,
+            ),
+            (Request::Profile(3, name.clone()), command::SET_CARD_PROFILE),
+            (
+                Request::StreamVolume(Direction::Output, 4, vec![NORM]),
+                command::SET_SINK_INPUT_VOLUME,
+            ),
+            (
+                Request::StreamVolume(Direction::Input, 4, vec![NORM]),
+                command::SET_SOURCE_OUTPUT_VOLUME,
+            ),
+            (
+                Request::StreamMute(Direction::Output, 4, true),
+                command::SET_SINK_INPUT_MUTE,
+            ),
+            (
+                Request::StreamMute(Direction::Input, 4, true),
+                command::SET_SOURCE_OUTPUT_MUTE,
+            ),
+            (
+                Request::Peaks {
+                    direction: Direction::Input,
+                    device: name.clone(),
+                    application: name.clone(),
+                },
+                command::CREATE_RECORD_STREAM,
+            ),
+            (
+                Request::Playback {
+                    sink: name.clone(),
+                    position: Position::FRONT_LEFT,
+                    rate: 48_000,
+                    bytes: 4,
+                    application: name.clone(),
+                },
+                command::CREATE_PLAYBACK_STREAM,
+            ),
+            (Request::Drain(2), command::DRAIN_PLAYBACK_STREAM),
+            (
+                Request::Close(Direction::Output, 2),
+                command::DELETE_PLAYBACK_STREAM,
+            ),
+            (
+                Request::Close(Direction::Input, 2),
+                command::DELETE_RECORD_STREAM,
+            ),
         ];
         for (request, expected) in requests {
             let sent = packet(&request, 9);
@@ -1044,6 +1341,71 @@ mod tests {
     }
 
     #[test]
+    fn a_frame_says_its_channel_where_streams_are_open() {
+        let mut descriptor = [0_u8; DESCRIPTOR];
+        descriptor[0..4].copy_from_slice(&4_u32.to_be_bytes());
+        descriptor[4..8].copy_from_slice(&3_u32.to_be_bytes());
+        assert_eq!(
+            frame(&descriptor),
+            Ok(Frame {
+                channel: 3,
+                length: 4
+            })
+        );
+        let too_long = u32::try_from(LIMIT + 1).unwrap_or(u32::MAX);
+        descriptor[0..4].copy_from_slice(&too_long.to_be_bytes());
+        assert_eq!(frame(&descriptor), Err(Error::TooLong(LIMIT + 1)));
+    }
+
+    #[test]
+    fn a_request_of_a_port_a_profile_or_a_stream_names_it_as_the_server_reads_it() {
+        // Oracle: pulse-server.c's do_set_port, do_set_profile and
+        // do_set_stream_volume and do_set_stream_mute at version 35.
+        let sent = packet(
+            &Request::Port(Direction::Output, String::from("s"), String::from("p")),
+            1,
+        );
+        assert!(payload(&sent).ends_with(&[
+            tag::U32,
+            0xff,
+            0xff,
+            0xff,
+            0xff,
+            b't',
+            b's',
+            0,
+            b't',
+            b'p',
+            0
+        ]));
+        let sent = packet(&Request::Profile(3, String::from("off")), 1);
+        assert!(payload(&sent).ends_with(&[tag::U32, 0, 0, 0, 3, b'N', b't', b'o', b'f', b'f', 0]));
+        let sent = packet(&Request::StreamVolume(Direction::Input, 4, vec![7]), 1);
+        assert!(payload(&sent).ends_with(&[tag::U32, 0, 0, 0, 4, b'v', 1, 0, 0, 0, 7]));
+        let sent = packet(&Request::StreamMute(Direction::Output, 4, false), 1);
+        assert!(payload(&sent).ends_with(&[tag::U32, 0, 0, 0, 4, b'0']));
+        let sent = packet(&Request::Close(Direction::Input, 6), 1);
+        assert!(payload(&sent).ends_with(&[tag::U32, 0, 0, 0, 1, tag::U32, 0, 0, 0, 6]));
+        // An output's peaks are its monitor's, and it is not kept awake.
+        let peaks = |direction| {
+            payload(&packet(
+                &Request::Peaks {
+                    direction,
+                    device: String::from("s"),
+                    application: String::from("a"),
+                },
+                1,
+            ))
+            .to_vec()
+        };
+        let output = peaks(Direction::Output);
+        assert!(output.windows(11).any(|window| window == b"ts.monitor\0"));
+        let input = peaks(Direction::Input);
+        assert!(input.windows(3).any(|window| window == b"ts\0"));
+        assert_eq!(output.len(), input.len() + 8);
+    }
+
+    #[test]
     fn a_descriptor_of_another_channel_or_too_long_is_refused() {
         let mut descriptor = [0_u8; DESCRIPTOR];
         descriptor[4..8].copy_from_slice(&3_u32.to_be_bytes());
@@ -1090,6 +1452,34 @@ mod tests {
         other.number(command::SET_CLIENT_NAME);
         other.number(INVALID);
         assert_eq!(read(&other.0), Ok(Packet::Other(command::SET_CLIENT_NAME)));
+        let mut asked = Written::default();
+        asked.number(command::REQUEST);
+        asked.number(INVALID);
+        asked.number(2);
+        asked.number(4096);
+        assert_eq!(
+            read(&asked.0),
+            Ok(Packet::Request {
+                channel: 2,
+                length: 4096
+            })
+        );
+        for (killed, direction) in [
+            (command::PLAYBACK_STREAM_KILLED, Direction::Output),
+            (command::RECORD_STREAM_KILLED, Direction::Input),
+        ] {
+            let mut ended = Written::default();
+            ended.number(killed);
+            ended.number(INVALID);
+            ended.number(2);
+            assert_eq!(
+                read(&ended.0),
+                Ok(Packet::Killed {
+                    direction,
+                    channel: 2
+                })
+            );
+        }
         assert_eq!(read(&[tag::U32, 0]), Err(Error::Short(1)));
         assert_eq!(read(&[tag::U8, 0]), Err(Error::Type(0, tag::U8, tag::U32)));
     }
@@ -1147,8 +1537,15 @@ mod tests {
                     name: String::from("monitor"),
                     description: String::from("monitor described"),
                     volumes: vec![NORM / 2, NORM],
+                    positions: vec![Position::FRONT_LEFT, Position::FRONT_RIGHT],
                     muted: true,
                     monitor: true,
+                    card: Some(3),
+                    ports: vec![Port {
+                        name: String::from("analog-output-speaker"),
+                        description: String::from("Speakers"),
+                        available: Availability::Yes,
+                    }],
                     port: Some(String::from("analog-output-speaker")),
                     form_factor: Some(String::from("internal")),
                 },
@@ -1156,8 +1553,15 @@ mod tests {
                     name: String::from("microphone"),
                     description: String::from("microphone described"),
                     volumes: vec![NORM],
+                    positions: vec![Position::FRONT_LEFT, Position::FRONT_RIGHT],
                     muted: false,
                     monitor: false,
+                    card: Some(3),
+                    ports: vec![Port {
+                        name: String::from("analog-output-speaker"),
+                        description: String::from("Speakers"),
+                        available: Availability::Yes,
+                    }],
                     port: Some(String::from("analog-output-speaker")),
                     form_factor: Some(String::from("internal")),
                 },
@@ -1171,76 +1575,31 @@ mod tests {
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert!(!sinks[0].monitor);
+        // A device of no card says none.
+        let mut cardless = written_device("virtual", &[NORM], false, INVALID);
+        let at = cardless
+            .windows(5)
+            .position(|window| window == [tag::U32, 0, 0, 0, 3])
+            .unwrap_or_else(|| panic!("no card"));
+        cardless[at + 1..at + 5].copy_from_slice(&INVALID.to_be_bytes());
+        let read = devices(&cardless, Direction::Output)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(read[0].card, None);
+        assert_eq!(
+            [0, 1, 2, 9].map(Availability::of),
+            [
+                Availability::Unknown,
+                Availability::No,
+                Availability::Yes,
+                Availability::Unknown
+            ]
+        );
         assert_eq!(devices(&[], Direction::Output), Ok(Vec::new()));
         // A list cut anywhere is refused, never read in part.
         let first = written_device("monitor", &[1, 2], true, 9).len();
         for end in 1..values.len() {
             if devices(&values[..end], Direction::Input).is_ok() {
                 // Only the end of the first device reads.
-                assert_eq!(end, first);
-            }
-        }
-    }
-
-    /// A server's source output, as `pulsecore/protocol-native.c` writes it
-    /// at version 35, its `application.id` `application` where there is one.
-    fn written_recording(application: Option<&str>) -> Vec<u8> {
-        let mut written = Written::default();
-        written.number(3);
-        written.none();
-        for index in [INVALID, 12, 7] {
-            written.number(index);
-        }
-        written
-            .0
-            .extend_from_slice(&[tag::SAMPLE_SPEC, 3, 1, 0, 0, 0xbb, 0x80]);
-        written.0.extend_from_slice(&[tag::CHANNEL_MAP, 1, 0]);
-        for _ in 0..2 {
-            written.0.push(tag::USEC);
-            written.0.extend_from_slice(&0_u64.to_be_bytes());
-        }
-        written.string("PipeWire");
-        written.string("PipeWire");
-        let mut properties = BTreeMap::new();
-        properties.insert(
-            String::from("media.class"),
-            String::from("Stream/Input/Audio"),
-        );
-        if let Some(application) = application {
-            properties.insert(String::from("application.id"), application.to_owned());
-        }
-        written.properties(&properties);
-        written.truth(false);
-        written.volumes(&[NORM]);
-        for truth in [false, true, true] {
-            written.truth(truth);
-        }
-        written.0.extend_from_slice(&[tag::FORMAT_INFO, tag::U8, 1]);
-        written.properties(&BTreeMap::new());
-        written.0
-    }
-
-    #[test]
-    fn a_list_of_recordings_is_read_whole_with_each_application() {
-        // Requirement: M22.12, the input shown while an application
-        // records. Technique: partition (an application named, none) and
-        // boundary (a list cut anywhere). Oracle: protocol-native.c's
-        // source_output_fill_tagstruct at version 35.
-        let mut values = written_recording(Some("org.example.Recorder"));
-        values.extend(written_recording(None));
-        assert_eq!(
-            recordings(&values),
-            Ok(vec![
-                Recording {
-                    application: Some(String::from("org.example.Recorder"))
-                },
-                Recording { application: None },
-            ])
-        );
-        assert_eq!(recordings(&[]), Ok(Vec::new()));
-        let first = written_recording(Some("org.example.Recorder")).len();
-        for end in 1..values.len() {
-            if recordings(&values[..end]).is_ok() {
                 assert_eq!(end, first);
             }
         }
@@ -1308,7 +1667,11 @@ mod tests {
             let _ = devices(&payload, Direction::Input);
             let _ = defaults(&payload);
             let _ = version(&payload);
-            let _ = recordings(&payload);
+            let _ = crate::streams::streams(&payload, true);
+            let _ = crate::streams::streams(&payload, false);
+            let _ = crate::cards::cards(&payload);
+            let _ = crate::streams::opened(&payload, true);
+            let _ = crate::streams::opened(&payload, false);
         }
 
         #[test]

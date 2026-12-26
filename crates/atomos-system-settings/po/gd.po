@@ -305,7 +305,39 @@ msgstr "Às-chur"
 msgid "_Output Device"
 msgstr ""
 
+msgid "_Configuration"
+msgstr ""
+
 msgid "O_utput Volume"
+msgstr ""
+
+msgid "_Balance"
+msgstr ""
+
+msgid "Fad_e"
+msgstr ""
+
+msgid "_Subwoofer"
+msgstr ""
+
+#, fuzzy
+msgid "Balance"
+msgstr "Cothro_m:"
+
+#, fuzzy
+msgid "Fade"
+msgstr "_Crìonadh:"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr ""
+
+msgid "Test Speakers"
+msgstr ""
+
+msgid "Select a Speaker"
 msgstr ""
 
 msgid "Output Device"
@@ -318,6 +350,9 @@ msgid "Input"
 msgstr "Ion-chur"
 
 msgid "_Input Device"
+msgstr ""
+
+msgid "Con_figuration"
 msgstr ""
 
 msgid "I_nput Volume"
@@ -336,6 +371,52 @@ msgid "Unmute"
 msgstr ""
 
 msgid "Volume"
+msgstr ""
+
+#, fuzzy
+msgid "Volume Levels"
+msgstr "Mùch an fhuaim"
+
+msgid "No Sound Playing"
+msgstr ""
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
 msgstr ""
 
 msgid "_Name"

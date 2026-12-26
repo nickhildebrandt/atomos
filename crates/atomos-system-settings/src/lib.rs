@@ -24,5 +24,6 @@ pub mod resources;
 pub mod row_item;
 pub mod settings;
 pub mod sources;
+pub mod speaker_test;
 pub mod varlink;
 pub mod window;

@@ -296,8 +296,38 @@ msgstr "Излаз"
 msgid "_Output Device"
 msgstr "_Излазни уређај"
 
+msgid "_Configuration"
+msgstr "_Подешавање"
+
 msgid "O_utput Volume"
 msgstr "Јачина звука на _излазу"
+
+msgid "_Balance"
+msgstr "_Равнотежа"
+
+msgid "Fad_e"
+msgstr "_Затишавање"
+
+msgid "_Subwoofer"
+msgstr "_Сабвуфер"
+
+msgid "Balance"
+msgstr "Равнотежа"
+
+msgid "Fade"
+msgstr "Избледи"
+
+msgid "Subwoofer"
+msgstr "Сабвуфер"
+
+msgid "_Test"
+msgstr "Про_ба"
+
+msgid "Test Speakers"
+msgstr "Провери звучнике"
+
+msgid "Select a Speaker"
+msgstr "Изабери звучник"
 
 msgid "Output Device"
 msgstr "Излазни уређај"
@@ -310,6 +340,9 @@ msgstr "Улаз"
 
 msgid "_Input Device"
 msgstr "_Улазни уређај"
+
+msgid "Con_figuration"
+msgstr "По_дешавање"
 
 msgid "I_nput Volume"
 msgstr "Јачина звука на _улазу"
@@ -328,6 +361,51 @@ msgstr "Појачај"
 
 msgid "Volume"
 msgstr "Јачина звука"
+
+msgid "Volume Levels"
+msgstr "Нивои јачине звука"
+
+msgid "No Sound Playing"
+msgstr "Није пуштен звук"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Назив"

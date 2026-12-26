@@ -53,7 +53,18 @@ headers of the files ported name Red Hat, Inc. (2010), William Jon McCann
 - `panels/sound/cc-sound-panel.c`, `cc-device-combo-row.c` and
   `cc-volume-slider.c` -> `sound`: the output and input groups, each its
   device and its volume, and upstream's words for a direction without
-  devices.
+  devices; and for the rest of the page (roadmap M22.137)
+  `cc-profile-combo-row.c` (the profiles of a device's card),
+  `cc-balance-slider.c`, `cc-fade-slider.c` and `cc-subwoofer-slider.c`
+  (the sliders and their ranges), `cc-level-bar.c` (the meters' key and
+  smoothing), `cc-output-test-wheel.c` and `cc-speaker-test-button.c` (the
+  speakers a test offers, their places and icons), and
+  `cc-volume-levels-page.c` and `cc-stream-row.c` (the applications'
+  volumes, upstream's filter of its own and pavucontrol's streams). The
+  speakers' names are libpulse's (`pa_channel_position_to_pretty_string`),
+  listed as the port's words since their catalogues are not upstream's;
+  the test's pink noise is the port's own, Paul Kellet's published
+  economy filter of white noise.
 - `panels/system/users/cc-user-page.c` -> `users`: the person's name and
   picture.
 - `panels/bluetooth/cc-bluetooth-panel.c` -> `bluetooth`: the radio's

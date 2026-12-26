@@ -295,8 +295,38 @@ msgstr "خروجی"
 msgid "_Output Device"
 msgstr "افزارهٔ _خروجی"
 
+msgid "_Configuration"
+msgstr "_پیکربندی"
+
 msgid "O_utput Volume"
 msgstr "حجم خرو_جی"
+
+msgid "_Balance"
+msgstr "_تعادل"
+
+msgid "Fad_e"
+msgstr "_محوی"
+
+msgid "_Subwoofer"
+msgstr "_ساب ووفر"
+
+msgid "Balance"
+msgstr "تعادل"
+
+msgid "Fade"
+msgstr "محوی"
+
+msgid "Subwoofer"
+msgstr "ساب ووفر"
+
+msgid "_Test"
+msgstr "_آزمون"
+
+msgid "Test Speakers"
+msgstr "آزمودن بلندگوها"
+
+msgid "Select a Speaker"
+msgstr "گزینش یک بلندگو"
 
 msgid "Output Device"
 msgstr "افزارهٔ خروجی"
@@ -309,6 +339,9 @@ msgstr "ورودی"
 
 msgid "_Input Device"
 msgstr "افزارهٔ _ورودی"
+
+msgid "Con_figuration"
+msgstr "_پیکربندی"
 
 msgid "I_nput Volume"
 msgstr "حجم ورو_دی"
@@ -327,6 +360,51 @@ msgstr "باصدا"
 
 msgid "Volume"
 msgstr "حجم صدا"
+
+msgid "Volume Levels"
+msgstr "سطوح حجم صدا"
+
+msgid "No Sound Playing"
+msgstr "هیچ صدایی پخش نمی‌شود"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_نام"

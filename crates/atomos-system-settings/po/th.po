@@ -295,8 +295,38 @@ msgstr "เสียงออก"
 msgid "_Output Device"
 msgstr "อุปกรณ์เสียง_ออก:"
 
+msgid "_Configuration"
+msgstr "_ตั้งค่า"
+
 msgid "O_utput Volume"
 msgstr "ความดังเสียง_ออก"
+
+msgid "_Balance"
+msgstr "_สมดุล"
+
+msgid "Fad_e"
+msgstr "เ_ฟด"
+
+msgid "_Subwoofer"
+msgstr "_ซับวูฟเฟอร์"
+
+msgid "Balance"
+msgstr "สมดุล"
+
+msgid "Fade"
+msgstr "เฟด"
+
+msgid "Subwoofer"
+msgstr "ซับวูฟเฟอร์"
+
+msgid "_Test"
+msgstr "_ทดสอบ"
+
+msgid "Test Speakers"
+msgstr "ทดสอบลำโพง"
+
+msgid "Select a Speaker"
+msgstr "เลือกลำโพง"
 
 msgid "Output Device"
 msgstr "อุปกรณ์เสียงออก"
@@ -309,6 +339,9 @@ msgstr "เสียงเข้า"
 
 msgid "_Input Device"
 msgstr "อุปกรณ์เสียง_เข้า"
+
+msgid "Con_figuration"
+msgstr "ตั้ง_ค่า"
 
 msgid "I_nput Volume"
 msgstr "ระดับเสียงเ_ข้า"
@@ -327,6 +360,51 @@ msgstr "เลิกปิดเสียง"
 
 msgid "Volume"
 msgstr "ความดัง"
+
+msgid "Volume Levels"
+msgstr "ระดับเสียง"
+
+msgid "No Sound Playing"
+msgstr "ไม่มีเสียงเล่นอยู่"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_ชื่อ"

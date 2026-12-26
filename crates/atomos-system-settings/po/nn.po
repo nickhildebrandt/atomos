@@ -301,8 +301,38 @@ msgstr "Utlyd"
 msgid "_Output Device"
 msgstr "_Utlyds­eining"
 
+msgid "_Configuration"
+msgstr "_Oppsett"
+
 msgid "O_utput Volume"
 msgstr "Utlyds­_volum"
+
+msgid "_Balance"
+msgstr "_Balanse"
+
+msgid "Fad_e"
+msgstr "Ov_ergang"
+
+msgid "_Subwoofer"
+msgstr "Ba_sshøgtalar"
+
+msgid "Balance"
+msgstr "Balanse"
+
+msgid "Fade"
+msgstr "Overgang"
+
+msgid "Subwoofer"
+msgstr "Basshøgtalar"
+
+msgid "_Test"
+msgstr "_Test"
+
+msgid "Test Speakers"
+msgstr "Test høgtalarar"
+
+msgid "Select a Speaker"
+msgstr "Vel høgtalar"
 
 msgid "Output Device"
 msgstr "Utlydseining"
@@ -315,6 +345,9 @@ msgstr "Innlyd"
 
 msgid "_Input Device"
 msgstr "_Innlyds­eining"
+
+msgid "Con_figuration"
+msgstr "Opp_sett"
 
 msgid "I_nput Volume"
 msgstr "Innlyds­_volum"
@@ -333,6 +366,51 @@ msgstr "Slå på lyd"
 
 msgid "Volume"
 msgstr "Volum"
+
+msgid "Volume Levels"
+msgstr "Volumnivå"
+
+msgid "No Sound Playing"
+msgstr "Ingen lyd vert spela"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Namn"

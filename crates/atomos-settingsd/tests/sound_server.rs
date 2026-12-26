@@ -256,8 +256,11 @@ fn the_server_s_sound_is_read_and_each_change_acknowledged_by_it() {
         );
         assert!(!journal.text().contains("refused"), "{}", journal.text());
     }
-    // A recording begun: the input shown; ended: hidden again.
-    let recording = daemon.recording("org.example.Recorder");
+    // A recording begun: the input shown; ended: hidden again. The
+    // breaker of a recording passed over by its name: a program that
+    // names itself the Settings, as any may, is shown recording all the
+    // same.
+    let recording = daemon.recording("de.ts13.atomos.SystemSettings");
     served_until(
         &mut connection,
         &mut journal,

@@ -297,8 +297,38 @@ msgstr "Έξοδος"
 msgid "_Output Device"
 msgstr "Συσκευή _εξόδου"
 
+msgid "_Configuration"
+msgstr "_Ρύθμιση"
+
 msgid "O_utput Volume"
 msgstr "Ένταση ε_ξόδου"
+
+msgid "_Balance"
+msgstr "_Ισοστάθμιση"
+
+msgid "Fad_e"
+msgstr "_Εξασθένηση"
+
+msgid "_Subwoofer"
+msgstr "_Subwoofer"
+
+msgid "Balance"
+msgstr "Ισοστάθμιση"
+
+msgid "Fade"
+msgstr "Εξασθένηση"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr "_Δοκιμή"
+
+msgid "Test Speakers"
+msgstr "Δοκιμή ηχείων"
+
+msgid "Select a Speaker"
+msgstr "Επιλογή ηχείου"
 
 msgid "Output Device"
 msgstr "Συσκευή εξόδου"
@@ -311,6 +341,9 @@ msgstr "Είσοδος"
 
 msgid "_Input Device"
 msgstr "Συσκευή ε_ισόδου"
+
+msgid "Con_figuration"
+msgstr "_Ρύθμιση"
 
 msgid "I_nput Volume"
 msgstr "Ένταση ει_σόδου"
@@ -329,6 +362,51 @@ msgstr "Κατάργηση σίγασης"
 
 msgid "Volume"
 msgstr "Ένταση"
+
+msgid "Volume Levels"
+msgstr "Επίπεδα έντασης"
+
+msgid "No Sound Playing"
+msgstr "Δεν γίνεται αναπαραγωγή ήχου"
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "Ό_νομα"

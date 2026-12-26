@@ -302,8 +302,40 @@ msgstr "Okuphumayo"
 msgid "_Output Device"
 msgstr ""
 
+#, fuzzy
+msgid "_Configuration"
+msgstr "Ukulingasa umumo wokuxhumana okuzimele"
+
 msgid "O_utput Volume"
 msgstr ""
+
+msgid "_Balance"
+msgstr "_Ukulingana"
+
+msgid "Fad_e"
+msgstr ""
+
+msgid "_Subwoofer"
+msgstr ""
+
+msgid "Balance"
+msgstr ""
+
+msgid "Fade"
+msgstr ""
+
+msgid "Subwoofer"
+msgstr ""
+
+msgid "_Test"
+msgstr "_Vivinya"
+
+msgid "Test Speakers"
+msgstr ""
+
+#, fuzzy
+msgid "Select a Speaker"
+msgstr "_Khetha"
 
 msgid "Output Device"
 msgstr ""
@@ -316,6 +348,10 @@ msgstr "Ukungenisa"
 
 msgid "_Input Device"
 msgstr ""
+
+#, fuzzy
+msgid "Con_figuration"
+msgstr "Ukulingasa umumo wokuxhumana okuzimele"
 
 msgid "I_nput Volume"
 msgstr ""
@@ -334,6 +370,52 @@ msgstr ""
 
 msgid "Volume"
 msgstr "Ivolumu"
+
+#, fuzzy
+msgid "Volume Levels"
+msgstr "Ukucisha ivolumu okwesikhashana"
+
+msgid "No Sound Playing"
+msgstr ""
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr ""

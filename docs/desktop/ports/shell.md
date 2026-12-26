@@ -278,9 +278,12 @@ so, gnome-shell's order.
   what was asked until the daemon announces it, never its call's answer,
   which can come after a later announcement. The output's slider shows
   with an output, its icon the headphones' where the daemon says
-  `OutputHeadphones`; the input's only while an application other than
-  the Settings or pavucontrol records (`_maybeShowInput`, the daemon's
-  `Recording`). The top bar shows the output's level icon
+  `OutputHeadphones`; the input's only while anything records (the
+  daemon's `Recording`) -- the Settings' level meter too, which keeps the
+  microphone open: upstream's `_maybeShowInput` passes over the volume
+  controls by the `application.id` each gives itself, which any program
+  can take to record unseen, so none is passed over here (block
+  soundpage2, 2026-12-26). The top bar shows the output's level icon
   (`level_icon`, `getIcon`'s thirds) between Do Not Disturb and the
   battery, and a scroll over it moves the volume 2 % a step
   (`scrolled`, `SLIDER_SCROLL_STEP`), over the icon alone as upstream's.

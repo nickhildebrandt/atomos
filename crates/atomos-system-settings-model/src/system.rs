@@ -81,6 +81,7 @@ pub fn view() -> View {
             key: "subpages",
             title: None,
             description: None,
+            header: Vec::new(),
             rows: vec![
                 row(Panel::DateTime, messages::DATE_TIME),
                 row(Panel::Users, messages::USERS),
@@ -113,6 +114,7 @@ pub fn about(release: &Release) -> View {
             key: "software",
             title: Some(Text::of(messages::SOFTWARE)),
             description: None,
+            header: Vec::new(),
             rows,
         }],
         status: None,

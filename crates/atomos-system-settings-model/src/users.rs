@@ -65,6 +65,7 @@ pub fn view(person: &Person) -> View {
                 key: "picture",
                 title: None,
                 description: None,
+                header: Vec::new(),
                 rows: vec![Row::new(
                     "picture",
                     Text::verbatim(&shown),
@@ -75,6 +76,7 @@ pub fn view(person: &Person) -> View {
                 key: "account",
                 title: None,
                 description: None,
+                header: Vec::new(),
                 rows: vec![
                     Row::new(
                         "name",

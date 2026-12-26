@@ -296,8 +296,38 @@ msgstr "ရလဒ်"
 msgid "_Output Device"
 msgstr ""
 
+msgid "_Configuration"
+msgstr ""
+
 msgid "O_utput Volume"
 msgstr ""
+
+msgid "_Balance"
+msgstr ""
+
+msgid "Fad_e"
+msgstr ""
+
+msgid "_Subwoofer"
+msgstr ""
+
+msgid "Balance"
+msgstr "ညီမျှ"
+
+msgid "Fade"
+msgstr "အရောင်မှိန်ခြင်း"
+
+msgid "Subwoofer"
+msgstr "Subwoofer"
+
+msgid "_Test"
+msgstr ""
+
+msgid "Test Speakers"
+msgstr "စပီကာများကို စမ်းသပ်ပါ"
+
+msgid "Select a Speaker"
+msgstr "စပီကာရွေးပါ"
 
 msgid "Output Device"
 msgstr "အထုတ်စက်"
@@ -309,6 +339,9 @@ msgid "Input"
 msgstr "အသွင်း"
 
 msgid "_Input Device"
+msgstr ""
+
+msgid "Con_figuration"
 msgstr ""
 
 msgid "I_nput Volume"
@@ -328,6 +361,51 @@ msgstr ""
 
 msgid "Volume"
 msgstr "အသံအတိုးအကျယ်"
+
+msgid "Volume Levels"
+msgstr "အသံထု အဆင့်များ"
+
+msgid "No Sound Playing"
+msgstr ""
+
+msgid "The level meter could not start"
+msgstr ""
+
+msgid "The speaker test could not start"
+msgstr ""
+
+msgid "Front Left"
+msgstr ""
+
+msgid "Front Left-of-center"
+msgstr ""
+
+msgid "Front Center"
+msgstr ""
+
+msgid "Mono"
+msgstr ""
+
+msgid "Front Right-of-center"
+msgstr ""
+
+msgid "Front Right"
+msgstr ""
+
+msgid "Side Left"
+msgstr ""
+
+msgid "Side Right"
+msgstr ""
+
+msgid "Rear Left"
+msgstr ""
+
+msgid "Rear Center"
+msgstr ""
+
+msgid "Rear Right"
+msgstr ""
 
 msgid "_Name"
 msgstr "_Nအမည်"
