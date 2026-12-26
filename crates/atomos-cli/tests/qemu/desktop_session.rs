@@ -395,6 +395,148 @@ fn the_starts_of_the_shell_s_parts_and_three_apps_measured() {
     );
 }
 
+/// What of the person's session wakes at a desktop with no app, at each
+/// turn of the bar clock's minute, and nothing else: the bar's process, by
+/// its unit, three times -- by its clock's timer; by the compositor's
+/// answer to the `wl_display.sync` Mesa's EGL asks after each commit under
+/// GTK's swap interval of nought, with the buffer let go; and by the frame
+/// callback GTK asks after every frame, at the flip -- and the compositor,
+/// woken by the bar's commit and by the kernel's event of the frame shown,
+/// twice (block restwakes, measured in QEMU on 2026-12-26, the same in each
+/// of three runs; the five a turn are 300 an hour). Each process is named
+/// as the rest names it, `<name> (<unit>)`: the bar by its unit, the
+/// compositor by its name, its scope being its login's.
+///
+/// **A bound against going back, not the rule met.** R22.5
+/// (docs/desktop/rules.md: at idle no process wakes more than once a
+/// minute) and SP-11 (every other desktop process at most 60 an hour) hold
+/// the bar to one a minute, 60 an hour; it wakes three times, 180 an hour.
+/// Whether the drawing exchange counts with its minute's one purpose is the
+/// owner's open question wk-1; the two answers' wakes are GTK's and Mesa's,
+/// a requirement on the project's own interface library (roadmap
+/// M22.456). Until it is answered the bound holds what is measured.
+const AT_A_TURN: [(&str, u64); 2] = [
+    ("(atomos-shell-panel.service)", 3),
+    ("atomos-composit (", 2),
+];
+
+/// What of the person's session wakes by a period of its own, not at the
+/// bar clock's turns, and how often a minute: the session manager, by
+/// systemd's watchdog -- its unit's `WatchdogSec=120s`, the service telling
+/// systemd it is alive at half of it, once a minute (since 38e3d57150, the
+/// session's answer for apps' inhibitions; measured on train C's pin on
+/// 2026-12-27: twice in a rest of 120 s, by a timer armed for 60,059 ms).
+/// R22.5 allows it the one a minute; whether a session service is watched
+/// by a beat at an idle desktop at all is roadmap M22.626's, its owner the
+/// session manager's. Not the trace's control: its beats keep no turn.
+const EVERY_MINUTE: [(&str, u64); 1] = [("(atomos-session-manager.service)", 1)];
+
+#[test]
+fn an_untouched_desktop_draws_nothing_and_its_session_wakes_at_most_its_measured_rate() {
+    // What wakes and draws at a desktop nobody touches, read from the
+    // kernel's trace (block restwakes): every app the session starts run
+    // and stopped, and once their ends have settled, held to its bounds: no
+    // frame but the bar clock's at each turn of its minute, and nothing of
+    // the session awake but the bar and the compositor that draw it
+    // (AT_A_TURN) and the session manager's watchdog beat (EVERY_MINUTE) --
+    // and the first two, each turn, as the trace's own control, which a
+    // trace that saw nothing would fail.
+    use acceptance::desktop_wakeups::{Class, jobs, rested};
+
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine(&at).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::desktop::the_session_s_apps_run(&machine, port, &key);
+    acceptance::desktop::every_app_stopped(&machine, port, &key);
+    // The apps' ends, and the root login's own manager the first rest
+    // starts, settle in a minute.
+    rested(port, &root, Duration::from_secs(60)).say("no app, settling");
+    let empty = rested(port, &root, Duration::from_secs(120));
+    empty.say("no app");
+    for job in jobs(port, &root) {
+        println!("RESTED no app: job {job}");
+    }
+    assert!(
+        !empty.lost,
+        "the kernel lost events of the rest: nothing is judged by it"
+    );
+    let turns = empty.turns();
+    let frames = u64::try_from(empty.frames.len()).unwrap_or(u64::MAX);
+    // A turn counted within a second of the rest's edges may have drawn
+    // outside it: one turn fewer than counted is seen for each, else every
+    // one.
+    let seen_at_least = turns.saturating_sub(empty.turns_at_its_edges());
+    assert!(
+        (seen_at_least..=turns).contains(&frames),
+        "the desktop drew {frames} frames in a rest its clock turned {turns} minutes in: {:?}",
+        empty.frames
+    );
+    let woken = empty.by_process(Class::Session);
+    // The rest's minutes, a part of one counted whole: a beat of a minute
+    // or longer comes at most that often in it.
+    let minutes = empty.lasted.as_secs().div_ceil(60);
+    for (process, count) in &woken {
+        let allowed = AT_A_TURN
+            .iter()
+            .find(|(name, _)| process.contains(name))
+            .map(|(_, at_a_turn)| at_a_turn * turns)
+            .or_else(|| {
+                EVERY_MINUTE
+                    .iter()
+                    .find(|(name, _)| process.contains(name))
+                    .map(|(_, every_minute)| every_minute * minutes)
+            })
+            .unwrap_or(0);
+        assert!(
+            *count <= allowed,
+            "{process} woke {count} times in a rest of {minutes} minutes its clock turned \
+             {turns} in, {allowed} allowed"
+        );
+    }
+    for (name, _) in AT_A_TURN {
+        let count: u64 = woken
+            .iter()
+            .filter(|(process, _)| process.contains(name))
+            .map(|(_, count)| count)
+            .sum();
+        assert!(
+            count >= seen_at_least,
+            "{name} woke {count} times in a rest its clock turned {turns} minutes in: \
+             the trace saw no turn"
+        );
+    }
+    let at_a_turn: u64 = AT_A_TURN.iter().map(|(_, count)| count).sum();
+    let every_minute: u64 = EVERY_MINUTE.iter().map(|(_, count)| count).sum();
+    println!(
+        "the session at an untouched desktop with no app: {} wakeups in {turns} turns of its \
+         minute, {} allowed; {} an hour at the rest's rate, {} at the allowed",
+        woken.values().sum::<u64>(),
+        at_a_turn * turns + every_minute * minutes,
+        empty.an_hour(Class::Session),
+        (at_a_turn + every_minute) * 60
+    );
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when what wakes and draws with every app open is in question (block restwakes)"]
+fn what_wakes_and_draws_with_every_app_open_measured() {
+    // Every app the session starts open and untouched, its wakers named by
+    // program, thread and source and its frames said, for the record: what
+    // an app a person sees draws is its own (block restwakes).
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine(&at).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::desktop::the_session_s_apps_run(&machine, port, &key);
+    acceptance::desktop_wakeups::rested(port, &root, Duration::from_secs(60))
+        .say("every app open, settling");
+    acceptance::desktop_wakeups::rested(port, &root, Duration::from_secs(120))
+        .say("every app open");
+}
+
 #[test]
 fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
     // Decision 0242: ada keeps a secret with secret-tool, libsecret's, and
