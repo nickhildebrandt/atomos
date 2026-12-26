@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "How a USB device is admitted to its driver, as PID 1, the USB admission service and the test daemon read it (decision 0310): the kernel's switches of the USB bus in sysfs, read and written through a handle of each device, and the Landlock domain the service lays on itself"
+description = "How a USB device is admitted to its driver, as PID 1, the USB admission service and the test daemon read it (decision 0310): the kernel's switches of the USB bus in sysfs, read and written through a handle of each device, the Landlock domain the service lays on itself, and its relay's account and socket"
 
 [package.metadata.atomos]
 # PID 1, the admission service and the test daemon all reach it.
@@ -16,6 +16,8 @@ domain = "machine"
 kind = "own"
 
 [dependencies]
+# The relay's socket is named in atomos's namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # The directories of the bus opened and read below their handle, and the
 # Landlock ruleset laid and `no_new_privs` set (decision 0125).
 atomos-syscall = { workspace = true }
