@@ -22,7 +22,7 @@ use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
 use crate::acceptance::building::{
-    enrolled_firmware, its_raw_disk, on_its_floor, output, started_from,
+    enrolled_firmware, its_raw_disk, on_what_it_needs, output, started_from,
 };
 use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
 use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
@@ -156,7 +156,7 @@ fn runs_on_without_its_secrets(at: &Path) {
     let machine = Machine::start(
         &enrolled_firmware(&at.join("keys"), &wrong),
         &wrong,
-        &on_its_floor(
+        &on_what_it_needs(
             at,
             machine::Machine {
                 memory: atomos_qemu::machine::mebibytes(2048),
@@ -551,7 +551,7 @@ fn behind(
     credentials: Vec<Credential>,
     capture: Option<Capture>,
 ) -> machine::Machine {
-    on_its_floor(
+    on_what_it_needs(
         at,
         machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),

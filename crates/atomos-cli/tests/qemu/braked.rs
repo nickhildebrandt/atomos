@@ -6,17 +6,24 @@
 //! blocked by the machine's own brake until four eyes release it; a plan
 //! approved by four eyes before letting the same burst pass; and a restart
 //! with the wall clock two days ahead neither resetting nor shortening the
-//! count. Each boots a machine of `acceptance::slots`.
+//! count. And on the one member of a site's cluster (decision 0097 as
+//! amended 2026-12-25, the machine an executor of `deletions`): a version
+//! that takes out eleven of the entries the running version keeps its
+//! workloads' data in blocked and said, nothing written; one that takes
+//! out ten written, counted and started. Each boots a machine of
+//! `acceptance::slots`.
 
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::tail;
 use crate::acceptance::slots::{
-    Braking, CO_SIGNER, Started, Updated, after_the_last, co_signer_key, held_with_the_updater,
-    until_said, updated_braked, writes_said,
+    Braking, CO_SIGNER, Laying, Started, Updated, after_the_last, co_signer_key,
+    held_with_the_updater, until_said, updated_braked, writes_said,
 };
+use crate::acceptance::slotted::{FLIPPED, MEMBER};
 use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
+use crate::common::fixtures::member_s_bucket;
 
 /// What `machine` said until the newest version started, where it is
 /// `update.after`, and once its boot after was reported.
@@ -42,7 +49,7 @@ fn pushed_and_blocked(update: &Updated, (machine, port): (&Machine, u16), versio
         .ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
-        publication.contains(&format!("flipped refused {version}: "))
+        publication.contains(&format!("{} refused {version}: ", update.slotted.machine()))
             && publication.contains("the velocity brake holds it"),
         "{publication}"
     );
@@ -75,8 +82,9 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
         granted: 6,
         co_signer: Some(&at),
         brake: "",
+        taken_out: 0,
     };
-    let update = updated_braked(&at, &braking);
+    let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
     let Started { machine, port } = update.started(&at);
     let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     held_with_the_updater(&said, &["updates:slot"]);
@@ -156,8 +164,9 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
         granted: 6,
         co_signer: Some(&at),
         brake: "",
+        taken_out: 0,
     };
-    let update = updated_braked(&at, &braking);
+    let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let (published, publication) = update.publishing_planned(port).ended(Timeout::Scenario);
@@ -219,8 +228,9 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
         granted: 0,
         co_signer: None,
         brake: "brake:\n  publications: [1/h]\n",
+        taken_out: 0,
     };
-    let update = updated_braked(&at, &braking);
+    let update = updated_braked(&at, (&FLIPPED, Laying::ByTheTest), &braking);
     let Started { machine, port } = update.started(&at);
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
@@ -258,7 +268,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     let (published, publication) = update.publishing_of(&image, port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
-        publication.contains(&format!("flipped refused {newest}: ")),
+        publication.contains(&format!("{} refused {newest}: ", update.slotted.machine())),
         "{publication}"
     );
     let blocked = plain(&machine.until(
@@ -278,4 +288,121 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
         tail(&blocked)
     );
     assert_eq!(writes_said(&blocked), 0, "written while blocked");
+}
+
+/// The member of [`MEMBER`] on a disk the installer wrote, with the
+/// partition of its pool, and a version of it to push that takes out the
+/// first `taken_out` of the twelve buckets the version installed keeps.
+fn a_member_taking_out(at: &std::path::Path, taken_out: usize) -> Updated {
+    let braking = Braking {
+        taken_out,
+        ..Braking::default()
+    };
+    updated_braked(at, (&MEMBER, Laying::ByTheInstaller), &braking)
+}
+
+/// The claims of a member that hold besides the updater's, as what it
+/// `said` of a boot reports -- the version it runs in its slot, and its
+/// cluster's: k3s running and its node ready, etcd's voters its one
+/// member, k3s's data its own -- and each of `claims` besides.
+fn held_as_a_member(said: &str, claims: &[&str]) {
+    let member = [
+        "updates:slot",
+        "k3s:running",
+        "k3s:ready",
+        "k3s:voters",
+        "storage:owned/var/lib/rancher/k3s",
+    ];
+    held_with_the_updater(said, &[&member[..], claims].concat());
+}
+
+/// How a member's velocity brake says the deletions of a publish of
+/// tester's that takes out the first `counted` of the member's buckets,
+/// nothing deleted before: each bucket named in the order a version keeps
+/// them, its count against decision 0097's limits of deletions -- ten an
+/// hour and twenty a day of one administrator, twice each of the project.
+/// Written out from the decision, never from the brake.
+fn deletions_said(counted: usize) -> String {
+    let buckets: Vec<String> = (1..=counted)
+        .map(|number| format!("bucket:{}", member_s_bucket(number)))
+        .collect();
+    format!(
+        "{counted} deletions by tester ({}): the actor's {counted} in the last hour of a limit of \
+         10 and {counted} in the last day of 20, the project's {counted} of 20 and {counted} of 40",
+        buckets.join(", ")
+    )
+}
+
+/// Verifies: REQ-UPDATE-237, REQ-UPDATE-95. Technique: boundary-value.
+/// Oracle: specification.
+#[test]
+fn a_member_s_version_that_takes_out_eleven_entries_is_blocked_and_said() {
+    // Decision 0097 as amended 2026-12-25, stage 3: the one member of a
+    // site's cluster, etcd's data on its pool, runs a version that keeps
+    // twelve buckets. A version that takes out eleven of them -- one past
+    // the hour's limit of ten deletions of one administrator -- is pushed:
+    // the publication says the machine refused it, and the machine that
+    // its brake holds the eleven deletions, each named, and keeps the
+    // version it runs, none of the new one's files asked for.
+    let at = workspace();
+    let update = a_member_taking_out(&at, 11);
+    let Started { machine, port } = update.started(&at);
+    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    held_as_a_member(&said, &[]);
+    let blocked = pushed_and_blocked(&update, (&machine, port), &update.after);
+    assert!(
+        blocked.contains(&deletions_said(11)),
+        "{}:\n{}",
+        deletions_said(11),
+        tail(&blocked)
+    );
+}
+
+/// Verifies: REQ-UPDATE-237, REQ-UPDATE-95. Technique: boundary-value.
+/// Oracle: specification.
+#[test]
+fn a_member_s_version_that_takes_out_ten_entries_is_written_counted_and_started() {
+    // Decision 0097 as amended 2026-12-25, stage 3: the same member, a
+    // version that takes out ten of its twelve buckets -- the hour's limit
+    // itself. It passes, said as half a limit reached with each deletion
+    // named, is written into the other slot, started and marked good, k3s
+    // ready again, and the publication waits for it. That etcd's data
+    // outlives the flip is the claim of its own this fixture is made for.
+    let at = workspace();
+    let update = a_member_taking_out(&at, 10);
+    let Started { machine, port } = update.started(&at);
+    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    held_as_a_member(&said, &[]);
+    let publishing = update.publishing(port);
+    let said = started_into_the_update(&machine, &update);
+    assert!(
+        said.contains(&format!(
+            "{} reaches half a limit of the velocity brake -- {}: it is written",
+            update.after,
+            deletions_said(10)
+        )),
+        "{}:\n{}",
+        deletions_said(10),
+        tail(&said)
+    );
+    // The breaker of the eleven's claim, on a machine's own words: these
+    // are what a brake that counts ten says -- the words of one that
+    // counts one entry too few of the eleven, the eleventh bucket left
+    // out, and writes it -- and the eleven's claim holds a machine to the
+    // eleven, every bucket named, which they never say.
+    assert!(!said.contains(&deletions_said(11)), "{}", tail(&said));
+    assert!(
+        !said.contains("the velocity brake holds its acts"),
+        "{}",
+        tail(&said)
+    );
+    held_as_a_member(
+        after_the_last(
+            &said,
+            &format!("atomos-init: the version is {}", update.after),
+        ),
+        &["updates:blessed"],
+    );
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(published, "{publication}");
 }

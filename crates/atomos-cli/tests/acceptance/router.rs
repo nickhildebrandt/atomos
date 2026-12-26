@@ -14,7 +14,7 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, reported, tail};
-use super::building::{built, built_answering, on_its_floor, started_from, wire};
+use super::building::{built, built_answering, on_what_it_needs, started_from, wire};
 use super::kept::vault_secret;
 use super::prober::the_prober_built;
 use super::projects::with_its_vault;
@@ -155,14 +155,14 @@ pub(crate) fn router_client_and_world_built(
 /// -- and told that the claims `failing_where_it_boots` fail where it boots
 /// (docs/boot/testd.md): started in its own directory, on the floor its
 /// image carries, as it runs the project's Management Plane
-/// ([`on_its_floor`]).
+/// ([`on_what_it_needs`]).
 pub(crate) fn the_router(
     at: &Path,
     own: &str,
     way_out: Network,
     failing_where_it_boots: &[&str],
 ) -> machine::Machine {
-    on_its_floor(
+    on_what_it_needs(
         at,
         machine::Machine {
             memory: atomos_qemu::machine::mebibytes(2048),

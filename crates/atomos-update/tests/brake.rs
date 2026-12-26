@@ -1381,14 +1381,14 @@ fn keeping(machine: &Machine, kept: usize) -> Declared {
     }
 }
 
-/// Requirement: roadmap M5.87 and decision 0097 -- an entry that keeps a
-/// workload's data, taken out of the version a machine runs, is a deletion
-/// the machine counts before it writes a byte, weighed by how many entries
-/// go, and blocked past the class's limit until approved. Technique:
-/// boundary value analysis at one actor's hour's limit of deletions, ten.
-/// Oracle: decision 0097's limits (`deletions 10 20 20 40`) -- the count
-/// at the limit passes, one more is blocked, and the entries kept or added
-/// count nothing.
+/// Verifies: REQ-UPDATE-237 (roadmap M5.87 and decision 0097) -- an entry
+/// that keeps a workload's data, taken out of the version a machine runs,
+/// is a deletion the machine counts before it writes a byte, weighed by how
+/// many entries go, and blocked past the class's limit until approved.
+/// Technique: boundary value analysis at one actor's hour's limit of
+/// deletions, ten. Oracle: decision 0097's limits (`deletions 10 20 20
+/// 40`) -- the count at the limit passes, one more is blocked, and the
+/// entries kept or added count nothing.
 #[test]
 fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() {
     for (removed, passes) in [(10, true), (11, false)] {

@@ -17,9 +17,7 @@ use atomos_update::release::{Stated, root_hash};
 use atomos_update::report::Boot;
 
 use crate::acceptance::booted::tail;
-use crate::acceptance::slots::{
-    PROJECT_AND_MACHINE, Started, Update, held_with_the_updater, until_said, updated,
-};
+use crate::acceptance::slots::{Started, Update, held_with_the_updater, until_said, updated};
 
 #[test]
 fn a_booted_image_says_through_its_os_release_link_the_version_its_signed_uki_states() {
@@ -63,7 +61,7 @@ fn the_report_says_the_root_hash_of_the_signed_command_line_as_its_sandboxed_rep
     let report = update.report(port);
     // Oracle: the signed command line and `.osrel` of the UKI the disk
     // starts, read here.
-    let (project, named) = PROJECT_AND_MACHINE;
+    let (project, named) = update.slotted.named;
     assert_eq!(
         (report.project.as_str(), report.machine.as_str()),
         (project, named)
