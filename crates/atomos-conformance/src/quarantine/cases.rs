@@ -888,7 +888,7 @@ pub(super) const SECURITY_BREAKERS: &[Pair] = &[
             (
                 "ci/quarantine.tsv",
                 list!(
-                    "atomos-syscall\tatomos_syscall\tnet::tests::one_card_alone_is_heard\t\
+                    "atomos-syscall/lib/atomos_syscall/net::tests::one_card_alone_is_heard\t\
                      src/x.rs:1: x\tfailed: 1\truns: 6\tcondition: c\tcaptured: a b\towner: o\t\
                      entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
                 ),
