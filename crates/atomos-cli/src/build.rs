@@ -388,6 +388,16 @@ fn ready(
     // authority's binding and the sockets', what the build makes of its own.
     let (claimed, (wants, made, handed)) =
         crate::claiming::bound(&display, &mut read, &binding, |read| {
+            // The project's CA root the binding found where it ends soon,
+            // said as it is found: only an administrator makes it anew
+            // (Q-485).
+            for warning in read
+                .lagging
+                .iter()
+                .filter(|warning| warning.entry.id == atomos_config::warnings::CA_ROOT_ENDING.id)
+            {
+                reading::warn(output, warning);
+            }
             // The machine's certificate of the authority just bound, issued
             // where none that holds is kept (decision 0268). What is said of
             // it -- a certificate that ends soon, shipped by a build no

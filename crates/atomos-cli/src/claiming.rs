@@ -62,10 +62,10 @@ impl<'a> Binding<'a> {
 /// `atomos build`, `atomos validate`, `atomos protection show` and `atomos
 /// coverage show` all make, so that the claims and the protection matrix
 /// one of them says are those the others say of the same files: the
-/// internal CA's root the machine trusts ([`reading::trusting`]), the project's SSH
+/// project's CA root the machine trusts ([`reading::trusting`]), the project's SSH
 /// host authority and the certificate kept for the machine
-/// ([`crate::ssh_hosts::bound`], whose finding of a certificate that ends
-/// soon is `read`'s), then what `made` makes, then the sockets the
+/// ([`crate::ssh_hosts::bound`]) -- whose findings of a root or a
+/// certificate that ends soon are `read`'s -- then what `made` makes, then the sockets the
 /// configuration names and those of the settings file
 /// ([`crate::machine::bound`]); its claims and matrix derived once, of the
 /// configuration as bound. Each of these changes what the image claims: a
@@ -92,8 +92,9 @@ pub(crate) fn bound<T>(
     made: impl FnOnce(&mut Read) -> Result<T, Error>,
 ) -> Result<(Claimed, T), Error> {
     let keys: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
-    reading::trusting(&mut read.config, &keys)?;
+    let ending = reading::trusting(&mut read.config, &keys)?;
     read.lagging = crate::ssh_hosts::bound(&mut read.config, &keys, &binding.machine_keys)?;
+    read.lagging.extend(ending);
     let made = made(read)?;
     crate::machine::bound(display, &mut read.config, binding.settings)?;
     Ok((derived(display, &read.config)?, made))
