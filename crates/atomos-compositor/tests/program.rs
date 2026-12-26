@@ -997,6 +997,41 @@ fn a_client_past_its_objects_is_told_no_memory_and_the_others_go_on() {
     );
 }
 
+/// Verifies: 0122, R22.32 (a client the protocol ends is said, and the
+/// others go on). Technique: state transition -- served, refused, gone.
+/// Oracle: wayland.xml, whose `wl_surface.error` 0 is `invalid_scale`.
+#[test]
+fn a_client_the_protocol_ends_is_said_with_the_error_s_name_and_the_others_go_on() {
+    let program = started();
+    let socket = program.runtime.path().join(&program.name);
+    let well = wayland_client::Connection::from_socket(
+        UnixStream::connect(&socket).expect("a connection"),
+    )
+    .expect("a client");
+    let mut queue = well.new_event_queue::<()>();
+    queue.roundtrip(&mut ()).expect("served");
+    let mut client = hostile(&socket);
+    // A surface (4), its buffer scale set to 0: `wl_surface.invalid_scale`.
+    client
+        .write_all(&[wire::message(3, 0, &[4]), wire::message(4, 8, &[0])].concat())
+        .expect("written");
+    assert_eq!(
+        round_trip_error(&mut client, 5),
+        Some((0, "the buffer scale must be 1 or more".to_owned()))
+    );
+    queue
+        .roundtrip(&mut ())
+        .expect("the other client still served");
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    let line = format!(
+        "<4>the client of process {} was disconnected for a protocol error: \
+         wl_surface.invalid_scale (0); it was told \"the buffer scale must be 1 or more\"\n",
+        this_process()
+    );
+    assert_eq!(said.matches(&line).count(), 1, "{said}");
+}
+
 #[test]
 fn on_a_session_bus_the_program_holds_its_name_and_answers() {
     let bus = Bus::start("compositor-interfaces");
