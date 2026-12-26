@@ -86,7 +86,8 @@ pub enum Error {
 /// profiles are every image's, atomos Setup's line made from the test's
 /// as a build makes it from the image's. What the test asks it is what the
 /// image carries; the daemon is `testd`, which needs the libraries of
-/// [`LINKS`] -- and so starts in every image that keeps them, which a test
+/// [`LINKS`] (its `libraries` in its manifest, held on the release's
+/// bytes) -- and so starts in every image that keeps them, which a test
 /// image is not made of where the build's record says it does not
 /// ([`lacking`]).
 ///
@@ -155,7 +156,8 @@ pub fn tested(shipped: &[u8], fitting: &TestFitting<'_>) -> Result<Vec<u8>, Erro
 }
 
 /// The libraries `testd` is linked against, each with Debian's package of
-/// it (its `tests/linked.rs` holds the program to them): the C library, the
+/// it (the `libraries` its manifest declares, which the effect stage holds
+/// the release's bytes of it to, are these): the C library, the
 /// GCC runtime the C library depends on, OpenSSL's, which systemd depends
 /// on, and libzstd, which OpenSSL's depends on and `testd` unpacks what a
 /// prober is handed with (`atomos_test_world::handed`) -- what every image
@@ -219,5 +221,14 @@ mod tests {
             [("libzstd.so.1", "libzstd1")]
         );
         assert_eq!(super::lacking(&kept(&[])), super::LINKS);
+    }
+
+    /// Verifies: REQ-TESTIMAGE-11. Technique: example. Oracle:
+    /// specification -- `testd`'s manifest, its `libraries`, which the effect
+    /// stage holds the release's bytes of it to (REQ-BUILD-15).
+    #[test]
+    fn what_testd_links_is_what_its_manifest_declares() {
+        let declared = atomos_programs::linkage("atomos-testd").expect("testd is shipped");
+        assert_eq!(declared.libraries, super::LINKS.map(|(library, _)| library));
     }
 }

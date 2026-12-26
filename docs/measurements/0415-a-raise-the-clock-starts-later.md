@@ -29,6 +29,11 @@ QEMU round's reloads ran the raise to its start limit).
 minimum's read by `Requisite=`, and stays active once it ran
 (`RemainAfterExit=yes`); the time module writes the target and its
 path unit (`PathExists=/run/atomos-time/synchronised`).
+**Amended 2026-12-26** ([decision 0207](../decisions/0207-the-time-service.md),
+amended the same day): the target is now reached by a waiter,
+`atomos-time-synchronised.service` (`atomos-time wait` with no bound,
+`OnSuccess=` the target), not by the mark and its path unit, which are
+gone; the raise's units and what this record measured of them stand.
 
 ## Setup
 

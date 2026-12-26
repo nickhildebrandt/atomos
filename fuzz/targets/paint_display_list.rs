@@ -464,7 +464,9 @@ fn exercise(data: &[u8]) {
     );
     assert!(
         tile.pixels
-            .chunks_exact(4)
+            .as_chunks::<4>()
+            .0
+            .iter()
             .all(|pixel| pixel[..3].iter().all(|&channel| channel <= pixel[3])),
         "a tile's pixels are premultiplied"
     );

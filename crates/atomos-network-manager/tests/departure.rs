@@ -900,10 +900,11 @@ fn taken_away(fake: &mut Fake, index: u32) {
 }
 
 proptest! {
-    // Each case is a converged gateway and up to a dozen of another's
-    // changes, each a pass: a hundred cases cover every change of every
-    // link many times over.
-    #![proptest_config(atomos_testkit::properties::with_cases(100))]
+    #![proptest_config(atomos_testkit::properties::with_cases(
+        100,
+        "Each case is a converged gateway and up to a dozen of another's changes, each a pass: a \
+        hundred cases cover every change of every link many times over."
+    ))]
 
     #[test]
     fn whatever_another_changes_only_what_a_down_took_is_written_again_and_each_departure_is_said_once(

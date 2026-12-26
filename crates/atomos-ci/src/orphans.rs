@@ -373,7 +373,8 @@ mod tests {
         .expect("read");
         let said = name_of(Pid::from_child(child.id()).expect("an ID"));
         drop(child.stdin.take());
-        child.wait().expect("ended");
+        atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+            .expect("ended");
         let line = format!("/bin/sh -c echo; read _ {long}");
         let cut: String = line.chars().take(LINE).collect();
         assert_eq!(said, format!("sh ({}: {cut})", child.id()));

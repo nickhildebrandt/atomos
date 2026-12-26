@@ -46,6 +46,9 @@ atomos-error = { workspace = true }
 atomos-keyring = { workspace = true }
 # The image tree a shipped image is delivered from.
 atomos-modulekit = { workspace = true }
+# The libraries testd's manifest declares, as atomos's one table of
+# programs holds them (REQ-BUILD-15): what `LINKS` is held to.
+atomos-programs = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

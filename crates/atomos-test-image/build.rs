@@ -34,10 +34,6 @@ fn main() {
         atomos_epoch::literal(derived.epoch)
     );
     print!("{}", epochs.instructions());
-    atomos_epoch::generate(
-        std::env::var_os("OUT_DIR").as_deref(),
-        "epoch.rs",
-        &generated,
-    )
-    .unwrap_or_else(|error| atomos_epoch::stop(&error, whose));
+    atomos_epoch::generate("epoch.rs", &generated)
+        .unwrap_or_else(|error| atomos_epoch::stop(&error, whose));
 }

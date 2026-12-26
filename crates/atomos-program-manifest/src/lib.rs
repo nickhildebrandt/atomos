@@ -23,7 +23,7 @@
 //! | --- | --- |
 //! | Identity | [`ProgramManifest::own`], [`User`], [`Root`], [`Pids`] |
 //! | Start and end | [`Kind`], [`Restart`], [`Stopped`], [`Patience`], [`Failing`], [`Succeeding`], [`Command`], [`Output`] |
-//! | Paths | [`Directories`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
+//! | Paths | [`Directories`], [`Entered`], [`GroupAccess`], [`Shown`], [`DevSeen`], and the manifest's own lists |
 //! | Devices, network, capabilities, clock, system calls | [`Device`], [`Session`], [`Network`], [`Prefix`], [`Group`], [`AddressFamily`], [`Capability`], [`ClockAccess`], [`SystemCalls`], [`Mounting`], [`Helpers`], [`Exception`] |
 //! | Resources | [`Limits`] |
 //! | The baseline | [`BASELINE`] |
@@ -55,7 +55,7 @@ pub use identity::{Pids, Root, Slice, User};
 pub use lifecycle::{
     Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart, Stopped, Succeeding,
 };
-pub use paths::{DevSeen, Directories, GroupAccess, Shown};
+pub use paths::{DevSeen, Directories, Entered, GroupAccess, Shown};
 pub use resources::Limits;
 pub use session::{
     MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
@@ -197,7 +197,9 @@ pub struct ProgramManifest {
     /// it picks what to kill for memory (`OOMScoreAdjust=`, `oom_score_adj`
     /// of proc(5)): `None` leaves it the system manager's own, 0; a person's
     /// session's programs say theirs, below what the person's service
-    /// manager gives the person's apps.
+    /// manager gives the person's apps; and the USB admission service is
+    /// passed over (-1000), since its end would open every gate (decision
+    /// 0310) -- its own memory bounded by its ceiling.
     pub oom_score_adjust: Option<i16>,
     /// Why a user of the moment that reaches ZFS, or may write a path beside
     /// its own directories, makes nothing that outlasts it -- one line, said

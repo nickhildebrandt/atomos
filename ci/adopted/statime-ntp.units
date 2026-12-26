@@ -1,5 +1,3 @@
-src/algorithm/
-src/clock.rs
 src/config.rs
 src/cookiestash.rs
 src/identifiers.rs

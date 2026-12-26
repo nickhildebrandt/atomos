@@ -9,18 +9,18 @@ use std::path::{Path, PathBuf};
 
 use atomos_config::expectations::{derive, traffic, wire};
 use atomos_qemu::machine::{self, Capture};
-use atomos_testkit::qemu::{Machine, enclosing, plain, workspace};
+use atomos_testkit::qemu::{Machine, enclosing, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::tail;
-use crate::acceptance::building::{built, enrolled_firmware};
+use crate::acceptance::booted::{reported_at, tail};
+use crate::acceptance::building::enrolled_firmware;
 use crate::acceptance::kept::vault_secret;
-use crate::acceptance::prober::{PROBER_CONFIGURATION, the_world, the_world_s_wire};
+use crate::acceptance::prober::{standing, the_prober_built, the_world, the_world_s_wire};
 use crate::acceptance::router::{
     UPLINK_CARD, WAY_OUT, WORLD_CARD, on_wires_alone, router_building, the_router,
     the_router_s_project,
 };
-use crate::acceptance::vm::{alone_in_a_project, assembled};
+use crate::acceptance::vm::assembled;
 
 /// Verifies: REQ-UNBOUND-6. Technique: scenario. Oracle: observation.
 ///
@@ -63,23 +63,15 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
     };
     on_wires_alone(&[&world_described, &router_described]);
 
-    let world = Machine::start(
-        &enrolled_firmware(&world_at.join("keys"), &world_at),
-        &world_at,
-        &world_described,
-    );
-    let standing = world.until(&["TESTD probing"], Timeout::Boot.duration());
-    assert!(
-        standing.contains("TESTD probing"),
-        "the prober did not stand as the router's world:\n{}",
-        tail(&standing)
-    );
+    let _world = standing(&world_at, &world_described);
     let mut router = Machine::start(
         &enrolled_firmware(&router_at.join("keys"), &router_at),
         &router_at,
         &router_described,
     );
-    let said = plain(&router.until(&["TESTD summary"], Timeout::Scenario.duration()));
+    // What its daemon answered on its own line, its first start's round
+    // whole to its summary.
+    let said = reported_at(&router, 0, Timeout::Scenario);
     for line in [
         // The cut: neither resolver reached over TLS.
         "TESTD failed dns:reaches/9.9.9.9 ",
@@ -91,7 +83,7 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
         assert!(said.contains(line), "{line}:\n{}", tail(&said));
     }
     router
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 
     let carried = nothing_in_the_clear_crossed(
@@ -107,15 +99,15 @@ fn a_router_whose_resolvers_refuse_it_from_its_first_boot_says_no_name_in_the_cl
 fn router_and_world_built(router_at: &Path, world_at: &Path) -> (PathBuf, String) {
     let (project, settings) = the_router_s_project(router_at);
     let router_file = std::thread::scope(|all| {
-        let world = all.spawn(|| {
-            let prober = alone_in_a_project(world_at, PROBER_CONFIGURATION);
-            built(world_at, &prober.display().to_string(), true, None);
-        });
+        let world = all.spawn(|| the_prober_built(world_at));
         let router = router_building(router_at, &project, &settings);
         world.join().expect("the prober built");
         router
     });
-    (router_file, vault_secret(&project, "passphrase_router"))
+    (
+        router_file,
+        vault_secret(&project, "machines/router/passphrase"),
+    )
 }
 
 /// The world handed to the prober in `world_at`, its resolvers -- every one
