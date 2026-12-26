@@ -61,6 +61,10 @@ atomos-error = { workspace = true }
 # own tests are held to, at an address of its own -- test code, never
 # shipped, as this program is.
 atomos-escl-simulator = { workspace = true }
+# The kernel's trace through tracefs, by the project's one recorder
+# (decision 0225): a desktop's rest traced in the guest as `trace-rest`,
+# its wakeups and frames -- test code, never shipped, as this program is.
+atomos-frametrace = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }

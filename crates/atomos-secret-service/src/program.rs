@@ -53,7 +53,6 @@ use atomos_journal::Priority;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
 
 use crate::service::{Caller, Outcome, Program, Service};
 use crate::store::{self, Store};
@@ -79,9 +78,6 @@ const PATIENCE: Duration = REPLY_TIMEOUT;
 /// How long a peer of the socket may take to authenticate: the loop waits
 /// for it.
 const AUTHENTICATION: Duration = Duration::from_secs(2);
-
-/// How long the loop waits for anything before it looks again.
-const IDLE: Duration = Duration::from_secs(60);
 
 /// The most connections to the provider's socket at once.
 pub const MOST_CONNECTIONS: usize = 64;
@@ -439,7 +435,9 @@ impl Serving<'_> {
         }
     }
 
-    /// Waits for the bus, the socket or a peer: which are ready.
+    /// Waits for the bus, the socket or a peer, for as long as none is
+    /// ready: the service has nothing to do by itself, so nothing but one
+    /// of them wakes it.
     fn wait(&self, listener: &UnixListener) -> Result<(bool, bool, Vec<u64>), Error> {
         let wanted = PollFlags::IN | PollFlags::HUP | PollFlags::ERROR;
         let mut watched = vec![
@@ -451,15 +449,9 @@ impl Serving<'_> {
                 .iter()
                 .map(|(_, peer, _)| PollFd::new(peer, wanted)),
         );
-        let idle = Timespec {
-            tv_sec: i64::try_from(IDLE.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: 0,
-        };
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut watched, Some(&idle))
-        })
-        .map_err(std::io::Error::from)
-        .map_err(Error::Unwaited)?;
+        atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut watched, None))
+            .map_err(std::io::Error::from)
+            .map_err(Error::Unwaited)?;
         let ready: Vec<bool> = watched.iter().map(|fd| !fd.revents().is_empty()).collect();
         let peers = self
             .peers

@@ -2237,6 +2237,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-escl-simulator",
+ "atomos-frametrace",
  "atomos-hardware",
  "atomos-http",
  "atomos-https",

@@ -21,6 +21,7 @@ pub(crate) mod desktop_menus;
 pub(crate) mod desktop_mode_set;
 pub(crate) mod desktop_overview;
 pub(crate) mod desktop_shell;
+pub(crate) mod desktop_wakeups;
 pub(crate) mod disclosure;
 pub(crate) mod frames;
 pub(crate) mod graphics_device;
