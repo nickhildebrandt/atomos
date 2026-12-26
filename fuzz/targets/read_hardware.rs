@@ -4,7 +4,10 @@
 //! read it (Q-318, §7: every parser boundary): what the kernel writes in
 //! each file of sysfs and efivarfs they read -- a memory block's size, a
 //! switch, a count, an ACPI device's address, a byte, an `NVMe` namespace's
-//! EUI-64, a device's `uevent`, the Secure Boot variables -- the list of
+//! EUI-64, a device's `uevent`, the Secure Boot variables, a disk's sector
+//! size, write cache and zones, a SCSI disk's declared zones, RAID level
+//! and address, an ATA disk's IDENTIFY, a disk's model against the list of
+//! drive-managed ones -- the list of
 //! processors online in `/sys/devices/system/cpu/online`, and the record
 //! the hardware unit leaves in `/run` for the writer, which reads it
 //! confined. The input's first byte chooses the reader, the rest is its
@@ -14,7 +17,7 @@
 //!
 //! Checksums: none.
 
-use atomos_hardware::{cpulist, inventory, sysfs};
+use atomos_hardware::{cpulist, disk, inventory, sysfs};
 
 /// One run: read the text with the reader the first byte chooses, and hold
 /// what is read to what it says.
@@ -65,6 +68,39 @@ fn exercise(data: &[u8]) {
                     .collect();
                 assert_eq!(said, eui);
             }
+            // A disk's queue, its SCSI device's words and its ATA
+            // IDENTIFY: each value read the text written again.
+            if let Some(size) = sysfs::sector_size(&text) {
+                assert!(size.is_power_of_two() && size >= 512);
+                assert_eq!(format!("{size}\n"), text);
+            }
+            if let Some(cache) = sysfs::write_cache(&text) {
+                let word = cache.word().replace('-', " ");
+                assert_eq!(format!("{word}\n"), text);
+            }
+            if let Some(zoned) = sysfs::zoned(&text) {
+                assert_eq!(if zoned { "host-managed\n" } else { "none\n" }, text);
+            }
+            if let Some(capability) = sysfs::zone_capability(&text) {
+                assert_eq!(format!("{}\n", capability.word()), text);
+            }
+            if let Some(volume) = sysfs::raid_level(&text) {
+                assert_eq!(volume, text != "N/A\n");
+            }
+            if let Some((host, channel, target, lun)) = sysfs::scsi_address(&text) {
+                assert_eq!(format!("{host}:{channel}:{target}:{lun}"), text);
+            }
+            if let Some(words) = sysfs::ata_identify(&text) {
+                let written: String = words
+                    .iter()
+                    .enumerate()
+                    .map(|(at, word)| {
+                        format!("{word:04x}{}", if (at + 1) % 8 == 0 { '\n' } else { ' ' })
+                    })
+                    .collect();
+                assert_eq!(written, text);
+            }
+            let _ = disk::listed(rest);
             if let Some(kind) = sysfs::device_type(&text) {
                 assert!(text.contains(&format!("DEVTYPE={kind}")));
             }

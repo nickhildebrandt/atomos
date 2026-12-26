@@ -444,6 +444,11 @@ fn hardware(machine: &Machine) -> u8 {
             read.ports.len()
         ),
     );
+    // Each disk as the record holds it: what the plan of the pools and a
+    // person reading the journal see of it, fact by fact.
+    for disk in &read.disks {
+        say(Priority::Info, format_args!("recorded {}", disk.line()));
+    }
     let mut held = true;
     if matches!(
         read.secure_boot,

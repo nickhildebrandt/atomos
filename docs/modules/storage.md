@@ -721,6 +721,78 @@ atomos's own, and a pool's partition is never shrunk to make them where it
 holds more than its room and a margin allow
 ([the installer](../planning/the-installer.md#a-disk-that-already-holds-other-systems)).
 
+### What each disk is
+
+The plan of a machine's pools (M19.17) starts from what its disks are, and
+one reader says it for the installer, `atomos install`, `atomos test` and
+the update's hardware unit alike: `atomos_hardware::disk`, over the kernel's
+own files under a root it is handed -- never a tool, never a guess (Q-507,
+[the specification](../specification/storage.md), REQ-STORAGE-341 to
+REQ-STORAGE-348). Each disk of the machine's own is one line of the
+machine's hardware record:
+
+```text
+disk sda 4000787030016 WD-WX12345 hdd 512/4096 write-back drive-managed-listed supported no-raid controller=0000:00:17.0 port=pci-0000:00:17.0-ata-1 model=WDC\x20WD40EFAX-68J
+disk nvme0n2 1000204886016 S64PNX0R123456 nvme 4096/4096 write-through not-reported not-reported no-raid namespace=0025385b21401235 controller=0000:01:00.0
+disk vda 21474836480 vd-serial-1 virtual host host host host host controller=0000:00:05.0
+disk vdb 42949672960 [vdb] virtual host host host host host controller=0000:00:06.0
+```
+
+- **Which disk**: its serial as udev spells it -- the one string the
+  record, atomos Setup's description of a disk, the installer and the
+  settings file all show (`atomos_hardware::serial`) -- and, beside it,
+  an `NVMe` namespace's own identifier (`namespace=`: its NGUID, else its
+  EUI-64, else its number), as the namespaces of one controller share its
+  serial. A disk that shows no serial is named by its kernel's name in
+  brackets (`[vdb]`), which no settings file names a disk by; where two
+  disks answer one serial, the installer refuses, naming each with its
+  namespace and size.
+
+- **Class**: `nvme` on a controller on PCI Express, `virtual` where another
+  machine provides the disk (virtio, Xen, Hyper-V, VMware's PVSCSI, an
+  `NVMe` fabric), else `hdd` or `ssd` as the kernel's `rotational` says.
+- **Sectors**, logical and physical: 512, 512e (`512/4096`) and 4Kn
+  (`4096/4096`), the pool's `ashift`.
+- **Write cache**: `write-through` where the disk has no volatile cache,
+  so every write it completes is on its medium. Power-loss protection is
+  in no file of the kernel's and no standard a disk answers: it is not
+  read.
+- **Zone model**: `host-managed` where the kernel zones the disk,
+  `host-aware` or `drive-managed` where the disk declares it,
+  `drive-managed-listed` where its model number is on Western Digital's
+  list of 2020-07-07 -- the one maker's list of exact numbers -- and
+  `not-reported` otherwise, never inferred from a family.
+- **Error recovery control**: whether an ATA disk can give up on a sector
+  in bounded time (IDENTIFY word 206), `not-reported` for any other disk.
+- **RAID**: `raid-volume` for a logical volume a RAID controller presents
+  in place of its disks, `raid-mode` behind a controller in RAID mode
+  (Intel's RST and VMD among them), `no-raid` otherwise; the controller
+  the disk hangs off, a fault domain, by its PCI address.
+- **Place**: the bay -- the enclosure's identifier and the slot's name, as
+  SCSI enclosure services link the disk -- else the port udev names it by;
+  a disk reached by several paths, a SAS disk on two ports, is one disk,
+  its other names its paths.
+
+Each fact is known, or says why it is not: `not-reported` where nothing
+the kernel shows says it, `unread` where its file cannot be read or says
+what no kernel writes -- the rest of the disk read all the same -- and
+`host` for a virtual disk, whose sectors, cache, zones, error recovery
+and RAID are its host's -- its class stays `virtual`, and zones its
+kernel enforces (`host-managed`) its own. A plan has no sector size of a
+virtual disk to lay its pool out by: the host's is unknown to the guest. Only what names a disk is required: a disk
+whose size or identity cannot be read refuses the reading. A namespace of
+no size is no disk. The installer finds the disks the settings name by
+the same serial, in udev's links (`atomos_installer::serial::found`).
+
+A bay implies its lights: the enclosure services create `fault` and
+`locate` for every slot they describe, writable, so a disk placed in a bay
+can be shown to the person who pulls it.
+
+Still open in this block: `NVMe`'s LBA formats, which are in no file of
+the kernel's (only the admin Identify command says them), and the one
+health word the storage screen shows, which is in no kernel file either:
+it is SMART's, read by M19.22's reader. ECC memory is its own block's.
+
 ## Declared ports
 
 None.

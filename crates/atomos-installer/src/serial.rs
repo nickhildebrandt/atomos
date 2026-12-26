@@ -12,10 +12,13 @@
 //! asked the disk -- `ata-CT250MX500SSD1_1904E1E50870`,
 //! `nvme-<model>_<serial>`, `scsi-3<identifier>`, `virtio-<serial>`,
 //! `usb-<vendor>_<model>_<serial>-0:0` -- where the serial `lsblk` shows
-//! is, also of a SATA disk in a USB enclosure; and in what the kernel shows ([`crate::device::serial_of`]):
-//! a virtio disk's own, a SCSI or SATA disk's unit serial number, an `NVMe`
-//! controller's, a USB device's -- also where nothing runs udev. Each as
-//! udev writes it, as a settings file names a disk. A link of a scheme that
+//! is, also of a SATA disk in a USB enclosure; and in what the kernel
+//! shows, by the one reader the machine's hardware record reads it by
+//! ([`atomos_hardware::serial::shown`]): a virtio disk's own, a SCSI or
+//! SATA disk's unit serial number, an `NVMe` controller's, a USB device's
+//! -- also where nothing runs udev. Each as udev spells it
+//! ([`atomos_hardware::serial::spelled`]), as the record writes it and a
+//! settings file names a disk. A link of a scheme that
 //! names no serial -- a WWN, an `NVMe` namespace's EUI-64, NGUID or UUID, a
 //! volume's UUID -- or a partition's is not read.
 //!
@@ -49,8 +52,9 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_hardware::serial::Shown;
+
 use crate::admission::{Found, Identity};
-use crate::device::KernelSerial;
 use crate::error::Error;
 
 /// Where udev names the disks by their serials.
@@ -126,7 +130,7 @@ impl Reader {
 #[derive(Debug, PartialEq, Eq, Default)]
 struct Serials {
     /// The kernel's, written as udev writes it.
-    kernel: Option<KernelSerial>,
+    kernel: Option<Shown>,
     /// The names of udev's links by a serial that lead to it, in order.
     links: Vec<String>,
 }
@@ -134,22 +138,31 @@ struct Serials {
 /// Whether udev's link `link` in `/dev/disk/by-id` names a disk by the
 /// serial `serial`: a link by a serial ([`serial_link`]) whose `ID_SERIAL`
 /// is the serial or ends in `_<serial>` -- a USB device's after its
-/// instance, `-0:0`, is taken off -- or, on `scsi`, is the serial after the
-/// one character of its kind, `3` for an NAA identifier (`scsi_id`).
+/// instance, `-0:0`, is taken off, an `NVMe` namespace's after its number,
+/// `_<nsid>`, which udev links every namespace of a controller by, all of
+/// whose serial is the controller's -- or, on `scsi`, is the serial after
+/// the one character of its kind, `3` for an NAA identifier (`scsi_id`).
 fn names(link: &str, serial: &str) -> bool {
     let Some((bus, id)) = serial_link(link) else {
         return false;
     };
-    let id = if bus == "usb" {
-        without_instance(id)
-    } else {
-        id
+    let ends_in = |id: &str| {
+        id == serial
+            || id
+                .strip_suffix(serial)
+                .is_some_and(|before| before.ends_with('_'))
     };
-    id == serial
-        || id
-            .strip_suffix(serial)
-            .is_some_and(|before| before.ends_with('_'))
-        || (bus == "scsi" && id.get(1..) == Some(serial))
+    match bus {
+        "usb" => ends_in(without_instance(id)),
+        "nvme" => {
+            ends_in(id)
+                || id
+                    .rsplit_once('_')
+                    .is_some_and(|(before, nsid)| digits(nsid) && ends_in(before))
+        }
+        "scsi" => ends_in(id) || id.get(1..) == Some(serial),
+        _ => ends_in(id),
+    }
 }
 
 /// The bus and the `ID_SERIAL` of `link`, where it is one of udev's links
@@ -192,7 +205,9 @@ fn digits(text: &str) -> bool {
 ///
 /// # Errors
 ///
-/// Links that cannot be read, or links that name it leading to two disks.
+/// Links that cannot be read, or links that name it leading to two disks
+/// -- two namespaces of one `NVMe` controller among them -- each named
+/// with its namespace and its size ([`path_namespace_and_size`]).
 pub fn found(serial: &str, sources: &Sources<'_>) -> Result<Option<PathBuf>, Error> {
     let by_id = sources.by_id;
     let entries = match std::fs::read_dir(by_id) {
@@ -219,14 +234,49 @@ pub fn found(serial: &str, sources: &Sources<'_>) -> Result<Option<PathBuf>, Err
         [] => Ok(None),
         [one] => Ok(Some(one.clone())),
         more => Err(Error::new(format!(
-            "{} disks have the serial {serial}: {}",
+            "{} disks have the serial {serial}: {} -- a settings file names a disk by its serial \
+             alone, so nothing has been written",
             more.len(),
             more.iter()
-                .map(|path| path.display().to_string())
+                .map(|path| path_namespace_and_size(path, sources))
                 .collect::<Vec<_>>()
                 .join(", ")
         ))),
     }
+}
+
+/// The disk at `disk` as a refusal names it: its path, its namespace
+/// ([`atomos_hardware::serial::namespace`]) and its size, read in the
+/// kernel's directory of the device of its name under `sources` -- or that
+/// neither is shown.
+fn path_namespace_and_size(disk: &Path, sources: &Sources<'_>) -> String {
+    let sys = disk.file_name().and_then(|name| {
+        std::fs::read_dir(sources.devices)
+            .ok()?
+            .filter_map(Result::ok)
+            .map(|entry| entry.path())
+            .find(|device| {
+                device
+                    .canonicalize()
+                    .is_ok_and(|real| real.file_name() == Some(name))
+            })
+    });
+    let namespace = sys
+        .as_deref()
+        .and_then(|sys| atomos_hardware::serial::namespace(sys).ok().flatten())
+        .map_or_else(
+            || "no namespace".to_owned(),
+            |namespace| format!("namespace {namespace}"),
+        );
+    let size = sys
+        .as_deref()
+        .and_then(|sys| std::fs::read_to_string(sys.join("size")).ok())
+        .and_then(|sectors| sectors.trim().parse::<u64>().ok())
+        .map_or_else(
+            || "its size not shown".to_owned(),
+            |sectors| format!("of {}", atomos_output::size(sectors.saturating_mul(512))),
+        );
+    format!("{} ({namespace}, {size})", disk.display())
 }
 
 /// The disk `found`, named for the serial `serial`, held to it by its
@@ -258,11 +308,13 @@ pub fn identified(
 fn serials_of(found: &Found, sources: &Sources<'_>) -> Serials {
     let identity = found.identity();
     let kernel = match identity {
-        Identity::Device(device) => crate::device::serial_of(&sources.devices.join(format!(
+        Identity::Device(device) => atomos_hardware::serial::shown(&sources.devices.join(format!(
             "{}:{}",
             atomos_syscall::fs::major(device),
             atomos_syscall::fs::minor(device)
-        ))),
+        )))
+        .ok()
+        .flatten(),
         Identity::Node(..) => None,
     };
     let mut links: Vec<String> = std::fs::read_dir(sources.by_id)
@@ -301,8 +353,8 @@ fn judged(
         )
     });
     let bridge = match &serials.kernel {
-        Some(KernelSerial::Disk(own)) if own == serial => return Ok(Identification::BySerial),
-        Some(KernelSerial::Disk(own)) => {
+        Some(Shown::Disk(own)) if own == serial => return Ok(Identification::BySerial),
+        Some(Shown::Disk(own)) => {
             return Err(Error::new(format!(
                 "{} is not the disk whose serial is {serial}: the kernel shows the serial \
                  {own}{} -- and nothing has been written: name the disk whose serial is {serial}, \
@@ -311,7 +363,7 @@ fn judged(
                 links.map_or_default(|links| format!(", and {links}"))
             )));
         }
-        Some(KernelSerial::Bridge(bridge)) => Some(bridge),
+        Some(Shown::Bridge(bridge)) => Some(bridge),
         None => None,
     };
     if bridge.is_some_and(|bridge| bridge == serial)
@@ -341,11 +393,12 @@ fn judged(
 mod tests {
     use std::path::Path;
 
+    use atomos_hardware::serial::Shown;
+
     use super::{
         Identification, Reader, Serials, Sources, found, identified, judged, names, serials_of,
     };
     use crate::admission::Found;
-    use crate::device::KernelSerial;
 
     #[test]
     fn a_link_names_the_serial_its_bus_writes_last_and_no_other() {
@@ -363,6 +416,7 @@ mod tests {
             "virtio-1904E1E50870",
             "mmc-SD32G_1904E1E50870",
             "ata-Disk-partner_1904E1E50870",
+            "nvme-Samsung_SSD_980_PRO_1TB_1904E1E50870_2",
         ] {
             assert!(names(link, "1904E1E50870"), "{link}");
         }
@@ -378,6 +432,14 @@ mod tests {
                 "another serial beginning with it",
             ),
             ("ata-31904E1E50870", "a kind's character on no SCSI link"),
+            (
+                "ata-CT250MX500SSD1_1904E1E50870_2",
+                "a namespace's number on no NVMe link",
+            ),
+            (
+                "nvme-Samsung_1904E1E50870_x",
+                "no namespace's number after it",
+            ),
             ("wwn-1904E1E50870", "a WWN, no serial"),
             ("nvme-eui.1904E1E50870", "a namespace's EUI-64"),
             ("nvme-uuid.1904E1E50870", "a namespace's UUID"),
@@ -390,6 +452,61 @@ mod tests {
         ] {
             assert!(!names(link, "1904E1E50870"), "{link}: {why}");
         }
+    }
+
+    /// Verifies: REQ-STORAGE-348. Technique: example. Oracle: specification.
+    #[test]
+    fn two_namespaces_of_one_serial_are_refused_each_by_its_namespace_and_size() {
+        // Requirement: where two disks answer one serial, the refusal names
+        // both, each with its namespace and size (the coordinator's ruling
+        // of 2026-12-27, option B). Technique: example -- an `NVMe`
+        // controller of two namespaces, which udev links as
+        // `nvme-<model>_<serial>` (the first) and `nvme-<model>_<serial>_<nsid>`
+        // (each); then one namespace alone, found by its serial. Oracle:
+        // systemd 257.13's 60-persistent-storage.rules and the kernel's
+        // `nsid` and `size`.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let (by_id, devices) = (at.join("by-id"), at.join("dev-block"));
+        for made in [&by_id, &devices, &at.join("dev")] {
+            std::fs::create_dir_all(made).expect("made");
+        }
+        let namespace = |name: &str, number: &str, sectors: &str, numbers: &str| {
+            let sys = at.join("sys/nvme0").join(name);
+            std::fs::create_dir_all(&sys).expect("made");
+            std::fs::write(sys.join("nsid"), format!("{number}\n")).expect("written");
+            std::fs::write(sys.join("size"), format!("{sectors}\n")).expect("written");
+            std::os::unix::fs::symlink(&sys, devices.join(numbers)).expect("a link");
+            let node = at.join("dev").join(name);
+            std::fs::write(&node, b"").expect("written");
+            node.canonicalize().expect("there")
+        };
+        let first = namespace("nvme0n1", "1", "1953525168", "259:0");
+        let second = namespace("nvme0n2", "2", "976773168", "259:1");
+        for (link, to) in [
+            ("nvme-Samsung_SSD_980_S64P", &first),
+            ("nvme-Samsung_SSD_980_S64P_1", &first),
+            ("nvme-Samsung_SSD_980_S64P_2", &second),
+        ] {
+            std::os::unix::fs::symlink(to, by_id.join(link)).expect("a link");
+        }
+        let sources = Sources {
+            by_id: &by_id,
+            devices: &devices,
+        };
+        let two = found("S64P", &sources).expect_err("two namespaces");
+        assert_eq!(
+            two.to_string(),
+            format!(
+                "2 disks have the serial S64P: {} (namespace 1, of 931.5 GiB), {} (namespace 2, of \
+                 465.8 GiB) -- a settings file names a disk by its serial alone, so nothing has \
+                 been written",
+                first.display(),
+                second.display()
+            )
+        );
+        std::fs::remove_file(by_id.join("nvme-Samsung_SSD_980_S64P_2")).expect("removed");
+        assert_eq!(found("S64P", &sources).expect("one"), Some(first));
     }
 
     #[test]
@@ -430,7 +547,9 @@ mod tests {
         assert_eq!(
             two.to_string(),
             format!(
-                "2 disks have the serial S1: {}, {}",
+                "2 disks have the serial S1: {} (no namespace, its size not shown), {} (no \
+                 namespace, its size not shown) -- a settings file names a disk by its serial \
+                 alone, so nothing has been written",
                 sdb.display(),
                 sdc.display()
             )
@@ -463,11 +582,11 @@ mod tests {
         // proves it otherwise (`ABC 123` and its link ending in `_123`
         // among them). The oracle is the rule and its exact words.
         let at = (Path::new("/dev/sdb"), Path::new("/dev/disk/by-id"));
-        let serials = |kernel: Option<KernelSerial>, links: &[&str]| Serials {
+        let serials = |kernel: Option<Shown>, links: &[&str]| Serials {
             kernel,
             links: links.iter().map(|link| (*link).to_owned()).collect(),
         };
-        let own = |serial: &str| Some(KernelSerial::Disk(serial.to_owned()));
+        let own = |serial: &str| Some(Shown::Disk(serial.to_owned()));
         let judge = |named, reader, read: &Serials| judged((named, reader), at, read);
         // 1. The kernel's own serial decides.
         for reader in [Reader::Person, Reader::Nobody] {
@@ -512,11 +631,11 @@ mod tests {
         // what shows; and under --yes, refused where a serial shows. The
         // oracle is the rule and its exact words.
         let at = (Path::new("/dev/sdb"), Path::new("/dev/disk/by-id"));
-        let serials = |kernel: Option<KernelSerial>, links: &[&str]| Serials {
+        let serials = |kernel: Option<Shown>, links: &[&str]| Serials {
             kernel,
             links: links.iter().map(|link| (*link).to_owned()).collect(),
         };
-        let bridge = |serial: &str| Some(KernelSerial::Bridge(serial.to_owned()));
+        let bridge = |serial: &str| Some(Shown::Bridge(serial.to_owned()));
         let judge = |named, reader, read: &Serials| judged((named, reader), at, read);
         // 2. None of its own: a link naming it, or the bridge's serial.
         for (kernel, links) in [
@@ -659,7 +778,7 @@ mod tests {
         assert_eq!(
             serials_of(&device, &sources),
             Serials {
-                kernel: Some(KernelSerial::Disk("DISK_B".to_owned())),
+                kernel: Some(Shown::Disk("DISK_B".to_owned())),
                 links: vec!["virtio-DISK_B".to_owned()],
             }
         );
@@ -695,15 +814,15 @@ mod tests {
             // however often it is written again, named by the link udev
             // makes of it on every bus, and never named by a link to a
             // serial that only begins with it.
-            let serial = crate::device::as_udev_writes(read.as_bytes());
+            let serial = atomos_hardware::serial::spelled(read.as_bytes());
             proptest::prop_assert_eq!(
-                crate::device::as_udev_writes(serial.as_bytes()),
+                atomos_hardware::serial::spelled(serial.as_bytes()),
                 serial.clone()
             );
             // A serial udev would read as a partition's link is none a
             // disk reports.
             proptest::prop_assume!(!serial.is_empty() && !serial.contains("-part"));
-            let model = crate::device::as_udev_writes(model.as_bytes());
+            let model = atomos_hardware::serial::spelled(model.as_bytes());
             for link in [
                 format!("ata-{model}_{serial}"),
                 format!("nvme-{model}_{serial}"),

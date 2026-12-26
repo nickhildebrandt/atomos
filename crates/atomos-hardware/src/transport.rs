@@ -90,9 +90,43 @@ pub fn nvme(disk: &Path) -> bool {
     })
 }
 
+/// The buses of a hypervisor's paravirtual devices, by the name sysfs gives
+/// each: virtio's, Xen's and Hyper-V's `VMBus`.
+const PARAVIRTUAL: [&str; 3] = ["virtio", "xen", "vmbus"];
+
+/// The drivers of a hypervisor's paravirtual storage controllers that are
+/// PCI functions on no paravirtual bus: VMware's PVSCSI.
+const PARAVIRTUAL_DRIVERS: [&str; 1] = ["vmw_pvscsi"];
+
+/// Whether the disk at `disk` -- its directory in sysfs -- is one another
+/// machine provides: a device on a paravirtual bus above it, or bound to a
+/// paravirtual controller's driver -- virtio's disks and SCSI host, Xen's
+/// block front end, Hyper-V's `storvsc`, VMware's PVSCSI -- or a namespace
+/// of an `NVMe` controller that is not on PCI Express, a fabric's
+/// ([`nvme`]). A disk QEMU or another hypervisor emulates as a disk of a
+/// real bus -- an AHCI port, an `NVMe` controller on PCI -- is the class
+/// it emulates.
+#[must_use]
+pub fn virtualised(disk: &Path) -> bool {
+    std::fs::canonicalize(disk).is_ok_and(|real| {
+        real.ancestors().any(|above| {
+            let paravirtual =
+                class(above).is_some_and(|name| PARAVIRTUAL.iter().any(|bus| name == *bus));
+            let lent = class(above).is_some_and(|name| name == "nvme" || name == "nvme-subsystem")
+                && !nvme(disk);
+            let driven = std::fs::read_link(above.join("driver"))
+                .ok()
+                .as_deref()
+                .and_then(Path::file_name)
+                .is_some_and(|driver| PARAVIRTUAL_DRIVERS.iter().any(|named| driver == *named));
+            paravirtual || lent || driven
+        })
+    })
+}
+
 /// The class or bus of the device at `device`, by the name of what its
 /// `subsystem` links to: none where it has no such link.
-fn class(device: &Path) -> Option<std::ffi::OsString> {
+pub(crate) fn class(device: &Path) -> Option<std::ffi::OsString> {
     std::fs::read_link(device.join("subsystem"))
         .ok()?
         .file_name()
@@ -106,18 +140,29 @@ fn on_pcie(controller: &Path) -> bool {
         .is_ok_and(|transport| transport.trim_end() == "pcie")
 }
 
-/// Whether the `NVMe` subsystem at `subsystem` is reached by controllers on
-/// PCI Express alone: one at least among the devices it links, each of
-/// those of the class `nvme` on it.
-fn every_path_on_pcie(subsystem: &Path) -> bool {
-    let controllers: Vec<std::path::PathBuf> = std::fs::read_dir(subsystem)
+/// The controllers of the `NVMe` subsystem at `subsystem`: the devices it
+/// links of the class `nvme`, where they are, in the byte order of their
+/// links' names.
+pub(crate) fn controllers(subsystem: &Path) -> Vec<std::path::PathBuf> {
+    let mut linked: Vec<std::fs::DirEntry> = std::fs::read_dir(subsystem)
         .into_iter()
         .flatten()
         .filter_map(Result::ok)
         .filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_symlink()))
+        .collect();
+    linked.sort_by_key(std::fs::DirEntry::file_name);
+    linked
+        .iter()
         .filter_map(|entry| std::fs::canonicalize(entry.path()).ok())
         .filter(|device| class(device).is_some_and(|name| name == "nvme"))
-        .collect();
+        .collect()
+}
+
+/// Whether the `NVMe` subsystem at `subsystem` is reached by controllers on
+/// PCI Express alone: one at least among the devices it links, each of
+/// those of the class `nvme` on it.
+fn every_path_on_pcie(subsystem: &Path) -> bool {
+    let controllers = controllers(subsystem);
     !controllers.is_empty() && controllers.iter().all(|controller| on_pcie(controller))
 }
 
@@ -125,7 +170,7 @@ fn every_path_on_pcie(subsystem: &Path) -> bool {
 mod tests {
     use std::path::Path;
 
-    use super::{external, nvme};
+    use super::{external, nvme, virtualised};
 
     /// A device under `root` at `path`, hanging off the bus `bus` where one
     /// is named, its disk's `removable` saying `removable`.
@@ -321,5 +366,77 @@ mod tests {
         );
         assert!(!nvme(&named));
         assert!(!nvme(&at.join("block/gone")));
+    }
+
+    /// Verifies: REQ-STORAGE-341. Technique: partition. Oracle: specification.
+    ///
+    /// A disk another machine provides, by the transport above it: virtio's
+    /// disk, Xen's block front end, Hyper-V's `VMBus`, a SCSI disk behind
+    /// VMware's PVSCSI and a namespace over a fabric are; an `NVMe`
+    /// namespace on PCI Express, a disk on an AHCI port, one on USB and a
+    /// path not there are not -- by the layouts of drivers/virtio,
+    /// drivers/xen, drivers/hv and drivers/nvme/host.
+    #[test]
+    fn a_disk_is_virtualised_by_the_paravirtual_transport_above_it() {
+        let root = tempfile::tempdir().expect("a directory");
+        let at = root.path();
+        let virtio = linked(
+            at,
+            "devices/pci0000:00/0000:00:07.0/virtio1/block/vda",
+            ("devices/pci0000:00/0000:00:07.0/virtio1", "virtio"),
+        );
+        assert!(virtualised(&virtio));
+        let xen = linked(
+            at,
+            "devices/vbd-51712/block/xvda",
+            ("devices/vbd-51712", "xen"),
+        );
+        assert!(virtualised(&xen));
+        let hyperv = linked(
+            at,
+            "devices/LNXSYSTM:00/VMBUS:00/f8b3781a-1e82-4818-a1c3-63d806ec15bb/host0/target0:0:0/0:0:0:0/block/sdc",
+            (
+                "devices/LNXSYSTM:00/VMBUS:00/f8b3781a-1e82-4818-a1c3-63d806ec15bb",
+                "vmbus",
+            ),
+        );
+        assert!(virtualised(&hyperv));
+        let pvscsi = linked(
+            at,
+            "devices/pci0000:00/0000:03:00.0/host2/target2:0:0/2:0:0:0/block/sdd",
+            (
+                "devices/pci0000:00/0000:03:00.0/host2/target2:0:0/2:0:0:0",
+                "scsi",
+            ),
+        );
+        let driver = at.join("bus/pci/drivers/vmw_pvscsi");
+        std::fs::create_dir_all(&driver).expect("made");
+        std::os::unix::fs::symlink(&driver, at.join("devices/pci0000:00/0000:03:00.0/driver"))
+            .expect("linked");
+        assert!(virtualised(&pvscsi));
+        let tcp = "devices/virtual/nvme-fabrics/ctl/nvme3";
+        controller(at, tcp, "tcp");
+        let lent = linked(at, &format!("{tcp}/nvme3n1"), (tcp, "nvme"));
+        assert!(virtualised(&lent));
+        let pci = "devices/pci0000:00/0000:00:04.0/nvme/nvme0";
+        controller(at, pci, "pcie");
+        let local = linked(at, &format!("{pci}/nvme0n1"), (pci, "nvme"));
+        assert!(!virtualised(&local));
+        let sata = linked(
+            at,
+            "devices/pci0000:00/0000:00:1f.2/ata1/host0/target0:0:0/0:0:0:0/block/sda",
+            (
+                "devices/pci0000:00/0000:00:1f.2/ata1/host0/target0:0:0/0:0:0:0",
+                "scsi",
+            ),
+        );
+        assert!(!virtualised(&sata));
+        let usb = linked(
+            at,
+            "devices/pci0000:00/0000:00:14.0/usb2/2-2/2-2:1.0/host7/target7:0:0/7:0:0:0/block/sdb",
+            ("devices/pci0000:00/0000:00:14.0/usb2/2-2", "usb"),
+        );
+        assert!(!virtualised(&usb));
+        assert!(!virtualised(&at.join("block/gone")));
     }
 }

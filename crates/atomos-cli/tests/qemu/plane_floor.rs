@@ -3,7 +3,8 @@
 //! The Management Plane's machine below its floor and on it (Q-513, decision
 //! 0099, roadmap M9.56): the vaulted fixture's machine, which runs its
 //! project's plane, booted from one build in 8 GiB with no `NVMe` disk and
-//! then on its floor.
+//! then on its floor, beside a disk of each class QEMU makes, which its
+//! hardware unit records (roadmap M19.16).
 
 use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
@@ -83,7 +84,7 @@ fn the_vaulted_machine_booted(
         ..described(&here)
     };
     let described = if floored {
-        on_what_it_needs(at, described)
+        with_the_disk_classes(&here, on_what_it_needs(at, described))
     } else {
         described
     };
@@ -103,7 +104,73 @@ fn the_vaulted_machine_booted(
     said
 }
 
-/// Verifies: REQ-PLANE-14, REQ-PLANE-15, REQ-BOOT-209, REQ-BOOT-213. Technique: boundary-value. Oracle: specification.
+/// `described` with a disk of each class QEMU makes beside its own (the
+/// research zfs-tuning §12.1): a SATA disk at QEMU's rotation rate, which
+/// says none and is counted rotating, and an `NVMe` namespace of native
+/// 4 KiB sectors; its virtio disk is the one it starts from. A flash disk
+/// on SATA waits for `atomos_qemu::machine::Disk` to say a rotation rate.
+fn with_the_disk_classes(here: &std::path::Path, described: machine::Machine) -> machine::Machine {
+    let mut held = described;
+    for (file, bus, block) in [
+        ("rotating.sata.raw", machine::Bus::Sata, machine::BLOCK),
+        ("native.nvme.raw", machine::Bus::Nvme, 4096),
+    ] {
+        let disk = here.join(file);
+        std::fs::File::create(&disk)
+            .and_then(|file| file.set_len(8 << 30))
+            .expect("a sparse disk");
+        let n = held.disks.len();
+        held.disks.push(machine::Disk {
+            block,
+            ..qemu::beside(&disk, bus, n)
+        });
+    }
+    held
+}
+
+/// The facts of each disk the machine's hardware unit recorded, as it
+/// says them (`atomos-update: recorded disk ...`): the words after the
+/// disk's name, its bytes and its identity.
+fn recorded_disks(said: &str) -> Vec<Vec<&str>> {
+    said.lines()
+        .filter_map(|line| {
+            line.split_once("atomos-update: recorded disk ")
+                .map(|(_, disk)| disk)
+        })
+        .map(|disk| disk.split(' ').skip(3).take(6).collect())
+        .collect()
+}
+
+/// The disk classes a QEMU machine has, read by its own kernel and the
+/// confined hardware unit: a rotating SATA disk `hdd` of 512-byte sectors
+/// whose error recovery is read from libata's IDENTIFY, an `NVMe`
+/// namespace of 4 KiB sectors `nvme`, its virtio disk `virtual` with every
+/// fact of its medium the host's -- no fact unread.
+fn the_disk_classes_are_recorded_as_the_kernel_shows_them(said: &str) {
+    let recorded = recorded_disks(said);
+    let with = |class: &str, sectors: &str| {
+        recorded
+            .iter()
+            .find(|facts| facts.first() == Some(&class) && facts.get(1) == Some(&sectors))
+            .unwrap_or_else(|| panic!("no {class} disk of {sectors} recorded: {recorded:?}"))
+    };
+    let sata = with("hdd", "512/512");
+    assert!(
+        ["supported", "unsupported"].contains(&sata[4]),
+        "the SATA disk's IDENTIFY unread: {sata:?}"
+    );
+    with("nvme", "4096/4096");
+    assert_eq!(
+        with("virtual", "host").as_slice(),
+        ["virtual", "host", "host", "host", "host", "host"]
+    );
+    assert!(
+        recorded.iter().flatten().all(|fact| *fact != "unread"),
+        "a fact unread: {recorded:?}"
+    );
+}
+
+/// Verifies: REQ-PLANE-14, REQ-PLANE-15, REQ-BOOT-209, REQ-BOOT-213, REQ-STORAGE-341, REQ-STORAGE-342, REQ-STORAGE-344. Technique: boundary-value, partition. Oracle: specification.
 #[test]
 fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not() {
     // Q-513 through decision 0099, by the comparison the installer, `atomos
@@ -148,6 +215,7 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
 
     let floored = the_vaulted_machine_booted(&at, "floored", &own, (8192, true));
     the_early_units_share_one_figure(&floored, "floored");
+    the_disk_classes_are_recorded_as_the_kernel_shows_them(&floored);
     for claim in HARDWARE {
         assert!(
             claim_held(&floored, claim),

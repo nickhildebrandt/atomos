@@ -753,7 +753,7 @@ entered by the block that adds it.
 | Q-504 | - | in force | REQ-DOCUMENT-6, REQ-DOCUMENT-7; owed: DOCS |
 | Q-505 | - | in force | REQ-SIGN-104, REQ-UPDATE-147; owed: IMAGE, INSTALL |
 | Q-506 | - | in force | REQ-UPDATE-124, REQ-UPDATE-125, REQ-UPDATE-157, REQ-UPDATE-161, REQ-UPDATE-163, REQ-UPDATE-169, REQ-UPDATE-170, REQ-UPDATE-172 |
-| Q-507 | amended by Q-518 | in force | owed: STORAGE |
+| Q-507 | amended by Q-518 | in force | REQ-STORAGE-341, REQ-STORAGE-342, REQ-STORAGE-343, REQ-STORAGE-344, REQ-STORAGE-345, REQ-STORAGE-346, REQ-STORAGE-347, REQ-STORAGE-348; owed: STORAGE |
 | Q-508 | - | in force | REQ-BOOT-138; owed: STORAGE, INSTALL |
 | Q-509 | - | in force | owed: STORAGE |
 | Q-510 | - | in force | owed: STORAGE |
@@ -2066,7 +2066,7 @@ entered by the block that adds it.
 | M19.13 | amended 2026-12-22 | superseded by M19.3 | owed: STORAGE |
 | M19.14 | amended 2026-12-16 | in force | owed: STORAGE, RELEASE |
 | M19.15 | amended 2026-12-21 | in force | REQ-UPDATE-85; owed: STORAGE |
-| M19.16 | - | in force | owed: STORAGE, INSTALL |
+| M19.16 | amended 2026-12-26 | in force | REQ-STORAGE-341, REQ-STORAGE-342, REQ-STORAGE-343, REQ-STORAGE-344, REQ-STORAGE-345, REQ-STORAGE-346, REQ-STORAGE-347, REQ-STORAGE-348; owed: INSTALL |
 | M19.17 | amended 2026-12-20 | in force | owed: STORAGE |
 | M19.18 | - | in force | owed: STORAGE |
 | M19.19 | amended 2026-12-20 | in force | owed: STORAGE, CONFIG |
