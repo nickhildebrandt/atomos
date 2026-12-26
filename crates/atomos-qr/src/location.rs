@@ -31,6 +31,25 @@ pub(crate) struct Location {
     pub(crate) homography: Homography,
 }
 
+/// How well an image holds a symbol's function patterns, nine points a
+/// module: the points as the standard places them less those unlike, out
+/// of the points that lie in the image.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct Conformity {
+    /// The points as expected less those not, from minus `most` to `most`.
+    agreement: i64,
+    /// The points that lie in the image; nought where none does.
+    most: i64,
+}
+
+impl Conformity {
+    /// The two shares compared: `agreement / most` against the other's, by
+    /// their products, exact.
+    pub(crate) fn compared(self, other: Self) -> std::cmp::Ordering {
+        (self.agreement * other.most).cmp(&(other.agreement * self.most))
+    }
+}
+
 /// The most homographies of one image refined, and grids sampled through
 /// them -- one for each place of a group's alignment pattern tried, a
 /// place tried only where the ones before it gave no grid that holds what
@@ -153,6 +172,26 @@ impl Location {
         }
         Matrix::new(side, modules)
     }
+
+    /// How well the image holds the symbol's function patterns here -- its
+    /// timing patterns, finder patterns and alignment patterns, the
+    /// measure its homography was refined by --: their agreement, from
+    /// minus to plus its most, and that most, nine points a module.
+    pub(crate) fn conformity(&self, raster: &Raster) -> Conformity {
+        agreement(raster, &self.homography, &pattern_modules(self.version))
+    }
+
+    /// Whether `point` lies on the symbol's modules: its place through the
+    /// homography within the symbol's side from its outer corner. The
+    /// homography maps the square of the modules one to one onto the
+    /// quadrilateral the image shows them in, so a point covered is one
+    /// inside that quadrilateral.
+    pub(crate) fn covers(&self, point: Point) -> bool {
+        let side = module_place(versions::side(self.version));
+        let (u, v) = self.homography.preimage_of(point);
+        // A point without a preimage, not a number, is in no range.
+        (0.0..=side).contains(&u) && (0.0..=side).contains(&v)
+    }
 }
 
 /// A module's place as a coordinate; a symbol has at most 177 a side.
@@ -194,12 +233,23 @@ pub(crate) struct Placement {
     corners: [Point; 3],
     /// The places of its alignment pattern, in the order they are tried.
     alignments: Vec<Point>,
+    /// Whether both lines between its finder patterns change as a timing
+    /// pattern does, not only the one it is measured by.
+    timed_both: bool,
 }
 
 impl Placement {
     /// How many places of its alignment pattern it has.
     pub(crate) fn places(&self) -> usize {
         self.alignments.len()
+    }
+
+    /// Whether both lines between its finder patterns change as a timing
+    /// pattern does ([`TIMING_SHARE`]) -- a symbol has two timing
+    /// patterns (ISO/IEC 18004:2015 6.3.5) --, not only the one of the
+    /// larger count.
+    pub(crate) fn has_both_timing_patterns(&self) -> bool {
+        self.timed_both
     }
 
     /// The symbol with its alignment pattern at the place `place`: the
@@ -266,7 +316,7 @@ pub(crate) fn placed(
         rotated(corner, origin, direction)?,
         rotated(last, origin, direction)?,
     ];
-    let version = measured_version(raster, &group, budget)?;
+    let (version, timed_both) = measured_version(raster, &group, budget)?;
     // The alignment pattern's place, estimated where the outer edges of
     // the first and the last pattern meet.
     let estimate = intersection(
@@ -298,6 +348,7 @@ pub(crate) fn placed(
             group[0].corners[0],
         ],
         alignments: found,
+        timed_both,
     })
 }
 
@@ -328,17 +379,19 @@ fn rotated(
 }
 
 /// The version the timing patterns between the three finder patterns
-/// measure: the light and dark modules along the line between the
-/// corner's inner ring and each other's counted, and the larger count
-/// taken to the nearest version, each pixel crossed taken from `budget`'s
-/// pixels of the lines.
-/// `None` where a line's end lies outside the image, the budget runs out
-/// or the count is no version's.
+/// measure, and whether both lines change as a timing pattern does: the
+/// light and dark modules along the line between the corner's inner ring
+/// and each other's counted, and the larger count taken to the nearest
+/// version, each pixel crossed taken from `budget`'s pixels of the lines.
+/// `None` where a line's end lies outside the image, the budget runs out,
+/// the line of the larger count changes at fewer than [`TIMING_SHARE`] of
+/// the modules it crosses or at more than its inverse -- no timing
+/// pattern --, or the count is no version's.
 fn measured_version(
     raster: &Raster,
     group: &[FinderPattern; 3],
     budget: &mut SearchBudget,
-) -> Option<u8> {
+) -> Option<(u8, bool)> {
     let (width, height) = (raster.width(), raster.height());
     let below = group[0].homography.image_of(6.5, 0.5)?;
     let corner = group[1].homography.image_of(6.5, 6.5)?;
@@ -346,14 +399,67 @@ fn measured_version(
     for end in [below, corner, beside] {
         end.pixel(width, height)?;
     }
-    let count = transitions(raster, corner, beside, budget)?
-        .max(transitions(raster, corner, below, budget)?);
+    // A module's width along a line, from a pattern's own seven: its
+    // corners are the outermost pixels of its ring, which spans one pixel
+    // more than the distance between them.
+    let pattern_module = |pattern: &FinderPattern, across: bool| -> Option<f64> {
+        let (start, end) = if across {
+            ((0.0, 6.5), (7.0, 6.5))
+        } else {
+            ((6.5, 0.0), (6.5, 7.0))
+        };
+        let span = distance(
+            pattern.homography.image_of(start.0, start.1)?,
+            pattern.homography.image_of(end.0, end.1)?,
+        );
+        Some((span + 1.0) / 7.0)
+    };
+    let mut count = 0;
+    let mut share = 0.0;
+    let mut timed_both = true;
+    for (end, other, across) in [(beside, &group[2], true), (below, &group[0], false)] {
+        let crossed = transitions(raster, corner, end, budget)?;
+        let module = pattern_module(&group[1], across)?.midpoint(pattern_module(other, across)?);
+        let changes = f64::from(u32::try_from(crossed).unwrap_or(u32::MAX));
+        let crossed_share = changes / (distance(corner, end) / module);
+        timed_both &= (TIMING_SHARE..=1.0 / TIMING_SHARE).contains(&crossed_share);
+        if crossed >= count {
+            count = crossed;
+            share = crossed_share;
+        }
+    }
+    if !(TIMING_SHARE..=1.0 / TIMING_SHARE).contains(&share) {
+        return None;
+    }
     // The timing pattern of a symbol of side s crosses s - 13 changes; the
     // version is the nearest whole one below.
     let version = u8::try_from(count.checked_sub(2)? / 4).ok()?;
     (1..=versions::HIGHEST)
         .contains(&version)
-        .then_some(version)
+        .then_some((version, timed_both))
+}
+
+/// The least share of the modules between two finder patterns' inner
+/// rings a timing line changes at, and the inverse the most. A timing
+/// pattern alternates module by module (ISO/IEC 18004:2015 6.3.5), so its
+/// line changes at every one; a line through data, or across two
+/// symbols, at about every other; one across a finer texture than the
+/// modules, at more than one. Three patterns whose line of the larger
+/// count changes at fewer, or at more than the inverse, are refused before
+/// their alignment pattern is searched for -- the lattice of finder
+/// patterns of measurement 0331, on a checkerboard of pixels, is no
+/// longer searched --; the first pass takes only groups both of whose
+/// lines change so ([`Placement::has_both_timing_patterns`]). Groups of a symbol's
+/// finder-like shapes, or across two symbols, thus leave the reading's
+/// refinements to the symbols: two of versions 35 and 37, turned by half
+/// a turn six modules apart, lost all 32 to the groups across them and
+/// neither was read. In measurement 0331's corpus and photographs no
+/// symbol is refused.
+const TIMING_SHARE: f64 = 0.75;
+
+/// The distance between two points, in pixels.
+fn distance(from: Point, to: Point) -> f64 {
+    (f64::from(to.x) - f64::from(from.x)).hypot(f64::from(to.y) - f64::from(from.y))
 }
 
 /// How often the pixel changes along the line from `from` to `to`, each
@@ -477,14 +583,15 @@ impl SpanVisitor for LeftMost {
 /// per cent of it at first, halved after each of five passes -- and the
 /// move kept where it raises the agreement.
 fn refined(raster: &Raster, mut homography: Homography, version: u8) -> Homography {
-    let mut best = agreement(raster, &homography, version);
+    let modules = pattern_modules(version);
+    let mut best = agreement(raster, &homography, &modules).agreement;
     let mut steps = homography.0.map(|coefficient| coefficient * 0.02);
     for _ in 0..5 {
         for (index, step) in steps.iter().enumerate() {
             for change in [-*step, *step] {
                 let old = homography.0[index];
                 homography.0[index] = old + change;
-                let trial = agreement(raster, &homography, version);
+                let trial = agreement(raster, &homography, &modules).agreement;
                 if trial > best {
                     best = trial;
                 } else {
@@ -499,23 +606,28 @@ fn refined(raster: &Raster, mut homography: Homography, version: u8) -> Homograp
     homography
 }
 
-/// How well the image agrees with the patterns of the version seen
-/// through `homography`: the timing patterns, the three finder patterns
-/// and every alignment pattern, each module counted up where it is as
-/// expected and down where it is not.
-fn agreement(raster: &Raster, homography: &Homography, version: u8) -> i64 {
+/// A module of a symbol's function patterns, `(column, row)`, and what it
+/// is: 1 dark, -1 light.
+type PatternModule = (i32, i32, i64);
+
+/// The modules of the function patterns of `version` -- its timing
+/// patterns, its three finder patterns and every alignment pattern --, each
+/// with what it is.
+fn pattern_modules(version: u8) -> Vec<PatternModule> {
     let side = i32::from(versions::side_u16(version));
-    let mut score = 0;
+    let mut modules = Vec::new();
     for module in 0..side - 14 {
         // The timing patterns start light at module 7: odd modules dark.
         let expected = if module % 2 == 1 { 1 } else { -1 };
-        score += expected * cell(raster, homography, module + 7, 6);
-        score += expected * cell(raster, homography, 6, module + 7);
+        modules.push((module + 7, 6, expected));
+        modules.push((6, module + 7, expected));
     }
     for (x, y) in [(0, 0), (side - 7, 0), (0, side - 7)] {
-        score += cell(raster, homography, x + 3, y + 3) + ring(raster, homography, x + 3, y + 3, 1)
-            - ring(raster, homography, x + 3, y + 3, 2)
-            + ring(raster, homography, x + 3, y + 3, 3);
+        // The stone, its centre and the ring around it; the light ring
+        // around the stone; the dark ring outermost.
+        for (radius, expected) in [(0, 1), (1, 1), (2, -1), (3, 1)] {
+            ring(&mut modules, (x + 3, y + 3), radius, expected);
+        }
     }
     let centres: Vec<i32> = versions::version(version)
         .map_or(&[][..], |held| held.alignment)
@@ -523,46 +635,66 @@ fn agreement(raster: &Raster, homography: &Homography, version: u8) -> i64 {
         .filter_map(|centre| i32::try_from(*centre).ok())
         .collect();
     let count = centres.len();
+    let mut alignments = Vec::new();
     // The patterns on the timing patterns, then those inside, which leave
     // out the three where the finder patterns are.
     for centre in centres.iter().take(count.saturating_sub(1)).skip(1) {
-        score +=
-            alignment(raster, homography, 6, *centre) + alignment(raster, homography, *centre, 6);
+        alignments.extend([(6, *centre), (*centre, 6)]);
     }
     for row in centres.iter().skip(1) {
         for column in centres.iter().skip(1) {
-            score += alignment(raster, homography, *column, *row);
+            alignments.push((*column, *row));
         }
     }
-    score
-}
-
-/// The agreement of an alignment pattern centred on the module `(x, y)`:
-/// its dark centre, its light ring, its dark ring.
-fn alignment(raster: &Raster, homography: &Homography, x: i32, y: i32) -> i64 {
-    cell(raster, homography, x, y) - ring(raster, homography, x, y, 1)
-        + ring(raster, homography, x, y, 2)
-}
-
-/// The agreement of the ring of modules `radius` from the module `(x, y)`
-/// with being dark.
-fn ring(raster: &Raster, homography: &Homography, x: i32, y: i32, radius: i32) -> i64 {
-    let mut score = 0;
-    for offset in 0..radius * 2 {
-        score += cell(raster, homography, x - radius + offset, y - radius);
-        score += cell(raster, homography, x - radius, y + radius - offset);
-        score += cell(raster, homography, x + radius, y - radius + offset);
-        score += cell(raster, homography, x + radius - offset, y + radius);
+    for centre in alignments {
+        // Its dark centre, its light ring, its dark ring.
+        for (radius, expected) in [(0, 1), (1, -1), (2, 1)] {
+            ring(&mut modules, centre, radius, expected);
+        }
     }
-    score
+    modules
 }
 
-/// The agreement of the module `(x, y)` with being dark: nine points
-/// across it, each one up where its pixel is dark and down where it is
-/// light; a point outside the image counts nothing.
-fn cell(raster: &Raster, homography: &Homography, x: i32, y: i32) -> i64 {
+/// The modules of the ring `radius` from the module `(x, y)` -- the module
+/// itself where `radius` is nought --, pushed onto `modules` as `expected`.
+fn ring(modules: &mut Vec<PatternModule>, (x, y): (i32, i32), radius: i32, expected: i64) {
+    if radius == 0 {
+        modules.push((x, y, expected));
+    }
+    for offset in 0..radius * 2 {
+        modules.extend([
+            (x - radius + offset, y - radius, expected),
+            (x - radius, y + radius - offset, expected),
+            (x + radius, y - radius + offset, expected),
+            (x + radius - offset, y + radius, expected),
+        ]);
+    }
+}
+
+/// How well the image agrees with the function pattern `modules` seen
+/// through `homography`: each module's nine points counted up where the
+/// module is as expected and down where it is not, out of the points that
+/// lie in the image.
+fn agreement(raster: &Raster, homography: &Homography, modules: &[PatternModule]) -> Conformity {
+    let mut conformity = Conformity {
+        agreement: 0,
+        most: 0,
+    };
+    for (x, y, expected) in modules {
+        let (dark, inside) = cell(raster, homography, *x, *y);
+        conformity.agreement += expected * dark;
+        conformity.most += inside;
+    }
+    conformity
+}
+
+/// The agreement of the module `(x, y)` with being dark, and how many of
+/// its points lie in the image: nine points across it, each one up where
+/// its pixel is dark and down where it is light; a point outside the image
+/// counts nothing.
+fn cell(raster: &Raster, homography: &Homography, x: i32, y: i32) -> (i64, i64) {
     const OFFSETS: [f64; 3] = [0.3, 0.5, 0.7];
-    let mut score = 0;
+    let (mut score, mut inside) = (0, 0);
     for down in OFFSETS {
         for across in OFFSETS {
             let place = homography
@@ -570,16 +702,17 @@ fn cell(raster: &Raster, homography: &Homography, x: i32, y: i32) -> i64 {
                 .and_then(|point| point.pixel(raster.width(), raster.height()));
             if let Some(pixel) = place {
                 score += if is_dark(raster, pixel) { 1 } else { -1 };
+                inside += 1;
             }
         }
     }
-    score
+    (score, inside)
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        LeftMost, MOST_REFINEMENTS, SearchBudget, alignment_pattern, cell, clamped,
+        LeftMost, Location, MOST_REFINEMENTS, SearchBudget, alignment_pattern, cell, clamped,
         measured_version, placed, rotated, transitions,
     };
     use crate::ErrorCorrectionLevel;
@@ -639,6 +772,7 @@ mod tests {
         assert_eq!(none.spent(), 0, "no place of a spiral visited");
         let mut one = SearchBudget::with(pixels, 1);
         let placement = placed(&mut raster, &group, &mut one).expect("the symbol is placed");
+        assert!(placement.has_both_timing_patterns());
         assert!(
             placement.places() >= 2,
             "the pattern found and the estimate"
@@ -741,9 +875,37 @@ mod tests {
         let striped = Raster::new(1000, 1000, |x, y| (x + y) % 2 == 0);
         let mut budget = SearchBudget::of(&striped);
         let near = [upright(0, 17, 7), upright(0, 0, 7), upright(17, 0, 7)];
-        assert_eq!(measured_version(&striped, &near, &mut budget), Some(2));
+        assert_eq!(
+            measured_version(&striped, &near, &mut budget),
+            Some((2, true))
+        );
         let far = [upright(0, 800, 7), upright(0, 0, 7), upright(800, 0, 7)];
         assert_eq!(measured_version(&striped, &far, &mut budget), None);
+    }
+
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle:
+    /// specification (ISO/IEC 18004:2015 6.3.5: a timing pattern
+    /// alternates module by module).
+    #[test]
+    fn a_line_that_changes_at_fewer_than_three_quarters_of_its_modules_is_no_timing_pattern() {
+        let measured = |group: &[FinderPattern; 3], dark: fn(usize, usize) -> bool| {
+            let raster = Raster::new(100, 100, dark);
+            measured_version(&raster, group, &mut SearchBudget::of(&raster))
+        };
+        // Patterns of one pixel a module, their inner rings 11 apart.
+        let near = [upright(0, 17, 7), upright(0, 0, 7), upright(17, 0, 7)];
+        // Columns of one pixel: the line across changes at all 11, the
+        // line down at none -- the larger count is taken, and only one
+        // line is a timing pattern.
+        assert_eq!(measured(&near, |x, _| x % 2 == 0), Some((2, false)));
+        // Squares of two pixels: 6 changes of 11 modules, as a line
+        // through data has -- version 1 by its count alone.
+        assert_eq!(measured(&near, |x, y| (x / 2 + y / 2) % 2 == 0), None);
+        // Patterns of two pixels a module over a checkerboard of one: both
+        // lines change at every pixel, twice a module -- more than a
+        // timing pattern can.
+        let coarse = [upright(0, 34, 14), upright(0, 0, 14), upright(34, 0, 14)];
+        assert_eq!(measured(&coarse, |x, y| (x + y) % 2 == 0), None);
     }
 
     /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
@@ -881,6 +1043,71 @@ mod tests {
         assert_eq!(placed(&mut raster, &group, &mut budget), None);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle:
+    /// specification (the square of the modules seen through the
+    /// homography).
+    #[test]
+    fn a_symbol_covers_the_points_on_its_modules_and_no_other() {
+        // A version-1 symbol of two pixels a module, its outer corner at
+        // (10, 20): its modules cover x from 10 to 52 and y from 20 to 62.
+        let upright = Location {
+            version: 1,
+            homography: Homography([2.0, 0.0, 10.0, 0.0, 2.0, 20.0, 0.0, 0.0]),
+        };
+        for (point, covered) in [
+            (Point::new(10, 20), true),
+            (Point::new(52, 62), true),
+            (Point::new(31, 41), true),
+            (Point::new(9, 41), false),
+            (Point::new(53, 41), false),
+            (Point::new(31, 19), false),
+            (Point::new(31, 63), false),
+        ] {
+            assert_eq!(upright.covers(point), covered, "{point:?}");
+        }
+        // Turned a quarter, its outer corner at (60, 0): the modules run
+        // down the image's x and along its y.
+        let turned = Location {
+            version: 1,
+            homography: Homography([0.0, -2.0, 60.0, 2.0, 0.0, 0.0, 0.0, 0.0]),
+        };
+        assert!(turned.covers(Point::new(40, 21)));
+        assert!(!turned.covers(Point::new(61, 21)), "beyond its first row");
+        assert!(!turned.covers(Point::new(40, 43)), "beyond its last column");
+        // A homography without an inverse gives no point a place.
+        let flat = Location {
+            version: 1,
+            homography: Homography([0.0; 8]),
+        };
+        assert!(!flat.covers(Point::new(0, 0)));
+    }
+
+    /// Verifies: REQ-QR-4. Technique: partition. Oracle: specification
+    /// (the function patterns ISO/IEC 18004:2015 6.3 places: version 2's
+    /// timing patterns of eleven modules each, three finder patterns of 49
+    /// and one alignment pattern of 25).
+    #[test]
+    fn a_symbol_seen_where_it_lies_conforms_wholly_and_a_module_off_less() {
+        let (raster, _) = version_2();
+        // Four pixels a module, the symbol's outer corner at (16, 16), and
+        // the same a module to the right.
+        let at = |right: f64| Location {
+            version: 2,
+            homography: Homography([4.0, 0.0, 16.0 + right, 0.0, 4.0, 16.0, 0.0, 0.0]),
+        };
+        let (exact, off) = (at(0.0).conformity(&raster), at(4.0).conformity(&raster));
+        assert_eq!(exact.most, 9 * (2 * 11 + 3 * 49 + 25));
+        assert_eq!(
+            exact.agreement, exact.most,
+            "every point as the standard places it"
+        );
+        assert_eq!(off.most, exact.most);
+        assert!(off.agreement < off.most, "{off:?}");
+        assert!(exact.compared(off).is_gt());
+        assert!(off.compared(exact).is_lt());
+        assert!(exact.compared(exact).is_eq());
+    }
+
     /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_module_s_agreement_counts_its_nine_points_inside_the_image() {
@@ -889,15 +1116,19 @@ mod tests {
         let doubled = Homography([2.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0]);
         assert_eq!(
             cell(&raster, &doubled, 0, 0),
-            9,
+            (9, 9),
             "dark where dark is expected"
         );
-        assert_eq!(cell(&raster, &doubled, 2, 2), -9, "light");
+        assert_eq!(cell(&raster, &doubled, 2, 2), (-9, 9), "light");
         assert_eq!(
             cell(&raster, &doubled, -5, 0),
-            0,
+            (0, 0),
             "outside the image, nothing"
         );
-        assert_eq!(cell(&raster, &doubled, 9, 9), 0);
+        // Modules of 2.6 pixels: the points of module (3, 3) fall at 8.58,
+        // 9.1 and 9.62 each way, the last rounded outside -- four of nine
+        // inside, each light.
+        let wider = Homography([2.6, 0.0, 0.0, 0.0, 2.6, 0.0, 0.0, 0.0]);
+        assert_eq!(cell(&raster, &wider, 3, 3), (-4, 4), "partly inside");
     }
 }

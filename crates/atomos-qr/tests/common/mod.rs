@@ -166,24 +166,48 @@ pub(crate) fn rendered(
     stride: usize,
     placed: &[Placed<'_>],
 ) -> Vec<u8> {
+    sampled(width, height, stride, placed, 4)
+}
+
+/// An image of `width` by `height` pixels without padding, the symbols
+/// drawn on a light background, each pixel the luminance at its centre:
+/// no grey at a module's edge, and a sixteenth of [`rendered`]'s work. A
+/// symbol placed upright or turned by quarters with its modules on whole
+/// pixels is drawn exactly.
+pub(crate) fn sharp(width: usize, height: usize, placed: &[Placed<'_>]) -> Vec<u8> {
+    sampled(width, height, width, placed, 1)
+}
+
+/// An image of `width` by `height` pixels at a stride of `stride`, the
+/// symbols drawn on a light background, the padding of each row black,
+/// each pixel the mean of `samples` by `samples` points spread evenly
+/// across it.
+fn sampled(
+    width: usize,
+    height: usize,
+    stride: usize,
+    placed: &[Placed<'_>],
+    samples: u32,
+) -> Vec<u8> {
     let transforms: Vec<(Matrix3, &Symbol)> = placed
         .iter()
         .map(|placed| (inverse(square_to(placed.corners)), placed.symbol))
         .collect();
+    let spread = f64::from(samples);
     let mut pixels = vec![0_u8; stride * (height - 1) + width];
     for y in 0..height {
         for x in 0..width {
             let mut sum = 0.0;
-            for sample_y in 0..4 {
-                for sample_x in 0..4 {
+            for sample_y in 0..samples {
+                for sample_x in 0..samples {
                     let point = (
-                        real(x) + (f64::from(sample_x) + 0.5) / 4.0,
-                        real(y) + (f64::from(sample_y) + 0.5) / 4.0,
+                        real(x) + (f64::from(sample_x) + 0.5) / spread,
+                        real(y) + (f64::from(sample_y) + 0.5) / spread,
                     );
                     sum += luminance(&transforms, point);
                 }
             }
-            pixels[y * stride + x] = byte(sum / 16.0);
+            pixels[y * stride + x] = byte(sum / (spread * spread));
         }
     }
     pixels
@@ -306,6 +330,19 @@ pub(crate) fn blurred(pixels: &mut [u8], width: usize, height: usize, sigma: f64
     let rows = pass(pixels, true);
     let both = pass(&rows, false);
     pixels.copy_from_slice(&both);
+}
+
+/// The numbers of the xorshift generator from `seed`, made odd (Marsaglia,
+/// "Xorshift RNGs", 2003: its shifts 13, 7 and 17 of 64 bits): what the
+/// tests draw a payload's characters from, the same for the same seed.
+pub(crate) fn xorshift(seed: u64) -> impl Iterator<Item = u64> {
+    let mut state = seed | 1;
+    std::iter::repeat_with(move || {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        state
+    })
 }
 
 /// A coordinate or a count as a whole number of pixels, rounded down:

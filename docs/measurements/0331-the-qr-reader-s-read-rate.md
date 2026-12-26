@@ -307,3 +307,47 @@ a random 1-L block "corrected" at 4.1e-6 by the adopted decoder (82 in 20
 million, at distances 3 and 4 where t is 2) and archreview-r31 13 in 20
 million 2-L blocks at distance 5 (t is 4); at the standard's bound both
 fall to the rate of words within t of some codeword, about 3e-10 for 1-L.
+
+## Amended 2026-12-26: a symbol's modules are its own
+
+Block qrtwosymbols
+([decision 0265](../decisions/0265-qr-codes-read-by-atomos-qr-adopted-from-rqrr.md),
+amended 2026-12-26) changed the search described under "The search
+bounded" above. Three finder patterns are a symbol only where the line
+between them of the larger count changes at three quarters to four
+thirds of the modules it crosses, as a timing pattern does, and the
+first pass takes only groups both of whose lines do so; the third pass,
+which took a grid whose format reads in one copy, now takes only the
+grids that read; those said not read are taken after every pass, ranked
+by how well the image holds their function patterns; a finder pattern on
+the modules of a symbol found joins no group said not read. The corpus
+and the photographs read as before, each floor and margin unchanged;
+the two lattice frames, of which three groups were said not read, now
+have none -- their lines cross the checkerboard's pixels, far more often
+than modules.
+
+The reader's speed before (the brief's base, eb4ab69122) and after, each
+a release build of one test program that reads the same frames: the
+instructions it executes (Cachegrind, `--cache-sim=no`, the frames'
+making subtracted, one reading of each set) and the time (the least of
+five readings, the least of five runs, the two builds in turn), both on
+atomos-build14 about 12:20 UTC, its load from 9 to 25 of 64 cores:
+
+| Frames | Instructions before | after | Ratio | Time before | after |
+| --- | --- | --- | --- | --- | --- |
+| 320 clean symbols, versions 1 to 40, three pixels a module | 21 645 M | 21 523 M | 0.994 | 1 320 ms | 1 275 ms |
+| 100 frames of two symbols turned by any angle | 62 721 M | 55 289 M | 0.882 | 3 782 ms | 3 200 ms |
+| 1920 by 1080, a version-10 and a version-25 code, one turned 30 degrees | 320 M | 319 M | 0.996 | 14.0 ms | 13.7 ms |
+| 1920 by 1080 of nothing | 891 M | 887 M | 0.996 | 27.4 ms | 26.9 ms |
+| the 4K frame of 32 finder patterns | 7 772 M | 4 719 M | 0.607 | 339 ms | 165 ms |
+| the same in 1920 by 1080 | 3 365 M | 1 260 M | 0.374 | 181 ms | 47 ms |
+
+The frame of nothing runs no code the block changed; its instructions
+differ by the build alone. The lattice frames, made to cost the most,
+cost less, no group of their patterns searched for its alignment
+pattern: the 1920 by 1080 one, the most the Camera reads, a quarter of
+the 200 ms of its five readings a second. Before the timing lines' band
+had its upper bound, the first pass asking both lines made the 1080p
+lattice cost 38 per cent more (4 639 M), every group of it placed
+without a refinement
+spent.
