@@ -208,7 +208,7 @@ pub fn decrypt_aead(
 
 #[cfg(test)]
 mod tests {
-    use super::{Cipher, decrypt_aead, encrypt_aead, encrypt_pbes2};
+    use super::{Cipher, Direction, context, decrypt_aead, encrypt_aead, encrypt_pbes2};
     use crate::cipher_ctx::{OTHER_IV, OTHER_KEY};
     use crate::error::Refusal;
 
@@ -243,6 +243,54 @@ mod tests {
         assert_eq!(written.to_vec(), tag);
         let opened = decrypt_aead(cipher, &key, Some(&nonce), &aad, &sealed, &tag).expect("opened");
         assert_eq!(opened, plain);
+    }
+
+    /// Verifies: ChaCha20-Poly1305's associated data is one string, given
+    /// in one update or in several, pieces of nothing among them (RFC 8439
+    /// section 2.8: it is authenticated as one string, padded once).
+    /// Technique: specification-based, the associated data cut three ways.
+    /// Oracle: RFC 8439 section 2.8.2.
+    #[test]
+    fn chacha20_poly1305_answers_rfc_8439_with_its_associated_data_in_pieces() {
+        let [key, nonce, aad, plain, sealed, tag] = RFC_8439.map(bytes);
+        let cipher = Cipher::chacha20_poly1305();
+        for pieces in [
+            vec![&aad[..4], &aad[4..]],
+            vec![&[][..], &aad[..4], &[], &aad[4..], &[]],
+            vec![&aad[..1], &aad[1..2], &aad[2..7], &aad[7..]],
+        ] {
+            let mut sealing =
+                context(cipher, Direction::Encrypt, &key, Some(&nonce)).expect("ready");
+            for piece in &pieces {
+                sealing.cipher_update(piece, None).expect("associated data");
+            }
+            let mut out = vec![];
+            sealing
+                .cipher_update_vec(&plain, &mut out)
+                .expect("the data");
+            sealing.cipher_final_vec(&mut out).expect("finished");
+            let mut written = [0; 16];
+            sealing.tag(&mut written).expect("the tag");
+            assert_eq!(
+                (out, written.to_vec()),
+                (sealed.clone(), tag.clone()),
+                "{pieces:?}"
+            );
+            let mut opening =
+                context(cipher, Direction::Decrypt, &key, Some(&nonce)).expect("ready");
+            opening.set_tag(&tag).expect("the tag set");
+            for piece in &pieces {
+                opening.cipher_update(piece, None).expect("associated data");
+            }
+            let mut opened = vec![];
+            opening
+                .cipher_update_vec(&sealed, &mut opened)
+                .expect("the data");
+            opening
+                .cipher_final_vec(&mut opened)
+                .expect("the tag holds");
+            assert_eq!(opened, plain, "{pieces:?}");
+        }
     }
 
     #[test]
