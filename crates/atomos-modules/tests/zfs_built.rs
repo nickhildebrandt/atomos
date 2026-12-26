@@ -51,7 +51,8 @@ const MAGIC: &[u8] = b"~Module signature appended~\n";
 fn db_key() -> (String, String) {
     use atomos_cryptography::certificate::Issuer;
     use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
-    let key = PrivateKey::generate(Kind::Rsa(RsaBits::B3072)).expect("an RSA key");
+    use atomos_cryptography::policy::keys::KeyKind;
+    let key = PrivateKey::made(KeyKind::probe(Kind::Rsa(RsaBits::B3072))).expect("an RSA key");
     let now = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .expect("after 1970")

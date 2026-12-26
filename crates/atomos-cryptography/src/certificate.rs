@@ -821,7 +821,7 @@ mod tests {
     /// A root of `kind`, signed by itself, permitting `example.test` below
     /// it, and its key.
     fn rooted(kind: Kind) -> (Certificate, PrivateKey) {
-        let key = PrivateKey::generate(kind).expect("a key");
+        let key = PrivateKey::generated(kind).expect("a key");
         let certificate = issue(
             &Request {
                 serial: Serial::Fixed(1),
@@ -842,7 +842,7 @@ mod tests {
 
     /// A server's leaf under `names`, Ed25519, issued by `middle`.
     fn served(names: &[&str], middle: &Certificate, middle_key: &PrivateKey) -> Certificate {
-        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
         issue(
             &Request {
                 usage: Some(ExtendedKeyUsage::Server),
@@ -859,7 +859,7 @@ mod tests {
     /// Ed25519 server; with the intermediate's key.
     fn chain() -> (Certificate, Certificate, PrivateKey, Certificate) {
         let (root, root_key) = rooted(Kind::EcdsaP384);
-        let middle_key = PrivateKey::generate(Kind::Rsa(RsaBits::B2048)).expect("a key");
+        let middle_key = PrivateKey::generated(Kind::Rsa(RsaBits::B2048)).expect("a key");
         let middle = issue(
             &Request {
                 usage: Some(ExtendedKeyUsage::ServerAndClient),
@@ -875,7 +875,7 @@ mod tests {
 
     #[test]
     fn an_authority_that_signs_too_has_each_use_of_its_key_and_is_an_authority() {
-        let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let key = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
         let certificate = issue(
             &request(
                 "a signing root",
@@ -1082,7 +1082,7 @@ mod tests {
             "{said}"
         );
         // A name outside the subtree the root permits.
-        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
         let outside = issue(
             &Request {
                 names: &[AlternativeName::Dns("b.elsewhere.test")],
@@ -1282,7 +1282,7 @@ mod tests {
 
     #[test]
     fn a_serial_is_written_as_der_writes_an_integer_and_a_random_one_is_positive() {
-        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
         let public = key.public().expect("public");
         for (number, contents) in [
             (0, vec![0]),
@@ -1341,8 +1341,8 @@ mod tests {
 
     #[test]
     fn a_certificate_is_refused_for_a_key_that_is_not_the_issuer_s_or_of_no_kind() {
-        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
-        let other = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
+        let other = PrivateKey::generated(Kind::Ed25519).expect("a key");
         let refused = issue(
             &request("mismatched", Role::Leaf),
             &other.public().expect("public"),
@@ -1395,7 +1395,7 @@ mod tests {
         // signature verifies false, and of another (P-384 by RSA), which its
         // own key cannot check at all -- no root either way.
         let (other_root, other_root_key) = rooted(Kind::EcdsaP384);
-        let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+        let key = PrivateKey::generated(Kind::EcdsaP384).expect("a key");
         let namesake = |subject: &str, by: &Certificate, by_key: &PrivateKey| {
             issue(
                 &request(subject, Role::Authority { path_length: 0 }),
@@ -1425,7 +1425,7 @@ mod tests {
 
     #[test]
     fn a_client_s_purpose_is_client_authentication_alone() {
-        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
         let issued = issue(
             &Request {
                 usage: Some(ExtendedKeyUsage::Client),
@@ -1467,7 +1467,7 @@ mod tests {
     fn a_certificate_of_no_subject_and_no_names_is_refused() {
         // Partition of a certificate's names (RFC 5280, 4.2.1.6): no
         // subject needs an alternative name.
-        let key = PrivateKey::generate(Kind::Ed25519).expect("a key");
+        let key = PrivateKey::generated(Kind::Ed25519).expect("a key");
         let refused = issue(
             &Request {
                 subject: None,
