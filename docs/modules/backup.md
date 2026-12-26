@@ -186,9 +186,35 @@ way into a machine is opened for it. As the machine starts with it:
    fetched dataset to what the check marked -- the snapshot of its GUID, and
    nothing received onto it since -- gives it the live dataset's own
    properties, renames the live one to `<pool>/atomos-replaced/<name>`,
-   never mounted (`canmount=off`), and the fetched one into its place. A
+   never mounted (`canmount=off`), and the fetched one into its place. Then
+   it records the order carried out on the pool (`atomos:restored`), and
+   only after that takes the check's mark and the fetch's moment away. A
    start cut short is taken up where it was left. It is refused while an
    earlier restore's replaced datasets are kept unconfirmed.
+
+**What a stop in the middle of a restore leaves.** A stop ends the restore
+at once -- by `SIGKILL`, which atomos's unit gives as its stop signal,
+since its program is the first process of a PID namespace of its own, which
+the kernel gives no `SIGTERM` -- and a power cut does anywhere; each of its
+steps is one ZFS command, done whole or not at all, and the next start runs
+the restore again from its beginning:
+- *stopped before the order is recorded*: every step it took stays, and
+  the next start takes it up there -- a dataset already in place is not
+  moved again, one moved aside is made unmountable if the stop came before
+  that, the others are moved -- and records the order then;
+- *stopped once the order is recorded*: the order is carried out. Whether
+  it is, is read from the record alone; the check's mark it had not yet
+  taken away is read only once a later order is pending, whose order it
+  does not name, so it is taken for none, and the next order's check marks
+  the pool anew; the fetch's moment it left is taken away by the release
+  at the next start -- until then a check a person starts finds nothing
+  fetched as of it, and fails saying so.
+
+Recorded last, as until 2026-12-26, a stop after the mark was taken away
+and before the record left the order unrecorded and unmarked: the next
+start said it waited for a check, fetched and checked it again, and every
+start after refused it, as the dataset it would keep aside was kept aside
+already.
 
 **What a restore replaced is kept** until
 **`atomos restore <machine> --confirm`** orders it destroyed, in the next
@@ -344,7 +370,13 @@ restore; a restore order fetched, checked, marked where only root marks, the
 fetching account's powers taken back, refused once received onto after the
 check, put in place with the live datasets kept aside, a second one waiting
 for the first's confirmation, a confirmation destroying what it replaced, a
-restore cut short taken up; the delegation taking every power back before
+restore cut short taken up, one stopped once it recorded the order found
+carried out at the next start and left alone, one stopped right before that
+record taken up and recorded, one stopped between moving a dataset aside
+and making it unmountable made so at the next start -- and, as their
+breaker, the former order of its records, under which the stop right before
+the record leaves the order waiting and then refused at every start; the
+delegation taking every power back before
 it grants, letting a send's stale hold go, and bounding each machine by its
 share. OpenSSH itself verifies the signature the snapshot's program makes,
 and refuses one changed (the mechanism stage's oracle).
@@ -479,6 +511,24 @@ say:
   OpenSSH verifies the machine's own signature on the snapshot in place --
   the signature made it its own -- and the datasets its first start made are
   kept aside.
+- `a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then`:
+  the order published and put in place across two starts as above; then
+  root lays again the state the restore is in once its last dataset is in
+  place and it has recorded nothing -- the check's mark on the pool, as
+  ZFS's history of the pool records the check setting it, the fetch's
+  moment on its staging, which the restore's release has emptied -- and
+  runs the image's own restore program from there with a `SIGKILL` of
+  itself written right after its record that the order is carried out, the
+  stop landing between the same two commands every run; then the machine
+  starts again. The restore says nothing and ends well, and the order stays
+  recorded. Then the same with the stop right before the record: the next
+  start records the order, says once that it is in place, and takes the
+  mark away. Each time the witness is the backup's, the dataset in place
+  and its snapshot keep their GUIDs, what is kept aside is what was, and
+  the machine starts once. The breaker writes the former order of the
+  records into the program under the same stop right before the record:
+  the mark is gone and nothing recorded, and the image's restore, run again
+  as it is, waits for a check each time.
 
 What of these the pool form's units say -- which order the fetch, the check
 and the restart started in, whether the restart's condition held, what the
