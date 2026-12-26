@@ -823,9 +823,7 @@ pub(crate) mod tests {
         };
         assert_eq!(path, po);
         // A template that is no desktop entry, named.
-        let template = workspace
-            .path()
-            .join("crates/atomos-text-editor/data/de.ts13.atomos.TextEditor.desktop.in");
+        let template = editor.join("data/de.ts13.atomos.TextEditor.desktop.in");
         let kept = std::fs::read(&template).expect("read");
         std::fs::write(&po, "").expect("written");
         std::fs::write(&template, "[Desktop Entry]\nno key here\n").expect("written");
