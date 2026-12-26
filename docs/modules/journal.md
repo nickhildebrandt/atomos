@@ -133,8 +133,13 @@ directories to write:
   monotonic stamp and the offset between the wall clock and the monotonic
   clock at the boot's first step or setting after it, which the steerer
   said in the journal (`atomos-time: the clock stepped by N nanoseconds`,
-  `... the clock is now synchronised ...`, taken only from
-  `atomos-time-steer.service`'s lines, a field journald sets itself); an
+  `... the clock is now synchronised ...`, taken only from a line of
+  `atomos-time-steer.service`'s stream by the account
+  `atomos-time-steer`'s number -- `_SYSTEMD_UNIT`, `_TRANSPORT=stdout` and
+  `_UID` together, the last of which journald takes from the socket's
+  credentials and no process can set but one with the right to change its
+  user; root with every right can delete the journal itself, so this is no
+  wall against it); an
   entry of a boot never set by the first such record that follows it in
   its sequence, of a later boot -- or not at all, while none follows; a
   file that cannot be read never by the moment its name says: one that

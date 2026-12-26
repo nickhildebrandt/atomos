@@ -57,7 +57,9 @@ use atomos_test_image::fitting::Laid;
 use atomos_testkit::qemu::{self, Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{began_at, every_claim_it_makes_about_itself, reported_at, tail};
+use crate::acceptance::booted::{
+    began_at, every_claim_it_makes_about_itself, reported, reported_at, tail,
+};
 use crate::acceptance::pooled::{as_root, pooled_built_laying, pooled_started_as};
 use crate::acceptance::vm::root_logs_in;
 
@@ -129,9 +131,9 @@ const UNSTARTED: [(&str, &str); 8] = [
     ),
     (
         "updates:writer_clock",
-        "the writer refuses to date an update by a clock nobody has confirmed, and \
-         atomos-time, which confirms it, is not started: held to its refusal's own words \
-         ([`REFUSED`])",
+        "the writer is not started where the time service does not say that the clock is \
+         synchronised, and atomos-time, which would say it, is not started: held to the \
+         claim's own words ([`REFUSED`])",
     ),
     (
         "updates:floor",
@@ -151,12 +153,21 @@ const UNSTARTED: [(&str, &str); 8] = [
     ),
 ];
 
-/// The writer's refusal of the clock nobody confirmed, in its own words:
-/// `atomos-time wait` ended with the clock not synchronised (its status 3,
-/// `atomos_time::waiting::NOT_YET`) -- what `updates:writer_clock` fails
-/// with where atomos-time is not started, and with nothing else.
-const REFUSED: &str = "the writer asked the kernel whether the clock is set and heard status 3, \
-                       where the clock is set (0)";
+/// What `updates:writer_clock` fails with where atomos-time is not
+/// started, and with nothing else: the time service asked first, over its
+/// interface, whether the clock is synchronised, by `atomos-time wait` --
+/// no service answers, so it would not say (1) -- and the writer, which
+/// would hear the same, not started to be asked (raiseunsaid, roadmap
+/// M9.95) -- in the claim's own words, as the daemon says them after how
+/// its command ended, not as its command line holds them.
+const REFUSED: (&str, &str) = (
+    "TESTD failed updates:writer_clock ",
+    " exited with exit status: 1: ",
+);
+
+/// The words [`REFUSED`] holds after how the claim's command ended.
+const REFUSED_WORDS: &str =
+    "the time service does not say that the clock is synchronised, so the writer";
 
 /// What PID 1 says on the console once a run of the scrub has ended: on the
 /// second start, the run made up as its timer starts, the first.
@@ -303,9 +314,14 @@ fn started_at_its_clock(
     let said = plain(&machine.said());
     eprintln!("the claims answered slowly, at {clock}:\n{}", slow(&said));
     every_claim_it_makes_about_itself(&answered, &UNSTARTED, 20);
+    let (failed, ended) = REFUSED;
+    let refused = reported(&answered)
+        .into_iter()
+        .filter(|line| line.contains(failed))
+        .find_map(|line| line.split_once(ended).map(|(_, why)| why));
     assert!(
-        said.contains(REFUSED),
-        "the writer did not refuse the clock nobody confirmed in its own words, {REFUSED:?}"
+        refused.is_some_and(|why| why.contains(REFUSED_WORDS)),
+        "the writer's clock claim did not fail in its own words, {REFUSED_WORDS:?}: {refused:?}"
     );
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);

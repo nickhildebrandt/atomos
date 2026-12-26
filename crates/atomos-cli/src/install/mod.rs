@@ -134,7 +134,7 @@ pub(crate) fn command(
         .as_deref()
         .map(|uki| finished::verified(place, uki, keys.as_ref(), output))
         .transpose()?;
-    match beside {
+    let installed = match beside {
         Some(disk) => {
             let machine = self::beside::Machine::this(*for_another_machine);
             let prepared =
@@ -144,7 +144,7 @@ pub(crate) fn command(
                 None => image(place, &asked, yes, output)?,
             };
             let spools = written_beside(cache.as_ref())?;
-            self::beside::finished(prepared, &built, (yes, &spools), output)
+            self::beside::finished(prepared, &built, (yes, &spools), output)?
         }
         None => install(
             (place, project, name),
@@ -152,8 +152,24 @@ pub(crate) fn command(
             (disks, yes, *for_another_machine, *sector_size),
             given.as_deref(),
             output,
-        ),
-    }
+        )?,
+    };
+    // Every way of installing ends here, so that none lays a disk that is a
+    // file without the record of what it holds.
+    recorded_beside(
+        &installed.built.with_extension("manifest.json"),
+        installed.files.iter().map(PathBuf::as_path),
+    )
+}
+
+/// What an installation wrote, every way of installing alike: the UKI it
+/// was installed from, whose build's record lies beside it, and each disk
+/// it wrote that is a file -- not a device -- which [`command`] lays that
+/// record beside ([`recorded_beside`]).
+#[derive(Debug)]
+pub(crate) struct Installed {
+    built: PathBuf,
+    files: Vec<PathBuf>,
 }
 
 /// A machine the field has, which an installation is of: never one of the
@@ -253,7 +269,7 @@ pub(crate) fn install(
     (named, yes, another, files): (&[String], bool, bool, Option<atomos_image::sector::Size>),
     given: Option<&Path>,
     output: &Output,
-) -> Result<(), Error> {
+) -> Result<Installed, Error> {
     let (config, _) = reading::assembled(project, name)?;
     // A virtual machine's disk is written into a file by the installer,
     // never installed onto disks (decision 0141): one way for each.
@@ -346,13 +362,6 @@ pub(crate) fn install(
         .map(|((target, disk), laid)| written(target, disk, laid, &beside, output))
         .collect::<Result<Vec<_>, Error>>()?;
     read_back(&targets, written, &uki, &machine, output)?;
-    recorded_beside(
-        &built.with_extension("manifest.json"),
-        targets
-            .iter()
-            .filter(|target| !target.device)
-            .map(|target| target.path.as_path()),
-    )?;
     // Last, once every disk holds what it starts (decision 0102).
     let firmware = firmware::Firmware::found(
         Path::new(atomos_init::esp::EFIVARS),
@@ -360,7 +369,14 @@ pub(crate) fn install(
     );
     let entries = entries_first(&firmware, &whose, (&layouts, &targets), Path::new(DEVICES));
     output.summary(&installed(&machine, &id, &targets, &entries));
-    Ok(())
+    Ok(Installed {
+        files: targets
+            .into_iter()
+            .filter(|target| !target.device)
+            .map(|target| target.path)
+            .collect(),
+        built,
+    })
 }
 
 /// The boot entries an installation onto disks of atomos's own writes into

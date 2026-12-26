@@ -484,7 +484,13 @@ fn atomos_s_own_uki_at_the_fallback_path_is_kept_as_previous_and_its_machine_id_
         ]);
     assert_eq!(installed("laptop", (&ours, None, None), &disk), expected);
     let spools = directory.path().join("spools");
-    finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
+    let wrote = finished(ready, &uki_at, (true, &spools), &Output::new(false)).expect("installed");
+    // A disk that is a file, which the command lays the build's record
+    // beside, as every way of installing does.
+    assert_eq!(
+        (wrote.built, wrote.files),
+        (uki_at.clone(), vec![disk.clone()])
+    );
     let file = File::open(&disk).expect("opened");
     let esp = Shared::open(&file, ESP.0 * 512, ESP.1 * 512).expect("FAT32");
     let read = |path: &str| esp.file(path, WHOLE).expect("read");

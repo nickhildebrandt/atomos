@@ -331,3 +331,31 @@ made, and ends well; and that `journalctl --verify` passes after it.
 > the files the days need in a hundred journals (`SystemMaxFiles=` and
 > `RuntimeMaxFiles=`, 1 356 for any keep up to 304 days, where it was
 > 1 100), so that the count still removes no file before its days.
+
+> **Amended 2026-12-26** (journalreaders; the coordinator's ruling of
+> 2026-12-26 on the brief's item 2): "which no process outside that unit
+> can set" was false, and the retention no longer rests on the unit alone.
+> journald takes the unit a stream's header names from any writer of
+> root's whose process it can no longer read, an ended one -- systemd
+> 257.13, journald-stream.c:391-394 and journald-context.c:276-293, the
+> same in 263 -- and a datagram's unit from whatever process its
+> credentials name, which `CAP_SYS_ADMIN` may set. A record is now a line
+> of the steerer's unit that came by its stream (`_TRANSPORT=stdout`, the
+> one way it says a line) from its account's number (`_UID`). The number
+> journald takes from the socket's own credentials (journald-stream.c:618-635
+> and :680, journald-context.c:209-213), which the kernel fills with the
+> writer's user and lets only a process with the right to change its user
+> (`CAP_SETUID`) set otherwise. So no process but one with that right can
+> write a record; root with every right can remove the journal itself, and
+> this is no wall against it. The steerer therefore runs as an account of
+> its own, `atomos-time-steer`, no longer as a user of the moment, whose
+> number systemd hands to the next service that starts: the account has
+> the number its name leads to on every machine and in every release, which
+> no other account is given (`atomos_config::accounts::NUMBERED_BY_NAME`),
+> and a build where something else holds it is refused, so that an
+> update never makes older boots' records count for nobody; the reader
+> takes records by that number, 469, alone, and a machine whose accounts
+> give the steerer another judges nothing and removes nothing. Its walls stay
+> those of the baseline, which already writes every setting `DynamicUser=`
+> implies. A record written before the account existed is not read: no
+> compatibility before 1.0 (decision 0082).

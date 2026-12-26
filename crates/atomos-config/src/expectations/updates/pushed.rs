@@ -34,10 +34,11 @@
 //!   the machine reaches can set the clock, that it is not: answered either
 //!   way, never refused. Asked the same way, and broken by a drop-in that
 //!   gives it `ProtectClock=` again, which refuses the reading, so that it
-//!   would refuse every push. Where the clock is expected set, the kernel
-//!   is asked first, and a clock not set fails the claim at once: the
-//!   writer would hear the same, and its start waits behind the raise of
-//!   the minimum, which waits five minutes for the clock.
+//!   would refuse every push. Where the clock is expected set, the time
+//!   service is asked first, over its interface, and a clock it does not
+//!   say synchronised fails the claim at once: the writer would hear the
+//!   same, and its start waits behind the raise of the minimum, which
+//!   waits five minutes for the clock.
 //!
 //!   Each of these four starts an instance of the writer -- the clock's
 //!   where its first question let it -- which starts
@@ -513,10 +514,13 @@ fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
 }
 
 /// What `updates:writer_clock` asks first on a machine whose clock
-/// something can set: the kernel, once, whether the clock is set -- the
-/// time service's own command -- the claim failing at once where it does
-/// not say so: not set, status 3 (`atomos_time::waiting::NOT_YET`), or not
-/// said, status 1. Asked by the coordinator on 2026-12-26 (roadmap M9.95).
+/// something can set: the time service, once, over its interface, whether
+/// the clock is synchronised -- its own command, `atomos-time wait 0`
+/// ([`crate::schema::time::waited`]), never the kernel -- the claim failing
+/// at once where it does not say so: not synchronised, status 3
+/// (`atomos_time::waiting::NOT_YET`), or not said, status 1, where the
+/// service would not say how the clock stands. Asked by the coordinator on
+/// 2026-12-26 (roadmap M9.95).
 /// The writer it starts would hear the same in its sandbox and fail the
 /// claim all the same; but its start waits for the raise of
 /// the minimum, which waits five minutes for the clock
@@ -525,9 +529,9 @@ fn the_writer<'a>(template: &'a str, ready: Option<&'a str>) -> Sandboxed<'a> {
 /// 600 (foldtrain4's starts, 2026-12-26) to learn nothing more.
 fn clock_set_first() -> String {
     format!(
-        "{} || {{ echo 'the kernel does not say that the clock is set, so the writer, which \
-         starts after the raise of the minimum that waits for it, would not hear it either: it \
-         is not started to be asked' >&2; exit 1; }}",
+        "{} || {{ echo 'the time service does not say that the clock is synchronised, so the \
+         writer, which starts after the raise of the minimum that waits for it, would not hear \
+         it either: it is not started to be asked' >&2; exit 1; }}",
         crate::schema::time::waited(0)
     )
 }
@@ -1131,9 +1135,10 @@ mod tests {
         // expected set, the time service's command a stand-in of the test's
         // own that ends `status`. Technique: equivalence partitioning over
         // its three answers. Oracle: roadmap M9.95, as the coordinator
-        // asked it on 2026-12-26 -- a clock not set fails the claim at once,
-        // said, as the writer would hear it; a clock set asks the writer as
-        // before.
+        // asked it on 2026-12-26 -- a clock the time service does not say
+        // synchronised (3), or one it would not say (1), fails the claim at
+        // once, said, as the writer would hear it; a clock synchronised (0)
+        // asks the writer as before.
         let asked = |status: u8| {
             let at = tempfile::tempdir().expect("a directory of the test's own");
             let program = at.path().join("atomos-time");
@@ -1166,9 +1171,9 @@ mod tests {
                 (
                     Some(1),
                     String::new(),
-                    "the kernel does not say that the clock is set, so the writer, which starts \
-                     after the raise of the minimum that waits for it, would not hear it either: \
-                     it is not started to be asked\n"
+                    "the time service does not say that the clock is synchronised, so the \
+                     writer, which starts after the raise of the minimum that waits for it, \
+                     would not hear it either: it is not started to be asked\n"
                         .to_owned()
                 ),
                 "{status}"
@@ -1179,14 +1184,14 @@ mod tests {
     #[test]
     fn the_writer_s_clock_is_asked_first_where_it_is_expected_set_and_nothing_else_is() {
         // Requirement: roadmap M9.95, as the coordinator asked it on
-        // 2026-12-26 -- on a machine
-        // whose clock something can set, `updates:writer_clock` asks the
-        // kernel first and fails at once where the clock is not set,
-        // rather than wait for the writer's start behind the raise's five
-        // minutes for the clock; the writer's other claims, whose answers
-        // do not depend on the clock, start it as before. Technique:
-        // specification-based, each claim's script's start. Oracle: the
-        // first question's own oracle above.
+        // 2026-12-26 -- on a machine whose clock something can set,
+        // `updates:writer_clock` asks the time service first and fails at
+        // once where it does not say the clock synchronised, rather than
+        // wait for the writer's start behind the raise's five minutes for
+        // the clock; the writer's other claims, whose answers do not depend
+        // on the clock, start it as before. Technique: specification-based,
+        // each claim's script's start. Oracle: the first question's own
+        // oracle above.
         let claims = super::super::derive(&receiving());
         for id in [
             "updates:writer_unreached",

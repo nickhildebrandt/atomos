@@ -312,7 +312,8 @@ fn told(device: bool, yes: bool, machine: &str, at: &Path) -> Result<(), Error> 
 /// The machine `prepared` installed from the UKI at `built` and the system
 /// its build wrote beside it: what will be written tried, said, confirmed,
 /// written and read back -- what each write wrote over kept in `spools`, a
-/// directory of the cache's, while it is written.
+/// directory of the cache's, while it is written. What it wrote, for the
+/// record beside a disk that is a file ([`super::Installed`]).
 ///
 /// # Errors
 ///
@@ -324,7 +325,7 @@ pub(super) fn finished(
     built: &Path,
     (yes, spools): (bool, &Path),
     output: &Output,
-) -> Result<(), Error> {
+) -> Result<super::Installed, Error> {
     let Prepared {
         machine,
         at,
@@ -397,7 +398,10 @@ pub(super) fn finished(
         (&ours, starting.entry.as_ref(), number),
         &at,
     ));
-    Ok(())
+    Ok(super::Installed {
+        built: built.to_path_buf(),
+        files: if device { Vec::new() } else { vec![at] },
+    })
 }
 
 /// A file in `directory` for what writes write over, its own and nobody

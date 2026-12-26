@@ -567,11 +567,11 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     }
     nothing_failed_to_start_but(&started, &every_answer, &UNSET_WITHOUT_ITS_NETWORKS);
     the_raise_the_clock_holds_back_is_said(&machine);
-    // Its writer's claim asks the kernel first whether the clock is set,
-    // and fails at once where it is not, the writer never started: it would
-    // hear the same, and its start waits behind the raise's five minutes
-    // for the clock (roadmap M9.95, asked by the coordinator on
-    // 2026-12-26). That a writer refuses a push while the clock is not set
+    // Its writer's claim asks the time service first, over its interface,
+    // whether the clock is synchronised, and fails at once where it does not
+    // say so, the writer never started: it would hear the same, and its
+    // start waits behind the raise's five minutes for the clock (roadmap
+    // M9.95, asked by the coordinator on 2026-12-26). That a writer refuses a push while the clock is not set
     // is `atomos-update/tests/pushed.rs`'s (`UNSET_CLOCK`).
     let writer_clock = reported(answered)
         .into_iter()
@@ -579,7 +579,8 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         .unwrap_or_else(|| panic!("updates:writer_clock not answered:\n{}", tail(answered)));
     assert!(
         writer_clock.contains(
-            "the kernel does not say that the clock is set, so the writer, which starts after"
+            "the time service does not say that the clock is synchronised, so the writer, which \
+             starts after"
         ),
         "{writer_clock}"
     );
@@ -1412,12 +1413,18 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
     // journald takes the unit from the sender's cgroup as it receives a
     // line, and a refused connection's `sshd-session` can end before then
     // (11 ms, in a look effect under load), its lines left without one.
+    // And read once journald has written what it was sent: the process
+    // sends its line before it closes the connection the client saw
+    // refused, and journald takes it from its socket whenever it next
+    // runs, which a loaded machine makes later than that close;
+    // `journalctl --sync` returns once every line sent before it is
+    // written (journalctl(1)).
     let wanted = format!("Invalid user {RETIRED_PRINCIPAL} from 10.0.2.2 port {source}");
     let (ended, journal) = logged_in_as(
         "root",
         port,
         &root,
-        "journalctl -b -q --no-pager -o cat -t sshd -t sshd-session -t sshd-auth",
+        "journalctl --sync && journalctl -b -q --no-pager -o cat -t sshd -t sshd-session -t sshd-auth",
     );
     assert!(ended, "root could not read sshd's journal: {journal}");
     // Each key refused by the one file alone: no program was asked for

@@ -40,12 +40,11 @@ pub enum Unhandable {
 }
 
 /// `text` handed as `name` from `directory`: written there as `name`,
-/// whole, for whoever reads the run, and packed as
-/// [`packed_name`](atomos_test_world::handed::packed_name), which QEMU is
-/// told to hand -- each readable by this user alone, as what is handed may
-/// hold a prober's logins, and each one handed before under the name
-/// replaced, not reopened, so that it cannot keep a wider mode it was made
-/// with. The packed file's path.
+/// whole, for whoever reads the run, and packed as [`packed_name`], which
+/// QEMU is told to hand -- each readable by this user alone, as what is
+/// handed may hold a prober's logins, and each one handed before under the
+/// name replaced, not reopened, so that it cannot keep a wider mode it was
+/// made with. The packed file's path.
 ///
 /// # Errors
 ///

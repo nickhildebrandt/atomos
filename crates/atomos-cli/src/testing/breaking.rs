@@ -373,8 +373,8 @@ fn unless_unbroken(
     id: &str,
     broken: impl FnOnce() -> Result<(Broken, Answered), Error>,
 ) -> Result<((Broken, Answered), Duration), Error> {
-    match unbroken.get(id) {
-        Some(selector) => Ok((
+    if let Some(selector) = unbroken.get(id) {
+        Ok((
             (
                 Broken::None(format!(
                     "answered, and not broken in this run: --unbroken {selector}"
@@ -382,11 +382,10 @@ fn unless_unbroken(
                 (None, None),
             ),
             Duration::ZERO,
-        )),
-        None => {
-            let began = std::time::Instant::now();
-            broken().map(|came| (came, began.elapsed()))
-        }
+        ))
+    } else {
+        let began = std::time::Instant::now();
+        broken().map(|came| (came, began.elapsed()))
     }
 }
 
