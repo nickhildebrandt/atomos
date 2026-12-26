@@ -234,6 +234,13 @@ pub const SCANNER: Own = Own {
     module: "desktop",
 };
 
+/// The relay of logind's word to the USB admission service, on a machine a
+/// person sits at (roadmap M4.176): `atomos_hardware_admission_interface::relay::ACCOUNT`.
+pub const HOTPLUG_RELAY: Own = Own {
+    name: "atomos-hotplug-relay",
+    module: "hardening",
+};
+
 /// Every service account atomos's own modules make under a fixed name, and
 /// nothing else: the account module makes one of atomos's own from an
 /// entry of this list alone (`atomos_modules::account::Account::service`),
@@ -266,6 +273,7 @@ pub const ATOMOS: &[Own] = &[
     GREETER,
     SCANNER,
     SIGNER,
+    HOTPLUG_RELAY,
 ];
 
 /// The accounts of [`ATOMOS`] that always have the number their name leads
