@@ -512,6 +512,17 @@ fn early_key(way: Unlock, pool: &str) -> Service {
     service.before.push(EARLY_KEY_UNIT.to_owned());
     service.early = true;
     service.requires = vec![imported];
+    if way.hands_on_the_unlock_key() {
+        // The unlock key it holds for the keyring is held no longer than the
+        // keyring runs (`BindsTo=`, systemd.unit(5)): a keyring that fails,
+        // or is stopped, stops this unit at once, its key with it -- and
+        // with no order after it, which would be a cycle, a keyring yet to
+        // start stops nothing. The keyring starts after the system bus, so
+        // after the local filesystems, the encrypted journal's among them,
+        // whose key this unit gave before: nothing of the early key is cut
+        // short so.
+        service.bound_to = vec![KEYRING_UNIT.to_owned()];
+    }
     service
 }
 
@@ -1031,7 +1042,7 @@ mod tests {
     /// as the keyring is, nothing read from the pool and no device but the
     /// TPM where it opens the seal. Technique: equivalence partitioning over
     /// the ways a vault opens at boot. Oracle: systemd.unit(5)
-    /// (`DefaultDependencies=no`, ordering), systemd.service(5)
+    /// (`DefaultDependencies=no`, ordering, `BindsTo=`), systemd.service(5)
     /// (`TimeoutStartSec=`) and systemd.exec(5) (`DeviceAllow=`,
     /// `PrivateDevices=`, `RuntimeDirectoryMode=`).
     #[test]
@@ -1137,6 +1148,16 @@ mod tests {
             };
             assert_eq!(set(&unit, "After"), [after], "{unit}");
             assert_eq!(set(&unit, "Before"), [before], "{unit}");
+            // The unlock key held for the keyring no longer than the keyring
+            // runs, on every way that hands it on -- the one answer the
+            // keyring's bind of the early unit's directory reads too -- and
+            // nothing bound where nothing is handed on.
+            let bound: Vec<&str> = match way {
+                Unlock::Hypervisor | Unlock::Passphrase => vec!["BindsTo=atomos-keyring.service"],
+                Unlock::Tpm => vec![],
+            };
+            assert_eq!(set(&unit, "BindsTo"), bound, "{unit}");
+            assert_eq!(!bound.is_empty(), way.hands_on_the_unlock_key(), "{unit}");
             // Ended by a shutdown, as every early unit is.
             assert!(holds(&unit, "Conflicts=shutdown.target"), "{unit}");
             // Pulled in by what needs it, never started for nothing.

@@ -338,8 +338,14 @@ Each is given once; it ends when both are, saying what was not taken
 where it was not: after five minutes for the early key, and for the unlock
 key a minute at most after the early key was given -- the keyring starts
 seconds after, and one that does not opens the vault the way it opens
-without it. The way the early unit holds the unlock key on is the way the
-keyring's unit is shown its socket: one answer, read by both
+without it. Where it holds the unlock key, the early unit is bound to the
+keyring (`BindsTo=atomos-keyring.service`, systemd.unit(5)): a keyring that
+fails or is stopped stops it at once, the key with it; with no order after
+the keyring, which would be a cycle, one yet to start stops nothing. The
+minute is the last line for what systemd says nothing of: a keyring whose
+start never comes, or one that runs and does not ask. The way the early
+unit holds the unlock key on is the way the keyring's unit is shown its
+socket and the way it is bound: one answer, read by both
 (`atomos_vault::hands_on_the_unlock_key`). A key that does not open is said as a vault that does
 not open is, and ends its unit without giving it, which keeps shut the
 datasets it opens and nothing else (Q-499). Its unit is the keyring's, confined the same way,
