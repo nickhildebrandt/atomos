@@ -9,7 +9,9 @@
 //! named by that role's word; this program plays four of them, so a
 //! component is the role's part this program has a window for, and the
 //! roles of other programs -- notifications, the lock screen, the greeter,
-//! the launcher, the input method -- are none of its.
+//! the launcher, the input method -- are none of its; nor, until its
+//! component is built with its window, is the clipboard history's (roadmap
+//! M22.161).
 
 use std::fmt;
 use std::str::FromStr;
@@ -68,7 +70,8 @@ impl Role {
             ShellRole::Overview => Some(Self::Overview),
             ShellRole::Switcher => Some(Self::Switcher),
             ShellRole::CloseDialog => Some(Self::CloseDialog),
-            ShellRole::Notifications
+            ShellRole::ClipboardHistory
+            | ShellRole::Notifications
             | ShellRole::Lock
             | ShellRole::Greeter
             | ShellRole::Launcher

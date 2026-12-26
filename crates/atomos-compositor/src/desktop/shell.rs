@@ -80,9 +80,10 @@ impl ShellSurface {
     /// windows whose parent is the question is its badge
     /// ([`Self::of_window`]); none for a role whose windows are placed as
     /// any program's -- the greeter's one window, and whatever window the
-    /// lock screen, the launcher or the input method shows. One match over
-    /// every role, so that a role added is given its place here or none, by
-    /// decision.
+    /// lock screen, the launcher, the input method or the clipboard history
+    /// shows (the history's list gets its place with the history's window,
+    /// roadmap M22.161). One match over every role, so that a role added is
+    /// given its place here or none, by decision.
     #[must_use]
     pub const fn of(role: ShellRole) -> Option<Self> {
         match role {
@@ -92,9 +93,11 @@ impl ShellSurface {
             ShellRole::CloseDialog => Some(Self::CloseDialog),
             ShellRole::Notifications => Some(Self::Notifications),
             ShellRole::Prompt => Some(Self::Prompt),
-            ShellRole::Lock | ShellRole::Greeter | ShellRole::Launcher | ShellRole::InputMethod => {
-                None
-            }
+            ShellRole::ClipboardHistory
+            | ShellRole::Lock
+            | ShellRole::Greeter
+            | ShellRole::Launcher
+            | ShellRole::InputMethod => None,
         }
     }
 
@@ -832,7 +835,8 @@ mod tests {
                 ShellRole::CloseDialog => Some(ShellSurface::CloseDialog),
                 ShellRole::Notifications => Some(ShellSurface::Notifications),
                 ShellRole::Prompt => Some(ShellSurface::Prompt),
-                ShellRole::Lock
+                ShellRole::ClipboardHistory
+                | ShellRole::Lock
                 | ShellRole::Greeter
                 | ShellRole::Launcher
                 | ShellRole::InputMethod => None,
