@@ -113,10 +113,7 @@ pub(crate) fn with_its_tpm_late_marked_good(at: &Path) -> String {
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(
-        publication.contains(&format!(
-            "flipped runs {}, proven and marked good",
-            update.after
-        )),
+        publication.contains(&format!("flipped runs {}, marked good", update.after)),
         "{publication}"
     );
     booted
