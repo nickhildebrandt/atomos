@@ -7,7 +7,10 @@
 //! gives, laid out as [`atomos_pools_model::layout`] lays it out, and its
 //! GUID kept on the ESP before it is imported ([`atomos_pools_model::kept`]).
 //! Never forced: a member that holds anything but this machine's own pool
-//! is never written over, and [`atomos_pools_model::creation`] refuses it.
+//! is never written over, and [`atomos_pools_model::creation`] refuses it;
+//! each member is looked at once more, opened alone, right before libzfs is
+//! handed it ([`atomos_pools_model::readied`]), for `zpool_create()` looks at
+//! nothing a device holds -- that look is `zpool create`'s own.
 //! Nothing of the pool is mounted; its root dataset's properties are the
 //! import's to set, at every start, before any dataset of it is made.
 //!
@@ -116,6 +119,14 @@ pub(super) fn created(
     let ashift = atomos_pools_model::ashift(machine, &tree)
         .map_err(|why| said(&why))?
         .to_string();
+    // Looked at once more, each member opened alone, right before libzfs is
+    // handed it: `zpool_create()` looks at nothing a device holds.
+    atomos_pools_model::readied(machine, &tree).map_err(|why| {
+        format!(
+            "the pool {name} is not created: a member is not as it was marked ({})",
+            said(&why)
+        )
+    })?;
     told.say(
         Priority::Info,
         format!("creating the pool {name} on {}", tree.words().join(" ")),
