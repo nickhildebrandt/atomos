@@ -1087,8 +1087,23 @@ const WAITED: &str = "the stop asked while it was created waited for it";
 /// its labels, uberblocks and first transactions -- done in about 160 ms
 /// at the disk's own pace, measured on a build VM (2026-12-24), less than
 /// the moment a stop takes from the console's line to the unit. At this
-/// pace the creation takes seconds, well within its unit's stop timeout.
+/// pace the creation takes seconds, well within its unit's stop timeout:
+/// the pace from the first start on, until the creation is said.
 const SLOWED: u64 = 512 * 1024;
+
+/// The pace the disk is written at from the line saying the creation --
+/// said once what comes before it is flushed, so nothing before is held --
+/// until the stop is said to reach the unit: a byte a second, so that the
+/// creation cannot end before -- it waits for the stop as an event, never
+/// for a window the machine's speed decides (red twice where its programs
+/// were measured, the stop arriving after the creation had ended).
+const HELD: u64 = 1;
+
+/// What the console shows of the creating unit's stop once its job runs, the
+/// unit sent its `SIGTERM` as the job began: systemd says no "Stopping" line
+/// of a unit stopped while it still starts, only the running job's status,
+/// a few seconds in.
+const CREATE_STOPPING: &str = "Job atomos-pool-create-data.service/stop running";
 
 /// The machine's boot disk, the pool's member on it, written at no more than
 /// `bytes_per_second` -- reads at their own pace -- or at its own pace again
@@ -1113,10 +1128,11 @@ fn writes_limited(machine: &Machine, bytes_per_second: u64) {
 /// its console the moment its first start says it creates the pool -- which
 /// the kernel hands to systemd at once, which starts the reboot, a stop of
 /// the creating unit, while the pool is made: the line is in the journal
-/// before the creation, and the disk's writes are slowed ([`SLOWED`]) until
-/// the stop was waited for, so that the creation outlasts the moment the
-/// stop takes to arrive -- stops with nothing said at the error level
-/// and no unit failed: the stop waits for the creation and is said at the
+/// before the creation, and the disk's writes are slowed ([`SLOWED`]) and,
+/// from that line, held ([`HELD`]) until the stop is said to reach the unit,
+/// so that the creation cannot end before the stop arrives, however slowly
+/// the machine says what it does -- stops with nothing said at the error
+/// level and no unit failed: the stop waits for the creation and is said at the
 /// info level, and the pool's import, still to start, is cancelled rather
 /// than started with the ESP its GUID is kept on unmounted (the early
 /// services' shutdown pair). It starts again, hands over, and imports the
@@ -1133,6 +1149,7 @@ pub(crate) fn waits_for_its_pools_creation_when_it_is_stopped(at: &Path) {
     writes_limited(&machine, SLOWED);
     let creating = "atomos-pools: creating the pool data on";
     let heard = plain(&machine.until(&[creating], Timeout::Boot.duration()));
+    writes_limited(&machine, HELD);
     assert!(
         heard.contains(creating),
         "the first start did not create its pool:\n{}",
@@ -1141,11 +1158,13 @@ pub(crate) fn waits_for_its_pools_creation_when_it_is_stopped(at: &Path) {
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    // The disk at its own pace again once the creation has ended, waited
-    // for or not: the start after is an ordinary one.
+    // The disk at its own pace again once the stop has reached the unit --
+    // or the creation ended without one, which the assertions below say --
+    // so the creation goes on to its end, and the start after is an
+    // ordinary one.
     let _ = machine.until_any(
         &[
-            WAITED,
+            CREATE_STOPPING,
             "atomos-pool-create-data.service: Deactivated",
             RESTARTING,
         ],
