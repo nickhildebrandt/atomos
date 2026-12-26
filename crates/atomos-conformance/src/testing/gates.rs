@@ -80,7 +80,9 @@ const BUDGET_FORM: &str = "a test is ignored in some builds only as a performanc
                            build measured for coverage, and a performance budget only there: \
                            write #[cfg_attr(coverage, ignore = \"a performance budget: judged in \
                            a build not measured for coverage\")], or, for a harness = false \
-                           target, atomos_testkit::budget::trial (\u{a7}5d rules 33 and 45)";
+                           target, atomos_testkit::budget::trial, or for one of the desktop \
+                           harness, atomos_desktop_testkit::Test::budget (\u{a7}5d rules 33 \
+                           and 45)";
 
 /// What an ignored test's finding asks for.
 const FORMS: &str = "write #[ignore = \"an oracle: needs <programs>, and the mechanism stage \

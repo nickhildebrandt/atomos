@@ -48,6 +48,8 @@ atomos-matching = { workspace = true }
 # The kernel's mount table, whose mounts a person reached are the
 # sidebar's drives.
 atomos-mounts = { workspace = true }
+# The one order of file names, a view's sort by name (`order`).
+atomos-name-order = { workspace = true }
 # The descriptors the thumbnailer is handed, and the calls an operation
 # reaches its folders with.
 atomos-syscall = { workspace = true }
@@ -60,9 +62,6 @@ atomos-syscall-process = { workspace = true }
 # writes it.
 jiff = { workspace = true }
 thiserror = { workspace = true }
-# The compatibility decomposition and the marks a name's sort key is made
-# of (`order`).
-unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
