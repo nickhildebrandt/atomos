@@ -138,19 +138,17 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
         "users:\n  - name: nick\n    service: false\n",
     );
     std::fs::write(alone.join("program"), common::a_static_program()).expect("a program");
-    let (code, said) = exited_and_said(
-        &alone,
-        &[
-            "lock",
-            "update",
-            "--program",
-            "atomos-init=missing",
-            "--program",
-            "atomos-time=program",
-            "--cache",
-            "cache",
-        ],
+    // A lock list's update builds each machine as `atomos build` does, so
+    // it is handed what a build is.
+    let programs = common::released::stood_in(
+        "build",
+        "program",
+        &[(atomos_programs::INIT.name, "missing")],
     );
+    let mut arguments = vec!["lock", "update"];
+    arguments.extend(programs.iter().map(String::as_str));
+    arguments.extend(["--cache", "cache"]);
+    let (code, said) = exited_and_said(&alone, &arguments);
     assert_eq!(code, Some(1), "{said}");
     assert!(
         said.contains("cannot read atomos-init at missing"),
@@ -170,20 +168,11 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
     std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
     // A lock list of nothing: no state of the archive.
     std::fs::write(at.join("atomos.project.lock"), Lock::default().text()).expect("written");
-    let (code, said) = exited_and_said(
-        &at,
-        &[
-            "build",
-            "gw.atomos.yaml",
-            "--locked",
-            "--program",
-            "atomos-init=program",
-            "--program",
-            "atomos-time=program",
-            "--cache",
-            "cache",
-        ],
-    );
+    let programs = common::released::stood_in("build", "program", &[]);
+    let mut arguments = vec!["build", "gw.atomos.yaml", "--locked"];
+    arguments.extend(programs.iter().map(String::as_str));
+    arguments.extend(["--cache", "cache"]);
+    let (code, said) = exited_and_said(&at, &arguments);
     assert_eq!(code, Some(1), "{said}");
     assert!(
         said.contains(
@@ -216,19 +205,11 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
         atomos_engine::secure_boot::made_for_a_project("another").expect("another key");
     std::fs::write(keys.join("secure-boot-db.crt"), another).expect("written");
     std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
-    let (code, said) = exited_and_said(
-        &at,
-        &[
-            "build",
-            "gw.atomos.yaml",
-            "--program",
-            "atomos-init=program",
-            "--program",
-            "atomos-time=program",
-            "--cache",
-            "cache",
-        ],
-    );
+    let programs = common::released::stood_in("build", "program", &[]);
+    let mut arguments = vec!["build", "gw.atomos.yaml"];
+    arguments.extend(programs.iter().map(String::as_str));
+    arguments.extend(["--cache", "cache"]);
+    let (code, said) = exited_and_said(&at, &arguments);
     assert_eq!(code, Some(1), "{said}");
     assert!(
         said.contains(
