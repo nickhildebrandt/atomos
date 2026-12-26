@@ -12,7 +12,11 @@
 
 use std::io;
 
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_COMPOSE_KEY_DEFAULTED, COMPOSITOR_KEYBOARD_LAYOUT,
+    COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED,
+};
+use atomos_journal::{Priority, Said};
 use atomos_wayland::seat::Modifiers;
 use xkbcommon::xkb;
 
@@ -151,7 +155,7 @@ impl Keyboard {
     pub fn machine(
         read: Result<String, io::Error>,
         devices: Result<Vec<Keys>, io::Error>,
-    ) -> Result<(Self, Vec<(Priority, String)>), Error> {
+    ) -> Result<(Self, Vec<Said>), Error> {
         let (layout, why) = layout::chosen(read);
         let (devices, unlisted) = match devices {
             Ok(devices) => (devices, None),
@@ -166,14 +170,24 @@ impl Keyboard {
         };
         let compose = ComposeKey::for_keyboards(&devices);
         let (keyboard, fallen) = Self::or_default(&layout.with_compose_key(compose), compose)?;
-        let mut said: Vec<(Priority, String)> = why
+        let not_used = |line| {
+            (
+                Priority::Warning,
+                &COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED,
+                line,
+            )
+        };
+        let mut said: Vec<Said> = why
+            .map(not_used)
             .into_iter()
-            .chain(unlisted)
-            .chain(fallen)
-            .map(|line| (Priority::Warning, line))
+            .chain(
+                unlisted.map(|line| (Priority::Warning, &COMPOSITOR_COMPOSE_KEY_DEFAULTED, line)),
+            )
+            .chain(fallen.map(not_used))
             .collect();
         said.push((
             Priority::Info,
+            &COMPOSITOR_KEYBOARD_LAYOUT,
             format!("the keyboard's layout is {}", keyboard.layout),
         ));
         Ok((keyboard, said))
@@ -271,7 +285,11 @@ fn keycode(code: u32) -> xkb::Keycode {
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::Priority;
+    use atomos_journal::message::compositor::{
+        COMPOSITOR_COMPOSE_KEY_DEFAULTED, COMPOSITOR_KEYBOARD_LAYOUT,
+        COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED,
+    };
+    use atomos_journal::{Priority, Said};
     use xkbcommon::xkb;
 
     use super::{Error, Held, Keyboard, Leds, keycode};
@@ -295,6 +313,14 @@ mod tests {
     const KEY_RIGHTCTRL: u32 = 97;
     const KEY_LEFTMETA: u32 = 125;
     const KEY_CAPSLOCK: u32 = 58;
+
+    /// What was said, by message, each with whether its text holds
+    /// `datum`.
+    fn named<'a>(said: &'a [Said], datum: &str) -> Vec<(Priority, &'a str, bool)> {
+        said.iter()
+            .map(|(priority, message, text)| (*priority, message.name, text.contains(datum)))
+            .collect()
+    }
 
     fn layout(name: &str) -> Layout {
         Layout {
@@ -321,29 +347,27 @@ mod tests {
             Keyboard::machine(Ok(String::from("XKBLAYOUT=\"de\"\n")), Ok(Vec::new())).expect("de");
         assert_eq!(german.layout().layout, "de");
         assert_eq!(
-            said,
-            [(
-                Priority::Info,
-                String::from("the keyboard's layout is de on pc105, options compose:menu")
-            )]
+            named(&said, "de on pc105, options compose:menu"),
+            [(Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, true)]
         );
         let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
         let (american, said) = Keyboard::machine(Err(missing), Ok(Vec::new())).expect("us");
         assert_eq!(american.layout().layout, "us");
-        assert_eq!(said.len(), 2, "{said:?}");
-        assert_eq!(said[0].0, Priority::Warning);
-        assert!(
-            said[0]
-                .1
-                .starts_with("/etc/default/keyboard gave no layout, so the keyboard is us"),
-            "{said:?}"
-        );
         assert_eq!(
-            said[1],
-            (
-                Priority::Info,
-                String::from("the keyboard's layout is us on pc105, options compose:menu")
-            )
+            named(&said, "us on pc105, options compose:menu"),
+            [
+                (
+                    Priority::Warning,
+                    COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED.name,
+                    false
+                ),
+                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, true)
+            ]
+        );
+        // The file it read, the layout it took instead, and why.
+        assert!(
+            said[0].2.starts_with("/etc/default/keyboard ") && said[0].2.contains(" us on pc105: "),
+            "{said:?}"
         );
     }
 
@@ -355,11 +379,8 @@ mod tests {
         let (keyboard, said) = Keyboard::machine(german(), Ok(vec![without])).expect("de");
         assert_eq!(keyboard.layout().options, "compose:rctrl");
         assert_eq!(
-            said,
-            [(
-                Priority::Info,
-                String::from("the keyboard's layout is de on pc105, options compose:rctrl")
-            )]
+            named(&said, "de on pc105, options compose:rctrl"),
+            [(Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, true)]
         );
         // The machine's own compose key comes first.
         let own = Ok(String::from(
@@ -372,14 +393,16 @@ mod tests {
         let refused = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         let (keyboard, said) = Keyboard::machine(german(), Err(refused)).expect("de");
         assert_eq!(keyboard.layout().options, "compose:menu");
-        assert_eq!(said.len(), 2, "{said:?}");
-        assert_eq!(said[0].0, Priority::Warning);
-        assert!(
-            said[0]
-                .1
-                .starts_with("the input devices' keys could not be read from /sys/class/input: ")
-                && said[0].1.ends_with(", so the compose key is Menu"),
-            "{said:?}"
+        assert_eq!(
+            named(&said, "/sys/class/input"),
+            [
+                (
+                    Priority::Warning,
+                    COMPOSITOR_COMPOSE_KEY_DEFAULTED.name,
+                    true
+                ),
+                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, false)
+            ]
         );
     }
 

@@ -34,7 +34,8 @@ atomos-forecasts-interface = { workspace = true }
 # MET's forecasts fetched over HTTPS, as every atomos program asks, on the
 # machine's own trust store (Q-237).
 atomos-https = { workspace = true }
-# A line for the journal, at its priority.
+# The journal's one say and the service's messages of its catalogue (§5d rule 27,
+# decision 0256), and a serving loop's failures to accept waited out.
 atomos-journal = { workspace = true }
 # MET's answer, a Varlink message's parameters and what the cache keeps are
 # JSON, a number read to the double nearest it, as atomos-json always reads

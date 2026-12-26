@@ -1443,9 +1443,13 @@ never leaves the app's process.)*
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | CONTRIBUTING §6; CONTRIBUTING §5d; M12.7 | in force | maintainability.analysability | minor | inspection: by review |
-- **R13.2** At that boundary the error goes to the journal through
-  `atomos_desktop_kit::journal::failed`, which says it whole (§5d rules 27
-  and 39). It is shown to the person as the HIG says:
+- **R13.2** At that boundary the error goes to the journal as an entry of a
+  message of the journal's catalogue, said whole:
+  `atomos_journal::say(priority, &MESSAGE, atomos_error::said(&error))`
+  (§5d rules 27 and 39) -- the app's own message for its own kind of
+  failure (`atomos_journal::message::<app>`), or the one every app says
+  alike (`atomos_journal::message::desktop`: its translations, resources,
+  settings, search provider). It is shown to the person as the HIG says:
   - a toast for a failed action they took;
   - a banner for a state that lasts;
   - an alert for a decision they must make.
@@ -1464,6 +1468,11 @@ never leaves the app's process.)*
   command line object exists yet. The kit's own start-up says the version
   and a schema that is not installed there, for every app, one way. It
   exits with 0 for success and 1 for an error.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §6b; M12.7 | in force | compatibility.interoperability | major | test: scenario, partition |
+
 - **R13.4** *(extends §5d rule 27; decision 0256)* Every program on GTK
   makes the kit's writer of GLib's messages the first statement of its
   `main`:
@@ -1482,7 +1491,7 @@ never leaves the app's process.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §6b; M12.7 | in force | compatibility.interoperability | major | test: scenario, partition |
+  | CONTRIBUTING §5d; M12.7 | in force | maintainability.analysability | major | analysis: the lint stage's repository rule R13.4 |
 
 ## 14. D-Bus
 
@@ -3111,6 +3120,10 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   composed frame would carry no other plane's change and refuse the
   cursor's commits while it is in flight.
 
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | M22.5 | in force | performance.time-behaviour | major | test: scenario, partition |
+
 ## 23. Interaction patterns
 
 *(extends §6b and §8; the owner, 2026-12-20: one user experience across
@@ -3777,7 +3790,7 @@ own test.
 | R10.1-R10.3 | §5d rule 7 | one stylesheet per app; Adwaita's classes first; the Adwaita icon theme |
 | R11.1-R11.6 | §7 | every control named, by construction on the library; roles and states; an error said in words; keyboard reach; the tree of names and roles held to a golden; announcements and R11.6 withdrawn (decision 0393) |
 | R12.1-R12.6 | §14 | async on GLib's main context in desktop crates, on the library's executor for apps on it; results matched three ways; tasks cancelled, by dropping their handle on the library; nothing blocking on the main thread; no GObject in a worker, its messages sent through the kit's `worker`, and no UI state in one on the library, as it is `!Send`; a read into a text view written aside and moved in once ended, between its frames and its layout |
-| R13.1-R13.4 | §6, §6b, §5d rules 27 and 39 | errors said once at the window's boundary, through the kit's journal; the command line through GApplication; what GTK and the libraries under it say, in the program's journal |
+| R13.1-R13.4 | §6, §6b, §5d rules 27 and 39 | errors said once at the window's boundary, as messages of the journal's catalogue; the command line through GApplication; what GTK and the libraries under it say, in the program's journal |
 | R14.1 | decision 0041 | a desktop process on GTK speaks D-Bus through GDBus on its main loop |
 | R14.2 | decision 0041 | proposed: the amendment that allows it; on the library, `atomos-dbus` without blocking (decision 0393) |
 | R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target, on the library plain tests in the test world; `Test::ignored`; reference pictures looked at, then three unblessed runs, on the library drawn by the shipped renderer and compared exactly; coverage by restructuring |

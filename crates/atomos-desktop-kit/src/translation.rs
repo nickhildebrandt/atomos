@@ -21,6 +21,7 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_gettext::Message;
+use atomos_journal::message::desktop::APP_TRANSLATIONS_NOT_BOUND;
 
 use crate::label::Label;
 
@@ -304,10 +305,10 @@ pub fn bind(domain: &str, directory: &Path) -> Result<(), Error> {
 /// agent's).
 pub fn bind_or_warn(domain: &str, directory: &Path) {
     if let Err(error) = bind(domain, directory) {
-        crate::journal::failed(
+        atomos_journal::say(
             atomos_journal::Priority::Warning,
-            "the translations could not be bound",
-            &error,
+            &APP_TRANSLATIONS_NOT_BOUND,
+            atomos_error::said(&error),
         );
     }
 }
