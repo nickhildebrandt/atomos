@@ -5,17 +5,20 @@
 //! whole -- each tested with the other booted beside it. And Q-300 across
 //! a machine's starts (M10.43): a restore order the next image of `files`
 //! carries, published to it or laid with it on a disk made anew, carried
-//! out against the real hub.
+//! out against the real hub -- and carried out exactly once where a stop
+//! cut it around its record.
 
 use atomos_config::schema::backup::{
-    SNAPSHOT_PREFIX, order_check_unit, order_fetch_unit, order_restart_unit,
+    MOMENT, ORDERED, REPLACED, RESTORED, SNAPSHOT_PREFIX, STAGING, order_check_unit,
+    order_fetch_unit, order_restart_unit, release_unit, restore_unit,
 };
+use atomos_modules::backup::programs::RESTORE_PROGRAM;
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::atomos_test::{atomos_test_told, broken_because, held_when_first_told};
 use crate::acceptance::projects::{BACKED_UP, with_its_vault};
 use crate::acceptance::restored::{
-    BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, NEVER_TAKEN, POOL, Site, started_jobs,
+    BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, NEVER_TAKEN, POOL, Site, Stop, started_jobs,
 };
 use crate::acceptance::slots::starting;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -215,6 +218,150 @@ fn a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_
     );
     assert_eq!(site.kept_aside(), Vec::<String>::new(), "{}", site.held());
     assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+}
+
+#[test]
+fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then()
+ {
+    // Requirement: Q-300 -- a restore is put in place at the start after
+    // its check, and taken up where a start cut short left it
+    // (docs/modules/backup.md); a stop ends the restore's unit by SIGKILL
+    // (its program is the first process of a PID namespace of its own,
+    // which the kernel gives no SIGTERM), wherever the program is.
+    // Technique: fault injection on real ZFS and a real start. Once the
+    // order is put in place, root lays again the state the restore is in
+    // when its last dataset is in place and it has recorded nothing -- the
+    // check's mark as ZFS's history of the pool records the check setting
+    // it, the fetch's moment, an empty staging -- and runs the image's own
+    // restore program with a SIGKILL of itself written right after, or
+    // right before, its record that the order is carried out: the stop
+    // where the brief asks it, landing between the same two commands every
+    // run. Then the machine starts again. The breaker: the former order of
+    // the records -- the mark and the moment taken away before the record
+    // -- under the same stop right before the record. Oracle: the order is
+    // carried out exactly once. Stopped right after the record, the next
+    // start finds it carried out and the restore says nothing; stopped
+    // right before, the next start records it and says once that it is in
+    // place; either way the witness is as backed up, the dataset in place
+    // and what is kept aside keep their GUIDs, and nothing restarts the
+    // machine. Under the former order the same stop leaves the order
+    // unrecorded and unmarked, and the restore waits for a check each time
+    // it runs (the programs' model tests follow it further: fetched and
+    // checked again, it is refused at every start).
+    let at = workspace();
+    let (mut site, backed_up) = Site::backed_up(&at);
+    let (live, snapshot) = Site::witnessed(&backed_up);
+    site.changed();
+    let ordered = site.ordered(&site.first(), "ordered", &["--at", &backed_up]);
+    site.published(&ordered, 2);
+    assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+    let order = site
+        .own_property(POOL, RESTORED)
+        .unwrap_or_else(|| panic!("the restore was not recorded carried out:\n{}", site.held()));
+    let mark = site.marked();
+    assert!(
+        mark.starts_with(&format!("{order} {SNAPSHOT_PREFIX}{backed_up} ")),
+        "the check's mark is of another order or moment: {mark}"
+    );
+    let in_place = site.guid(&live).expect("the live dataset");
+    let taken = site.guid(&snapshot).expect("the backup's snapshot");
+    let aside = site.kept_aside();
+    let staging = format!("{POOL}/{STAGING}");
+    let moment = format!("{SNAPSHOT_PREFIX}{backed_up}");
+    // The state the restore is in once its last dataset is in place, before
+    // any of its records: the check's mark on the pool, the fetch's moment
+    // on its staging, which holds no dataset any more -- each was renamed
+    // into its place -- and the order not recorded. What the daemon's own
+    // claims fetched into the staging since is taken away first, by the
+    // restore's own release.
+    let in_place_unrecorded = format!(
+        "systemctl start {} && zfs set '{ORDERED}={mark}' {POOL} && \
+         zfs set '{MOMENT}={moment}' {staging} && zfs inherit {RESTORED} {POOL}",
+        release_unit(POOL)
+    );
+    let staged = |site: &Site| {
+        site.held()
+            .lines()
+            .filter(|line| line.starts_with(&format!("{staging}/")))
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+    // The image's restore run from that state, as root, its stop written
+    // at `stop`: stopped there, by SIGKILL (128 + 9), which root's shell
+    // says too, on its own output.
+    let own = site.restore_program();
+    let stopped = |site: &Site, stop: Stop| {
+        site.root(&in_place_unrecorded);
+        assert_eq!(staged(site), Vec::<String>::new());
+        let said = site.restore_run_from(&stop.written_into(&own));
+        assert!(said.lines().any(|line| line == "ended 137"), "{said}");
+    };
+    // The same start, the same dataset in place, the same kept aside.
+    let unchanged = |site: &Site| {
+        assert_eq!(site.witness().as_deref(), Some(BACKED_UP_WITNESS));
+        assert_eq!(site.guid(&live), Some(in_place.clone()), "{}", site.held());
+        assert_eq!(site.guid(&snapshot), Some(taken.clone()), "{}", site.held());
+        assert_eq!(site.kept_aside(), aside, "{}", site.held());
+        assert_eq!(site.restart_condition(), NOTHING_MARKED);
+        assert_eq!(site.result(&restore_unit(POOL)), "success");
+    };
+
+    // Stopped right after its record: the mark and the moment are left
+    // beside it, and the next start finds the order carried out -- the
+    // restore says nothing and does nothing.
+    stopped(&site, Stop::AfterTheRecord);
+    assert_eq!(site.own_property(POOL, RESTORED), Some(order.clone()));
+    assert_eq!(site.own_property(POOL, ORDERED), Some(mark.clone()));
+    let said = site.restarted(&ordered.version);
+    assert_eq!(
+        said.matches(&starting(&ordered.version)).count(),
+        1,
+        "{said}"
+    );
+    unchanged(&site);
+    assert_eq!(site.said(&restore_unit(POOL), "debug"), "");
+    assert_eq!(site.own_property(POOL, RESTORED), Some(order.clone()));
+
+    // Stopped right before its record: the next start takes the order up
+    // there, records it and says once that it is in place, and takes the
+    // mark away.
+    stopped(&site, Stop::BeforeTheRecord);
+    assert_eq!(site.own_property(POOL, RESTORED), None);
+    assert_eq!(site.own_property(POOL, ORDERED), Some(mark.clone()));
+    let said = site.restarted(&ordered.version);
+    assert_eq!(
+        said.matches(&starting(&ordered.version)).count(),
+        1,
+        "{said}"
+    );
+    unchanged(&site);
+    assert_eq!(
+        site.said(&restore_unit(POOL), "debug"),
+        format!(
+            "the restore {order} of {POOL} is in place; what it replaced is kept in \
+             {POOL}/{REPLACED} until it is confirmed\n"
+        )
+    );
+    assert_eq!(site.own_property(POOL, RESTORED), Some(order.clone()));
+    assert_eq!(site.own_property(POOL, ORDERED), None);
+
+    // The breaker: the former order, under the same stop right before the
+    // record -- the mark taken away already, and nothing recorded. The
+    // image's restore, run again as it is, waits for a check each time; a
+    // start would run the order's fetch and check, and restart the machine
+    // once more, which the model tests follow.
+    stopped(&site, Stop::BeforeTheRecordRecordedLast);
+    assert_eq!(site.own_property(POOL, RESTORED), None);
+    assert_eq!(site.own_property(POOL, ORDERED), None);
+    for _ in 0..2 {
+        assert_eq!(
+            site.root(&format!("{RESTORE_PROGRAM} {POOL}")),
+            format!(
+                "<5>the restore {order} of {POOL} waits: its backups are not fetched and \
+                 checked for it yet\n"
+            )
+        );
+    }
 }
 
 #[test]
