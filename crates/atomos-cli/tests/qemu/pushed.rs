@@ -15,13 +15,16 @@
 //! machine of `acceptance::slots`, the image it ends on breaking each of
 //! its claims once it asked them all (Q-230).
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read as _, Write as _};
 use std::net::TcpStream;
 
-use atomos_config::requirements::{KEYRING, SLOT_WRITTEN};
+use atomos_config::requirements::{KEYRING, PUSHES, SLOT_WRITTEN, STRANGER, UPDATER};
+use atomos_config::schema::update::{FALLBACK, REBOOT, RECEIVER};
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_peer::peak::Peak;
+use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::broke_as_it_should;
@@ -31,6 +34,89 @@ use crate::acceptance::slots::{
     Started, Update, a_generation_behind, after_the_last, held_with_the_updater, starting,
     until_said, updated_breaking, writes_said,
 };
+
+/// Whether `unit` is one the pushed run requires to say what it held at
+/// most as it ends (measurement 0240, amended 2026-12-26): every unit of
+/// the parts it judges by their own lines -- the updater, a push, a slot
+/// written -- but the reboot, which runs no process, and the fallback,
+/// which no push starts; of a template, each instance a socket started for
+/// one connection, which it names by its number of connections, `<n>-...`
+/// (`systemd.socket(5)`, `Accept=yes`), never one a claim of testd's
+/// starts by a name of its own.
+fn says_held(unit: &str) -> bool {
+    [UPDATER, PUSHES, SLOT_WRITTEN]
+        .iter()
+        .flat_map(|part| part.units)
+        .filter(|named| ![REBOOT, FALLBACK].contains(named))
+        .any(|named| {
+            if named.ends_with('@') {
+                unit.strip_prefix(named)
+                    .is_some_and(|instance| instance.starts_with(|c: char| c.is_ascii_digit()))
+            } else {
+                unit == *named
+            }
+        })
+}
+
+/// The units on the console `said` systemd started that are to say what
+/// they held at most ([`says_held`]), and every unit that said it, each
+/// with the most it said ([`Peak::said_in`]).
+fn started_and_held(said: &str) -> (BTreeSet<&str>, BTreeMap<String, u64>) {
+    let started = said
+        .lines()
+        .filter_map(|line| {
+            line.split_once("systemd[1]: Started ")
+                .or_else(|| line.split_once("systemd[1]: Starting "))
+                .map(|(_, unit)| unit)
+        })
+        .filter_map(|unit| unit.split(' ').next())
+        .map(|unit| unit.trim_end_matches('.'))
+        .filter(|unit| says_held(unit))
+        .collect();
+    let mut held = BTreeMap::new();
+    for peak in said.lines().filter_map(Peak::said_in) {
+        let most: &mut u64 = held.entry(peak.unit).or_default();
+        *most = (*most).max(peak.bytes);
+    }
+    (started, held)
+}
+
+/// What `machine` said once every unit it started that is to say what it
+/// held at most as it ended said it, each by its own unit's name, whatever
+/// systemd says (measurement 0240, amended 2026-12-26): its console, and
+/// how many receivers it started for a connection.
+///
+/// # Panics
+///
+/// Where a unit had not said it once the answer's patience ran out, naming
+/// each.
+fn each_instance_said_what_it_held(machine: &Machine) -> (String, usize) {
+    let said = plain(
+        &machine
+            .try_waiting_for(Timeout::Answer.duration(), |said| {
+                let said = plain(said);
+                let (started, held) = started_and_held(&said);
+                started.iter().all(|unit| held.contains_key(*unit))
+            })
+            .unwrap_or_else(|unheard| unheard.said),
+    );
+    let (started, held) = started_and_held(&said);
+    let unsaid: Vec<&&str> = started
+        .iter()
+        .filter(|unit| !held.contains_key(**unit))
+        .collect();
+    assert!(
+        unsaid.is_empty(),
+        "units that never said what they held: {unsaid:?}\n{}",
+        tail(&said)
+    );
+    let template = RECEIVER.trim_end_matches(".service");
+    let receivers = started
+        .iter()
+        .filter(|unit| unit.starts_with(template))
+        .count();
+    (said, receivers)
+}
 
 /// What a machine pushed to the version asked for holds besides the
 /// updater's own claims: its slot and its mark of good, and that no process
@@ -70,19 +156,20 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
         "not started in their order:\n{}",
         tail(&said)
     );
-    // What each unit held at most as it stopped, the writer of each push
+    // What each unit held at most as it ended, the writer of each push
     // among them, which the reboot after it ends: within what the
-    // requirements count each part by (measurement 0240).
-    // What a push runs ended before any readout, said on the console alone,
-    // and only where a unit used more than a second of processor time: a
-    // push's receiver, which holds 2.6 MiB and writes no disk, says it in
-    // some runs and not in others, and is judged only where it says it:
-    // in most runs a push is not read at all, until block pushpeak reads
-    // its units where they run (measurement 0240, amended 2026-12-26).
+    // requirements count each part by (measurement 0240). Every part of the
+    // updater -- each push's receiver, its report, its writer, the floor and
+    // its raise -- says it itself as it ends, whatever systemd says; the
+    // keyring's derivation of 128 MiB has systemd say it every time. Every
+    // instance for one connection by its own name, judged on the console
+    // that waited for the last of them.
+    let (judged, receivers) = each_instance_said_what_it_held(&machine);
+    assert!(receivers >= 2, "{receivers} receivers for two pushes");
     every_part_within_its_share(
-        &held_as_its_units_stopped(&said, "pushed"),
+        &held_as_its_units_stopped(&judged, "pushed"),
         "pushed",
-        &[KEYRING, SLOT_WRITTEN],
+        &[KEYRING, UPDATER, PUSHES, SLOT_WRITTEN],
         // The UKI the writer stages, whole: the test's, which it pushes.
         std::fs::metadata(&update.image)
             .expect("the UKI pushed")
@@ -99,6 +186,66 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
         publication.find(&format!("Push {} to flipped", update.after)),
     );
     assert!(first.is_some() && first < then, "{publication}");
+}
+
+/// Verifies: REQ-UPDATE-229, REQ-UPDATE-228. Technique: scenario. Oracle:
+/// observation.
+///
+/// Two publications to one machine at once, each from a store of its own
+/// (decision 0098, amended 2026-12-26): one is taken and ends on the
+/// version asked for, written twice -- the barrier, then the version --;
+/// the other is refused at once, told who began the one under way and that
+/// they may ask again; every unit that ran said what it held, and a push,
+/// the updater, the keyring and a slot written held within their shares.
+#[test]
+fn two_publications_at_once_one_is_taken_and_the_other_refused_with_who_began_it() {
+    let at = workspace();
+    let (update, _) = a_generation_behind(&at);
+    let Started { machine, port } = update.started(&at);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let publications = [update.publishing(port), update.publishing_beside(port)];
+    let ended = starting(&update.after);
+    let said = plain(&machine.waiting_for(
+        &format!("TESTD broken summary after the last {ended:?}"),
+        Timeout::Scenario.duration() * 2,
+        |said| after_the_last(&plain(said), &ended).contains("TESTD broken summary"),
+    ));
+    let [first, second] = publications.map(|publishing| publishing.ended(Timeout::Scenario));
+    let (taken, refused) = if first.0 {
+        (first, second)
+    } else {
+        (second, first)
+    };
+    assert!(taken.0, "{}\n---\n{}", taken.1, refused.1);
+    assert!(
+        taken
+            .1
+            .contains(&format!("flipped runs {}, marked good", update.after)),
+        "{}",
+        taken.1
+    );
+    let refusal = atomos_update::receive::under_way("flipped", Some("tester"));
+    assert!(!refused.0, "{}", refused.1);
+    assert!(refused.1.contains(&refusal), "{}", refused.1);
+    assert!(
+        said.contains("atomos-update: refused tester at "),
+        "{}",
+        tail(&said)
+    );
+    assert_eq!(writes_said(&said), 2, "{}", tail(&said));
+    let (judged, receivers) = each_instance_said_what_it_held(&machine);
+    assert!(
+        receivers >= 3,
+        "{receivers} receivers for a publication of two hops and one refused"
+    );
+    every_part_within_its_share(
+        &held_as_its_units_stopped(&judged, "pushed"),
+        "pushed",
+        &[KEYRING, UPDATER, PUSHES, SLOT_WRITTEN],
+        std::fs::metadata(&update.image)
+            .expect("the UKI pushed")
+            .len(),
+    );
 }
 
 #[test]
@@ -139,6 +286,13 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     // The barrier written once -- by the run cut off, where it had all of
     // it, or by the run again -- and the version after it once.
     assert_eq!(writes_said(&said), 2, "{}", tail(&said));
+    // The receiver of the push cut off said what it held as it ended, as
+    // each of the run again did (measurement 0240, amended 2026-12-26).
+    let (_, receivers) = each_instance_said_what_it_held(&machine);
+    assert!(
+        receivers >= 2,
+        "{receivers} receivers for a push cut off and one again"
+    );
     assert!(said.contains(&starting(&barrier)), "{}", tail(&said));
     let booted = after_the_last(&said, &ended);
     held_with_the_updater(booted, &UPDATED);
@@ -207,6 +361,10 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     );
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
     assert_eq!(later.matches(&again).count(), 1);
+    // Each receiver that refused a publication -- a push of nothing -- said
+    // what it held as it ended (measurement 0240, amended 2026-12-26).
+    let (_, receivers) = each_instance_said_what_it_held(&machine);
+    assert!(receivers >= 2, "{receivers} receivers for two publications");
     held_with_the_updater(&said, &["updates:slot"]);
     broke_as_it_should(&said, &[]);
 }
@@ -222,13 +380,18 @@ fn now() -> i64 {
     .expect("in range")
 }
 
-/// What the receiver behind `port` of the loopback answers a client that
-/// sends `sent` before any handshake: everything it says until it ends.
-fn answered_plainly(port: u16, sent: &[u8]) -> Vec<u8> {
-    let mut stream = Uninterrupted::new(
+/// A connection to the receiver behind `port` of the loopback, each read
+/// and write waiting an answer's patience at most.
+fn connected(port: u16) -> Uninterrupted<TcpStream> {
+    Uninterrupted::new(
         TcpStream::connect(("127.0.0.1", port)).expect("connected"),
         Timeout::Answer.duration(),
-    );
+    )
+}
+
+/// What the receiver at the other end of `stream` answers a client that
+/// sends `sent` before any handshake: everything it says until it ends.
+fn answered_plainly(mut stream: Uninterrupted<TcpStream>, sent: &[u8]) -> Vec<u8> {
     stream.write_all(sent).expect("sent");
     let mut answer = Vec::new();
     // A reset is an end as good as any.
@@ -246,7 +409,8 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     // own name for the machine's own principal: each refused at the
     // handshake, the refusal in the machine's journal, no writer started,
     // nothing written; the machine runs on, every claim holding, each
-    // breaker broke it.
+    // breaker broke it. The two at once, each its receiver's instance, and
+    // each says what it held as it ends.
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);
@@ -255,14 +419,10 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
         "TESTD broken summary",
         Timeout::Scenario.duration(),
     );
-    // No handshake: at most a TLS alert record (content type 21), never a
-    // line of the writer's.
-    let answer = answered_plainly(port, b"manifest\n");
-    assert!(
-        answer.first().is_none_or(|kind| *kind == 21),
-        "{:?}",
-        String::from_utf8_lossy(&answer)
-    );
+    // The client with no TLS connects first, and says nothing until the
+    // stranger was refused: its receiver waits for its first byte the
+    // while.
+    let plainly = connected(port);
     // A stranger's certificate, held to the machine's own key: the
     // handshake ends on the client's side, and its first read meets the
     // receiver's refusal.
@@ -286,15 +446,19 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
         },
     )
     .expect("issued");
-    let stream = Uninterrupted::new(
-        TcpStream::connect(("127.0.0.1", port)).expect("connected"),
-        Timeout::Answer.duration(),
-    );
     let read = Pinned::new(&pin, &credential)
         .expect("a client")
-        .connect("flipped", stream)
+        .connect("flipped", connected(port))
         .map(|mut tls| tls.read_to_end(&mut Vec::new()));
     assert!(matches!(read, Err(_) | Ok(Err(_))), "{read:?}");
+    // No handshake: at most a TLS alert record (content type 21), never a
+    // line of the writer's.
+    let answer = answered_plainly(plainly, b"manifest\n");
+    assert!(
+        answer.first().is_none_or(|kind| *kind == 21),
+        "{:?}",
+        String::from_utf8_lossy(&answer)
+    );
     // Both refusals in the journal, and nothing after them.
     let later = plain(&machine.waiting_for(
         "\"atomos-update: refused \" twice",
@@ -309,6 +473,37 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     );
     assert!(!later.contains("pushes a version"), "{}", tail(&later));
     assert_eq!(writes_said(&later), 0, "{}", tail(&later));
+    // The two at once: both receivers started before either refused.
+    let started = format!(
+        "systemd[1]: Started {}",
+        RECEIVER.trim_end_matches(".service")
+    );
+    let second_started = later.match_indices(&started).nth(1).map(|(at, _)| at);
+    let first_refused = later.find("atomos-update: refused ");
+    assert!(
+        matches!((second_started, first_refused), (Some(both), Some(refused)) if both < refused),
+        "the two clients' receivers did not run at once:\n{}",
+        tail(&later)
+    );
+    // Each of the two said what it held as it ended, by its own name, and
+    // held no more than a push's share counts each of the socket's
+    // connections that never authenticates by (measurement 0240, amended
+    // 2026-12-26).
+    let (judged, receivers) = each_instance_said_what_it_held(&machine);
+    assert_eq!(receivers, 2, "two receivers for two clients");
+    let receiver = RECEIVER.trim_end_matches(".service");
+    let held = held_as_its_units_stopped(&judged, "strangers");
+    let strangers: Vec<(&str, u64)> = held
+        .of("unit")
+        .filter(|(unit, _)| unit.starts_with(receiver))
+        .collect();
+    assert_eq!(strangers.len(), 2, "{strangers:?}");
+    for (unit, bytes) in strangers {
+        assert!(
+            bytes <= STRANGER + STRANGER.div_ceil(4),
+            "{unit} held {bytes}, more than a stranger's {STRANGER} and a quarter"
+        );
+    }
     held_with_the_updater(&said, &["updates:slot"]);
     broke_as_it_should(&said, &[]);
 }

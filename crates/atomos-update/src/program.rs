@@ -20,14 +20,27 @@
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | `atomos-brake-metrics@.service`, an instance a connection to the brake's socket `/run/systemd/report/de.ts13.atomos.Brake`, where versions are pushed | answers the connection -- its standard input and output -- with the same as its metric families ([`atomos_brake::metrics`]), every class, scope and window, by `io.systemd.Metrics` ([`atomos_metrics::serving`]), which `atomos-node` reads and ships (roadmap M7.2); a ledger or an image that does not read said and answered as an error; 0, 1 where the connection carried what is no call |
 //! | `atomos-update brake anchor` | the brake's unit, before each writer's pass, once it read the anchor | says what the unit does to the ledger's anchor in the TPM ([`atomos_image::floor::LEDGER_ANCHOR`]): `begin` -- reset the record beside it, define and count it once, and write its count into the record ([`atomos_image::floor::first`]) -- where the ledger asks for it and the TPM holds none, the count to raise it to where the ledger's last anchor is the one above the counter's, which the pass before asked for, and `none` otherwise; 0, 1 where the ledger or what the image carries do not read, which the unit takes as `none` |
+//!
+//! Every part a unit starts says, as it ends, what its unit held at most
+//! until then -- `<unit> held at most <bytes> bytes`, its group's peak
+//! ([`atomos_peer::peak`]) -- whatever it exits with: each instance of the
+//! receiver, the writer and the report, which are gone once they end, and
+//! the units of a machine that reboots after a push, which nobody can ask
+//! after it (measurement 0240, amended 2026-12-26); where it cannot read
+//! it, or runs in no group of its unit's own, a warning says why. A part
+//! udev or a person starts says none, nor do the brake's metrics, which a
+//! reader asks for every minute.
 
 use std::ffi::OsString;
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::UNIT_MEMORY_PEAK;
+use atomos_journal::{Journal, Priority};
 use atomos_ledger::anchor::{self, Anchor as _};
+use atomos_peer::peak::{self, Peak};
 use atomos_vault::administrator::Day;
 
 use crate::braked::Clocks;
@@ -69,6 +82,20 @@ pub struct Context {
     /// How the clocks are read, and whether the kernel says the wall clock
     /// is set: [`Clocks::read`] on a machine.
     pub clocks: fn() -> Result<Clocks, atomos_syscall_process::Errno>,
+    /// How what the unit that runs the program held at most is read, as a
+    /// part a unit starts ends: [`own_peak`] on a machine.
+    pub peak: fn() -> Result<Option<Peak>, peak::Error>,
+}
+
+/// What the unit the process runs in held at most until now, read on the
+/// machine: its group as `/proc` names it, its peak as `/sys/fs/cgroup`
+/// says it ([`Peak::own`]).
+///
+/// # Errors
+///
+/// As [`Peak::own`]'s.
+pub fn own_peak() -> Result<Option<Peak>, peak::Error> {
+    Peak::own(Path::new("/proc"), Path::new("/sys/fs/cgroup"))
 }
 
 /// The name the receiver's key is given under, among its credentials:
@@ -88,6 +115,7 @@ pub fn run(arguments: impl IntoIterator<Item = OsString>, root: &Path) -> u8 {
         idle: source::IDLE,
         credentials: atomos_secret::credential::directory(),
         clocks: Clocks::read,
+        peak: own_peak,
     };
     run_with(
         arguments,
@@ -117,6 +145,11 @@ pub struct Mode {
     words: &'static [&'static str],
     /// Who starts it.
     starter: Starter,
+    /// Whether it says, as it ends, what its unit held at most
+    /// (measurement 0240, amended 2026-12-26): every mode a unit starts but
+    /// the brake's metrics, which `atomos-node` asks for every minute, a
+    /// line each time for a part no measurement holds to a share.
+    says_held: bool,
     /// What it runs, on the machine, in its context, with the words given,
     /// its standard input and its standard output.
     run: fn(&Machine, &Context, &[&str], &mut dyn BufRead, &mut dyn Write) -> u8,
@@ -161,6 +194,7 @@ pub const MODES: &[Mode] = &[
     Mode {
         words: &["take", "<slot>"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, given, _, _| {
             connection().map_or_else(unconnected, |stream| {
                 take(machine, context, given[0], stream)
@@ -170,66 +204,79 @@ pub const MODES: &[Mode] = &[
     Mode {
         words: &["report"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, _, _, _, output| report(machine, output),
     },
     Mode {
         words: &["receive"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, _, _, _| receive(machine, context),
     },
     Mode {
         words: &["floor", "held"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, _, _, _| floor_held(machine, context),
     },
     Mode {
         words: &["floor", "record"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, _, _, _| floor_record(machine, context.today),
     },
     Mode {
         words: &["floor", "raise"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, _, _, output| floor_raise(machine, context.today, output),
     },
     Mode {
         words: &["floor", "outstanding", "<clock>"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, given, _, _| floor_outstanding(machine, context, given[0]),
     },
     Mode {
         words: &["hardware"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, _, _, _, _| hardware(machine),
     },
     Mode {
         words: &["trial"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, _, _, _, _| trial(machine),
     },
     Mode {
         words: &["marked-good"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, _, _, _, _| marked_good(machine),
     },
     Mode {
         words: &["brake", "anchor"],
         starter: Starter::Unit,
+        says_held: true,
         run: |machine, context, _, _, output| brake(machine, context, Shown::Anchor, output),
     },
     Mode {
         words: &["brake", "metrics"],
         starter: Starter::Unit,
+        says_held: false,
         run: |machine, context, _, input, output| provided(machine, context, input, output),
     },
     Mode {
         words: &["slot-of", "<device>"],
         starter: Starter::Udev,
+        says_held: false,
         run: |machine, _, given, _, output| slot_of(machine, given[0], output),
     },
     Mode {
         words: &["brake"],
         starter: Starter::Person,
+        says_held: false,
         run: |machine, context, _, _, output| brake(machine, context, Shown::Plainly, output),
     },
 ];
@@ -252,7 +299,11 @@ pub fn run_with(
             .find_map(|mode| mode.given(words).map(|given| (mode, given)))
     });
     if let Some((mode, given)) = started {
-        return (mode.run)(&machine, context, &given, input, output);
+        let status = (mode.run)(&machine, context, &given, input, output);
+        if mode.says_held {
+            said_held((context.peak)(), &mut atomos_journal::Process);
+        }
+        return status;
     }
     say(
         Priority::Error,
@@ -265,6 +316,47 @@ pub fn run_with(
         ),
     );
     2
+}
+
+/// The field of [`UNIT_MEMORY_PEAK`] that carries the bytes.
+const MEMORY_PEAK: FieldName = FieldName::new("ATOMOS_MEMORY_PEAK");
+
+/// Says in `journal` what a part a unit starts says as it ends of what its
+/// unit held at most, `read` (measurement 0240, amended 2026-12-26): the
+/// catalogue's [`UNIT_MEMORY_PEAK`], its text in the one form a test reads
+/// it in ([`Peak`]'s) and its bytes as [`MEMORY_PEAK`], at the priority a
+/// test image's console shows -- systemd's own line says it only where the
+/// unit used a second of processor time, 64 MiB or a mebibyte of a disk,
+/// and a unit instantiated for one connection, or one whose machine reboots
+/// after it, is gone before anyone can ask --; a warning where it could not
+/// be read, and where the process runs in no unit's own group -- a group
+/// namespace of its own, which shows it its group as the root, or a group
+/// below its unit's --: a part a unit starts runs in its unit's own group,
+/// and one that does not is a unit changed under it, never a reading to
+/// leave out.
+fn said_held(read: Result<Option<Peak>, peak::Error>, journal: &mut dyn Journal) {
+    match read {
+        Ok(None) => journal.record(&Entry::new(
+            Priority::Warning,
+            "atomos-update: what its unit held at most could not be read: it runs in no group \
+             of its unit's own -- a group namespace of its own, or a group below its unit's",
+        )),
+        Ok(Some(peak)) => {
+            let bytes = peak.bytes.to_string();
+            journal.record(
+                &Entry::new(Priority::Info, &format!("atomos-update: {peak}"))
+                    .of(&UNIT_MEMORY_PEAK)
+                    .with(&[(MEMORY_PEAK, &bytes)]),
+            );
+        }
+        Err(error) => journal.record(&Entry::new(
+            Priority::Warning,
+            &format!(
+                "atomos-update: what its unit held at most could not be read: {}",
+                atomos_error::said(&error)
+            ),
+        )),
+    }
 }
 
 /// The modes `starter` starts the program in, said: `` `take <slot>`,
@@ -1412,9 +1504,122 @@ mod tests {
 
     use super::{
         MODES, Mode, Starter, Unbraked, blocked_said, marked_good_judged, outstanding_judged,
-        passed_said, started_by, unconnected,
+        passed_said, said_held, started_by, unconnected,
     };
     use crate::braked::{Blocked, Kept, Passed};
+
+    /// One entry a journal was told: its priority, text, catalogue
+    /// message's name and fields.
+    type Heard = (
+        Priority,
+        String,
+        Option<&'static str>,
+        Vec<(String, String)>,
+    );
+
+    /// What a journal was told, each entry in its order.
+    #[derive(Default)]
+    struct Told(Vec<Heard>);
+
+    impl atomos_journal::Journal for Told {
+        fn record(&mut self, entry: &atomos_journal::entry::Entry<'_>) {
+            self.0.push((
+                entry.priority,
+                entry.message.to_owned(),
+                entry.identity.map(|message| message.name),
+                entry
+                    .fields
+                    .iter()
+                    .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+                    .collect(),
+            ));
+        }
+    }
+
+    /// Verifies: REQ-UPDATE-227. Technique: partition. Oracle: specification.
+    ///
+    /// Each class of what the reading gives -- a peak, no unit's own group,
+    /// a file that does not read -- said as the requirement says it: the
+    /// catalogue's entry with the bytes as its field, a warning that it
+    /// runs in no group of its unit's own, a warning naming the file.
+    #[test]
+    fn a_part_says_what_its_unit_held_at_most_or_why_it_could_not_read_it() {
+        let peak = atomos_peer::peak::Peak {
+            unit: "atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service".to_owned(),
+            bytes: 2_621_440,
+        };
+        let mut told = Told::default();
+        said_held(Ok(Some(peak)), &mut told);
+        assert_eq!(
+            told.0,
+            [(
+                Priority::Info,
+                "atomos-update: atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service \
+                 held at most 2621440 bytes"
+                    .to_owned(),
+                Some("unit-memory-peak"),
+                vec![("ATOMOS_MEMORY_PEAK".to_owned(), "2621440".to_owned())]
+            )]
+        );
+        // In no unit's own group: a warning, never a reading left out.
+        let mut told = Told::default();
+        said_held(Ok(None), &mut told);
+        assert_eq!(
+            told.0,
+            [(
+                Priority::Warning,
+                "atomos-update: what its unit held at most could not be read: it runs in no \
+                 group of its unit's own -- a group namespace of its own, or a group below its \
+                 unit's"
+                    .to_owned(),
+                None,
+                Vec::new()
+            )]
+        );
+        let unread = atomos_peer::peak::Error::Unreadable {
+            path: "/sys/fs/cgroup/base.slice/x.service/memory.peak".into(),
+            source: std::io::Error::from_raw_os_error(2),
+        };
+        let mut told = Told::default();
+        said_held(Err(unread), &mut told);
+        assert_eq!(
+            told.0,
+            [(
+                Priority::Warning,
+                format!(
+                    "atomos-update: what its unit held at most could not be read: \
+                     /sys/fs/cgroup/base.slice/x.service/memory.peak could not be read: {}",
+                    std::io::Error::from_raw_os_error(2)
+                ),
+                None,
+                Vec::new()
+            )]
+        );
+    }
+
+    /// Verifies: REQ-UPDATE-227. Technique: decision-table. Oracle:
+    /// specification.
+    ///
+    /// Every rule of who starts a mode: a unit's says what its unit held
+    /// at most, but the brake's metrics, which a reader asks for every
+    /// minute; udev's and a person's say none.
+    #[test]
+    fn every_mode_a_unit_starts_but_the_brake_s_metrics_says_what_its_unit_held() {
+        for mode in MODES {
+            let metrics = mode.words() == ["brake", "metrics"];
+            assert_eq!(
+                mode.says_held,
+                mode.starter() == Starter::Unit && !metrics,
+                "{:?}",
+                mode.words()
+            );
+        }
+        assert!(
+            MODES
+                .iter()
+                .any(|mode| mode.words() == ["brake", "metrics"])
+        );
+    }
 
     #[test]
     fn a_boot_clock_that_did_not_read_is_said_with_the_kernel_s_answer() {

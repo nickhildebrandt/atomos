@@ -313,11 +313,16 @@ pub struct Measured {
     /// The units it runs as, by systemd's names -- a service -- or, ending
     /// in `-`, every unit whose name begins so: one for each pool; ending in
     /// `@`, every instance of the template. An instance runs in its layer's
-    /// slice, as every unit a manifest makes, and is counted by itself.
+    /// slice, as every unit a manifest makes, and is counted by itself: for
+    /// a part counted once, a template's instances -- each for one
+    /// connection, of which a publication makes one at a time, its report
+    /// and then its push (decision 0098) -- by the largest of them
+    /// (measurement 0240, amended 2026-12-26).
     pub units: &'static [&'static str],
     /// What they held at most in the runs that measured it, in bytes: the
     /// sum of each one's peak, as if all held it at once -- the largest,
-    /// where they run in turn ([`Counted::InTurn`]).
+    /// where they run in turn ([`Counted::InTurn`]), and a template's
+    /// largest instance for a part counted once ([`Measured::units`]).
     pub held: u64,
     /// What it is counted by.
     pub counted: Counted,
@@ -634,16 +639,31 @@ pub const UPDATER: Measured = Measured {
         update::HARDWARE,
         update::FALLBACK,
     ],
-    held: 6_447_104 + 2_465_792 + 3_565_159,
+    // The floor's and the hardware's, first read by what each says as it
+    // ends, the largest of three pushed runs of 2026-12-26, above what the
+    // runs of 2026-12-23 read of them; the raise's of 2026-12-23
+    // (measurement 0240, amended 2026-12-26).
+    held: 7_172_096 + 2_527_232 + 3_565_159,
     counted: Counted::Once,
     exact: 0,
     uki: false,
     peaks: Peaks::Running,
 };
 
+/// What an instance of the receiver held at most whose connection never
+/// authenticated -- a stranger's certificate refused at the handshake, or a
+/// client that sent plain text -- the largest in the two pushed runs of
+/// 2026-12-26 that make both (measurement 0240, amended 2026-12-26): of
+/// the socket's connections, all but the one publication a machine carries
+/// at a time may be such (decision 0098, amended 2026-12-26).
+pub const STRANGER: u64 = 2_723_840;
+
 /// What a machine administrators push versions to runs for a push beside
 /// the writer: a version received, the clocks read, the machine rebooted
-/// into it and the push reported -- a template's by its instances.
+/// into it and the push reported -- a template's by its largest instance
+/// --, and beside the one publication it carries at a time every other
+/// connection its receiver's socket takes, each one that never
+/// authenticated ([`STRANGER`]).
 pub const PUSHES: Measured = Measured {
     name: "a push",
     units: &[
@@ -652,7 +672,18 @@ pub const PUSHES: Measured = Measured {
         update::REBOOT,
         "atomos-update-report@",
     ],
-    held: 3_460_301 + 2_097_152,
+    // The receiver's and the reboot's of the runs of 2026-12-23; the
+    // clocks' and the report's, first read by what each says as it ends,
+    // the largest of three pushed runs of 2026-12-26 -- the clocks' only as
+    // far as their unit's shell asks the brake, not the TPM's tools it runs
+    // after the brake's answer, until the shell goes (roadmap M18.4) --;
+    // and the socket's other connections, each a stranger's (measurement
+    // 0240, amended 2026-12-26).
+    held: 3_460_301
+        + 3_399_680
+        + 2_097_152
+        + 2_625_536
+        + (update::RECEIVER_CONNECTIONS.0 as u64 - 1) * STRANGER,
     counted: Counted::Once,
     exact: 0,
     uki: false,

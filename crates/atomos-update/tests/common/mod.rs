@@ -135,6 +135,20 @@ pub(crate) fn clocks(
     if set { clock_set } else { clock_unset }
 }
 
+/// What a test's unit held at most -- a [`atomos_update::program::Context`]'s
+/// reader of its peak, which a machine's group answers --: the unit a
+/// part's tests stand in for, which says it as it ends.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the context's reader of a peak, whose type a machine's reading gives: it may fail there"
+)]
+pub(crate) fn held() -> Result<Option<atomos_peer::peak::Peak>, atomos_peer::peak::Error> {
+    Ok(Some(atomos_peer::peak::Peak {
+        unit: "atomos-update-test.service".to_owned(),
+        bytes: 4_096,
+    }))
+}
+
 /// A pass of the writer's on [`today`], the clocks reading [`now`].
 pub(crate) fn pass() -> atomos_update::written::Pass {
     atomos_update::written::Pass {
@@ -517,6 +531,15 @@ impl Machine {
         // the units that leave one have systemd make it.
         std::fs::create_dir_all(machine.path(atomos_update::machine::RESTART))
             .expect("the units' runtime directory");
+        // The receiver's, kept past each of its runs, which holds the lock
+        // of the one publication carried at a time.
+        std::fs::create_dir_all(
+            machine
+                .path(atomos_update::machine::PUBLICATION)
+                .parent()
+                .expect("its directory"),
+        )
+        .expect("the receiver's runtime directory");
         // The firmware's variables, as efivarfs gives them on a machine the
         // firmware booted -- the boot not counted until a test counts it.
         std::fs::create_dir_all(machine.path(atomos_update::machine::EFIVARS))
