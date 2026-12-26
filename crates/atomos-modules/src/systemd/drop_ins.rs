@@ -1227,6 +1227,16 @@ fn unbounded(bounded: &Bounded<'_>, protected: Option<(&str, Amount)>) -> Option
         .or_else(|| match protected {
             Some((setting, Amount::Share(share))) => none_of_it(setting, share),
             Some((setting, Amount::Mebibytes(0))) => Some(format!("{setting}=0M keeps nothing")),
+            Some((setting, Amount::Mebibytes(size)))
+                if atomos_config::layers::kept_beside(bounded.unit) =>
+            {
+                Some(format!(
+                    "{setting}={size}M is a size kept by a top-level slice beside the base and \
+                     the workload, whose bound leaves room only for a share of the memory \
+                     (decision 0152 as amended 2026-12-26): atomos-init would refuse it at every \
+                     start and lay neither layer's bounds"
+                ))
+            }
             _ => None,
         })
         .or_else(|| match (protected, bounded.limit) {

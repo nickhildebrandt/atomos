@@ -14,7 +14,14 @@ typed field of the unit builder, said where the unit is written, not a table
 of names; §5 -- one rule sizes every slice's memory, this decision's and
 Q-229's (measurement 0193) together; §7 -- NetworkManager's drop-in that
 ordered it after the keyring, the form the upward edge took once the unit
-builder wrote it, is gone with the edge ·
+builder wrote it, is gone with the edge · **Amended 2026-12-26** (block
+memorystall, measurement 0412, the coordinator's rulings of that day): §5 --
+the workload's bound leaves room for every floor and protection the image's
+other slices keep, read from the image's own drop-ins, and the build's
+requirements hold a workload that declares what it needs to the least
+memory whose bound holds it; the attack round -- a memory attack judged once
+the workload stands at its bound, a kill outside the workload its first
+failure ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -136,6 +143,53 @@ third of its pace beside a busy workload at equal shares and all of it at
    floor, whatever slice the unit that started the session stands in; the
    base's floor holds against them as against the workload.
 
+   *(Amended 2026-12-26, measurement 0412.)* **The workload's bound leaves
+   room for what the other slices keep.** A protection the workload's bound
+   does not leave room for is none: on the lobby's kiosk at its least
+   memory, 1.25 GiB, a workload that filled its bound of 618 MB ran the
+   machine out of memory, and the kernel's killer -- which weighs a
+   process's memory, not its slice's protection -- took the browser in 18
+   boots of 24, the base's services stalling in direct reclaim, up to
+   509 ms. The floor, `system.slice`'s 8 % and the logins' 30 % added to the
+   workload's bound and the swap it holds in memory came to 113 % of the
+   memory. So the rule is one, read
+   from what the image's own slices declare: for each top-level slice beside
+   `base.slice` and `workload.slice`, the greater of its `MemoryMin=` and its
+   `MemoryLow=` -- a whole percentage, as the unit module writes them,
+   the last drop-in in systemd's order saying each -- all of them added
+   (`atomos_init::layers::kept`), and the workload's bound is the memory less
+   the floor, the room and that (`atomos_init::layers::of`). An image with a
+   seat session keeps 38 %; one without keeps nothing, and its bounds are
+   what they were. A share that is no percentage, or shares above the whole,
+   leave the layers unlaid and said, which the claims find. The kubelet
+   reserves what the bound does not give the pods by the same reading, and
+   the claim `layers:workload_bounded` works the same bound out on the
+   machine. With the rule, the kiosk's workload is bounded at 148 MB: in 7
+   boots of 7 nothing was killed, the base stalled for none and reclaimed
+   nothing directly. **The sum at build time:** the requirements' floor
+   "the workload's declared need" (`atomos_config::requirements`) holds a machine
+   whose workload declares what it needs -- k3s on a member of a cluster,
+   836 MiB as measured -- to the least memory whose bound, by this rule,
+   holds it: 1.75 GiB without a seat session, 5 GiB with one. A workload
+   that declares nothing, a kiosk's and a desktop's, raises no minimum: the
+   kiosk's stays its least, 1 GiB since the requirements of 2026-12-25
+   (`MemTotal` 972 MB), its workload bounded at 104 MB and throttled at
+   55 MB.
+
+   | Memory | The workload's bound before | With a seat session, now | Lost to the logins and the services |
+   | --- | --- | --- | --- |
+   | 1 GiB (the kiosk's least; `MemTotal` 972 MB) | 474 MB | 104 MB | 370 MB |
+   | 1.25 GiB (the kiosk's least as measured) | 618 MB | 148 MB | 469 MB |
+   | 4 GiB | 2.00 GiB | 0.48 GiB | 1.52 GiB |
+   | 8 GiB | 5.00 GiB | 1.96 GiB | 3.04 GiB |
+   | 16 GiB | 12.00 GiB | 5.92 GiB | 6.08 GiB |
+   | 32 GiB | 25.40 GiB | 13.24 GiB | 12.16 GiB |
+
+   What a desktop loses for its containers grows with its memory, as the
+   two shares do; a protection reckoned from what the session measured
+   rather than a share of the memory is proposed in measurement 0412, not
+   decided.
+
    The floor and the workload's bounds: how much memory a machine has only
    the machine knows, so `atomos-init` works the floor, the
    bound, the throttle and the swap out of `MemTotal`, as it does the ARC's share
@@ -221,7 +275,49 @@ cluster's k3s, which the tests beside them met (the effect run of
 2026-12-25). The kill claim starts again every service of the workload that
 ran, started or waited for its restart as it began, not only those it found
 running: k3s, killed by the attack before and waiting for its restart, was
-stopped with the workload and never started again.
+stopped with the workload and never started again. *(Amended 2026-12-26,
+measurement 0412.)* An attack on the memory -- `exhaustion:memory_bomb`,
+`exhaustion:memory_files` -- is judged once the workload stands at its
+bound, its `memory.max` met, its swap filled during the attack while its
+memory is at its throttle, or a process of it killed for memory, not at its
+first throttling: judged there, 0.3 to 3 seconds into the fill, the kiosk's
+base said no stall while the machine ran out of memory 1 to 5 seconds
+later. While an attack is waited for to meet its bound, a process the
+kernel killed for memory outside the workload fails the claim first of
+all, by group, and
+the judgement asks again before it ends; the base's stall is said by its
+groups, beside the steal time the host took and the machine's direct
+reclaim, measured in the guest and never taken out by a larger budget.
+**The steal time is said and never taken off** (the coordinator's ruling
+of 2026-12-26 on the review's finding 2, (a)): the guest counts it over the
+whole machine and the whole window (`/proc/stat`), so none of it can be
+given to the seconds the base stalled, and a base that stalled while its
+host was busy stalled all the same; and measurement 0412 refuted it as the
+cause, at most 130 ms of steal beside stalls of up to 263 ms that the
+machine running out of its memory explained.
+An attacker is given, beside its time to the throttle, the time the
+workload's `memory.max` above its `memory.high` and its `memory.swap.max`
+take at 2 MiB a second, half the slowest seen past a throttle -- read off
+the workload's own bounds: the kiosk's 1 GiB gives 81 seconds, a gateway's
+16 GiB 1,396. **Its outer bound lies below the test's wait for every
+answer** (the coordinator's ruling of 2026-12-26 on the review's finding 1,
+(a)): of the 600 seconds `atomos test` waits for an image's answers, the
+other claims are given 300 -- the gateway's, the largest set, took 182 to
+208 beside its slowest attack -- so an attack's claim is given 300 in all,
+its timeout, and its attacker is waited for at most 250 while it advances,
+fifty more judging the base. An attacker its machine cannot bring to its
+bound within that, still advancing, fails the claim saying so -- not
+brought to its bound within what the test's wait leaves it, and how long
+the machine would take at the slowest rates seen: a red of its own kind,
+never a pass, and never the test's wait running out instead. The 600
+seconds stay.
+Where the workload's memory holds the thread bomb or the files' attacker
+back before its own bound -- the kiosk's 104 MB, less than 5,900 threads or
+half a million files cost -- that is the bound met, named in the claim's
+line, and the slice's `pids.max` or the attacker's `LimitNOFILE` is held to
+be there, so that each breaker still turns the claim red; the effect's
+router of 16 GiB meets both attackers' own bounds, which a test holds on
+its figures.
 
 ## Consequences
 
@@ -256,7 +352,10 @@ stopped with the workload and never started again.
   left to what stays in it -- the journal, logind and the consoles. The
   floor, `system.slice`'s share and the logins' `MemoryLow=` together stay
   below the memory on every machine the image starts on: an eighth (at most
-  1 GiB), 8 % and 30 %.
+  1 GiB), 8 % and 30 %. *(Corrected 2026-12-26: together with the
+  workload's bound they did not -- 113 % on the kiosk's 1.25 GiB, and the
+  kernel killed the kiosk's browser for it (measurement 0412); the bound
+  leaves room for them since, §5.)*
 - **A session's processes leave the unit that started them** (Q-154): a
   kiosk's browser and a desktop session's compositor are started by units
   in the workload, and logind moves them into their session's scope under

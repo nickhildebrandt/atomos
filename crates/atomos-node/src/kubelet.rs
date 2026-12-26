@@ -17,8 +17,9 @@
 //!
 //! The rule is decision 0152's, worked out by the one implementation of it
 //! `atomos-init` lays the slices' bounds by (`atomos_init::layers::of`):
-//! what is not the workload's -- the base's floor, the room kept and the
-//! workload's swap -- is reserved from the pods, so that what the kubelet
+//! what is not the workload's -- the base's floor, the room kept, the
+//! workload's swap and what the image's other slices keep -- is reserved
+//! from the pods, so that what the kubelet
 //! gives the pods and k3s together is what the slice they share holds. The
 //! slice's own throttle and bound are what hold them: the kubelet bounds the
 //! pods' slice a twentieth above, as it counts its eviction threshold
@@ -69,6 +70,9 @@ pub struct Machine {
     /// The most tasks the kernel runs: the lesser of `kernel.pid_max` and
     /// `kernel.threads-max`.
     pub tasks: u64,
+    /// What the image's slices beside the base and the workload keep of the
+    /// memory, a whole percentage of it (`atomos_init::layers::kept`).
+    pub kept: u8,
 }
 
 /// Why the machine could not be read.
@@ -90,6 +94,9 @@ pub enum Error {
         /// Why not.
         source: std::io::Error,
     },
+    /// What the image's other slices keep could not be read.
+    #[error("what the image's slices beside the base and the workload keep")]
+    Kept(#[source] atomos_init::layers::Unkept),
     /// A file of the kernel's says something else than it does.
     #[error("{path} says {said:?}, not {what}")]
     Unsaid {
@@ -103,13 +110,15 @@ pub enum Error {
 }
 
 impl Machine {
-    /// The machine whose kernel's files are under `kernel` (`/proc`).
+    /// The machine whose kernel's files are under `kernel` (`/proc`), of
+    /// the image under `image` (`/`).
     ///
     /// # Errors
     ///
     /// [`Error::Read`] where a file cannot be read, [`Error::Unsaid`] where
-    /// one does not say what it says on Linux.
-    pub fn read(kernel: &Path) -> Result<Self, Error> {
+    /// one does not say what it says on Linux, [`Error::Kept`] where the
+    /// image's slices do not say what they keep.
+    pub fn read(kernel: &Path, image: &Path) -> Result<Self, Error> {
         let text = |name: &str| {
             let path = kernel.join(name);
             std::fs::read_to_string(&path)
@@ -140,7 +149,12 @@ impl Machine {
             })
         };
         let tasks = number("sys/kernel/pid_max")?.min(number("sys/kernel/threads-max")?);
-        Ok(Self { memory, tasks })
+        let kept = atomos_init::layers::kept(image).map_err(Error::Kept)?;
+        Ok(Self {
+            memory,
+            tasks,
+            kept,
+        })
     }
 }
 
@@ -167,7 +181,7 @@ pub fn reserved(machine: Machine) -> Reserved {
     Reserved {
         memory: machine
             .memory
-            .saturating_sub(atomos_init::layers::of(machine.memory).most)
+            .saturating_sub(atomos_init::layers::of(machine.memory, machine.kept).most)
             .saturating_sub(free),
         tasks: machine
             .tasks
@@ -328,14 +342,20 @@ mod tests {
             "31337\n",
         );
         assert_eq!(
-            Machine::read(read.path()).expect("read"),
+            Machine::read(read.path(), read.path()).expect("read"),
             Machine {
                 memory: 4_028_876 * 1024,
-                tasks: 31_337
+                tasks: 31_337,
+                kept: 0,
             }
         );
         let fewer = kernel("MemTotal: 1024 kB\n", "32768\n", "4194304\n");
-        assert_eq!(Machine::read(fewer.path()).expect("read").tasks, 32_768);
+        assert_eq!(
+            Machine::read(fewer.path(), fewer.path())
+                .expect("read")
+                .tasks,
+            32_768
+        );
     }
 
     #[test]
@@ -362,11 +382,15 @@ mod tests {
             ),
         ] {
             let read = kernel(meminfo, pid_max, threads_max);
-            let said = Machine::read(read.path()).expect_err("refused").to_string();
+            let said = Machine::read(read.path(), read.path())
+                .expect_err("refused")
+                .to_string();
             assert!(said.contains(expected), "{said}");
         }
         let empty = tempfile::tempdir().expect("a directory");
-        let said = atomos_error::said(&Machine::read(empty.path()).expect_err("nothing there"));
+        let said = atomos_error::said(
+            &Machine::read(empty.path(), empty.path()).expect_err("nothing there"),
+        );
         assert!(said.starts_with("reading "), "{said}");
         assert!(said.contains("meminfo"), "{said}");
     }
@@ -376,12 +400,13 @@ mod tests {
         let kept = reserved(Machine {
             memory: 16 * GIB,
             tasks: 4_194_304,
+            kept: 0,
         });
         // The base's floor, 1 GiB; the room kept, a twentieth or 1 GiB,
         // and the workload's swap, an eighth: what the workload's slice is
         // bounded at is left, with what the kubelet keeps free counted
         // apart.
-        let laid = atomos_init::layers::of(16 * GIB);
+        let laid = atomos_init::layers::of(16 * GIB, 0);
         assert_eq!(laid.most, 16 * GIB - GIB - GIB - 2 * GIB);
         assert_eq!(kept.memory + kept.free, 4 * GIB);
         assert_eq!(kept.tasks, 838_861);
@@ -390,7 +415,8 @@ mod tests {
         assert_eq!(
             reserved(Machine {
                 memory: GIB,
-                tasks: 100
+                tasks: 100,
+                kept: 0,
             })
             .free,
             100 * MIB
@@ -408,11 +434,15 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
-        fn what_is_kept_never_takes_the_machine_whole(memory in 0_u64..(1 << 44), tasks in 0_u64..(1 << 23)) {
-            let kept = reserved(Machine { memory, tasks });
+        fn what_is_kept_never_takes_the_machine_whole(
+            memory in 0_u64..(1 << 44),
+            tasks in 0_u64..(1 << 23),
+            share in 0_u8..=100,
+        ) {
+            let kept = reserved(Machine { memory, tasks, kept: share });
             // What the pods and k3s may hold is the workload's, and no
             // more.
-            let most = atomos_init::layers::of(memory).most;
+            let most = atomos_init::layers::of(memory, share).most;
             prop_assert!(memory.saturating_sub(kept.memory).saturating_sub(kept.free) <= most);
             prop_assert!(kept.memory + kept.free >= memory - most);
             prop_assert!(kept.memory <= memory);

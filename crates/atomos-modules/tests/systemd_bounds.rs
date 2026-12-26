@@ -115,8 +115,11 @@ fn a_slice_is_bounded_by_a_share_of_the_memory_and_swaps_only_where_it_may() {
         "{survivor}"
     );
     // A size kept is no share, and is not weighed against one: 64 MiB kept
-    // within a bound of a fifth is what any machine this runs on has.
+    // within a bound of a fifth is what any machine this runs on has -- on a
+    // slice a step down the tree, as the survivors' are; a top-level one
+    // keeps a share alone (the next test).
     let sized = bounded(&Bounded {
+        unit: "system-getty.slice",
         limit: Some(20),
         swap_limit: None,
         protection: Some(Protection::BestEffort(Amount::Mebibytes(64))),
@@ -250,6 +253,28 @@ fn a_share_no_memory_is_or_more_kept_than_held_is_refused() {
                 ..logins_bounded()
             },
             "a bound that bounds nothing and keeps nothing",
+        ),
+        // Decision 0152 as amended 2026-12-26 (the review of that day): what
+        // a top-level slice beside the base and the workload keeps, the
+        // workload's bound leaves room for as a share; a size there
+        // atomos-init refuses at every start, laying neither layer's bounds,
+        // so the build refuses to write it.
+        (
+            Bounded {
+                limit: None,
+                protection: Some(Protection::BestEffort(Amount::Mebibytes(16))),
+                ..logins_bounded()
+            },
+            "MemoryLow=16M is a size kept by a top-level slice beside the base and the workload",
+        ),
+        (
+            Bounded {
+                unit: "machine.slice",
+                limit: None,
+                protection: Some(Protection::Hard(Amount::Mebibytes(64))),
+                ..logins_bounded()
+            },
+            "MemoryMin=64M is a size kept by a top-level slice beside the base and the workload",
         ),
     ]);
 }

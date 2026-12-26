@@ -426,6 +426,7 @@ pub fn join(
         joined,
         reserved,
         kernel,
+        image,
         cgroups,
         policy,
     } = *places;
@@ -442,7 +443,7 @@ pub fn join(
     let joining = joining(data, told.founder, &told.others, |address| {
         answers(&servers, address)
     })?;
-    let kept = crate::kubelet::reserved(crate::kubelet::Machine::read(kernel)?);
+    let kept = crate::kubelet::reserved(crate::kubelet::Machine::read(kernel, image)?);
     let shipped = std::fs::read(policy).map_err(failed("reading", policy))?;
     let manifest = data.join(POLICY_MANIFEST);
     for (path, contents) in [
@@ -472,6 +473,9 @@ pub struct Places<'a> {
     pub reserved: &'a Path,
     /// Where the kernel says what the machine is ([`KERNEL`]).
     pub kernel: &'a Path,
+    /// The image's root, whose slices' drop-ins say what they keep beside
+    /// the base and the workload (`atomos_init::layers::kept`): `/`.
+    pub image: &'a Path,
     /// Where the kernel's control groups are
     /// ([`crate::kubelet::CGROUPS`]).
     pub cgroups: &'a Path,
@@ -489,6 +493,7 @@ impl Places<'static> {
             joined: Path::new(JOINED),
             reserved: Path::new(RESERVED),
             kernel: Path::new(KERNEL),
+            image: Path::new("/"),
             cgroups: Path::new(crate::kubelet::CGROUPS),
             policy: Path::new(POLICY),
         }
@@ -686,6 +691,7 @@ mod tests {
             joined: &written,
             reserved: &reserved,
             kernel: Path::new(KERNEL),
+            image: directory.path(),
             cgroups: cgroups.path(),
             policy: &policy,
         };
@@ -981,6 +987,7 @@ mod tests {
             joined: &joined,
             reserved: &reserved,
             kernel: Path::new(KERNEL),
+            image: directory.path(),
             cgroups: cgroups.path(),
             policy: &policy,
         };
@@ -1089,6 +1096,7 @@ mod tests {
             joined: &joined,
             reserved: &reserved,
             kernel: Path::new(KERNEL),
+            image: directory.path(),
             cgroups: cgroups.path(),
             policy: &policy,
         };
@@ -1133,7 +1141,8 @@ mod tests {
         );
         assert_eq!(mode_of(&joined), 0o600);
         // And what the kubelet keeps of this machine, from its kernel.
-        let machine = crate::kubelet::Machine::read(Path::new(KERNEL)).expect("this machine");
+        let machine = crate::kubelet::Machine::read(Path::new(KERNEL), directory.path())
+            .expect("this machine");
         assert_eq!(
             std::fs::read_to_string(&reserved).expect("written"),
             crate::kubelet::reserved(machine).drop_in()

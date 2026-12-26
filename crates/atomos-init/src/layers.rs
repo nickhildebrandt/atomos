@@ -24,8 +24,19 @@
 //!   whichever of those is less, if that is more -- and the workload's swap
 //!   whole: what the compressed swap holds of it takes as much of the memory
 //!   as it held, where the workload chose what does not compress;
-//! - **the workload's bound**, `MemoryMax=`: the memory less the floor and
-//!   the room, where the kernel kills inside the workload and nowhere else;
+//! - **what the image's other slices keep** ([`kept`]): every floor
+//!   (`MemoryMin=`) and protection (`MemoryLow=`) the image declares for a
+//!   top-level slice beside the base and the workload, as its own drop-ins
+//!   say them -- on a machine with a seat session, the services' guarantee
+//!   in `system.slice` and the logins' protection in `user.slice`. A
+//!   protection the workload's bound does not leave room for is none: a
+//!   kiosk of 1.25 GiB whose workload filled its bound lost its browser to
+//!   the kernel's killer in 18 boots of 24, and its base stalled for memory
+//!   (measurement 0412);
+//! - **the workload's bound**, `MemoryMax=`: the memory less the floor, the
+//!   room and what the other slices keep, where the kernel kills inside the
+//!   workload and nowhere else -- one rule, which on a machine whose slices
+//!   keep nothing beside the base gives what it gave before;
 //! - **and its throttle**, `MemoryHigh=`: a twentieth of the memory below its
 //!   bound, so that a workload filling the memory is reclaimed and slowed
 //!   before anything is killed.
@@ -79,6 +90,127 @@ pub const SWAP_PARTS: u64 = 8;
 /// bound.
 pub const THROTTLE_PARTS: u64 = 20;
 
+/// Where the image declares its units and the drop-ins over them, under its
+/// root: the slices' floors and protections [`kept`] reads among them.
+pub const UNITS: &str = "etc/systemd/system";
+
+/// What the image's top-level slices beside the base and the workload keep
+/// of the memory, a whole percentage of it: for each such slice the greater
+/// of its floor (`MemoryMin=`) and its protection (`MemoryLow=`) -- the
+/// last of its drop-ins in the order systemd reads them saying each -- and
+/// all of them added. A slice of one word is top-level: systemd reads a
+/// dash in a slice's name as a step down its tree.
+///
+/// # Errors
+///
+/// [`Unkept`]: a drop-in that cannot be read, a floor or a protection that
+/// is no share of the memory, or shares that keep more than all of it.
+pub fn kept(root: &std::path::Path) -> Result<u8, Unkept> {
+    let units = root.join(UNITS);
+    let unread = |path: &std::path::Path| {
+        let path = path.display().to_string();
+        move |source| Unkept::Unread { path, source }
+    };
+    let entries = match std::fs::read_dir(&units) {
+        Ok(entries) => entries,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(error) => return Err(unread(&units)(error)),
+    };
+    let mut slices = Vec::new();
+    for entry in entries {
+        let entry = entry.map_err(unread(&units))?;
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if let Some(slice) = name.strip_suffix(".slice.d")
+            && !slice.contains('-')
+            && slice != "base"
+            && slice != "workload"
+        {
+            slices.push(entry.path());
+        }
+    }
+    let mut sum: u64 = 0;
+    for slice in slices {
+        let mut files = Vec::new();
+        for entry in std::fs::read_dir(&slice).map_err(unread(&slice))? {
+            let path = entry.map_err(unread(&slice))?.path();
+            if path
+                .extension()
+                .is_some_and(|extension| extension == "conf")
+            {
+                files.push(path);
+            }
+        }
+        files.sort();
+        let (mut least, mut protected) = (0, 0);
+        for file in files {
+            let text = std::fs::read_to_string(&file).map_err(unread(&file))?;
+            for line in text.lines() {
+                // Read as the claim `layers:workload_bounded` reads it, its
+                // whitespace left out.
+                let line: String = line.chars().filter(|c| !c.is_whitespace()).collect();
+                let (held, value) = if let Some(value) = line.strip_prefix("MemoryMin=") {
+                    (&mut least, value)
+                } else if let Some(value) = line.strip_prefix("MemoryLow=") {
+                    (&mut protected, value)
+                } else {
+                    continue;
+                };
+                *held = share(value).ok_or_else(|| Unkept::NoShare {
+                    path: file.display().to_string(),
+                    line: line.clone(),
+                })?;
+            }
+        }
+        sum += u64::from(least.max(protected));
+    }
+    u8::try_from(sum)
+        .ok()
+        .filter(|sum| *sum <= 100)
+        .ok_or(Unkept::Above(sum))
+}
+
+/// A floor's or a protection's value as a whole percentage of the memory:
+/// `<n>%` in decimal digits, no zero leading another, or `0`, which keeps
+/// nothing.
+fn share(value: &str) -> Option<u8> {
+    if value == "0" {
+        return Some(0);
+    }
+    value
+        .strip_suffix('%')
+        .filter(|percent| {
+            percent.bytes().all(|byte| byte.is_ascii_digit())
+                && (*percent == "0" || !percent.starts_with('0'))
+        })
+        .and_then(|percent| percent.parse::<u8>().ok())
+        .filter(|percent| *percent <= 100)
+}
+
+/// Why what the image's other slices keep could not be read.
+#[derive(Debug, thiserror::Error)]
+pub enum Unkept {
+    /// A directory or a drop-in could not be read.
+    #[error("{path}")]
+    Unread {
+        /// Where.
+        path: String,
+        /// Why not.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A floor or a protection is said as no share of the memory.
+    #[error("{path} says {line}, which is no share of the memory (`<n>%`)")]
+    NoShare {
+        /// Where.
+        path: String,
+        /// The line.
+        line: String,
+    },
+    /// The slices keep more than all of the memory together.
+    #[error("the slices beside the base and the workload keep {0}% of the memory")]
+    Above(u64),
+}
+
 /// The memory of the layers on one machine, in bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Memory {
@@ -86,6 +218,8 @@ pub struct Memory {
     pub total: u64,
     /// The base's floor.
     pub floor: u64,
+    /// What the image's other slices keep ([`kept`]).
+    pub kept: u64,
     /// Where the workload is throttled.
     pub high: u64,
     /// Where the workload is stopped.
@@ -106,12 +240,13 @@ pub enum Unworked {
 }
 
 /// The memory of the layers on a machine whose `/proc/meminfo` says
-/// `meminfo`.
+/// `meminfo`, whose image's other slices keep `kept` percent of it
+/// ([`kept`]).
 ///
 /// # Errors
 ///
 /// [`Unworked`]: it says no memory, or more than a byte count holds.
-pub fn memory(meminfo: &str) -> Result<Memory, Unworked> {
+pub fn memory(meminfo: &str, kept: u8) -> Result<Memory, Unworked> {
     let kilobytes = meminfo
         .lines()
         .find_map(|line| line.strip_prefix("MemTotal:"))
@@ -121,22 +256,29 @@ pub fn memory(meminfo: &str) -> Result<Memory, Unworked> {
     let total = kilobytes
         .checked_mul(1024)
         .ok_or(Unworked::Overflow(kilobytes))?;
-    Ok(of(total))
+    Ok(of(total, kept))
 }
 
-/// The memory of the layers on a machine of `total` bytes.
+/// The memory of the layers on a machine of `total` bytes, whose image's
+/// other slices keep `kept` percent of it ([`kept`]).
 #[must_use]
-pub fn of(total: u64) -> Memory {
+pub fn of(total: u64, kept: u8) -> Memory {
     let quarter = total / 4;
     let floor = (total / FLOOR_PARTS)
         .clamp(FLOOR_LEAST, FLOOR_MOST)
         .min(quarter);
     let swap = total / SWAP_PARTS;
     let room = (total / HEADROOM_PARTS).max(HEADROOM_LEAST.min(quarter)) + swap;
-    let most = total.saturating_sub(floor).saturating_sub(room);
+    // A hundredth of the memory at a time, so that no product overflows.
+    let kept = total / 100 * u64::from(kept) + total % 100 * u64::from(kept) / 100;
+    let most = total
+        .saturating_sub(floor)
+        .saturating_sub(room)
+        .saturating_sub(kept);
     Memory {
         total,
         floor,
+        kept,
         high: most.saturating_sub(total / THROTTLE_PARTS),
         most,
         swap,
@@ -193,6 +335,9 @@ pub enum Unlaid {
     /// It said no memory this works out.
     #[error("the machine's memory")]
     Unworked(#[source] Unworked),
+    /// What the image's other slices keep could not be read.
+    #[error("what the slices beside the base and the workload keep")]
+    Kept(#[source] Unkept),
     /// A drop-in's text the image carries could not be read.
     #[error("{path}")]
     Unread {
@@ -238,9 +383,10 @@ pub fn lay(
     if !root.join(BASE_MEMORY_TEXT).exists() {
         return None;
     }
-    let worked = meminfo
-        .map_err(Unlaid::Meminfo)
-        .and_then(|meminfo| memory(&meminfo).map_err(Unlaid::Unworked));
+    let worked = meminfo.map_err(Unlaid::Meminfo).and_then(|meminfo| {
+        let kept = kept(root).map_err(Unlaid::Kept)?;
+        memory(&meminfo, kept).map_err(Unlaid::Unworked)
+    });
     Some(worked.and_then(|memory| {
         // Both filled before either is laid, so that a text that cannot be
         // read or filled lays neither half of the rule; a write that fails
@@ -285,9 +431,9 @@ pub fn told(laid: &Result<Memory, Unlaid>) -> (bool, String) {
         Ok(memory) => (
             false,
             format!(
-                "atomos-init: the base keeps {} bytes of memory, and the workload is throttled \
-                 at {} and stopped at {} of {}\n",
-                memory.floor, memory.high, memory.most, memory.total
+                "atomos-init: the base keeps {} bytes of memory, the slices beside it {}, and \
+                 the workload is throttled at {} and stopped at {} of {}\n",
+                memory.floor, memory.kept, memory.high, memory.most, memory.total
             ),
         ),
         Err(why) => (
@@ -303,8 +449,9 @@ pub fn told(laid: &Result<Memory, Unlaid>) -> (bool, String) {
 #[cfg(test)]
 mod tests {
     use super::{
-        BASE_MEMORY, BASE_MEMORY_TEXT, FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST, Memory, Unfilled,
-        Unworked, WORKLOAD_MEMORY, WORKLOAD_MEMORY_TEXT, lay, memory, of, told,
+        BASE_MEMORY, BASE_MEMORY_TEXT, FLOOR_LEAST, FLOOR_MOST, HEADROOM_LEAST, Memory, UNITS,
+        Unfilled, Unkept, Unworked, WORKLOAD_MEMORY, WORKLOAD_MEMORY_TEXT, kept, lay, memory, of,
+        told,
     };
 
     const GIB: u64 = 1 << 30;
@@ -312,7 +459,7 @@ mod tests {
 
     #[test]
     fn a_machine_of_one_gibibyte_keeps_its_least_floor_and_a_quarter_as_room() {
-        let one = of(GIB);
+        let one = of(GIB, 0);
         assert_eq!(one.floor, FLOOR_LEAST);
         assert_eq!(one.swap, GIB / 8);
         assert_eq!(one.most, GIB - FLOOR_LEAST - GIB / 4 - GIB / 8);
@@ -321,27 +468,28 @@ mod tests {
 
     #[test]
     fn the_floor_is_an_eighth_between_its_least_and_its_most() {
-        assert_eq!(of(4 * GIB).floor, 512 * MIB);
-        assert_eq!(of(4 * GIB).most, 4 * GIB - 512 * MIB - GIB - 512 * MIB);
-        assert_eq!(of(16 * GIB).floor, FLOOR_MOST);
-        assert_eq!(of(256 * GIB).floor, FLOOR_MOST);
+        assert_eq!(of(4 * GIB, 0).floor, 512 * MIB);
+        assert_eq!(of(4 * GIB, 0).most, 4 * GIB - 512 * MIB - GIB - 512 * MIB);
+        assert_eq!(of(16 * GIB, 0).floor, FLOOR_MOST);
+        assert_eq!(of(256 * GIB, 0).floor, FLOOR_MOST);
         // The room is a twentieth where that is more than a gibibyte.
         assert_eq!(
-            of(256 * GIB).most,
+            of(256 * GIB, 0).most,
             256 * GIB - GIB - 256 * GIB / 20 - 32 * GIB
         );
     }
 
     #[test]
     fn a_machine_too_small_for_the_least_floor_gives_the_base_a_quarter() {
-        let small = of(256 * MIB);
+        let small = of(256 * MIB, 0);
         assert_eq!(small.floor, 64 * MIB);
         assert_eq!(small.most, 256 * MIB - 64 * MIB - 64 * MIB - 32 * MIB);
         assert_eq!(
-            of(0),
+            of(0, 0),
             Memory {
                 total: 0,
                 floor: 0,
+                kept: 0,
                 high: 0,
                 most: 0,
                 swap: 0
@@ -351,21 +499,43 @@ mod tests {
 
     #[test]
     fn whatever_the_memory_the_floor_and_the_workload_s_bound_fit_in_it() {
-        for total in [0, 1, MIB, 300 * MIB, GIB, 3 * GIB, 64 * GIB, u64::MAX / 2] {
-            let memory = of(total);
-            assert!(memory.floor <= total / 4, "{memory:?}");
-            assert!(memory.high <= memory.most, "{memory:?}");
-            assert!(
-                memory.floor + memory.most + memory.swap <= total,
-                "the base's floor and the workload's most exceed {total}: {memory:?}"
-            );
-            assert!(HEADROOM_LEAST.min(total / 4) <= total - memory.floor - memory.most);
+        for total in [
+            0,
+            1,
+            MIB,
+            300 * MIB,
+            GIB,
+            3 * GIB,
+            64 * GIB,
+            u64::MAX / 2,
+            u64::MAX,
+        ] {
+            for kept in [0, 38, 100] {
+                let memory = of(total, kept);
+                assert!(memory.floor <= total / 4, "{memory:?}");
+                assert!(memory.high <= memory.most, "{memory:?}");
+                assert!(memory.kept <= total, "{memory:?}");
+                assert!(
+                    memory.floor + memory.most + memory.swap <= total,
+                    "the base's floor and the workload's most exceed {total}: {memory:?}"
+                );
+                assert!(
+                    memory.most
+                        <= total
+                            .saturating_sub(memory.floor)
+                            .saturating_sub(memory.swap)
+                            .saturating_sub(memory.kept),
+                    "the workload's most leaves no room for what the other slices keep: \
+                     {memory:?}"
+                );
+                assert!(HEADROOM_LEAST.min(total / 4) <= total - memory.floor - memory.most);
+            }
         }
     }
 
     #[test]
     fn the_drop_ins_are_given_their_numbers_and_nothing_else() {
-        let memory = of(4 * GIB);
+        let memory = of(4 * GIB, 0);
         assert_eq!(
             memory.filled("# The floor.\nMemoryMin=\n"),
             Ok(format!("# The floor.\nMemoryMin={}\n", 512 * MIB))
@@ -394,12 +564,12 @@ mod tests {
     #[test]
     fn the_memory_is_read_from_the_kernel_s_account_or_refused() {
         assert_eq!(
-            memory("MemTotal:        4194304 kB\nMemFree: 1 kB\n"),
-            Ok(of(4 * GIB))
+            memory("MemTotal:        4194304 kB\nMemFree: 1 kB\n", 0),
+            Ok(of(4 * GIB, 0))
         );
-        assert_eq!(memory("MemFree: 1 kB\n"), Err(Unworked::Memory));
+        assert_eq!(memory("MemFree: 1 kB\n", 0), Err(Unworked::Memory));
         assert_eq!(
-            memory(&format!("MemTotal: {} kB\n", u64::MAX)),
+            memory(&format!("MemTotal: {} kB\n", u64::MAX), 0),
             Err(Unworked::Overflow(u64::MAX))
         );
     }
@@ -435,7 +605,7 @@ mod tests {
             "MemoryMax=\nMemorySwapMax=\n",
         )));
         let laid = lay(root.path(), Ok(MEMINFO.to_owned())).expect("the image has layers");
-        let memory = of(4 << 30);
+        let memory = of(4 << 30, 0);
         assert_eq!(laid.as_ref().ok(), Some(&memory));
         let read = |path| std::fs::read_to_string(root.path().join(path)).expect("laid");
         assert_eq!(
@@ -451,9 +621,9 @@ mod tests {
             (
                 false,
                 format!(
-                    "atomos-init: the base keeps {} bytes of memory, and the workload is \
-                     throttled at {} and stopped at {} of {}\n",
-                    memory.floor, memory.high, memory.most, memory.total
+                    "atomos-init: the base keeps {} bytes of memory, the slices beside it {}, \
+                     and the workload is throttled at {} and stopped at {} of {}\n",
+                    memory.floor, memory.kept, memory.high, memory.most, memory.total
                 )
             )
         );
@@ -522,5 +692,172 @@ mod tests {
                 assert!(!machine.path().join(path).exists(), "{path}");
             }
         }
+    }
+
+    /// Writes each of `drop_ins`, a path under the image's units and its
+    /// text, under `root`.
+    fn declared(root: &std::path::Path, drop_ins: &[(&str, &str)]) {
+        for (path, text) in drop_ins {
+            let path = root.join(UNITS).join(path);
+            std::fs::create_dir_all(path.parent().expect("a directory"))
+                .and_then(|()| std::fs::write(&path, text))
+                .expect("written");
+        }
+    }
+
+    /// Requirement: decision 0152 §5 as amended 2026-12-26 (memorystall,
+    /// measurement 0412) -- the workload's bound leaves room for every floor
+    /// and protection the image declares for a top-level slice beside the
+    /// base and the workload, read from its own drop-ins as systemd reads
+    /// them. Technique: equivalence partitioning of the slices -- top-level
+    /// ones counted, the base, the workload and a slice below a dash not --
+    /// a slice's floor and protection taking the greater, a later drop-in
+    /// overriding an earlier one, and each refusal. Oracle: systemd.unit(5)
+    /// (drop-ins read in the order of their names, a later one's assignment
+    /// winning; a dash in a slice's name a step down its tree) and
+    /// systemd.resource-control(5) (`MemoryMin=`, `MemoryLow=`, a percentage
+    /// of the memory).
+    #[test]
+    fn what_the_other_slices_keep_is_read_from_the_image_s_own_drop_ins() {
+        let image = root(None);
+        assert_eq!(kept(image.path()).ok(), Some(0), "no units, nothing kept");
+        declared(
+            image.path(),
+            &[
+                (
+                    "user.slice.d/20-atomos-logins.conf",
+                    "# Every login.\n[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n",
+                ),
+                (
+                    "system.slice.d/20-atomos-services.conf",
+                    "[Slice]\nMemoryMin=8%\n",
+                ),
+                ("system.slice.d/30-more.conf", "[Slice]\nMemoryLow=5%\n"),
+                (
+                    "user-.slice.d/20-atomos-account.conf",
+                    "[Slice]\nMemoryLow=25%\n",
+                ),
+                (
+                    "base.slice.d/50-atomos-memory.conf",
+                    "[Slice]\nMemoryMin=12%\n",
+                ),
+                (
+                    "workload.slice.d/50-atomos-memory.conf",
+                    "[Slice]\nMemoryLow=9%\n",
+                ),
+                ("user.slice.d/README", "MemoryLow=99%\n"),
+            ],
+        );
+        assert_eq!(kept(image.path()).ok(), Some(38));
+        // A later drop-in's word wins, as systemd reads it.
+        declared(
+            image.path(),
+            &[("user.slice.d/90-later.conf", "[Slice]\nMemoryLow=0\n")],
+        );
+        assert_eq!(kept(image.path()).ok(), Some(8));
+        for (drop_in, said) in [
+            (
+                ("machine.slice.d/1.conf", "MemoryMin=1G\n"),
+                "machine.slice.d/1.conf says MemoryMin=1G, which is no share of the memory",
+            ),
+            (
+                ("machine.slice.d/1.conf", "MemoryMin=95%\n"),
+                "the slices beside the base and the workload keep 103% of the memory",
+            ),
+        ] {
+            declared(image.path(), &[drop_in]);
+            let refused = kept(image.path()).expect_err("refused");
+            let whole = atomos_error::said(&refused);
+            assert!(whole.contains(said), "{whole}");
+            assert!(
+                matches!(refused, Unkept::NoShare { .. } | Unkept::Above(_)),
+                "{refused:?}"
+            );
+        }
+        // Units that cannot be read are no units kept: refused, said by
+        // their path, where only their absence is nothing kept.
+        let unreadable = root(None);
+        let units = unreadable.path().join(UNITS);
+        std::fs::create_dir_all(units.parent().expect("a directory"))
+            .and_then(|()| std::fs::write(&units, "no directory"))
+            .expect("written");
+        let refused = kept(unreadable.path()).expect_err("refused");
+        assert!(
+            matches!(&refused, Unkept::Unread { path, .. } if *path == units.display().to_string()),
+            "{refused:?}"
+        );
+    }
+
+    /// Requirement: decision 0152 as amended 2026-12-26 -- a share is read
+    /// one way, as the claim reads it: its whitespace left out, `<n>%` in
+    /// decimal digits with no zero leading another, or `0`; a line that is
+    /// no assignment of either is none. Technique: boundary values and the
+    /// spellings around them. Oracle: systemd.resource-control(5)'s
+    /// percentage, and the claim's own pattern.
+    #[test]
+    fn a_share_is_read_one_way_and_anything_else_is_refused() {
+        use super::share;
+        for (value, read) in [
+            ("0", Some(0)),
+            ("0%", Some(0)),
+            ("8%", Some(8)),
+            ("30%", Some(30)),
+            ("100%", Some(100)),
+            ("101%", None),
+            ("08%", None),
+            ("+5%", None),
+            ("5", None),
+            ("", None),
+            ("1G", None),
+        ] {
+            assert_eq!(share(value), read, "{value:?}");
+        }
+        let image = root(None);
+        declared(
+            image.path(),
+            &[(
+                "user.slice.d/1.conf",
+                "  MemoryLow = 3 0 %  \nMemoryLow\n#MemoryMin=50%\nMemoryMinimum=9%\n",
+            )],
+        );
+        assert_eq!(kept(image.path()).ok(), Some(30));
+    }
+
+    /// Requirement: measurement 0412 -- the lobby's kiosk at its least
+    /// memory leaves its workload what its services' guarantee and its
+    /// logins' protection leave, 148 MB of 1.25 GiB, where it held 617 MB
+    /// and the kernel killed its browser; a machine whose slices keep nothing
+    /// is bounded as before. Oracle: the measurement's figures, worked out
+    /// apart.
+    #[test]
+    fn a_kiosk_s_workload_is_bounded_below_what_its_session_and_services_keep() {
+        let kiosk = of(1_235_152_896, 38);
+        assert_eq!(kiosk.kept, 469_358_100);
+        assert_eq!(kiosk.most, 617_576_448 - 469_358_100);
+        assert_eq!(kiosk.high, kiosk.most - 1_235_152_896 / 20);
+        assert_eq!(of(1_235_152_896, 0).most, 617_576_448);
+        let image = root(Some(("MemoryMin=\n", "MemoryMax=\nMemoryHigh=\n")));
+        declared(
+            image.path(),
+            &[
+                ("user.slice.d/20-atomos-logins.conf", "MemoryLow=30%\n"),
+                ("system.slice.d/20-atomos-services.conf", "MemoryMin=8%\n"),
+            ],
+        );
+        let laid = lay(image.path(), Ok(MEMINFO.to_owned())).expect("the image has layers");
+        assert_eq!(laid.as_ref().ok(), Some(&of(4 << 30, 38)));
+        declared(
+            image.path(),
+            &[("machine.slice.d/1.conf", "MemoryMin=half\n")],
+        );
+        std::fs::remove_dir_all(image.path().join("run")).expect("the first laid removed");
+        let refused = lay(image.path(), Ok(MEMINFO.to_owned())).expect("the image has layers");
+        let (warned, said) = told(&refused);
+        assert!(warned, "{said}");
+        assert!(
+            said.contains("what the slices beside the base and the workload keep"),
+            "{said}"
+        );
+        assert!(!image.path().join(WORKLOAD_MEMORY).exists());
     }
 }
