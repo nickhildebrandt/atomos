@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A schema, read, and a document held to it: JSON Schema draft 7's
-//! meaning of every keyword the reader admits.
+//! A schema, read, and a document held to it: the meaning draft 7 or
+//! 2020-12 gives every keyword the reader admits, by the dialect of the
+//! document it stands in.
 //!
 //! The schema is a list of nodes, one for each place of its documents that
 //! is a schema, and a `$ref` is the number of the node it names: a cycle
@@ -87,7 +88,8 @@ impl Type {
 /// walk, or an assertion on the value itself.
 #[derive(Debug, Clone)]
 pub(crate) enum Check {
-    /// `$ref`: the node named, in place of every other keyword (draft 7).
+    /// `$ref`: the node named -- in draft 7 in place of every other
+    /// keyword, in 2020-12 beside them, as the reader keeps them.
     Reference(usize),
     /// `properties`: each property's node.
     Properties(Vec<(String, usize)>),

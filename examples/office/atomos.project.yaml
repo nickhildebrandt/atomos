@@ -54,3 +54,16 @@ time:
 threats:
   - feed: feodo  # abuse.ch Feodo Tracker, CC0: the addresses of botnets' command-and-control servers
   - feed: drop  # Spamhaus DROP, free of charge, credit to Spamhaus: the netblocks hijacked or leased by spam and cybercrime operations
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Office
+title: The Berlin office's network and machines
+language: de
+
+# Whom to reach in an emergency, by the duty they hold and never by a
+# person's name: what the release document of every version names.
+emergency_contacts:
+  - duty: IT service desk
+    phone: +49 30 5550100
+    mail: desk@example.org

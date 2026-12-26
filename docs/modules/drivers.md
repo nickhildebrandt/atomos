@@ -519,6 +519,8 @@ the case a site's `country` exists for. The project says where it stands:
 ```yaml
 # atomos.project.yaml
 name: lobby
+organisation: Example Organisation
+title: The office's machines
 sites:
   - name: vaduz
     timezone: Europe/Zurich

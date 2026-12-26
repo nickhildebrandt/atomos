@@ -18,3 +18,7 @@ sites:
   - name: mirrored
     timezone: UTC  # the machines' clocks: the zone they stand in
     people: 10
+
+organisation: Example Bench
+title: The test bench of the fixture mirrored
+language: en

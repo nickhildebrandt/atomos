@@ -89,6 +89,17 @@ The last table `atomos init` prints lists what it made:
 | `atomos.project.keys/` | The keys that sign the machine's image for Secure Boot, and its PCR policy key; for a machine whose vault opens at boot, also the machine's own vault ([the machine's vault](../concepts/trust-and-keys.md#the-machines-vault)). They stay on this computer: `atomos init` adds the directory to `.gitignore`. To build the machine on another computer, bring the directory along. |
 | `AGENTS.md` | What a coding agent working on the project reads first: the commands it runs to check a change, and the limits it keeps. Where the directory has an `AGENTS.md` already, `atomos init` adds its part after yours, unless yours says it already. |
 
+Two lines of `atomos.project.yaml` are left as comments: the organisation
+the project is of, and the project's title. Only you know them, and the
+document every release of the project comes with begins with them, so
+`atomos validate` asks for them until they are there. Open
+`atomos.project.yaml`, take the `#` off the line `# organisation:` and the
+line `# title:`, and write your own after each key -- this tutorial's
+project writes `organisation: Example Workshop` and `title: My first atomos
+image`. The line `language: en` below them is the language that document is
+written in, as atomos recommends it: write your organisation's, such as
+`de`, where it is another.
+
 ## 2. Describe the machine
 
 Open `first-image.atomos.yaml` in an editor and replace its content with

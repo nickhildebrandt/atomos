@@ -21,3 +21,9 @@ retention:
 machines:
   - name: desk
     instances: one
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Studio
+title: The studio's desk
+language: en

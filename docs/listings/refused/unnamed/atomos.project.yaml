@@ -1,0 +1,19 @@
+# unnamed -- a project of docs/cli.md's `atomos doc show` when it refuses:
+# it does not say whose it is, which the release document of every version
+# says first (Q-504).
+
+name: unnamed
+language: en
+
+sites:
+  - name: office
+    timezone: UTC
+    people: 3
+
+proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
+retention:
+  security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
+
+machines:
+  - name: desk
+    instances: one

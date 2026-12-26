@@ -422,7 +422,13 @@ fn project_and_machine(
     machine_values: &Values,
 ) -> Result<atomos_config::schema::Config, Error> {
     use atomos_config::project;
-    let project_source = format!("{}{project_variables}", project::alone_s("gw"));
+    // The organisation and the title a project a person wrote has (Q-504),
+    // after the variables, whose lines stay where they are.
+    let project_source = format!(
+        "{}{project_variables}organisation: Example Studio\ntitle: The studio's \
+         gateway\nlanguage: en\n",
+        project::alone_s("gw")
+    );
     let read = project::read_with(
         project::FILE,
         &project_source,
@@ -557,7 +563,8 @@ fn a_project_s_variable_is_unused_only_once_every_machine_is_read() {
     let project_source = format!(
         "name: two\nsites:\n  - name: office\n    timezone: UTC\n    people: 1\nmachines:\n  - \
          name: a\n    instances: one\n  - name: b\n    instances: one\nproprietary: true\nretention:\n  \
-         security_evidence: 90d\n{declared}"
+         security_evidence: 90d\n{declared}organisation: Example Studio\ntitle: Two \
+         machines\nlanguage: en\n"
     );
     let project_values = values(&[("release", Datum::Text("2.4.1".to_owned()))]);
     let read = project::read_with(

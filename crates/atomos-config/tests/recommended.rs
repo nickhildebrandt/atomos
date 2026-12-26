@@ -8,6 +8,8 @@
 //! and nothing written twice, no file made, and a file the reader refuses
 //! refused.
 
+mod common;
+
 use std::path::Path;
 
 use atomos_config::project;
@@ -210,4 +212,43 @@ fn a_machine_the_project_does_not_name_is_refused_by_its_name() {
             (project::FILE, "machines", "no machine called \"printer\"")
         );
     }
+}
+
+/// Verifies: REQ-DOCUMENT-6. Technique: partition. Oracle: specification.
+/// The lines a refusal proposes for the project's metadata, pasted into a
+/// file whose last value is a literal block (`|`), as an administrator's
+/// signature is: the block ends at the first line indented less than its
+/// content (YAML 1.2.2, 8.1.2), so the pasted lines are keys of their own
+/// and the file reads, its block whole. Review 1, item 6: the refusal the
+/// publish test met was its own -- it appended a second administrator to
+/// the file's end, after these lines -- not the reader's or the paste's.
+#[test]
+fn the_metadata_pasted_after_a_literal_block_at_the_file_s_end_reads() {
+    // An administrator admitted as `atomos admin init` writes one: the
+    // file ends in the signature's literal block.
+    let ending = common::administrators::admitted(PROJECT);
+    assert!(
+        ending.ends_with("-----END SSH SIGNATURE-----\n"),
+        "{ending}"
+    );
+    let directory = a_directory_with(&[
+        (project::FILE, &ending),
+        ("gw.atomos.yaml", GW),
+        ("laptop.atomos.yaml", LAPTOP),
+    ]);
+    let at = directory.path();
+    atomos_config::recommended::write(at).expect("its choices written");
+    let written = text(at, project::FILE);
+    let block = written
+        .find("-----END SSH SIGNATURE-----")
+        .expect("the block");
+    let organisation = written
+        .find("\norganisation: ")
+        .expect("the organisation pasted");
+    assert!(block < organisation, "{written}");
+    let read = project::read(project::FILE, &written)
+        .unwrap_or_else(|error| panic!("{}\n{written}", atomos_error::said(&error)));
+    assert_eq!(read.administrators.len(), 1);
+    assert!(read.organisation.is_some() && read.title.is_some() && read.language.is_some());
+    assert_eq!(read_as_validate_reads(at).len(), 2);
 }

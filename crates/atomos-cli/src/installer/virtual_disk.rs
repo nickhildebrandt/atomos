@@ -415,7 +415,8 @@ mod tests {
             at.join("atomos.project.yaml"),
             "name: lab\nproprietary: false\nretention:\n  security_evidence: 90d\nsites:\n  - name: berlin\n    timezone: \
              Europe/Berlin\n    people: 4\nmachines:\n  - name: runner\n    instances: one\n  - name: desk\n    \
-             instances: one\n",
+             instances: one\n\
+             organisation: Example Studio\ntitle: The office's machines\nlanguage: en\n",
         )
         .expect("a project");
         let chosen = "keyboard: us\nlocale: C.UTF-8\nsleep: \

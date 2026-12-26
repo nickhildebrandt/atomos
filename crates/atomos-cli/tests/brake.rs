@@ -38,6 +38,8 @@ fn project_of_ada(name: &str) -> (Workspace, String) {
             "init",
             "--proprietary=true",
             "--people=4",
+            "--organisation=Example office",
+            "--title=The office's machines",
             "--administrator",
             "ada",
             "--mail",

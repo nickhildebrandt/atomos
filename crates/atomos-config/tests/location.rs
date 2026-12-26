@@ -44,7 +44,7 @@ fn assembled_only(source: &str, machine: &str) -> Result<Config, Error> {
 fn assembled_gw(blocks: &str, machine: &str) -> Result<Config, Error> {
     assembled_only(
         &format!(
-            "{blocks}name: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: gw\n    instances: one\n"
+            "{blocks}name: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: gw\n    instances: one\norganisation: Example Studio\ntitle: The studio's machines\nlanguage: en\n"
         ),
         machine,
     )
@@ -149,7 +149,7 @@ fn a_machine_read_without_the_desktop_takes_the_block_its_lookup_unwritten() {
     // it is, and the machine read takes the block as the project writes it.
     let source = format!(
         "{}location:\n  key: vault:google-geolocation\nname: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  \
-         - name: gw\n    instances: one\n  - name: desk\n    instances: one\n",
+         - name: gw\n    instances: one\n  - name: desk\n    instances: one\norganisation: Example Studio\ntitle: The studio's machines\nlanguage: en\n",
         site("")
     );
     let read = project::read(project::FILE, &source)
@@ -263,7 +263,7 @@ fn at_berlin(more: &str, room: Option<&str>) -> String {
     let room = room.map_or_else(String::new, |room| format!("    room: {room}\n"));
     format!(
         "{}location:\n  lookup: none\nname: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  - name: gw\n    \
-         instances: one\n{room}",
+         instances: one\n{room}organisation: Example Studio\ntitle: The studio's machines\nlanguage: en\n",
         site(more)
     )
 }

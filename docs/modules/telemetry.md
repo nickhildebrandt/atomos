@@ -374,6 +374,8 @@ per-device certificates.
 ```yaml
 # atomos.project.yaml
 name: office
+organisation: Example Organisation
+title: The office's machines
 domain: office.example.com
 sites:
   - name: berlin

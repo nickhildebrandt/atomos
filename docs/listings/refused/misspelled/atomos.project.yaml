@@ -15,3 +15,9 @@ retention:
 machines:
   - name: gw
     instances: one
+
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Office
+title: A gateway whose file misspells a key
+language: en

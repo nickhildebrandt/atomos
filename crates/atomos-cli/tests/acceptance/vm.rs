@@ -86,7 +86,12 @@ pub(crate) fn alone_in_a_project(at: &Path, machine: &str) -> PathBuf {
     std::fs::copy(&fixture, &file).expect("the machine");
     std::fs::write(
         at.join(atomos_config::project::FILE),
-        atomos_config::project::alone_s(name),
+        // The facts a project a person wrote holds (Q-504), which the
+        // project a machine is read in alone never asks for.
+        format!(
+            "{}organisation: Example Studio\ntitle: The tests' machine\nlanguage: en\n",
+            atomos_config::project::alone_s(name)
+        ),
     )
     .expect("the project");
     file

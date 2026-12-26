@@ -316,6 +316,12 @@ pub struct Config {
     /// taken from the project as the machine is assembled.
     pub brake: Option<brake::Brake>,
 
+    /// The project's emergency contacts (Q-504): what a duty that reads
+    /// like a person's name is warned of at
+    /// ([`crate::project::contacts_named_like_people`]). Never in a
+    /// machine's file, taken from the project as the machine is assembled.
+    pub emergency_contacts: Vec<crate::project::EmergencyContact>,
+
     /// Who administers the machine's project, for the finding of a sole
     /// owner (decision 0097). Never in a file, taken from the project as the
     /// machine is assembled.

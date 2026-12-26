@@ -24,3 +24,7 @@ machines:
     instances: one
 time:
   servers: [ptbtime1.ptb.de, sth1.nts.netnod.se]  # two operators of legal time, the fewest a lapsed certificate counts by
+
+organisation: Example Bench
+title: The test bench of the fixture skewed
+language: en

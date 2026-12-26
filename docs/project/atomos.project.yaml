@@ -9,6 +9,12 @@
 name: docs
 description: The machines the documentation's examples describe
 
+# The organisation the project is of, its title and its language: what
+# the release document of every version says first (Q-504).
+organisation: Example Organisation
+title: The machines the documentation's examples describe
+language: en
+
 domain: office.example.com
 
 sites:

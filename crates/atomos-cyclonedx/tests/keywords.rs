@@ -3,7 +3,8 @@
 //! Each keyword the checker holds, with draft 7's meaning, on a schema of
 //! its own: a document that holds to it and one that does not, and what
 //! the violation says. Then every way a schema is refused, each by the
-//! error that names it.
+//! error that names it. Last, where JSON Schema 2020-12 reads the same
+//! keywords otherwise, each difference in both dialects.
 
 use atomos_cyclonedx::{Error, Exhausted, Schema, Violation};
 use serde_json::{Value, json};
@@ -416,8 +417,8 @@ fn every_keyword_this_checker_does_not_hold_is_refused_where_it_stands() {
     }
     assert_eq!(
         refused(&json!({"items": [true]})).to_string(),
-        "# holds the keyword items as a list of schemas, which this checker does not hold: \
-         CycloneDX's schemas use none such"
+        "# holds the keyword items as a list of schemas, which this checker does not hold in \
+         the document's dialect"
     );
     assert!(matches!(
         refused(&json!({"properties": {"a": {"$id": "x"}}})),
@@ -471,19 +472,37 @@ fn a_value_draft_7_does_not_take_is_refused_by_its_keyword() {
     }
     assert_eq!(
         refused(&json!({"uniqueItems": 1})).to_string(),
-        "# gives uniqueItems a value draft 7 does not take: a boolean"
+        "# gives uniqueItems a value JSON Schema does not take: a boolean"
     );
 }
 
+/// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
 #[test]
-fn a_document_that_is_no_draft_7_schema_or_cannot_be_found_is_refused() {
+fn a_document_of_another_dialect_or_that_cannot_be_found_is_refused() {
     let error = atomos_cyclonedx::read("{", &[])
         .map(|_| "read")
         .expect_err("no JSON");
     assert_eq!(error.to_string(), "schema document 1 is no JSON");
+    for (schema, found) in [
+        (
+            json!({"$schema": "http://json-schema.org/draft-04/schema#"}),
+            "\"http://json-schema.org/draft-04/schema#\"",
+        ),
+        (
+            json!({"$schema": "https://json-schema.org/draft/2019-09/schema"}),
+            "\"https://json-schema.org/draft/2019-09/schema\"",
+        ),
+        (json!({"$schema": 7}), "7"),
+    ] {
+        assert_eq!(
+            refused(&schema).to_string(),
+            format!("# names the meta-schema {found}, neither JSON Schema draft 7's nor 2020-12's")
+        );
+    }
+    let other = json!({"$id": "urn:other", "$schema": "urn:no-dialect"}).to_string();
     assert!(matches!(
-        refused(&json!({"$schema": "https://json-schema.org/draft/2020-12/schema"})),
-        Error::Draft { .. }
+        atomos_cyclonedx::read("{}", &[&other]).map(|_| "read"),
+        Err(Error::Draft { at, .. }) if at == "urn:other#"
     ));
     assert_eq!(
         refused(
@@ -491,7 +510,7 @@ fn a_document_that_is_no_draft_7_schema_or_cannot_be_found_is_refused() {
         )
         .to_string(),
         "#/properties/a holds the keyword $schema below a document's root, which this checker \
-         does not hold: CycloneDX's schemas use none such"
+         does not hold in the document's dialect"
     );
     let error = atomos_cyclonedx::read("{}", &["{}"])
         .map(|_| "read")
@@ -595,4 +614,211 @@ fn schemas_that_apply_each_other_in_place_for_ever_or_too_deep_are_refused() {
         holds(&fine, &json!("x")),
         "a chain of the bound itself is read"
     );
+}
+
+/// The meta-schema of JSON Schema draft 7, as a document names it.
+const DRAFT_7: &str = "http://json-schema.org/draft-07/schema#";
+
+/// The meta-schema of JSON Schema 2020-12, as a document names it.
+const DRAFT_2020_12: &str = "https://json-schema.org/draft/2020-12/schema";
+
+/// `schema` with a `$schema` that names 2020-12.
+fn in_2020_12(mut schema: Value) -> Value {
+    if let Value::Object(keywords) = &mut schema {
+        keywords.insert("$schema".to_owned(), json!(DRAFT_2020_12));
+    }
+    schema
+}
+
+/// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_2020_12_schema_keeps_its_definitions_under_defs_and_a_reference_reaches_them() {
+    let of = in_2020_12(json!({
+        "$defs": {"name": {"type": "string", "minLength": 1}},
+        "type": "object",
+        "properties": {"a": {"$ref": "#/$defs/name"}},
+        "required": ["a"],
+        "additionalProperties": false
+    }));
+    assert!(holds(&of, &json!({"a": "x"})));
+    assert_eq!(
+        broken(&of, &json!({"a": "", "b": 1})),
+        [("false", "/b".to_owned()), ("minLength", "/a".to_owned())]
+    );
+    let said = violations(&schema(&of), &json!({"a": 1}));
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].schema, "#/$defs/name");
+    assert_eq!(said[0].said, "a number is not of the type string");
+    assert_eq!(broken(&of, &json!({})), [("required", String::new())]);
+    assert!(matches!(
+        refused(&in_2020_12(json!({"$defs": 1}))),
+        Error::Value { keyword, expected: "an object of schemas", .. } if keyword == "$defs"
+    ));
+}
+
+/// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+#[test]
+fn the_annotations_are_read_and_passed_over_in_2020_12() {
+    let of = in_2020_12(json!({
+        "$comment": "c",
+        "title": "t",
+        "description": "d",
+        "default": 1,
+        "examples": [1],
+        "deprecated": true,
+        "type": "integer"
+    }));
+    assert!(holds(&of, &json!(2)));
+    assert_eq!(broken(&of, &json!("2")), [("type", String::new())]);
+}
+
+/// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+#[test]
+fn definitions_in_2020_12_and_defs_in_draft_7_are_refused_as_words_the_dialect_does_not_know() {
+    assert_eq!(
+        refused(&in_2020_12(
+            json!({"definitions": {"name": {"type": "string"}}})
+        ))
+        .to_string(),
+        "# holds the keyword definitions, which this checker does not hold in the document's \
+         dialect"
+    );
+    assert!(matches!(
+        refused(&json!({"$defs": {"name": {"type": "string"}}})),
+        Error::Keyword { keyword, at } if keyword == "$defs" && at == "#"
+    ));
+}
+
+/// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_reference_in_2020_12_applies_beside_the_keywords_next_to_it() {
+    let of = in_2020_12(json!({
+        "$defs": {"name": {"type": "string"}},
+        "properties": {"a": {"$ref": "#/$defs/name", "maxLength": 2}}
+    }));
+    assert!(holds(&of, &json!({"a": "xy"})));
+    assert_eq!(
+        broken(&of, &json!({"a": "xyz"})),
+        [("maxLength", "/a".to_owned())]
+    );
+    assert_eq!(broken(&of, &json!({"a": 1})), [("type", "/a".to_owned())]);
+    // Draft 7 passes over the same keyword beside its `$ref`.
+    let draft_7 = json!({
+        "definitions": {"name": {"type": "string"}},
+        "properties": {"a": {"$ref": "#/definitions/name", "maxLength": 2}}
+    });
+    assert!(holds(&draft_7, &json!({"a": "xyz"})));
+    assert!(matches!(
+        refused(&in_2020_12(json!({"$ref": "#", "type": "string"}))),
+        Error::Cycle { .. }
+    ));
+}
+
+/// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_document_that_names_no_dialect_is_read_in_the_first_document_s() {
+    let root = in_2020_12(json!({
+        "$id": "http://example.org/schema/root.json",
+        "properties": {
+            "a": {"$ref": "other.json#/$defs/x"},
+            "b": {"$ref": "old.json#/definitions/x"}
+        }
+    }));
+    let other = json!({
+        "$id": "http://example.org/schema/other.json",
+        "$defs": {"x": {"type": "string"}}
+    });
+    // A document that names draft 7 is read in draft 7 beside a 2020-12
+    // one: its `$ref` passes over the `maxLength` beside it.
+    let old = json!({
+        "$id": "http://example.org/schema/old.json",
+        "$schema": DRAFT_7,
+        "definitions": {
+            "x": {"$ref": "#/definitions/y", "maxLength": 1},
+            "y": {"type": "string"}
+        }
+    });
+    let (other, old) = (other.to_string(), old.to_string());
+    let schema = atomos_cyclonedx::read(&root.to_string(), &[&other, &old])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(violations(&schema, &json!({"a": "s", "b": "long"})), []);
+    let said = violations(&schema, &json!({"a": 1}));
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(
+        said[0].schema,
+        "http://example.org/schema/other.json#/$defs/x"
+    );
+    // The same document beside a first that names no dialect is read in
+    // draft 7, which does not know `$defs`.
+    let draft_7_root = json!({
+        "$id": "http://example.org/schema/root.json",
+        "properties": {"a": {"$ref": "other.json#/$defs/x"}}
+    });
+    assert!(matches!(
+        atomos_cyclonedx::read(&draft_7_root.to_string(), &[&other]).map(|_| "read"),
+        Err(Error::Keyword { keyword, at })
+            if keyword == "$defs" && at == "http://example.org/schema/other.json#"
+    ));
+}
+
+/// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+#[test]
+fn the_list_form_of_items_is_refused_in_both_dialects_and_one_schema_read_in_both() {
+    for of in [
+        json!({"items": [true]}),
+        in_2020_12(json!({"items": [true]})),
+    ] {
+        assert!(
+            matches!(
+                &refused(&of),
+                Error::Keyword { keyword, .. } if keyword == "items as a list of schemas"
+            ),
+            "{of}"
+        );
+    }
+    let of = in_2020_12(json!({"items": {"type": "string"}}));
+    assert!(holds(&of, &json!(["a", "b"])));
+    assert_eq!(broken(&of, &json!(["a", 1])), [("type", "/1".to_owned())]);
+}
+
+/// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+#[test]
+fn a_format_is_refused_in_2020_12_where_it_would_only_annotate() {
+    assert_eq!(
+        refused(&in_2020_12(
+            json!({"properties": {"day": {"format": "date"}}})
+        ))
+        .to_string(),
+        "#/properties/day holds the keyword format as 2020-12's annotation, which this checker \
+         does not hold in the document's dialect"
+    );
+    // Draft 7 asserts the same format.
+    assert_eq!(
+        broken(&json!({"format": "date"}), &json!("yesterday")),
+        [("format", String::new())]
+    );
+}
+
+/// Verifies: REQ-DOCUMENT-3. Technique: partition. Oracle: specification.
+#[test]
+fn every_keyword_2020_12_adds_is_refused_where_it_stands() {
+    for keyword in [
+        "$anchor",
+        "$dynamicAnchor",
+        "$dynamicRef",
+        "$vocabulary",
+        "prefixItems",
+        "unevaluatedItems",
+        "unevaluatedProperties",
+        "dependentRequired",
+        "dependentSchemas",
+        "x-anything",
+    ] {
+        let error = refused(&in_2020_12(json!({"$defs": {"unused": {keyword: 1}}})));
+        assert!(
+            matches!(&error, Error::Keyword { keyword: found, at } if found == keyword && at == "#/$defs/unused"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
 }

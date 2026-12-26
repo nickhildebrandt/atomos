@@ -71,6 +71,49 @@ bill of materials.** It is only ever a development dependency.
    in `tests/fixtures/examples/SHA256SUMS` -- are each held to their
    verdict.
 
+**Amended 2026-12-25** (docsjson1, decision 0314): the checker reads
+JSON Schema 2020-12 too, exactly the keywords above and nothing more. The
+release document's schema, `atomos.doc/1`, is published in 2020-12
+([decision 0314](0314-the-release-document-a-signed-archive-of-json-and-html.md)),
+and its tests must hold every model they generate to it with a validator
+independent of the code that wrote both. The general crates stay refused
+for the reasons recorded: `jsonschema` for the 25 crates and the defect
+this decision took it out for, and it stays replaced; `boon` for the
+more crates and the second `base64` it would bring, which §4 refuses
+([decision 0046](0046-cyclonedx-only.md)).
+So atomos's one JSON Schema checker learns the second dialect rather than
+a second checker coming in. A document whose `$schema` names 2020-12 is
+read in it; one naming no dialect is read in the first document's, and a
+first naming none in draft 7, as before; any other is refused. In 2020-12
+the definitions are under `$defs`, and `definitions` is refused as a word
+the dialect does not know; `items` is one schema, as the checker reads it
+in draft 7, its list form (2020-12's `prefixItems`) refused in both; a
+`$ref` applies beside the keywords next to it, as 2020-12 has it, where
+in draft 7 it still replaces them; and `format`, which 2020-12 makes an
+annotation, is refused, because this checker asserts every format it
+reads and a schema would otherwise be held to more than it says. Every
+other keyword keeps its meaning, and every keyword not listed above,
+`$anchor` and `$dynamicRef` among them, stays refused. As point 6 holds the
+checker to CycloneDX's verdicts for draft 7, `tests/suite.rs` holds it to
+JSON Schema's own for 2020-12: the official test suite's cases for every
+keyword the release document's schema uses (`Test-JSON-Schema-Acceptance-1.041`,
+pinned by their hashes), each case whose schema the checker reads held to
+the suite's verdict -- 289 tests, none of them otherwise -- and the 29 it
+refuses, for a keyword it does not hold, counted.
+
+**Amended 2026-12-26** (docsjson1, review 1; the coordinator's ruling,
+item 1 (a)): the amendment above stands, with the suite, pinned, as the
+oracle, and `const.json` joins it -- the schema's `schema` member is a
+`const`, which the first set left out -- so the suite holds 343 tests
+to their verdicts and counts 29 cases refused. One more guard stands
+against a misreading the schema's generator and this checker might
+share, both written in one block: `atomos-doc-model`'s tests hold, for
+every keyword its schema uses, a model wrong in that keyword alone, which
+the checker refuses by that keyword (or, where the keyword applies a
+schema, at the place it reaches) and the model's reader refuses too --
+each expectation written from JSON Schema 2020-12's own sentence for the
+keyword, not from either implementation.
+
 ## Measured against the crate it replaces
 
 Before `jsonschema` was taken out, both checked the same 18,090 documents:

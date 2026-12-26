@@ -170,6 +170,9 @@ pub fn derive(config: &Config) -> Vec<Warning> {
             .as_ref()
             .and_then(crate::schema::passwords::below_standard),
     );
+    out.extend(crate::project::contacts_named_like_people(
+        &config.emergency_contacts,
+    ));
     out.extend(sole_owner(config));
     out.extend(plane_on_the_perimeter(config));
     // The project's machines trust its own root, and it is not made: an

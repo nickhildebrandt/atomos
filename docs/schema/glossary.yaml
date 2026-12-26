@@ -513,6 +513,13 @@ keys:
     source: english
     not: [ingress, downstream]
 
+  - word: duty
+    sense: The duty whoever an emergency contact reaches holds, `IT service desk`, on one line and never a person's name.
+    form: singular
+    shape: value
+    source: english
+    not: [role, person, name]
+
   - word: dyndns
     sense: The machine's dynamic DNS, the project's domain kept pointing at the machine's public address by one of two update protocols, written as `dyndns2` or `rfc2136`.
     form: singular
@@ -527,6 +534,13 @@ keys:
     source: tool
     reference: ddclient
     not: [url, server]
+
+  - word: emergency_contacts
+    sense: Whom to reach in an emergency, each by the duty they hold with a telephone number, a mailbox or both, which the project's release document names.
+    form: plural
+    shape: entries
+    source: english
+    not: [contacts, emergency, on_call]
 
   - word: encrypted
     sense: Whether a pool is encrypted by ZFS's own encryption with a key derived from the vault, and in a test a TCP port, `tcp/443`, that is to speak TLS.
@@ -814,6 +828,14 @@ keys:
     source: tool
     reference: util-linux
 
+  - word: language
+    sense: The organisation's language, a tag of BCP 47 such as `en`, `de-DE` or `sr-Latn-RS`, which the first page of the project's release document is written in; not a machine's `locale`, a POSIX locale.
+    form: singular
+    shape: value
+    source: standard
+    reference: BCP 47 (RFC 5646)
+    not: [locale, lang]
+
   - word: latency
     sense: In a test, a TCP port of the machine's whose connection set-up time, the median of five tries asked from `from` at its address on `network`, is to be at most `within`.
     form: mass
@@ -918,7 +940,7 @@ keys:
     source: english
 
   - word: mail
-    sense: A person's mail address, a plain address as RFC 5322 writes one, where they are told what needs them.
+    sense: A person's mail address, or the mailbox an emergency contact reaches, a plain address as RFC 5322 writes one, where they are told what needs them.
     form: mass
     shape: value
     source: standard
@@ -1039,6 +1061,13 @@ keys:
     source: english
     departure: "`on` is a word YAML 1.1 reads as true (S-WORD-5), and names two things, a test's machine and the day of a use of the recovery key; M3.178 renames the test's `of`, and the recovery's leaves the file for the signed ledger (M9.43)."
 
+  - word: organisation
+    sense: The organisation the project is of, as it names itself, the first line of the project's release document.
+    form: singular
+    shape: value
+    source: english
+    not: [company, tenant, customer, owner]
+
   - word: own_access
     sense: Whether a workload keeps access rules of its own inside its application, assumed so where it is not written.
     form: singular
@@ -1138,6 +1167,14 @@ keys:
     shape: value
     source: english
     not: [personal_data, pii]
+
+  - word: phone
+    sense: A telephone number that reaches whoever holds an emergency contact's duty, as ITU-T E.164 writes it, `+` and 8 to 15 digits, a space allowed between groups.
+    form: singular
+    shape: value
+    source: standard
+    reference: ITU-T E.164
+    not: [telephone, tel, phone_number]
 
   - word: ping
     sense: In a test, a network on which a host answers an ICMP echo request sent from `from` through the machine.
@@ -1668,6 +1705,13 @@ keys:
     source: tool
     reference: the IANA time zone database
     not: [tz, zone]
+
+  - word: title
+    sense: The project's title for a human reader, the title of its release document, on one line.
+    form: singular
+    shape: value
+    source: english
+    not: [display_name, heading, label]
 
   - word: tls
     sense: In a test, a name the machine is asked to serve a TLS certificate for that the world or the instance trusts, on port 443 or on the port after a colon.

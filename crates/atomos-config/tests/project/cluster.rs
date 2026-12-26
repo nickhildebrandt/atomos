@@ -580,7 +580,10 @@ fn a_network_within_the_pods_or_the_services_addresses_is_refused() {
 
 #[test]
 fn a_member_read_without_the_others_is_refused() {
-    let written = format!("{LAB}proprietary: true\nretention:\n  security_evidence: 90d\n");
+    let written = format!(
+        "{LAB}proprietary: true\nretention:\n  security_evidence: 90d\norganisation: Example \
+         Lab\ntitle: The lab's cluster\nlanguage: en\n"
+    );
     let read = project::read(project::FILE, &written).expect("the lab reads");
     // Every choice of the project's and the member's written, so that what
     // refuses it is the cluster's.
