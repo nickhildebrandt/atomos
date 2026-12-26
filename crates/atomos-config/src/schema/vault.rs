@@ -213,6 +213,14 @@ impl Unlock {
         }
     }
 
+    /// Whether the early unit hands the unlock key that opened the vault on
+    /// to the keyring: [`atomos_vault::hands_on_the_unlock_key`], the one
+    /// answer the early unit reads too.
+    #[must_use]
+    pub fn hands_on_the_unlock_key(self) -> bool {
+        atomos_vault::hands_on_the_unlock_key(self.word())
+    }
+
     /// What it means for the machine, as a summary says it: who or what opens
     /// it, and what it costs.
     #[must_use]
