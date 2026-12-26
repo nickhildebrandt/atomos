@@ -297,6 +297,14 @@ driver crash while it is asked, your session does not start, and the
 screen shows the text consoles, never a picture that does not answer. The
 journal of `atomos-drawing.service` says what it found, and why.
 
+The compositor can say what each frame cost -- each frame's record, and
+each app whose connection ended -- but only where it was asked at its
+start, and no shipped machine asks it yet: the machine's one switch for
+detail comes with the diagnostic settings of a later release. Nothing
+changes what a running compositor does, not a signal either. While the
+screen is locked or the login screen shows, no frame is recorded: the
+times between its frames would tell the rhythm of a password.
+
 The shell draws with the fonts the image brings and reads nothing of
 your home but your settings: no font cache of yours. Fonts you install in
 your home are not used by the shell; your apps use them. The image
