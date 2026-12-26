@@ -27,6 +27,7 @@ use atomos_wayland::compositor::{
     self, BufferAssignment, CompositorHandler, CompositorState, Role,
 };
 use atomos_wayland::descriptors::{DescriptorHandler, Descriptors};
+use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::shell::{
     Area as ServerArea, PIECE_BYTES, ShellHandler, ShellState, Switching, Window as ServerWindow,
 };
@@ -105,11 +106,19 @@ struct Server {
     destroyed: Vec<WlSurface>,
     /// The descriptors its clients have it keep, as every display counts them.
     descriptors: Descriptors,
+    /// What its clients have it keep, as every display counts it.
+    retained: Retained,
 }
 
 impl DescriptorHandler for Server {
     fn descriptors(&self) -> &Descriptors {
         &self.descriptors
+    }
+}
+
+impl RetainedHandler for Server {
+    fn retained(&self) -> &Retained {
+        &self.retained
     }
 }
 
@@ -225,6 +234,7 @@ impl World {
                 captions: Vec::new(),
                 destroyed: Vec::new(),
                 descriptors: Descriptors::new(),
+                retained: Retained::new(),
             },
             application,
             _application: ours,

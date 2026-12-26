@@ -78,7 +78,7 @@ mod transition;
 mod window;
 mod workspace;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::mem;
 use std::os::fd::AsFd as _;
 use std::rc::Rc;
@@ -89,9 +89,10 @@ use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Tex
 use atomos_journal::Priority;
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
+use atomos_wayland::clients::connections::Holder;
 use atomos_wayland::compositor::{
     Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Operation, Role,
-    buffer_size, layers, role, surface_tree, with_state,
+    SurfaceState, buffer_size, layers, role, surface_tree, with_state,
 };
 use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::DataDeviceState;
@@ -103,6 +104,7 @@ use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, For
 use atomos_wayland::output::Output;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
+use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
@@ -186,6 +188,29 @@ pub const TEXTURE_BYTES: u64 = 16 * 3840 * 2160 * 4;
 /// a cursor is drawn at its buffer's size and scale alone.
 pub const CURSOR_MOST: i32 = 256;
 
+/// The most bytes of one holder's shared-memory buffers a frame reads:
+/// one window of 3840x2160, four bytes a pixel, whole -- the largest a
+/// person sees changed at once -- which takes about 3 ms at the copy's
+/// measured rate (the porting record's F-12: 0.77 ms for 1920x1080), a
+/// fifth of a frame at 60 Hz. A holder is what its connections count
+/// against (`atomos_wayland::clients::connections::Holder`: a process, a
+/// sandboxed app's instance, a role of the shell's), so that a process
+/// spreading its windows over many connections reads no more a frame than
+/// over one. Each head's frame reads a holder's surface trees -- a window
+/// with its subsurfaces, read whole or left whole -- until its reads reach
+/// the bound, and its first whatever its size; the rest keep their buffers
+/// and their damage for the next frame, the longest waiting read first, so
+/// that a holder that commits more than this a frame slows its own windows
+/// alone and never another's frame (desktop-quality ST-7). Two exceptions
+/// share one holder's bound among several programs: the processes the
+/// kernel could not name in the compositor's namespace, which count
+/// together as connections do, and a sandbox's instances its engine named
+/// alike. The frame's reads of all holders together are bounded by nothing
+/// yet: several processes, each at its share, add theirs, and a refresh of
+/// several heads reads each head's share (the porting record's D-11, roadmap
+/// M22.434).
+pub const READ_BYTES: u64 = 3840 * 2160 * 4;
+
 /// The most bytes a row of a buffer may hold beyond its pixels: alignment
 /// padding of up to a page. A buffer whose stride is longer is refused
 /// before it is read, so that a tall, narrow buffer cannot make a frame
@@ -228,6 +253,12 @@ struct Content {
     refused: Option<String>,
     /// The client the surface is of.
     client: Option<ClientId>,
+    /// What the client's connection counts against: whose share of a
+    /// frame's reads its buffers take ([`READ_BYTES`]).
+    holder: Option<Holder>,
+    /// The frames that left its buffer unread, its holder's reads at
+    /// [`READ_BYTES`]: the longest waiting is read first.
+    waited: u32,
     /// How its tree was laid out at its last commit: what a frame shows
     /// besides its pixels.
     layout: Layout,
@@ -438,6 +469,11 @@ pub struct Desktop {
     /// taken ([`Desktop::take_pictures_gone`]).
     pictures_gone: usize,
     rows: Vec<u8>,
+    /// The surfaces whose buffers the last frame that read left unread,
+    /// their holders' reads at [`READ_BYTES`]: the next frame is drawn for
+    /// them ([`Self::is_damaged`]), and their presentation feedback waits
+    /// with them.
+    reads_waiting: HashSet<ObjectId>,
     said: Vec<(Priority, String)>,
     /// The windows by their surfaces, most recently focused first: Mutter's
     /// MRU list.
@@ -489,6 +525,10 @@ pub struct Desktop {
     /// pools' files and their DMA-BUF planes --, counted in one against
     /// each client's bound (`atomos_wayland::descriptors`).
     descriptors: Descriptors,
+    /// The bytes of what the clients say that the compositor keeps --
+    /// regions, damage, titles, mime types --, counted in one against each
+    /// client's bound (`atomos_wayland::retained`).
+    retained: Retained,
     /// `zwp_linux_dmabuf_v1`, once served, and the importer of clients'
     /// DMA-BUFs it is served with: the one never without the other, so a
     /// client's buffer is only ever made while the importer is held.
@@ -680,6 +720,7 @@ impl Desktop {
             placing: pointer::Placing::default(),
             pictures_gone: 0,
             rows: Vec::new(),
+            reads_waiting: HashSet::new(),
             said,
             recent: Vec::new(),
             active: None,
@@ -698,6 +739,7 @@ impl Desktop {
             commits: Vec::new(),
             destroyed: Vec::new(),
             descriptors: Descriptors::new(),
+            retained: Retained::new(),
             dmabuf: None,
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
@@ -882,10 +924,13 @@ impl Desktop {
         });
     }
 
-    /// Whether something on the screen changed since the last frame.
+    /// Whether something on the screen changed since the last frame, or
+    /// will at the next: a buffer its holder's share of the last frame's
+    /// reads left waiting ([`READ_BYTES`]) is read and drawn then, as a
+    /// buffer committed since would be.
     #[must_use]
-    pub const fn is_damaged(&self) -> bool {
-        !matches!(self.changed, Changed::Nothing)
+    pub fn is_damaged(&self) -> bool {
+        !matches!(self.changed, Changed::Nothing) || !self.reads_waiting.is_empty()
     }
 
     /// How many times every surface was told its outputs anew: at a frame
@@ -997,17 +1042,16 @@ impl Desktop {
         }
     }
 
-    /// Whether a frame is wanted: something changed; a client asked for a
-    /// frame callback since the last frame, which that frame answers where
-    /// it shows the surface and sets waiting where it does not; or a
-    /// callback is to be answered at the next frame whatever it shows --
-    /// of a window told it is suspended, or past [`HELD_CALLBACKS`]. What
-    /// moves asks for its own ([`Self::moving_areas`]).
+    /// Whether a frame is wanted: something changed, or a buffer waits to
+    /// be read ([`Self::is_damaged`]); a client asked for a frame callback
+    /// since the last frame, which that frame answers where it shows the
+    /// surface and sets waiting where it does not; or a callback is to be
+    /// answered at the next frame whatever it shows -- of a window told it
+    /// is suspended, or past [`HELD_CALLBACKS`]. What moves asks for its
+    /// own ([`Self::moving_areas`]).
     #[must_use]
     pub fn wants_frame(&self) -> bool {
-        self.changed != Changed::Nothing
-            || !self.callbacks.is_empty()
-            || !self.occlusion.released.is_empty()
+        self.is_damaged() || !self.callbacks.is_empty() || !self.occlusion.released.is_empty()
     }
 
     /// When the desktop next has something to do of its own, in
@@ -1145,17 +1189,25 @@ impl Desktop {
     /// The presentation feedback committed since the last frame, taken:
     /// that of a surface the next frame shows, to be told when that frame
     /// is presented; that of a surface it does not show is told now that
-    /// its content was never shown.
+    /// its content was never shown. A surface whose buffer its holder's
+    /// share of the frame's reads left waiting ([`READ_BYTES`]) shows its
+    /// old pixels in this frame: its feedback waits with the buffer, for
+    /// the frame that reads it. A frame that read nothing -- dropped, or
+    /// drawn from what was read before -- holds back no other.
     pub fn take_feedback(&mut self) -> Vec<WpPresentationFeedback> {
         let shown = self.surfaces_of(self.placed());
         let mut presented = Vec::new();
-        for (_, (surface, feedback)) in mem::take(&mut self.feedback) {
-            if surface.is_alive() && shown.contains(&surface.id()) {
-                presented.extend(feedback);
-            } else {
+        let mut waiting = HashMap::new();
+        for (id, (surface, feedback)) in mem::take(&mut self.feedback) {
+            if !surface.is_alive() || !shown.contains(&id) {
                 atomos_wayland::presentation::discarded(feedback);
+            } else if self.reads_waiting.contains(&id) {
+                waiting.insert(id, (surface, feedback));
+            } else {
+                presented.extend(feedback);
             }
         }
+        self.feedback = waiting;
         presented
     }
 
@@ -1163,6 +1215,12 @@ impl Desktop {
     /// icon, and the pointer's image where a client set it -- of
     /// [`Self::placed`], every surface the next frame shows.
     fn surfaces_of(&self, placed: Vec<Placed>) -> Vec<ObjectId> {
+        self.trees_of(placed).into_iter().flatten().collect()
+    }
+
+    /// The surfaces of `placed` as [`Self::surfaces_of`] has them, tree by
+    /// tree: each root's with its subsurfaces, which commit as one.
+    fn trees_of(&self, placed: Vec<Placed>) -> Vec<Vec<ObjectId>> {
         placed
             .into_iter()
             .filter_map(|placed| match placed {
@@ -1171,8 +1229,7 @@ impl Desktop {
             })
             .chain(self.drag_icon().map(|(icon, _)| icon))
             .chain(self.pointer.cursor_surface())
-            .flat_map(|surface| surface_tree(&surface))
-            .map(|(surface, _)| surface.id())
+            .map(|root| tree_ids(&root))
             .collect()
     }
 
@@ -1210,8 +1267,9 @@ impl Desktop {
         // overview's passage is to show from its first moving frame on --
         // its windows' icons -- is read as it comes while the overview is
         // shown, before the passage moves ([`Self::icons_to_read`]).
-        let mut read = self.surfaces_of(self.placed_withheld_too());
+        let mut read = self.trees_of(self.placed_withheld_too());
         read.extend(self.icons_to_read());
+        self.reads_waiting.clear();
         self.upload_surfaces(renderer, read);
         self.upload_handover(renderer);
         // What changed is drawn: each surface told where it is now where
@@ -1231,19 +1289,21 @@ impl Desktop {
     /// that shows it on its cursor planes between frames: every window's
     /// buffer waits for the next frame.
     pub fn upload_cursor(&mut self, renderer: &mut Renderer) {
-        let shown: Vec<ObjectId> = self
+        let shown = self
             .pointer
             .cursor_surface()
+            .map(|surface| tree_ids(&surface))
             .into_iter()
-            .flat_map(|surface| surface_tree(&surface))
-            .map(|(surface, _)| surface.id())
             .collect();
         self.upload_surfaces(renderer, shown);
     }
 
-    /// Reads the buffers the surfaces `shown` committed since they were
-    /// last read, and the pointer's theme image.
-    fn upload_surfaces(&mut self, renderer: &mut Renderer, shown: Vec<ObjectId>) {
+    /// Reads the buffers the surfaces of the trees `shown` committed since
+    /// they were last read, each holder's to [`READ_BYTES`], and the
+    /// pointer's theme image. A tree is read whole or waits whole: its
+    /// surfaces' buffers are one picture -- a synchronised subsurface's
+    /// commit applied with its parent's --, never shown half new.
+    fn upload_surfaces(&mut self, renderer: &mut Renderer, mut shown: Vec<Vec<ObjectId>>) {
         let mut rows = mem::take(&mut self.rows);
         self.pointer.upload_image(renderer, &mut self.said);
         self.close_button.upload(renderer, &mut self.said);
@@ -1253,47 +1313,81 @@ impl Desktop {
                 *held.entry(content.client.clone()).or_default() += uploaded_bytes(texture);
             }
         }
-        for id in shown {
-            let Some(content) = self.contents.get_mut(&id) else {
-                continue;
-            };
-            let Some(buffer) = content.pending.take() else {
-                continue;
-            };
-            let damage = content.damage.take();
-            let holding = held.entry(content.client.clone()).or_default();
-            // The pointer picks by what is drawn: a surface's new size is
-            // under it from this frame on.
-            self.pointer.stale = true;
-            match refresh(
-                renderer,
-                content,
-                (buffer.buffer(), &self.imported),
-                damage,
-                &mut rows,
-                holding,
-            ) {
-                Ok(sampled) => {
-                    content.refused = None;
-                    // The buffer shown before is done with -- released unless
-                    // this one is it again, or another surface holds it; this
-                    // one is held while it is sampled.
-                    if let Some(before) = content.shown.take() {
-                        before.release();
+        // The trees left unread longest first; else as they are shown.
+        shown.sort_by_key(|tree| {
+            std::cmp::Reverse(
+                tree.iter()
+                    .filter_map(|id| self.contents.get(id))
+                    .map(|content| content.waited)
+                    .max()
+                    .unwrap_or(0),
+            )
+        });
+        let mut read: HashMap<Option<Holder>, u64> = HashMap::new();
+        for tree in shown {
+            // Its holder's share of the frame read before it, the whole tree
+            // waits for the next, its buffers and their damage kept.
+            let waits = tree
+                .iter()
+                .filter_map(|id| self.contents.get(id))
+                .find(|content| content.pending.is_some())
+                .is_some_and(|content| {
+                    read.get(&content.holder)
+                        .is_some_and(|reads| *reads >= READ_BYTES)
+                });
+            for id in tree {
+                let Some(content) = self.contents.get_mut(&id) else {
+                    continue;
+                };
+                if content.pending.is_none() {
+                    continue;
+                }
+                if waits {
+                    content.waited = content.waited.saturating_add(1);
+                    self.reads_waiting.insert(id);
+                    continue;
+                }
+                content.waited = 0;
+                let Some(buffer) = content.pending.take() else {
+                    continue;
+                };
+                let damage = content.damage.take();
+                let holding = held.entry(content.client.clone()).or_default();
+                // The pointer picks by what is drawn: a surface's new size is
+                // under it from this frame on.
+                self.pointer.stale = true;
+                match refresh(
+                    renderer,
+                    content,
+                    (buffer.buffer(), &self.imported),
+                    damage,
+                    &mut rows,
+                    holding,
+                ) {
+                    Ok(refreshed) => {
+                        let reads = read.entry(content.holder.clone()).or_default();
+                        *reads = reads.saturating_add(refreshed.read);
+                        content.refused = None;
+                        // The buffer shown before is done with -- released unless
+                        // this one is it again, or another surface holds it; this
+                        // one is held while it is sampled.
+                        if let Some(before) = content.shown.take() {
+                            before.release();
+                        }
+                        if refreshed.sampled {
+                            content.shown = Some(buffer);
+                        } else {
+                            buffer.release();
+                        }
                     }
-                    if sampled {
-                        content.shown = Some(buffer);
-                    } else {
+                    Err(why) => {
+                        let line = format!("a surface's buffer was not shown: {why}");
+                        if content.refused.as_ref() != Some(&line) {
+                            self.said.push((Priority::Warning, line.clone()));
+                        }
+                        content.refused = Some(line);
                         buffer.release();
                     }
-                }
-                Err(why) => {
-                    let line = format!("a surface's buffer was not shown: {why}");
-                    if content.refused.as_ref() != Some(&line) {
-                        self.said.push((Priority::Warning, line.clone()));
-                    }
-                    content.refused = Some(line);
-                    buffer.release();
                 }
             }
         }
@@ -2039,12 +2133,23 @@ fn sampled_on(device: Option<u64>) -> String {
     )
 }
 
+/// What [`refresh`] did with a buffer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Refreshed {
+    /// Whether the texture samples the buffer where it lies, which is held
+    /// until another takes its place: a DMA-BUF buffer's.
+    sampled: bool,
+    /// The bytes of it read: a shared-memory buffer's damaged rows, or all
+    /// of it.
+    read: u64,
+}
+
 /// Makes `buffer` `content`'s texture. A DMA-BUF buffer is the texture
 /// imported when it was made, looked up in `imported`, and is sampled
-/// where it lies: `Ok(true)`. A shared-memory buffer is read: the damaged
-/// rows where the texture has the buffer's size and format and holds the
-/// buffer before it, the whole buffer otherwise; `holding` is what its
-/// client's textures hold, kept up to date: `Ok(false)`, the buffer done
+/// where it lies, nothing of it read. A shared-memory buffer is read: the
+/// damaged rows where the texture has the buffer's size and format and
+/// holds the buffer before it, the whole buffer otherwise; `holding` is
+/// what its client's textures hold, kept up to date; the buffer is done
 /// with.
 fn refresh(
     renderer: &mut Renderer,
@@ -2053,7 +2158,7 @@ fn refresh(
     damage: Option<Rectangle<Buffer>>,
     rows: &mut Vec<u8>,
     holding: &mut u64,
-) -> Result<bool, Refused> {
+) -> Result<Refreshed, Refused> {
     if let Some(dmabuf) = buffer.data::<Dmabuf>() {
         let texture = imported.get(&dmabuf.id()).ok_or(Refused::Destroyed)?;
         let old = content.texture.as_deref().map_or(0, uploaded_bytes);
@@ -2070,7 +2175,10 @@ fn refresh(
             });
         }
         content.texture = Some(Rc::clone(texture));
-        return Ok(true);
+        return Ok(Refreshed {
+            sampled: true,
+            read: 0,
+        });
     }
     let layout = buffer
         .data::<shm::BufferData>()
@@ -2098,7 +2206,7 @@ fn refresh(
         .as_ref()
         .filter(|texture| texture.size() == size && texture.format() == Some(format))
         .filter(|_| content.refused.is_none());
-    match (reusable, damage) {
+    let read = match (reusable, damage) {
         (Some(texture), Some(damage)) => {
             let (_, band) = shm::read_rows(buffer, Some(damage), rows)?;
             let region = Rect {
@@ -2108,8 +2216,9 @@ fn refresh(
                 height: u32::try_from(damage.size.height).unwrap_or_default(),
             };
             renderer.update(texture, region, stride, rows)?;
+            rows.len()
         }
-        (Some(_), None) => {}
+        (Some(_), None) => 0,
         (None, _) => {
             let old = content.texture.as_deref().map_or(0, uploaded_bytes);
             let new = u64::from(size.width) * u64::from(size.height) * 4;
@@ -2119,9 +2228,13 @@ fn refresh(
             shm::read_rows(buffer, None, rows)?;
             content.texture = Some(Rc::new(renderer.upload(format, size, stride, rows)?));
             *holding = holding.saturating_sub(old).saturating_add(new);
+            rows.len()
         }
-    }
-    Ok(false)
+    };
+    Ok(Refreshed {
+        sampled: false,
+        read: u64::try_from(read).unwrap_or(u64::MAX),
+    })
 }
 
 /// Why a buffer was not shown.
@@ -2169,25 +2282,31 @@ enum Refused {
     Renderer(#[from] atomos_graphics::Error),
 }
 
+/// The ids of the surfaces of `root`'s tree: it and its subsurfaces,
+/// bottom to top.
+fn tree_ids(root: &WlSurface) -> Vec<ObjectId> {
+    surface_tree(root)
+        .into_iter()
+        .map(|(surface, _)| surface.id())
+        .collect()
+}
+
 /// The damage of a commit in the buffer's pixels, as one rectangle that
-/// holds all of it, inside the buffer.
-fn buffer_damage(damage: &[Damage], size: Size<Buffer>, scale: i32) -> Option<Rectangle<Buffer>> {
+/// holds all of it, inside the buffer: damage in the surface's coordinates
+/// through the surface's viewport, scale and transform, as `state` holds
+/// them after the commit ([`viewporter::surface_to_buffer`]).
+fn buffer_damage(
+    damage: &[Damage],
+    size: Size<Buffer>,
+    state: &SurfaceState,
+) -> Option<Rectangle<Buffer>> {
     let whole = Rectangle::<Buffer>::from_size(size);
     damage
         .iter()
-        .map(|damage| match damage {
-            Damage::Buffer(rect) => *rect,
-            Damage::Surface(rect) => Rectangle::new(
-                Point::new(
-                    rect.location.x.saturating_mul(scale),
-                    rect.location.y.saturating_mul(scale),
-                ),
-                Size::new(
-                    rect.size.width.saturating_mul(scale),
-                    rect.size.height.saturating_mul(scale),
-                ),
-            ),
-            Damage::Whole => whole,
+        .filter_map(|damage| match damage {
+            Damage::Buffer(rect) => Some(*rect),
+            Damage::Surface(rect) => viewporter::surface_to_buffer(*rect, state, size),
+            Damage::Whole => Some(whole),
         })
         .filter_map(|rect| rect.intersection(whole))
         .reduce(Rectangle::union)
@@ -2220,7 +2339,9 @@ impl CompositorHandler for Desktop {
         .unwrap_or_default();
         // A committing surface's client is alive; the key holds it as the
         // module hands it.
-        let client = surface.client().map(|client| client.id());
+        let committer = surface.client();
+        let client = committer.as_ref().map(Client::id);
+        let holder = committer.as_ref().map(access::holder_of);
         self.hold_for_frame(surface, client.as_ref(), callbacks, feedback);
         // This commit unmaps a window that showed a buffer: Mutter answers
         // the commit after it, not this one.
@@ -2233,6 +2354,7 @@ impl CompositorHandler for Desktop {
         let content = self.contents.entry(surface.id()).or_default();
         content.scale = scale;
         content.client = client;
+        content.holder = holder;
         if content.take_opaque(opaque_from) {
             // Drawn anew where pixels changed, which the scene finds, and
             // seen anew.
@@ -2250,7 +2372,8 @@ impl CompositorHandler for Desktop {
         match buffer {
             Some(BufferAssignment::New(held)) => {
                 let size = buffer_size(held.buffer()).unwrap_or_default();
-                let fresh = buffer_damage(&damage, size, scale.max(1));
+                let fresh =
+                    with_state(surface, |state| buffer_damage(&damage, size, state)).flatten();
                 content.damage = if size == content.size {
                     match (content.damage, fresh) {
                         (Some(old), Some(new)) => Some(old.union(new)),
@@ -2568,6 +2691,12 @@ impl DescriptorHandler for Desktop {
     }
 }
 
+impl RetainedHandler for Desktop {
+    fn retained(&self) -> &Retained {
+        &self.retained
+    }
+}
+
 delegate_compositor!(Desktop);
 delegate_shm!(Desktop);
 delegate_linux_dmabuf!(Desktop);
@@ -2591,10 +2720,11 @@ atomos_wayland::delegate_shell!(Desktop);
 #[cfg(test)]
 mod tests {
     use atomos_journal::Priority;
-    use atomos_wayland::compositor::Damage;
+    use atomos_wayland::compositor::{Damage, SurfaceState};
     use atomos_wayland::geometry::{Point, Rectangle, Size, Transform};
     use atomos_wayland::output::{Identity, Mode, Output, State};
     use atomos_wayland::seat::KeymapFile;
+    use atomos_wayland::viewporter::Viewport;
     use wayland_server::Display;
 
     use super::{Desktop, WireString, buffer_damage, grown, sampled_on};
@@ -2671,22 +2801,60 @@ mod tests {
     #[test]
     fn damage_is_bounded_and_kept_inside_the_buffer() {
         let size = Size::new(100, 50);
-        assert_eq!(buffer_damage(&[], size, 1), None);
+        let at = |scale: i32| SurfaceState {
+            buffer_scale: scale,
+            ..SurfaceState::default()
+        };
+        assert_eq!(buffer_damage(&[], size, &at(1)), None);
         let surface = Damage::Surface(Rectangle::new(Point::new(10, 10), Size::new(5, 5)));
         assert_eq!(
-            buffer_damage(&[surface], size, 2),
+            buffer_damage(&[surface], size, &at(2)),
             Some(Rectangle::new(Point::new(20, 20), Size::new(10, 10)))
         );
         let buffer = Damage::Buffer(Rectangle::new(Point::new(90, 40), Size::new(50, 50)));
         assert_eq!(
-            buffer_damage(&[buffer], size, 1),
+            buffer_damage(&[buffer], size, &at(1)),
             Some(Rectangle::new(Point::new(90, 40), Size::new(10, 10)))
         );
         assert_eq!(
-            buffer_damage(&[buffer, Damage::Whole], size, 1),
+            buffer_damage(&[buffer, Damage::Whole], size, &at(1)),
             Some(Rectangle::from_size(size))
         );
         let outside = Damage::Buffer(Rectangle::new(Point::new(200, 200), Size::new(5, 5)));
-        assert_eq!(buffer_damage(&[outside], size, 1), None);
+        assert_eq!(buffer_damage(&[outside], size, &at(1)), None);
+    }
+
+    /// Verifies: the porting record's W2-3 (damage through the viewport).
+    /// Technique: partition -- a viewport that halves, a quarter turn.
+    /// Oracle: wlroots' and Weston's mapping, worked by hand.
+    #[test]
+    fn surface_damage_names_the_pixels_through_the_viewport_and_the_transform() {
+        let size = Size::new(200, 200);
+        let halved = SurfaceState {
+            viewport: Viewport {
+                source: None,
+                destination: Some(Size::new(100, 100)),
+            },
+            ..SurfaceState::default()
+        };
+        let lower_right = Damage::Surface(Rectangle::new(Point::new(50, 50), Size::new(50, 50)));
+        assert_eq!(
+            buffer_damage(&[lower_right], size, &halved),
+            Some(Rectangle::new(Point::new(100, 100), Size::new(100, 100)))
+        );
+        let turned = SurfaceState {
+            buffer_transform: Transform::Rotated90,
+            ..SurfaceState::default()
+        };
+        let wide = Size::new(200, 100);
+        // The surface is 100 wide and 200 high; its top left square of 10
+        // is the buffer's bottom left: the buffer turned 90 degrees
+        // counter-clockwise shows its left edge at the surface's top
+        // (Weston's `weston_transformed_coord`).
+        let corner = Damage::Surface(Rectangle::new(Point::new(0, 0), Size::new(10, 10)));
+        assert_eq!(
+            buffer_damage(&[corner], wide, &turned),
+            Some(Rectangle::new(Point::new(0, 90), Size::new(10, 10)))
+        );
     }
 }

@@ -47,13 +47,14 @@
 
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::Client;
 use wayland_server::backend::protocol::ProtocolError;
 use wayland_server::backend::{ClientData, ClientId, DisconnectReason};
 
+use crate::clients::connections::Holder;
 use crate::locking::locked;
 
 /// A privileged global: one a public client never sees.
@@ -135,7 +136,8 @@ pub enum Access {
 }
 
 /// What the display holds for each client: its [`Access`], the process
-/// that connected it where the kernel named one, why it was disconnected
+/// that connected it where the kernel named one -- its pidfd, and the id
+/// the clients' bounds count it by --, why it was disconnected
 /// once it was, and whether a refusal of its DMA-BUF buffers was said --
 /// what lasts exactly as long as the client, and goes with it. Every
 /// client of the compositor is inserted with one.
@@ -143,6 +145,11 @@ pub enum Access {
 pub struct ClientAccess {
     access: Access,
     process: Option<Arc<OwnedFd>>,
+    /// The id of the process at the connection's other end, as the kernel
+    /// said it when [`crate::clients::Clients::insert`] took the client in:
+    /// unset for a client inserted otherwise, and `None` where the kernel
+    /// named no process in the compositor's namespace.
+    pid: OnceLock<Option<i32>>,
     ended: Mutex<Option<DisconnectReason>>,
     dmabuf_refused: AtomicBool,
 }
@@ -154,6 +161,7 @@ impl ClientAccess {
         Self {
             access,
             process: None,
+            pid: OnceLock::new(),
             ended: Mutex::new(None),
             dmabuf_refused: AtomicBool::new(false),
         }
@@ -202,6 +210,22 @@ impl ClientAccess {
         &self.access
     }
 
+    /// Takes `pid` as the process at the client's other end, as the kernel
+    /// said it when the client was taken in; a second word is not taken.
+    pub(crate) fn connected_by(&self, pid: Option<i32>) {
+        let _first = self.pid.set(pid);
+    }
+
+    /// What the client's connection counts against, as the bounds of the
+    /// connections count it ([`Holder::of`]): its process, a sandboxed
+    /// app's instance, or a role of the shell's. A client not taken in by
+    /// [`crate::clients::Clients::insert`] is of a process the kernel did
+    /// not name.
+    #[must_use]
+    pub fn holder(&self) -> Holder {
+        Holder::of(&self.access, self.pid.get().copied().flatten())
+    }
+
     /// Whether the client was disconnected.
     #[must_use]
     pub fn is_disconnected(&self) -> bool {
@@ -240,6 +264,16 @@ pub fn access_of(client: &Client) -> Access {
     client
         .get_data::<ClientAccess>()
         .map_or(Access::Public, |data| data.access.clone())
+}
+
+/// What `client`'s connection counts against ([`ClientAccess::holder`]): a
+/// process the kernel did not name for a client inserted without a
+/// [`ClientAccess`].
+#[must_use]
+pub fn holder_of(client: &Client) -> Holder {
+    client
+        .get_data::<ClientAccess>()
+        .map_or(Holder::Process(None), ClientAccess::holder)
 }
 
 /// The shell role `client` was inserted with, where it is a component of
