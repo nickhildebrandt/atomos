@@ -76,6 +76,18 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 ],
             },
         });
+        // NetworkManager's script runner is not in the image (the owner,
+        // 2026-12-26 17:07): systemd knows no unit of it, and the bus
+        // answers NetworkManager's call at once.
+        let origin = Origin::declared("networks.name", first.name.defined.line());
+        out.push(super::not_shipped(
+            "networks",
+            origin.clone(),
+            DISPATCHER,
+            super::Section::Service,
+            "ExecStart=/usr/bin/true",
+        ));
+        out.push(dispatcher_unknown(origin));
     }
 
     for network in &config.networks {
@@ -1365,6 +1377,108 @@ fn another_address(address: Fixed) -> String {
         "198.51.100.253/32".to_owned()
     } else {
         format!("{ANOTHER}/32")
+    }
+}
+
+/// NetworkManager's script runner's unit, `nm-dispatcher`'s: it runs, as
+/// root, the scripts packages put in NetworkManager's `dispatcher.d`, and
+/// no package the modules install puts one there -- the last were chrony's,
+/// and atomos keeps the time itself (roadmap M5.155). Not in the image
+/// ([`DISPATCHER_NOT_UNPACKED`]).
+pub const DISPATCHER: &str = "NetworkManager-dispatcher.service";
+
+/// The name NetworkManager 1.52 calls its script runner by on the system
+/// bus, at every change of a network, scripts or none (`_dispatcher_call`
+/// in its `src/core/nm-dispatcher.c`), letting the bus start it.
+pub const DISPATCHER_BUS_NAME: &str = "org.freedesktop.nm_dispatcher";
+
+/// What of `network-manager`'s package an image does not carry, as dpkg is
+/// told to leave it out (`path-exclude`): the script runner's program, its
+/// unit -- and with it the name its `Alias=` gives it, which only enabling
+/// the unit makes, and what NetworkManager's unit names in `Also=`, which
+/// enables nothing that has no file --, the system bus's file that starts
+/// it for [`DISPATCHER_BUS_NAME`], its bus policy and its manual page. The
+/// owner, 2026-12-26 17:07: what atomos does itself may leave the image.
+/// The directories scripts are put in stay, as the package ships them:
+/// they are NetworkManager's, and no program reads them.
+pub const DISPATCHER_NOT_UNPACKED: [&str; 5] = [
+    "/usr/libexec/nm-dispatcher",
+    "/usr/lib/systemd/system/NetworkManager-dispatcher.service",
+    "/usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service",
+    "/usr/share/dbus-1/system.d/nm-dispatcher.conf",
+    "/usr/share/man/*/NetworkManager-dispatcher.8.gz",
+];
+
+/// Where the breaker of [`dispatcher_unknown`] lays a file of the bus's
+/// for [`DISPATCHER_BUS_NAME`].
+const BROKEN_SERVICES: &str = "/run/atomos-broken-services";
+
+/// The policy file that adds [`BROKEN_SERVICES`] to the bus's services'
+/// directories and lets root call [`DISPATCHER_BUS_NAME`], as the package's
+/// policy did: read beside every other, as the bus reads that directory.
+const BROKEN_SERVICES_POLICY: &str = "/etc/dbus-1/system.d/zz-atomos-broken-services.conf";
+
+/// That NetworkManager's call to its script runner ends at once: a message
+/// to [`DISPATCHER_BUS_NAME`] that lets the bus start its owner, as
+/// NetworkManager's `Action2` does -- here `org.freedesktop.DBus.Peer.Ping`,
+/// which every connection answers -- is answered by the bus itself that no
+/// file of its provides the name (`org.freedesktop.DBus.Error.ServiceUnknown`,
+/// dbus 1.16's `bus/activation.c`), within five seconds, on the caller's
+/// standard error, where `busctl` says a refusal ([`Check::CommandRefused`]).
+///
+/// On that way the bus asks systemd nothing and writes no line to the
+/// journal, and NetworkManager 1.52 says the answer at debug level -- seen
+/// once on a booted machine (2026-12-26), through its boot and a stop and
+/// start of NetworkManager, which said nothing of the dispatcher at warning
+/// level or above. By its sources (`src/core/nm-dispatcher.c`) it says a
+/// warning only for a call it waits for while it stops and takes a device
+/// or a VPN down, which a stop that leaves the devices up does not make,
+/// and which the claim does not ask. Where the bus had a
+/// file for the name, it would ask systemd to start a unit no file gives,
+/// and both would say the failure at every change of a network.
+///
+/// Broken by a file for the name in a directory a policy beside atomos's
+/// adds, with root let call the name, which the bus reads once reloaded: it
+/// then asks systemd, and the answer is systemd's that no unit of the name
+/// is there, no longer the bus's own. Mended by taking both away.
+fn dispatcher_unknown(origin: Origin) -> Expectation {
+    let reloaded = "systemctl reload dbus.service";
+    let file = format!("{BROKEN_SERVICES}/{DISPATCHER_BUS_NAME}.service");
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mkdir -p {BROKEN_SERVICES} && printf '%s\\n' '[D-BUS Service]' \
+                 'Name={DISPATCHER_BUS_NAME}' 'Exec=/usr/bin/false' 'User=root' \
+                 'SystemdService=dbus-org.freedesktop.nm-dispatcher.service' > {file} && \
+                 printf '%s\\n' '<busconfig><servicedir>{BROKEN_SERVICES}</servicedir><policy \
+                 user=\"root\"><allow send_destination=\"{DISPATCHER_BUS_NAME}\"/></policy>\
+                 </busconfig>' > {BROKEN_SERVICES_POLICY} && {reloaded}"
+            ),
+            mends: format!(
+                "rm {BROKEN_SERVICES_POLICY} {file} && rmdir {BROKEN_SERVICES} && {reloaded}"
+            ),
+        },
+        id: format!("networks:unknown_to_the_bus/{DISPATCHER_BUS_NAME}"),
+        level: Level::Three,
+        origin,
+        check: Check::CommandRefused {
+            argv: [
+                "busctl",
+                "--system",
+                "--timeout=5",
+                "call",
+                DISPATCHER_BUS_NAME,
+                "/",
+                "org.freedesktop.DBus.Peer",
+                "Ping",
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: format!(
+                "Call failed: The name {DISPATCHER_BUS_NAME} was not provided by any .service \
+                 files"
+            ),
+        },
     }
 }
 

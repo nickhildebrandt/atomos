@@ -90,8 +90,9 @@ pub use hardening::{
 };
 pub use health::CRASH_STORE;
 pub use networks::{
-    ASKING, Asking, DIALS_WITH_ITS_PASSWORD, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN,
-    PUBLISHED, kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
+    ASKING, Asking, DIALS_WITH_ITS_PASSWORD, DISPATCHER, DISPATCHER_BUS_NAME,
+    DISPATCHER_NOT_UNPACKED, HELD, KEA_SUBNETS, LEASE_NAMES, NEVER_GIVEN, PUBLISHED,
+    kea_configuration, kea_interfaces, kea_subnet_file, kea_unit, lease_names_file,
 };
 pub use services::SERVICE_EXPOSURE;
 pub use ssh::{
@@ -1681,6 +1682,44 @@ fn dropped_in_sections(
 
 /// What a breaker's drop-in is named.
 const BROKEN_DROP_IN: &str = "atomos-broken";
+
+/// That `unit`, which dpkg is told to leave out of its package, is not in
+/// the image: systemd finds no file of it anywhere it reads units. Claimed
+/// by `module` as `<module>:not_shipped/<unit>`, from `origin`. Broken by
+/// one added where systemd reads it before the package's place
+/// ([`AddedUnit`]), with `line` in its `section`, and taken away again.
+fn not_shipped(
+    module: &str,
+    origin: Origin,
+    unit: &str,
+    section: Section,
+    line: &str,
+) -> Expectation {
+    let added = AddedUnit::new(unit);
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "{} && systemctl daemon-reload",
+                added.laid(&[(section, line)])
+            ),
+            mends: format!("rm {} && systemctl daemon-reload", added.file()),
+        },
+        id: format!("{module}:not_shipped/{unit}"),
+        level: Level::Three,
+        origin,
+        check: Check::CommandOutputContains {
+            // The whole answer: `LoadState=not-found` is what `show` says of
+            // a unit no file of which is anywhere systemd reads units.
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=LoadState".to_owned(),
+                unit.to_owned(),
+            ],
+            needle: "LoadState=not-found".to_owned(),
+        },
+    }
+}
 
 /// That the fetcher's `request` for the loader `service` (decisions 0089
 /// and 0092) is taken: no request is left in the fetcher's requests'

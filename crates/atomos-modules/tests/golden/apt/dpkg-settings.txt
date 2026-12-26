@@ -223,3 +223,18 @@ path-exclude /usr/lib/systemd/system/unbound-resolvconf.service
 path-exclude /usr/libexec/unbound-helper
 path-exclude /etc/init.d/unbound
 path-exclude /etc/insserv.conf.d/unbound
+
+# NetworkManager's script runner, nm-dispatcher, with its unit, the system
+# bus's file that starts it by its name, its bus policy and its manual page:
+# it runs, as root, the scripts packages put in NetworkManager's
+# dispatcher.d, and no package the modules install puts one there -- the
+# last were chrony's, and atomos keeps the time itself. NetworkManager asks
+# for it over the bus at every change of a network all the same; with no
+# file for the name, the bus answers at once that nothing provides it, and
+# asks systemd nothing. What atomos does itself may leave the image (the
+# owner, 2026-12-26 17:07).
+path-exclude /usr/libexec/nm-dispatcher
+path-exclude /usr/lib/systemd/system/NetworkManager-dispatcher.service
+path-exclude /usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service
+path-exclude /usr/share/dbus-1/system.d/nm-dispatcher.conf
+path-exclude /usr/share/man/*/NetworkManager-dispatcher.8.gz

@@ -55,13 +55,6 @@ unmanaged-devices=type:wifi
 # Changes here are replaced on the next build; change the configuration instead.
 options bonding max_bonds=0
 == /etc/resolv.conf  link to ../run/NetworkManager/resolv.conf, 0777, 0:0
-== /etc/systemd/system/NetworkManager-dispatcher.service.d/40-atomos-layer.conf  file, 0644, 0:0
-# Written by atomos: what this image changes of NetworkManager-dispatcher.service.
-# Changes here are replaced on the next build; change the configuration instead.
-# The layer this service stands in (decision 0152): a package's unit,
-# run as the package wrote it, placed as every unit of atomos's is.
-[Service]
-Slice=base-network.slice
 == /etc/systemd/system/NetworkManager-wait-online.service.d/40-atomos-layer.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager-wait-online.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -132,7 +125,6 @@ RuntimeDirectory=NetworkManager
 RuntimeDirectoryPreserve=yes
 # Lifted from the baseline: UMask, because the resolver file it writes is one every program on the machine reads.
 == /etc/systemd/system/boot-complete.target.requires/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
-== /etc/systemd/system/dbus-org.freedesktop.nm-dispatcher.service  link to /usr/lib/systemd/system/NetworkManager-dispatcher.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
 == /etc/systemd/system/network-online.target.wants/NetworkManager-wait-online.service  link to /usr/lib/systemd/system/NetworkManager-wait-online.service, 0777, 0:0
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
@@ -173,7 +165,6 @@ enable keyboard-setup.service
 enable atomos-keyring.service
 
 # The units the networks module runs:
-enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 

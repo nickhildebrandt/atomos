@@ -80,11 +80,40 @@ later still.
 - **Runs after** [`system-file`](system-file.md),
   [`systemd-unit`](systemd-unit.md) and [`apt`](apt.md): the settings go through
   the first, the service is enabled through the second, the package comes from
-  the third. The package's script enables `NetworkManager.service`,
-  `NetworkManager-wait-online.service` and the dispatcher, under the name the
-  bus starts it by, `dbus-org.freedesktop.nm-dispatcher.service`; `apt` takes
-  that back, as it does for every package (Q-398), and the module makes the
-  three links itself after the install.
+  the third. The package's script enables `NetworkManager.service` and
+  `NetworkManager-wait-online.service`; `apt` takes that back, as it does for
+  every package (Q-398), and the module decides both in the image's preset
+  after the install, linked as their units say.
+- **Its script runner is not in the image** (the owner, 2026-12-26 17:07:
+  what atomos does itself may leave the image). `nm-dispatcher` runs, as
+  root, the scripts packages put in NetworkManager's `dispatcher.d` as a
+  network goes up or down, and no package the modules install puts one
+  there: the last were chrony's, and atomos keeps the time itself
+  ([time](time.md)). dpkg leaves its program, its unit, the system bus's file
+  that starts it by its name, its bus policy and its manual page out of the
+  package ([apt](apt.md#what-dpkg-leaves-out); REQ-BUILD-718). So no preset
+  line names it, NetworkManager's unit, which names it in `Also=`, enables
+  nothing more -- `Also=` enables nothing that has no file, as `systemctl`
+  does -- and no alias `dbus-org.freedesktop.nm-dispatcher.service` is made.
+  NetworkManager 1.52 still asks for it over the bus at every change of a
+  network, scripts or none (`_dispatcher_call` in its
+  `src/core/nm-dispatcher.c`); with no file for the name, the bus answers at
+  once that nothing provides it (`org.freedesktop.DBus.Error.ServiceUnknown`,
+  dbus 1.16's `bus/activation.c`), which the claim below asks of the running
+  machine. On that way the bus asks systemd nothing and writes nothing to
+  the journal, and NetworkManager says the answer at debug level: observed
+  once on the pooled machine in QEMU on 2026-12-26 (dispatcheralias2's fix
+  round), through its boot and a stop and start of NetworkManager, the
+  journal held no line at warning level or above, and no bus activation,
+  that named the dispatcher. By NetworkManager 1.52's sources it would say
+  a warning for a call it waits for while it stops and takes a device or a
+  VPN down (`src/core/nm-dispatcher.c`); that stop, which leaves the
+  devices up, took none down, so that warning was not seen. NetworkManager
+  has no setting that keeps it from calling; what is left of it goes with
+  NetworkManager itself (roadmap M21.27). A script a package of a
+  configuration's `packages` list puts in the directory is not run either:
+  a service runs only through a module (Q-398), and none runs the
+  dispatcher. Two claims hold it on the running machine (below).
 - **Reached only through [`networks`](networks.md)**, in the step the build log
   calls `Install NetworkManager to manage the interfaces`. It is the first of that
   module's steps, because everything else on a network needs something to own
@@ -115,8 +144,8 @@ up once the agent is there, and every other comes up at once -- the network
 never waits for the trust layer above it ([decision 0152](../decisions/0152-layer-isolation.md)
 §7, amended 2026-12-23: the drop-in that ordered it after the keyring is
 gone). It stands in the network's layer, `base-network.slice`, said by its
-hardening drop-in; the package's wait for the network and its dispatcher
-are placed there too (`systemd::place`).
+hardening drop-in; the package's wait for the network is placed there too
+(`systemd::place`).
 
 **The daemon runs confined** (Q-091). Debian's unit keeps NetworkManager from
 little — `systemd-analyze security` scores it 7.8 — and it is the one daemon
@@ -204,6 +233,8 @@ profiles, the decision and the claims give.
 | --- | --- | --- |
 | `networks:backend` | L3 | `systemctl show --property=ActiveState NetworkManager.service` says `ActiveState=active` — the whole line, because `is-active`'s word is inside "inactive". One claim for the machine, made whenever `networks` is not empty: without it, every claim about a profile is about a profile nobody read |
 | `networks:root_only` | L3 | Asked as `nobody` (`setpriv`), `nmcli -t general permissions` prints its permissions, every one a plain `no`: `auth-polkit=root-only` in force, which no polkit rule can turn into an `auth` or a `yes` |
+| `networks:not_shipped/NetworkManager-dispatcher.service` | L3 | `systemctl show --property=LoadState NetworkManager-dispatcher.service` says `LoadState=not-found`: NetworkManager's script runner is not in the image, and systemd finds no file of it anywhere it reads units. Broken by a unit of the name written to `/etc/systemd/system` and systemd reloaded |
+| `networks:unknown_to_the_bus/org.freedesktop.nm_dispatcher` | L3 | A message to `org.freedesktop.nm_dispatcher` that lets the bus start its owner, as NetworkManager's call does (`busctl --system --timeout=5 call org.freedesktop.nm_dispatcher / org.freedesktop.DBus.Peer Ping`), is refused by the bus itself within five seconds: `Call failed: The name org.freedesktop.nm_dispatcher was not provided by any .service files`, on its standard error. Broken by a file of the bus's for the name in `/run/atomos-broken-services`, added to the bus's directories by a policy in `/etc/dbus-1/system.d` that lets root call the name, and the bus reloaded: the bus then asks systemd, and the answer is systemd's that no unit of the name is there |
 | `dns:the_machine_is_told_where_to_ask` | L3 | On a machine that runs no resolver of its own: `/etc/resolv.conf` — through the link, the file NetworkManager wrote — has a `nameserver ` line. That whoever it names answers is the clock's to show: its servers are names, looked up there before `time:synchronised` can hold |
 | `dns:everybody_may_read_where_to_ask` | L3 | The same file has the mode `0644`: written under the confinement's lifted `UMask`, and readable by every program that resolves a name |
 | `dns:the_machine_asks_nobody` | L3 | Instead of the two above, on a machine told no name server -- a fixed address on networks nobody in the project runs, none of them its way out, and no `dns` block, which `validate` takes: `/etc/resolv.conf` names no `nameserver`, so that no lookup leaves the machine for a resolver nothing in the configuration names. Broken by writing one into the file NetworkManager keeps there |

@@ -634,7 +634,7 @@ entered by the block that adds it.
 | Q-395 | - | in force | owed: IDENTITY, CLUSTER |
 | Q-396 | amended 2026-12-20 | in force | REQ-SIGN-41, REQ-SIGN-43; owed: CLUSTER, CONTAINER, MODULE |
 | Q-397 | amended by [0096](../decisions/0096-the-administrators-rights.md) | in force | REQ-VAULT-191 |
-| Q-398 | - | in force | REQ-SIGN-71; owed: IMAGE, BUILD |
+| Q-398 | - | in force | REQ-SIGN-71, REQ-BUILD-718; owed: IMAGE, BUILD |
 | Q-399 | amended by Q-585 | in force | REQ-BOOT-155, REQ-VAULT-64, REQ-VAULT-103, REQ-VAULT-104, REQ-VAULT-105, REQ-VAULT-106, REQ-VAULT-110, REQ-VAULT-111, REQ-VAULT-121; owed: STORAGE |
 | Q-400 | - | in force | REQ-SIGN-31 |
 | Q-401 | - | in force | REQ-SIGN-41, REQ-SIGN-43; owed: CONTAINER, BUILD |
@@ -809,7 +809,7 @@ entered by the block that adds it.
 | Q-595 | - | in force | REQ-PERM-95, REQ-ENV-17; owed: DESKTOP |
 | Q-596 | - | in force | none: carried by 0149 |
 | Q-597 | - | in force | none: how the repository sorts product and test code |
-| Q-598 | - | in force | owed: IMAGE |
+| Q-598 | amended 2026-12-26 | in force | owed: IMAGE |
 | Q-599 | - | in force | owed: BUILD, STORAGE |
 | Q-600 | - | in force | REQ-BOOT-150, REQ-BOOT-165; owed: BUILD, INSTALL, IMAGE |
 | Q-601 | amended by Q-627, Q-628 | in force | owed: DESKTOP |
@@ -890,7 +890,7 @@ entered by the block that adds it.
 | decided.md "Round 15" | amended 2026-12-20 | in force in part; superseded in part by Q-454 | owed: CONFIG, BUILD, BACKUP, OBSERVE, DESKTOP, IMAGE, FLEET |
 | decided.md "Volumes that do not replicate themselves" | - | in force | owed: CLUSTER, STORAGE, BACKUP |
 | decided.md "Logging" | - | in force | owed: OBSERVE, IDENTITY |
-| decided.md "The owner's decisions by their ids" | - | in force | none: an internal rule of how atomos is written, which CONTRIBUTING.md states |
+| decided.md "The owner's decisions by their ids" | - | in force | REQ-BUILD-718 |
 
 ## Roadmap rows
 
@@ -2111,7 +2111,7 @@ entered by the block that adds it.
 | M21.24 | - | in force | REQ-FIREWALL-3, REQ-FIREWALL-4, REQ-FIREWALL-6, REQ-FIREWALL-160, REQ-FIREWALL-161, REQ-FIREWALL-162; owed: NET |
 | M21.25 | - | in force | REQ-VAULT-138; owed: NET, TEST |
 | M21.26 | amended 2026-12-21 | in force | owed: NET |
-| M21.27 | amended 2026-12-22 | in force | owed: NET, IMAGE |
+| M21.27 | amended 2026-12-26 | in force | REQ-BUILD-718; owed: NET, IMAGE |
 | M21.28 | - | in force | owed: NET |
 | M21.29 | amended 2026-12-20 | in force | REQ-FIREWALL-158 |
 | M21.30 | - | in force | REQ-FIREWALL-195; owed: NET |
@@ -2397,7 +2397,7 @@ entered by the block that adds it.
 | CONTRIBUTING §12 "Two directives, decided" | - | in force | REQ-PERM-53; owed: SEC |
 | CONTRIBUTING §12 "Module loading stays open — a guarantee given up, on purpose" | amended 2026-12-20 | in force | owed: SEC, PERIPHERAL |
 | CONTRIBUTING §12a | - | in force | owed: MODULE, BUILD |
-| CONTRIBUTING §12a "Neutralise, never delete" | amended 2026-12-20 | in force | owed: MODULE, BUILD |
+| CONTRIBUTING §12a "Neutralise, never delete" | amended 2026-12-26 | in force | REQ-BUILD-718; owed: MODULE, BUILD |
 | CONTRIBUTING §12a "The package tooling is not part of a finished image" | - | in force | owed: BUILD, SEC |
 | CONTRIBUTING §12b | amended 2026-12-14 | in force | REQ-PERM-1, REQ-PERM-4, REQ-PERM-6, REQ-PERM-12, REQ-PERM-16, REQ-PERM-17, REQ-PERM-20, REQ-PERM-21, REQ-PERM-22, REQ-PERM-23, REQ-PERM-24, REQ-PERM-25, REQ-PERM-26, REQ-PERM-27, REQ-PERM-28, REQ-UPDATE-7, REQ-VAULT-254, REQ-VAULT-255, REQ-VAULT-256, REQ-NET-10 |
 | CONTRIBUTING §12c | amended 2026-12-20 | in force | owed: BUILD, DEP |

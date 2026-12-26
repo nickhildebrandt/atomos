@@ -2331,3 +2331,4 @@ it; a mention elsewhere enters nothing.
 | ID | Taken | Decision |
 | --- | --- | --- |
 | D-20261224-1354 | 2026-12-24 13:54, the owner, by voice, passed on into the chat | The rule against scripts (no makeshift) is an internal quality rule for how we write atomos, not a feature: atomos neither checks nor reports nor tests whether scripts are in an image or run; no refusal, no warning, no hint |
+| D-20261226-1707 | 2026-12-26 17:07, the owner, by voice | Questions about single files of Debian's in our images are no longer his: we leave Debian anyway. What atomos already does itself may leave the image (als-1, both parts: the second set-up of the sound card, NetworkManager's script-runner file), each proven by a check; Q-598 yields to that |

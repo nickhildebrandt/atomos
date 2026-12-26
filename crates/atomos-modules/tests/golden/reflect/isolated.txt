@@ -176,7 +176,6 @@ enable atomos-ask-password-serial.service
 enable atomos-keyring.service
 
 # The units the networks module runs:
-enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service

@@ -448,7 +448,6 @@ enable atomos-vault-open.service
 enable atomos-vault-seal.service
 
 # The units the networks module runs:
-enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service

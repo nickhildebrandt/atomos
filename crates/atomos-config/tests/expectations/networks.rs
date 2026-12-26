@@ -106,6 +106,96 @@ fn the_network_is_claimed_to_wait_for_the_firewall_wherever_there_is_one() {
     }
 }
 
+/// Verifies: REQ-BUILD-718. Technique: partition. Oracle: specification.
+///
+/// Where a network is, NetworkManager is, and its script runner is claimed
+/// not there: systemd finds no unit of it, and a message to its bus name
+/// that lets the bus start it is answered by the bus at once that no file
+/// provides the name. Where no network is, neither is claimed. And what the
+/// claims name is what dpkg leaves out: the runner's unit and the bus's
+/// file for its name are among `DISPATCHER_NOT_UNPACKED`.
+#[test]
+fn network_manager_s_script_runner_is_claimed_unknown_to_systemd_and_to_the_bus() {
+    use atomos_config::expectations::{DISPATCHER, DISPATCHER_BUS_NAME, DISPATCHER_NOT_UNPACKED};
+
+    let unit = format!("networks:not_shipped/{DISPATCHER}");
+    let bus = format!("networks:unknown_to_the_bus/{DISPATCHER_BUS_NAME}");
+    let minimal = claims("");
+    assert!(
+        !minimal
+            .iter()
+            .any(|expectation| expectation.id == unit || expectation.id == bus)
+    );
+    let gateway = claims_on(HOME, COHERENT);
+    assert_eq!(
+        check_of(&gateway, &unit),
+        Check::CommandOutputContains {
+            argv: argv(&["systemctl", "show", "--property=LoadState", DISPATCHER]),
+            needle: "LoadState=not-found".to_owned(),
+        }
+    );
+    assert_eq!(
+        check_of(&gateway, &bus),
+        Check::CommandRefused {
+            argv: argv(&[
+                "busctl",
+                "--system",
+                "--timeout=5",
+                "call",
+                DISPATCHER_BUS_NAME,
+                "/",
+                "org.freedesktop.DBus.Peer",
+                "Ping",
+            ]),
+            needle: format!(
+                "Call failed: The name {DISPATCHER_BUS_NAME} was not provided by any .service \
+                 files"
+            ),
+        }
+    );
+    // Each broken where systemd or the bus reads it, and mended again: the
+    // bus given a file for the name and root let call it, so that the bus
+    // asks systemd.
+    for (id, breaks, mends) in [
+        (
+            &unit,
+            format!("/etc/systemd/system/{DISPATCHER}' && systemctl daemon-reload"),
+            format!("rm '/etc/systemd/system/{DISPATCHER}' && systemctl daemon-reload"),
+        ),
+        (
+            &bus,
+            "<servicedir>/run/atomos-broken-services</servicedir><policy user=\"root\"><allow \
+             send_destination=\"org.freedesktop.nm_dispatcher\"/></policy></busconfig>' > \
+             /etc/dbus-1/system.d/zz-atomos-broken-services.conf && systemctl reload dbus.service"
+                .to_owned(),
+            "rm /etc/dbus-1/system.d/zz-atomos-broken-services.conf \
+             /run/atomos-broken-services/org.freedesktop.nm_dispatcher.service && rmdir \
+             /run/atomos-broken-services && systemctl reload dbus.service"
+                .to_owned(),
+        ),
+    ] {
+        let claim = gateway
+            .iter()
+            .find(|expectation| &expectation.id == id)
+            .unwrap_or_else(|| panic!("no claim {id}"));
+        let Breaker::Commands {
+            breaks: broken,
+            mends: mended,
+        } = &claim.breaker
+        else {
+            panic!("{id}: a breaker of commands");
+        };
+        assert!(broken.ends_with(&breaks), "{id}: {broken}");
+        assert_eq!(mended, &mends, "{id}");
+    }
+    for path in [
+        format!("/usr/lib/systemd/system/{DISPATCHER}"),
+        format!("/usr/share/dbus-1/system-services/{DISPATCHER_BUS_NAME}.service"),
+    ] {
+        assert!(DISPATCHER_NOT_UNPACKED.contains(&path.as_str()), "{path}");
+    }
+}
+
 #[test]
 fn a_network_joined_over_pppoe_is_claimed_to_serve_nothing_by_nobody() {
     // Its link is a point-to-point one, the far end the provider's: Kea

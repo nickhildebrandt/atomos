@@ -90,9 +90,10 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   (`expectations::reading`), whole, a read that fails excusing nothing.
 ///   So the base's own run is named by what systemd recorded of it,
 ///   whether the bus started the unit again since or not (the router's QEMU
-///   runs of 2026-12-25: NetworkManager's dispatcher, started by the bus at
-///   each renewal of a lease and ending ten seconds later, once ended and
-///   once ended and started again within the attack). A run killed or
+///   runs of 2026-12-25, before NetworkManager's dispatcher left the image:
+///   the bus started it at each renewal of a lease and it ended ten seconds
+///   later, once ended and once ended and started again within the
+///   attack). A run killed or
 ///   failed records no success and a failure, so it is lost, whether or not
 ///   the bus started it again; one with a `Restart=` that is gone, or one
 ///   stopped, is lost, whatever its result;

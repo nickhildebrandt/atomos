@@ -982,9 +982,10 @@ fn a_claim_ends_within_its_time_and_its_kill_whatever_holds_it() {
 
 #[test]
 fn a_base_service_ended_by_itself_is_kept_and_one_stopped_failed_or_restarting_is_lost() {
-    // The router's QEMU runs of 2026-12-25: NetworkManager's dispatcher,
-    // started by the bus at each renewal of a lease and ending by itself
-    // ten seconds later, was said lost by exhaustion:memory_files when it
+    // The router's QEMU runs of 2026-12-25, before NetworkManager's
+    // dispatcher left the image: the dispatcher, which the bus then started
+    // at each renewal of a lease and which ended by itself ten seconds
+    // later, was said lost by exhaustion:memory_files when it
     // had ended, and by exhaustion:memory_bomb when the bus had started it
     // again within the attack (pairwise v1 on 7ef7fe7a0b: run 041e... said
     // "Deactivated successfully" at 132.68 s, the bus asked for it again at

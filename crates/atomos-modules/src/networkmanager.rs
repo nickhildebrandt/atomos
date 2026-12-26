@@ -94,12 +94,6 @@ pub(crate) const UNIT: &str = "NetworkManager.service";
 /// its network's name.
 pub(crate) const ONLINE: &str = "NetworkManager-wait-online.service";
 
-/// What runs the scripts packages put in NetworkManager's directory as a
-/// network goes up or down, started over the bus by
-/// `dbus-org.freedesktop.nm-dispatcher.service`, the name its unit's
-/// `Alias=` gives it.
-pub(crate) const DISPATCHER: &str = "NetworkManager-dispatcher.service";
-
 /// What NetworkManager can live with (Q-091). Debian's unit keeps it from
 /// little -- `systemd-analyze security` scores it 7.8 -- and it is the one
 /// daemon that configures every network the machine is on. What it keeps is
@@ -222,18 +216,17 @@ pub fn own_the_interfaces(
     apt::install(build, &Request::of(PACKAGES.iter().chain(extra))?)?;
     // Decided here, as the package's script would enable them: a service
     // runs only through a module (Q-398). Its unit's `Also=` enables the
-    // dispatcher and the wait for the network with it.
+    // wait for the network with it; the script runner it names as well is
+    // not in the image (`atomos_config::expectations::DISPATCHER_NOT_UNPACKED`),
+    // and `Also=` enables nothing that has no file, as `systemctl` does.
     systemd::presets::enable(build.image, crate::networks::ID, UNIT)?;
     // Every network the machine is on, and the way an update reaches it
     // (Q-383): the daemon running, never a network reached.
     systemd::boot_critical(build.image, crate::networks::ID, UNIT, failed)?;
     systemd::presets::enable(build.image, crate::networks::ID, ONLINE)?;
-    systemd::presets::enable(build.image, crate::networks::ID, DISPATCHER)?;
-    // The two the package runs beside its daemon stand where it does: the
-    // wait for the network, and what is run as a link comes and goes
-    // (decision 0152).
+    // The one the package runs beside its daemon stands where it does: the
+    // wait for the network (decision 0152).
     systemd::place(build.image, ONLINE, Layer::Network)?;
-    systemd::place(build.image, DISPATCHER, Layer::Network)?;
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;
     // It asks the keyring for a network's secrets (Q-120) as its secret
     // agent, and is ordered after nothing above the network: a connection

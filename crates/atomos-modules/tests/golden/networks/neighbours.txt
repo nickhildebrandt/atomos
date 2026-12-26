@@ -144,13 +144,6 @@ options bonding max_bonds=0
 # of the networks this machine serves, where it serves any, are known there
 # and nowhere upstream.
 nameserver 127.0.0.1
-== /etc/systemd/system/NetworkManager-dispatcher.service.d/40-atomos-layer.conf  file, 0644, 0:0
-# Written by atomos: what this image changes of NetworkManager-dispatcher.service.
-# Changes here are replaced on the next build; change the configuration instead.
-# The layer this service stands in (decision 0152): a package's unit,
-# run as the package wrote it, placed as every unit of atomos's is.
-[Service]
-Slice=base-network.slice
 == /etc/systemd/system/NetworkManager-wait-online.service.d/40-atomos-layer.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of NetworkManager-wait-online.service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -335,7 +328,6 @@ DevicePolicy=closed
 WantedBy=unbound.service
 == /etc/systemd/system/boot-complete.target.requires/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
 == /etc/systemd/system/boot-complete.target.requires/unbound.service  link to ../unbound.service, 0777, 0:0
-== /etc/systemd/system/dbus-org.freedesktop.nm-dispatcher.service  link to /usr/lib/systemd/system/NetworkManager-dispatcher.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/NetworkManager.service  link to /usr/lib/systemd/system/NetworkManager.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/unbound.service  link to ../unbound.service, 0777, 0:0
 == /etc/systemd/system/network-online.target.wants/NetworkManager-wait-online.service  link to /usr/lib/systemd/system/NetworkManager-wait-online.service, 0777, 0:0
@@ -694,7 +686,6 @@ enable atomos-ask-password-serial.service
 enable atomos-keyring.service
 
 # The units the networks module runs:
-enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 enable unbound.service

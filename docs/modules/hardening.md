@@ -418,7 +418,6 @@ part of it:
   drop-in on them would confine every shell a user logs in to; the bus, which
   no network reaches and whose policy is what it lets through; systemd's own
   services, which systemd confines as far as each can be; NetworkManager's
-  dispatcher, which runs whatever scripts packages give it and exits; its
   privileged helper, which ships confined; the service manager logind
   starts beside a session that holds the screen — the kiosk's — which runs as
   that account and has nothing to run. A package's oneshot — `nftables`, the

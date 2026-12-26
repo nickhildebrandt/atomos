@@ -289,7 +289,6 @@ enable atomos-kiosk.service
 enable var-lib-atomos\x2dkiosk.mount
 
 # The units the networks module runs:
-enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
 

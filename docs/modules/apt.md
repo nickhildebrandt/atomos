@@ -200,6 +200,7 @@ dpkg runs, and for a package atomos built itself (`atomos-openzfs`).
 | `/etc/X11/Xsession`, `/etc/X11/Xsession.d/*`, `/etc/X11/Xsession.options`, `/etc/X11/Xreset`, `/etc/X11/Xreset.d/*`, `/etc/X11/xinit/*` | The scripts of an X session, x11-common's, xinit's and the input methods': only an X display manager or `xinit` runs them, and no atomos machine has an X server; a desktop's session is atomos's own compositor, which the greeter starts. x11-common's data stays: `rgb.txt`, `app-defaults`, `Xresources` |
 | `/usr/lib/systemd/system/man-db.service`, `man-db.timer` | Units no module runs, of work atomos does another way: `man-db`'s index is made with the image, and nothing changes a read-only image's pages after ([manuals](manuals.md#hardening); the coordinator, 2026-12-23) |
 | `/usr/lib/systemd/system/zfs-scrub@.service`, `zfs-trim@.service`, `zfs-{scrub,trim}-{weekly,monthly}@.timer` | The same, of `atomos-openzfs`, which only an image with pools installs: a pool is scrubbed and trimmed by atomos's own `atomos-scrub-<pool>` and `atomos-trim-<pool>` timers ([storage](storage.md)) |
+| `/usr/libexec/nm-dispatcher`, `/usr/lib/systemd/system/NetworkManager-dispatcher.service`, `/usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service`, `/usr/share/dbus-1/system.d/nm-dispatcher.conf`, `/usr/share/man/*/NetworkManager-dispatcher.8.gz` | NetworkManager's script runner, its unit, the system bus's file that starts it by its name, its bus policy and its manual page: it runs, as root, the scripts packages put in NetworkManager's `dispatcher.d`, and no package the modules install puts one there -- the last were chrony's, and atomos keeps the time itself. NetworkManager asks for it over the bus at every change of a network all the same; with no file for the name, the bus answers at once that nothing provides it and asks systemd nothing, and with no unit, NetworkManager's `Also=` enables nothing and no alias is made. The directories scripts are put in stay. What atomos does itself may leave the image (the owner, 2026-12-26 17:07; [networkmanager](networkmanager.md#prerequisites), REQ-BUILD-718) |
 | `su`, `passwd`, `chfn`, `chsh`, `gpasswd`, `chage`, `expiry`, `newgrp` and `sg`, `ssh-keysign`, `dbus-daemon-launch-helper`, `gst-ptp-helper`, each with its manual pages, shell completion and PAM service | The programs Debian ships set-user-ID, set-group-ID or with file capabilities that nothing on an atomos machine calls ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)): root's claims open a login through `runuser`, no account has a password or an expiry, no group a password, host-based SSH authentication is off, every service of the system bus is started by systemd, and nothing asks for GStreamer's PTP clock. Every other file is laid without the bits, by the build |
 
 A unit left out this way is not shipped and disabled: there is nothing for
@@ -283,8 +284,7 @@ A module that runs a unit a package ships decides it after its install,
 and the unit is enabled in the same call, as its own `[Install]` section
 says (`atomos_modules::systemd::presets::enable`); the module also says which units
 it decides (`Module::package_units`): `keyboard` the two of
-`console-setup`, `networks` NetworkManager's three -- the dispatcher by its
-bus name, its unit's `Alias=` -- and Kea's, `drivers` the
+`console-setup`, `networks` NetworkManager's two and Kea's, `drivers` the
 Wi-Fi supplicant, `storage` zed and `zfs.target`, which starts it, `time`,
 `firewall`, `health` and `ssh` their daemons'. A unit is decided by one module: a
 second module's line for it is refused, naming both. And the preset is the
@@ -369,6 +369,7 @@ and what it checks is what the module decides:
 | `how_a_package_is_installed_is_this_projects_decision` | The filters name no translation, every blocked kernel module by a `path-exclude` of its own, and `wpasupplicant`'s bus policy, `/usr/share/dbus-1/system.d/wpa_supplicant.conf` (decision 0243, point 9); the whole file is held to its golden copy, `tests/golden/apt/dpkg-settings.txt` |
 | `apt::tests::the_scripts_no_machine_runs_are_left_out_and_their_neighbours_kept` (unit), `apt::tests::any_name_inside_a_left_out_directory_is_left_out_and_beside_it_kept` (property) | Each filter of the scripts no machine runs leaves out the paths inside it, keeps those beside and above it, and keeps the directory but the message of the day's |
 | `a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_before_it` (QEMU, `crates/atomos-cli/tests/qemu.rs`) | An SSH login on a terminal begins with the image's `/etc/motd`; neither `/etc/update-motd.d` nor what pam_motd's shell writes, `/run/motd.dynamic` and `/run/motd.dynamic.new`, is there after the logins; the console's PAM stack reaches pam_motd by the same lines as SSH's. The console login itself and the logins' process sets are M4.174's |
+| `apt::tests::network_manager_s_script_runner_is_left_out_and_its_neighbours_kept` (unit) | NetworkManager's script runner, its unit, its bus files and its manual page in every language are left out; NetworkManager itself, its privileged helper with its bus policy, its manual page, the scripts' directory and another service's bus file are kept (REQ-BUILD-718) |
 | `a_set_id_program_without_a_caller_is_left_out_and_one_with_a_caller_is_kept` (unit) | Of every file the images' packages ship set-user-ID, set-group-ID or with capabilities, the ones no caller has are left out with their manual pages, completions and PAM services; `unix_chkpwd`, `mount`, `umount`, `ssh-agent` and `pppd`, which have one, are kept; a file that only shares a name is kept |
 | `no_service_starts_while_dpkg_runs_and_no_image_forbids_one_to` | The policy is there, `exit 101`, during every run of dpkg, and gone after it |
 | `what_no_caller_can_ask_for_is_on_every_command_line`, `nothing_may_ask_a_question` | The fixed arguments and environment |
@@ -428,9 +429,10 @@ step leaves atomos's the one bus policy that names `fi.w1.wpa_supplicant1`
 images that ships a script no atomos machine runs -- base-files' message of
 the day, the SysV init scripts of chrony, console-setup-linux, dbus,
 kea-dhcp4-server, openssh-server, procps, smartmontools, unbound and
-x11-common, and x11-common's scripts of an X session -- is finished by real
-dpkg with the script named by the filters and its files in the image
-exactly its list less the filters (`the_scripts_left_out`), and that the
+x11-common, and x11-common's scripts of an X session -- and network-manager,
+with each file of its script runner, is finished by real dpkg with the file
+named by the filters and its files in the image exactly its list less the
+filters (`what_dpkg_leaves_out_of_packages_that_stay`), and that the
 same request twice gives the same tree. `tests/machine_unique.rs` builds a whole configuration with
 `postgresql-17` as a plain package, whose dependency ssl-cert makes the
 snakeoil pair as it is installed: the build succeeds, the audit finds

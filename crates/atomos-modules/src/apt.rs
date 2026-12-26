@@ -464,11 +464,35 @@ const DPKG_REPLACED_UNITS: &str = "\
 /// `update-rc.d` only where the System V script is there (measurement 0225).
 const NOT_UNPACKED: [&str; 5] = atomos_config::expectations::RESOLVER_NOT_UNPACKED;
 
+/// What follows a package's replaced units: NetworkManager's script runner,
+/// whose work atomos does itself ([`RUNNER_NOT_UNPACKED`]).
+const DPKG_SCRIPT_RUNNER: &str = "\
+# NetworkManager's script runner, nm-dispatcher, with its unit, the system
+# bus's file that starts it by its name, its bus policy and its manual page:
+# it runs, as root, the scripts packages put in NetworkManager's
+# dispatcher.d, and no package the modules install puts one there -- the
+# last were chrony's, and atomos keeps the time itself. NetworkManager asks
+# for it over the bus at every change of a network all the same; with no
+# file for the name, the bus answers at once that nothing provides it, and
+# asks systemd nothing. What atomos does itself may leave the image (the
+# owner, 2026-12-26 17:07).
+";
+
+/// What of `network-manager` is not unpacked: its script runner, as the
+/// running machine's claims ask it
+/// ([`atomos_config::expectations::DISPATCHER_NOT_UNPACKED`]). dpkg still
+/// finishes the package, its script run (the `apt` test installs it), and
+/// whatever the script enabled the image's preset decides, as for every
+/// package (Q-398). NetworkManager's own unit names the runner in `Also=`,
+/// which enables nothing that has no file.
+const RUNNER_NOT_UNPACKED: [&str; 5] = atomos_config::expectations::DISPATCHER_NOT_UNPACKED;
+
 /// Everything dpkg is told: [`DPKG_SETTINGS`], then a `path-exclude` for
 /// each blocked kernel module, one for each package's bus policy that
-/// atomos's own replaces, one for each of [`NO_CALLER`], and one for each
-/// path of a package a module's own unit takes the place of
-/// ([`NOT_UNPACKED`]).
+/// atomos's own replaces, one for each of [`NO_CALLER`], one for each path
+/// of a package a module's own unit takes the place of ([`NOT_UNPACKED`]),
+/// and one for each of NetworkManager's script runner
+/// ([`RUNNER_NOT_UNPACKED`]).
 fn dpkg_settings() -> String {
     let mut settings = format!("{DPKG_SETTINGS}\n{DPKG_BLOCKED_MODULES}");
     for name in blocklist::names() {
@@ -486,6 +510,10 @@ fn dpkg_settings() -> String {
     settings.push('\n');
     settings.push_str(DPKG_REPLACED_UNITS);
     for path in NOT_UNPACKED {
+        let _ = writeln!(settings, "path-exclude {path}");
+    }
+    let _ = write!(settings, "\n{DPKG_SCRIPT_RUNNER}");
+    for path in RUNNER_NOT_UNPACKED {
         let _ = writeln!(settings, "path-exclude {path}");
     }
     settings
@@ -1646,6 +1674,56 @@ mod tests {
             ("/etc/X11/Xresources/x11-common", false),
             ("/etc/X11/xkb", false),
             ("/usr/share/X11/xkb/symbols/de", false),
+        ] {
+            assert_eq!(super::left_out(path), out, "{path}");
+        }
+    }
+
+    /// Verifies: REQ-BUILD-718. Technique: partition. Oracle: specification.
+    ///
+    /// NetworkManager's script runner leaves the image whole, at the paths
+    /// `network-manager` 1.52 installs it to, and what is beside it in the
+    /// package stays. The classes: each file of the runner, the package's
+    /// other files beside them, another package's file in the same
+    /// directory, and the directories; the specification is the
+    /// requirement read with dpkg(1)'s filters, where the last matching
+    /// filter decides. That real dpkg finishes the package so filtered is
+    /// the `apt` test's (`what_dpkg_leaves_out_of_packages_that_stay`).
+    #[test]
+    fn network_manager_s_script_runner_is_left_out_and_its_neighbours_kept() {
+        for (path, out) in [
+            // The runner, its unit, its bus files and its manual page in
+            // every language.
+            ("/usr/libexec/nm-dispatcher", true),
+            (
+                "/usr/lib/systemd/system/NetworkManager-dispatcher.service",
+                true,
+            ),
+            (
+                "/usr/share/dbus-1/system-services/org.freedesktop.nm_dispatcher.service",
+                true,
+            ),
+            ("/usr/share/dbus-1/system.d/nm-dispatcher.conf", true),
+            ("/usr/share/man/man8/NetworkManager-dispatcher.8.gz", true),
+            (
+                "/usr/share/man/fr/man8/NetworkManager-dispatcher.8.gz",
+                true,
+            ),
+            // NetworkManager itself, its unit, its privileged helper with its
+            // bus policy, its manual page, the scripts' directory, another
+            // service's bus file and the directory of such files.
+            ("/usr/sbin/NetworkManager", false),
+            ("/usr/lib/systemd/system/NetworkManager.service", false),
+            ("/usr/lib/systemd/system/nm-priv-helper.service", false),
+            ("/usr/libexec/nm-priv-helper", false),
+            ("/usr/share/dbus-1/system.d/nm-priv-helper.conf", false),
+            ("/usr/share/man/man8/NetworkManager.8.gz", false),
+            ("/usr/lib/NetworkManager/dispatcher.d", false),
+            (
+                "/usr/share/dbus-1/system-services/fi.w1.wpa_supplicant1.service",
+                false,
+            ),
+            ("/usr/share/dbus-1/system-services", false),
         ] {
             assert_eq!(super::left_out(path), out, "{path}");
         }

@@ -9692,7 +9692,7 @@ completely, because a minimal, closed configuration is what §12 is for.
 
 | | |
 | --- | --- |
-| A unit a package shipped | **Untouched.** Not edited, not replaced, not removed -- or, where a module runs the service under a unit of its own, not unpacked at all (below) |
+| A unit a package shipped | **Untouched.** Not edited, not replaced, not removed -- or, where a module runs the service under a unit of its own, or atomos does its work itself, not unpacked at all (below) |
 | A **drop-in** that changes what that unit does | **Ours.** It is the mechanism systemd documents for exactly this, the package's own file stays as it was, and what was changed is visible in one small file that says why. A hardening drop-in (§12) is configuration in this sense: it changes what a daemon may do once compromised, not what it does |
 | Whether that unit starts | **Ours.** A link in `/etc/systemd/system/<target>.wants/` is what `systemctl enable` and `disable` write, and deciding what starts is not modifying what was shipped |
 | A configuration file of our own | **Ours**, to rewrite entirely where that produces a smaller and more closed system |
@@ -9746,8 +9746,12 @@ units, still unpacked and left disabled beside the unit of each network's
 Kea that atomos writes, until atomos's own DHCP server takes Kea's place
 (roadmap M4.147, M21.41). Nor are the set-user-ID and set-group-ID
 programs no caller on any image has, with their manual pages and PAM
-services (decision 0325). Every package's translations are kept (the
-owner, 2026-12-20).
+services (decision 0325). And what atomos already does itself may leave
+the image, each proven by a check (the owner, 2026-12-26 17:07):
+NetworkManager's script runner, with its unit, the bus's files for it and
+its manual page, as no package the modules install gives it a script to
+run ([networkmanager](docs/modules/networkmanager.md#prerequisites)).
+Every package's translations are kept (the owner, 2026-12-20).
 
 One property of a shipped file is never kept: **a set-user-ID or
 set-group-ID bit, or file capabilities.** No file of an image raises a
