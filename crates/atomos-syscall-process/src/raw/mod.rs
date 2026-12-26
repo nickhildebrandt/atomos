@@ -400,6 +400,10 @@ mod tests {
         // asked with `modes` 0, which sets nothing: the build machine's
         // requirement `build.clock` (M15.54).
         "adjtimex",
+        // the processor a thread runs on, `sched_getcpu(3)`: the
+        // compositor's frame records' profile (decision 0256's
+        // amendment of 2026-12-25, roadmap M22.401).
+        "sched_getcpu",
     ];
 
     #[test]
