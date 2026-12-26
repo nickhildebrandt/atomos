@@ -99,6 +99,41 @@ fn an_id_the_image_already_gives_is_passed_for_the_next_free_one() {
 }
 
 #[test]
+fn an_account_numbered_by_its_name_has_that_number_or_no_image_and_no_other_takes_it() {
+    // Decision 0295: the journal's retention takes the steerer's records of
+    // the clock by its account's number, in older boots' journals too.
+    // svc709's name leads to 469 among services, as the steerer's does:
+    // made first, it is given the next free number, and the steerer its own.
+    let steerer = Account::service(&atomos_config::accounts::TIME_STEERER);
+    let mut rootfs = common::image();
+    assert_eq!(
+        install(&mut rootfs, &Account::declared_service("svc709")).uid,
+        470
+    );
+    assert_eq!(install(&mut rootfs, &steerer).uid, 469);
+    // A number something else holds already -- a package's account -- is
+    // no other number for it: the build is refused, saying why.
+    let mut held = common::image();
+    held.write(
+        "/etc/passwd",
+        b"root:x:0:0:root:/root:/bin/bash\nholder:x:469:469::/:/bin/sh\n",
+        0o644,
+    )
+    .expect("a passwd file");
+    let Err(error) = account::install(&mut held, &steerer) else {
+        panic!("the steerer's account made off its number");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains(
+            "atomos-time-steer is to have the number its name leads to, 469, which holder has: \
+             a reader judges its lines in older boots' journals by that number (decision 0295)"
+        ),
+        "{said}"
+    );
+}
+
+#[test]
 fn a_service_account_is_in_the_range_the_system_keeps_for_them() {
     // And has no way in at all: no home, and a shell that refuses.
     let mut rootfs = common::image();

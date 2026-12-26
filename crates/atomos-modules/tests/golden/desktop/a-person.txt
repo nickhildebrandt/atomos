@@ -23,6 +23,7 @@ video:x:44:
 kvm:x:993:
 nogroup:x:65534:
 atomos-time:x:823:
+atomos-time-steer:x:469:
 atomos-realtime:x:513:
 atomos-drawing:x:702:
 atomos-search-feed:x:146:
@@ -37,6 +38,7 @@ video:*::
 kvm:*::
 nogroup:*::
 atomos-time:!::
+atomos-time-steer:!::
 atomos-realtime:!::
 atomos-drawing:!::
 atomos-search-feed:!::
@@ -53,6 +55,7 @@ daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
 atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
 atomos-search-feed:x:146:146:atomos-search-feed:/nonexistent:/usr/sbin/nologin
@@ -63,6 +66,7 @@ daemon:*:20714:0:99999:7:::
 _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
+atomos-time-steer:!:::::::
 atomos-realtime:!:::::::
 atomos-drawing:!:::::::
 atomos-search-feed:!:::::::

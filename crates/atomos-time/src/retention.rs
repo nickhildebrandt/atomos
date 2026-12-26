@@ -25,9 +25,16 @@
 //! journald stamps every entry twice, by the wall clock and by the boot's
 //! monotonic clock, which no step moves, and numbers it in its sequence,
 //! which goes on from boot to boot. The steerer records in the journal each
-//! step it makes and each state of the clock it is told ([`crate::record`]);
-//! journald gives each of its lines the unit it came from
-//! (`_SYSTEMD_UNIT=`), which no other process can claim. Each such record
+//! step it makes and each state of the clock it is told ([`crate::record`]),
+//! on its standard error, which systemd hands journald as a stream. A line
+//! is a record by three fields journald gives it itself ([`Steerer`]): the
+//! steerer's unit, the stream it came by, and the steerer's account's
+//! number. The number journald takes from the socket's own credentials,
+//! which the kernel fills with the writer's user, and which only a process
+//! with the right to change its user (`CAP_SETUID`) can set otherwise --
+//! where a stream's header may name any unit, from a writer of root's that
+//! has ended (decision 0295, amended 2026-12-26). Root with every right can
+//! remove the journal itself: this is no wall against it. Each such record
 //! of a boot that changed or set its clock -- a step, or the first state
 //! that says it synchronised -- carries the offset between the two clocks
 //! from then on, and is itself stamped by the clock as set.
@@ -72,13 +79,100 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use atomos_journal::file::at;
-use atomos_journal::reader::{Reader, Stamp};
+use atomos_journal::reader::{Reader, Source, Stamp};
 
 use crate::record::Record;
 
-/// The unit whose lines are the steerer's records: journald's own field
-/// of the unit a line came from, which a process outside it cannot set.
-pub const STEERER_RECORDS: &[u8] = b"_SYSTEMD_UNIT=atomos-time-steer.service";
+/// The unit the steerer's records come from: journald's own field of the
+/// unit a line came from, by which the records are found in a file's hash
+/// tables -- and which is no proof alone ([`Steerer`]).
+pub const STEERER_UNIT: &[u8] = b"_SYSTEMD_UNIT=atomos-time-steer.service";
+
+/// The account the steerer runs as, an account of its own, whose number is
+/// the one its name leads to on every machine (decision 0295).
+pub const STEERER_ACCOUNT: &str = "atomos-time-steer";
+
+/// The number of the steerer's account: the one its name leads to among
+/// the service accounts (atomos-config's `accounts::derived`, which the
+/// time module's tests hold equal to this), kept by every image and every
+/// update (decision 0295, amended 2026-12-26). A record of an older boot was
+/// taken by the number of its day; a machine whose accounts give the
+/// steerer another judges nothing ([`Steerer::in_passwd`]), as an old
+/// record would then count for no one and the files it dates would go by
+/// the moment their names say.
+pub const STEERER_NUMBER: u32 = 469;
+
+/// The way a record comes: by the stream systemd hands the steerer as its
+/// standard error (`_TRANSPORT=stdout`), the only way it says a line.
+const BY_ITS_STREAM: &[u8] = b"stdout";
+
+/// Whose lines are the clock's records: a line of [`STEERER_UNIT`], come by
+/// its stream (`_TRANSPORT=stdout`), whose user is the steerer's account's
+/// number. Each of the three journald gives a line itself; the number it
+/// takes from the socket's credentials (systemd 257.13,
+/// journald-stream.c:618-635 and :680, journald-context.c:209-213), which
+/// the kernel fills with the writer's user and lets only a process that may
+/// change its user set otherwise (`CAP_SETUID`, `scm_check_creds`) -- where
+/// the unit a stream's header names is taken from any writer of root's
+/// whose process has ended (journald-stream.c:391-394,
+/// journald-context.c:276-293).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Steerer {
+    /// The account's number.
+    uid: u32,
+}
+
+impl Steerer {
+    /// The steerer whose account is numbered `uid`.
+    #[must_use]
+    pub const fn numbered(uid: u32) -> Self {
+        Self { uid }
+    }
+
+    /// The steerer as `passwd`, the machine's `/etc/passwd`, numbers its
+    /// account ([`STEERER_ACCOUNT`]), read by the one reader of the
+    /// database (decision 0290).
+    ///
+    /// # Errors
+    ///
+    /// [`Unnumbered::Absent`] where it has no such account, and
+    /// [`Unnumbered::Renumbered`] where it gives it a number other than
+    /// [`STEERER_NUMBER`].
+    pub fn in_passwd(passwd: &str) -> Result<Self, Unnumbered> {
+        let id = atomos_accounts::Database::Passwd
+            .identities(passwd)
+            .find(|identity| identity.name == STEERER_ACCOUNT)
+            .ok_or(Unnumbered::Absent)?
+            .id;
+        if id == STEERER_NUMBER {
+            Ok(Self::numbered(id))
+        } else {
+            Err(Unnumbered::Renumbered(id))
+        }
+    }
+
+    /// Whether the entry at `entry` of `reader`, one of [`STEERER_UNIT`],
+    /// came by its stream from the steerer's account.
+    fn wrote<S: Source>(
+        self,
+        reader: &Reader<S>,
+        entry: u64,
+    ) -> Result<bool, atomos_journal::reader::Error> {
+        Ok(
+            reader.field(entry, "_TRANSPORT")?.as_deref() == Some(BY_ITS_STREAM)
+                && reader.field(entry, "_UID")?.as_deref() == Some(self.uid.to_string().as_bytes()),
+        )
+    }
+}
+
+/// Why a machine's accounts give no steerer to take records by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Unnumbered {
+    /// No account is named [`STEERER_ACCOUNT`].
+    Absent,
+    /// The account has this number, not [`STEERER_NUMBER`].
+    Renumbered(u32),
+}
 
 /// The field a record is read from.
 const MESSAGE: &str = "MESSAGE";
@@ -630,12 +724,17 @@ pub fn began_named(name: &str) -> Option<Began> {
 }
 
 /// The files of the journal in `directory`, each file's newest entry and
-/// length, with the steerer's records they hold added to `clocks` -- the
+/// length, with the records of `steerer`, where the machine's clock has
+/// one, they hold added to `clocks` -- the
 /// records of every directory of the machine's journal date the files of
 /// each, as journald moves a boot's entries from memory to the pool -- and
 /// a line for each file that could not be read, which is kept: never dated
 /// by its name, and where it is damaged dated only by a record after it.
-pub fn read(directory: &Path, clocks: &mut Clocks) -> (Vec<Kept>, Vec<String>) {
+pub fn read(
+    directory: &Path,
+    steerer: Option<Steerer>,
+    clocks: &mut Clocks,
+) -> (Vec<Kept>, Vec<String>) {
     let mut kept = Vec::new();
     let mut unread = Vec::new();
     let names = match std::fs::read_dir(directory) {
@@ -659,7 +758,7 @@ pub fn read(directory: &Path, clocks: &mut Clocks) -> (Vec<Kept>, Vec<String>) {
         .collect();
     paths.sort();
     for (path, name) in paths {
-        match file(&path, &name, clocks) {
+        match file(&path, &name, steerer, clocks) {
             Ok(Some(file)) => kept.push(file),
             // No entry: journald removes an empty archive itself.
             Ok(None) => {}
@@ -713,9 +812,14 @@ pub enum Unread {
     Format(#[source] atomos_journal::reader::Error),
 }
 
-/// The file at `path`, named `name`, its records of the clock added to
-/// `clocks`; none where it holds no entry.
-fn file(path: &Path, name: &str, clocks: &mut Clocks) -> Result<Option<Kept>, Unread> {
+/// The file at `path`, named `name`, the records of `steerer` it holds
+/// added to `clocks`; none where it holds no entry.
+fn file(
+    path: &Path,
+    name: &str,
+    steerer: Option<Steerer>,
+    clocks: &mut Clocks,
+) -> Result<Option<Kept>, Unread> {
     let opened = std::fs::File::open(path).map_err(Unread::Opened)?;
     let size = opened.metadata().map_err(Unread::Opened)?.len();
     let mut reader = Reader::open(opened).map_err(Unread::Format)?;
@@ -724,12 +828,16 @@ fn file(path: &Path, name: &str, clocks: &mut Clocks) -> Result<Option<Kept>, Un
     };
     let at = reader.entry_offset(last).map_err(Unread::Format)?;
     let newest = reader.stamp(at).map_err(Unread::Format)?;
-    let records = reader.holding(STEERER_RECORDS).map_err(Unread::Format)?;
-    for entry in records {
-        let at = reader.stamp(entry).map_err(Unread::Format)?;
-        let message = reader.field(entry, MESSAGE).map_err(Unread::Format)?;
-        if let Some(record) = message.and_then(|message| Record::read(&message).ok()) {
-            clocks.recorded(at, record);
+    if let Some(steerer) = steerer {
+        for entry in reader.holding(STEERER_UNIT).map_err(Unread::Format)? {
+            if !steerer.wrote(&reader, entry).map_err(Unread::Format)? {
+                continue;
+            }
+            let at = reader.stamp(entry).map_err(Unread::Format)?;
+            let message = reader.field(entry, MESSAGE).map_err(Unread::Format)?;
+            if let Some(record) = message.and_then(|message| Record::read(&message).ok()) {
+                clocks.recorded(at, record);
+            }
         }
     }
     // journald names every file it put away with an `@`, and renames it

@@ -1,0 +1,342 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! journald held: Debian's `systemd-journald` in user and mount
+//! namespaces of a test's own -- in the test's process namespace, so that
+//! it reads the senders' `/proc` as the machine's journald does -- stopped
+//! while a sender says its lines and ends, and let go after.
+//!
+//! journald learns a datagram's unit from its sender's `/proc` when it
+//! reads the datagram, not when it is sent (decision 0256 §1, "Stated
+//! openly"): a sender that ended before then leaves the line under no
+//! unit. A loaded machine makes journald late by chance; a held journald
+//! makes it late every time, which is fault injection of that race. What
+//! journald then wrote is read in its namespace -- its `/run`, its
+//! `/var/log` -- by the reader the test names ([`Held::started`]), after
+//! `journalctl --sync`, whose return says every entry sent before it is
+//! written.
+//!
+//! The steps are events, never a look at the clock: journald says it takes
+//! entries (`sd_notify(3)`, `READY=1`), the test writes a line to the
+//! script's standard input to stop journald and another to let it go, and
+//! the script says it stopped it (`STATUS=stopped`). What `kill -STOP`
+//! leaves open, said: the signal is delivered before journald next returns
+//! to user space, so a datagram a sender sends after the word is read only
+//! after journald is let go.
+//!
+//! A test asks programs here (`unshare`, `systemd-journald`, `journalctl`,
+//! `systemd-notify`, `timeout`): it is an oracle, ignored, and the
+//! mechanism stage runs its group (`ci/oracles.tsv`). This code is reached
+//! by those oracles alone, as the TPM crates' by theirs: the coverage stage
+//! runs atomos-journal's group in its measurement (`COVERAGE_ORACLES` of
+//! `ci/legacy.sh`, the coordinator's ruling of 2026-12-26), so that its
+//! lines are measured under the oracles' assertions, not excused as a gap.
+
+use std::ffi::OsStr;
+use std::io::Write as _;
+use std::os::unix::net::UnixDatagram;
+use std::path::PathBuf;
+use std::process::{Child, ChildStdin, Stdio};
+
+use crate::timeout::Timeout;
+
+/// Runs journald with its sockets bound at `$1`; stops it at the first line
+/// of the standard input and says so to the notification socket
+/// (`STATUS=stopped`); lets it go at the second, waits for it to write
+/// what it read, and runs the reader, the words after `$1`, in its
+/// namespace -- its standard output the script's, and its exit status.
+/// However the script ends -- a test that panicked closes its standard
+/// input, and `read` ends it --, journald is killed, stopped or not, so
+/// that none outlives its test.
+///
+/// The notification socket is journald's and the script's word alone,
+/// taken out of what every other program inherits: systemd 257's tools
+/// say their exit to `NOTIFY_SOCKET` as they end (`EXIT_STATUS=0`), which
+/// the test reads only while it waits for a word. A datagram socket's
+/// queue holds `net.unix.max_dgram_qlen` of them -- 512 on the machine,
+/// as systemd raises it at boot (`bump_unix_max_dgram_qlen`, systemd
+/// 257's `src/core/main.c`), the kernel's 10 in a network namespace of its own,
+/// such as the mechanism stage runs every test program in -- and the
+/// eleventh `journalctl` waited, unended, in its `sendmsg` (strace on a
+/// build VM, journalreaders' first fix round, 2026-12-26), until the
+/// script's timeout ended it.
+const HELD: &str = "set -e; socket=\"$1\"; shift; \
+    notify=\"$NOTIFY_SOCKET\"; unset NOTIFY_SOCKET; \
+    mount -t tmpfs atomos /run; mount -t tmpfs atomos /etc/systemd; \
+    mount -t tmpfs atomos /var/log; mount -t tmpfs atomos /var/lib/systemd; \
+    machine=$(cat /etc/machine-id); \
+    mkdir -p /var/log/journal/$machine /etc/systemd/journald.conf.d; \
+    printf '[Journal]\\nStorage=persistent\\nSeal=no\\n' > /etc/systemd/journald.conf.d/atomos.conf; \
+    mkdir -p /run/systemd/journal; mount --bind \"$socket\" /run/systemd/journal; \
+    : > /run/systemd/journal/flushed; \
+    NOTIFY_SOCKET=\"$notify\" /usr/lib/systemd/systemd-journald < /dev/null > /dev/null & journald=$!; \
+    trap 'kill -KILL $journald 2> /dev/null || true' EXIT; \
+    read -r _; kill -STOP $journald; NOTIFY_SOCKET=\"$notify\" systemd-notify --no-block STATUS=stopped; \
+    read -r _; kill -CONT $journald; journalctl --sync; \
+    status=0; \"$@\" < /dev/null || status=$?; \
+    kill $journald 2> /dev/null || true; wait $journald || true; trap - EXIT; exit $status";
+
+/// The file of the script's standard output, the reader's, in the
+/// directory of its sockets.
+const SAID: &str = "said";
+
+/// The file of the script's standard error, journald's and the reader's.
+const ERRORS: &str = "errors";
+
+/// A journald of the test's own, its sockets in a directory of the test's.
+#[derive(Debug)]
+pub struct Held {
+    /// The script that runs it.
+    child: Child,
+    /// Its standard input, a line of which is each step.
+    steps: ChildStdin,
+    /// Where journald and the script say what they did.
+    notify: UnixDatagram,
+    /// The directory of its sockets and of the notification socket, there
+    /// until the test ends: shallow, as a socket's path is 107 bytes at most.
+    scratch: tempfile::TempDir,
+}
+
+impl Held {
+    /// journald started, taking entries once this returns; `reader` the
+    /// command, a program and its words, that reads what it wrote, in its
+    /// namespace, once it is let go ([`Self::released`]).
+    ///
+    /// # Panics
+    ///
+    /// Where a directory, a socket or the script cannot be had, or journald
+    /// does not say it takes entries within [`Timeout::Start`]: a test's
+    /// failure.
+    #[must_use]
+    pub fn started<S: AsRef<OsStr>>(reader: &[S]) -> Self {
+        let scratch =
+            crate::shallow::directory("held").expect("a directory of the test's own for journald");
+        let socket = scratch.path().join("socket");
+        std::fs::create_dir(&socket).expect("the sockets' directory");
+        let notified = scratch.path().join("notify");
+        let notify = UnixDatagram::bind(&notified).expect("a socket for journald's word");
+        // Files, not pipes: a process the script left behind -- one its
+        // timeout's signal did not end -- holds no pipe open, so that
+        // [`Self::released`] waits for the script alone, as long as its
+        // timeout lets it run.
+        let said = std::fs::File::create(scratch.path().join(SAID)).expect("the script's file");
+        let errors = std::fs::File::create(scratch.path().join(ERRORS)).expect("the script's file");
+        let mut child = crate::run::command("timeout")
+            .arg(format!(
+                "--kill-after={}",
+                Timeout::Answer.duration().as_secs()
+            ))
+            .arg(Timeout::Start.duration().as_secs().to_string())
+            .args([
+                "unshare",
+                "--map-root-user",
+                "--mount",
+                "--fork",
+                "--kill-child",
+                "sh",
+                "-c",
+                HELD,
+                "sh",
+            ])
+            .arg(&socket)
+            .args(reader)
+            .env("LANG", "C")
+            .env("NOTIFY_SOCKET", &notified)
+            .stdin(Stdio::piped())
+            .stdout(said)
+            .stderr(errors)
+            .spawn()
+            .expect("unshare runs; the mechanism stage checks that it is installed");
+        let steps = child.stdin.take().expect("the script's standard input");
+        let held = Self {
+            child,
+            steps,
+            notify,
+            scratch,
+        };
+        held.heard(b"READY=1");
+        held
+    }
+
+    /// journald's socket for datagrams, the native protocol's and
+    /// syslog's: `/run/systemd/journal/socket` in its namespace.
+    #[must_use]
+    pub fn datagrams(&self) -> PathBuf {
+        self.scratch.path().join("socket").join("socket")
+    }
+
+    /// journald's socket for streams, a unit's standard output's:
+    /// `/run/systemd/journal/stdout` in its namespace.
+    #[must_use]
+    pub fn streams(&self) -> PathBuf {
+        self.scratch.path().join("socket").join("stdout")
+    }
+
+    /// journald stopped: what is sent from now on is read once it is let go.
+    ///
+    /// A stream is connected after this, never before: journald sets
+    /// `SO_PASSCRED` on a stream only once it has accepted it, and the
+    /// kernel gives a write its writer's credentials only where the
+    /// receiving socket asks for them or is not yet accepted (Linux 6.12,
+    /// `unix_passcred_enabled`). journald stopped between its `accept` and
+    /// that option takes what is then written with no writer at all -- no
+    /// `_PID`, no `_UID`, no unit --, which the time oracle met, 5 runs of
+    /// 30 under load (journalreaders' first fix round, 2026-12-26). A
+    /// stream connected while journald is stopped is accepted after, every
+    /// write on it carrying its writer's credentials.
+    ///
+    /// # Panics
+    ///
+    /// Where the script cannot be told, or does not say it stopped journald
+    /// within [`Timeout::Start`].
+    pub fn stop(&mut self) {
+        self.steps.write_all(b"stop\n").expect("the script told");
+        self.heard(b"STATUS=stopped");
+    }
+
+    /// journald let go, what it read written, and the reader run: what it
+    /// printed.
+    ///
+    /// # Panics
+    ///
+    /// Where journald or the reader did not run, or the reader ended with
+    /// other than 0: what they said is the panic's.
+    #[must_use]
+    pub fn released(mut self) -> String {
+        self.steps.write_all(b"go\n").expect("the script told");
+        drop(self.steps);
+        let ended = self
+            .child
+            .wait()
+            .expect("the script ended, within its timeout");
+        let read = |name: &str| {
+            String::from_utf8_lossy(
+                &std::fs::read(self.scratch.path().join(name)).expect("the script's file"),
+            )
+            .into_owned()
+        };
+        let said = read(SAID);
+        assert!(
+            ended.success(),
+            "journald or its reader did not run ({ended}):\n{said}{}",
+            read(ERRORS)
+        );
+        said
+    }
+
+    /// Waits for `word` on the notification socket, as long as journald is
+    /// given to start.
+    fn heard(&self, word: &[u8]) {
+        let mut said = [0_u8; 4096];
+        loop {
+            assert!(
+                crate::peers::readable(&self.notify, Timeout::Start),
+                "{} was not said within {:?}",
+                String::from_utf8_lossy(word),
+                Timeout::Start.duration()
+            );
+            let length = self.notify.recv(&mut said).expect("journald's word");
+            if said[..length]
+                .split(|byte| *byte == b'\n')
+                .any(|line| line == word)
+            {
+                return;
+            }
+        }
+    }
+}
+
+/// Each entry of `journalctl --output=export`'s `export`, its fields by
+/// name, as journald named them (journalctl(1), "export": an entry's
+/// fields a line each, entries parted by an empty line; a field of bytes
+/// that are no text written otherwise, which these tests do not write).
+#[must_use]
+pub fn exported(export: &str) -> Vec<Vec<(String, String)>> {
+    export
+        .split("\n\n")
+        .filter(|entry| !entry.trim().is_empty())
+        .map(|entry| {
+            entry
+                .lines()
+                .filter_map(|line| line.split_once('='))
+                .map(|(name, value)| (name.to_owned(), value.to_owned()))
+                .collect()
+        })
+        .collect()
+}
+
+/// The value of `field` in the entry of `entries` whose `MESSAGE` is
+/// `message`: none where it has no such field.
+///
+/// # Panics
+///
+/// Where no entry says `message`.
+#[must_use]
+pub fn field_of(entries: &[Vec<(String, String)>], message: &str, field: &str) -> Option<String> {
+    let entry = entries
+        .iter()
+        .find(|entry| {
+            entry
+                .iter()
+                .any(|(name, value)| name == "MESSAGE" && value == message)
+        })
+        .unwrap_or_else(|| panic!("{message:?} is in the journal: {entries:?}"));
+    entry
+        .iter()
+        .find(|(name, _)| name == field)
+        .map(|(_, value)| value.clone())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::net::UnixDatagram;
+    use std::process::Stdio;
+
+    use super::{Held, exported, field_of};
+
+    /// Equivalence partition of what comes on the notification socket
+    /// before the word waited for: another word, or several in one
+    /// datagram, is passed; the word, alone or among others, ends the wait.
+    #[test]
+    fn a_word_other_than_the_one_waited_for_is_passed() {
+        let scratch = crate::shallow::directory("heard").expect("a directory of the test's own");
+        let notified = scratch.path().join("notify");
+        let notify = UnixDatagram::bind(&notified).expect("a socket for the word");
+        let mut child = crate::run::command("true")
+            .stdin(Stdio::piped())
+            .spawn()
+            .expect("true runs");
+        let steps = child.stdin.take().expect("its standard input");
+        let held = Held {
+            child,
+            steps,
+            notify,
+            scratch,
+        };
+        let sender = UnixDatagram::unbound().expect("a socket to say words by");
+        for said in [&b"STATUS=Processing requests..."[..], b"MAINPID=7\nREADY=1"] {
+            sender.send_to(said, &notified).expect("said");
+        }
+        held.heard(b"READY=1");
+        let ended = held.child.wait_with_output().expect("true ended");
+        assert!(ended.status.success(), "{ended:?}");
+    }
+
+    /// The export format's oracle, journalctl(1)'s "export": an entry's
+    /// fields a line each, entries parted by an empty line; a field asked
+    /// of the entry that says the message, none where it has no such field.
+    #[test]
+    fn an_exported_entry_is_read_by_its_fields() {
+        let entries =
+            exported("MESSAGE=one\n_UID=0\n\nMESSAGE=two\n_TRANSPORT=stdout\n_UID=469\n\n");
+        assert_eq!(field_of(&entries, "two", "_UID").as_deref(), Some("469"));
+        assert_eq!(field_of(&entries, "one", "_TRANSPORT"), None);
+    }
+
+    /// A message no entry says is the test's failure, said with what the
+    /// journal held.
+    #[test]
+    #[should_panic(expected = "\"three\" is in the journal")]
+    fn a_message_no_entry_says_fails_the_test() {
+        let _ = field_of(&exported("MESSAGE=one\n"), "three", "_UID");
+    }
+}

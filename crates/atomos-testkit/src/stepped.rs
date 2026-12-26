@@ -34,9 +34,12 @@ pub const SET: &[u8] = include_bytes!("../data/journal/set.journal");
 
 /// A boot whose clock started at [`RAISED`] and which the time service
 /// stepped by [`STEP`]: a kernel line and a unit's line stamped before the
-/// step, another unit's line saying a step back that never was, the
-/// steerer's step and state, a refusal of the steerer's that records
-/// nothing, and a line after them.
+/// step, another unit's line saying a step back that never was, and two
+/// under the steerer's unit that are none of its own -- root's, whose
+/// stream's header named the unit, and one by a datagram --, the steerer's
+/// step and state, a refusal of the steerer's that records nothing, and a
+/// line after them. The steerer's lines come by its stream from its
+/// account, numbered 469 (decision 0295).
 pub const STEPPED: &[u8] = include_bytes!("../data/journal/stepped.journal");
 
 /// [`STEPPED`]'s boot's first two entries alone, stamped before its step,

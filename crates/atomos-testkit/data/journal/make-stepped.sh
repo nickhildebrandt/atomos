@@ -26,8 +26,12 @@
 #                     the time service stepped forward by 253 days at 18.2 s
 #                     -- the clocked QEMU test's boot of 2026-12-22, its
 #                     stamps as journald wrote them -- with a line of
-#                     another unit saying a step back that never was, and
-#                     a line of the steerer's that is no record (a refusal)
+#                     another unit saying a step back that never was, two
+#                     more under the steerer's unit that are none of its
+#                     own: root's, whose stream's header named the unit
+#                     and whose process had ended, and one by a datagram
+#                     -- and a line of the steerer's that is no record (a
+#                     refusal)
 #   mixed.journal     a boot nothing set the clock of (2025-12-22), and a
 #                     boot set after it (2026-12-15) written on into the
 #                     same file
@@ -46,7 +50,12 @@ work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
 machine=0a70f1c5f1c5f1c5f1c5f1c5f1c5f1c5
-steerer="_SYSTEMD_UNIT=atomos-time-steer.service"
+# The steerer's lines: its unit, its stream, and its account's number,
+# the one its name leads to (decision 0295) -- `_TRANSPORT` is each
+# entry's own.
+unit="_SYSTEMD_UNIT=atomos-time-steer.service"
+steerer="$unit
+_UID=469"
 
 # One entry of the export format: realtime and monotonic in microseconds,
 # the boot, then the fields.
@@ -109,6 +118,12 @@ early | written early
         "_TRANSPORT=stdout" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos" \
         "_SYSTEMD_UNIT=atomos-node.service" \
         "MESSAGE=atomos-time: the clock stepped by -86400000000000 nanoseconds"
+    entry $((offset + 9100000)) 9100000 $stepped_boot \
+        "_TRANSPORT=stdout" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos-time" "$unit" "_UID=0" \
+        "MESSAGE=atomos-time: the clock stepped by -172800000000000 nanoseconds"
+    entry $((offset + 9200000)) 9200000 $stepped_boot \
+        "_TRANSPORT=journal" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
+        "MESSAGE=atomos-time: the clock stepped by -259200000000000 nanoseconds"
     entry $((moved + 18200000)) 18200000 $stepped_boot \
         "_TRANSPORT=stdout" "PRIORITY=5" "SYSLOG_IDENTIFIER=atomos-time" "$steerer" \
         "MESSAGE=atomos-time: the clock stepped by $step nanoseconds"

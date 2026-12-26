@@ -31,17 +31,26 @@ const ELSEWHERE: &str = "192.0.2.200";
 /// Where the breaker keeps the settings it changed, to put them back.
 const KEPT_ASIDE: &str = "/run/atomos-dyndns.settings";
 
-/// The program's journal, this boot's.
+/// The program's journal, this boot's: its lines by the name it says them
+/// under, never by its unit, which journald reads from the sender's `/proc`
+/// as it takes the line -- a line the program said just before it ended
+/// has none (decision 0256 §1, stated openly there).
 fn journal() -> Vec<String> {
     [
         "journalctl",
         "--boot",
-        &format!("--unit={UNIT}"),
+        &identified(),
         "--output=cat",
         "--no-pager",
     ]
     .map(str::to_owned)
     .to_vec()
+}
+
+/// The program's own lines, as journalctl matches them: the name it says
+/// them under, which comes with each line.
+fn identified() -> String {
+    format!("SYSLOG_IDENTIFIER={}", atomos_programs::DYNDNS.name)
 }
 
 /// The field a block keeps its record with, the kind as its name (Q-337):
@@ -112,7 +121,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// anew, which keeps the address it learns then.
 fn kept(domain: &str, (field, line): (&'static str, u64)) -> Expectation {
     let said = super::reading::says_line(
-        &format!("--boot --unit={UNIT} --output=cat --after-cursor=\"$cursor\""),
+        &format!(
+            "--boot {} --output=cat --after-cursor=\"$cursor\"",
+            identified()
+        ),
         &quoted(&format!("atomos-dyndns: {domain} is {ELSEWHERE}")),
         super::reading::LATE,
     );

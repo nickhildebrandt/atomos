@@ -879,7 +879,7 @@ pub(crate) fn a_network_lost_mid_page_ends_the_scan(desktop: &Desktop, network: 
     // no longer be resolved on the wire, which the wire's end going down
     // makes in some runs and not in others.
     let cause = desktop.line_of(
-        &format!("_SYSTEMD_UNIT={SCAND_UNIT}"),
+        &scand_lines(),
         |line| line.contains(&format!("scanner {}: ", id(HELD))),
         Timeout::Answer.duration(),
     );
@@ -942,7 +942,7 @@ pub(crate) fn a_scanner_that_moved_is_found_again(desktop: &Desktop, network: &m
         Timeout::Answer.duration(),
     );
     let found = desktop.line_of(
-        &format!("_SYSTEMD_UNIT={SCAND_UNIT}"),
+        &scand_lines(),
         |line| {
             line.contains(&format!(
                 "the scanner {} could not be reached at {}:443, and was found again at \
@@ -1091,12 +1091,19 @@ pub(crate) fn the_service_ends_when_idle(desktop: &Desktop, last: u64) {
     );
 }
 
+/// The scan service's lines, as journalctl matches them: by the name the
+/// program says them under, which comes with each line -- never by its
+/// unit, which journald reads from the sender's `/proc` as it takes the
+/// line. The service is socket-activated and ends once idle: a line said
+/// just before it ended has no unit (decision 0256 §1, stated openly
+/// there).
+fn scand_lines() -> String {
+    format!("SYSLOG_IDENTIFIER={}", atomos_programs::SCAND.name)
+}
+
 /// Everything the service said in the journal, for the test's log.
 pub(crate) fn the_service_s_journal(desktop: &Desktop) {
-    for line in desktop
-        .journal(&format!("_SYSTEMD_UNIT={SCAND_UNIT}"))
-        .lines()
-    {
+    for line in desktop.journal(&scand_lines()).lines() {
         println!("{MEASURED} service {line}");
     }
 }

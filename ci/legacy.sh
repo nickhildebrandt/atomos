@@ -4839,8 +4839,12 @@ COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 # oracles start stands in for on every machine that measures, so that its
 # lines are held to those oracles' assertions as every other line is to its
 # tests' -- never listed as gaps. A crate's general group alone, as the
-# mechanism stage runs it (oracle_group_resolved).
-COVERAGE_ORACLES=(atomos-tpm atomos-device-signer)
+# mechanism stage runs it (oracle_group_resolved). And atomos-journal's
+# (the coordinator's ruling of 2026-12-26 on journalreaders' review): the
+# test kit's held journald (crates/atomos-testkit/src/held_journald.rs) is
+# code only the oracles that hold Debian's journald reach, the TPM crates'
+# case -- measured under ended_sender's assertions, not excused as a gap.
+COVERAGE_ORACLES=(atomos-tpm atomos-device-signer atomos-journal)
 
 # The runs coverage_oracles resolved for the measurement, each a crate and
 # the arguments its test programs are handed, the words separated by the

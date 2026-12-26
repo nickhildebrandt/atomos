@@ -157,6 +157,14 @@ pub const TIME_SYNCHRONISER: Own = Own {
     module: "time",
 };
 
+/// The time service's steerer (decision 0207), whose records of the clock
+/// the journal's retention takes by this account's number (decision 0295):
+/// one of [`NUMBERED_BY_NAME`].
+pub const TIME_STEERER: Own = Own {
+    name: crate::schema::time::STEERER_ACCOUNT,
+    module: "time",
+};
+
 /// The time service's server, for the machines it serves (roadmap M5.155).
 pub const TIME_SERVER: Own = Own {
     name: crate::schema::time::SERVER_ACCOUNT,
@@ -232,6 +240,7 @@ pub const ATOMOS: &[Own] = &[
     INGRESS,
     JOURNAL_SHIPPER,
     TIME_SYNCHRONISER,
+    TIME_STEERER,
     TIME_SERVER,
     SUPPLICANT,
     BLUETOOTH,
@@ -241,6 +250,31 @@ pub const ATOMOS: &[Own] = &[
     SCANNER,
     SIGNER,
 ];
+
+/// The accounts of [`ATOMOS`] that always have the number their name leads
+/// to ([`derived`], in [`SERVICES`]), which no other account is given: what
+/// a reader judges by an account's number across updates -- the steerer's
+/// records of the clock in older boots' journals, by `_UID` (decision
+/// 0295) -- would count for nobody, or for another, once the number moved.
+/// The account module makes one at that number or refuses the build, and
+/// moves any other account off it, as [`planned`] does a declared one.
+pub const NUMBERED_BY_NAME: &[Own] = &[TIME_STEERER];
+
+/// Whether `name` is one of [`NUMBERED_BY_NAME`].
+#[must_use]
+pub fn numbered_by_name(name: &str) -> bool {
+    NUMBERED_BY_NAME.iter().any(|own| own.name == name)
+}
+
+/// The numbers [`NUMBERED_BY_NAME`]'s accounts have, each with its name:
+/// none another account is given.
+#[must_use]
+pub fn kept_numbers() -> BTreeMap<u32, &'static str> {
+    NUMBERED_BY_NAME
+        .iter()
+        .map(|own| (derived(own.name, SERVICES), own.name))
+        .collect()
+}
 
 /// A hub's receiving accounts, one a machine it pulls, each named
 /// [`BACKUP_RECEIVERS`]'s name and the machine's place among them, from one
@@ -424,7 +458,9 @@ pub fn first_free(taken: &BTreeSet<u32>, range: Range<u32>, from: u32) -> Option
 pub fn planned(users: &[User]) -> BTreeMap<String, u32> {
     let mut by_name: Vec<&User> = users.iter().collect();
     by_name.sort_by(|one, other| one.name.value.cmp(&other.name.value));
-    let mut taken = BTreeSet::new();
+    // The numbers atomos keeps for its own accounts by their names are no
+    // declared account's, whichever is made first.
+    let mut taken: BTreeSet<u32> = kept_numbers().into_keys().collect();
     let mut planned = BTreeMap::new();
     for user in by_name {
         let range = range_of(user);
@@ -444,6 +480,7 @@ pub fn planned(users: &[User]) -> BTreeMap<String, u32> {
 #[must_use]
 pub fn displaced(users: &[User]) -> Vec<(&User, u32, u32, String)> {
     let planned = planned(users);
+    let kept = kept_numbers();
     let holder: BTreeMap<u32, &str> = planned
         .iter()
         .map(|(name, id)| (*id, name.as_str()))
@@ -455,7 +492,12 @@ pub fn displaced(users: &[User]) -> Vec<(&User, u32, u32, String)> {
             let own = derived(name, range_of(user));
             let given = *planned.get(name)?;
             (given != own).then(|| {
-                let other = holder.get(&own).copied().unwrap_or_default().to_owned();
+                let other = holder
+                    .get(&own)
+                    .or_else(|| kept.get(&own))
+                    .copied()
+                    .unwrap_or_default()
+                    .to_owned();
                 (user, own, given, other)
             })
         })
@@ -559,6 +601,41 @@ mod tests {
             planned(&users("  - name: metrics\n    service: true\n"))["metrics"],
             109
         );
+    }
+
+    /// Decision 0295's records, taken by the steerer's number: an account
+    /// numbered by its name has the number its name leads to -- pinned, as
+    /// the derivation is --, no account base-passwd fixes has it, and a
+    /// declared account whose name leads there is given the next free one,
+    /// written first or last, and said moved by the account that keeps it.
+    #[test]
+    fn an_account_numbered_by_its_name_keeps_its_number_whatever_is_declared_beside_it() {
+        assert_eq!(
+            super::kept_numbers(),
+            std::collections::BTreeMap::from([(469, "atomos-time-steer")])
+        );
+        assert!(
+            Kind::User.entries().all(|identity| identity.id != 469),
+            "base-passwd fixes 469"
+        );
+        // svc709 leads to 469 among services, as the steerer's name does.
+        assert_eq!(derived("svc709", SERVICES), 469);
+        for source in [
+            "  - name: svc709\n    service: true\n",
+            "  - name: svc709\n    service: true\n  - name: aaa\n    service: true\n",
+        ] {
+            let declared = users(source);
+            assert_eq!(planned(&declared)["svc709"], 470, "{source}");
+            let moved: Vec<_> = displaced(&declared)
+                .into_iter()
+                .map(|(user, own, given, holder)| (user.name.value.as_str(), own, given, holder))
+                .collect();
+            assert_eq!(
+                moved,
+                [("svc709", 469, 470, "atomos-time-steer".to_owned())],
+                "{source}"
+            );
+        }
     }
 
     #[test]

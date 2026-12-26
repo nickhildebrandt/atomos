@@ -11,8 +11,7 @@
 //! found under `k3s.service`); said by the stream, it never does.
 //!
 //! Technique: fault injection of the race -- journald of Debian's systemd,
-//! in user and mount namespaces of the test's own and in the test's process
-//! namespace, so that it reads the senders' `/proc`, stopped while each
+//! held by the test kit's [`atomos_testkit::held_journald`] while each
 //! sender says its line and ends, and let go after: what a loaded machine
 //! does by chance, every time. A datagram of the living test is the
 //! control: journald names its group where its sender is there to read.
@@ -20,13 +19,13 @@
 //! as `journalctl -o export` gives them.
 
 use std::io::Write as _;
-use std::os::unix::net::{UnixDatagram, UnixStream};
+use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::Stdio;
 
 use atomos_journal::entry::Entry;
 use atomos_journal::{Journal as _, Priority, System, keep_the_stream, say};
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit::held_journald::{Held, exported, field_of};
 
 /// The variable that makes this test's own run a sender that says its
 /// line by journald's socket, named in it, and ends.
@@ -42,72 +41,6 @@ const STREAM_UNIT: &str = "atomos-ended.service";
 
 /// What every entry of the test is said by.
 const IDENTIFIER: &str = "atomos-oracle";
-
-/// Runs journald with its socket in `socket`; once `stop` is in `out`,
-/// stops it and says so to the test's notification socket
-/// (`STATUS=stopped`); once `sent` is, lets it go and leaves in `out` what
-/// journalctl exported.
-const STOPPED_BETWEEN: &str = "set -e; socket=\"$1\"; out=\"$2\"; \
-    mount -t tmpfs atomos /run; mount -t tmpfs atomos /etc/systemd; \
-    mount -t tmpfs atomos /var/log; mount -t tmpfs atomos /var/lib/systemd; \
-    mkdir -p /var/log/journal/$(cat /etc/machine-id) /etc/systemd/journald.conf.d; \
-    printf '[Journal]\\nStorage=persistent\\nSeal=no\\n' > /etc/systemd/journald.conf.d/atomos.conf; \
-    mkdir -p /run/systemd/journal; mount --bind \"$socket\" /run/systemd/journal; \
-    : > /run/systemd/journal/flushed; \
-    /usr/lib/systemd/systemd-journald & journald=$!; \
-    while [ ! -e \"$out/stop\" ]; do sleep 0.1; done; \
-    kill -STOP $journald; systemd-notify --no-block STATUS=stopped; \
-    while [ ! -e \"$out/sent\" ]; do sleep 0.1; done; \
-    kill -CONT $journald; journalctl --sync; \
-    journalctl -o export SYSLOG_IDENTIFIER=atomos-oracle > \"$out/export\"; \
-    kill $journald; wait $journald || true";
-
-/// journald, started in user and mount namespaces of its own -- in the
-/// test's process namespace, whose `/proc` it reads -- telling `notify`
-/// once it takes entries (`sd_notify(3)`: `READY=1`).
-fn stoppable_journald(socket: &Path, out: &Path, notify: &Path) -> Child {
-    atomos_testkit::run::command("timeout")
-        .arg(Timeout::Start.duration().as_secs().to_string())
-        .args([
-            "unshare",
-            "--map-root-user",
-            "--mount",
-            "--fork",
-            "--kill-child",
-            "sh",
-            "-c",
-            STOPPED_BETWEEN,
-            "sh",
-        ])
-        .args([socket, out])
-        .env("LANG", "C")
-        .env("NOTIFY_SOCKET", notify)
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
-        .expect("unshare runs; the mechanism stage checks that it is installed")
-}
-
-/// Waits for journald's word, `word`, on `notify`, as long as journald is
-/// given to start.
-fn heard(notify: &UnixDatagram, word: &[u8]) {
-    let mut said = [0_u8; 4096];
-    loop {
-        assert!(
-            atomos_testkit::peers::readable(notify, Timeout::Start),
-            "{} was not said within {:?}",
-            String::from_utf8_lossy(word),
-            Timeout::Start.duration()
-        );
-        let length = notify.recv(&mut said).expect("journald's word");
-        if said[..length]
-            .split(|byte| *byte == b'\n')
-            .any(|line| line == word)
-        {
-            return;
-        }
-    }
-}
 
 /// This test's own program, run as a sender by `variable` set to `value`,
 /// its standard error `stderr`: ended once this returns.
@@ -129,23 +62,8 @@ fn sent_by_a_short_program(variable: &str, value: &Path, stderr: Stdio) {
     assert!(ran.success(), "the sender ended {ran:?}");
 }
 
-/// Each entry of journalctl's export, its fields by name.
-fn entries(export: &str) -> Vec<Vec<(String, String)>> {
-    export
-        .split("\n\n")
-        .filter(|entry| !entry.trim().is_empty())
-        .map(|entry| {
-            entry
-                .lines()
-                .filter_map(|line| line.split_once('='))
-                .map(|(name, value)| (name.to_owned(), value.to_owned()))
-                .collect()
-        })
-        .collect()
-}
-
 #[test]
-#[ignore = "an oracle: needs journalctl, systemd-journald, unshare and timeout, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs journalctl, systemd-journald, systemd-notify, unshare and timeout, and the mechanism stage runs it"]
 fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_the_socket_does_not()
 {
     if let Some(socket) = std::env::var_os(BY_THE_SOCKET) {
@@ -161,33 +79,25 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         say(Priority::Info, "said by the stream, then ended");
         return;
     }
-    // Shallow, as the socket journald binds in it has a path of at most
-    // 107 bytes (§5d rule 31).
-    let scratch =
-        atomos_testkit::shallow::directory("ended").expect("a directory of the test's own");
-    let (socket, out) = (scratch.path().join("socket"), scratch.path().join("out"));
-    for directory in [&socket, &out] {
-        std::fs::create_dir(directory).expect("a directory");
-    }
-    let notified = scratch.path().join("notify");
-    let notify = UnixDatagram::bind(&notified).expect("a socket for journald's word");
-    let child = stoppable_journald(&socket, &out, &notified);
-    heard(&notify, b"READY=1");
+    let mut journald = Held::started(&[
+        "journalctl",
+        "--output=export",
+        &format!("SYSLOG_IDENTIFIER={IDENTIFIER}"),
+    ]);
     // The control: said by the living test, while journald reads.
-    let datagram = socket.join("socket");
+    let datagram = journald.datagrams();
     System::to(&datagram, IDENTIFIER)
         .expect("journald takes entries")
         .record(&Entry::new(
             Priority::Info,
             "said by the socket, still there",
         ));
-    std::fs::write(out.join("stop"), "").expect("the mark written");
-    heard(&notify, b"STATUS=stopped");
+    journald.stop();
     sent_by_a_short_program(BY_THE_SOCKET, &datagram, Stdio::null());
     // The stream as systemd opens it for a unit's standard error: its
     // header -- the identifier, the unit, the priority, a level prefix
     // read, and nothing forwarded (journald's stdout-stream protocol).
-    let mut stream = UnixStream::connect(socket.join("stdout")).expect("journald's stream");
+    let mut stream = UnixStream::connect(journald.streams()).expect("journald's stream");
     stream
         .write_all(format!("{IDENTIFIER}\n{STREAM_UNIT}\n6\n1\n0\n0\n0\n").as_bytes())
         .expect("the stream's header");
@@ -196,29 +106,9 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         Path::new("1"),
         Stdio::from(std::os::fd::OwnedFd::from(stream)),
     );
-    std::fs::write(out.join("sent"), "").expect("the mark written");
-    let ended = child.wait_with_output().expect("journald ended");
-    assert!(
-        ended.status.success(),
-        "journald did not run:\n{}",
-        String::from_utf8_lossy(&ended.stderr)
-    );
-    let export = std::fs::read_to_string(out.join("export")).expect("the export");
-    let entries = entries(&export);
-    let said = |message: &str, field: &str| -> Option<String> {
-        let entry = entries
-            .iter()
-            .find(|entry| {
-                entry
-                    .iter()
-                    .any(|(name, value)| name == "MESSAGE" && value == message)
-            })
-            .unwrap_or_else(|| panic!("{message:?} is in the journal:\n{export}"));
-        entry
-            .iter()
-            .find(|(name, _)| name == field)
-            .map(|(_, value)| value.clone())
-    };
+    let export = journald.released();
+    let entries = exported(&export);
+    let said = |message: &str, field: &str| field_of(&entries, message, field);
     assert!(
         said("said by the socket, still there", "_SYSTEMD_CGROUP").is_some(),
         "a living sender's group is named:\n{export}"
@@ -235,5 +125,87 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
         said("said by the stream, then ended", "_SYSTEMD_UNIT").as_deref(),
         Some(STREAM_UNIT),
         "an ended sender's stream keeps the unit its header named:\n{export}"
+    );
+    // Whose a line is, where its sender is gone and no `/proc` says it:
+    // the user the socket's own credentials gave journald -- here the
+    // test's, root in journald's namespace -- by either way, and a stream's
+    // line said by its stream. A header names any unit, one no machine
+    // has among them; the user it cannot name (journald-stream.c of
+    // systemd 257.13, lines 391-394 and 618-635).
+    for message in [
+        "said by the socket, then ended",
+        "said by the stream, then ended",
+    ] {
+        assert_eq!(
+            said(message, "_UID").as_deref(),
+            Some("0"),
+            "{message}: the sender's user, from the socket:\n{export}"
+        );
+    }
+    assert_eq!(
+        said("said by the stream, then ended", "_TRANSPORT").as_deref(),
+        Some("stdout"),
+        "{export}"
+    );
+}
+
+/// What the held journald's reader leaves behind holds the test no longer
+/// than the script: [`Held::released`] waits for the script alone, so that
+/// a process its timeout's signal did not end -- one holding the script's
+/// output, as a pipe's writer would -- cannot keep the test past it (the
+/// mechanism stage of 2026-12-26, journalreaders' first fix round: the
+/// testd oracle's reader had said its answers, and the test ran on to its
+/// deadline of 1800 s). Technique: a reader that leaves a process behind,
+/// its standard output the script's, until the test lets it go. Oracle:
+/// `released` returning before the test lets it go -- waiting for every
+/// holder of the output, it never would.
+#[test]
+#[ignore = "an oracle: needs journalctl, systemd-journald, systemd-notify, unshare, timeout, mkfifo and cat, and the mechanism stage runs it"]
+fn a_process_the_reader_leaves_behind_does_not_hold_the_test() {
+    let scratch = tempfile::tempdir().expect("a directory of the test's own");
+    let fifo = scratch.path().join("left");
+    let made = atomos_testkit::run::Run::new("mkfifo")
+        .args([&fifo])
+        .timeout(atomos_testkit::timeout::Timeout::Start)
+        .output()
+        .expect("asked");
+    assert!(made.status.success(), "mkfifo: {made:?}");
+    // The process left behind: `cat`, its standard output the script's,
+    // reading the FIFO until its writer closes it.
+    let mut journald = Held::started(&[
+        "sh".as_ref(),
+        "-c".as_ref(),
+        "cat \"$0\" &".as_ref(),
+        fifo.as_os_str(),
+    ]);
+    journald.stop();
+    let said = journald.released();
+    // Let go: the FIFO's writer opened and closed, `cat` reads it to its end.
+    drop(
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&fifo)
+            .expect("the FIFO the process left behind reads"),
+    );
+    assert_eq!(said, "", "the reader said nothing");
+}
+
+/// The reader is not given the test's notification socket: systemd 257's
+/// tools say their exit there as they end (`EXIT_STATUS=0`), the test reads
+/// it only while it waits for a word, and in a network namespace of the
+/// test program's own -- where the mechanism stage runs it -- the socket's
+/// queue holds 10, so that the eleventh `journalctl` a reader ran waited
+/// unended until the script's timeout (journalreaders' first fix round,
+/// 2026-12-26). Technique: the reader `env`, printing what it was given.
+/// Oracle: no `NOTIFY_SOCKET` among it.
+#[test]
+#[ignore = "an oracle: needs journalctl, systemd-journald, systemd-notify, unshare, timeout and env, and the mechanism stage runs it"]
+fn the_reader_is_not_given_the_test_s_notification_socket() {
+    let mut journald = Held::started(&["env"]);
+    journald.stop();
+    let given = journald.released();
+    assert!(
+        !given.lines().any(|line| line.starts_with("NOTIFY_SOCKET=")),
+        "the reader was given the notification socket:\n{given}"
     );
 }

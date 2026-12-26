@@ -1393,12 +1393,18 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
     // of a refused connection lives a few milliseconds, and journald,
     // which looks a line's unit up from the process's control group once
     // it reads the line, finds it gone and files the line under no unit.
+    // And read once journald has written what it was sent: the process
+    // sends its line before it closes the connection the client saw
+    // refused, and journald takes it from its socket whenever it next
+    // runs, which a loaded machine makes later than that close;
+    // `journalctl --sync` returns once every line sent before it is
+    // written (journalctl(1)).
     let wanted = format!("Invalid user {RETIRED_PRINCIPAL} from 10.0.2.2 port {source}");
     let (ended, journal) = logged_in_as(
         "root",
         port,
         &root,
-        "journalctl -b -q --no-pager -o cat SYSLOG_IDENTIFIER=sshd-session",
+        "journalctl --sync && journalctl -b -q --no-pager -o cat SYSLOG_IDENTIFIER=sshd-session",
     );
     assert!(ended, "root could not read sshd's journal: {journal}");
     let connection: Vec<&str> = journal

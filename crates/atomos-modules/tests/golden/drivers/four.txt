@@ -25,6 +25,7 @@ video:x:44:
 kvm:x:993:
 nogroup:x:65534:
 atomos-time:x:823:
+atomos-time-steer:x:469:
 atomos-wpa-supplicant:x:843:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -36,6 +37,7 @@ video:*::
 kvm:*::
 nogroup:*::
 atomos-time:!::
+atomos-time-steer:!::
 atomos-wpa-supplicant:!::
 == /etc/modprobe.d/90-atomos-wireless.conf  file, 0644, 0:0
 # Written by atomos: the country a wireless card may transmit in, derived from the timezone and the locale unless country says otherwise (Q-067).
@@ -47,6 +49,7 @@ daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
 atomos-wpa-supplicant:x:843:843:atomos-wpa-supplicant:/nonexistent:/usr/sbin/nologin
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -54,6 +57,7 @@ daemon:*:20714:0:99999:7:::
 _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
+atomos-time-steer:!:::::::
 atomos-wpa-supplicant:!:::::::
 == /etc/systemd/system/dbus-fi.w1.wpa_supplicant1.service  link to /usr/lib/systemd/system/wpa_supplicant.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/wpa_supplicant.service  link to /usr/lib/systemd/system/wpa_supplicant.service, 0777, 0:0
