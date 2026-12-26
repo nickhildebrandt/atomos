@@ -22,7 +22,13 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::time::SystemTime;
 
-use atomos_journal::Priority;
+use atomos_journal::message::Message;
+use atomos_journal::message::keyring::{
+    KEYRING_INTERMEDIATE_ISSUED, KEYRING_INTERMEDIATE_NOT_ISSUED,
+    KEYRING_PAIR_CERTIFICATE_FROM_BEFORE, KEYRING_PAIR_CERTIFICATE_NONE,
+    KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
+};
+use atomos_journal::{Priority, Said};
 use atomos_secret::SecretBox;
 use atomos_vault::Vault;
 use atomos_vault::authority::{ENTRY, ROOT_CERTIFICATE, Root, SERVERS_CERTIFICATE, SERVERS_KEY};
@@ -173,22 +179,27 @@ pub fn issued(
 /// CA's, where it does not issue, given to nobody while each pair member's
 /// certificate is issued all the same -- and kept in `kept` once it is, or,
 /// where it is not, the one kept the last time given in its place. What
-/// there is to say, each line for the journal with its priority: critical
-/// where a member is given a kept certificate or none.
+/// there is to say, each line for the journal with its priority and its
+/// message: critical where a member is given a kept certificate or none.
 pub fn issued_or_kept(
     table: &Table,
     vault: &Vault,
     kept: &mut Kept,
     now: SystemTime,
     periods: Periods,
-) -> (Issued, Vec<(Priority, String)>) {
+) -> (Issued, Vec<Said>) {
     let lasts = periods.lasts();
     let mut issued = Issued::default();
     let mut said = Vec::new();
     match rooted(table, vault, now, lasts, &mut issued) {
-        Err(error) => said.push((Priority::Error, atomos_error::said(&error))),
+        Err(error) => said.push((
+            Priority::Error,
+            &KEYRING_INTERMEDIATE_NOT_ISSUED,
+            atomos_error::said(&error),
+        )),
         Ok(()) if issued.get(SERVERS_CERTIFICATE).is_some() => said.push((
             Priority::Info,
+            &KEYRING_INTERMEDIATE_ISSUED,
             "issued the internal CA's servers' intermediate for this boot".to_owned(),
         )),
         Ok(()) => {}
@@ -200,6 +211,7 @@ pub fn issued_or_kept(
                 if let Err(failure) = keep_member(&peer, &issued, kept) {
                     said.push((
                         Priority::Warning,
+                        &KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
                         format!(
                             "{unit}'s certificate for its router pair was issued and could not \
                              be kept, and an older one is given where a later one cannot be \
@@ -211,10 +223,8 @@ pub fn issued_or_kept(
             }
             Err(error) => {
                 let why = atomos_error::said(&error);
-                said.push((
-                    Priority::Critical,
-                    given_kept(&peer, unit, kept, &mut issued, &why),
-                ));
+                let (message, line) = given_kept(&peer, unit, kept, &mut issued, &why);
+                said.push((Priority::Critical, message, line));
             }
         }
     }
@@ -284,8 +294,15 @@ fn keep_member(
 }
 
 /// `peer`'s credentials, which could not be issued for `why`, given from
-/// `kept` where it holds them all: what is said of it, as critical.
-fn given_kept(peer: &Peer<'_>, unit: &str, kept: &Kept, issued: &mut Issued, why: &str) -> String {
+/// `kept` where it holds them all: what is said of it, as critical, and the
+/// message it is an instance of.
+fn given_kept(
+    peer: &Peer<'_>,
+    unit: &str,
+    kept: &Kept,
+    issued: &mut Issued,
+    why: &str,
+) -> (&'static Message, String) {
     let found: Option<Vec<(String, SecretBox<Vec<u8>>)>> = entries(peer)
         .into_iter()
         .map(|entry| {
@@ -299,16 +316,22 @@ fn given_kept(peer: &Peer<'_>, unit: &str, kept: &Kept, issued: &mut Issued, why
     if let Some(found) = found {
         issued.given.extend(found);
         issued.kept = true;
-        format!(
-            "{unit} is given the certificate for its router pair kept from when it was last \
+        (
+            &KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
+            format!(
+                "{unit} is given the certificate for its router pair kept from when it was last \
              issued, as another could not be: {why}. Its partner refuses it once it has ended; \
              another is issued at the keyring's next look"
+            ),
         )
     } else {
-        format!(
-            "{unit} is given no certificate for its router pair: none could be issued ({why}), \
+        (
+            &KEYRING_PAIR_CERTIFICATE_NONE,
+            format!(
+                "{unit} is given no certificate for its router pair: none could be issued ({why}), \
              and none is kept from before. Its partner serves alone; the pair's primary serves \
              without its partner, its standby not at all"
+            ),
         )
     }
 }

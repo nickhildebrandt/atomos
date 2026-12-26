@@ -24,7 +24,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::Priority;
+use atomos_journal::entry::{Entry, FieldName};
+use atomos_journal::message::Message;
+use atomos_journal::message::login::{
+    ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
+    LOGIN_AUTHENTICATED, LOGIN_CONNECTION_NOT_ANSWERED, LOGIN_CONNECTIONS_FULL,
+    LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED, LOGIN_LOCKED_OUT, LOGIN_PASSWORD_COMPROMISED,
+    LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED, LOGIN_SESSION_STARTED, LOGIN_TRANSACTIONS_FULL,
+    PASSED_OVER, STATUS, WAIT,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_password_policy::blocklist::Blocklist;
 use atomos_password_policy::normalisation;
 use atomos_password_policy::policy::Policy;
@@ -38,7 +47,6 @@ use crate::people::{self, Account};
 use crate::protocol::{
     self, Call, Error, Method, Note, NoteKind, PromptStyle, Reply, Step, Unreadable,
 };
-use crate::say;
 use crate::session::Sessions;
 
 /// The most connections served at once: the greeter's and lock screens',
@@ -84,6 +92,20 @@ pub struct Daemon {
     pub served: AtomicUsize,
     /// The transactions whose threads run now.
     pub running: Arc<AtomicUsize>,
+    /// Where what the daemon says goes: the process's journal
+    /// (`atomos_journal::Process`), but in a test. Every connection's
+    /// thread says through it, one entry at a time.
+    pub journal: Mutex<Box<dyn Journal + Send>>,
+}
+
+impl Daemon {
+    /// Says `entry` in the daemon's journal.
+    fn record(&self, entry: &Entry<'_>) {
+        self.journal
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .record(entry);
+    }
 }
 
 impl std::fmt::Debug for Daemon {
@@ -109,10 +131,9 @@ pub struct Hush {
 }
 
 impl Hush {
-    /// Whether a line may be said at `now`: what to say after it of the
-    /// lines passed over since the last; `None` where it is passed over
-    /// itself.
-    fn heard(&self, now: Instant) -> Option<String> {
+    /// Whether a line may be said at `now`: how many lines were passed
+    /// over since the last; `None` where it is passed over itself.
+    fn heard(&self, now: Instant) -> Option<u64> {
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
         let passed = match *last {
             Some((when, ref mut passed)) if now.duration_since(when) < HUSHED_FOR => {
@@ -123,11 +144,7 @@ impl Hush {
             None => 0,
         };
         *last = Some((now, 0));
-        Some(if passed > 0 {
-            format!(" ({passed} more since the last line)")
-        } else {
-            String::new()
-        })
+        Some(passed)
     }
 }
 
@@ -138,8 +155,8 @@ impl Hush {
 /// is in (`atomos_peer::Caller::judged_session`), as `caller::of` reads
 /// them. A process that cannot be judged -- in no session answered, ended
 /// while it was judged, outside the daemon's PID namespace -- is nobody it
-/// answers, and why is said, as `hush` lets it: once a minute, with how
-/// many more were refused.
+/// answers, and why is said in `journal`, as `hush` lets it: once a minute,
+/// with how many more were refused.
 #[must_use]
 pub fn identified(
     stream: &UnixStream,
@@ -147,6 +164,7 @@ pub fn identified(
     greeter: Option<u32>,
     (roots, root): (&Roots, u32),
     hush: &Hush,
+    journal: &mut dyn Journal,
 ) -> Caller {
     let judged = atomos_peer::Caller::of(stream).and_then(|named| {
         if named.user().uid() == root {
@@ -158,15 +176,30 @@ pub fn identified(
         Ok(None) => Caller::Root,
         Ok(Some(judged)) => caller::of(judged.verdict(), judged.user().uid(), greeter, people),
         Err(refusal) => {
-            if let Some(more) = hush.heard(Instant::now()) {
-                say!(
-                    Priority::Info,
-                    "a connection is not answered: {}{more}",
-                    atomos_error::said(&refusal)
+            if let Some(passed) = hush.heard(Instant::now()) {
+                let text = format!(
+                    "a connection is not answered: {}{}",
+                    atomos_error::said(&refusal),
+                    passed_over(passed)
+                );
+                let passed = passed.to_string();
+                journal.record(
+                    &Entry::new(Priority::Info, &LOGIN_CONNECTION_NOT_ANSWERED, &text)
+                        .with(&[(PASSED_OVER, passed.as_str())]),
                 );
             }
             Caller::Other
         }
+    }
+}
+
+/// What a line says after its text of the `passed` lines of its kind
+/// passed over since the last: nothing where there were none.
+fn passed_over(passed: u64) -> String {
+    if passed > 0 {
+        format!(" ({passed} more since the last line)")
+    } else {
+        String::new()
     }
 }
 
@@ -200,10 +233,13 @@ pub fn serve(listener: &UnixListener, daemon: &Arc<Daemon>) {
         };
         if daemon.served.fetch_add(1, Ordering::SeqCst) >= most {
             daemon.served.fetch_sub(1, Ordering::SeqCst);
-            say!(
-                Priority::Warning,
+            let text = format!(
                 "a connection of {} refused: {most} are served already",
                 caller.who()
+            );
+            daemon.record(
+                &Entry::new(Priority::Warning, &LOGIN_CONNECTIONS_FULL, &text)
+                    .with(&[(CALLER, caller.word())]),
             );
             continue;
         }
@@ -380,15 +416,47 @@ impl Connection<'_> {
     /// The failure counted for `account`'s answer settled: taken back where
     /// it spent no guess, the run ended where it was right.
     fn settle(&self, account: &str, right: bool) {
-        let mut throttle = self.throttle();
-        let written = if right {
-            throttle.succeeded(account)
-        } else {
-            throttle.refund(account)
+        // Let go before it is said: what is said reads the throttle again.
+        let written = {
+            let mut throttle = self.throttle();
+            if right {
+                throttle.succeeded(account)
+            } else {
+                throttle.refund(account)
+            }
         };
         if let Err(error) = written {
-            say!(Priority::Error, "{}", atomos_error::said(&error));
+            self.record(
+                (Priority::Error, &LOGIN_ATTEMPT_NOT_SETTLED),
+                &atomos_error::said(&error),
+                account,
+                &[],
+            );
         }
+    }
+
+    /// Records `text`, an instance of `message` at its priority, about
+    /// `account` in the daemon's journal, from the line that calls it: with the account, the caller
+    /// and the failures in a row the throttle holds for the account now as
+    /// its fields, and `more` beside them -- what a reader counts an
+    /// account's attempts by.
+    #[track_caller]
+    fn record(
+        &self,
+        (priority, message): (Priority, &'static Message),
+        text: &str,
+        account: &str,
+        more: &[(FieldName, &str)],
+    ) {
+        let failures = self.throttle().failures(account).to_string();
+        let mut fields = vec![
+            (ACCOUNT, account),
+            (CALLER, self.caller.word()),
+            (FAILURES, failures.as_str()),
+        ];
+        fields.extend(more.iter().cloned());
+        self.daemon
+            .record(&Entry::new(priority, message, text).with(&fields));
     }
 
     /// Who the caller is, for the journal.
@@ -451,11 +519,16 @@ impl Connection<'_> {
             &self.daemon.running,
         );
         let Some(authentication) = begun else {
-            say!(
-                Priority::Warning,
+            let text = format!(
                 "{} asked to authenticate {account}: {} transactions run already",
                 self.who(),
                 authentication::MOST_RUNNING
+            );
+            self.record(
+                (Priority::Warning, &LOGIN_TRANSACTIONS_FULL),
+                &text,
+                &account,
+                &[],
             );
             return Reply::Error(Error::Unavailable);
         };
@@ -465,10 +538,15 @@ impl Connection<'_> {
     /// The account's next attempt waits `seconds`: said, and the caller
     /// told.
     fn locked_out(&self, account: &str, seconds: u64) -> Reply {
-        say!(
-            Priority::Notice,
+        let text = format!(
             "{} asked to authenticate {account}: locked out for {seconds} s",
             self.who()
+        );
+        self.record(
+            (Priority::Notice, &LOGIN_LOCKED_OUT),
+            &text,
+            account,
+            &[(WAIT, seconds.to_string().as_str())],
         );
         Reply::Error(Error::LockedOut { seconds })
     }
@@ -496,7 +574,12 @@ impl Connection<'_> {
             Ok(Place::Waits(seconds)) => return self.locked_out(&account, seconds),
             Err(unkept) => {
                 // A guess that could not be counted is not made.
-                say!(Priority::Error, "{}", atomos_error::said(&unkept));
+                self.record(
+                    (Priority::Error, &LOGIN_ATTEMPT_NOT_COUNTED),
+                    &atomos_error::said(&unkept),
+                    &account,
+                    &[],
+                );
                 return Reply::Error(Error::Unavailable);
             }
         }
@@ -577,22 +660,37 @@ impl Connection<'_> {
         outcome: Outcome,
         secrets: &[SecretString],
     ) -> Reply {
-        say!(
-            Priority::Notice,
+        let text = format!(
             "{} asked to authenticate {account}: {}",
             self.who(),
             authentication::said(outcome)
         );
+        let (message, status) = match outcome {
+            Outcome::Authenticated => (&LOGIN_AUTHENTICATED, None),
+            Outcome::Guessed(status) => (&LOGIN_GUESS_FAILED, Some(status.name())),
+            Outcome::Refused(status) => (&LOGIN_REFUSED, Some(status.name())),
+            Outcome::Unavailable(status) => (&LOGIN_FAILED_CLOSED, Some(status.name())),
+        };
+        let status: Vec<(FieldName, &str)> = status
+            .iter()
+            .map(|status| (STATUS, status.as_str()))
+            .collect();
+        self.record((Priority::Notice, message), &text, &account, &status);
         match outcome {
             Outcome::Authenticated => {
                 if secrets
                     .iter()
                     .any(|secret| Policy::compromised(secret.expose_secret(), &self.daemon.list))
                 {
-                    say!(
-                        Priority::Warning,
+                    let text = format!(
                         "the password of {account} is on the list of compromised passwords: \
                          it is to be changed"
+                    );
+                    self.record(
+                        (Priority::Warning, &LOGIN_PASSWORD_COMPROMISED),
+                        &text,
+                        &account,
+                        &[],
                     );
                     notes.push(Note {
                         kind: NoteKind::Error,
@@ -626,14 +724,24 @@ impl Connection<'_> {
         self.state = State::Idle;
         match self.daemon.sessions.start(&account) {
             Ok(()) => {
-                say!(Priority::Notice, "the session of {account} is started");
+                self.record(
+                    (Priority::Notice, &LOGIN_SESSION_STARTED),
+                    &format!("the session of {account} is started"),
+                    &account,
+                    &[],
+                );
                 Reply::Done
             }
             Err(error) => {
-                say!(
-                    Priority::Error,
+                let text = format!(
                     "the session of {account} could not be started: {}",
                     atomos_error::said(&error)
+                );
+                self.record(
+                    (Priority::Error, &LOGIN_SESSION_NOT_STARTED),
+                    &text,
+                    &account,
+                    &[],
                 );
                 Reply::Error(Error::SessionFailed)
             }
@@ -661,10 +769,12 @@ mod tests {
     use std::os::unix::net::UnixStream;
     use std::path::Path;
 
+    use atomos_journal::message::login::{LOGIN_CONNECTION_NOT_ANSWERED, PASSED_OVER};
+    use atomos_journal::{Priority, Recording};
     use atomos_peer::Roots;
     use atomos_secret::SecretString;
 
-    use super::{CHUNK, Frames, HUSHED_FOR, Hush, accounts, identified, kept};
+    use super::{CHUNK, Frames, HUSHED_FOR, Hush, accounts, identified, kept, passed_over};
     use crate::caller::Caller;
     use crate::people::Account;
     use crate::protocol::{Person, PromptStyle};
@@ -723,7 +833,7 @@ mod tests {
     fn a_line_of_a_kind_is_said_once_a_minute_with_how_many_were_not() {
         let hush = Hush::default();
         let start = std::time::Instant::now();
-        assert_eq!(hush.heard(start), Some(String::new()));
+        assert_eq!(hush.heard(start), Some(0));
         // Within the minute: passed over, and counted.
         for second in 1..=3 {
             assert_eq!(
@@ -733,11 +843,11 @@ mod tests {
         }
         // A minute later: said, with the three passed over.
         let later = start + HUSHED_FOR;
-        assert_eq!(
-            hush.heard(later).as_deref(),
-            Some(" (3 more since the last line)")
-        );
-        assert_eq!(hush.heard(later + HUSHED_FOR), Some(String::new()));
+        assert_eq!(hush.heard(later), Some(3));
+        assert_eq!(hush.heard(later + HUSHED_FOR), Some(0));
+        // As the line says it.
+        assert_eq!(passed_over(3), " (3 more since the last line)");
+        assert_eq!(passed_over(0), "");
     }
 
     #[test]
@@ -794,21 +904,22 @@ mod tests {
         }];
         let at = tempfile::tempdir().expect("a directory");
         let hush = Hush::default();
+        let mut judged = Recording::default();
         // Root, where root is this test's own user: whatever session it is
         // in, or none.
         let roots = sessioned(&at.path().join("0"), "user", "login", false);
         assert_eq!(
-            identified(&one, &me, None, (&roots, uid), &hush),
+            identified(&one, &me, None, (&roots, uid), &hush, &mut judged),
             Caller::Root
         );
         let roots = sessioned(&at.path().join("1"), "greeter", "atomos-greeter", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
+            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush, &mut judged),
             Caller::Greeter
         );
         let roots = sessioned(&at.path().join("2"), "user", "atomos-desktop", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
+            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush, &mut judged),
             Caller::Session {
                 account: "me".to_owned()
             }
@@ -817,12 +928,12 @@ mod tests {
         // input method, an app -- and a session of another PAM service.
         let roots = sessioned(&at.path().join("3"), "user", "atomos-desktop", false);
         assert_eq!(
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
+            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush, &mut judged),
             Caller::Other
         );
         let roots = sessioned(&at.path().join("4"), "user", "login", true);
         assert_eq!(
-            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush),
+            identified(&one, &me, Some(uid), (&roots, NO_ROOT), &hush, &mut judged),
             Caller::Other
         );
         // A session of a class nobody answers; and a descriptor the kernel
@@ -834,15 +945,41 @@ mod tests {
                 &me,
                 Some(uid),
                 (&sessioned(&nowhere, "x", "y", true), NO_ROOT),
-                &hush
+                &hush,
+                &mut judged
             ),
             Caller::Other
         );
+        // Of those that could not be judged -- in no session that may ask --
+        // the first is said, and the hush passes over the rest within its
+        // minute.
+        assert_eq!(
+            judged.said(),
+            [LOGIN_CONNECTION_NOT_ANSWERED.name],
+            "{judged:?}"
+        );
+        // A descriptor the kernel names nobody by: said, at info, with how
+        // many were passed over since -- none, its hush being fresh.
         let file = std::fs::File::open("/dev/null").expect("a file");
         let stream = UnixStream::from(std::os::fd::OwnedFd::from(file));
+        let mut journal = Recording::default();
         assert_eq!(
-            identified(&stream, &me, Some(uid), (&roots, NO_ROOT), &hush),
+            identified(
+                &stream,
+                &me,
+                Some(uid),
+                (&roots, NO_ROOT),
+                &Hush::default(),
+                &mut journal
+            ),
             Caller::Other
+        );
+        assert_eq!(journal.said(), [LOGIN_CONNECTION_NOT_ANSWERED.name]);
+        let said = &journal.entries[0];
+        assert_eq!(said.priority, Priority::Info);
+        assert_eq!(
+            said.fields,
+            [(PASSED_OVER.word().to_owned(), "0".to_owned())]
         );
     }
 
