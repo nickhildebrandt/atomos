@@ -6,7 +6,10 @@ Q-616; built as roadmap M22.31's crate; amended the same day by the
 coordinator's disposition of its review: the animation by its duration,
 motion latency in idle scenes, a retimed blank's frame excluded, and the
 commands in the CI folder; their grammar moved into the CI's driver with
-decision 0200's `cargo xtask`, 2026-12-22) · **Measurement:**
+decision 0200's `cargo xtask`, 2026-12-22; the recorder amended
+2026-12-26 by block restwakes's review: one recorder for a caller's own
+events and filters too, and the clock and the buffer given back as its
+start found them) · **Measurement:**
 [0160](../measurements/0160-the-fluidity-harness-on-vkms.md) ·
 **Amended by:** [0343](0343-the-statistics-of-every-measurement.md):
 every percentile by Hyndman and Fan's eighth definition in place of the
@@ -75,7 +78,12 @@ the trace's own clock, in the trace's own order. The prototype instead
 kept its own file stamped by its own clock. At its stop the recorder
 reads the whole `trace` file, with the header that accounts for the
 events written and kept. It then disables and removes what it set and
-gives the buffer back (`free_buffer`). Every step of the stop runs
+gives the buffer and the clock back as its start found them; a stop run
+as a process of its own, as `cargo xtask frametrace stop` is, knows
+nothing of its start's, and gives the buffer back (`free_buffer`) and
+leaves the clock. The same recorder records a caller's own events with
+their filters beside the probes (block restwakes, 2026-12-26: the test
+daemon's `trace-rest`). Every step of the stop runs
 whichever failed before it, and the trace is written out before a
 teardown failure is said: a recording never stays on. A start that fails
 takes away what it had set. No program is run (§3).
