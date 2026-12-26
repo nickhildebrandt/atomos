@@ -158,7 +158,10 @@ const LOCK: &str = "lock";
 ///
 /// Bound over the tree for as long as the programs run and taken away before
 /// the tree is read back, so nothing of it is in any image (Q-103).
-const HANDED: (&str, &str) = ("archives", "var/cache/atomos/packages");
+/// Where in the tree is the module kit's one place for it,
+/// [`atomos_modulekit::sandbox::HANDED`], which the dpkg step gives dpkg the
+/// packages by.
+const HANDED: (&str, &str) = ("archives", atomos_modulekit::sandbox::HANDED.split_at(1).1);
 
 /// What a program asked through [`Sandbox::ask`] said, beside the tree, and
 /// the mark that tells the inside to keep it there rather than log it.

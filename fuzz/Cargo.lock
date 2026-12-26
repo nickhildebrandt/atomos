@@ -1165,7 +1165,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-config",
+ "atomos-error",
  "atomos-graph",
+ "atomos-ingress-definition",
  "atomos-programs",
  "thiserror",
 ]

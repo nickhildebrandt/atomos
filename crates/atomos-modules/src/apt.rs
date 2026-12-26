@@ -89,9 +89,8 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
-use atomos_modulekit::packages::{Built, Chosen, Packages};
+use atomos_modulekit::packages::{BUILT, Built, Installation};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
-use atomos_modulekit::sandbox::{Dpkg, Refusal};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
@@ -121,10 +120,6 @@ const SECURITY: &str = "http://deb.debian.org/debian-security";
 /// `debian-archive-keyring` package of the release ships it, carried by this
 /// module -- never a key that arrived with what it checks (§13).
 const KEYRING: &[u8] = include_bytes!("../data/debian-archive-keyring.pgp");
-
-/// Where the sandbox hands the packages over, as dpkg is given them: the
-/// build's own copy of each ([`atomos_modulekit::sandbox::Sandbox::archives`]).
-const HANDED: &str = "/var/cache/atomos/packages";
 
 /// The policy a maintainer script asks before it starts, stops or restarts a
 /// service, as Debian's `invoke-rc.d` and `deb-systemd-invoke` read it
@@ -193,7 +188,7 @@ const NOT_SHIPPED: &[&str] = &[
     "/etc/group-",
     "/etc/shadow-",
     "/etc/gshadow-",
-    LOCAL_ARCHIVES,
+    BUILT,
     POLICY,
 ];
 
@@ -707,11 +702,6 @@ impl Local {
     }
 }
 
-/// Where a package atomos built is laid for dpkg, and taken away again with
-/// the rest of [`NOT_SHIPPED`]: the directory [`HANDED`] is in, which the
-/// sandbox binds a directory of the build's own over.
-const LOCAL_ARCHIVES: &str = "/var/cache/atomos";
-
 /// Install a package atomos built, as Debian's are installed: by dpkg, in the
 /// sandbox, under the standards above, its maintainer scripts run and the
 /// file it came in taken away again. What it depends on is the caller's to
@@ -735,13 +725,7 @@ pub fn install_local(build: &mut Build<'_>, local: &Local) -> Result<(), Error> 
             ),
         });
     }
-    let file = local.file();
-    let path = format!("{LOCAL_ARCHIVES}/{file}");
-    let before = build.image.by_modules().clone();
-    let laid = build.image.write(&path, &local.deb, 0o644);
-    build.image.by_modules_as_before(before);
-    laid.map_err(|source| Error::tree(ID, format!("laying {file} down"), source))?;
-    as_the_packages(build, Doing::Unpacking(&path))?;
+    as_the_packages(build, Doing::Unpacking(local))?;
     build.image.note_built(Built {
         name: local.name.clone(),
         version: local.version.clone(),
@@ -759,8 +743,8 @@ enum Doing<'a> {
     Laying,
     /// Install these, sorted and each once.
     Installing(&'a [String]),
-    /// Install the package atomos built at this path.
-    Unpacking(&'a str),
+    /// Install this package atomos built.
+    Unpacking(&'a Local),
 }
 
 impl Doing<'_> {
@@ -769,7 +753,9 @@ impl Doing<'_> {
         match self {
             Self::Laying => "laying the root: Debian's essential and required packages".to_owned(),
             Self::Installing(packages) => format!("installing {}", packages.join(", ")),
-            Self::Unpacking(path) => format!("installing {path}, which atomos built"),
+            Self::Unpacking(local) => {
+                format!("installing {BUILT}/{}, which atomos built", local.file())
+            }
         }
     }
 }
@@ -807,57 +793,17 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
 
     // dpkg reaches no network (§15.5). The extractor says what to install,
     // the build fetches each file, held to the hash the verified index
-    // names, and hands it over where dpkg is told to look.
-    let (commands, laid) = match doing {
-        Doing::Unpacking(path) => (
-            vec![Dpkg::Install {
-                archives: vec![path.to_owned()],
-                depends_forced: false,
-            }],
-            Vec::new(),
-        ),
-        Doing::Laying | Doing::Installing(_) => {
-            let packages = build.sandbox.packages().ok_or_else(|| {
-                refused(Refusal(
-                    "this build verified no index of the archive to choose packages from"
-                        .to_owned(),
-                ))
-            })?;
-            // The essential packages to lay as files first -- for the root,
-            // and nothing else -- and the batches dpkg installs, in order.
-            let (essential, batches) = match doing {
-                Doing::Installing(names) => (
-                    Vec::new(),
-                    packages.resolve(build.image, names).map_err(refused)?,
-                ),
-                _ => root(packages).map_err(refused)?,
-            };
-            let files: Vec<_> = essential
-                .iter()
-                .chain(batches.iter().flatten())
-                .map(|chosen| chosen.file.clone())
-                .collect();
-            build.sandbox.fetch(&files).map_err(refused)?;
-            // The essential packages' files, for the root alone -- less what
-            // dpkg's own filters keep out of a package it unpacks.
-            let laid = if essential.is_empty() {
-                Vec::new()
-            } else {
-                let laid = packages.extract(build.image, &essential).map_err(refused)?;
-                filtered(build.image, &laid)?;
-                laid
-            };
-            (commands(&essential, &batches), laid)
-        }
-    };
-    // Every package the step asks for is installed already: dpkg is asked
-    // that none is half-installed, which is what the step stands on, and the
-    // step has run its program as every package step does.
-    let commands = if commands.is_empty() {
-        vec![Dpkg::Audit]
-    } else {
-        commands
-    };
+    // names, and hands it over where dpkg is told to look: the dpkg step's,
+    // which alone runs dpkg. For the root, the essential packages' files
+    // are laid first -- less what dpkg's own filters keep out of a package
+    // it unpacks.
+    let installation = match doing {
+        Doing::Unpacking(local) => Installation::built(build, &local.file(), &local.deb),
+        Doing::Installing(names) => Installation::resolved(build, names),
+        Doing::Laying => Installation::root(build),
+    }
+    .map_err(refused)?;
+    filtered(build.image, installation.laid())?;
     // dpkg's database, empty, where there is none yet -- before the root's
     // first run, as debootstrap begins one: no package ships it.
     if !build.image.exists(status::PATH) {
@@ -885,12 +831,17 @@ fn with_dpkg(build: &mut Build<'_>, doing: Doing<'_>) -> Result<(), Error> {
     // The image is what dpkg left, and what changed is what the filesystem it
     // ran on recorded -- so that the step's cached layer holds what this
     // step did and not a copy of a root filesystem.
-    build
-        .sandbox
-        .dpkg(build.image, &commands, &environment())
-        .map_err(refused)?;
+    // Every package the step asks for may be installed already: then dpkg
+    // is asked that none is half-installed, which is what the step stands
+    // on, and the step has run its program as every package step does.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the package module alone runs the dpkg step, around it the standards every install keeps (§15.5, §7a rule 17)"
+    )]
+    let installed = installation.installed(build.sandbox, build.image);
+    installed.map_err(refused)?;
     // What the extractor laid is dpkg's now, or goes.
-    not_installed(build.image, &laid)?;
+    not_installed(build.image, installation.laid())?;
 
     // A plain package brings programs, and a service runs only through a
     // module (Q-398): the preset applied to the units this run's packages
@@ -976,48 +927,6 @@ fn shipped_since(
             },
         );
     Ok(shipped.chain(linked).collect())
-}
-
-/// What the extractor chose for the root: the essential packages to lay as
-/// files first, and the batches dpkg installs after them, in order.
-fn root(packages: &dyn Packages) -> Result<(Vec<Chosen>, Vec<Vec<Chosen>>), Refusal> {
-    let root = packages.root()?;
-    // dpkg itself is essential: a root without one is no Debian.
-    if root.essential.is_empty() {
-        return Err(Refusal(
-            "the indexes this build verified name no essential package to lay a root of".to_owned(),
-        ));
-    }
-    Ok((root.essential, root.rest))
-}
-
-/// What dpkg runs: the essential packages in one `dpkg --install` that takes
-/// no dependency for granted -- their files are all there, so each one's
-/// scripts find what it needs -- and each batch after them in one of its own,
-/// as debootstrap and mmdebstrap install. Nothing where there is nothing to
-/// install.
-fn commands(essential: &[Chosen], batches: &[Vec<Chosen>]) -> Vec<Dpkg> {
-    let handed = |all: &[Chosen]| {
-        all.iter()
-            .map(|chosen| format!("{HANDED}/{}", chosen.file.file))
-            .collect::<Vec<_>>()
-    };
-    let first = (!essential.is_empty()).then(|| Dpkg::Install {
-        archives: handed(essential),
-        depends_forced: true,
-    });
-    first
-        .into_iter()
-        .chain(
-            batches
-                .iter()
-                .filter(|batch| !batch.is_empty())
-                .map(|batch| Dpkg::Install {
-                    archives: handed(batch),
-                    depends_forced: false,
-                }),
-        )
-        .collect()
 }
 
 /// Take away what the extractor laid that dpkg's filters -- the
@@ -1304,31 +1213,6 @@ fn corrected(path: &str, before: &Entry) -> bool {
         || TO_NOWHERE.iter().any(|root| under(root))
         || (before.content != Content::Directory && EMPTIED.iter().any(|root| beneath(root, path)))
         || CREATED_ON_THE_TARGET.iter().any(|root| under(root))
-}
-
-/// The environment the module fixes (§15.5).
-fn environment() -> BTreeMap<String, String> {
-    [
-        // Absolute paths everywhere else, but dpkg runs maintainer scripts and
-        // those look things up.
-        ("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"),
-        // Nothing may ask a question. A build that stops on one hangs in
-        // somebody's pipeline at three in the morning.
-        ("DEBIAN_FRONTEND", "noninteractive"),
-        ("DEBCONF_NONINTERACTIVE_SEEN", "true"),
-        // No package builds an initramfs in this image. The kernel's own hook
-        // reads this and stops; what this system boots is built here and lives
-        // inside the UKI, so the distribution's would be thirty-six megabytes
-        // nothing ever reads. See `crate::kernel`.
-        ("INITRD", "No"),
-        // One locale, so that what a script prints does not depend on the
-        // machine the build ran on.
-        ("LC_ALL", "C.UTF-8"),
-        ("LANG", "C.UTF-8"),
-    ]
-    .into_iter()
-    .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
-    .collect()
 }
 
 /// What the one step this module contributes does, as the plan and the

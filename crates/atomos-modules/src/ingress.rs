@@ -81,23 +81,21 @@
 //!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
-use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_ingress_definition::attachment::{Attachment, Protection};
-use atomos_ingress_definition::layout::{
-    COMPILER_ARGUMENTS, OBJECT, OBJECT_SHA256, PINS, SOURCE, SOURCES,
-};
+use atomos_ingress_definition::layout::{OBJECT, OBJECT_SHA256, PINS, SOURCE, SOURCES};
 use atomos_ingress_definition::units::{
     ACCOUNT, ASSESSMENT, CLIENTS, PROGRAM, UNIT, cards, device, instance,
 };
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::facility::{Facility, Made, Package};
+use atomos_modulekit::facility::{Environment, Facility, Made, Package};
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
+use atomos_modulekit::recipes::XdpIngress;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
@@ -668,7 +666,7 @@ fn sources_hash() -> [u8; 32] {
 fn key(epoch: u64, packages: &[Package], pinned: &str) -> [u8; 32] {
     let mut key = atomos_cryptography::digest::Framed::new("atomos xdp");
     key.field(&epoch.to_le_bytes()).field(&sources_hash());
-    for argument in COMPILER_ARGUMENTS {
+    for argument in XdpIngress::OPTIONS {
         key.field(argument.as_bytes());
     }
     for package in packages {
@@ -687,11 +685,11 @@ fn compiled(
     build: &Build<'_>,
     pinned: &str,
 ) -> Result<Rootfs, Error> {
-    let mut environment = Rootfs::new();
+    let mut environment = Environment::new();
     {
         let unwritten = Written::default();
         let mut beside = Build {
-            image: &mut environment,
+            image: environment.tree_mut(),
             sources: build.sources,
             sandbox: facility.environment(),
             written: &unwritten,
@@ -700,16 +698,19 @@ fn compiled(
         apt::install(&mut beside, &Request::of(named)?)?;
     }
     facility
-        .holds_only(&environment, packages)
+        .holds_only(environment.tree(), packages)
         .map_err(|refusal| Error::sandboxed(ID, "holding the environment to its key", refusal))?;
     for (name, bytes) in SOURCES {
-        let laid = environment.write(&format!("{WORK}/{name}"), bytes, 0o644);
+        let laid = (environment.tree_mut()).write(&format!("{WORK}/{name}"), bytes, 0o644);
         laid.map_err(|error| Error::tree(ID, format!("laying {name} down"), error))?;
     }
-    facility
-        .run(&mut environment, &commands(), &variables())
-        .map_err(|refusal| Error::sandboxed(ID, "compiling the XDP program", refusal))?;
-    let Some(object) = environment.read(&format!("{WORK}/{COMPILED}")) else {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the XDP program's recipe is this module's to run (§15.11, §7a rule 17)"
+    )]
+    let ran = recipe().run(facility, &mut environment);
+    ran.map_err(|refusal| Error::sandboxed(ID, "compiling the XDP program", refusal))?;
+    let Some(object) = environment.tree().read(&format!("{WORK}/{COMPILED}")) else {
         return Err(unsupported(format!(
             "the compiler made no {COMPILED}, and nothing else is loaded in its place"
         )));
@@ -721,31 +722,18 @@ fn compiled(
     Ok(results)
 }
 
-/// The recipe's commands: the one compile, in the sources' directory so
-/// that the object names its source by its name alone, whatever the
-/// directory is.
+/// The XDP program's recipe ([`atomos_modulekit::recipes::XdpIngress`]),
+/// as this module gives it: Debian's clang, told the recipe's options --
+/// the ones `atomos-ingress` pins with the sources -- over [`SOURCE`] laid
+/// in `/usr/src/atomos-xdp`, into `ingress.o`.
 #[must_use]
-pub fn commands() -> Vec<Vec<String>> {
-    vec![
-        ["env", "-C", WORK, COMPILER]
-            .iter()
-            .chain(COMPILER_ARGUMENTS)
-            .chain(&[SOURCE, "-o", COMPILED])
-            .map(|word| (*word).to_owned())
-            .collect(),
-    ]
-}
-
-/// The environment the compile runs in: fixed, whatever the builder's own.
-fn variables() -> BTreeMap<String, String> {
-    [
-        ("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"),
-        ("LC_ALL", "C.UTF-8"),
-        ("LANG", "C.UTF-8"),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
-    .collect()
+pub fn recipe() -> XdpIngress<'static> {
+    XdpIngress {
+        work: WORK,
+        compiler: COMPILER,
+        source: SOURCE,
+        object: COMPILED,
+    }
 }
 
 /// What this module cannot do, said as its own.
@@ -758,7 +746,6 @@ fn unsupported(problem: String) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
     use std::sync::{Mutex, PoisonError};
 
     use atomos_ingress_definition::layout::{OBJECT, OBJECT_SHA256};
@@ -766,13 +753,14 @@ mod tests {
     use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Chosen, Packages};
+    use atomos_modulekit::recipes::Recipe;
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::step::Step;
     use atomos_modulekit::written::Written;
 
-    use super::{COMPILED, ID, Ingress, LIMIT, WORK, commands, key};
+    use super::{COMPILED, ID, Ingress, LIMIT, WORK, key, recipe};
 
     /// What the stand-in compiler makes: no compile of the sources.
     const COMPILED_BYTES: &[u8] = b"\x7fELF compiled";
@@ -1091,7 +1079,8 @@ mod tests {
             .asked
             .into_inner()
             .unwrap_or_else(PoisonError::into_inner);
-        assert_eq!(asked, commands());
+        let recipe = Recipe::XdpIngress(recipe());
+        assert_eq!(asked, recipe.commands().expect("the compile"));
         assert_eq!(
             workshop
                 .keys
@@ -1374,12 +1363,6 @@ mod tests {
             .expect_err("nothing fetched");
         assert!(source.0.contains("atomos's own"));
         assert!(emptied.packages().is_none());
-        let sandbox: &dyn Sandbox = &emptied;
-        assert!(
-            sandbox
-                .dpkg(&mut Rootfs::new(), &[], &BTreeMap::new())
-                .is_ok()
-        );
         let mut image = Rootfs::new();
         let (sources, written) = (Sources::new("."), Written::default());
         let done = Ingress.run(
@@ -1426,7 +1409,10 @@ mod tests {
 
     #[test]
     fn the_compile_is_one_command_in_the_sources_directory() {
-        let words = commands().concat().join(" ");
+        let words = (Recipe::XdpIngress(recipe()).commands())
+            .expect("the compile")
+            .concat()
+            .join(" ");
         assert_eq!(
             words,
             "env -C /usr/src/atomos-xdp clang-19 -target bpf -mcpu=v3 -O2 -nostdinc -Wall \

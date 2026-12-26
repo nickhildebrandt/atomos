@@ -1820,6 +1820,7 @@ dependencies = [
  "atomos-config",
  "atomos-error",
  "atomos-graph",
+ "atomos-ingress-definition",
  "atomos-programs",
  "atomos-testkit",
  "proptest",

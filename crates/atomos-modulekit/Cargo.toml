@@ -13,9 +13,16 @@ description = "Traits and helpers that modules are written against"
 # module's error names (decision 0290).
 atomos-accounts = { workspace = true }
 atomos-config = { workspace = true }
+# An error made text, said with every cause under it (§5d rule 39): what
+# the kit's steps refuse when the tree will not take what they lay or take
+# out.
+atomos-error = { workspace = true }
 # The order the modules run in, and the cycles that leave none: the one
 # dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
+# The options the XDP program is compiled with, the very ones its object is
+# pinned by: the recipe of the build facility writes them from there.
+atomos-ingress-definition = { workspace = true }
 # The programs of atomos's own a module runs, as the one table of them
 # places each (crates/atomos-programs).
 atomos-programs = { workspace = true }
@@ -25,9 +32,6 @@ thiserror = { workspace = true }
 # A configuration a test hands the registry, as the recommended baseline
 # reads it.
 atomos-config = { features = ["recommended"], workspace = true }
-# An error a test reports, said with every cause under it
-# (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

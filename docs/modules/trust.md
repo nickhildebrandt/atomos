@@ -86,11 +86,15 @@ None.
 ## Hardening
 
 Nothing runs: the bundle and its links are files the module writes. No
-program is run in the build sandbox for them, and the module calls neither
-door that makes a grant (CONTRIBUTING §3): the golden test holds that every
-program its build runs is the package module's dpkg. That no module *could*
-call a door is not held by the compiler yet -- both doors are public -- and
-is the grantdoors block's (roadmap M15.105).
+program is run in the build sandbox for them, and the module could not hand
+the sandbox one: the three doors that make a grant are the module kit's
+alone, so a call from this module does not compile, and each way through
+them -- the dpkg step, a package atomos built, a recipe, the image's cache
+builders' step -- is refused by the `clippy` stage in every file the owner
+table does not grant it, this module's among them (CONTRIBUTING §3,
+roadmap M15.127). What it asks of dpkg is `ca-certificates` by name,
+through the package module. The golden test holds that every program its
+build runs is the package module's dpkg.
 
 ## Tests
 

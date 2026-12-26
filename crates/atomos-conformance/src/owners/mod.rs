@@ -2243,6 +2243,42 @@ mod tests {
         );
     }
 
+    /// Verifies: the image's cache builders run in the build sandbox from
+    /// the engine's stage that makes the image's caches alone: the one way
+    /// through their door, `Cache::made`, is a row of the repository's
+    /// table, refused by Clippy in every file but that stage's and the two
+    /// tests that go through it, so a module's step that calls it fails the
+    /// `clippy` stage, as a call of the dpkg step or of a recipe outside its
+    /// module does. Technique: specification-based. Oracle: specification
+    /// (CONTRIBUTING §3, §15.18; roadmap M15.127).
+    #[test]
+    fn the_cache_builders_step_is_held_to_the_engine_s_stage() {
+        let text =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+                .expect("the table read");
+        let (table, unread) = read(&text);
+        assert_eq!(unread, []);
+        let step = "atomos_modulekit::sandbox::Cache::made";
+        let rows: Vec<_> = table.rows.iter().filter(|row| row.item == step).collect();
+        assert_eq!(rows.len(), 1, "one row holds {step}");
+        assert_eq!(rows[0].kind, Kind::Method);
+        assert_eq!(
+            rows[0].owners,
+            [
+                "crates/atomos-engine/src/image_caches/mod.rs",
+                "crates/atomos-engine/tests/sandbox.rs",
+                "crates/atomos-modulekit/src/sandbox.rs",
+            ]
+        );
+        assert!(
+            clippy_entries(&table).contains(&format!(
+                "{{ path = \"{step}\", reason = \"{}\", allow-invalid = true }}",
+                rows[0].reason
+            )),
+            "Clippy refuses {step} wherever no lift stands"
+        );
+    }
+
     /// Verifies: REQ-CI-57. Technique: specification-based. Oracle:
     /// specification (CONTRIBUTING §14). GLib and each binding built on it,
     /// every one of which gives its dependents GLib's main context, are rows

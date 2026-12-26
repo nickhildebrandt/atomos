@@ -20,24 +20,45 @@
 //! tree. A module that wanted to run a program would be another exception,
 //! argued on its own.
 //!
-//! What a grant runs is held by construction, not by a list:
+//! Who runs a program, and what it runs, is held by the compiler and the
+//! `clippy` stage: which crate by the compiler, which file by Clippy's
+//! refusals, what a granted file does under its lift by review.
 //! [`Sandbox::run`] and [`Sandbox::ask`] take nothing of what to run but a
-//! [`Grant`], which holds the commands and their variables, which only this
-//! crate makes, and only at the three doors that are the grants --
-//! [`dpkg`](trait.Sandbox.html#method.dpkg), the image's own `dpkg` with one
-//! of the closed set of [`Dpkg`]'s and no other program;
-//! [`caches`](trait.Sandbox.html#method.caches), the image's own cache
-//! builders, the closed set of [`Cache`]'s; and the facility's
-//! [`run`](../facility/trait.Facility.html#method.run) and
-//! [`ask`](../facility/trait.Facility.html#method.ask), the commands they
-//! are given in the tree they are given. No crate makes a grant of commands
-//! of its own, and a sandbox that passes a grant on passes on what it was
-//! made for. *Who* calls a door the type does not hold yet: all three are
-//! public, so any module could install any package through `dpkg`, run the
-//! cache builders, or run any commands on any tree, the image's too,
-//! through the facility's door. Until the compiler closes the doors to their
-//! holders (the grantdoors block), that is the review's, and the facility's
-//! check of what an environment holds.
+//! [`Grant`] -- the commands and their variables -- which only this crate
+//! makes, and only at its three doors, which only this crate calls:
+//!
+//! - `dyn Sandbox::dpkg`, the image's own `dpkg` with one of the closed set
+//!   of what it is asked, called by the dpkg step alone
+//!   ([`crate::packages::Installation::installed`]): a package a verified
+//!   index names, handed over by the sandbox at [`HANDED`]; a package
+//!   atomos built, laid by the step at its own place; or an audit;
+//! - `dyn Sandbox::caches`, the image's own cache builders, the closed set
+//!   of [`Cache`], called by their step alone ([`Cache::made`]), which is
+//!   given the finished tree and names no program: each of the seven the
+//!   tree holds runs from its path in the tree, with the arguments the
+//!   type fixes, and a path none of those that ran declares stops the
+//!   build;
+//! - the facility's `run` and `ask`, called by the closed list of recipes
+//!   alone ([`crate::recipes`]): the commands each writes there, in an
+//!   [`Environment`](crate::facility::Environment), a type the image is
+//!   not -- which stops a mistake, not a swap: its tree is handed out
+//!   mutably, so a granted file could exchange it for the image's.
+//!
+//! A module calls none of the doors -- each is `pub(crate)`, so a call from
+//! another crate does not compile (the doc tests on [`Grant`] and
+//! [`crate::facility::Facility`]) -- and the one way through each is held
+//! to the files the owner table grants it (`ci/owners.tsv`, Clippy's
+//! `disallowed-methods`, CONTRIBUTING §7a rule 17): the dpkg step to the
+//! package module, each recipe to the module whose recipe it is, and the
+//! cache builders' step to the engine's stage that makes the image's
+//! caches. A sandbox that passes a grant on passes on what it was made
+//! for. What is left to review is code that reaches a granted program as
+//! data: a package atomos built carries maintainer scripts its module
+//! wrote, until such a package leaves the image with decision 0300's base
+//! layer (roadmap M24.3); a recipe's sources run as its build runs them,
+//! held to the digest its module pins; and dpkg, the scripts and the cache
+//! builders read and run what the image holds, which modules write
+//! (CONTRIBUTING §3).
 //!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
@@ -53,6 +74,11 @@ use crate::rootfs::Rootfs;
 /// module's grant (§15.5) -- never the build machine's, and never from a
 /// `PATH`.
 pub const DPKG: &str = "/usr/bin/dpkg";
+
+/// Where the sandbox hands the packages its programs install over, in the
+/// tree they run on: the build's own copy of each, bound over this place
+/// ([`Sandbox::archives`]), and what dpkg is given them by.
+pub const HANDED: &str = "/var/cache/atomos/packages";
 
 /// The variable a program reads the moment to stamp what it makes with, as
 /// the reproducible-builds specification names it.
@@ -116,8 +142,8 @@ const ICON_THEMES: &str = "/usr/share/icons";
 /// libraries it scanned, which in the build sandbox are a tree's that will
 /// not exist again, and which nothing but `ldconfig` reads. glibc's
 /// `ldconfig` writes it whatever it is told (elf/ldconfig.c,
-/// `save_aux_cache`), beside the linker's cache; the build takes it out
-/// again.
+/// `save_aux_cache`), beside the linker's cache; [`Cache::made`] takes
+/// it out again.
 pub const LIBRARIES_AUXILIARY: &str = "/var/cache/ldconfig/aux-cache";
 
 impl Cache {
@@ -235,21 +261,63 @@ impl Cache {
             Self::PixbufLoaders => path == format!("{}/loaders.cache", &PIXBUF_LOADERS[1..]),
         }
     }
+
+    /// The image's caches made over `image`, the finished tree, by its own
+    /// cache builders in `sandbox`: the step of the build's end, and the one
+    /// way to its door (§15.18), given the sandbox, the tree and the moment and
+    /// no program -- each program's path in the tree and its arguments are this
+    /// type's, and the owner table holds the step to the engine's stage that
+    /// makes the image's caches (`ci/owners.tsv`, CONTRIBUTING §7a rule 17), so
+    /// that what runs is the finished image's own builders. Each of the seven
+    /// that [runs in](Cache::runs_in) the tree runs once, in order, with
+    /// [`SOURCE_DATE_EPOCH`] at `epoch` where the build has one, over the tree
+    /// at the times it ships with ([`Grant::at_shipped_times`]), and the tree
+    /// is held to what each that ran declares it writes ([`Cache::writes`]).
+    /// Where `ldconfig` ran, its auxiliary cache ([`LIBRARIES_AUXILIARY`]) is
+    /// taken out again, as the package module empties `/var/cache/ldconfig`
+    /// after an install; a file or a link in the place of its directory stops
+    /// the build, named. Answers which ran.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`]: a builder could not run, a path changed that none of
+    /// those that ran declares (the build stops, naming it), or the
+    /// auxiliary cache could not be taken out.
+    pub fn made(
+        sandbox: &dyn Sandbox,
+        image: &mut Rootfs,
+        epoch: Option<u64>,
+    ) -> Result<Vec<Self>, Refusal> {
+        let ran = sandbox.caches(image, epoch)?;
+        if ran.contains(&Self::Libraries) {
+            image.remove(LIBRARIES_AUXILIARY).map_err(|error| {
+                Refusal(format!(
+                    "the linker's auxiliary cache, {LIBRARIES_AUXILIARY}, could not be taken out \
+                     after ldconfig ran: {}",
+                    atomos_error::said(&error)
+                ))
+            })?;
+        }
+        Ok(ran)
+    }
 }
 
 /// What the package module asks of [`DPKG`]: the closed set of its grant
 /// (§15.5), each with the options the package module fixes, so that no
-/// argument a caller passes is an option of dpkg's.
+/// argument a caller passes is an option of dpkg's. This crate's alone:
+/// the dpkg step ([`crate::packages::Installation`]) makes each.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Dpkg {
-    /// `dpkg --install --force-confold` of `archives`, each by its absolute
-    /// path -- with `--force-depends` where `depends_forced`, for the
-    /// essential packages, which depend on each other in a circle: keeping
-    /// a configuration file this project wrote before the package arrived,
-    /// which dpkg does anyway when nobody can be asked, said so that it is
-    /// a decision and not a default nobody wrote down.
+pub(crate) enum Dpkg {
+    /// `dpkg --install --force-confold` of `archives`, each by the absolute
+    /// path the dpkg step put it at -- with `--force-depends` where
+    /// `depends_forced`, for the essential packages, which depend on each
+    /// other in a circle: keeping a configuration file this project wrote
+    /// before the package arrived, which dpkg does anyway when nobody can be
+    /// asked, said so that it is a decision and not a default nobody wrote
+    /// down.
     Install {
-        /// The packages' files, where the sandbox hands them over.
+        /// The packages' files, where the sandbox handed them over or the
+        /// step laid them.
         archives: Vec<String>,
         /// Whether a package is installed before what it depends on.
         depends_forced: bool,
@@ -260,12 +328,7 @@ pub enum Dpkg {
 
 impl Dpkg {
     /// The command line, [`DPKG`] first.
-    ///
-    /// # Errors
-    ///
-    /// An archive not named by its absolute path, which dpkg could take for
-    /// an option.
-    fn command(&self) -> Result<Vec<String>, Refusal> {
+    fn command(&self) -> Vec<String> {
         let mut command = vec![DPKG.to_owned()];
         match self {
             Self::Install {
@@ -276,33 +339,26 @@ impl Dpkg {
                 if *depends_forced {
                     command.push("--force-depends".to_owned());
                 }
-                for archive in archives {
-                    if !archive.starts_with('/') {
-                        return Err(Refusal(format!(
-                            "dpkg is given a package by its absolute path, and {archive:?} is \
-                             none"
-                        )));
-                    }
-                    command.push(archive.clone());
-                }
+                command.extend(archives.iter().cloned());
             }
             Self::Audit => command.push("--audit".to_owned()),
         }
-        Ok(command)
+        command
     }
 }
 
 /// The grant a program runs under in the build sandbox: what
 /// [`Sandbox::run`] and [`Sandbox::ask`] take, and all they take of what to
 /// run -- the commands and their variables are the grant's, made by this
-/// crate alone at the door each holder's grant is:
-/// [`dpkg`](trait.Sandbox.html#method.dpkg) for the package module, the
-/// image's dpkg with one of the closed set of [`Dpkg`]'s; the facility's
-/// [`run`](../facility/trait.Facility.html#method.run) and
-/// [`ask`](../facility/trait.Facility.html#method.ask) for the build
-/// facility, in the environment it gives. A sandbox that passes on the
-/// grant it is given passes on those commands and no others, and keeps
-/// none: it is lent, never handed over.
+/// crate alone, at its three doors, which this crate alone calls: `dpkg`
+/// for the package module, the image's dpkg with one of the closed set of
+/// what it is asked, from the dpkg step ([`crate::packages::Installation`]);
+/// `caches` for the build's end, the image's cache builders of the closed
+/// set of [`Cache`], from their step ([`Cache::made`]); the facility's
+/// `run` and `ask` for the build facility, from the closed list of recipes
+/// ([`crate::recipes`]), in the environment it gives. A sandbox
+/// that passes on the grant it is given passes on those commands and no
+/// others, and keeps none: it is lent, never handed over.
 ///
 /// Another crate names it, and reads it:
 ///
@@ -319,10 +375,9 @@ impl Dpkg {
 /// ```
 ///
 /// but cannot make one, of its own commands or of a holder's -- a grant for
-/// a program of a crate's own choosing does not compile (which door it may
-/// call is not held here: see the module's documentation):
+/// a program of a crate's own choosing does not compile:
 ///
-/// ```compile_fail
+/// ```compile_fail,E0451
 /// use std::collections::BTreeMap;
 /// use atomos_modulekit::sandbox::{Grant, Holder};
 ///
@@ -331,6 +386,31 @@ impl Dpkg {
 ///     commands: vec![vec!["/bin/sh".to_owned()]],
 ///     variables: BTreeMap::new(),
 /// };
+/// ```
+///
+/// nor have the package module's door make one -- dpkg, with whatever a
+/// module would hand it, does not compile outside this crate, whose dpkg
+/// step alone calls it:
+///
+/// ```compile_fail,E0624
+/// use std::collections::BTreeMap;
+/// use atomos_modulekit::rootfs::Rootfs;
+/// use atomos_modulekit::sandbox::{Refusing, Sandbox};
+///
+/// let sandbox: &dyn Sandbox = &Refusing;
+/// let _ = sandbox.dpkg(&mut Rootfs::new(), &[], &BTreeMap::new());
+/// ```
+///
+/// nor run the image's cache builders but through their step -- the build's
+/// end's door, over whatever tree a crate would hand it, does not compile
+/// outside this crate, whose [`Cache::made`] alone calls it:
+///
+/// ```compile_fail,E0624
+/// use atomos_modulekit::rootfs::Rootfs;
+/// use atomos_modulekit::sandbox::{Refusing, Sandbox};
+///
+/// let sandbox: &dyn Sandbox = &Refusing;
+/// let _ = sandbox.caches(&mut Rootfs::new(), None);
 /// ```
 #[derive(Debug, PartialEq, Eq)]
 pub struct Grant {
@@ -567,13 +647,13 @@ impl dyn Sandbox + '_ {
     /// Run [`DPKG`] in the image, once for each of `asked`, with
     /// `variables`: the package module's door, and the one program, with
     /// the closed set of what is asked of it, its grant is for (§15.5). The
-    /// image is what dpkg left, as for [`Sandbox::run`].
+    /// image is what dpkg left, as for [`Sandbox::run`]. This crate's alone:
+    /// the dpkg step ([`crate::packages::Installation`]) calls it.
     ///
     /// # Errors
     ///
-    /// As [`Sandbox::run`]; and, before anything runs, an archive not named
-    /// by its absolute path.
-    pub fn dpkg(
+    /// As [`Sandbox::run`].
+    pub(crate) fn dpkg(
         &self,
         image: &mut Rootfs,
         asked: &[Dpkg],
@@ -581,7 +661,7 @@ impl dyn Sandbox + '_ {
     ) -> Result<(), Refusal> {
         let grant = Grant {
             holder: Holder::PackageModule,
-            commands: asked.iter().map(Dpkg::command).collect::<Result<_, _>>()?,
+            commands: asked.iter().map(Dpkg::command).collect(),
             variables: variables.clone(),
         };
         self.run(image, &grant)
@@ -594,14 +674,19 @@ impl dyn Sandbox + '_ {
     /// build's end's door, and the closed set of its grant (§15.18). The
     /// image is what they left, as for [`Sandbox::run`], held to what each
     /// that ran declares it writes ([`Cache::writes`]). Answers which ran;
-    /// where `ldconfig` did, its auxiliary cache is the caller's to take
-    /// out ([`LIBRARIES_AUXILIARY`]).
+    /// where `ldconfig` did, its auxiliary cache is left for the step to
+    /// take out ([`LIBRARIES_AUXILIARY`]). This crate's alone: the cache
+    /// builders' step ([`Cache::made`]) calls it.
     ///
     /// # Errors
     ///
     /// As [`Sandbox::run`]; and a path changed that none of the builders
     /// that ran declares, named: the build stops.
-    pub fn caches(&self, image: &mut Rootfs, epoch: Option<u64>) -> Result<Vec<Cache>, Refusal> {
+    pub(crate) fn caches(
+        &self,
+        image: &mut Rootfs,
+        epoch: Option<u64>,
+    ) -> Result<Vec<Cache>, Refusal> {
         let ran: Vec<Cache> = Cache::ALL
             .into_iter()
             .filter(|cache| cache.runs_in(image))
@@ -666,6 +751,10 @@ impl Sandbox for Refusing {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the cache builders' step's own tests run it, in sandboxes that record what they are asked (§7a rule 17)"
+)]
 mod tests {
     use std::collections::BTreeMap;
     use std::sync::Mutex;
@@ -763,37 +852,6 @@ mod tests {
             )]
         );
         assert_eq!(DPKG, "/usr/bin/dpkg");
-    }
-
-    /// Verifies: an archive dpkg could take for an option is refused, and
-    /// nothing runs. Technique: error guessing -- an option given as a
-    /// package's file. Oracle: dpkg's command line, on which an argument
-    /// that begins with `-` is an option.
-    #[test]
-    fn an_archive_not_named_by_its_absolute_path_is_refused_before_anything_runs() {
-        let willing = Willing::default();
-        let sandbox: &dyn Sandbox = &willing;
-        let Err(Refusal(why)) = sandbox.dpkg(
-            &mut Rootfs::new(),
-            &[
-                Dpkg::Audit,
-                Dpkg::Install {
-                    archives: vec!["--pre-invoke=/bin/sh".to_owned()],
-                    depends_forced: false,
-                },
-            ],
-            &BTreeMap::new(),
-        ) else {
-            panic!("an option ran as a package");
-        };
-        assert_eq!(
-            why,
-            "dpkg is given a package by its absolute path, and \"--pre-invoke=/bin/sh\" is none"
-        );
-        assert_eq!(
-            willing.ran.into_inner().expect("nothing else holds it"),
-            Vec::<Ran>::new()
-        );
     }
 
     /// Verifies: each grant says whose it is, in the build's words, and
@@ -1164,7 +1222,7 @@ mod tests {
         assert!(image.exists("/var/cache/fontconfig/abc-le64.cache-9"));
         assert!(
             image.exists(LIBRARIES_AUXILIARY),
-            "the auxiliary cache is the caller's to take out"
+            "the auxiliary cache is the step's to take out"
         );
 
         let beside = Building {
@@ -1208,5 +1266,114 @@ mod tests {
         let before = image.len();
         assert!(sandbox.caches(&mut image, None).is_err());
         assert_eq!(image.len(), before);
+    }
+
+    /// Verifies: the cache builders' step, given the finished tree and no
+    /// program, runs through the build's end's door exactly what the door
+    /// runs, dated, keeps each cache, and takes the linker's auxiliary cache out
+    /// where `ldconfig` ran -- and only there: a file in its place where
+    /// `ldconfig` did not run is no cache of this build's, and stays.
+    /// Technique: equivalence classes, `ldconfig` among those that ran or
+    /// not. Oracle: CONTRIBUTING §15.18; glibc's `ldconfig`, which writes
+    /// the auxiliary cache whatever it is told (elf/ldconfig.c,
+    /// `save_aux_cache`).
+    #[test]
+    fn the_cache_builders_step_runs_the_door_and_takes_the_linker_s_auxiliary_cache_out() {
+        let building = Building {
+            paths: vec![
+                "/etc/ld.so.cache",
+                LIBRARIES_AUXILIARY,
+                "/usr/share/icons/hicolor/icon-theme.cache",
+            ],
+            under: Mutex::new(None),
+        };
+        let mut image = finished();
+        let ran = Cache::made(&building, &mut image, Some(1_796_774_400)).expect("made");
+        assert_eq!(ran, Cache::ALL);
+        assert_eq!(
+            *building.under.lock().expect("nothing else holds it"),
+            Some((Holder::CacheBuilders, true))
+        );
+        assert_eq!(image.read("/etc/ld.so.cache"), Some(&b"built"[..]));
+        assert_eq!(
+            image.read("/usr/share/icons/hicolor/icon-theme.cache"),
+            Some(&b"built"[..])
+        );
+        assert!(!image.exists(LIBRARIES_AUXILIARY), "taken out");
+        assert!(
+            image.exists("/var/cache/ldconfig"),
+            "its directory, as libc-bin ships it, stays"
+        );
+
+        // What the step runs is the door's, command for command, under the
+        // same grant, dated with the moment it is given.
+        let through_step = Willing::default();
+        Cache::made(&through_step, &mut finished(), Some(1_796_774_400)).expect("made");
+        let through_door = Willing::default();
+        let door: &dyn Sandbox = &through_door;
+        door.caches(&mut finished(), Some(1_796_774_400))
+            .expect("ran");
+        let step_ran = through_step
+            .ran
+            .into_inner()
+            .expect("nothing else holds it");
+        assert_eq!(
+            step_ran,
+            through_door
+                .ran
+                .into_inner()
+                .expect("nothing else holds it")
+        );
+        assert_eq!(
+            step_ran[0].2,
+            BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "1796774400".to_owned())])
+        );
+
+        // No linker's configuration: ldconfig does not run, and what is in
+        // its auxiliary cache's place stays.
+        let mut image = finished();
+        image.remove(Cache::Libraries.source()).expect("taken out");
+        image
+            .write(LIBRARIES_AUXILIARY, b"inodes", 0o644)
+            .expect("written");
+        let icons = Building {
+            paths: vec!["/usr/share/icons/hicolor/icon-theme.cache"],
+            under: Mutex::new(None),
+        };
+        let ran = Cache::made(&icons, &mut image, None).expect("made");
+        assert!(!ran.contains(&Cache::Libraries), "{ran:?}");
+        assert_eq!(image.read(LIBRARIES_AUXILIARY), Some(&b"inodes"[..]));
+    }
+
+    /// Verifies: the step says what stopped it, in the build's words: the
+    /// door's refusal as the door said it, and an auxiliary cache that
+    /// cannot be taken out, named. Technique: fault injection, a sandbox
+    /// that refuses and a file in the place of ldconfig's directory.
+    /// Oracle: CONTRIBUTING §6a, every failure named.
+    #[test]
+    fn the_cache_builders_step_names_what_stopped_it() {
+        let mut image = finished();
+        let before = image.len();
+        let Err(Refusal(why)) = Cache::made(&Refusing, &mut image, None) else {
+            panic!("a build with no sandbox made the image's caches");
+        };
+        assert!(why.contains("so /usr/sbin/ldconfig cannot be run"), "{why}");
+        assert_eq!(image.len(), before, "the image as it was");
+
+        let mut image = finished();
+        image.remove("/var/cache/ldconfig").expect("taken out");
+        image
+            .write("/var/cache/ldconfig", b"no directory", 0o644)
+            .expect("written");
+        let Err(Refusal(why)) = Cache::made(&Willing::default(), &mut image, None) else {
+            panic!("an auxiliary cache below a file was taken out");
+        };
+        assert!(
+            why.starts_with(
+                "the linker's auxiliary cache, /var/cache/ldconfig/aux-cache, could not be \
+                 taken out after ldconfig ran: "
+            ),
+            "{why}"
+        );
     }
 }

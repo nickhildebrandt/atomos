@@ -153,6 +153,12 @@ Recorded here as well, because the same morning's answers carry it (see
   redesigned by the block releasedocument (M14.1).
 - The CONTRIBUTING rule that `atomos-modulekit` knows no concrete module
   stays, for the inside's sake: it is what lets a module be added beside
-  the others without changing the kit.
+  the others without changing the kit. **Amended 2026-12-25** (the
+  coordinator, ruling on the grantdoors review, finding 1; roadmap
+  M15.127): the kit names the closed list of what a build may run -- the
+  recipes of the build facility (`atomos_modulekit::recipes`) -- since
+  sealing that list there is what the compiler holds; it knows no module
+  beyond that. A new thing built from source edits that list, and that is
+  intended: the list is what a reviewer reads.
 - Reversal costs nothing built: no code, schema or dependency existed for
   plugins or WebAssembly when this was decided.

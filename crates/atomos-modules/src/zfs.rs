@@ -68,19 +68,20 @@
 //! [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io::Write as _;
 
 use atomos_config::schema::Config;
 use atomos_config::schema::storage::ZED_RUNTIME;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
-use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
+use atomos_modulekit::facility::{Environment, Facility, Made, Package, Pinned};
 use atomos_modulekit::limit::Limit;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::migration::names::Name;
 use atomos_modulekit::migration::{Component, Migrations};
 use atomos_modulekit::module::{Error, Module, ModuleId};
+use atomos_modulekit::recipes::OpenZfs;
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::step::Step;
 use atomos_modulekit::written::Written;
@@ -360,6 +361,10 @@ impl Module for Zfs {
         let package = packaged(facility, &results, &kernel)?;
         let bytes = package.deb().len();
         apt::install(build, &Request::of(DEPENDS)?)?;
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the package this module built is installed by the dpkg step (§15.5, §7a rule 17)"
+        )]
         apt::install_local(build, &package)?;
         let said = format!(
             "zfs: OpenZFS {VERSION} for {kernel}, {from} in {:.1} s ({}), installed as {} of \
@@ -435,11 +440,11 @@ fn built(
     build: &Build<'_>,
 ) -> Result<Rootfs, Error> {
     let refused = |doing: &'static str| move |refusal| Error::sandboxed(ID, doing, refusal);
-    let mut environment = Rootfs::new();
+    let mut environment = Environment::new();
     {
         let unwritten = Written::default();
         let mut beside = Build {
-            image: &mut environment,
+            image: environment.tree_mut(),
             sources: build.sources,
             sandbox: facility.environment(),
             written: &unwritten,
@@ -447,7 +452,7 @@ fn built(
         apt::lay_environment(&mut beside, named)?;
     }
     facility
-        .holds_only(&environment, packages)
+        .holds_only(environment.tree(), packages)
         .map_err(refused("holding the environment to its key"))?;
     let (url, checksums) = (
         release_url(),
@@ -456,13 +461,18 @@ fn built(
     let tarball = facility
         .source(&pinned(&url, &checksums))
         .map_err(refused("fetching OpenZFS"))?;
-    let laid = environment.write(&format!("{WORK}/{}", tarball_name()), &tarball, 0o644);
+    let laid =
+        (environment.tree_mut()).write(&format!("{WORK}/{}", tarball_name()), &tarball, 0o644);
     laid.map_err(|source| Error::tree(ID, "laying the release down", source))?;
-    let (common, object) = header_trees(&environment, &headers_of(packages)?)?;
-    facility
-        .run(&mut environment, &commands(&common, &object), &variables())
-        .map_err(|refusal| Error::sandboxed(ID, format!("building OpenZFS {VERSION}"), refusal))?;
-    results(&environment)
+    let (common, object) = header_trees(environment.tree(), &headers_of(packages)?)?;
+    let (tarball, unpacked) = (tarball_name(), unpacked());
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "OpenZFS's recipe is this module's to run (§15.11, §7a rule 17)"
+    )]
+    let ran = recipe((&tarball, &unpacked), (&common, &object)).run(facility, &mut environment);
+    ran.map_err(|refusal| Error::sandboxed(ID, format!("building OpenZFS {VERSION}"), refusal))?;
+    results(environment.tree())
 }
 
 /// The release at `url`, as atomos pins it, and its list of checksums at
@@ -525,92 +535,30 @@ fn header_trees(environment: &Rootfs, kernel: &str) -> Result<(String, String), 
     Ok((common, object))
 }
 
-/// The recipe's fixed commands: unpack, configure, compile, install the
-/// programs stripped into [`OUT`], strip the two modules of what they carry
-/// for a debugger and put them beside, and take the build tree away so that
-/// only the results come back out of the sandbox.
-fn commands(common: &str, object: &str) -> Vec<Vec<String>> {
-    let source = format!("{WORK}/zfs-{VERSION}");
-    let jobs = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-    let owned = |command: &[&str]| -> Vec<String> {
-        command.iter().map(|part| (*part).to_owned()).collect()
-    };
-    let mut configure = owned(&["env", "-C", &source, "./configure"]);
-    configure.extend(owned(&[
-        "--prefix=/usr",
-        "--sysconfdir=/etc",
-        "--localstatedir=/var",
-        &format!("--runstatedir=/run/{ZED_RUNTIME}"),
-        "--bindir=/usr/bin",
-        "--sbindir=/usr/sbin",
-        "--libdir=/usr/lib/x86_64-linux-gnu",
-        "--with-config=all",
-        &format!("--with-linux={common}"),
-        &format!("--with-linux-obj={object}"),
-        "--with-udevdir=/usr/lib/udev",
-        "--with-mounthelperdir=/usr/sbin",
-        "--with-systemdunitdir=/usr/lib/systemd/system",
-        "--with-systemdpresetdir=/usr/lib/systemd/system-preset",
-        "--with-systemdgeneratordir=/usr/lib/systemd/system-generators",
-        "--with-systemdmodulesloaddir=/usr/lib/modules-load.d",
-        "--enable-systemd",
-        "--disable-sysvinit",
-        "--disable-pyzfs",
-    ]));
-    let modules: Vec<String> = KERNEL_MODULES
-        .iter()
-        .map(|name| format!("{source}/module/{name}.ko"))
-        .collect();
-    let mut strip = owned(&["strip", "--strip-debug"]);
-    strip.extend(modules.iter().cloned());
-    let mut put = owned(&[
-        "install",
-        "-D",
-        "-m",
-        "0644",
-        "-t",
-        &format!("{OUT}/{MODULES}"),
-    ]);
-    put.extend(modules);
-    vec![
-        owned(&[
-            "tar",
-            "--no-same-owner",
-            "-xzf",
-            &format!("{WORK}/{}", tarball_name()),
-            "-C",
-            WORK,
-        ]),
-        configure,
-        owned(&["make", "-s", "-C", &source, &format!("-j{jobs}")]),
-        owned(&[
-            "make",
-            "-s",
-            "-C",
-            &source,
-            "install-strip",
-            &format!("DESTDIR={OUT}"),
-        ]),
-        strip,
-        put,
-        owned(&["rm", "-rf", &source, &format!("{WORK}/{}", tarball_name())]),
-    ]
+/// OpenZFS's recipe ([`atomos_modulekit::recipes::OpenZfs`]), as this
+/// module gives it: the release, `tarball`, unpacked to `unpacked` in
+/// [`WORK`], built against the kernel's header trees `headers` -- the
+/// common sources and the architecture's build objects -- its programs
+/// installed into [`OUT`] and its kernel modules put under [`MODULES`]
+/// there, its event daemon's state below [`ZED_RUNTIME`], dated by the
+/// release.
+fn recipe<'a>((tarball, unpacked): (&'a str, &'a str), headers: (&'a str, &'a str)) -> OpenZfs<'a> {
+    OpenZfs {
+        work: WORK,
+        tarball,
+        unpacked,
+        out: OUT,
+        aside: MODULES,
+        kernel_modules: KERNEL_MODULES,
+        headers,
+        runtime: ZED_RUNTIME,
+        released: RELEASED,
+    }
 }
 
-/// The environment the recipe's commands run in: fixed, whatever the
-/// builder's own, and dated by the release rather than by the archive.
-fn variables() -> BTreeMap<String, String> {
-    [
-        ("PATH", "/usr/sbin:/usr/bin:/sbin:/bin"),
-        ("LC_ALL", "C.UTF-8"),
-        ("LANG", "C.UTF-8"),
-        ("KBUILD_BUILD_USER", "atomos"),
-        ("KBUILD_BUILD_HOST", "atomos"),
-    ]
-    .into_iter()
-    .map(|(name, value)| (name.to_owned(), value.to_owned()))
-    .chain([("SOURCE_DATE_EPOCH".to_owned(), RELEASED.to_string())])
-    .collect()
+/// The directory the release unpacks to.
+fn unpacked() -> String {
+    format!("zfs-{VERSION}")
 }
 
 /// What the build left under [`OUT`]: the two modules under [`MODULES`], and
@@ -762,6 +710,10 @@ fn unsupported(problem: String) -> Error {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the module's tests install the package it built, as the module does (§7a rule 17)"
+)]
 mod tests {
     use std::collections::BTreeMap;
     use std::io::Read as _;
@@ -772,6 +724,7 @@ mod tests {
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::{Error, Module};
     use atomos_modulekit::packages::{Built, Chosen, Packages};
+    use atomos_modulekit::recipes::Recipe;
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
     use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
     use atomos_modulekit::sources::Sources;
@@ -779,8 +732,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        KEY, KEY_SHA256, OUT, PACKAGE, RELEASED, VERSION, Zfs, commands, compressed, environment,
-        key, packaged, postinst, results, variables,
+        KEY, KEY_SHA256, OUT, PACKAGE, RELEASED, VERSION, Zfs, compressed, environment, key,
+        packaged, postinst, recipe, results, tarball_name, unpacked,
     };
 
     /// The kernel every case builds for.
@@ -1291,12 +1244,17 @@ mod tests {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
+        let (tarball, unpacked) = (tarball_name(), unpacked());
+        let object = format!("/usr/src/linux-headers-{KERNEL}");
+        let headers = (
+            "/usr/src/linux-headers-6.12.121+deb13-common",
+            object.as_str(),
+        );
+        let recipe = Recipe::OpenZfs(recipe((&tarball, &unpacked), headers));
         assert_eq!(
             compiled,
-            commands(
-                "/usr/src/linux-headers-6.12.121+deb13-common",
-                &format!("/usr/src/linux-headers-{KERNEL}")
-            )
+            recipe.commands().expect("OpenZFS's commands"),
+            "the recipe's commands, and nothing else"
         );
         assert_eq!(
             workshop
@@ -1673,10 +1631,10 @@ mod tests {
             &local(VERSION, &super::release_url()),
         )
         .expect_err("nowhere to lay it");
+        let said = atomos_error::said(&refused);
         assert!(
-            refused.to_string().contains("laying atomos-openzfs"),
-            "{}",
-            atomos_error::said(&refused)
+            said.contains("laying /var/cache/atomos/atomos-openzfs_2.4.5_amd64.deb: "),
+            "{said}"
         );
         // Nor one dpkg refused.
         let refusing = Machine {
@@ -1954,7 +1912,9 @@ mod tests {
 
     #[test]
     fn the_recipe_unpacks_configures_builds_strips_and_takes_its_tree_away() {
-        let run = commands("/common", "/object");
+        let (tarball, unpacked) = (tarball_name(), unpacked());
+        let recipe = Recipe::OpenZfs(recipe((&tarball, &unpacked), ("/common", "/object")));
+        let run = recipe.commands().expect("OpenZFS's commands");
         let words: Vec<&str> = run.iter().map(|command| command[0].as_str()).collect();
         assert_eq!(
             words,
@@ -1974,8 +1934,21 @@ mod tests {
         );
         assert!(!run.concat().iter().any(|word| word == "modules_install"));
         assert_eq!(
-            variables().get("SOURCE_DATE_EPOCH"),
+            recipe.variables().get("SOURCE_DATE_EPOCH"),
             Some(&RELEASED.to_string())
+        );
+        // The release, where the module lays it, and the tree it unpacks
+        // to, taken away again.
+        assert_eq!(
+            run[0][3],
+            format!("/usr/src/atomos-zfs/zfs-{VERSION}.tar.gz")
+        );
+        assert_eq!(
+            run[6][2..],
+            [
+                format!("/usr/src/atomos-zfs/zfs-{VERSION}"),
+                format!("/usr/src/atomos-zfs/zfs-{VERSION}.tar.gz")
+            ]
         );
     }
 

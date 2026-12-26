@@ -538,8 +538,10 @@ fonts at its start.
 
 §15.18 grants the build's end the image's own seven builders, and no other
 program ([`Cache`](../../crates/atomos-modulekit/src/sandbox.rs), its
-door `caches`). They run once, after every step, after atomos's own files
-are laid and once the package tooling is out, first in the stage that
+door `caches`, the module kit's own, which its one step `Cache::made`
+alone calls, given the finished tree and naming no program). They run
+once, after every step, after atomos's own files are laid and once the
+package tooling is out, first in the stage that
 makes [the image's caches](image-caches.md), in this sandbox, each only
 where the image holds its program and what it builds from:
 
@@ -563,7 +565,8 @@ The tree is compared before and after: a path changed that none of the
 builders that ran declares stops the build, naming it. The linker's
 auxiliary cache records the inode numbers of this sandbox's tree, which
 will not exist again, so it is taken out, as the package module empties
-`/var/cache/ldconfig` after an install.
+`/var/cache/ldconfig` after an install; a file or a link in the place of
+that directory stops the build, naming it.
 
 ## Related
 

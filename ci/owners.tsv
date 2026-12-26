@@ -199,6 +199,22 @@ method	std::thread::sleep	ci/pauses.tsv:path,ci/polls.tsv:path,crates/atomos-blu
 method	std::thread::sleep_until	-	where-depended	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
 method	std::thread::park_timeout	-	everywhere	a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44
 
+# Who runs a program in the build sandbox (§3, §15.5, §15.11, §15.18): the
+# dpkg step is the package module's, a package atomos built is installed by
+# the module that built it, each recipe of the facility's closed list is
+# its own module's, the question the image programs' build's, and the
+# image's cache builders the engine's stage that makes the image's caches.
+# The doors into the sandbox are atomos-modulekit's own (pub(crate)); these
+# are the one way through each, held to their files here; a module's code
+# lifts each on the one statement that calls it.
+method	atomos_modulekit::packages::Installation::installed	crates/atomos-engine/src/run/tests.rs,crates/atomos-engine/tests/common/offline.rs,crates/atomos-engine/tests/declared.rs,crates/atomos-engine/tests/facility.rs,crates/atomos-engine/tests/sandbox.rs,crates/atomos-modulekit/src/packages.rs,crates/atomos-modules/src/apt.rs	where-depended	runs dpkg and the maintainer scripts in the image: the package module's dpkg step alone (§15.5)
+method	atomos_modules::apt::install_local	crates/atomos-modules/src/zfs.rs,crates/atomos-modules/tests/apt.rs	where-depended	installs a package atomos built, its maintainer scripts run by dpkg: the module that built it alone (§15.5)
+method	atomos_modulekit::recipes::OpenZfs::run	crates/atomos-engine/src/run/tests.rs,crates/atomos-modulekit/src/recipes.rs,crates/atomos-modules/src/zfs.rs	where-depended	runs OpenZFS's recipe in the build facility: the OpenZFS module alone (§15.11)
+method	atomos_modulekit::recipes::XdpIngress::run	crates/atomos-engine/src/run/tests.rs,crates/atomos-engine/tests/facility.rs,crates/atomos-modulekit/src/recipes.rs,crates/atomos-modules/src/ingress.rs	where-depended	runs the XDP program's recipe in the build facility: the ingress module alone (§15.11)
+method	atomos_modulekit::recipes::ImagePrograms::run	crates/atomos-engine/src/programs/mod.rs,crates/atomos-modulekit/src/recipes.rs	where-depended	runs the image programs' recipe in the build facility: the engine's build of them alone (§15.11)
+method	atomos_modulekit::recipes::Question::asked	crates/atomos-engine/src/programs/mod.rs,crates/atomos-engine/src/run/tests.rs,crates/atomos-engine/tests/facility.rs,crates/atomos-engine/tests/sandbox.rs,crates/atomos-modulekit/src/recipes.rs	where-depended	runs the facility's question in an environment: the image programs' build alone (§15.11)
+method	atomos_modulekit::sandbox::Cache::made	crates/atomos-engine/src/image_caches/mod.rs,crates/atomos-engine/tests/sandbox.rs,crates/atomos-modulekit/src/sandbox.rs	where-depended	runs the image's seven cache builders over the tree it is given: the engine's stage that makes the image's caches alone (§15.18)
+
 # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
 # clone upgrades it for a moment, and where the object's other references
 # go meanwhile, its dispose runs on the worker, which GLib's thread guard

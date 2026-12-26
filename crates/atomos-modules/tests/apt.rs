@@ -276,6 +276,10 @@ fn install_again(
 /// image (the owner, 2026-12-20) -- coreutils' in the root, and a catalogue
 /// of a package atomos built -- and a blocked kernel module does not, while
 /// one beside it does.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test installs a package atomos built, as the OpenZFS module does (§7a rule 17)"
+)]
 fn what_dpkg_unpacks(
     base: &atomos_modulekit::rootfs::Rootfs,
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
@@ -688,11 +692,11 @@ if ($sibling == 0) {
 /// another, is told apart from it, and what was found.
 fn siblings_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    facility: &dyn atomos_modulekit::facility::Facility,
+    sandbox: &atomos_engine::sandbox::Sandbox,
 ) -> (bool, String) {
     let mut tree =
         atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
-    let ran = facility.run(
+    let ran = sandbox.run(
         &mut tree,
         &[vec![
             "/usr/bin/perl".to_owned(),
@@ -721,11 +725,11 @@ fn siblings_kept(
 /// parent's, and what was found.
 fn provenance_kept(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    facility: &dyn atomos_modulekit::facility::Facility,
+    sandbox: &atomos_engine::sandbox::Sandbox,
 ) -> (bool, String) {
     let mut crashed =
         atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
-    let ran = facility.run(
+    let ran = sandbox.run(
         &mut crashed,
         &[vec![
             "/usr/bin/perl".to_owned(),
@@ -767,10 +771,10 @@ fn provenance_kept(
 ///   whose filesystem has no place for one, and each is said (Q-305).
 fn who_the_answers_say(
     entries: std::collections::BTreeMap<String, atomos_modulekit::rootfs::Entry>,
-    facility: &dyn atomos_modulekit::facility::Facility,
+    sandbox: &atomos_engine::sandbox::Sandbox,
 ) -> Vec<(String, bool)> {
-    let orphan = provenance_kept(entries.clone(), facility);
-    let siblings = siblings_kept(entries.clone(), facility);
+    let orphan = provenance_kept(entries.clone(), sandbox);
+    let siblings = siblings_kept(entries.clone(), sandbox);
     let mut image =
         atomos_modulekit::rootfs::Rootfs::seeded(entries).expect("a tree the image can hold");
     let commands = vec![vec![
@@ -790,7 +794,7 @@ fn who_the_answers_say(
         orphan.0,
     );
     let log = atomos_testkit::heard::listen();
-    if let Err(error) = facility.run(&mut image, &commands, &environment) {
+    if let Err(error) = sandbox.run(&mut image, &commands, &environment) {
         return vec![
             orphaned,
             (format!("asking who is who: {}", why(&error)), false),
@@ -1622,7 +1626,7 @@ fn run() -> ExitCode {
     for (claim, ok) in what_scripts_decide(for_identity, for_user_units, &given)
         .into_iter()
         .chain(what_owners_debian_gives(for_owners, &given))
-        .chain(who_the_answers_say(for_answers, &given))
+        .chain(who_the_answers_say(for_answers, &sandbox))
         .chain(what_dpkg_unpacks(&base, for_filters, &given))
         .chain(whose_policy_names_the_supplicant(for_policies, &given))
         .chain(the_scripts_left_out(for_scripts, &given))
