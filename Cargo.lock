@@ -1042,6 +1042,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-device-plugin"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-namespace",
+ "atomos-syscall",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-device-signer"
 version = "0.1.0"
 dependencies = [

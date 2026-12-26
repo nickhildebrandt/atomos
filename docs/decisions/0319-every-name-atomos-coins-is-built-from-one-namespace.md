@@ -20,7 +20,9 @@ interface's name),
 [0226](0226-bluetooth-pairs-only-at-the-person-s-word.md) (the settings
 daemon's Bluetooth interface, folded in by foldk) and
 [0274](0274-one-permission-model-one-store-two-ways-to-grant.md) (the
-permission service's interface, folded in by foldk) · **Paragraphs:** §5, §5d, §7a rule 17 · roadmap
+permission service's interface, folded in by foldk) · **Amended by:**
+[0386](0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md) (a name
+Kubernetes qualifies by the domain) · **Paragraphs:** §5, §5d, §7a rule 17 · roadmap
 M0.258, M0.49
 
 ## Context
@@ -188,3 +190,5 @@ the data files generated or held to the constant, is M0.49's as well
   interface's specification, not the constant under test.
 - Every machine's units, the image's sockets and a client's paths change
   with the next image; nothing reads the former ones (0082).
+
+**Amended 2026-12-25** (block kvmplugin, [decision 0386](0386-dev-kvm-for-pods-by-a-device-plugin-of-atomos-s-own.md), roadmap M9.54): the forward domain, too, is spelled once, in the macro `domain!`, which `DOMAIN` expands; and a name of atomos's own that Kubernetes qualifies by a prefix -- an extended resource, a label's or an annotation's key -- is built by `qualified_name!`: the domain, a slash and a name held to Kubernetes' grammar of a qualified name as the program is compiled. The first is the kubelet resource `atomos.ts13.de/kvm`.
