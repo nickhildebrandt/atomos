@@ -376,6 +376,65 @@ fn the_history_sets_either_selection_and_the_focused_client_reads_it() {
     world.assert_served();
 }
 
+/// Verifies: decision 0303, item 7. Technique: state-transition.
+/// Oracle: specification (ext-data-control-v1.xml: an offer's `destroy`
+/// "destroys the offer"; a source "may be destroyed at any time").
+///
+/// The history lets go of the offer it was told; the copy is replaced;
+/// the mark the replaced source offers then tells the history nothing,
+/// as that source is the selection no more. A source of the history's
+/// that was never set goes, and nothing is told of it.
+#[test]
+fn a_mark_a_replaced_source_offers_and_what_the_history_lets_go_tell_nothing() {
+    let (mut world, history, mut copier, devices) = history_and_copier();
+    let replaced = neighbour_copied(&mut world, &mut copier, &devices, &[TEXT]);
+    let offer = controlled_of(&world.heard(), &history.device, Which::Clipboard)
+        .and_then(Selected::offer)
+        .expect("the copy told");
+    offer.destroy();
+    world.pump();
+    let _ = neighbour_copied(&mut world, &mut copier, &devices, &[TEXT]);
+    assert!(
+        controlled_of(&world.heard(), &history.device, Which::Clipboard)
+            .and_then(Selected::offer)
+            .is_some()
+    );
+    replaced.offer(SECRET_MARK.to_owned());
+    let _ = world.neighbour_heard(&mut copier.neighbour);
+    assert_eq!(transfer_events(&world.heard()), 0);
+    // A source of the history's, never set, gone.
+    let unset = control_source(&mut world, &history);
+    unset.destroy();
+    world.pump();
+    assert_eq!(transfer_events(&world.heard()), 0);
+    assert_eq!(
+        transfer_events(&world.neighbour_heard(&mut copier.neighbour)),
+        0
+    );
+    world.assert_served();
+}
+
+/// Verifies: decision 0303, item 3. Technique: state-transition.
+/// Oracle: specification.
+///
+/// While the compositor grants the history nothing, its request to set
+/// no selection sets nothing and tells nothing: there is no source to
+/// cancel, and the copier keeps its copy.
+#[test]
+fn no_selection_the_history_asks_for_while_refused_sets_nothing() {
+    let (mut world, history, mut copier, devices) = history_and_copier();
+    let kept = neighbour_copied(&mut world, &mut copier, &devices, &[TEXT]);
+    let _ = world.heard();
+    world.server.grants_control = Grants::Nothing;
+    history.device.set_selection(None);
+    world.pump();
+    assert_eq!(transfer_events(&world.heard()), 0);
+    let pasted = world.neighbour_heard(&mut copier.neighbour);
+    assert!(!cancelled(&pasted, &kept.id()), "{pasted:?}");
+    assert_eq!(selection_of(&pasted, &devices.device), None);
+    world.assert_served();
+}
+
 /// Verifies: decision 0303, item 3. Technique: state-transition.
 /// Oracle: specification ("every request that would set a selection is
 /// answered with `cancelled` to its source ... data-control's").
