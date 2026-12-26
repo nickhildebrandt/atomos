@@ -14,8 +14,8 @@ pub(crate) mod claims;
 pub(crate) mod fields;
 pub(crate) mod projects;
 pub(crate) mod refusals;
-pub(crate) mod schema;
 pub(crate) mod variables;
+pub(crate) mod words;
 
 use std::path::{Path, PathBuf};
 
