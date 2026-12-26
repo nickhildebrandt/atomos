@@ -350,7 +350,10 @@ fn a_device_whose_key_is_generate_gets_a_wireguard_pair_and_one_written_none() {
     let wants = wanted(PEERED);
     assert_eq!(wants.len(), 1, "{wants:?}");
     assert_eq!(wants[0].name, "wireguard-vpn-sensor-hall");
-    assert_eq!(wants[0].kind, atomos_engine::material::Kind::WireGuard);
+    assert_eq!(
+        wants[0].kind,
+        atomos_cryptography::policy::keys::KeyKind::WireGuardPeer
+    );
     let material = produced(PEERED);
     let (name, pair) = material.pairs().next().expect("one pair");
     assert_eq!(name, "wireguard-vpn-sensor-hall");

@@ -1470,7 +1470,7 @@ mod tests {
                     &[atomos_engine::material::Want {
                         name: "ssh-gw".to_owned(),
                         comment: "gw".to_owned(),
-                        kind: atomos_engine::material::Kind::Ssh,
+                        kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
                     }],
                     &atomos_engine::material::Given::new(),
                 )
@@ -1533,7 +1533,8 @@ mod tests {
     fn a_build_s_material_is_loaded_and_made_ready_or_refused_naming_where() {
         use std::os::unix::fs::PermissionsExt as _;
 
-        use atomos_engine::material::{Kind, Want};
+        use atomos_cryptography::policy::keys::KeyKind;
+        use atomos_engine::material::Want;
         let directory = tempfile::Builder::new()
             .prefix("atomos-key-material-")
             .tempdir()
@@ -1543,7 +1544,7 @@ mod tests {
         let wants = [Want {
             name: "ssh-nick".to_owned(),
             comment: "nick@gw".to_owned(),
-            kind: Kind::Ssh,
+            kind: KeyKind::AccountSsh,
         }];
         let route = atomos_output::Output::new(false).route("Build gw");
         let file = directory.path().join("a-file");
@@ -1585,14 +1586,14 @@ mod tests {
 
     #[test]
     fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be() {
-        use atomos_engine::material::{Given, Kind, Material, Want};
+        use atomos_engine::material::{Given, Material, Want};
         let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n")
             .expect("parses");
         let material = Material::produced(
             &[Want {
                 name: "ssh-nick".to_owned(),
                 comment: "nick@gw".to_owned(),
-                kind: Kind::Ssh,
+                kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
             }],
             &Given::new(),
         )
@@ -2239,11 +2240,12 @@ mod tests {
     /// order the material names its pairs.
     #[test]
     fn the_key_material_is_said_made_now_or_kept_and_each_file_written() {
-        use atomos_engine::material::{Given, Kind, Want};
+        use atomos_cryptography::policy::keys::KeyKind;
+        use atomos_engine::material::{Given, Want};
         let want = |name: &str| Want {
             name: name.to_owned(),
             comment: format!("{name}@gw"),
-            kind: Kind::Ssh,
+            kind: KeyKind::AccountSsh,
         };
         let earlier =
             Material::produced(&[want("ssh-anna")], &Given::new()).expect("an earlier key");

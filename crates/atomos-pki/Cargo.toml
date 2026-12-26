@@ -18,6 +18,9 @@ atomos-dns = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
+# dev-dependency's alone).
+atomos-cryptography = { features = ["probe"], workspace = true }
 # A refusal said whole, its causes under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The one HTTP client, which fetches x509-limbo's corpus for its oracle.

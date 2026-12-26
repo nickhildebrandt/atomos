@@ -25,6 +25,7 @@ crates/atomos-conformance/src/quarantine/cases.rs	7	repetition: the cases' rows 
 crates/atomos-conformance/src/specification/levels.rs	1	repetition: case! writes each case's tree, the same files around the one table of levels it varies, whose text concat! joins at compile time into the rule's constant cases
 crates/atomos-conformance/src/specification/pages.rs	4	repetition: case!, areas!, page! and sound! write the rule's constant cases -- the same tree around the one page or table of areas each varies, a page's header and a sound row -- whose text concat! joins at compile time
 crates/atomos-conformance/src/specification/sources.rs	1	repetition: case! writes each case's tree, the same book around the one inventory it varies, whose text concat! joins at compile time into the rule's constant cases
+crates/atomos-cryptography/src/policy/keys.rs	1	repetition: each kind of the register of keys written once -- its variant, its word and its row -- and the enumeration, KeyKind::ALL, word() and row() made from that one list, so that no kind is without its row
 crates/atomos-cryptography/src/tls/uninterrupted.rs	1	repetition: Socket for each of the standard library's sockets
 crates/atomos-dbus/src/names.rs	1	repetition: the kinds of bus name, one checked type each
 crates/atomos-dyndns/src/main.rs	1	repetition: say! forwards format!'s arguments, which only a macro can

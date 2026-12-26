@@ -41,6 +41,7 @@
 
 use std::collections::BTreeMap;
 
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::{random, seal};
 use atomos_secret::SecretBox;
 
@@ -816,14 +817,9 @@ fn said(error: &crate::administrator::Error) -> Error {
     }
 }
 
-/// A key nobody has seen, made in its box.
+/// A key of the project's vault nobody has seen, made in its box.
 fn new_key() -> Result<SecretBox<[u8; KEY]>, Error> {
-    let mut made = Ok(());
-    let key = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
-        made = random::private(key);
-    });
-    made?;
-    Ok(key)
+    Ok(random::key(KeyKind::ProjectVault)?)
 }
 
 #[cfg(test)]
@@ -1482,5 +1478,74 @@ mod tests {
                 .expect("sealed"),
         );
         assert!(vault.anchor().is_err());
+    }
+
+    #[test]
+    fn each_kind_the_project_s_vault_keeps_reads_back_from_it_as_it_was_made() {
+        // Verifies: M4.62 (keykinds' brief, item 3: "per kind, a generated
+        // key round-trips through its home's reader"), for the kinds kept
+        // in the project's vault as its entries; an administrator's own key
+        // round-trips through its key file in the administrator's tests.
+        // Class: P.
+        // Technique: property over every kind kept as an entry of the vault
+        // (oracle: the entry read back from the written vault is the bytes
+        // made; a private key read from them has the made key's public
+        // half, and the kind's algorithm).
+        use atomos_cryptography::key::PrivateKey as Key;
+        use atomos_cryptography::policy::keys::{Algorithm, Home, KeyKind, Place};
+        use atomos_cryptography::random;
+
+        let admins = keys(1);
+        let mut vault = Vault::create(&public(&admins)).expect("made");
+        let kept: Vec<KeyKind> = KeyKind::ALL
+            .into_iter()
+            .filter(|kind| kind.row().home == Home::Vault)
+            .filter(|kind| kind.row().kept.contains(&Place::ProjectVault))
+            .filter(|kind| *kind != KeyKind::ProjectVault)
+            .collect();
+        assert_eq!(
+            kept,
+            [
+                KeyKind::InternalRoot,
+                KeyKind::ClusterAuthority,
+                KeyKind::ClusterServiceAccount,
+                KeyKind::ClusterToken,
+                KeyKind::SshHostAuthority
+            ]
+        );
+        let mut made = Vec::new();
+        for kind in kept {
+            let (bytes, public) = match kind.algorithm() {
+                Some(Algorithm::Key(_)) => {
+                    let key = Key::made(kind).expect("made");
+                    let pem = key.pem().expect("written");
+                    (
+                        pem.expose_secret().as_bytes().to_vec(),
+                        Some(key.public().expect("public")),
+                    )
+                }
+                Some(Algorithm::Symmetric(_)) => (
+                    random::key(kind).expect("made").expose_secret().to_vec(),
+                    None,
+                ),
+                algorithm => panic!("{kind:?}: {algorithm:?}"),
+            };
+            let name = kind.word().replace('-', "_");
+            vault
+                .put(&name, &SecretBox::new(Box::new(bytes.clone())))
+                .expect("kept");
+            made.push((kind, name, bytes, public));
+        }
+        let written = vault.written().expect("written");
+        let opened = Vault::open(&written, &admins[0]).expect("opened");
+        for (kind, name, bytes, public) in made {
+            let read = opened.get(&name).expect("read back");
+            assert_eq!(read.expose_secret(), &bytes, "{kind:?}");
+            if let Some(public) = public {
+                let key = Key::read_pem(read.expose_secret()).expect("a key");
+                assert!(public.is_public_half_of(&key), "{kind:?}");
+                assert_eq!(key.kind().map(Algorithm::Key), kind.algorithm(), "{kind:?}");
+            }
+        }
     }
 }

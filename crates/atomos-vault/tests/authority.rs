@@ -14,6 +14,7 @@ use atomos_cryptography::certificate::{
 };
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::policy::INTERNAL_CERTIFICATES;
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_pki::profile::{self, BACKDATING};
 use atomos_vault::authority::{Cluster, ClusterFile, Issued, Root, TOKEN_BYTES};
 
@@ -27,6 +28,26 @@ const DOMAIN: &str = "office.example.com";
 
 fn made() -> Root {
     Root::made("gateway", DOMAIN, SystemTime::now()).expect("a root")
+}
+
+#[test]
+fn a_pair_s_authority_is_a_root_that_reads_back_as_one() {
+    // Verifies: decision 0128 (a router pair's authority, a root of its
+    // own): made, written as the vault keeps it and read back.
+    // Technique: specification-based (oracle: the root's entry, its domain
+    // and its certificate, which is not the internal CA's).
+    let pair = Root::made_for_a_pair("gateway pair edge", DOMAIN, SystemTime::now())
+        .expect("a pair's root");
+    let entry = pair.entry().expect("written");
+    let read = Root::read(entry.expose_secret()).expect("read");
+    assert_eq!(read.domain(), DOMAIN);
+    let certificate = pair.certificate().expect("its certificate");
+    assert!(
+        certificate.starts_with("-----BEGIN CERTIFICATE-----\n"),
+        "{certificate}"
+    );
+    assert_eq!(read.certificate().expect("read back"), certificate);
+    assert_ne!(certificate, made().certificate().expect("another root's"));
 }
 
 #[test]
@@ -230,7 +251,7 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
     let issuing =
         PrivateKey::read_pem(by.key().expose_secret().as_bytes()).expect("the intermediate's key");
     let issuer = Certificate::read_pem(by.certificate().as_bytes()).expect("its certificate");
-    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
     let request = Request {
         subject: Some(name),
         serial: Serial::Random,
@@ -1033,7 +1054,7 @@ fn what_is_not_a_cluster_s_authorities_is_refused_with_what_is_wrong() {
     let entry = entry_of(&made);
     let other = cluster();
     // A key of another kind than P-384.
-    let ed25519 = PrivateKey::generate(Kind::Ed25519)
+    let ed25519 = PrivateKey::made(KeyKind::probe(Kind::Ed25519))
         .expect("a key")
         .pem()
         .expect("PEM")
@@ -1107,7 +1128,7 @@ fn what_is_not_a_cluster_s_authorities_is_refused_with_what_is_wrong() {
         ),
         (
             replaced(&entry, ClusterFile::ServiceKey, &ed25519).into_bytes(),
-            "service.key is no P-384 key",
+            "service.key is no key of the algorithm a cluster's keys are",
         ),
         (
             replaced(

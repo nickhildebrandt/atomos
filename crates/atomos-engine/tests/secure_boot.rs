@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::certificate::{self, Certificate, Issuer};
 use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_engine::secure_boot::{Error, Signer, Vouching};
 
 /// A small PE32+ image, as a linker lays one out: headers, then two sections
@@ -142,7 +143,7 @@ fn a_test_run_s_own_key_signs_and_is_every_run_s_anew() {
 /// A db key and its self-signed certificate, made here, both in PEM: the
 /// key PKCS #8, of `bits`, the certificate for a day.
 fn a_key_and_its_certificate(bits: RsaBits) -> (String, String) {
-    let key = PrivateKey::generate(Kind::Rsa(bits)).expect("a key");
+    let key = PrivateKey::made(KeyKind::probe(Kind::Rsa(bits))).expect("a key");
     let certificate = self_signed(&key, "atomos db");
     (
         key.pem().expect("PKCS #8").expose_secret().to_owned(),
@@ -236,7 +237,7 @@ fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
     ));
     // A P-384 key, which signs its own certificate as ECDSA does.
     let ec = self_signed(
-        &PrivateKey::generate(Kind::EcdsaP384).expect("an EC key"),
+        &PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("an EC key"),
         "not RSA",
     );
     let Err(Error::Unusable { why, .. }) = Vouching::new(&ec) else {

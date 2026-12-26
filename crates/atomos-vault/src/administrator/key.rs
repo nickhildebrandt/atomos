@@ -16,6 +16,7 @@
 //! 0074).
 
 use atomos_cryptography::key::{self, Kind, Unopened};
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_secret::{SecretBox, SecretString};
 
 use super::{Error, unusable};
@@ -166,14 +167,20 @@ impl std::fmt::Debug for PrivateKey {
 }
 
 impl PrivateKey {
-    /// A new key, from the machine's randomness.
+    /// A new administrator's key, from the machine's randomness: the
+    /// register's [`KeyKind::Administrator`].
     ///
     /// # Errors
     ///
     /// [`Error::Unusable`] where OpenSSL cannot make one.
     pub fn generate() -> Result<Self, Error> {
-        let key = key::PrivateKey::generate(Kind::Ed25519)
-            .map_err(unusable("no Ed25519 key could be made"))?;
+        Self::made(KeyKind::Administrator)
+    }
+
+    /// A new key of `kind`, an administrator's or the recovery key's, both
+    /// of the purpose of every signature: Ed25519.
+    pub(super) fn made(kind: KeyKind) -> Result<Self, Error> {
+        let key = key::PrivateKey::made(kind).map_err(unusable("no Ed25519 key could be made"))?;
         Ok(Self { key })
     }
 
@@ -273,7 +280,8 @@ impl PrivateKey {
 
 #[cfg(test)]
 mod tests {
-    use atomos_cryptography::key::{self, Kind};
+    use atomos_cryptography::key;
+    use atomos_cryptography::policy::keys::KeyKind;
     use atomos_secret::SecretBox;
 
     use super::{PrivateKey, PublicKey};
@@ -343,13 +351,13 @@ mod tests {
 
     #[test]
     fn a_key_in_the_clear_or_of_another_kind_is_refused() {
-        let clear = key::PrivateKey::generate(Kind::Ed25519)
+        let clear = key::PrivateKey::made(KeyKind::Administrator)
             .and_then(|key| key.pem())
             .expect("a key in the clear");
         let refused =
             PrivateKey::read(clear.expose_secret(), &phrase("anything")).expect_err("refused");
         assert!(matches!(&refused, Error::Key { why } if why.contains("encrypted")));
-        let p384 = key::PrivateKey::generate(Kind::EcdsaP384)
+        let p384 = key::PrivateKey::made(KeyKind::probe(key::Kind::EcdsaP384))
             .and_then(|key| key.encrypted_pem(&phrase("a passphrase")))
             .expect("a P-384 key under a passphrase");
         let refused =

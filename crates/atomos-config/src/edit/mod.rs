@@ -768,6 +768,9 @@ pub enum Error {
     /// cipher.
     #[error("atomos could not seal what it writes beside a file")]
     Unsealed(#[from] atomos_cryptography::seal::Error),
+    /// The key its journals are sealed under was not made: no randomness.
+    #[error("atomos could not make the key it seals what it writes beside a file with")]
+    Unmade(#[from] atomos_cryptography::random::Unmade),
     /// Nothing says where the running user's state is, which holds the key
     /// journals are sealed under.
     #[error(

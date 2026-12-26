@@ -19,6 +19,7 @@ use atomos_secret::SecretBox;
 
 use crate::Refused;
 use crate::key::{Kind, PrivateKey};
+use crate::policy::keys::KeyKind;
 
 /// Why a kept key was not read.
 #[derive(Debug, thiserror::Error)]
@@ -49,15 +50,19 @@ impl std::fmt::Debug for SigningKey {
 }
 
 impl SigningKey {
-    /// A new key, from the machine's randomness.
+    /// A new key of the kind of the register `kind` is, from the machine's
+    /// randomness: SSH's keys are Ed25519 (EX-4).
     ///
     /// # Errors
     ///
-    /// [`Refused`], where OpenSSL cannot make one.
-    pub fn made() -> Result<Self, Refused> {
-        Ok(Self {
-            key: PrivateKey::generate(Kind::Ed25519)?,
-        })
+    /// [`Refused`] for a kind whose keys are not Ed25519, and where OpenSSL
+    /// cannot make one.
+    pub fn made(kind: KeyKind) -> Result<Self, Refused> {
+        let key = PrivateKey::made(kind)?;
+        if key.kind() != Some(Kind::Ed25519) {
+            return Err(Refused::policy("an SSH signing key is Ed25519"));
+        }
+        Ok(Self { key })
     }
 
     /// The key `kept` holds, as [`SigningKey::kept`] writes it: PKCS#8 in
@@ -110,6 +115,7 @@ impl SigningKey {
 mod tests {
     use super::{SigningKey, Unread};
     use crate::key::{Kind, PrivateKey, PublicKey};
+    use crate::policy::keys::KeyKind;
 
     fn hex(digits: &str) -> Vec<u8> {
         hex::decode(digits).expect("hexadecimal")
@@ -117,7 +123,7 @@ mod tests {
 
     #[test]
     fn a_key_is_kept_as_pkcs8_and_read_back_as_itself() {
-        let key = SigningKey::made().expect("a key");
+        let key = SigningKey::made(KeyKind::SshHostAuthority).expect("a key");
         let kept = key.kept().expect("kept");
         assert!(
             kept.expose_secret()
@@ -175,7 +181,7 @@ mod tests {
             }
             other => panic!("read as {other:?}"),
         }
-        let p384 = PrivateKey::generate(Kind::EcdsaP384)
+        let p384 = PrivateKey::generated(Kind::EcdsaP384)
             .and_then(|key| key.pem())
             .expect("a P-384 key");
         assert!(matches!(
@@ -186,5 +192,16 @@ mod tests {
             Unread::OtherKind.to_string(),
             "it is a private key, and not an Ed25519 one"
         );
+    }
+
+    #[test]
+    fn an_ssh_signing_key_is_made_of_an_ed25519_kind_alone() {
+        // Verifies: EX-4 (SSH's keys are Ed25519) by the register's kinds.
+        // Technique: partition of the kinds by algorithm (oracle: the
+        // register's algorithm of each).
+        assert!(SigningKey::made(KeyKind::SshHostAuthority).is_ok());
+        let refused = SigningKey::made(KeyKind::Receiver).expect_err("a P-384 kind");
+        assert_eq!(refused.to_string(), "an SSH signing key is Ed25519");
+        assert!(SigningKey::made(KeyKind::WireGuardLink).is_err());
     }
 }

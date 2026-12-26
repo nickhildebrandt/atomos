@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	913a127753e1cc48
+inputs	cfbc53b9a82d3c7d
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -561,7 +561,7 @@ workspace-tests	atomos-console 0.1.0	-
 workspace-tests	atomos-console-host 0.1.0	-
 workspace-tests	atomos-console-model 0.1.0	-
 workspace-tests	atomos-crc 0.1.0	-
-workspace-tests	atomos-cryptography 0.1.0	audit,tpm
+workspace-tests	atomos-cryptography 0.1.0	audit,probe,tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
 workspace-tests	atomos-dbus 0.1.0	-
 workspace-tests	atomos-debian 0.1.0	-

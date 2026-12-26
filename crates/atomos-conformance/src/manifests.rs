@@ -1280,7 +1280,16 @@ fn features_of(entry: &toml::Value) -> impl Iterator<Item = String> + '_ {
 /// target's included, in order ([`entries`]); one inherited read with
 /// `inherited`, the root's `[workspace.dependencies]`.
 pub(crate) fn declared(manifest: &toml::Table, inherited: Option<&toml::Table>) -> Vec<Declared> {
-    entries(manifest, &DEPENDENCY_TABLES)
+    declared_in(manifest, inherited, &DEPENDENCY_TABLES)
+}
+
+/// What [`declared`] reads, in the tables of dependencies `kinds` alone.
+pub(crate) fn declared_in(
+    manifest: &toml::Table,
+    inherited: Option<&toml::Table>,
+    kinds: &[&str],
+) -> Vec<Declared> {
+    entries(manifest, kinds)
         .into_iter()
         .map(|(key, value)| {
             let from_the_workspace =
@@ -1991,6 +2000,32 @@ mod tests {
             "C-CRYPTO-2",
             "a Rust file no lexer reads",
             "is no Rust the rule can read",
+        ),
+        // C-CRYPTO-3, the probe a dev-dependency alone turns on.
+        (
+            "C-CRYPTO-3",
+            "a crate turning it on in its dependency",
+            "atomos-vault turns on atomos-cryptography's feature `probe`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a crate's build script turning it on",
+            "atomos-vault turns on atomos-cryptography's feature `probe`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a crate inheriting it from the workspace's entry",
+            "atomos-vault turns on atomos-cryptography's feature `probe`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "a crate turning it on by a feature of its own, under another key",
+            "atomos-vault turns on atomos-cryptography's feature `probe`",
+        ),
+        (
+            "C-CRYPTO-3",
+            "the policy turning it on by default",
+            "atomos-cryptography's feature `default` turns on `probe`",
         ),
     ];
 

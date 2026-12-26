@@ -141,6 +141,9 @@ tracing = { workspace = true }
 atomos-brake = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
+# A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
+# dev-dependency's alone).
+atomos-cryptography = { features = ["probe"], workspace = true }
 # The bill of materials held to CycloneDX's own JSON Schema, as published and
 # pinned by its hashes (decisions 0046 and 0119): no network, no TLS.
 atomos-cyclonedx = { workspace = true }

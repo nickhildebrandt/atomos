@@ -28,6 +28,7 @@
 //! Why Bech32m rather than BIP-39's words or base32 with a digest after it is
 //! argued in [decision 0060](../../../../docs/decisions/0060-the-administrators-keys.md).
 
+use atomos_cryptography::policy::keys::KeyKind;
 use atomos_secret::SecretString;
 
 use super::key::ED25519;
@@ -70,14 +71,15 @@ pub struct RecoveryKey {
 }
 
 impl RecoveryKey {
-    /// A new key, from the machine's randomness.
+    /// A new key, from the machine's randomness: the register's
+    /// [`KeyKind::Recovery`].
     ///
     /// # Errors
     ///
     /// [`Error::Unusable`] where OpenSSL cannot make one.
     pub fn generate() -> Result<Self, Error> {
         Ok(Self {
-            key: PrivateKey::generate()?,
+            key: PrivateKey::made(KeyKind::Recovery)?,
         })
     }
 
