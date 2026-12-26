@@ -1150,8 +1150,13 @@ fn a_desktop_machine_s_fonts_draw_every_script_and_leave_the_session_s_faces_as_
     // it carried them. What the faces would be without the image's order of
     // the families is said beside, for the record.
     let at = workspace();
-    let (mut machine, port, key) = a_desktop_machine(&at);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        told,
+    } = a_desktop_machine(&at).session();
+    let said = plain(told.said());
     let claim = "TESTD ok desktop:fonts/scripts";
     let scripts = said
         .lines()
