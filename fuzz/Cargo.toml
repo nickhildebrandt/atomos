@@ -144,6 +144,8 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 # (`read_partition_table`; archreview-r28 R28-8).
 atomos-crc = { path = "../crates/atomos-crc" }
 atomos-image = { path = "../crates/atomos-image" }
+# A machine's maintenance windows, their one spelling (`read_maintenance`).
+atomos-maintenance = { path = "../crates/atomos-maintenance" }
 atomos-init = { path = "../crates/atomos-init" }
 atomos-jinja = { path = "../crates/atomos-jinja" }
 # The desktop's one matching, which a search for a place is held to
@@ -2058,3 +2060,7 @@ path = "targets/read_unit_presets.rs"
 [[bin]]
 name = "derive_claim_programs"
 path = "targets/derive_claim_programs.rs"
+
+[[bin]]
+name = "read_maintenance"
+path = "targets/read_maintenance.rs"

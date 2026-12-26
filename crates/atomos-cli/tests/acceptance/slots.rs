@@ -62,14 +62,14 @@ use crate::common::fixtures;
 
 /// A virtual machine of nothing else, written as a disk and as its UKI,
 /// whose system a test puts into a slot as it chooses.
-const SLOTTED: &str = "data/machines/flipped/flipped.atomos.yaml";
+pub(crate) const SLOTTED: &str = "data/machines/flipped/flipped.atomos.yaml";
 
 /// A machine with no pool, installed beside another system.
 const BESIDE: &str = "data/machines/beside/beside.atomos.yaml";
 
 /// What the second build adds, so that its system is another, with another
 /// root hash and other partitions.
-const AFTER: &str = "description: the version after\n";
+pub(crate) const AFTER: &str = "description: the version after\n";
 
 /// What the third build adds instead: another system again.
 const AFTER_THAT: &str = "description: the version after that\n";
@@ -413,7 +413,7 @@ pub(crate) enum Update {
 
 /// What the hypervisor hands the machine of the project in `at`'s `first`
 /// to open its vault: its own passphrase, which the project's vault keeps.
-fn its_vault_s_passphrase(at: &Path) -> String {
+pub(crate) fn its_vault_s_passphrase(at: &Path) -> String {
     vault_secret(&at.join("first"), "machines/flipped/passphrase")
 }
 
@@ -424,7 +424,7 @@ fn its_vault_s_passphrase(at: &Path) -> String {
 /// -- and in the project's vault the machine's own, in its compartment
 /// (Q-489). Two builds of one machine carry one receiver's key and open by
 /// one passphrase.
-fn one_project(first: &Path, later: &Path) {
+pub(crate) fn one_project(first: &Path, later: &Path) {
     the_keys_of(first, later);
     for file in [atomos_config::project::FILE, "atomos.project.vault"] {
         std::fs::copy(first.join(file), later.join(file))
@@ -439,7 +439,7 @@ fn one_project(first: &Path, later: &Path) {
 /// How a test build is made: whether its machine takes pushed versions,
 /// and whether its daemon breaks each claim once it asked them all.
 #[derive(Clone, Copy)]
-struct Fitted {
+struct Fitted<'a> {
     /// Whether the project admits an administrator, who pushes versions.
     pushed: bool,
     /// Whether the claims are broken after they are asked (Q-230).
@@ -447,6 +447,10 @@ struct Fitted {
     /// Whether its vault is the one its TPM opens (decision 0258), where it
     /// is pushed to: the hypervisor's otherwise.
     sealed: bool,
+    /// The windows it restarts into a version pushed in alone, where it
+    /// writes them ([`fixtures::flipped_maintained`], M9.63): at once
+    /// otherwise.
+    maintenance: Option<&'a str>,
 }
 
 /// The test image of [`SLOTTED`] with `added` after it, built into `at`
@@ -473,10 +477,12 @@ fn version_built_braked(
     let file = at.join(atomos_config::project::FILE);
     let handed = std::fs::read_to_string(&file).ok();
     let project = changed_in_its_project(at, SLOTTED, |fixture| {
-        let carried = match (fitted.pushed, fitted.sealed) {
-            (true, false) => fixtures::flipped_pushed(&fixture),
-            (true, true) => fixtures::flipped_sealed(&fixture),
-            (false, _) => fixture,
+        let carried = match (fitted.pushed, fitted.sealed, fitted.maintenance) {
+            (true, false, None) => fixtures::flipped_pushed(&fixture),
+            (true, false, Some(windows)) => fixtures::flipped_maintained(&fixture, windows),
+            (true, true, None) => fixtures::flipped_sealed(&fixture),
+            (true, true, Some(_)) => panic!("no form of the fixtures is sealed and maintained"),
+            (false, _, _) => fixture,
         };
         format!("{carried}{added}")
     });
@@ -571,7 +577,7 @@ fn version_built_braked(
 /// That the build in `at`, of `version`, wrote beside its UKI the manifest
 /// that proves it, signed by the acceptance tests' administrator: what an
 /// installation copies onto every disk (decision 0078).
-fn built_proven(at: &Path, version: &str) {
+pub(crate) fn built_proven(at: &Path, version: &str) {
     let proof = std::fs::read(output(at, "update-manifest")).expect("the build's manifest");
     let uki = std::fs::read(output(at, "efi")).expect("the UKI");
     let tester = atomos_vault::administrator::Administrator {
@@ -598,7 +604,7 @@ fn built_proven(at: &Path, version: &str) {
 /// one version otherwise, and an update of it is no update. The minutes
 /// before this one, so that none is later than the clock the machine
 /// keeps.
-fn versions() -> [String; 3] {
+pub(crate) fn versions() -> [String; 3] {
     let minutes_ago = |back: u64| {
         atomos_engine::moment::versioned(
             std::time::SystemTime::now() - std::time::Duration::from_secs(60 * back),
@@ -614,6 +620,7 @@ pub(crate) fn in_its_slot(at: &Path) -> PathBuf {
         pushed: false,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (fitted, _) = version_built(at, "", unpushed, &versions()[0]);
     let disk = at.join("disk.qcow2");
@@ -629,6 +636,7 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
         pushed: false,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (fitted, _) = version_built(at, "", unpushed, &versions()[0]);
     let beside = at.join("spoiled");
@@ -661,6 +669,19 @@ pub(crate) fn updated_breaking(at: &Path, update: Update, breaking: [bool; 2]) -
         at,
         (update, breaking),
         (&versions()[1], Size::Bytes512, Laying::ByTheTest),
+        None,
+    )
+}
+
+/// [`updated`], the machine restarting into a version it wrote in the
+/// windows `maintenance` writes alone (M9.63), in its project's zone, UTC:
+/// both builds, as the first one's restart is the one that waits.
+pub(crate) fn updated_in_windows(at: &Path, maintenance: &str) -> Updated {
+    updated_from(
+        at,
+        (Update::AsBuilt, [false, false]),
+        (&versions()[1], Size::Bytes512, Laying::ByTheTest),
+        Some(maintenance),
     )
 }
 
@@ -684,16 +705,19 @@ pub(crate) fn updated_on(at: &Path, update: Update, (sector, laying): (Size, Lay
         at,
         (update, [false, false]),
         (&versions()[1], sector, laying),
+        None,
     )
 }
 
 /// [`updated_breaking`], the version on the disk `earlier`: a build of that
 /// moment, its proof signed today, on a disk of `sector` sectors laid out
-/// as `laying` says.
+/// as `laying` says, both builds' machine restarting in the windows
+/// `maintenance` writes, where it writes them ([`Fitted`]).
 fn updated_from(
     at: &Path,
     (update, breaking): (Update, [bool; 2]),
     (earlier, sector, laying): (&str, Size, Laying),
+    maintenance: Option<&str>,
 ) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, _, later] = versions();
@@ -701,6 +725,7 @@ fn updated_from(
         pushed: true,
         breaking,
         sealed: false,
+        maintenance,
     };
     let (fitted, before) = version_built(&first, "", fitted_as(breaking[0]), earlier);
     one_project(&first, &second);
@@ -755,6 +780,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
         pushed: true,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (fitted, before) = version_built(&first, "", quiet, &earliest);
     one_project(&first, &second);
@@ -792,7 +818,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
 /// the build's db key -- and its record holding it, and naming its Debian
 /// release `release` where one is given: the finished build `atomos
 /// publish` is handed.
-fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
+pub(crate) fn publishable(at: &Path, tested: &[u8], release: Option<&str>) -> PathBuf {
     let copy = at.join("published");
     std::fs::create_dir_all(&copy).expect("a directory for the copy");
     for ending in [
@@ -991,6 +1017,7 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
         pushed: true,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (tested, after) = version_built(&second, AFTER, pushed, &yesterday);
     assert_eq!(after, yesterday, "the version asked for");
@@ -1014,6 +1041,7 @@ fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
         pushed: true,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (fitted, built) = version_built(&first, "", pushed, version);
     assert_eq!(built, version, "the version asked for");
@@ -1026,7 +1054,12 @@ fn on_a_disk_as(at: &Path, version: &str) -> PathBuf {
 /// in slot A, and beside the UKI on the ESP the manifest that proves its
 /// version, signed for that UKI, as every disk a build lays carries one
 /// (decision 0078). The disk.
-fn laid(at: &Path, first: &Path, (fitted, version): (&[u8], &str), sector: Size) -> PathBuf {
+pub(crate) fn laid(
+    at: &Path,
+    first: &Path,
+    (fitted, version): (&[u8], &str),
+    sector: Size,
+) -> PathBuf {
     let disk = at.join("disk.qcow2");
     around_in(
         (&disk, sector),
@@ -2033,6 +2066,7 @@ fn recorded_by_a_start(at: &Path, version: &str) {
         pushed: true,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let (fitted, made) = version_built(&build, "", quiet, version);
     assert_eq!(made, version, "the version asked for");
@@ -2145,6 +2179,7 @@ pub(crate) fn with_the_record_taken_away(at: &Path) -> Updated {
             Size::Bytes512,
             Laying::ByTheTest,
         ),
+        None,
     );
     minimum_kept(at, &days_before(&update.before, -31));
     record_written_elsewhere(at, &update.before);
@@ -2496,6 +2531,7 @@ pub(crate) fn updated_braked(at: &Path, braking: &Braking<'_>) -> Updated {
         pushed: true,
         breaking: false,
         sealed: false,
+        maintenance: None,
     };
     let installed = Braking {
         granted: 0,
@@ -2819,6 +2855,7 @@ pub(crate) fn sealed_by_its_tpm(at: &Path) -> Sealed {
         pushed: true,
         breaking: false,
         sealed: true,
+        maintenance: None,
     };
     let (fitted, before) = version_built(&first, "", sealed, &earliest);
     one_project(&first, &second);

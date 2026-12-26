@@ -347,6 +347,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-maintenance",
  "atomos-network-plan",
  "atomos-oci",
  "atomos-password-policy",
@@ -754,6 +755,7 @@ dependencies = [
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
+ "atomos-maintenance",
  "atomos-matching",
  "atomos-mdns",
  "atomos-modulekit",
@@ -1125,6 +1127,16 @@ dependencies = [
  "atomos-version",
  "serde",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-maintenance"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "jiff",
+ "serde",
  "thiserror",
 ]
 
@@ -2073,12 +2085,14 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-error",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",
  "atomos-journal",
  "atomos-ledger",
+ "atomos-maintenance",
  "atomos-pki",
  "atomos-secret",
  "atomos-syscall",
@@ -2086,6 +2100,7 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "hex",
+ "jiff",
  "thiserror",
 ]
 

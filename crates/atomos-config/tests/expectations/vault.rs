@@ -19,6 +19,10 @@ fn vaulted_and_signed(target: &str, unlock: &str) -> atomos_config::schema::Conf
         administrators: Vec::new(),
         recovery: None,
         brake: atomos_brake::limits::Limits::default(),
+        deadlines: atomos_config::schema::update::Settled {
+            restart_within: atomos_config::schema::units::Duration::of_days(7),
+            restart_within_exploited: atomos_config::schema::units::Duration::of_days(2),
+        },
     });
     config
 }

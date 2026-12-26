@@ -556,23 +556,32 @@ WantedBy=multi-user.target
 # Written by atomos: the atomos-update-reboot service.
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
-Description=Start this machine again where the updater left a reason to
+Description=Start this machine again where the updater left a reason to, when its maintenance or its person allows
 SuccessAction=reboot
+StartLimitIntervalSec=0
 ConditionDirectoryNotEmpty=/run/atomos-update-restart
 
 [Service]
 Type=oneshot
 Slice=base-agent.slice
-Restart=no
-# As root (§12b): this unit keeps the machine's versions: the slots' partitions, the ESP, the TPM and the firmware's variables are root's.
+ExecStart=/usr/lib/atomos/atomos-update restart
+Restart=on-failure
+RestartSec=1min
+RestartSteps=4
+RestartMaxDelaySec=16min
+KillSignal=SIGKILL
+# As root (§12b): this unit decides when the machine starts again into the version written: reads its manifest on the ESP, which is root's, and logind's sessions and inhibitors on the system bus, where root may ask every service, systemd's manager among them.
 User=root
 Group=root
 PrivatePIDs=yes
+TemporaryFileSystem=/run
+BindReadOnlyPaths=/run/dbus/system_bus_socket
+BindReadOnlyPaths=/run/atomos-update-restart
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
 IPAddressDeny=any
-RestrictAddressFamilies=none
+RestrictAddressFamilies=AF_UNIX
 CapabilityBoundingSet=
 NoNewPrivileges=yes
 ProtectSystem=strict

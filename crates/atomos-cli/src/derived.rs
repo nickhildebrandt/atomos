@@ -1090,13 +1090,17 @@ mod tests {
     /// acceptance boots (decision 0148), assembled from its files.
     fn a_member(name: &str) -> atomos_config::schema::Config {
         let at = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/machines/cluster");
-        // The fixture's machines name where pushed versions reach them from;
-        // this project admits no administrator who pushes, so that is left
-        // out here.
+        // The fixture's machines name where pushed versions reach them from,
+        // and when they restart into one; this project admits no
+        // administrator who pushes, so both are left out here.
         let text = |file: &str| {
             std::fs::read_to_string(at.join(file))
                 .expect("the fixture")
                 .replace("updates:\n  reachable_from: [lab]\n", "")
+                .lines()
+                .filter(|line| !line.starts_with("maintenance:"))
+                .flat_map(|line| [line, "\n"])
+                .collect::<String>()
         };
         let mut project =
             atomos_config::project::read("atomos.project.yaml", &text("atomos.project.yaml"))

@@ -26,6 +26,7 @@ vault:
 
 updates:
   reachable_from: [lan]
+maintenance: any  # it restarts into a pushed version at once; or windows, as weekdays 02:00-04:00
 
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it

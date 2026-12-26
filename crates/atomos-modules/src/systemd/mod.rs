@@ -583,12 +583,15 @@ pub enum Succeeding {
     /// The machine starts again (`SuccessAction=reboot`): for what is put in
     /// place only as the machine starts, once what it needs is ready -- a
     /// restore (Q-300), a version written or fallen back to (decisions 0067
-    /// and 0098). Only a oneshot with no command at all, started on a
-    /// condition of systemd's alone, which a unit that decided left for it:
-    /// any end of a command but a failure -- an `ExecCondition=` that skips
-    /// among them -- is a success, and would start the machine again
-    /// whatever it said, where a condition of systemd's does not start the
-    /// unit at all (measurement 0234, systemd 257).
+    /// and 0098). Only a oneshot started on a condition of systemd's alone,
+    /// which a unit that decided left for it, with no command at all but
+    /// the updater's restart ([`Root::Restart`], M9.63), which decides when
+    /// and never whether -- it ends in success at the moment the machine
+    /// starts again alone, and fails at every other end: any end of a
+    /// command but a failure -- an `ExecCondition=` that skips among them --
+    /// is a success, and would start the machine again whatever it said,
+    /// where a condition of systemd's does not start the unit at all
+    /// (measurement 0234, systemd 257).
     Restarts,
 }
 
@@ -778,6 +781,24 @@ pub enum Root {
     /// alone -- the one case of root's that opens a local socket its case
     /// does not argue (§12b).
     Update,
+    /// The updater's restart (M9.63): it decides when the machine starts
+    /// again where the updater left a reason to -- at once for a version on
+    /// trial, and for a version a push wrote when its maintenance windows or
+    /// its person allow, at the version's deadline at the latest -- reading
+    /// the version's manifest on the ESP, which is root's, and logind's
+    /// sessions, block inhibitors and signals on the system bus. It ends
+    /// then, and systemd starts the machine again as its unit succeeds
+    /// (`SuccessAction=reboot`): it asks nothing of logind or of systemd's
+    /// manager. It runs to its end -- a oneshot, as long as its wait takes
+    /// -- in a PID namespace of its own and opens local sockets alone, in a
+    /// `/run` of its own that holds the system bus's socket and the reasons,
+    /// read-only, and nothing else. What that leaves it, said plainly: on
+    /// the system bus root may ask every service, systemd's manager among
+    /// them (`StartUnit`, `SetUnitProperties`), as much as on systemd's
+    /// private socket; the confinement narrows the way, not what root may
+    /// ask there. Its inputs are the machine's own settings, the reasons
+    /// its updater left and a manifest an administrator signed.
+    Restart,
     /// What keeps the vault's passphrase sealed to the TPM on the ESP -- its
     /// directory made, the passphrase opened before `sysinit.target` and
     /// sealed again in full (decision 0258): the passphrase and its sealed
@@ -879,6 +900,7 @@ impl Root {
             | Self::JournalRetention
             | Self::HostKey
             | Self::Update
+            | Self::Restart
             | Self::VaultPassphrase
             | Self::Consoles
             | Self::KernelParameters
@@ -893,7 +915,9 @@ impl Root {
     /// and local sockets, for the admission service. Never the network.
     pub(super) fn sockets(self) -> Option<Network> {
         match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent => Some(Network::Unix),
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Restart => {
+                Some(Network::Unix)
+            }
             Self::Peripherals => Some(Network::KernelAndUnix),
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
@@ -949,6 +973,7 @@ impl Root {
             | Self::EarlyKey
             | Self::PasswordAgent
             | Self::Update
+            | Self::Restart
             | Self::VaultPassphrase
             | Self::Consoles
             | Self::KernelParameters
@@ -975,6 +1000,11 @@ impl Root {
             Self::Update => {
                 "keeps the machine's versions: the slots' partitions, the ESP, the TPM and the \
                  firmware's variables are root's"
+            }
+            Self::Restart => {
+                "decides when the machine starts again into the version written: reads its \
+                 manifest on the ESP, which is root's, and logind's sessions and inhibitors on \
+                 the system bus, where root may ask every service, systemd's manager among them"
             }
             Self::Storage => {
                 "makes pools and datasets, whose root directories ZFS gives to the user that \

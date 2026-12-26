@@ -1971,7 +1971,7 @@ fn vaulted_gw(name: &str) -> Workspace {
             // "reached-from-the-internet", "updates", "updates.reachable_from: wan", as an
             // independent implementation (Python's hashlib over the length-prefixed fields)
             // computes it.
-            "{gw}updates:\n  reachable_from: [wan]\nacknowledge:\n  - warning: \
+            "{gw}updates:\n  reachable_from: [wan]\nmaintenance: any\nacknowledge:\n  - warning: \
              reached-from-the-internet\n    subject: updates\n    digest: \
              475fb972084c51425c495b7360ba692d4e8649dc4e4e61c666d6ebeb746bd88b\n    because: the \
              tests' machine is never booted\n"

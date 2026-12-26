@@ -26,8 +26,12 @@
 //! 2. **The room**: the free slot's partitions hold the parts the manifest
 //!    names, and the ESP the new UKI beside the running one's -- asked
 //!    before anything is taken away.
-//! 3. **Nothing starts the free slot**: the UKI of every version but the
-//!    running one taken away -- the one the free slot held would otherwise
+//! 3. **Nothing starts the free slot**: first the reasons to start the
+//!    machine again earlier runs left taken away (`/run/atomos-update-restart`,
+//!    decision 0067 as amended 2026-12-26) -- here, as the free slot first
+//!    changes, and no sooner, so that a push refused at any step before
+//!    leaves a version written earlier and its restart alone; then the UKI
+//!    of every version but the running one taken away -- the one the free slot held would otherwise
 //!    start what is being written over -- the ESP's directory synced, and
 //!    the free slot's verity partition's top block cleared, so that a
 //!    power cut from here on finds neither a UKI nor a slot to start.
@@ -199,6 +203,15 @@ pub enum Error {
     /// The machine could not be read.
     #[error(transparent)]
     Machine(#[from] machine::Error),
+    /// The reasons to start the machine again earlier runs left could not
+    /// be taken away as the free slot was first to change: nothing is
+    /// changed, so that no reason of a version overwritten starts the
+    /// machine again ([`Machine::restart_cleared`]).
+    #[error(
+        "a reason to start the machine again an earlier run left is not taken away, so this \
+         push changes nothing and fails"
+    )]
+    Uncleared(#[source] machine::Error),
     /// The version that runs is on trial.
     #[error(
         "{version}, which runs, is on trial: nothing is written until a boot of it completes \
@@ -667,6 +680,11 @@ fn write_newer(
     clear_of_a_cut_rename(&esp, &manifest.version)?;
     let kept = [running.as_str(), running.as_str()];
     esp.has_room(manifest.uki.bytes, kept)?;
+    // The reasons to start the machine again earlier runs left, taken away
+    // as the free slot first changes, and no sooner: from here on the
+    // version they name is overwritten, and a push refused before leaves
+    // it and its restart alone (decision 0067, amended 2026-12-26).
+    machine.restart_cleared().map_err(Error::Uncleared)?;
     let mut untidy = said(esp.tidied(kept));
     // What was taken away on the disk, and the free slot's top block gone,
     // before a byte of the system is written: a power cut from here on

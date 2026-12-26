@@ -438,7 +438,7 @@ fn unsayable_effects(service: &Service) -> Option<String> {
     if service.succeeding == Succeeding::Restarts
         && (service.kind != Kind::Oneshot
             || service.conditions.is_empty()
-            || !service.start.is_empty()
+            || !(service.start.is_empty() || runs_the_updater_s_restart(service))
             || !service.commands.is_empty()
             || !service.run_if.is_empty()
             || service.start_before.len() + service.start_after.len() + service.stop_after.len()
@@ -446,14 +446,24 @@ fn unsayable_effects(service: &Service) -> Option<String> {
             || !service.reload.is_empty())
     {
         return Some(
-            "it starts the machine again as it succeeds, which a oneshot does only with no \
-             command at all and a condition of systemd's that decides whether it runs: a \
-             command, or one that decides, would end it in success, and start the machine \
-             again whatever it said; and with no condition, every start would"
+            "it starts the machine again as it succeeds, which a oneshot does only with a \
+             condition of systemd's that decides whether it runs, and no command at all but \
+             the updater's restart, which decides when and never whether: a command, or one \
+             that decides, would end it in success, and start the machine again whatever it \
+             said; and with no condition, every start would"
                 .to_owned(),
         );
     }
     None
+}
+
+/// Whether `service` runs the updater's restart, and nothing else, as the
+/// one case of root's that waits for its moment ([`Root::Restart`]): the
+/// one command a unit that starts the machine again as it succeeds runs,
+/// which decides when and never whether (decision 0067, M9.63).
+fn runs_the_updater_s_restart(service: &Service) -> bool {
+    service.user == User::Root(Root::Restart)
+        && service.start == [atomos_config::schema::update::PROGRAM, "restart"]
 }
 
 /// Whether a unit of root's of `case` is the one case that opens a local

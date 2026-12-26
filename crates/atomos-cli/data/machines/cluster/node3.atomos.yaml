@@ -34,3 +34,4 @@ keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 sleep: never  # a server of the cluster works through the night
 file_cache: 25%  # of the memory left once what the machine runs has its share
+maintenance: any  # restart once a version is written; or windows, as weekdays 02:00-04:00

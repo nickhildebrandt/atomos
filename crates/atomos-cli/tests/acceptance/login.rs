@@ -18,13 +18,11 @@ use super::kept::with_ssh_forwarded;
 use super::vm::changed_in_its_project;
 use crate::common::fixtures::edited;
 
+pub(crate) use crate::common::fixtures::EXAMPLE_KEY;
+
 /// A virtual machine somebody logs in to: one network, SSH on it, and in
 /// place of [`EXAMPLE_KEY`] a key the test makes for the occasion.
 pub(crate) const BOUNDED_CONFIGURATION: &str = "data/machines/bounded/bounded.atomos.yaml";
-
-/// The key [`BOUNDED_CONFIGURATION`] gives `ada`, which the test replaces.
-pub(crate) const EXAMPLE_KEY: &str =
-    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExampleKeyDoNotUse ada@laptop";
 
 /// What `script` says, run by `ada` in a login of her own through `port`
 /// with `key`, and whether the login ended as the script did.

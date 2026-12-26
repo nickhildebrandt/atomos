@@ -1397,6 +1397,7 @@ can test.
 | `atomos-git-configuration` | The one reader of Git's configuration file, `.git/config`, read as Git reads it -- sections, subsections, variables and their values, every refusal at Git's line -- and a value written in its grammar, so that what atomos tells a repository reads back as meant |
 | `atomos-pki` | The project CA's certificate profiles (decision 0346): one profile per purpose over atomos-cryptography's one encoder, the name constraints of the project domain (Q-365) and its matcher, SPIFFE IDs in the project's trust domain, and chain verification for a profile's handshake and names |
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
+| `atomos-maintenance` | When a machine may be started again (M9.63): its maintenance windows, their one spelling read and written, and the first moment one is open in the civil time of the machine's zone, the gaps and folds of its daylight-saving changes each taken once; the leaf the build reads a machine file's `maintenance` with and the updater on the target restarts by |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1462,7 +1463,14 @@ inherited from the workspace, each by the crate it is:
   `atomos-ledger`, whose
   protocol holds the brake's ledger to its anchor in the TPM, and on
   `atomos-journal`. It runs on the target, as the units of the `updates`
-  module ask it (decision 0067).
+  module ask it (decision 0067). It depends on `atomos-maintenance`, whose
+  windows it restarts in, and on `atomos-dbus`, over which it reads
+  logind's sessions and inhibitors for the restart (M9.63).
+- `atomos-maintenance` depends on `atomos-error` alone of this project,
+  which says its refusals, and on jiff for the zone's civil time:
+  `atomos-config` reads a machine file's `maintenance` with it and
+  `atomos-update` restarts by it, a leaf both sides reach (§5d rule 28), as
+  decision 0099 made the hardware's.
 - `atomos-brake` depends on `atomos-vault`, whose reader of keys and
   signatures checks an approval, on `atomos-cryptography`, whose SHA-256
   chains the ledger and names a statement, and on `atomos-error`. It is

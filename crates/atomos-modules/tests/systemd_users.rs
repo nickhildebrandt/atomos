@@ -501,19 +501,16 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
             "\"a while\" is not a span of time a unit waits",
         ),
     ] {
-        let mut rootfs = Rootfs::new();
-        let said = systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service)
-            .expect_err("it cannot be said")
-            .to_string();
-        assert!(said.contains("thing") && said.contains(named), "{said}");
-        assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
+        refused_saying(&service, named);
     }
 }
 
 /// Requirement: decisions 0067 and 0098, Q-300 -- a unit starts the
 /// machine again as it succeeds only with no command at all, as a oneshot,
-/// on a condition of systemd's. Technique: equivalence partitioning over
-/// each kind of command a unit has, the kind of unit, and no condition.
+/// on a condition of systemd's; the updater's restart alone runs one, its
+/// case of root's (`Root::Restart`, M9.63), which the updates module's
+/// tests install. Technique: equivalence partitioning over each kind of
+/// command a unit has, the kind of unit, and no condition.
 /// Oracle: systemd.unit(5) (`SuccessAction=`, `OnSuccess=` on entering
 /// "inactive") and the measurement of 2026-12-23 on systemd 257 (a unit
 /// skipped by its `ExecCondition=` triggers both).
@@ -529,49 +526,49 @@ fn a_unit_that_starts_the_machine_again_with_a_command_or_on_nothing_is_refused(
                 ..restarting()
             }
             .running(&["/usr/bin/thing"]),
-            "a oneshot does only with no command at all",
+            "no command at all but the updater's restart",
         ),
         (
             Service {
                 run_if: vec![systemd::Command::of(&["/usr/bin/thing"])],
                 ..restarting()
             },
-            "a oneshot does only with no command at all",
+            "no command at all but the updater's restart",
         ),
         (
             Service {
                 commands: vec![systemd::Command::of(&["/usr/bin/thing"])],
                 ..restarting()
             },
-            "a oneshot does only with no command at all",
+            "no command at all but the updater's restart",
         ),
         (
             Service {
                 start_before: vec![vec!["/usr/bin/thing".to_owned()]],
                 ..restarting()
             },
-            "a oneshot does only with no command at all",
+            "no command at all but the updater's restart",
         ),
         (
             Service {
                 stop_after: vec![vec!["/usr/bin/thing".to_owned()]],
                 ..restarting()
             },
-            "a oneshot does only with no command at all",
+            "no command at all but the updater's restart",
         ),
         (
             Service {
                 reload: vec!["/usr/bin/thing".to_owned()],
                 ..restarting()
             },
-            "a oneshot does only with no command at all",
+            "no command at all but the updater's restart",
         ),
         (
             Service {
                 kind: Kind::Standing,
                 ..restarting()
             },
-            "a oneshot does only with no command at all",
+            "no command at all but the updater's restart",
         ),
         (
             Service {
@@ -581,13 +578,67 @@ fn a_unit_that_starts_the_machine_again_with_a_command_or_on_nothing_is_refused(
             "with no condition, every start would",
         ),
     ] {
-        let mut rootfs = Rootfs::new();
-        let said = systemd::install(&mut rootfs, atomos_modules::systemd::ID, &service)
-            .expect_err("it cannot be said")
-            .to_string();
-        assert!(said.contains("thing") && said.contains(named), "{said}");
-        assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
+        refused_saying(&service, named);
     }
+}
+
+/// Requirement: decision 0067, M9.63 -- the one command a unit that starts
+/// the machine again as it succeeds runs is the updater's restart, as its
+/// case of root's (`Root::Restart`), word for word. Technique: equivalence
+/// partitioning -- that case running another command, another of the
+/// updater's modes, the restart with a word more; the restart run as
+/// another case. Oracle: the review of 2026-12-26 (finding 5: a later unit
+/// of the case with `ExecStart=/bin/true` would start the machine again at
+/// every start).
+#[test]
+fn a_unit_that_starts_the_machine_again_runs_the_updater_s_restart_alone_and_as_its_case() {
+    for (service, named) in [
+        (
+            Service {
+                user: User::Root(Root::Restart),
+                ..restarting()
+            }
+            .running(&["/usr/bin/true"]),
+            "no command at all but the updater's restart",
+        ),
+        (
+            Service {
+                user: User::Root(Root::Restart),
+                ..restarting()
+            }
+            .running(&[atomos_config::schema::update::PROGRAM, "trial"]),
+            "no command at all but the updater's restart",
+        ),
+        (
+            Service {
+                user: User::Root(Root::Restart),
+                ..restarting()
+            }
+            .running(&[atomos_config::schema::update::PROGRAM, "restart", "now"]),
+            "no command at all but the updater's restart",
+        ),
+        (
+            Service {
+                user: User::Root(Root::Update),
+                ..restarting()
+            }
+            .running(&[atomos_config::schema::update::PROGRAM, "restart"]),
+            "no command at all but the updater's restart",
+        ),
+    ] {
+        refused_saying(&service, named);
+    }
+}
+
+/// `service`, of the name `thing`, refused by the unit module, which says
+/// `named` of it, and nothing installed.
+fn refused_saying(service: &Service, named: &str) {
+    let mut rootfs = Rootfs::new();
+    let said = systemd::install(&mut rootfs, atomos_modules::systemd::ID, service)
+        .expect_err("it cannot be said")
+        .to_string();
+    assert!(said.contains("thing") && said.contains(named), "{said}");
+    assert!(!rootfs.exists("/etc/systemd/system/thing.service"));
 }
 
 /// A oneshot that starts the machine again: no command at all, started

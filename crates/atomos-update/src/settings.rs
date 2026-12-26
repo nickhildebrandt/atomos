@@ -2,7 +2,11 @@
 
 //! What the build tells the updater, in the file it writes beside it: a line
 //! for each setting, its name, a space, its value -- the project and the
-//! machine an update must be signed for. Lines beginning with `#` are the
+//! machine an update must be signed for; and, where versions are pushed,
+//! how it restarts into one it wrote and the zone its windows are in
+//! (M9.63): `restart session` on a machine with a desktop, `restart` and
+//! its maintenance as the machine file writes it -- spaces and all, the one
+//! value that has them -- on one without. Lines beginning with `#` are the
 //! header every file atomos writes carries.
 
 /// Where the build writes it.
@@ -16,6 +20,11 @@ pub struct Settings {
     /// The machine, as the project names it: the class's name for each of a
     /// class's devices, which run one image.
     pub machine: String,
+    /// How it restarts into a version it wrote: none where nothing is
+    /// pushed to it.
+    pub restart: Option<crate::restart::Policy>,
+    /// The zone its site keeps, its windows' (`Europe/Berlin`).
+    pub timezone: Option<String>,
 }
 
 /// Why the settings do not read.
@@ -43,10 +52,11 @@ pub enum Error {
 ///
 /// # Errors
 ///
-/// [`Error`] for a line that is neither of the two, one said twice, or a
+/// [`Error`] for a line that is none of the four, one said twice, or a
 /// project or machine left out.
 pub fn read(text: &str) -> Result<Settings, Error> {
     let (mut project, mut machine) = (None, None);
+    let (mut restart, mut timezone) = (None, None);
     for (index, line) in text.lines().enumerate() {
         if line.is_empty() || line.starts_with('#') {
             continue;
@@ -56,6 +66,14 @@ pub fn read(text: &str) -> Result<Settings, Error> {
             text: line.to_owned(),
             why,
         };
+        if let Some(policy) = line.strip_prefix("restart ") {
+            let policy = crate::restart::Policy::read(policy)
+                .ok_or_else(|| refused("no restart: `session`, `any` or maintenance windows"))?;
+            if restart.replace(policy).is_some() {
+                return Err(refused("a setting said before"));
+            }
+            continue;
+        }
         let (name, value) = line
             .split_once(' ')
             .filter(|(_, value)| !value.is_empty() && !value.contains(char::is_whitespace))
@@ -63,6 +81,7 @@ pub fn read(text: &str) -> Result<Settings, Error> {
         let slot = match name {
             "project" => &mut project,
             "machine" => &mut machine,
+            "timezone" => &mut timezone,
             _ => return Err(refused("no setting of an update")),
         };
         if slot.replace(value.to_owned()).is_some() {
@@ -72,6 +91,8 @@ pub fn read(text: &str) -> Result<Settings, Error> {
     Ok(Settings {
         project: project.ok_or(Error::Missing { setting: "project" })?,
         machine: machine.ok_or(Error::Missing { setting: "machine" })?,
+        restart,
+        timezone,
     })
 }
 
@@ -91,7 +112,28 @@ machine gw\n";
             Settings {
                 project: "office".to_owned(),
                 machine: "gw".to_owned(),
+                restart: None,
+                timezone: None,
             }
+        );
+        // Where versions are pushed: how it restarts, and its zone.
+        let restarting = read(&format!(
+            "{WRITTEN}restart weekdays 02:00-04:00, sat 22:00-02:00\ntimezone Europe/Berlin\n"
+        ))
+        .expect("read");
+        assert_eq!(
+            restarting
+                .restart
+                .map(|policy| policy.to_string())
+                .as_deref(),
+            Some("weekdays 02:00-04:00, sat 22:00-02:00")
+        );
+        assert_eq!(restarting.timezone.as_deref(), Some("Europe/Berlin"));
+        assert_eq!(
+            read(&format!("{WRITTEN}restart session\n"))
+                .expect("read")
+                .restart,
+            Some(crate::restart::Policy::Session)
         );
         // A blank line is nothing.
         assert_eq!(read(&format!("\n{WRITTEN}")).expect("read"), settings);
@@ -107,6 +149,8 @@ machine gw\n";
         assert!(refused("project of fice\n").contains("not a name, a space and a value"));
         assert!(refused("colour blue\n").contains("no setting of an update"));
         assert!(refused("project a\nproject b\n").contains("a setting said before"));
+        assert!(refused("restart whenever\n").contains("no restart"));
+        assert!(refused("restart any\nrestart session\n").contains("a setting said before"));
         assert_eq!(
             read("machine gw\n"),
             Err(Error::Missing { setting: "project" })

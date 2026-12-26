@@ -73,6 +73,9 @@ pub enum Restart {
 }
 
 impl Restart {
+    /// Every reason.
+    pub const ALL: [Self; 2] = [Self::Written, Self::Trial];
+
     /// Its file in [`RESTART`].
     #[must_use]
     pub const fn file(self) -> &'static str {
@@ -80,6 +83,12 @@ impl Restart {
             Self::Written => "written",
             Self::Trial => "trial",
         }
+    }
+
+    /// The reason whose file is `name`: none where it is no reason's.
+    #[must_use]
+    pub fn of(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|reason| reason.file() == name)
     }
 }
 
@@ -151,6 +160,12 @@ pub enum Error {
         /// Why.
         #[source]
         source: atomos_init::verity::identifier::Error,
+    },
+    /// A file in [`RESTART`] that is no reason the updater leaves.
+    #[error("{} is no reason the updater leaves to start the machine again", path.display())]
+    Reason {
+        /// The file.
+        path: PathBuf,
     },
     /// A file it records could not be written.
     #[error("writing {}", path.display())]
@@ -631,10 +646,10 @@ impl Machine {
     }
 
     /// Every reason to start the machine again taken away from [`RESTART`]:
-    /// what each run that decides one does first, so that a reason a run
-    /// cut short left -- one that ended before the unit it left it for was
-    /// started -- starts the machine again for no later run's success, a
-    /// refusal's among them (decisions 0067 and 0098).
+    /// what each push's writer does as it first changes the free slot, and
+    /// no sooner, so that no reason of the version it overwrites starts the
+    /// machine again, and a push refused before leaves a version written
+    /// and its restart alone (decision 0067, amended 2026-12-26).
     ///
     /// # Errors
     ///
@@ -653,6 +668,54 @@ impl Machine {
             std::fs::remove_file(&path).map_err(|source| Error::Write { path, source })?;
         }
         Ok(())
+    }
+
+    /// The reason `reason` taken away from [`RESTART`], where one is left:
+    /// what the fallback does first, so that its reason a run cut short
+    /// left starts the machine again for no later run's success -- and a
+    /// version a push wrote, whose restart waits for its moment (M9.63),
+    /// keeps its own.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Write`] where it is left and could not be taken away.
+    pub fn restart_cleared_of(&self, reason: Restart) -> Result<(), Error> {
+        let path = self.path(RESTART).join(reason.file());
+        match std::fs::remove_file(&path) {
+            Err(source) if source.kind() != std::io::ErrorKind::NotFound => {
+                Err(Error::Write { path, source })
+            }
+            _ => Ok(()),
+        }
+    }
+
+    /// The reasons to start the machine again left in [`RESTART`], in the
+    /// order of [`Restart::ALL`]: what the unit that starts it again decides
+    /// by (M9.63).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`] where the directory does not list, and
+    /// [`Error::Reason`] for a file in it that is no reason.
+    pub fn restart_reasons(&self) -> Result<Vec<Restart>, Error> {
+        let directory = self.path(RESTART);
+        let listed = std::fs::read_dir(&directory)
+            .and_then(Iterator::collect::<Result<Vec<_>, _>>)
+            .map_err(|source| Error::Read {
+                path: directory.clone(),
+                source,
+            })?;
+        let mut reasons = Vec::new();
+        for entry in listed {
+            let reason = entry
+                .file_name()
+                .to_str()
+                .and_then(Restart::of)
+                .ok_or_else(|| Error::Reason { path: entry.path() })?;
+            reasons.push(reason);
+        }
+        reasons.sort_by_key(|reason| Restart::ALL.iter().position(|known| known == reason));
+        Ok(reasons)
     }
 
     /// `reason` to start the machine again left in [`RESTART`], said as

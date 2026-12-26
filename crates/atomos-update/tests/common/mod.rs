@@ -288,7 +288,10 @@ pub(crate) fn running_manifest(key: &PrivateKey) -> Manifest {
         requirements: requirements(),
         expires: "2026-12-31".parse().expect("a day"),
         declared: Declared::administrators(administrators(key)),
-        purpose: Purpose::Update,
+        purpose: Purpose::Update(atomos_update::deadline::Deadline {
+            at: jiff::Timestamp::constant(1_798_761_600, 0),
+            urgency: atomos_update::deadline::Urgency::Ordinary,
+        }),
     }
 }
 
@@ -329,7 +332,10 @@ impl Update {
             requirements: requirements(),
             expires: "2027-01-12".parse().expect("a day"),
             declared: Declared::administrators(administrators(key)),
-            purpose: Purpose::Update,
+            purpose: Purpose::Update(atomos_update::deadline::Deadline {
+                at: jiff::Timestamp::constant(1_798_761_600, 0),
+                urgency: atomos_update::deadline::Urgency::Ordinary,
+            }),
         };
         Self {
             system,

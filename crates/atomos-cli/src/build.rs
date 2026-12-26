@@ -1636,6 +1636,35 @@ mod tests {
     }
 
     #[test]
+    fn a_machine_taking_updates_is_built_with_the_updater_and_its_trial_s_generator() {
+        // Requirement: the build reads the programs of atomos's own the
+        // configuration's modules run (roadmap M15.101): a machine that
+        // takes updates gets the updater, and lays a version on trial's
+        // drop-ins by its generator. Technique: the module's condition.
+        // Oracle: the update module's units as they are written on it.
+        let mut published =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        published.published = Some(atomos_config::schema::update::Published {
+            project: "office".to_owned(),
+            at: atomos_config::error::Location { line: 1, column: 1 },
+            administrators: Vec::new(),
+            recovery: None,
+            brake: atomos_brake::limits::Limits::default(),
+            deadlines: atomos_config::schema::update::Settled {
+                restart_within: atomos_config::schema::units::Duration::of_days(7),
+                restart_within_exploited: atomos_config::schema::units::Duration::of_days(2),
+            },
+        });
+        assert_eq!(
+            shipped(&published),
+            [
+                service(&atomos_programs::TRIAL_GENERATOR, 0o755),
+                service(&atomos_programs::UPDATE, 0o755)
+            ]
+        );
+    }
+
+    #[test]
     fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
         // Requirement: the build reads the programs of atomos's own the
         // configuration's modules run, each once, where its option names
@@ -1652,23 +1681,6 @@ mod tests {
         assert_eq!(shipped(&pooled), [service(&atomos_programs::POOLS, 0o700)]);
         let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
         assert_eq!(shipped(&bare), []);
-        let mut published =
-            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
-        published.published = Some(atomos_config::schema::update::Published {
-            project: "office".to_owned(),
-            at: atomos_config::error::Location { line: 1, column: 1 },
-            administrators: Vec::new(),
-            recovery: None,
-            brake: atomos_brake::limits::Limits::default(),
-        });
-        // And lays a version on trial's drop-ins by its generator.
-        assert_eq!(
-            shipped(&published),
-            [
-                service(&atomos_programs::TRIAL_GENERATOR, 0o755),
-                service(&atomos_programs::UPDATE, 0o755)
-            ]
-        );
         // A machine that asks upstream fetches the feeds, and attaches the
         // XDP program to the network it is on.
         let asking = atomos_config::recommended::machine(

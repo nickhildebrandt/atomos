@@ -575,3 +575,4 @@ acknowledge:
     because: the fibre provider's concentrator takes PAP alone, and its line is its own
 
 updates: { reachable_from: [lan, vpn] }  # the networks a pushed version may arrive on; [] for versions by stick alone
+maintenance: weekdays 02:00-04:00  # it restarts into a pushed version in these hours, its site's zone; any: at once

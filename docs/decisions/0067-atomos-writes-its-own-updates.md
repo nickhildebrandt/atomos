@@ -83,6 +83,59 @@ starts the fallback rather than stopping the machine)
 > `Fetcher`. A Management Server's machines (M9.2, M9.22) bring a fetcher
 > back as the one way they take versions, built anew then.
 
+> **Amended 2026-12-26** (roadmap M9.63 with M4.145, the coordinator's
+> ruling of 2026-12-26 that composes the two): **the reboot decides when,
+> and still asks nobody to restart.** `atomos-update-reboot.service` keeps
+> `SuccessAction=reboot` and its condition of systemd's on the reasons,
+> and runs `atomos-update restart` (root's case `Root::Restart`), which
+> reads the reasons in place of `$MONITOR_EXIT_STATUS`: for a version on
+> trial it ends at once; for a version written it waits as the maintenance
+> windows, the version's deadline, a person's session and logind's block
+> inhibitors decide, reading logind on the system bus, and then ends in
+> success, so that systemd starts the machine again. It never asks
+> systemd's manager and never calls logind's `RebootWithFlags`. Every other
+> end -- what it decides by unread, logind or the bus failing it, a crash,
+> a kill -- is a failure, which starts nothing, after which systemd starts
+> it again while its condition holds (`Restart=on-failure`); a stop kills
+> it at once (`KillSignal=SIGKILL`), no success either. It watches the
+> reasons while it waits (inotify), and a change -- a later push's writer
+> taking them away as it begins to overwrite the version, or leaving one
+> -- has it decide anew by the version then written; where none is left it
+> waits for the one that writer leaves. **The deadline belongs to the
+> oldest version not yet run**: a later version takes it over and never
+> moves it later -- the earlier moment, the more urgent urgency -- and the
+> warning said for the earlier version stands, so that nobody is warned
+> anew; the restart moves later than that deadline only by the warning's
+> quarter of an hour, where the deadline falls inside it. A stream of
+> pushes so never puts a restart off: it comes no later than the first
+> deadline and one warning (the coordinator's ruling of 2026-12-26 on the
+> review's seventh finding). What is kept lasts as long as the run: one
+> that fails and is started again starts from the version then written,
+> and warns anew. **Block inhibitors are the one way to hold an update's
+> restart**: until the deadline, the person warned a quarter of an hour
+> ahead. A holder of a delay inhibitor is not told: logind sends
+> `PrepareForShutdown` only for the shutdowns it starts, and the restart is
+> systemd's own (measured by the desktop's QEMU claim, 2026-12-26; the
+> coordinator's ruling of 2026-12-26 on the review's second finding).
+> **The writer takes the reasons away only as it first changes the free
+> slot** -- after the manifest, the brake, the room and the slot held are
+> judged, before the UKI that starts the free slot is taken away -- and no
+> sooner, so that a push refused (the brake, nothing newer, a manifest
+> refused, a connection cut before a byte is written) leaves a version
+> written before and its restart alone; where they cannot be taken away it
+> changes nothing and fails. This amends the ruling of 2026-12-23 above
+> ("each run that decides first takes away every reason left before it")
+> for the writer (the coordinator's ruling of 2026-12-26 on the review's
+> first finding). The fallback takes away its own reason first (`trial`),
+> no longer every one: a version written keeps its reason while its
+> restart waits -- which the fallback's timer, a trial window after the
+> boot, otherwise took away mid-wait (measured by the desktop's QEMU claim,
+> 2026-12-26) -- and a reason `written`, even one a writer cut short left,
+> names a version written whole, as a writer leaves it only then, in a
+> `/run` no boot keeps: the restart it brings is that version's, at its own
+> moment (acknowledged by the coordinator, 2026-12-26). Above, "runs no
+> command" describes what this replaced.
+
 > **Amended 2026-12-23** (the PID 1 scope, docs/boot/atomos-init.md, "What
 > PID 1 does"): **the drop-ins of a version on trial are laid by a
 > generator, not by `atomos-init`.** Below, `atomos-init` lays

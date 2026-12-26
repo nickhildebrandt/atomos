@@ -91,12 +91,23 @@ pub(crate) fn admitting_two() -> String {
     lines
 }
 
+/// The choices a project's first administrator makes apply, with the
+/// values recommended (M9.63): how long after its publication a version
+/// must be running, where a project's file does not write them already.
+const SIGNING: &str = "updates:\n  restart_within: 7d\n  restart_within_exploited: 2d\n";
+
 /// The project's file `project`, with the administrator [`admitting`]
-/// admits: a test's bench of one owner, which its scale makes appropriate
-/// (decision 0097 as amended 2026-12-23).
+/// admits and the choices that apply from then on ([`SIGNING`]): a test's
+/// bench of one owner, which its scale makes appropriate (decision 0097 as
+/// amended 2026-12-23).
 pub(crate) fn admitted(project: &str) -> String {
     let separated = if project.ends_with('\n') { "" } else { "\n" };
-    format!("{project}{separated}{}", admitting())
+    let signing = if project.contains("\nupdates:") {
+        ""
+    } else {
+        SIGNING
+    };
+    format!("{project}{separated}{signing}{}", admitting())
 }
 
 /// Whether the acceptance tests build the fixture whose project's file is

@@ -166,8 +166,9 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
         format!("{NEWER} is written: the machine starts again into it, on trial\n")
     );
     // Pushed again, once written: nothing more to do, the unit no failure,
-    // and no reason left -- the one the push before left, as one a run cut
-    // short would have left, taken away first, and the fallback's with it.
+    // and the version written before and its restart left alone -- its
+    // reason, and the fallback's beside it: a push takes them away only as
+    // it first changes the free slot (decision 0067, amended 2026-12-26).
     machine.write(
         &format!(
             "{}/{}",
@@ -186,8 +187,83 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
         std::fs::read_dir(machine.path(atomos_update::machine::RESTART))
             .expect("listed")
             .count(),
-        0
+        2
     );
+}
+
+/// Requirement: decision 0067 as amended 2026-12-26 -- a push takes the
+/// reasons to start the machine again away only as it first changes the
+/// free slot, so that a push refused leaves the version written before it
+/// and its restart alone, and one that changed the slot leaves none of it.
+/// Technique: equivalence partitioning over the refusals before the first
+/// change -- the velocity brake, nothing newer, a connection cut before a
+/// byte is written -- and a cut after it. Oracle: the ruling, and the
+/// reason's own words.
+#[test]
+fn a_refused_push_leaves_a_version_written_before_and_its_restart_alone() {
+    let machine = Machine::new(None);
+    machine.sensed("6f1c2e0a9b4d4c7e8a352d0b9e7f41c6", Some(5 * 60 * 60 * 1000));
+    let running =
+        atomos_update::manifest::Declared::administrators(common::administrators(&machine.key));
+    machine.trusts(&running);
+    let mut first = Update::of(NEWER, &machine.key);
+    first.manifest.declared = running.clone();
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &first));
+    assert_eq!(status, 0, "{verdict:?}");
+    let reason = machine
+        .path(atomos_update::machine::RESTART)
+        .join(Restart::Written.file());
+    let left = format!("{NEWER} is written: the machine starts again into it, on trial\n");
+    let kept = || std::fs::read_to_string(&reason).ok();
+    assert_eq!(kept().as_deref(), Some(left.as_str()));
+    // Blocked by the velocity brake: a later version that admits a second
+    // administrator, no approval handed over.
+    let mut braked = Update::of("20261214T1200Z", &machine.key);
+    braked.manifest.declared = running;
+    braked
+        .manifest
+        .declared
+        .administrators
+        .push(atomos_vault::administrator::Administrator {
+            name: "anna".to_owned(),
+            key: PrivateKey::generate()
+                .expect("a key")
+                .public()
+                .expect("public"),
+            created: "2026-12-01".parse().expect("a day"),
+            expires: "2027-12-01".parse().expect("a day"),
+        });
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &braked));
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert_eq!(kept().as_deref(), Some(left.as_str()), "the brake");
+    // Nothing newer: the version written already.
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &first));
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert_eq!(kept().as_deref(), Some(left.as_str()), "nothing newer");
+    // A connection cut before a byte is written: the administrator's side
+    // gone before the manifest.
+    let (writer, administrator) = UnixStream::pair().expect("a pair");
+    drop(administrator);
+    assert_eq!(
+        take(&machine.updater(), &pushed_context(&machine), "b", writer),
+        REFUSED
+    );
+    assert_eq!(
+        kept().as_deref(),
+        Some(left.as_str()),
+        "a cut before the write"
+    );
+    // A cut once the free slot changed: the version written before is
+    // overwritten, and its reason gone with it.
+    let mut later = Update::of("20261214T1200Z", &machine.key);
+    later.manifest.declared = first.manifest.declared.clone();
+    let cut = Served {
+        cut: Some(Part::System),
+        ..served(&machine, &later)
+    };
+    let (status, verdict) = pushed(&machine, "b", cut);
+    assert_eq!(status, REFUSED, "{verdict:?}");
+    assert_eq!(kept(), None, "a cut once the slot changed");
 }
 
 /// Requirement: decision 0098 as amended 2026-12-23 -- a version written
@@ -226,13 +302,12 @@ fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() 
     assert_eq!(&system[..update.system.len()], update.system.as_slice());
 }
 
-/// Requirement: decisions 0067 and 0098 as amended 2026-12-23 -- a push
-/// decides whether the machine starts again only once the reasons earlier
-/// runs left are taken away; where they cannot be, it decides nothing,
-/// writes nothing, and fails, so that no reason it did not leave starts the
-/// machine again on its success. Technique: fault injection -- the units'
-/// runtime directory gone. Oracle: decision 0067, and the verdict's own
-/// words.
+/// Requirement: decisions 0067 and 0098 as amended 2026-12-26 -- a push
+/// changes the free slot only once the reasons earlier runs left are taken
+/// away; where they cannot be, it changes nothing and fails, so that no
+/// reason of a version it overwrote starts the machine again. Technique:
+/// fault injection -- the units' runtime directory gone. Oracle: decision
+/// 0067, and the verdict's own words.
 #[test]
 fn a_push_whose_earlier_reasons_to_restart_cannot_be_taken_away_writes_nothing_and_fails() {
     let machine = Machine::new(None);
@@ -244,9 +319,9 @@ fn a_push_whose_earlier_reasons_to_restart_cannot_be_taken_away_writes_nothing_a
         panic!("{verdict:?}");
     };
     assert!(
-        said.ends_with(
-            ": a reason to start the machine again an earlier run left is not taken away, so \
-             this run decides nothing and fails"
+        said.starts_with(
+            "a reason to start the machine again an earlier run left is not taken away, so \
+             this push changes nothing and fails: "
         ),
         "{said}"
     );
@@ -746,7 +821,7 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     let (status, unread, said) = reported(&context);
     assert_eq!(status, 0);
     assert_eq!(unread.minimum, None, "{unread:?}");
-    assert!(said.ends_with("\nminimum unread\n"), "{said}");
+    assert!(said.ends_with("\nminimum unread\npending none\n"), "{said}");
     assert!(unread.proven && unread.settled_on(RUNNING), "{unread:?}");
     // Without its manifest, unproven -- anchored or not, as the minimum is
     // unread.
@@ -1091,11 +1166,9 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     let status = child.wait().expect("its status");
     drop(client);
     assert_eq!(status.code(), Some(1));
-    // As a push's writer, its connection its standard input: on this
-    // machine, which is no atomos machine, the directory its unit has
-    // systemd make for the reasons to start the machine again is not there,
-    // so it decides nothing -- the verdict a failure, said on the
-    // connection.
+    // As a push's writer, its connection its standard input: asked to
+    // write into `c`, which no machine has, it writes nothing -- the
+    // verdict a failure, said on the connection.
     let (writer, administrator) = UnixStream::pair().expect("a pair");
     let child = atomos_testkit::run::command(program)
         .args(["take", "c"])
@@ -1118,7 +1191,7 @@ fn started_by_systemd_the_program_takes_its_connection_from_its_standard_input()
     let status = child.wait_with_output().expect("ended").status.code();
     assert_eq!(status, Some(1));
     assert!(
-        said.starts_with("failed ") && said.contains("is not taken away"),
+        said.starts_with("failed ") && said.contains("\"c\", which is no slot"),
         "{said}"
     );
 }

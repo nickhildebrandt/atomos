@@ -1037,6 +1037,7 @@ today, with what ends it.
 | `machines` | The machines of the project, each declared once with its name, file, site and instances, and named elsewhere by those names, as the machines an administrator's right is held on and those that hold an entry of workloads' data. | plural; entries; a reference named for its list | English | `hosts`, `nodes` |
 | `made` | The record of the recovery key's making, the administrator who vouched for it, by name, and their signature over it. | participle; block | English |  |
 | `mail` | A person's mail address, a plain address as RFC 5322 writes one, where they are told what needs them. | mass; value | standard: RFC 5322 | `email`, `e-mail`, `contact` |
+| `maintenance` | When a machine without a desktop may start again into a version pushed to it, `any` or its windows (`weekdays 02:00-04:00`) in its site's time zone. | mass; value | English | `maintenance_window`, `reboot_window`, `schedule` |
 | `memory` | The memory a thing has or is granted, as a size, `256MiB` -- in a test, what the machine has available at least; a database cluster's instance's, a key-value store's most, and one copy of a workload's. | mass; value | English | `ram`, `max_memory`, `resources` |
 | `message_id` | The identifier a journal line carries, `MESSAGE_ID`, 32 hexadecimal digits in small letters, which a test's line is to carry. | singular; value | tool: systemd (journal field MESSAGE_ID) | `id`, `message`, `event` |
 | `method` | What a request in a test asks with, `GET` unless written. | singular; value | standard: RFC 9110 | `verb`, `request` |
@@ -1092,6 +1093,8 @@ today, with what ends it.
 | `replaces_atomos` | Whether a copied file is meant to take the place of a file atomos writes itself; such a copy is refused unless this says so. *Departs:* A yes/no named by a verb phrase where S-BOOLEAN-6 asks for an adjective or a participle; the field waits for conflictdetect and decision 0275. | verb; value | atomos: No general word says that an operator's file overrides one atomos owns, and the field stays until conflictdetect and decision 0275 make touching an object atomos owns a conflict finding. | `force`, `override` |
 | `replicas` | How many identical copies of a workload run. | plural; value | tool: Kubernetes | `copies`, `scale`, `count` |
 | `resolves` | In a test, a name the machine's resolver is asked to answer with an address, asked from the network `from` at the machine's address on `network`. | verb; value | standard: RFC 1034 | `dns`, `query` |
+| `restart_within` | How long after its publication a version must be running on the machines it is pushed to, the outer bound of every wait for a window or a person, after which the machine starts again into it. | verb; value | atomos: No general word names the bound a restart into a published version keeps; `deadline` is the moment it gives, not the span a project writes. | `deadline`, `grace_period`, `max_wait` |
+| `restart_within_exploited` | The same bound for a version that fixes a finding exploited in the wild, shorter, and kept outside a machine's windows. | verb; value | atomos: As `restart_within`, for the version whose finding is exploited in the wild. | `deadline_exploited`, `urgent_deadline` |
 | `restore` | Whether two workloads that keep data come back to one instant when one is restored, `together` or `apart`. | verb; value | English | `consistency`, `group` |
 | `retention` | The project's periods for each class of the data it keeps, `personal_detail`, `security_evidence` and `anonymous_aggregates` (decision 0160), the one block every keeper reads its period from. | mass; block | English | `keep`, `max_age`, `retention_policy` |
 | `revoked_host_keys` | The SSH host keys the project has revoked, as OpenSSH public key lines, which every machine and every administrator's client refuses, certified or not. | plural; values | tool: OpenSSH |  |
@@ -1176,7 +1179,7 @@ today, with what ends it.
 | Value | Means | Of | Form | Source | Not |
 | --- | --- | --- | --- | --- | --- |
 | `allowed` | A machine may be put to sleep when it is idle. | `sleep` | participle | English | `enabled`, `yes` |
-| `any` | In a test of DHCP, an address from any run the provider hands out, where no run is named. | `dhcp` | determiner | English | `all`, `*` |
+| `any` | Whichever there is, where none is named -- in a test of DHCP an address from any run the provider hands out, and as a machine's maintenance any moment. | `dhcp`, `maintenance` | determiner | English | `all`, `*` |
 | `apart` | Two workloads restored each to its own latest instant. | `restore` | adverb | English |  |
 | `backups` | A pool holds the copies a backup hub pulls of other machines. | `holds` | plural | English | `data`, `archive` |
 | `beacondb` | Positions are looked up with BeaconDB, the free service that answers from the networks a device sees. | `lookup` | singular | tool: BeaconDB | `mozilla`, `ichnaea` |

@@ -66,6 +66,53 @@ SHA-256 as it goes, and adds a boot entry for the new version only when
 every part is in place. A write that stops halfway leaves a slot nothing
 starts, and `atomos publish` run again sends the version whole.
 
+## When the machine restarts
+
+A written version runs once the machine starts again. When that is depends
+on the machine and on two choices of the project: how long after its
+publication a version must be running, `updates.restart_within` (a week is
+recommended), and the same for a version that fixes a finding attackers
+already exploit, `updates.restart_within_exploited` (two days).
+`atomos publish` signs the moment they give, the version's deadline, into
+its manifest.
+
+- A machine without a desktop restarts in its `maintenance` windows, in the
+  civil time of its site -- `any`, the recommendation, as soon as the
+  version is written; `weekdays 02:00-04:00` in the next such hour. A
+  version that fixes an exploited finding does not wait for a window past
+  its deadline.
+- A desktop with a person logged in warns once, 15 minutes ahead, and
+  never restarts sooner after the warning -- not even for a version that
+  arrives at or past its deadline, which restarts 15 minutes after it
+  arrives. An app that must not be interrupted -- a document not saved,
+  a disc being written -- holds the restart with a logind **block**
+  inhibitor on shutdown, until the deadline and never after it: then the
+  machine restarts over every inhibitor. A block inhibitor is the one way
+  to hold an update's restart. A **delay** inhibitor holds nothing, and its
+  holder is not told of the restart: logind sends `PrepareForShutdown` only
+  for the shutdowns it starts itself, and this restart is systemd's. Such
+  an app gets `SIGTERM` as the machine stops, as at any other stop. For now the warning is a line in the machine's journal; the
+  desktop does not show it yet.
+- A desktop nobody is logged in to restarts at once.
+
+The machine decides the moment itself: it reads logind's sessions and
+inhibitors on the system bus and waits for logind's signals and for the
+moment it decided on, never polling. Then it ends, and systemd restarts
+the machine; nothing is asked of logind for it. A decision cut short -- a
+crash, the program ended by a signal, logind out of reach -- restarts
+nothing: systemd starts it again a minute later, and it decides anew,
+warning anew where a person is logged in. Stopping its unit by hand
+starts nothing: the version waits for the next push, the fallback or the
+next start. A push the machine refuses leaves the version written before
+it and its restart alone. A version pushed over one that has not run yet
+keeps the earlier version's deadline, never a later one, and the warning
+already given: a stream of pushes never puts the restart off by more than
+the 15 minutes of one warning past the first deadline. `atomos publish` waits an hour for each hop to run. A machine
+whose window opens later says, in its report, the version written and
+when it restarts into it, and `atomos publish` ends there without failing:
+"written, restarts at" the window's opening. Run again after the window,
+it goes on where the machine is, pushing nothing twice.
+
 ## Pushed hop by hop
 
 {{#diagram pushed-hop-by-hop}}

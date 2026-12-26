@@ -9,8 +9,10 @@
 //! versions are pushed -- and on every machine an administrator signs
 //! versions for, the fallback and its deadline, the reboot, the minimum's
 //! two and the hardware's. Those of root's run as
-//! the unit module's case [`Root::Update`]: each to its end, alone in a PID
-//! namespace of its own, with no capability and local sockets alone.
+//! the unit module's case [`Root::Update`] -- the reboot as
+//! [`Root::Restart`], which holds the system bus alone to read logind
+//! (M9.63): each to its end, alone in a PID namespace of its own, with no
+//! capability and local sockets alone.
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
@@ -23,7 +25,7 @@ use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
 
 use crate::systemd::{
     Accepting, Address, Answers, ClockAccess, Command, Deadline, DevSeen, Device, Kind, Network,
-    Pids, Restart, Root, Service, Shown, Starts, Stopped, Succeeding, User,
+    Pids, Recovery, Restart, Root, Service, Shown, Starts, Stopped, Succeeding, User,
 };
 
 /// The variable the velocity brake's clock is handed the boot's identifier
@@ -97,7 +99,10 @@ fn name_of<'a>(unit: &'a str, suffix: &str) -> &'a str {
 /// handed in, never opened: a socket it could open would reach
 /// `/run/systemd/private`, where systemd takes root for an administrator.
 /// Nothing of the updater's asks systemd: where one decides that the
-/// machine starts again, it leaves its reason ([`deciding_a_restart`]).
+/// machine starts again, it leaves its reason ([`deciding_a_restart`]). The
+/// one that opens a socket, the restart's ([`reboot`]), is root's case of
+/// its own ([`Root::Restart`]) and sees a `/run` of its own with the system
+/// bus's socket and the reasons alone in it.
 fn of_root(name: &str, description: &str) -> Service {
     let mut service = Service::new(name_of(name, ".service"), description).in_layer(Layer::Agent);
     service.kind = Kind::Oneshot;
@@ -264,20 +269,72 @@ fn slot_writer(slot: &'static str) -> Service {
 }
 
 /// The unit that starts the machine again where the updater decided it
-/// (decisions 0067 and 0098): each writer's and the fallback's
-/// `OnSuccess=`, running nothing -- systemd starts the machine again as it
-/// succeeds -- and started on a condition of systemd's alone, that a reason
-/// is in [`RESTART`]. A writer that refused, a version not on trial, leave
-/// none, and it is skipped.
+/// (decisions 0067 and 0098, M9.63): each writer's and the fallback's
+/// `OnSuccess=`, started on a condition of systemd's alone, that a reason is
+/// in [`RESTART`] -- a writer that refused, a version not on trial, leave
+/// none, and it is skipped. It runs `atomos-update restart`, which decides
+/// when, never whether: for a version on trial at once, for a version a
+/// push wrote at the moment its maintenance windows, its deadline, a
+/// person's session and logind's block inhibitors allow, reading logind on
+/// the system bus and the wall clock until then. It ends in success at that
+/// moment alone, and systemd starts the machine again as it succeeds
+/// (`SuccessAction=reboot`). Where a later push's writer takes the reason
+/// away as it begins to overwrite the version, it waits for the one that
+/// writer leaves, keeping the earlier deadline and the warning said
+/// (decision 0067, amended 2026-12-26). Every other end -- what it decides
+/// by unread, logind or the bus failing it, a crash, a kill -- is a failure,
+/// which starts nothing, and after which systemd starts it again
+/// ([`RESTART_RECOVERY`]) where its condition still holds. It asks nothing
+/// of logind or of systemd's manager.
 fn reboot() -> Service {
     let mut service = of_root(
         name_of(REBOOT, ".service"),
-        "Start this machine again where the updater left a reason to",
-    );
+        "Start this machine again where the updater left a reason to, when its maintenance or \
+         its person allows",
+    )
+    .running(&[PROGRAM, "restart"])
+    .reaching(Network::Unix);
+    service.user = User::Root(Root::Restart);
     service.succeeding = Succeeding::Restarts;
     service.conditions = vec![("ConditionDirectoryNotEmpty".to_owned(), RESTART.to_owned())];
+    service.restart = Restart::Recovering(RESTART_RECOVERY);
+    // The first of a PID namespace of its own, it takes no `SIGTERM` it has
+    // no handler for: a stop -- a shutdown's among them -- kills it at
+    // once, which no oneshot counts a success, and starts nothing.
+    service.stopped = Stopped::AtOnce;
+    // A /run of its own with the system bus's socket -- the one socket of
+    // the one family it may open -- and the reasons, read-only. On that bus
+    // root may ask every service, systemd's manager too, as on
+    // `/run/systemd/private` (`Root::Restart` says so); it reads logind's
+    // sessions, inhibitors and signals alone.
+    service.own_run = Some(
+        [SYSTEM_BUS_SOCKET, RESTART]
+            .into_iter()
+            .map(|path| Shown {
+                path: path.to_owned(),
+                needed: true,
+            })
+            .collect(),
+    );
     service
 }
+
+/// The system bus's socket, on which the restart reads logind (M9.63).
+const SYSTEM_BUS_SOCKET: &str = "/run/dbus/system_bus_socket";
+
+/// The waits before the restart's unit is started again after a failure
+/// (M9.63): a minute after the first -- a crash, a kill, logind or the bus
+/// failing the run, which the program keeps no pause of its own for --
+/// doubling to 16 minutes where it fails again and again -- what it decides
+/// by unread, said at each start -- and never given up, so that no version
+/// written is left unrun by a run that ended. Each start warns a person
+/// anew: a restart past its deadline comes a minute and a quarter of an
+/// hour after a single failure, and later by each further one.
+const RESTART_RECOVERY: Recovery = Recovery {
+    first: "1min",
+    steps: 4,
+    last: "16min",
+};
 
 /// The unit that reads the boot's identifier and the TPM's clock before
 /// each writer's pass, for the velocity brake (decision 0097), and keeps the
@@ -640,6 +697,10 @@ mod tests {
             administrators: Vec::new(),
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
+            deadlines: atomos_config::schema::update::Settled {
+                restart_within: atomos_config::schema::units::Duration::of_days(7),
+                restart_within_exploited: atomos_config::schema::units::Duration::of_days(2),
+            },
         });
         let written = atomos_config::project::machine(
             "gw.atomos.yaml",
@@ -852,21 +913,56 @@ mod tests {
         assert!(!text.contains("AmbientCapabilities"), "{name}:\n{text}");
     }
 
+    #[test]
+    fn the_settings_say_when_the_machine_restarts_and_in_which_zone() {
+        // Requirement: M9.63 -- the restart reads the machine file's
+        // `maintenance`, or `session` where it has a desktop, and the site's
+        // zone, where versions are pushed; where none are, nothing.
+        // Technique: equivalence partitioning over what says when.
+        // Oracle: the settings file's lines.
+        let mut config = machine(true, true);
+        let published = config.published.clone().expect("signed for");
+        let said = |config: &Config| crate::updates::settings(config, &published);
+        assert_eq!(said(&config), "project office\nmachine gw\n");
+        config.desktop = atomos_config::project::machine(
+            "gw.atomos.yaml",
+            "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+             users: [ada]\n",
+        )
+        .expect("it reads")
+        .desktop;
+        assert_eq!(
+            said(&config),
+            "project office\nmachine gw\nrestart session\ntimezone UTC\n"
+        );
+        config.maintenance =
+            atomos_config::project::machine("gw.atomos.yaml", "maintenance: any\n")
+                .expect("it reads")
+                .maintenance;
+        assert_eq!(
+            said(&config),
+            "project office\nmachine gw\nrestart any\ntimezone UTC\n"
+        );
+        let unpushed = machine(true, false);
+        assert_eq!(said(&unpushed), "project office\nmachine gw\n");
+    }
+
     /// Requirement: §12b -- a process of root's that reaches systemd's
     /// private socket or D-Bus is taken for an administrator, so a unit of
     /// root's may open a socket only where it answers or asks over one, or
     /// where its `/run` is its own: none of the updater's does but the
     /// minimum's two, whose wait asks the time service's interface
-    /// (D-20261224-1329-4) -- local sockets alone, and of `/run` one of
-    /// their own -- (systemd starts the machine again as one succeeds, the
-    /// boot loader's variables are read inside, and the connections are
-    /// handed in). Technique: exhaustive over every service the updates
-    /// module writes, on each kind of machine (the clock settable or not,
-    /// pushed to or not). Oracle: §12b's rule -- every unit of root's opens
-    /// no socket of any family (`RestrictAddressFamilies=none`) or local
-    /// ones alone with a `/run` of its own (`TemporaryFileSystem=/run`), and
-    /// every one but the hardware's, which lists the machine's interfaces,
-    /// runs in a network namespace of its own.
+    /// (D-20261224-1329-4), and the reboot, which reads logind on the system
+    /// bus (M9.63) -- local sockets alone, and of `/run` one of their own,
+    /// showing the one socket each reaches -- (the boot loader's variables
+    /// are read inside, and the connections are handed in). Technique:
+    /// exhaustive over every service the updates module writes, on each
+    /// kind of machine (the clock settable or not, pushed to or not).
+    /// Oracle: §12b's rule -- every unit of root's opens no socket of any
+    /// family (`RestrictAddressFamilies=none`) or local ones alone with a
+    /// `/run` of its own (`TemporaryFileSystem=/run`), and every one but the
+    /// hardware's, which lists the machine's interfaces, runs in a network
+    /// namespace of its own.
     #[test]
     fn no_unit_of_root_s_the_updater_writes_may_open_a_socket_but_with_a_run_of_its_own() {
         for (settable, pushed) in [(true, true), (true, false), (false, true), (false, false)] {
@@ -881,7 +977,7 @@ mod tests {
                     continue;
                 }
                 of_root += 1;
-                let asks = path.ends_with(FLOOR) || path.ends_with(RAISE);
+                let asks = path.ends_with(FLOOR) || path.ends_with(RAISE) || path.ends_with(REBOOT);
                 assert!(
                     if asks {
                         has(&text, "RestrictAddressFamilies=AF_UNIX")
@@ -889,6 +985,13 @@ mod tests {
                     } else {
                         has(&text, "RestrictAddressFamilies=none")
                     },
+                    "/{path}:\n{text}"
+                );
+                // The restart's /run of its own shows the system bus's
+                // socket, the one its family reaches (M9.63).
+                assert_eq!(
+                    has(&text, "BindReadOnlyPaths=/run/dbus/system_bus_socket"),
+                    path.ends_with(REBOOT),
                     "/{path}:\n{text}"
                 );
                 assert_eq!(
@@ -1069,8 +1172,9 @@ mod tests {
 
     /// The reboot and the reporter.
     ///
-    /// Requirement: decisions 0067 and 0098 -- the machine is started again
-    /// after a write, or a fallback, alone: by a unit that runs nothing and
+    /// Requirement: decisions 0067 and 0098, M9.63 -- the machine is started
+    /// again after a write, or a fallback, alone: by a unit that runs the
+    /// updater's restart alone, which decides when and never whether, and
     /// is started on the reason the unit that decided left, which a writer
     /// that refused and a version not on trial leave none of; the reporter
     /// reads, as root, writes nothing and reaches no device, on a socket of
@@ -1089,16 +1193,30 @@ mod tests {
             "Type=oneshot",
             "SuccessAction=reboot",
             "ConditionDirectoryNotEmpty=/run/atomos-update-restart",
+            "Restart=on-failure",
+            "RestartSec=1min",
+            "RestartMaxDelaySec=16min",
+            "RestrictAddressFamilies=AF_UNIX",
+            "TemporaryFileSystem=/run",
+            "BindReadOnlyPaths=/run/dbus/system_bus_socket",
+            "BindReadOnlyPaths=/run/atomos-update-restart",
         ] {
             assert!(has(&reboot, line), "{line}:\n{reboot}");
         }
+        // The updater's own Rust, inside the sandbox, its one command: it
+        // decides when, never whether (M9.63) -- an `ExecCondition=` that
+        // skipped would end it in success, and start the machine again.
         assert_eq!(
             reboot
                 .lines()
                 .filter(|line| line.starts_with("Exec"))
-                .collect::<Vec<_>>(),
-            Vec::<&str>::new(),
+                .count(),
+            1,
             "{reboot}"
+        );
+        assert_eq!(
+            commands(&reboot, "ExecStart"),
+            [inside(words(&[PROGRAM, "restart"]))]
         );
         let reporter = unit(&rootfs, REPORTER);
         assert_confined(REPORTER, &reporter);
@@ -1487,10 +1605,10 @@ mod tests {
     /// The units that decide whether the machine starts again, and the one
     /// that does, read by systemd.
     ///
-    /// Requirement: decisions 0067 and 0098 -- the reboot, which runs no
-    /// command, the fallback and a writer, which leave its reason, are loaded
-    /// whole: a oneshot with no command but `SuccessAction=` is one systemd
-    /// takes. Technique: every unit of the restart, and a mutant -- a
+    /// Requirement: decisions 0067 and 0098, M9.63 -- the reboot, which runs
+    /// the updater's restart alone, the fallback and a writer, which leave
+    /// its reason, are loaded whole: a oneshot whose one command is the
+    /// restart's, with `SuccessAction=`, is one systemd takes. Technique: every unit of the restart, and a mutant -- a
     /// misspelled condition -- that proves the check reads. Oracle:
     /// `systemd-analyze verify`, systemd's own reader.
     #[test]

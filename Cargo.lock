@@ -498,6 +498,7 @@ dependencies = [
  "clap_complete",
  "clap_mangen",
  "hex",
+ "jiff",
  "proptest",
  "pulldown-cmark",
  "roff",
@@ -665,6 +666,7 @@ dependencies = [
  "atomos-jsonpath",
  "atomos-kernel-modules",
  "atomos-kiosk-options",
+ "atomos-maintenance",
  "atomos-network-plan",
  "atomos-oci",
  "atomos-password-policy",
@@ -1698,6 +1700,18 @@ dependencies = [
  "gtk4",
  "libadwaita",
  "serde_json",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-maintenance"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "jiff",
+ "proptest",
+ "serde",
  "thiserror",
 ]
 
@@ -3304,12 +3318,15 @@ version = "0.1.0"
 dependencies = [
  "atomos-brake",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-error",
  "atomos-hardware",
  "atomos-image",
  "atomos-init",
  "atomos-journal",
  "atomos-ledger",
+ "atomos-maintenance",
+ "atomos-namespace",
  "atomos-pki",
  "atomos-secret",
  "atomos-syscall",
@@ -3318,6 +3335,7 @@ dependencies = [
  "atomos-vault",
  "atomos-version",
  "hex",
+ "jiff",
  "proptest",
  "tempfile",
  "thiserror",

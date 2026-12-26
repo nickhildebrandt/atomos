@@ -403,6 +403,18 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     USB gate where the admission service failed for good (`OnFailure=`):
     the same switches, no capability, no device, no socket, Landlock's
     calls; it runs to its end.
+  - `Root::Restart` -- the updater's restart ([updates](updates.md),
+    M9.63): it decides when the machine starts again where the updater
+    left a reason to, reading the version's manifest on the ESP, which is
+    root's, and logind's sessions, block inhibitors and signals on the
+    system bus, and ends then; systemd starts the machine again as its
+    unit succeeds (`SuccessAction=reboot`), and it asks nothing of logind
+    or of systemd's manager. Runs to its end in a namespace of its own,
+    local sockets alone, in a `/run` of its own that holds the system
+    bus's socket and the reasons, read-only, and nothing else. On that bus
+    root may ask every service, systemd's manager among them (`StartUnit`,
+    `SetUnitProperties`), as much as on systemd's private socket: the
+    confinement narrows the way, not what root may ask.
 
   A service that must own what it leaves and reach a network -- the
   [backup](backup.md)'s restore -- runs as a service account of its own,

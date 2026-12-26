@@ -103,12 +103,23 @@ fn written(grant: &Grant) -> String {
     format!("      - right: {}\n{scope}", grant.right.word())
 }
 
-/// The project's file `project`, with [`owner`]'s `tester` admitted and,
-/// after them, each of `others` -- a name and the one right they hold --
+/// The choices a project's first administrator makes apply, with the
+/// values recommended (M9.63): how long after its publication a version
+/// must be running, where a project's file does not write them already.
+const SIGNING: &str = "updates:\n  restart_within: 7d\n  restart_within_exploited: 2d\n";
+
+/// The project's file `project`, with [`owner`]'s `tester` admitted, the
+/// choices that apply from then on ([`SIGNING`]) and, after them, each of
+/// `others` -- a name and the one right they hold --
 /// admitted by tester, each by a key of its own.
 pub(crate) fn admitting_others(project: &str, others: &[(&str, Grant)]) -> String {
     let separated = if project.ends_with('\n') { "" } else { "\n" };
-    let mut admitted = format!("{project}{separated}{}", admitting());
+    let signing = if project.contains("\nupdates:") {
+        ""
+    } else {
+        SIGNING
+    };
+    let mut admitted = format!("{project}{separated}{signing}{}", admitting());
     for (name, grant) in others {
         let appointment = Appointment {
             mail: format!("{name}@example.org"),

@@ -706,6 +706,9 @@ crates/atomos-printd/tests/serving.rs	Duration::from_millis(300)	the service's i
 crates/atomos-printd/tests/sending.rs	Duration::from_millis(300)	the service's patience with a printer that does not answer, and how long it follows a job, made short: the ends the tests prove
 crates/atomos-printd/tests/sending.rs	Duration::from_hours(1)	the service's wait to ask after a job its printer took made long, so that the job stays printing until the test cancels it
 crates/atomos-camera/tests/window/capture.rs	Duration::from_millis(2_500)	how long a held recording runs before its counter is read, the subject: past one of the window's ticks a second apart, the counter stands at nought while no frame came
+crates/atomos-cli/tests/qemu/restarted.rs	Duration::from_hours(1)	the fault injected: the machine's wall clock set an hour forward once it warned, past the deadline, while its time awake runs on
+crates/atomos-cli/tests/qemu/restarted.rs	Duration::from_mins(1)	no wait: the minute systemd waits before it starts the killed restart's unit again (RestartSec=1min), in the latest moment the restart is due by
+crates/atomos-cli/tests/qemu/restarted.rs	Duration::from_secs(5)	the claim's grain: the warning and the restart are seen by the host as the serial line says them, polled every 200 ms, so a quarter of an hour seen is held to within five seconds
 crates/atomos-compositor/tests/gtk.rs	Duration::from_millis(250)	how long a covered GTK client is left alone, long enough for the frame it had under way to come: its end is what the test asks, no frame drawn after it
 crates/atomos-compositor/tests/gtk.rs	Duration::from_secs(1)	how long a covered or suspended GTK client is left alone at its clock's pace: its end is what the test asks, not a frame drawn in it
 crates/atomos-init/src/machine_id.rs	Duration::from_millis(200)	the deadline of a wait for a disk no announcement brings, which the test shortens from PID 1's fifteen seconds to see the wait end there and no later
@@ -713,3 +716,5 @@ crates/atomos-init/src/machine_id.rs	Duration::from_secs(1)	the claim: a wait fo
 crates/atomos-system-monitor/tests/window/readings.rs	Duration::from_millis(1500)	how long the suspended window is left alone, past two of its graphs' intervals: its end is what the test asks, not a reading taken in it
 crates/atomos-testkit/src/qemu/tests.rs	Duration::from_millis(500)	the patience a waiting is tested to end at, the subject of the test: its end is what the test asserts, never its failure
 crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer's idle time, after which it ends: its end is the test's subject, each test waiting it out once, never a bound that fails it
+crates/atomos-update/tests/restart.rs	Duration::from_hours(24)	no wait: the time awake the test's clocks start at, a day, which the warning's quarter of an hour is counted on
+crates/atomos-update/tests/restart.rs	Duration::from_hours(2)	the fault injected: the wall clock set two hours forward while the run waits, past the deadline

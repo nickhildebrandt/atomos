@@ -27,6 +27,10 @@ mod floor;
 // machine (decision 0098).
 #[path = "qemu/pushed.rs"]
 mod pushed;
+// A desktop's person's inhibitor, overridden at the version's deadline and
+// not before (M9.63).
+#[path = "qemu/restarted.rs"]
+mod restarted;
 // The velocity brake on a machine pushed a burst (decision 0097).
 #[path = "qemu/braked.rs"]
 mod braked;

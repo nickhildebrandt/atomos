@@ -680,14 +680,22 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
             .expect("listed")
             .count()
     };
-    // Reasons a run cut short left -- before the unit that starts the
-    // machine again was started on them -- taken away first.
+    // Its own reason a run cut short left -- before the unit that starts
+    // the machine again was started on it -- taken away first; a version a
+    // push wrote keeps its own, its restart waiting for its moment (M9.63).
     for left in [Restart::Written, Restart::Trial] {
         machine.write(&format!("{RESTART}/{}", left.file()), b"left\n");
     }
-    // Not counted, or marked since: nothing to do, and no reason left.
+    // Not counted, or marked since: nothing to do, and no reason of its own
+    // left.
     assert_eq!(ran(&context, &["trial"]), 0, "not counted");
-    assert_eq!(reasons(), 0, "the reasons left before taken away");
+    assert_eq!(reason(&machine, Restart::Trial), None, "its own taken away");
+    assert_eq!(
+        reason(&machine, Restart::Written).as_deref(),
+        Some("left\n"),
+        "the version written keeps its own"
+    );
+    std::fs::remove_file(machine.path(RESTART).join(Restart::Written.file())).expect("taken away");
     counted_in(&machine, &format!("atomos_{NEWER}+2-1.efi"));
     assert_eq!(ran(&context, &["trial"]), 0, "marked");
     assert_eq!(reason(&machine, Restart::Trial), None);
@@ -708,6 +716,9 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
              starts again, a try counted off\n"
         )
     );
+    // The unit that starts the machine again, run for that reason: at once,
+    // waiting on no one.
+    assert_eq!(ran(&context, &["restart"]), 0, "started again at once");
     // A reason that cannot be left: the machine is not started again.
     std::fs::remove_file(machine.path(RESTART).join(Restart::Trial.file())).expect("taken away");
     let restart_mode = |mode| {
@@ -722,20 +733,14 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     restart_mode(0o755);
     assert_eq!(unwritten, 1, "no reason left");
     assert_eq!(reasons(), 0);
-    // Reasons left before that cannot be taken away: nothing decided.
-    std::fs::remove_dir(machine.path(RESTART)).expect("taken away");
-    assert_eq!(
-        ran(&context, &["trial"]),
-        1,
-        "the reasons before not taken away"
-    );
-    std::fs::create_dir(machine.path(RESTART)).expect("made again");
-    machine.write(&format!("{RESTART}/{}", Restart::Written.file()), b"left\n");
+    // Its own reason left before that cannot be taken away: nothing
+    // decided.
+    machine.write(&format!("{RESTART}/{}", Restart::Trial.file()), b"left\n");
     restart_mode(0o500);
     let kept = ran(&context, &["trial"]);
     restart_mode(0o755);
     assert_eq!(kept, 1, "a reason before that cannot be taken away");
-    std::fs::remove_file(machine.path(RESTART).join(Restart::Written.file())).expect("taken away");
+    std::fs::remove_file(machine.path(RESTART).join(Restart::Trial.file())).expect("taken away");
     // Its fallback boot, its one try counted: the machine stays.
     moved(
         Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),

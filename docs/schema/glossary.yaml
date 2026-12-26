@@ -925,6 +925,13 @@ keys:
     reference: RFC 5322
     not: [email, e-mail, contact]
 
+  - word: maintenance
+    sense: When a machine without a desktop may start again into a version pushed to it, `any` or its windows (`weekdays 02:00-04:00`) in its site's time zone.
+    form: mass
+    shape: value
+    source: english
+    not: [maintenance_window, reboot_window, schedule]
+
   - word: memory
     sense: The memory a thing has or is granted, as a size, `256MiB` -- in a test, what the machine has available at least; a database cluster's instance's, a key-value store's most, and one copy of a workload's.
     form: mass
@@ -1345,6 +1352,22 @@ keys:
     source: standard
     reference: RFC 1034
     not: [dns, query]
+
+  - word: restart_within
+    sense: How long after its publication a version must be running on the machines it is pushed to, the outer bound of every wait for a window or a person, after which the machine starts again into it.
+    form: verb
+    shape: value
+    source: atomos
+    reason: No general word names the bound a restart into a published version keeps; `deadline` is the moment it gives, not the span a project writes.
+    not: [deadline, grace_period, max_wait]
+
+  - word: restart_within_exploited
+    sense: The same bound for a version that fixes a finding exploited in the wild, shorter, and kept outside a machine's windows.
+    form: verb
+    shape: value
+    source: atomos
+    reason: As `restart_within`, for the version whose finding is exploited in the wild.
+    not: [deadline_exploited, urgent_deadline]
 
   - word: restore
     sense: Whether two workloads that keep data come back to one instant when one is restored, `together` or `apart`.
@@ -1945,9 +1968,9 @@ values:
     not: [enabled, "yes"]
 
   - value: any
-    sense: In a test of DHCP, an address from any run the provider hands out, where no run is named.
+    sense: Whichever there is, where none is named -- in a test of DHCP an address from any run the provider hands out, and as a machine's maintenance any moment.
     form: determiner
-    keys: [dhcp]
+    keys: [dhcp, maintenance]
     source: english
     not: [all, "*"]
 

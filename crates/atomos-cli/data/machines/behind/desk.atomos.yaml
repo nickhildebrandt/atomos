@@ -18,3 +18,4 @@ acknowledge:
   - warning: unbuilt-receiver
     digest: 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179
     because: a test of a neighbour, which takes its one build and no pushed version
+maintenance: any  # restart once a version is written; or windows, as weekdays 02:00-04:00
