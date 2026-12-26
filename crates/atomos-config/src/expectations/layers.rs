@@ -498,10 +498,6 @@ pub(super) fn derive() -> Vec<Expectation> {
     ]
 }
 
-/// The unit started before `systemd-sysctl` that [`tasks_from_the_start`]
-/// holds to the default bound of tasks: the journal's, which starts first.
-const EARLY: &str = "systemd-journald.service";
-
 /// What the kernel says, in every line it writes when it could not set a
 /// parameter of `sysctl.` from its command line (`process_sysctl_arg`,
 /// `fs/proc/proc_sysctl.c`, 6.12): the parameter's name and the word.
@@ -513,18 +509,27 @@ const UNREACHED: &str = "to set sysctl from command line";
 
 /// `layers:tasks_from_the_start`: the kernel took the most process IDs from
 /// its command line -- its lines of this boot say no refusal of the word --
-/// and holds them, the value systemd's own file
-/// sets again, so that systemd works every share of tasks out against one
-/// figure from its first unit on: the journal's group, made before
-/// `systemd-sysctl` ran, is bounded at the default every unit started later
-/// has. A journal whose run began after `systemd-sysctl`'s -- started again
-/// in this boot, as a breaker of the journal's does -- proves nothing of
-/// the start, and the claim fails saying so, never a pass without its
-/// proof; `init.scope`, never started again, would not do instead: a
-/// reload makes its bound anew (the breakwaits probe of 2026-12-26). On
-/// a machine of about 4 GiB and less the kernel's `threads-max` is below
-/// its first `pid_max` and both figures are one, so that the groups prove
-/// nothing there either: the command line and the kernel are the claim.
+/// and holds them, and the one file that sets them again, systemd's own,
+/// sets the same value: what lasts the whole boot, and proves the start.
+/// The kernel applies the word before it starts the first program
+/// (`do_sysctl_args` in `kernel_init`), and systemd works out every share
+/// of tasks anew from `pid_max` and `threads-max` each time it applies a
+/// unit's group (`system_tasks_max`, src/basic/limits-util.c:113-160, read
+/// at every apply by `cgroup_tasks_max_resolve`, src/core/cgroup.c:59 and
+/// :2316, systemd v257.13), so that its first unit's share is of the one
+/// figure. No unit's own bound is the claim's witness: any claim may
+/// start the journal again, and its bound then proves nothing of the
+/// start (A's effect of 2026-12-26 on da2d046caf, every round after one
+/// that did). The claim does not prove that an early unit really had the
+/// bound: it holds the figures it is worked out of, never a group's
+/// `pids.max`. No round could read one early enough -- the test daemon's
+/// own reloads come first, and after a reload the next unit started in a
+/// slice makes its siblings' bounds anew (src/core/cgroup.c:5245, :5323
+/// and :3445-3465, systemd v257.13) -- so that the journal's group holds
+/// the later figure by then with the word or without it (the breakwaits
+/// breaker of 2026-12-26 on 8 GiB; roadmap M4.231). On about 4 GiB and
+/// less the kernel's `threads-max` is below its first `pid_max`, and both
+/// figures are one.
 fn tasks_from_the_start() -> Expectation {
     Expectation {
         // Broken by the command line read with the kernel's first pid_max.
@@ -551,18 +556,7 @@ fn tasks_from_the_start() -> Expectation {
                      line=${{line//[[:space:]]/}}; case $line in kernel.pid_max=*) \
                      conf=${{line#*=}} ;; esac; done < {PID_MAX_CONF}; \
                      [ \"$conf\" = {PID_MAX} ] || fail \"{PID_MAX_CONF} sets pid_max to \
-                     '$conf', not the command line's {PID_MAX}\"; \
-                     began=$(systemctl show -P InactiveExitTimestampMonotonic {EARLY}); \
-                     sysctl=$(systemctl show -P ExecMainStartTimestampMonotonic \
-                     systemd-sysctl.service); [ \"$sysctl\" -gt 0 ] || fail \"systemd-sysctl \
-                     has not run\"; if [ \"$began\" -lt \"$sysctl\" ]; then \
-                     default=$(systemctl show -P DefaultTasksMax); \
-                     group=$(systemctl show -P ControlGroup {EARLY}); \
-                     early=$(cat /sys/fs/cgroup$group/pids.max); \
-                     [ \"$early\" = \"$default\" ] || fail \"{EARLY}, started before \
-                     systemd-sysctl, is bounded at $early tasks, not the default $default\"; \
-                     else fail \"{EARLY}'s run began at $began us, after systemd-sysctl's at \
-                     $sysctl us: its bound proves nothing of the start\"; fi"
+                     '$conf', not the command line's {PID_MAX}\""
                 ),
             ),
         },
