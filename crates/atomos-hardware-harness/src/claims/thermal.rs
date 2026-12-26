@@ -585,12 +585,24 @@ fn judged(
 mod tests {
     use std::time::Duration;
 
-    use super::{Load, PROCESSORS, Spinning, ZONES, measured};
+    use super::{Load, PROCESSORS, Spinning, Throttles, ZONES, counted, measured};
     use crate::command::Settings;
     use crate::energy::PACKAGE;
     use crate::machine::Machine;
     use crate::pace::Pace;
     use crate::record::{Record, Unit, Verdict};
+
+    /// What could not be read before the load and after it is said once
+    /// each, the earlier first: a file unread at both ends once.
+    #[test]
+    fn a_file_unread_before_or_after_the_load_is_said_once() {
+        let unread = |files: &[&str]| Throttles {
+            unread: files.iter().map(|file| (*file).to_owned()).collect(),
+            ..Throttles::default()
+        };
+        let (_, _, said) = counted(&unread(&["a", "b"]), &unread(&["b", "c"]));
+        assert_eq!(said, ["a", "b", "c"]);
+    }
 
     /// A load of a test's own, whose begin and end are counted.
     #[derive(Default)]
