@@ -86,7 +86,7 @@ entered by the block that adds it.
 | [0065](../decisions/0065-the-signed-pcr-policy.md) | amended 2026-12-23 | in force | REQ-BOOT-72, REQ-BOOT-89, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-100, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-LOGIN-102, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-TPM-1, REQ-TPM-2, REQ-TPM-3, REQ-TPM-4, REQ-TPM-6, REQ-TPM-8, REQ-TPM-10, REQ-TPM-13, REQ-TPM-15, REQ-TPM-16, REQ-TESTIMAGE-1, REQ-VAULT-92, REQ-VAULT-97, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124 |
 | [0066](../decisions/0066-post-quantum-key-exchange.md) | amended 2026-12-20 | in force in part; superseded in part by [0074](../decisions/0074-the-cryptography-crate.md), Q-362 | REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-94; owed: CRYPTO, NET |
 | [0067](../decisions/0067-atomos-writes-its-own-updates.md) | amended 2026-12-23 | in force in part; superseded in part by [0098](../decisions/0098-versions-pushed-without-a-management-server.md) | REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-81, REQ-BOOT-112, REQ-BOOT-113, REQ-SIGN-89, REQ-SIGN-90, REQ-SIGN-91, REQ-SIGN-92, REQ-SIGN-96, REQ-SIGN-97, REQ-SIGN-98, REQ-SIGN-99, REQ-SIGN-100, REQ-SIGN-101, REQ-SIGN-102, REQ-SIGN-105, REQ-SIGN-163, REQ-SIGN-164, REQ-UPDATE-1, REQ-UPDATE-4, REQ-UPDATE-6, REQ-UPDATE-7, REQ-UPDATE-8, REQ-UPDATE-9, REQ-UPDATE-10, REQ-UPDATE-12, REQ-UPDATE-13, REQ-UPDATE-14, REQ-UPDATE-15, REQ-UPDATE-17, REQ-UPDATE-18, REQ-UPDATE-19, REQ-UPDATE-20, REQ-UPDATE-22, REQ-UPDATE-26, REQ-UPDATE-27, REQ-UPDATE-28, REQ-UPDATE-29, REQ-UPDATE-30, REQ-UPDATE-31, REQ-UPDATE-32, REQ-UPDATE-33, REQ-UPDATE-34, REQ-UPDATE-35, REQ-UPDATE-36, REQ-UPDATE-37, REQ-UPDATE-38, REQ-UPDATE-39, REQ-UPDATE-40, REQ-UPDATE-41, REQ-UPDATE-42, REQ-UPDATE-43, REQ-UPDATE-45, REQ-UPDATE-46, REQ-UPDATE-50, REQ-UPDATE-51, REQ-UPDATE-55, REQ-UPDATE-61, REQ-UPDATE-62, REQ-UPDATE-63, REQ-UPDATE-64, REQ-UPDATE-77, REQ-UPDATE-116, REQ-UPDATE-117, REQ-UPDATE-118, REQ-UPDATE-142, REQ-UPDATE-184, REQ-UPDATE-189, REQ-VAULT-85 |
-| [0068](../decisions/0068-every-program-names-its-commit.md) | amended 2026-12-20 | in force | REQ-BOOT-146, REQ-BUILD-5, REQ-CI-23, REQ-PERIPHERAL-19, REQ-SIMULATION-2; owed: RELEASE, CLI, BUILD |
+| [0068](../decisions/0068-every-program-names-its-commit.md) | amended 2026-12-25 | in force | REQ-BOOT-146, REQ-BUILD-5, REQ-BUILD-707, REQ-CI-23, REQ-PERIPHERAL-19, REQ-SIMULATION-2; owed: RELEASE, CLI, BUILD |
 | [0069](../decisions/0069-a-debian-package-for-debian-13.md) | - | in force | REQ-CI-591, REQ-SIGN-34, REQ-SIGN-131; owed: RELEASE, BUILD, DEP |
 | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md) | amended 2026-12-24 | in force | REQ-CI-530; owed: DOCS |
 | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | REQ-ARG-1, REQ-ARG-2, REQ-ARG-3, REQ-ARG-4, REQ-ARG-5, REQ-ARG-6, REQ-ARG-7, REQ-ARG-8, REQ-ARG-9, REQ-ARG-10, REQ-ARG-11; owed: DOCS, CLI |
@@ -221,7 +221,7 @@ entered by the block that adds it.
 | [0275](../decisions/0275-resources-every-change-a-typed-declaration.md) | amended by [0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md) | in force | REQ-PERM-1, REQ-RESOURCE-1, REQ-RESOURCE-2, REQ-RESOURCE-4, REQ-RESOURCE-5, REQ-RESOURCE-13, REQ-RESOURCE-14, REQ-RESOURCE-16; owed: MODULE, CONFIG, BUILD |
 | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | - | in force | REQ-TESTIMAGE-6; owed: TEST, CONFIG |
 | [0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md) | amended 2026-12-24 | in force | REQ-CI-24, REQ-CI-332, REQ-CI-347, REQ-CI-384, REQ-CI-386, REQ-CI-413, REQ-CI-414, REQ-CI-418, REQ-CI-459, REQ-CI-460, REQ-CI-461, REQ-CI-462, REQ-CI-463, REQ-CI-464, REQ-CI-465, REQ-CI-466, REQ-CI-467, REQ-CI-468, REQ-CI-469, REQ-CI-470, REQ-CI-471, REQ-CI-472, REQ-CI-479, REQ-CI-480, REQ-CI-481, REQ-CI-482, REQ-CI-483, REQ-CI-592, REQ-CI-608, REQ-CI-615, REQ-CI-616, REQ-CI-618, REQ-CI-625, REQ-CI-626, REQ-CI-630, REQ-SEC-1 |
-| [0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md) | - | in force | owed: CONFIG |
+| [0282](../decisions/0282-the-configuration-language-general-words-closed-shapes-rules-held-by-checks.md) | amended 2026-12-26 | in force | REQ-BUILD-717; owed: CONFIG |
 | [0283](../decisions/0283-atomos-setup-gives-back-its-boot-counting-try.md) | - | in force | REQ-BOOT-10, REQ-BOOT-16, REQ-BOOT-17, REQ-BOOT-18, REQ-BOOT-19, REQ-BOOT-26, REQ-BOOT-31, REQ-BOOT-32, REQ-BOOT-33, REQ-BOOT-37, REQ-BOOT-38, REQ-BOOT-39, REQ-BOOT-40, REQ-BOOT-41, REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-62, REQ-BOOT-63, REQ-BOOT-64, REQ-BOOT-66, REQ-BOOT-72, REQ-BOOT-81, REQ-BOOT-89, REQ-BOOT-90, REQ-BOOT-91, REQ-BOOT-92, REQ-BOOT-93, REQ-BOOT-95, REQ-BOOT-96, REQ-BOOT-99, REQ-BOOT-100, REQ-BOOT-101, REQ-BOOT-104, REQ-BOOT-105, REQ-BOOT-106, REQ-BOOT-107, REQ-BOOT-108, REQ-BOOT-109, REQ-BOOT-110, REQ-BOOT-111, REQ-BOOT-112, REQ-BOOT-113, REQ-BOOT-117, REQ-BOOT-118, REQ-BOOT-119, REQ-BOOT-120, REQ-BOOT-121, REQ-BOOT-122, REQ-BOOT-123, REQ-BOOT-137, REQ-BOOT-145, REQ-BOOT-157, REQ-SIGN-76, REQ-SIGN-77, REQ-SIGN-78, REQ-SIGN-79, REQ-SIGN-80, REQ-SIGN-81, REQ-SIGN-82, REQ-SIGN-83, REQ-SIGN-85, REQ-SIGN-87, REQ-SIGN-144, REQ-VAULT-92, REQ-VAULT-106, REQ-VAULT-115, REQ-VAULT-116, REQ-VAULT-117, REQ-VAULT-118, REQ-VAULT-121, REQ-VAULT-122, REQ-VAULT-123, REQ-VAULT-124, REQ-VAULT-270 |
 | [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | - | in force | owed: SCAN |
 | [0308](../decisions/0308-the-hardware-s-parts-read-from-the-kernel.md) | - | in force | owed: IMAGE |
@@ -565,7 +565,7 @@ entered by the block that adds it.
 | Q-325 | amended 2026-12-23 | in force | REQ-BOOT-44, REQ-BOOT-45, REQ-BOOT-67, REQ-UPDATE-20, REQ-UPDATE-183; owed: IMAGE |
 | Q-326 | amended 2026-12-20 | superseded by [0059](../decisions/0059-the-test-strategy.md) | REQ-CI-520, REQ-CI-522; owed: RELEASE |
 | Q-327 | - | superseded by [0059](../decisions/0059-the-test-strategy.md) | REQ-CI-521 |
-| Q-328 | - | in force | REQ-CI-337; owed: BUILD |
+| Q-328 | - | in force | REQ-BUILD-707, REQ-BUILD-708, REQ-BUILD-709, REQ-BUILD-710, REQ-BUILD-717, REQ-CI-337; owed: BUILD |
 | Q-329 | - | in force | none: wording and layout of the agents' documents |
 | Q-330 | - | in force | REQ-FIREWALL-4, REQ-FIREWALL-39; owed: NET, CONFIG |
 | Q-331 | amended 2026-12-14 | in force in part; superseded in part by Q-452 | REQ-SERVICES-3, REQ-SERVICES-11, REQ-SERVICES-17; owed: CONFIG |
@@ -1074,7 +1074,7 @@ entered by the block that adds it.
 | M2.4 | 2026-12-20 | in force | owed: RELEASE |
 | M2.5 | 2026-12-20 | in force | owed: RELEASE |
 | M2.6 | 2026-12-20 | in force | owed: DEP, FORMAT, RELEASE |
-| M2.7 | 2026-12-13 | in force | owed: BUILD |
+| M2.7 | 2026-12-25 | in force | REQ-BUILD-717; owed: BUILD |
 | M2.8 | - | in force | REQ-PERM-31, REQ-PERM-34; owed: BUILD |
 | M2.9 | 2026-12-22 | in force | REQ-SIGN-131; owed: RELEASE |
 | M2.10 | 2026-12-20 | in force | owed: BUILD, RELEASE |
@@ -1085,6 +1085,7 @@ entered by the block that adds it.
 | M2.15 | - | in force | owed: RELEASE, BUILD |
 | M2.20 | - | in force | REQ-SIGN-137 |
 | M2.21 | - | in force | owed: RELEASE |
+| M2.34 | - | in force | owed: BUILD |
 | M3.1 | 2026-12-22 | in force | owed: CONFIG |
 | M3.2 | 2026-12-17 | superseded by Q-518 | owed: CONFIG |
 | M3.3 | 2026-12-17 | superseded by Q-518 | owed: CLI, CONFIG |
@@ -2411,7 +2412,7 @@ entered by the block that adds it.
 | CONTRIBUTING §12e | - | in force | owed: SEC, MODULE, DOCS |
 | CONTRIBUTING §12f | amended 2026-12-16 | in force | REQ-VAULT-139; owed: IDENTITY, CRYPTO |
 | CONTRIBUTING §12g | amended 2026-12-18 | in force | owed: DATABASE, CLUSTER |
-| CONTRIBUTING §13 | - | in force | REQ-BOOT-14, REQ-BOOT-27, REQ-PERM-3, REQ-PERM-31, REQ-PERM-32, REQ-PERM-33, REQ-PERM-34, REQ-VAULT-250, REQ-VAULT-253; owed: BUILD, DEP |
+| CONTRIBUTING §13 | - | in force | REQ-BOOT-14, REQ-BOOT-27, REQ-BUILD-708, REQ-BUILD-710, REQ-PERM-3, REQ-PERM-31, REQ-PERM-32, REQ-PERM-33, REQ-PERM-34, REQ-VAULT-250, REQ-VAULT-253; owed: BUILD, DEP |
 | CONTRIBUTING §13 "The builder's umask reaches nothing" | - | in force | REQ-PERM-31, REQ-PERM-32, REQ-PERM-33, REQ-PERM-34; owed: BUILD |
 | CONTRIBUTING §13 "What the build relies on, it carries" | - | in force | owed: BUILD, CONFIG |
 | CONTRIBUTING §13 "A build hands over two things" | - | in force | REQ-PERM-156, REQ-VAULT-250, REQ-VAULT-251, REQ-VAULT-253, REQ-VAULT-261, REQ-VAULT-262; owed: BUILD |

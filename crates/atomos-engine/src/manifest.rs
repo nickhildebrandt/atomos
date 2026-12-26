@@ -35,6 +35,9 @@ pub struct Manifest {
     /// The commit that atomos was built from, as it says it to `--version`;
     /// none where it did not know it (decision 0068).
     pub commit: Option<String>,
+    /// The compiler that atomos was built with, where its tooling stated it
+    /// (Q-328).
+    pub toolchain: Option<Toolchain>,
     /// The configuration's `name`.
     pub configuration: String,
     /// The build's moment, RFC 3339 in UTC: when its system was packed.
@@ -63,8 +66,9 @@ pub struct Manifest {
     pub release: String,
     /// The archive its packages came from, when a step installed any.
     pub archive: Option<Archive>,
-    /// Every variable the configuration was rendered with, and where each one
-    /// came from: an input like a package version (§13, §15.7).
+    /// Every variable the build filled to read the configuration, of every
+    /// file of the project, and where each one came from: an input like a
+    /// package version (§13, §15.7).
     pub variables: Vec<Variable>,
     /// Every step of the plan, in order.
     pub steps: Vec<Step>,
@@ -166,16 +170,61 @@ pub struct Archive {
     pub releases: Vec<ReleaseFile>,
 }
 
-/// One variable, as it was filled.
+/// The atomos that builds, as it says itself: what a record names it by,
+/// and what a build from a record holds it to (decision 0068, Q-328).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Builder {
+    /// The commit it was built from, as it says it to `--version`, where it
+    /// knows it.
+    pub commit: Option<String>,
+    /// The compiler it was built with, where it was stated.
+    pub toolchain: Option<Toolchain>,
+}
+
+/// The compiler an atomos was built with, as `rustc -vV` says it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Toolchain {
+    /// The stable Rust release, `1.101.0`.
+    pub release: String,
+    /// The compiler's own commit in the Rust project's repository.
+    pub commit: String,
+}
+
+impl std::fmt::Display for Toolchain {
+    /// `rustc <release> (<commit>)`.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "rustc {} ({})", self.release, self.commit)
+    }
+}
+
+/// One variable, as it was filled ([`crate::variables::written`]): every
+/// key always there, `null` where it names nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct Variable {
+    /// The file that declares it, as the project names it: its path from
+    /// the project's directory -- `atomos.project.yaml`, a machine's
+    /// `<name>.atomos.yaml` -- or, for a file that is no project's, its
+    /// name.
+    pub file: String,
     /// Its name.
     pub name: String,
     /// Where its value came from: a literal, a path, or the command with its
     /// arguments.
     pub from: String,
-    /// The value it had.
-    pub value: String,
+    /// The value it had, exactly, in JSON's kind of it
+    /// ([`crate::variables::recorded`]), for a literal and a command's: what
+    /// a build from the record takes for a variable a command fills. `null`
+    /// for a file's, which the record names by its digest alone: a file is
+    /// the project's source, and what it holds -- a key, as like as not --
+    /// travels with no image.
+    pub value: serde_json::Value,
+    /// The SHA-256 of the file a file's variable read, as hexadecimal: what
+    /// a build from the record holds the file to, read again. `null` for a
+    /// literal and a command's.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub sha256: Option<String>,
 }
 
 /// One step of the plan.
@@ -409,6 +458,7 @@ impl Manifest {
         Self {
             atomos: env!("CARGO_PKG_VERSION"),
             commit: None,
+            toolchain: None,
             configuration: config.name.value.to_string(),
             built: crate::moment::recorded(moment),
             version: version.to_owned(),

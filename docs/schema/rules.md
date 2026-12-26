@@ -923,8 +923,9 @@ acknowledge:
   shadowing, no override). A variable used nowhere is refused.
 - **S-SUBST-5 (T5). An unknown `${name}` is refused at its span**, naming
   the nearest names; every later error about a substituted value names the
-  line and column of its `${`. `validate` prints each variable's value and
-  source; no `render` command returns. *Why:* Q-270, "no Jinja in the
+  line and column of its `${`. `validate` names each variable and where
+  its value came from, never the value (REQ-BUILD-717; decision 0282, T5
+  as amended 2026-12-26); no `render` command returns. *Why:* Q-270, "no Jinja in the
   YAML, a `${name}` substitution that stays valid YAML", made precise by
   decision 0282 §4; Helm's, Salt's and Ansible's failures with templated
   YAML.

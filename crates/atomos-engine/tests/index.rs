@@ -243,6 +243,7 @@ fn record() -> atomos_engine::manifest::Manifest {
         atomos_engine::manifest::Manifest {
             atomos: "0.1.0",
             commit: Some(format!("{}-dirty", "01".repeat(20))),
+            toolchain: None,
             configuration: "office-gateway".to_owned(),
             built: "2026-10-07T12:00:00Z".to_owned(),
             version: "20261007T1200Z".to_owned(),
