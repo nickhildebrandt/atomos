@@ -420,30 +420,34 @@
                           <object class="AdwBanner" id="refused_banner"/>
                         </child>
                         <property name="content">
-                          <!-- The list, or what a search that finds nothing says -->
-                          <!-- (the rulebook, R23.6). -->
-                          <object class="AdwViewStack" id="found">
-                            <child>
-                              <object class="AdwViewStackPage">
-                                <property name="name">list</property>
-                                <property name="child">
-                                  <object class="GtkScrolledWindow">
-                                    <property name="vexpand">true</property>
+                          <!-- The host of the context menus (atomos_desktop_kit::menu::Host): -->
+                          <!-- it presents them as it is allocated, as the list does not. -->
+                          <object class="AdwBin" id="menu_host">
+                            <property name="child">
+                              <!-- The list, or what a search that finds nothing says -->
+                              <!-- (the rulebook, R23.6). -->
+                              <object class="AdwViewStack" id="found">
+                                <child>
+                                  <object class="AdwViewStackPage">
+                                    <property name="name">list</property>
                                     <property name="child">
-                                      <object class="GtkColumnView" id="list">
-                                        <property name="reorderable">false</property>
-                                        <accessibility>
-                                          <property name="label" translatable="yes">Files</property>
-                                        </accessibility>
-                                        <child>
-                                          <object class="GtkColumnViewColumn" id="name_column">
-                                            <property name="title" translatable="yes" context="File">Name</property>
-                                            <property name="id">name</property>
-                                            <property name="resizable">true</property>
-                                            <property name="expand">true</property>
-                                            <property name="factory">
-                                              <object class="GtkBuilderListItemFactory">
-                                                <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+                                      <object class="GtkScrolledWindow">
+                                        <property name="vexpand">true</property>
+                                        <property name="child">
+                                          <object class="GtkColumnView" id="list">
+                                            <property name="reorderable">false</property>
+                                            <accessibility>
+                                              <property name="label" translatable="yes">Files</property>
+                                            </accessibility>
+                                            <child>
+                                              <object class="GtkColumnViewColumn" id="name_column">
+                                                <property name="title" translatable="yes" context="File">Name</property>
+                                                <property name="id">name</property>
+                                                <property name="resizable">true</property>
+                                                <property name="expand">true</property>
+                                                <property name="factory">
+                                                  <object class="GtkBuilderListItemFactory">
+                                                    <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="GtkColumnViewCell">
     <property name="child">
@@ -503,18 +507,18 @@
     </property>
   </template>
 </interface>]]></property>
+                                                  </object>
+                                                </property>
                                               </object>
-                                            </property>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkColumnViewColumn" id="size_column">
-                                            <property name="title" translatable="yes" context="File">Size</property>
-                                            <property name="id">size</property>
-                                            <property name="resizable">true</property>
-                                            <property name="factory">
-                                              <object class="GtkBuilderListItemFactory">
-                                                <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+                                            </child>
+                                            <child>
+                                              <object class="GtkColumnViewColumn" id="size_column">
+                                                <property name="title" translatable="yes" context="File">Size</property>
+                                                <property name="id">size</property>
+                                                <property name="resizable">true</property>
+                                                <property name="factory">
+                                                  <object class="GtkBuilderListItemFactory">
+                                                    <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="GtkColumnViewCell">
     <property name="child">
@@ -532,18 +536,18 @@
     </property>
   </template>
 </interface>]]></property>
+                                                  </object>
+                                                </property>
                                               </object>
-                                            </property>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkColumnViewColumn" id="type_column">
-                                            <property name="title" translatable="yes" context="File">Type</property>
-                                            <property name="id">type</property>
-                                            <property name="resizable">true</property>
-                                            <property name="factory">
-                                              <object class="GtkBuilderListItemFactory">
-                                                <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+                                            </child>
+                                            <child>
+                                              <object class="GtkColumnViewColumn" id="type_column">
+                                                <property name="title" translatable="yes" context="File">Type</property>
+                                                <property name="id">type</property>
+                                                <property name="resizable">true</property>
+                                                <property name="factory">
+                                                  <object class="GtkBuilderListItemFactory">
+                                                    <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="GtkColumnViewCell">
     <property name="child">
@@ -559,18 +563,18 @@
     </property>
   </template>
 </interface>]]></property>
+                                                  </object>
+                                                </property>
                                               </object>
-                                            </property>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkColumnViewColumn" id="time_column">
-                                            <property name="title" translatable="yes" context="File">Modified</property>
-                                            <property name="id">time</property>
-                                            <property name="resizable">true</property>
-                                            <property name="factory">
-                                              <object class="GtkBuilderListItemFactory">
-                                                <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+                                            </child>
+                                            <child>
+                                              <object class="GtkColumnViewColumn" id="time_column">
+                                                <property name="title" translatable="yes" context="File">Modified</property>
+                                                <property name="id">time</property>
+                                                <property name="resizable">true</property>
+                                                <property name="factory">
+                                                  <object class="GtkBuilderListItemFactory">
+                                                    <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="GtkColumnViewCell">
     <property name="child">
@@ -588,18 +592,18 @@
     </property>
   </template>
 </interface>]]></property>
+                                                  </object>
+                                                </property>
                                               </object>
-                                            </property>
-                                          </object>
-                                        </child>
-                                        <child>
-                                          <object class="GtkColumnViewColumn" id="path_column">
-                                            <property name="title" translatable="yes" context="File">Location</property>
-                                            <property name="id">path</property>
-                                            <property name="resizable">true</property>
-                                            <property name="factory">
-                                              <object class="GtkBuilderListItemFactory">
-                                                <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
+                                            </child>
+                                            <child>
+                                              <object class="GtkColumnViewColumn" id="path_column">
+                                                <property name="title" translatable="yes" context="File">Location</property>
+                                                <property name="id">path</property>
+                                                <property name="resizable">true</property>
+                                                <property name="factory">
+                                                  <object class="GtkBuilderListItemFactory">
+                                                    <property name="bytes"><![CDATA[<?xml version="1.0" encoding="UTF-8"?>
 <interface>
   <template class="GtkColumnViewCell">
     <property name="child">
@@ -615,28 +619,30 @@
     </property>
   </template>
 </interface>]]></property>
+                                                  </object>
+                                                </property>
                                               </object>
-                                            </property>
+                                            </child>
                                           </object>
-                                        </child>
+                                        </property>
                                       </object>
                                     </property>
                                   </object>
-                                </property>
-                              </object>
-                            </child>
-                            <child>
-                              <object class="AdwViewStackPage">
-                                <property name="name">none</property>
-                                <property name="child">
-                                  <object class="AdwStatusPage">
-                                    <property name="icon-name">edit-find-symbolic</property>
-                                    <property name="title" translatable="yes">No Results Found</property>
-                                    <property name="description" translatable="yes">Try a different search.</property>
+                                </child>
+                                <child>
+                                  <object class="AdwViewStackPage">
+                                    <property name="name">none</property>
+                                    <property name="child">
+                                      <object class="AdwStatusPage">
+                                        <property name="icon-name">edit-find-symbolic</property>
+                                        <property name="title" translatable="yes">No Results Found</property>
+                                        <property name="description" translatable="yes">Try a different search.</property>
+                                      </object>
+                                    </property>
                                   </object>
-                                </property>
+                                </child>
                               </object>
-                            </child>
+                            </property>
                           </object>
                         </property>
                       </object>

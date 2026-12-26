@@ -560,23 +560,12 @@ impl Window {
         } else {
             &imp.file_menu
         };
-        let popover = gtk::PopoverMenu::from_model(Some(&**model));
-        popover.set_parent(&*imp.list);
-        popover.set_has_arrow(false);
-        popover.set_halign(gtk::Align::Start);
-        if let Some((x, y)) = point {
-            // Truncated to the pixel the pointer is on.
-            #[expect(
-                clippy::cast_possible_truncation,
-                reason = "a pointer's place on the screen"
-            )]
-            popover.set_pointing_to(Some(&gtk::gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-        }
-        popover.connect_closed(|popover| {
-            let popover = popover.clone();
-            glib::idle_add_local_once(move || popover.unparent());
-        });
-        popover.popup();
+        atomos_desktop_kit::menu::open(&atomos_desktop_kit::menu::context(
+            &*imp.menu_host,
+            &*imp.list,
+            &**model,
+            point,
+        ));
     }
 
     /// The rows selected, in the list's order.
