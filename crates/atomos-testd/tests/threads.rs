@@ -192,8 +192,15 @@ fn a_file_that_cannot_be_written_and_arguments_that_are_no_file_are_refused() {
         nowhere.starts_with("fill-memory: /proc/atomos-nowhere/file could not be written: "),
         "{nowhere}"
     );
-    assert_eq!(
-        refused(&["fill-memory", "/dev/full", "/dev/full"]),
-        "fill-memory: usage: fill-memory [<file>]\n"
-    );
+    for arguments in [
+        &["fill-memory", "/dev/full", "/dev/full"][..],
+        &["fill-memory", "--held", "none"],
+        &["fill-memory", "--held"],
+    ] {
+        assert_eq!(
+            refused(arguments),
+            "fill-memory: usage: fill-memory [<file> | --held <mebibytes>]\n",
+            "{arguments:?}"
+        );
+    }
 }
