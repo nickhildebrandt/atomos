@@ -2372,8 +2372,6 @@ unsafe extern "C" {
     pub fn SSL_CTX_free(arg1: *mut SSL_CTX);
     /// OpenSSL's `SSL_CTX_get_cert_store`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_get_cert_store(arg1: *const SSL_CTX) -> *mut X509_STORE;
-    /// OpenSSL's `SSL_CTX_set_cert_store`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_CTX_set_cert_store(arg1: *mut SSL_CTX, arg2: *mut X509_STORE);
     /// OpenSSL's `SSL_get_current_cipher`, declared in `<openssl/ssl.h>`.
     pub fn SSL_get_current_cipher(s: *const SSL) -> *const SSL_CIPHER;
     /// OpenSSL's `SSL_CIPHER_get_name`, declared in `<openssl/ssl.h>`.
@@ -2488,8 +2486,6 @@ unsafe extern "C" {
     pub fn SSL_set_connect_state(s: *mut SSL);
     /// OpenSSL's `SSL_set_accept_state`, declared in `<openssl/ssl.h>`.
     pub fn SSL_set_accept_state(s: *mut SSL);
-    /// OpenSSL's `SSL_CTX_set_default_verify_paths`, declared in `<openssl/ssl.h>`.
-    pub fn SSL_CTX_set_default_verify_paths(ctx: *mut SSL_CTX) -> ::std::os::raw::c_int;
     /// OpenSSL's `SSL_CTX_load_verify_locations`, declared in `<openssl/ssl.h>`.
     pub fn SSL_CTX_load_verify_locations(
         ctx: *mut SSL_CTX,

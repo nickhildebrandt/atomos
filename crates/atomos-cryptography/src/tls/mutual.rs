@@ -46,7 +46,6 @@ use atomos_openssl::ssl::{
     Ssl, SslAcceptor, SslConnector, SslMethod, SslSessionCacheMode, SslVerifyMode,
 };
 use atomos_openssl::x509::X509StoreContextRef;
-use atomos_openssl::x509::store::X509StoreBuilder;
 use atomos_secret::SecretString;
 
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
@@ -190,10 +189,10 @@ impl Receiver {
             let certificate = super::server::certified(name, &key)?;
             // No session resumed, as every server of the policy's: one
             // shows no certificate again.
-            let mut acceptor = super::server::acceptor(&certificate, &key, Peer::Own)?;
-            // No authority is trusted: what a client shows is judged by
-            // the administrators' keys alone.
-            acceptor.set_cert_store(X509StoreBuilder::new()?.build());
+            let acceptor = super::server::acceptor(&certificate, &key, Peer::Own)?;
+            // No authority is trusted -- the acceptor's store is empty, and
+            // nothing is put in it: what a client shows is judged by the
+            // administrators' keys alone.
             Ok(acceptor.build())
         })();
         Ok(Self {
@@ -301,7 +300,8 @@ impl Pinned {
             builder.set_private_key(&credential.key)?;
             builder.check_private_key()?;
             builder.set_session_cache_mode(SslSessionCacheMode::OFF);
-            builder.set_cert_store(X509StoreBuilder::new()?.build());
+            // No authority is trusted -- the connector's store is empty,
+            // and nothing is put in it: the machine is taken by its pin.
             Ok(builder.build())
         })();
         Ok(Self {

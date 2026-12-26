@@ -848,7 +848,8 @@ fn certificates(pem: &[u8]) -> Result<Vec<X509>, Error> {
 }
 
 /// The client `builder` makes, trusting the machine's store as `machine`
-/// finds it, and nothing else: a [`Client`]'s and an [`NtsClient`]'s.
+/// finds it, and nothing else: a [`Client`]'s and an [`NtsClient`]'s. A
+/// directory found holds a root ([`trust`]); a file is read here, once.
 ///
 /// # Errors
 ///
@@ -903,27 +904,23 @@ pub(crate) fn alpn_list(protocols: &[&[u8]]) -> Result<Vec<u8>, crate::Refused> 
     Ok(list)
 }
 
-/// `builder` trusting `store`, and nothing else: `SslConnector` begins
-/// from where OpenSSL was built to look, and that store is replaced. Its
-/// file is read whole, its directories looked in when a root is needed.
+/// `builder`, whose store is empty, trusting `store`: its file read whole,
+/// its directories looked in when a root is needed.
 ///
 /// # Errors
 ///
 /// [`trust::Error::Unread`] where OpenSSL could not read the store.
 fn loaded(builder: &mut SslConnectorBuilder, store: &trust::Store) -> Result<(), trust::Error> {
-    let unread = |why: String| trust::Error::Unread {
-        store: store.clone(),
-        why,
-    };
-    let fresh = X509StoreBuilder::new().map_err(|error| unread(said(&error)))?;
-    builder.set_cert_store(fresh.build());
     let directories = store.lookup_path();
     builder
         .load_verify_locations(
             store.file.as_ref().map(|file| file.path.as_path()),
             directories.as_deref().map(Path::new),
         )
-        .map_err(|error| unread(said(&error)))
+        .map_err(|error| trust::Error::Unread {
+            store: store.clone(),
+            why: said(&error),
+        })
 }
 
 /// Why a client's handshake with `host` did not come to a connection:
@@ -2086,30 +2083,151 @@ pub(crate) mod tests {
     /// The root a test run again trusts alone, beside the store's.
     const OTHER: &str = "ATOMOS_CRYPTOGRAPHY_TEST_OTHER_ROOT";
 
+    /// Set in a test run again: the port of a server no root of its store
+    /// certifies.
+    const REFUSED: &str = "ATOMOS_CRYPTOGRAPHY_TEST_REFUSED_PORT";
+
+    /// Verifies: with neither variable set, a build machine's client looks
+    /// its roots up in the distribution's hashed directory and reads none
+    /// whole -- neither the bundle beside it nor where OpenSSL was built to
+    /// look, which a compiled-in OpenSSL has under its own `/usr/local/ssl`
+    /// (decision 0045). Technique: the test run again with neither
+    /// variable, as the process's own are not changed in place (`set_var`
+    /// is unsafe). Oracle: the rule of `trust` (decision 0261, amended
+    /// 2026-12-26), and the store's certificates.
     #[test]
-    fn the_machine_s_bundle_is_trusted_wherever_openssl_was_built_to_look() {
-        // With neither variable set, the machine's bundle is read into the
-        // store whole, and nothing else: a compiled-in OpenSSL would look
-        // under its own `/usr/local/ssl`, which no distribution has
-        // (decision 0045). The variables are the process's own, which a test
-        // does not change in place (`set_var` is unsafe): the test runs
-        // itself again with neither set.
+    fn the_machine_s_hashed_directory_is_looked_in_and_its_bundle_left_unread() {
         if std::env::var_os(AGAIN).is_some() {
             let store = trust::machine().expect("the machine's store");
-            let bundle = store.file.as_ref().expect("a bundle on a build machine");
-            let pem = std::fs::read_to_string(&bundle.path).expect("the bundle");
-            let client = Client::machine().expect("a client");
             assert_eq!(
-                held(&client),
-                pem.matches("-----BEGIN CERTIFICATE-----").count()
+                store,
+                trust::Store {
+                    file: None,
+                    directories: vec![trust::Place {
+                        path: trust::DIRECTORY.into(),
+                        named_by: None,
+                    }],
+                },
+                "a build machine has ca-certificates's hashed names"
             );
+            let client = Client::machine().expect("a client");
+            assert_eq!(held(&client), 0);
             return;
         }
         again(
-            "tls::tests::the_machine_s_bundle_is_trusted_wherever_openssl_was_built_to_look",
+            "tls::tests::the_machine_s_hashed_directory_is_looked_in_and_its_bundle_left_unread",
             &[(AGAIN, "1".as_ref())],
             &[trust::FILE_VARIABLE, trust::DIRECTORY_VARIABLE],
         );
+    }
+
+    /// A directory in `at` of the roots `roots`, each under the name
+    /// OpenSSL looks it up by ([`trust::Hashed::name`]).
+    fn hashed_directory(at: &Path, roots: &[&Path]) {
+        std::fs::create_dir(at).expect("the directory");
+        for root in roots {
+            let pem = std::fs::read(root).expect("the root");
+            let name = trust::Hashed::read(&pem).expect("one certificate").name(0);
+            std::fs::write(at.join(name), pem).expect("written");
+        }
+    }
+
+    /// Verifies: a client whose store is hashed directories alone -- a test
+    /// image's, the distribution's directory and the world's authority's
+    /// (`SSL_CERT_DIR`) -- reads no root whole, verifies a server a root in
+    /// them certifies, and refuses one another root certifies. Technique:
+    /// the test run again under the variable; a server of each root.
+    /// Oracle: RFC 5280 section 6 through OpenSSL's verification, and the
+    /// store's certificates.
+    #[test]
+    fn a_client_of_hashed_directories_alone_verifies_by_their_roots_and_reads_none_whole() {
+        if let Some(port) = std::env::var_os(AGAIN) {
+            let store = trust::machine().expect("the machine's store");
+            assert_eq!(store.file, None, "{store}");
+            assert_eq!(held(&Client::machine().expect("a client")), 0);
+            let port = port.to_string_lossy().parse().expect("a port");
+            assert!(answered(None, "registry.test", port).is_ok());
+            let refused = std::env::var_os(REFUSED).expect("the refused server");
+            let refused = refused.to_string_lossy().parse().expect("a port");
+            let why = answered(None, "registry.test", refused).expect_err("refused");
+            assert!(
+                why.starts_with("TLS with registry.test: certificate verify failed"),
+                "{why}"
+            );
+            return;
+        }
+        let temporary = directory("hashed-alone");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let roots = at.join("roots");
+        hashed_directory(&roots, &[&at.join("root.crt")]);
+        let server = Server::start(at, &[]);
+        let elsewhere = directory("hashed-alone-elsewhere");
+        certificates(elsewhere.path(), "registry.test");
+        let other = Server::start(elsewhere.path(), &[]);
+        let port = server.port().to_string();
+        let refused = other.port().to_string();
+        let mut named = std::ffi::OsString::from(trust::DIRECTORY);
+        named.push(":");
+        named.push(&roots);
+        again(
+            "tls::tests::a_client_of_hashed_directories_alone_verifies_by_their_roots_and_reads_none_whole",
+            &[
+                (AGAIN, port.as_ref()),
+                (REFUSED, refused.as_ref()),
+                (trust::DIRECTORY_VARIABLE, named.as_os_str()),
+            ],
+            &[trust::FILE_VARIABLE],
+        );
+    }
+
+    /// Verifies: a directory without a certificate under a name OpenSSL
+    /// looks one up by yields no root, and the client is refused naming
+    /// it, rather than made to trust nothing. Technique: equivalence
+    /// classes -- the root under another name, a hashed name of nothing.
+    /// Oracle: OpenSSL's lookup of a hashed directory.
+    #[test]
+    fn a_directory_without_a_hashed_root_is_refused_naming_it() {
+        let temporary = directory("unhashed");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let root = std::fs::read(at.join("root.crt")).expect("the root");
+        let name = trust::Hashed::read(&root).expect("one certificate").name(0);
+        let roots = at.join("roots");
+        std::fs::create_dir(&roots).expect("the directory");
+        std::fs::write(roots.join("root.pem"), &root).expect("written");
+        std::fs::write(roots.join(&name), "").expect("written");
+        let found = || {
+            trust::found(
+                |variable| {
+                    (variable == trust::DIRECTORY_VARIABLE).then(|| roots.clone().into_os_string())
+                },
+                |_| false,
+                trust::hashed,
+                false,
+            )
+        };
+        let error = Client::trusting(found, &super::Exceptions::none())
+            .map(|_| ())
+            .expect_err("refused");
+        assert!(
+            matches!(error, Error::Untrusted(trust::Error::Unhashed { .. })),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(
+            error.to_string(),
+            format!(
+                "the trust store's directory {} (named by SSL_CERT_DIR) holds no root under \
+                 the first name of its subject's hash (`<hash>.0`); run `openssl rehash` on \
+                 it, or name another",
+                roots.display()
+            )
+        );
+        // The root under its name: taken, and looked up rather than read.
+        std::fs::write(roots.join(&name), &root).expect("written");
+        let client = Client::trusting(found, &super::Exceptions::none()).expect("a client");
+        assert_eq!(held(&client), 0);
     }
 
     #[test]
@@ -2207,7 +2325,8 @@ pub(crate) mod tests {
             &[
                 (
                     AGAIN,
-                    "/nonexistent (named by SSL_CERT_DIR) holds no hashed certificate".as_ref(),
+                    "/nonexistent (named by SSL_CERT_DIR) holds no root under the first name"
+                        .as_ref(),
                 ),
                 (trust::DIRECTORY_VARIABLE, "/nonexistent".as_ref()),
             ],
