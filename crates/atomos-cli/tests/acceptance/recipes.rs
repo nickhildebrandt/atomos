@@ -22,7 +22,9 @@ const TRANSCRIPT: &str = "\
 $ atomos build examples/office/gw01.atomos.yaml --recipes-only
 \u{250c}\u{2500} Recipes [..]
 ...
-\u{2502} OpenZFS 2.4.5 for [..] in the cache [..] \u{2502}
+\u{2502} OpenZFS 2.4.5, its userland [..] the cache [..] \u{2502}
+\u{2502} OpenZFS 2.4.5, its modules for [..] the cache [..] \u{2502}
+\u{2502} [..] \u{2502}
 \u{2502} the XDP ingress program [..] the cache [..] \u{2502}
 \u{2514}[..]
 ...
