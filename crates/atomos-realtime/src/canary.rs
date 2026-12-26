@@ -95,6 +95,11 @@ pub const STARVED: Duration = Duration::from_millis(750);
 /// How long grants are refused once they were demoted, RealtimeKit's.
 pub const REFUSE: Duration = Duration::from_secs(300);
 
+/// How the journal's warning of a starvation found begins, after the
+/// program's name, and what each refusal during it says why with: the
+/// words a reader of the journal finds a starvation by.
+pub const UNHEARD: &str = "the canary went unheard";
+
 /// When the canary cheeps and is found starved, and for how long grants
 /// are refused then.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -431,7 +436,7 @@ fn report(journal: &Journal<'_>, unheard: Duration, demoted: &[Demoted], refuse:
     journal.say(
         Priority::Warning,
         format_args!(
-            "the canary went unheard for {} ms: {what}; realtime scheduling is refused for {} s",
+            "{UNHEARD} for {} ms: {what}; realtime scheduling is refused for {} s",
             unheard.as_millis(),
             refuse.as_secs()
         ),
