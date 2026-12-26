@@ -56,7 +56,8 @@
 //! that hangs said with its whole console and its slowest stretch:
 //! [`timed`].
 //! And a network of a test process's own, the loopback alone, with the
-//! world's resolvers stood in for on it: [`network_namespace`].
+//! world's resolvers stood in for on it, and one of a single test's own,
+//! where the ports a protocol fixes are the test's: [`network_namespace`].
 //! And a kernel module's object, as far as its `.modinfo` is read:
 //! [`kernel_module`]; and a program's or a library's, as far as the loader
 //! reads it: [`elf`].

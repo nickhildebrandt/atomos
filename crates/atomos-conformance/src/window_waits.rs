@@ -56,27 +56,10 @@ const HARNESS: &[u8] = b"atomos_desktop_testkit::harness";
 /// repository's root: each such target's root file and its directory, and
 /// its crate's `tests/common/`.
 fn harnessed(tree: &Tree) -> Vec<String> {
-    let mut places = Vec::new();
-    for (path, bytes) in tree.under(PLACES) {
-        let Some((krate, target)) = crate::domains::in_crate(path).and_then(|krate| {
-            krate
-                .within
-                .strip_prefix("tests/")
-                .map(|target| (krate.directory, target))
-        }) else {
-            continue;
-        };
-        let Some(name) = target.strip_suffix(".rs") else {
-            continue;
-        };
-        if name.contains('/') || !bytes.windows(HARNESS.len()).any(|window| window == HARNESS) {
-            continue;
-        }
-        places.push(path.to_owned());
-        places.push(format!("{krate}/tests/{name}/"));
-        places.push(format!("{krate}/tests/common/"));
-    }
-    places
+    syntax::targets_naming(tree, PLACES, HARNESS)
+        .into_iter()
+        .flat_map(|target| [target.root.to_owned(), target.directory, target.common])
+        .collect()
 }
 
 /// Whether `expression` is a call of `Instant::now`, by any path that ends
@@ -144,7 +127,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         }
         // Every deadline the rule finds is named by `Instant`: a file
         // without it has none.
-        if !bytes.windows(7).any(|window| window == b"Instant") {
+        if !syntax::holds(bytes, b"Instant") {
             continue;
         }
         let file = match syntax::read(path, bytes, ID) {

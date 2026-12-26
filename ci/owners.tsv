@@ -288,6 +288,11 @@ method	gio::MenuItem::new_submenu	crates/atomos-desktop-kit/src/label.rs	where-d
 method	gio::MenuItem::set_label	crates/atomos-desktop-kit/src/label.rs	where-depended	a command's label is set by atomos_desktop_kit::label from a Label, which ends in no ellipsis by construction (the desktop's rulebook, R23.6)
 method	gtk4::FileDialog::set_accept_label	crates/atomos-desktop-kit/src/label.rs	where-depended	a command's label is set by atomos_desktop_kit::label from a Label, which ends in no ellipsis by construction (the desktop's rulebook, R23.6)
 method	gtk4::builders::FileDialogBuilder::accept_label	crates/atomos-desktop-kit/src/label.rs	where-depended	a command's label is set by atomos_desktop_kit::label from a Label, which ends in no ellipsis by construction (the desktop's rulebook, R23.6)
+# A port drawn at random is no port of the test's own: another test of the
+# binary may draw it, a program it starts bind it. It is drawn for a server
+# proven to hold it, or for code that binds by number and is asked again.
+method	atomos_testkit::listening::candidate	crates/atomos-testd/src/dns.rs,crates/atomos-testd/src/probe/crossing.rs,crates/atomos-testkit/src/listening.rs,crates/atomos-testkit/tests/candidates.rs	where-depended	a drawn port is for a server told its port by number (listening::started) and for code under test that binds by number and is asked again on another candidate where it cannot; a port a protocol fixes is the test's in a network of its own (network_namespace::isolated) (CONTRIBUTING.md §5d rule 37)
+
 # A worker thread never holds a GObject, strong or weak: a SendWeakRef's
 # clone upgrades it for a moment, and where the object's other references
 # go meanwhile, its dispose runs on the worker, which GLib's thread guard
