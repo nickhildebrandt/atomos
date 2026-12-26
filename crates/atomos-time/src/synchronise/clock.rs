@@ -372,11 +372,12 @@ mod tests {
     use std::collections::VecDeque;
     use std::process::ExitCode;
     use std::sync::{Arc, Mutex};
-    use std::time::Instant;
+    use std::time::{Instant, SystemTime};
 
     use atomos_journal::message::time::{
-        CLOCK_FOUND_SET, CLOCK_RAISED, CLOCK_STATUS_SET, CLOCK_STEP_REFUSED, SAVED_TIME_FAILED,
-        STEERER_NOT_ASKED, STEERER_UNANSWERED, TIME_SERVICE_NOT_STARTED,
+        CLOCK_FOUND_SET, CLOCK_FREQUENCY_MADE, CLOCK_RAISED, CLOCK_STATUS_SET, CLOCK_STEP_REFUSED,
+        SAVED_TIME_FAILED, STEERER_NOT_ASKED, STEERER_UNANSWERED, TIME_ANSWER_RECORDED,
+        TIME_SERVICE_NOT_STARTED,
     };
     use atomos_journal::{Priority, Recording};
     use atomos_ntp::time::SignedDuration;
@@ -469,6 +470,35 @@ mod tests {
             "{steerer:?}"
         );
         assert_eq!(journal.of(&CLOCK_FOUND_SET).len(), 1, "{journal:?}");
+        // The answer's measurement, said for a diagnosis (M5.239): its
+        // round trip the 40 ms the answer adds and the loopback's, its
+        // offset within half of it, its moment the wall clock's now.
+        let measured: Vec<[i128; 3]> = journal
+            .of(&TIME_ANSWER_RECORDED)
+            .iter()
+            .filter_map(|entry| {
+                let rest = entry
+                    .text
+                    .strip_prefix("ptbtime1.ptb.de measured: offset ")?;
+                let (offset, rest) = rest.split_once(" ns, round trip ")?;
+                let (delay, rest) = rest.split_once(" ns, at ")?;
+                let moment = rest.strip_suffix(" ns since 1970")?;
+                Some([offset, delay, moment].map(|number| number.parse().expect("a number")))
+            })
+            .collect();
+        let [[offset, delay, moment]] = measured.as_slice() else {
+            panic!("one measurement said: {journal:?}");
+        };
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_nanos();
+        assert!((40_000_000..1_000_000_000).contains(delay), "{journal:?}");
+        assert!(offset.abs() <= delay / 2, "{journal:?}");
+        assert!(
+            (now.cast_signed() - moment).abs() < 60 * i128::from(NANOSECONDS),
+            "{journal:?}"
+        );
     }
 
     /// Verifies: REQ-TIME-15, REQ-TIME-27. Technique: fault-injection, state-transition. Oracle: specification.
@@ -745,6 +775,18 @@ mod tests {
                 .all(|entry| entry.priority > Priority::Warning),
             "{journal:?}"
         );
+        // Each frequency the steerer made said for a replay (M5.239), in
+        // the order it was made.
+        let made: Vec<&str> = journal
+            .of(&CLOCK_FREQUENCY_MADE)
+            .iter()
+            .map(|entry| entry.text.as_str())
+            .collect();
+        let expected: Vec<String> = frequencies
+            .iter()
+            .map(|frequency| format!("{} made", Request::Frequency(*frequency)))
+            .collect();
+        assert_eq!(made, expected);
     }
 
     /// Verifies: REQ-TIME-31, REQ-TIME-29. Technique: fault-injection, partition. Oracle: specification.
