@@ -19,6 +19,7 @@ journal	Configure the journal: on the pool data, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
 identity	Write OS identification: files
 locale	Set system locale: C.UTF-8
+networks	Observe private for a device that reaches this machine directly
 storage	Create and import the pools data and mount /srv, /var/log/journal, /var/lib/systemd/timesync, /var/lib/systemd/timers
 timezone	Set timezone: Europe/Berlin
 layers	Place the base and the workload in slices of their own

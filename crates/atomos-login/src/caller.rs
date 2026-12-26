@@ -100,6 +100,18 @@ impl Caller {
         }
     }
 
+    /// Who the caller is, as a word: the journal's field of it
+    /// (`atomos_journal::message::login::CALLER`), which a reader matches.
+    #[must_use]
+    pub fn word(&self) -> &'static str {
+        match self {
+            Self::Greeter => "greeter",
+            Self::Session { .. } => "lock-screen",
+            Self::Root => "root",
+            Self::Other => "other",
+        }
+    }
+
     /// The caller's own account, as PAM is told who asks: the greeter's,
     /// the person's whose lock screen it is, or root's.
     #[must_use]
@@ -244,6 +256,10 @@ mod tests {
         assert_eq!(lock.account(), "alice");
         assert_eq!(Caller::Root.account(), "root");
         assert_eq!(Caller::Other.account(), "");
+        assert_eq!(
+            [&Caller::Greeter, &lock, &Caller::Root, &Caller::Other].map(Caller::word),
+            ["greeter", "lock-screen", "root", "other"]
+        );
     }
 
     #[test]

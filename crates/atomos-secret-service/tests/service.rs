@@ -18,10 +18,19 @@ use std::rc::Rc;
 use atomos_cryptography::secret_service::Exchange;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::{Array, Value};
+use atomos_journal::entry::FieldName;
+use atomos_journal::message::Message as Catalogued;
+use atomos_journal::message::secret_service::{
+    APP, COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_PORTAL_REFUSED,
+    SECRET_SERVICE_PORTAL_SECRET_HANDED, SECRET_SERVICE_PORTAL_SECRET_MADE,
+    SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED, SECRET_SERVICE_SECRET_GIVEN,
+    SECRET_SERVICE_SECRET_KEPT,
+};
 use atomos_peer::unit::Placement;
 use atomos_secret::bytes;
 use atomos_secret_service::service::{
-    Caller, MOST_HANDED_OUT, MOST_SESSIONS, MOST_SESSIONS_PER_PEER, Program, Refusal, Service,
+    Audit, Caller, MOST_HANDED_OUT, MOST_SESSIONS, MOST_SESSIONS_PER_PEER, Program, Refusal,
+    Service,
 };
 use atomos_secret_service::store::{
     self, APP_SECRET, Collection, Item, LONGEST_SECRET, LONGEST_TEXT, MOST_APPS, MOST_ATTRIBUTES,
@@ -35,6 +44,30 @@ use common::{
 };
 
 const SERVICE_INTERFACE: &str = "org.freedesktop.Secret.Service";
+
+/// The messages of `said`, the audit records of a call, in order.
+fn messages(said: &[Audit]) -> Vec<&'static Catalogued> {
+    said.iter().map(|audit| audit.message).collect()
+}
+
+/// The values of `audit`'s field `name`, in order.
+fn audit_field<'a>(audit: &'a Audit, name: &FieldName) -> Vec<&'a str> {
+    audit
+        .fields
+        .iter()
+        .filter(|(field, _)| field == name)
+        .map(|(_, value)| value.as_str())
+        .collect()
+}
+
+/// Whether `audit` names the item `label` in `login` and the caller by
+/// its program `program` and its connection `connection`.
+fn names_the_item(audit: &Audit, label: &str, program: &str, connection: &str) -> bool {
+    audit_field(audit, &PROGRAM) == [program]
+        && audit_field(audit, &CONNECTION) == [connection]
+        && audit_field(audit, &COLLECTION_FIELD) == ["login"]
+        && audit_field(audit, &LABEL) == [label]
+}
 const COLLECTION: &str = "org.freedesktop.Secret.Collection";
 const ITEM: &str = "org.freedesktop.Secret.Item";
 const PROPERTIES: &str = "org.freedesktop.DBus.Properties";
@@ -589,12 +622,12 @@ fn plain_is_refused_on_the_bus_and_every_secret_crosses_it_encrypted() {
             true.into(),
         ],
     );
-    assert_eq!(
-        made.said,
-        [
-            "kept the secret of \"Mail\" in login for app.slice/app-org.example.Mail.service \
-          as :1.40 on the session bus"
-        ]
+    let mail = "app.slice/app-org.example.Mail.service";
+    assert_eq!(messages(&made.said), [&SECRET_SERVICE_SECRET_KEPT]);
+    assert!(
+        names_the_item(&made.said[0], "Mail", mail, ":1.40"),
+        "{:?}",
+        made.said
     );
     assert!(made.changed);
     let item = made.reply.expect("an answer").body().expect("a body")[0]
@@ -602,12 +635,11 @@ fn plain_is_refused_on_the_bus_and_every_secret_crosses_it_encrypted() {
         .expect("a path")
         .to_owned();
     let got = client.outcome(&item, ITEM, "GetSecret", vec![path(&session)]);
-    assert_eq!(
-        got.said,
-        [
-            "gave the secret of \"Mail\" in login to app.slice/app-org.example.Mail.service \
-          as :1.40 on the session bus"
-        ]
+    assert_eq!(messages(&got.said), [&SECRET_SERVICE_SECRET_GIVEN]);
+    assert!(
+        names_the_item(&got.said[0], "Mail", mail, ":1.40"),
+        "{:?}",
+        got.said
     );
     let reply = got.reply.expect("an answer");
     let fields = reply.body().expect("a body")[0]
@@ -1301,10 +1333,15 @@ fn one_answer_hands_out_a_bounded_number_of_secret_bytes() {
             .len(),
         count - 1
     );
+    // A record of each item given, once each.
+    assert_eq!(got.said.len(), count - 1, "{:?}", got.said);
     assert!(
-        got.said[0].starts_with("gave the secrets of \"\" in login, "),
-        "{}",
-        got.said[0]
+        got.said
+            .iter()
+            .all(|audit| audit.message == &SECRET_SERVICE_SECRET_GIVEN
+                && names_the_item(audit, "", "outside", "1")),
+        "{:?}",
+        got.said
     );
 }
 
@@ -1467,7 +1504,7 @@ fn arguments_of_another_shape_or_naming_nothing_are_answered_as_the_specificatio
             path(&plain),
         ],
     );
-    assert_eq!(none.said, Vec::<String>::new());
+    assert!(none.said.is_empty(), "{:?}", none.said);
     assert_eq!(
         answer_line(&none.reply.expect("an answer")),
         "reply (a{o(oayays)})"
@@ -1613,7 +1650,7 @@ fn a_change_is_kept_before_it_is_answered_and_undone_where_it_cannot_be() {
     );
     assert!(!refused.changed);
     assert!(refused.signals.is_empty());
-    assert_eq!(refused.said, Vec::<String>::new());
+    assert!(refused.said.is_empty(), "{:?}", refused.said);
     assert_eq!(
         refused.failed.as_deref(),
         Some(
@@ -1715,6 +1752,15 @@ fn the_portal_keeps_an_app_s_secret_before_the_app_holds_it() {
         answer_line(&refused.reply.expect("an answer")),
         "error org.freedesktop.DBus.Error.AccessDenied"
     );
+    // Said as a record of the refusal, by the caller's program and
+    // connection, and no app's.
+    assert_eq!(messages(&refused.said), [&SECRET_SERVICE_PORTAL_REFUSED]);
+    assert_eq!(
+        audit_field(&refused.said[0], &PROGRAM),
+        ["app.slice/app-org.example.App.service"]
+    );
+    assert_eq!(audit_field(&refused.said[0], &CONNECTION), [":1.5"]);
+    assert_eq!(audit_field(&refused.said[0], &APP), Vec::<&str>::new());
 }
 
 #[test]
@@ -1745,12 +1791,15 @@ fn the_portal_hands_an_app_its_secret_through_its_descriptor_or_says_why_not() {
     assert_eq!(response(&made), Value::from(0_u32));
     assert!(made.changed);
     assert_eq!(
-        made.said,
+        messages(&made.said),
         [
-            "made the Secret portal's secret of org.example.App",
-            "handed org.example.App its secret through the Secret portal"
+            &SECRET_SERVICE_PORTAL_SECRET_MADE,
+            &SECRET_SERVICE_PORTAL_SECRET_HANDED
         ]
     );
+    for audit in &made.said {
+        assert_eq!(audit_field(audit, &APP), ["org.example.App"], "{audit:?}");
+    }
     let mut handed = Vec::new();
     reader.read_to_end(&mut handed).expect("read");
     assert_eq!(handed.len(), 64);
@@ -1766,12 +1815,11 @@ fn the_portal_hands_an_app_its_secret_through_its_descriptor_or_says_why_not() {
     );
     assert_eq!(response(&failed), Value::from(2_u32));
     assert!(!failed.changed);
-    assert!(
-        failed.said[0]
-            .starts_with("org.example.App's secret could not be written into its descriptor: "),
-        "{:?}",
-        failed.said
+    assert_eq!(
+        messages(&failed.said),
+        [&SECRET_SERVICE_PORTAL_SECRET_NOT_HANDED]
     );
+    assert_eq!(audit_field(&failed.said[0], &APP), ["org.example.App"]);
     // No app's id, and no descriptor.
     let (_reader, writer) = std::io::pipe().expect("a pipe");
     let refused = retrieve(&mut service, &front_end, "no app", writer.into(), true);
@@ -1864,6 +1912,19 @@ fn every_refusal_has_its_name_on_the_bus() {
         Program::Outside.to_string(),
         "a process outside the person's service manager"
     );
+    // Its fields hold data alone, which a reader selects by: the
+    // program's unit, or a word for none; the connection's unique name or
+    // number -- why a program could not be told is the text's.
+    assert_eq!(
+        caller.fields(),
+        [(PROGRAM, "untold".to_owned()), (CONNECTION, "1".to_owned())]
+    );
+    assert_eq!(Program::Outside.field(), "outside");
+    assert_eq!(
+        placed(&["app.slice"], "app-org.example.App.service").field(),
+        "app.slice/app-org.example.App.service"
+    );
+    assert_eq!(Peer::Bus(":1.40".to_owned()).field(), ":1.40");
     // The portal's front end is its unit, directly in its slice, alone.
     for (slices, unit, front_end) in [
         (&["session.slice"][..], "atomos-portal.service", true),

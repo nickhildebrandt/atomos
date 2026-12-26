@@ -40,11 +40,14 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::Priority;
+use atomos_journal::entry::Entry;
+use atomos_journal::message::keyring::{
+    KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_PASSPHRASE_REFUSED,
+    KEYRING_EARLY_REFUSED, KEYRING_PASSPHRASE_REFUSED,
+};
+use atomos_journal::{Journal, Priority};
 use atomos_secret::SecretBox;
 use atomos_vault::EarlyKey;
-
-use crate::say;
 
 /// Where the early key and the passphrase are given: the early unit's
 /// runtime directory, which only root may enter.
@@ -94,9 +97,9 @@ const LONGEST_PASSPHRASE: usize = 64 * 1024;
 /// gives, one after another, until one opens it: the key, and the
 /// passphrase that did.
 ///
-/// A passphrase that does not open it is said and the next one asked for,
-/// as the vault's is (decision 0031); `next` giving none is the end of
-/// asking.
+/// A passphrase that does not open it is said in `journal` and the next one
+/// asked for, as the vault's is (decision 0031); `next` giving none is the
+/// end of asking.
 ///
 /// # Errors
 ///
@@ -104,7 +107,11 @@ const LONGEST_PASSPHRASE: usize = 64 * 1024;
 /// it failed, and [`Unopened::Sealed`] for a sealed key that no passphrase
 /// could open: one that is damaged, or asks for a derivation nobody should
 /// accept.
-pub fn opened<F>(sealed: &str, mut next: F) -> Result<(EarlyKey, SecretBox<str>), Unopened>
+pub fn opened<F>(
+    sealed: &str,
+    mut next: F,
+    journal: &mut dyn Journal,
+) -> Result<(EarlyKey, SecretBox<str>), Unopened>
 where
     F: FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
 {
@@ -114,9 +121,10 @@ where
             .ok_or(Unopened::Withdrawn)?;
         match EarlyKey::open(sealed.trim_end_matches('\n'), &passphrase) {
             Ok(key) => return Ok((key, passphrase)),
-            Err(atomos_vault::Error::Passphrase) => say!(
+            Err(atomos_vault::Error::Passphrase) => journal.say(
                 Priority::Warning,
-                "that passphrase does not open this machine's early key; asked again"
+                &KEYRING_EARLY_PASSPHRASE_REFUSED,
+                "that passphrase does not open this machine's early key; asked again",
             ),
             Err(other) => return Err(Unopened::Sealed(other)),
         }
@@ -136,6 +144,7 @@ pub fn first<F>(
     written: &str,
     mut next: F,
     cost: atomos_cryptography::password::Cost,
+    journal: &mut dyn Journal,
 ) -> Result<(EarlyKey, SecretBox<str>, String), Unopened>
 where
     F: FnMut() -> Result<Option<SecretBox<str>>, std::io::Error>,
@@ -146,9 +155,10 @@ where
             .ok_or(Unopened::Withdrawn)?;
         match made(written, &passphrase, cost) {
             Ok((key, sealed)) => return Ok((key, passphrase, sealed)),
-            Err(Unopened::Vault(atomos_vault::Error::Passphrase)) => say!(
+            Err(Unopened::Vault(atomos_vault::Error::Passphrase)) => journal.say(
                 Priority::Warning,
-                "that passphrase does not open this machine's vault; asked again"
+                &KEYRING_PASSPHRASE_REFUSED,
+                "that passphrase does not open this machine's vault; asked again",
             ),
             Err(other) => return Err(other),
         }
@@ -226,9 +236,10 @@ impl Giving {
 
 /// Answers whoever connects to `listener` until everything `giving` holds
 /// has been given, or until `until` -- whichever comes first: what was not
-/// given by then is said, and wiped with `giving`. A connection that could
-/// not be accepted is waited out, until `until` at the latest, and said as
-/// [`atomos_journal::accepting`] has it.
+/// given by then is said, and wiped with `giving`. What it gives is said in
+/// `journal` as an audit record, and a connection given nothing as a
+/// warning; a connection that could not be accepted is waited out, until
+/// `until` at the latest, and said as [`atomos_journal::accepting`] has it.
 ///
 /// # Errors
 ///
@@ -241,6 +252,7 @@ pub fn serve(
     listener: &UnixListener,
     giving: Giving,
     until: Instant,
+    journal: &mut dyn Journal,
 ) -> Result<(), std::io::Error> {
     serve_from(
         |left| {
@@ -256,16 +268,18 @@ pub fn serve(
         giving,
         until,
         std::thread::sleep,
+        journal,
     )
 }
 
 /// [`serve`], each connection from `accept`, given how long is left, and a
-/// failure to accept waited out by `pause`.
+/// failure to accept waited out by `pause`; what it says, in `journal`.
 fn serve_from(
     mut accept: impl FnMut(Duration) -> Result<UnixStream, std::io::Error>,
     mut giving: Giving,
     until: Instant,
     mut pause: impl FnMut(Duration),
+    journal: &mut dyn Journal,
 ) -> Result<(), std::io::Error> {
     let mut backoff = atomos_journal::accepting::Backoff::default();
     while !giving.is_done() {
@@ -273,33 +287,37 @@ fn serve_from(
             .checked_duration_since(Instant::now())
             .filter(|left| !left.is_zero())
         else {
-            say!(
+            journal.say(
                 Priority::Warning,
-                "{} was not asked for within {} seconds, and is given to nobody now",
-                if giving.key.is_some() {
-                    "the early key"
-                } else if giving.sealed.is_some() {
-                    "the early key sealed"
-                } else {
-                    "the passphrase"
-                },
-                PATIENCE.as_secs()
+                &KEYRING_EARLY_NOT_ASKED_FOR,
+                format_args!(
+                    "{} was not asked for within {} seconds, and is given to nobody now",
+                    if giving.key.is_some() {
+                        "the early key"
+                    } else if giving.sealed.is_some() {
+                        "the early key sealed"
+                    } else {
+                        "the passphrase"
+                    },
+                    PATIENCE.as_secs()
+                ),
             );
             return Ok(());
         };
         match accept(left) {
             Ok(mut stream) => {
-                if let Some((priority, _, line)) = backoff.accepted(SOCKET) {
-                    say!(priority, "{line}");
+                if let Some((priority, message, line)) = backoff.accepted(SOCKET) {
+                    journal.say(priority, message, line);
                 }
                 match give(&mut stream, &mut giving) {
-                    Ok(said) => crate::audit(said),
+                    Ok(said) => journal
+                        .record(&Entry::new(Priority::Info, &KEYRING_EARLY_GIVEN, &said).audited()),
                     // Closed with nothing written: nothing given, never
                     // somebody else's.
-                    Err(why) => say!(
+                    Err(why) => journal.say(
                         Priority::Warning,
-                        "nothing was given: {}",
-                        atomos_error::said(&why)
+                        &KEYRING_EARLY_REFUSED,
+                        format_args!("nothing was given: {}", atomos_error::said(&why)),
                     ),
                 }
             }
@@ -314,8 +332,8 @@ fn serve_from(
             Err(error) if error.kind() == std::io::ErrorKind::InvalidInput => return Err(error),
             Err(error) => {
                 let (waited, said) = backoff.failed(SOCKET, &error);
-                if let Some((priority, _, line)) = said {
-                    say!(priority, "{line}");
+                if let Some((priority, message, line)) = said {
+                    journal.say(priority, message, line);
                 }
                 pause(waited.min(left));
             }
@@ -515,6 +533,11 @@ pub fn fetch(socket: &Path) -> Option<SecretBox<str>> {
 mod tests {
     use std::cell::RefCell;
 
+    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+    use atomos_journal::message::keyring::{
+        KEYRING_EARLY_PASSPHRASE_REFUSED, KEYRING_EARLY_REFUSED, KEYRING_PASSPHRASE_REFUSED,
+    };
+    use atomos_journal::{Priority, Recording};
     use atomos_secret::SecretBox;
 
     use super::{Giving, NONE_KEPT, Unopened, first, kept, made, opened, serve_from};
@@ -564,6 +587,7 @@ mod tests {
             user: u32::MAX,
             processes: std::path::PathBuf::from("/nonexistent"),
         };
+        let mut said = Recording::default();
         let ended = serve_from(
             |_| {
                 script
@@ -574,12 +598,29 @@ mod tests {
             giving,
             std::time::Instant::now() + Timeout::Answer.duration(),
             |pause| paused.borrow_mut().push(pause.as_millis()),
+            &mut said,
         );
         assert_eq!(
             ended.map_err(|error| error.kind()),
             Err(std::io::ErrorKind::InvalidInput)
         );
         assert_eq!(*paused.borrow(), [10, 20, 40, 10]);
+        // The run's first and second failures said, its end, the connection
+        // given nothing, and the next run's first: each by its message.
+        assert_eq!(
+            said.said(),
+            [
+                CONNECTION_NOT_ACCEPTED.name,
+                CONNECTION_NOT_ACCEPTED.name,
+                ACCEPTING_AGAIN.name,
+                KEYRING_EARLY_REFUSED.name,
+                CONNECTION_NOT_ACCEPTED.name
+            ]
+        );
+        assert_eq!(
+            said.of(&KEYRING_EARLY_REFUSED)[0].priority,
+            Priority::Warning
+        );
         assert_eq!(
             script.borrow_mut().next().map(|_| ()),
             None,
@@ -591,28 +632,48 @@ mod tests {
     fn the_early_key_opens_with_the_first_passphrase_that_opens_it() {
         let (key, sealed) = sealed("right");
         let asked = RefCell::new(vec!["right", "wrong", "also wrong"]);
-        let (opened, passphrase) = opened(&format!("{sealed}\n"), || {
-            Ok(asked.borrow_mut().pop().map(phrase))
-        })
+        let mut said = Recording::default();
+        let (opened, passphrase) = opened(
+            &format!("{sealed}\n"),
+            || Ok(asked.borrow_mut().pop().map(phrase)),
+            &mut said,
+        )
         .expect("opened");
         assert_eq!(opened.expose_secret(), key.expose_secret());
         assert_eq!(passphrase.expose_secret(), "right");
         assert!(asked.borrow().is_empty(), "asked until it opened");
+        // Each passphrase that did not open it said, as a warning.
+        assert_eq!(
+            said.said(),
+            [
+                KEYRING_EARLY_PASSPHRASE_REFUSED.name,
+                KEYRING_EARLY_PASSPHRASE_REFUSED.name
+            ]
+        );
+        assert!(
+            said.entries
+                .iter()
+                .all(|entry| entry.priority == Priority::Warning)
+        );
     }
 
     #[test]
     fn asking_given_up_or_failed_and_a_damaged_key_open_nothing() {
         let (_, sealed) = sealed("right");
         assert!(matches!(
-            opened(&sealed, || Ok(None)),
+            opened(&sealed, || Ok(None), &mut Recording::default()),
             Err(Unopened::Withdrawn)
         ));
         assert!(matches!(
-            opened(&sealed, || Err(std::io::Error::other("no agent"))),
+            opened(
+                &sealed,
+                || Err(std::io::Error::other("no agent")),
+                &mut Recording::default()
+            ),
             Err(Unopened::Asking(_))
         ));
         assert!(matches!(
-            opened("-", || Ok(Some(phrase("right")))),
+            opened("-", || Ok(Some(phrase("right"))), &mut Recording::default()),
             Err(Unopened::Sealed(atomos_vault::Error::Damaged { .. }))
         ));
         // Said as what each is.
@@ -647,20 +708,26 @@ mod tests {
         // nobody opens again.
         let written = vault("right");
         let asked = RefCell::new(vec!["right", "wrong"]);
+        let mut said = Recording::default();
         let (key, passphrase, sealed) = first(
             &written,
             || Ok(asked.borrow_mut().pop().map(phrase)),
             atomos_cryptography::password::Cost::FLOOR,
+            &mut said,
         )
         .expect("made");
         assert_eq!(passphrase.expose_secret(), "right");
+        // The passphrase that did not open the vault said, as a warning.
+        assert_eq!(said.said(), [KEYRING_PASSPHRASE_REFUSED.name]);
+        assert_eq!(said.entries[0].priority, Priority::Warning);
         let reopened = atomos_vault::EarlyKey::open(&sealed, &phrase("right")).expect("opens");
         assert_eq!(reopened.expose_secret(), key.expose_secret());
         assert!(matches!(
             first(
                 &written,
                 || Ok(None),
-                atomos_cryptography::password::Cost::FLOOR
+                atomos_cryptography::password::Cost::FLOOR,
+                &mut Recording::default()
             ),
             Err(Unopened::Withdrawn)
         ));
@@ -668,7 +735,8 @@ mod tests {
             first(
                 &written,
                 || Err(std::io::Error::other("no agent")),
-                atomos_cryptography::password::Cost::FLOOR
+                atomos_cryptography::password::Cost::FLOOR,
+                &mut Recording::default()
             ),
             Err(Unopened::Asking(_))
         ));
@@ -677,7 +745,8 @@ mod tests {
             first(
                 "not a vault",
                 || Ok(Some(phrase("right"))),
-                atomos_cryptography::password::Cost::FLOOR
+                atomos_cryptography::password::Cost::FLOOR,
+                &mut Recording::default()
             ),
             Err(Unopened::Vault(atomos_vault::Error::Damaged { .. }))
         ));

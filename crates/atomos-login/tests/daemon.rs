@@ -8,12 +8,23 @@
 //! the session started for the person authenticated and nobody else. And
 //! the program PAM runs for the console and polkit, `atomos-login verify`,
 //! against the same daemon -- started as `pam_exec` starts it, and by
-//! `pam_exec` itself in a transaction of the test's.
+//! `pam_exec` itself in a transaction of the test's. What the daemon says
+//! of each attempt is read by its message's identity and its fields -- the
+//! account, the caller, the failures in a row -- never by its words.
 
 mod common;
 
 use std::time::Duration;
 
+use atomos_journal::Priority;
+use atomos_journal::entry::FieldName;
+use atomos_journal::message::Message;
+use atomos_journal::message::login::{
+    ACCOUNT, CALLER, FAILURES, LOGIN_ATTEMPT_NOT_COUNTED, LOGIN_ATTEMPT_NOT_SETTLED,
+    LOGIN_AUTHENTICATED, LOGIN_CONNECTIONS_FULL, LOGIN_FAILED_CLOSED, LOGIN_GUESS_FAILED,
+    LOGIN_LOCKED_OUT, LOGIN_PASSWORD_COMPROMISED, LOGIN_REFUSED, LOGIN_SESSION_NOT_STARTED,
+    LOGIN_SESSION_STARTED, LOGIN_TRANSACTIONS_FULL, STATUS, WAIT,
+};
 use atomos_login::caller::Caller;
 use atomos_login::server::COMPROMISED;
 use atomos_password_policy::throttle::{FIRST_WAIT, FREE};
@@ -25,6 +36,46 @@ fn alice() -> Caller {
     Caller::Session {
         account: "alice".to_owned(),
     }
+}
+
+/// `pairs` as a recorded entry holds its fields, in order.
+fn fields(pairs: &[(FieldName, &str)]) -> Vec<(String, String)> {
+    pairs
+        .iter()
+        .map(|(name, value)| (name.word().to_owned(), (*value).to_owned()))
+        .collect()
+}
+
+/// The fields of an entry about `account`, asked by `caller`, the
+/// throttle holding `failures` for it: every attempt's, with `more` after
+/// them.
+fn about(
+    account: &str,
+    caller: &str,
+    failures: u32,
+    more: &[(FieldName, &str)],
+) -> Vec<(String, String)> {
+    let failures = failures.to_string();
+    let mut said = fields(&[
+        (ACCOUNT, account),
+        (CALLER, caller),
+        (FAILURES, failures.as_str()),
+    ]);
+    said.extend(fields(more));
+    said
+}
+
+/// The fields of each entry of `message` `bed`'s daemon said, in order,
+/// each said at `priority`.
+fn said_of(bed: &Bed, message: &Message, priority: Priority) -> Vec<Vec<(String, String)>> {
+    bed.said()
+        .of(message)
+        .into_iter()
+        .map(|entry| {
+            assert_eq!(entry.priority, priority, "{entry:?}");
+            entry.fields.clone()
+        })
+        .collect()
 }
 
 /// The step a reply carries.
@@ -76,6 +127,17 @@ fn the_right_password_starts_the_session_of_that_person_only() {
         "de.ts13.atomos.Login.NotAuthenticated"
     );
     assert_eq!(bed.attempts(), "");
+    // Said: the person authenticated, by the greeter, and the session.
+    assert_eq!(
+        bed.said().said(),
+        [LOGIN_AUTHENTICATED.name, LOGIN_SESSION_STARTED.name]
+    );
+    for message in [&LOGIN_AUTHENTICATED, &LOGIN_SESSION_STARTED] {
+        assert_eq!(
+            said_of(&bed, message, Priority::Notice),
+            [about("alice", "greeter", 0, &[])]
+        );
+    }
 }
 
 #[test]
@@ -96,6 +158,12 @@ fn a_wrong_password_fails_counts_and_starts_nothing() {
     );
     assert!(bed.started.accounts.lock().expect("held").is_empty());
     assert_eq!(bed.attempts(), format!("bob 1 {}\n", common::NOW));
+    // Said as a wrong guess, with PAM's verdict and the run it is in.
+    assert_eq!(bed.said().said(), [LOGIN_GUESS_FAILED.name]);
+    assert_eq!(
+        said_of(&bed, &LOGIN_GUESS_FAILED, Priority::Notice),
+        [about("bob", "greeter", 1, &[(STATUS, "PAM_AUTH_ERR")])]
+    );
 }
 
 /// `count` wrong answers for `account` on `client`.
@@ -132,6 +200,27 @@ fn five_failures_make_that_account_wait_and_no_other() {
     step(greeter.call("Begin", &json!({"account": "bob"})));
     step(greeter.call("Answer", &json!({"answer": "right"})));
     assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
+    // What an administrator reads after the attack: each failure with
+    // the run it makes, each refusal with its wait, bob let in.
+    let guesses: Vec<_> = (1..=FREE)
+        .map(|failures| about("alice", "greeter", failures, &[(STATUS, "PAM_AUTH_ERR")]))
+        .collect();
+    assert_eq!(
+        said_of(&bed, &LOGIN_GUESS_FAILED, Priority::Notice),
+        guesses
+    );
+    let wait = FIRST_WAIT.to_string();
+    assert_eq!(
+        said_of(&bed, &LOGIN_LOCKED_OUT, Priority::Notice),
+        [
+            about("alice", "greeter", FREE, &[(WAIT, wait.as_str())]),
+            about("alice", "lock-screen", FREE, &[(WAIT, wait.as_str())]),
+        ]
+    );
+    assert_eq!(
+        said_of(&bed, &LOGIN_AUTHENTICATED, Priority::Notice),
+        [about("bob", "greeter", 0, &[])]
+    );
 }
 
 #[test]
@@ -169,6 +258,22 @@ fn the_greeter_the_lock_screen_and_root_count_against_one_account() {
         assert_eq!(refused, "de.ts13.atomos.Login.LockedOut");
     }
     assert_eq!(bed.attempts(), format!("alice 5 {}\n", common::NOW));
+    // One run, whoever asked: each failure says who and how many so far.
+    let guessed: Vec<(String, String)> = said_of(&bed, &LOGIN_GUESS_FAILED, Priority::Notice)
+        .iter()
+        .map(|fields| (fields[1].1.clone(), fields[2].1.clone()))
+        .collect();
+    assert_eq!(
+        guessed,
+        [
+            ("root", "1"),
+            ("root", "2"),
+            ("greeter", "3"),
+            ("greeter", "4"),
+            ("lock-screen", "5"),
+        ]
+        .map(|(caller, failures)| (caller.to_owned(), failures.to_owned()))
+    );
 }
 
 #[test]
@@ -250,6 +355,21 @@ fn a_right_password_on_the_list_of_compromised_passwords_is_said_to_be_changed()
             "de.ts13.atomos.Login.AuthenticationFailed".to_owned(),
             json!({"notes": []})
         ))
+    );
+    // Said each time it was right, of the account, never the password.
+    assert_eq!(
+        said_of(&bed, &LOGIN_PASSWORD_COMPROMISED, Priority::Warning),
+        [
+            about("alice", "greeter", 0, &[]),
+            about("alice", "lock-screen", 0, &[]),
+        ]
+    );
+    let text = bed.said();
+    assert!(
+        text.entries
+            .iter()
+            .all(|entry| !entry.text.contains(common::LISTED)),
+        "{text:?}"
     );
 }
 
@@ -355,6 +475,11 @@ fn a_module_that_cannot_reach_what_it_needs_fails_closed_and_counts_nothing() {
         );
     }
     assert_eq!(bed.attempts(), "");
+    let closed = about("alice", "greeter", 0, &[(STATUS, "PAM_AUTHINFO_UNAVAIL")]);
+    assert_eq!(
+        said_of(&bed, &LOGIN_FAILED_CLOSED, Priority::Notice),
+        vec![closed; usize::try_from(2 * FREE).expect("a count")]
+    );
 }
 
 #[test]
@@ -370,6 +495,16 @@ fn an_expired_account_is_refused_without_a_guess_spent() {
         "de.ts13.atomos.Login.AuthenticationFailed"
     );
     assert_eq!(bed.attempts(), "");
+    assert_eq!(bed.said().said(), [LOGIN_REFUSED.name]);
+    assert_eq!(
+        said_of(&bed, &LOGIN_REFUSED, Priority::Notice),
+        [about(
+            "alice",
+            "greeter",
+            0,
+            &[(STATUS, "PAM_ACCT_EXPIRED")]
+        )]
+    );
 }
 
 #[test]
@@ -434,6 +569,14 @@ fn a_session_systemd_did_not_take_is_said() {
         greeter.refused("StartSession", &json!({})),
         "de.ts13.atomos.Login.SessionFailed"
     );
+    assert_eq!(
+        bed.said().said(),
+        [LOGIN_AUTHENTICATED.name, LOGIN_SESSION_NOT_STARTED.name]
+    );
+    assert_eq!(
+        said_of(&bed, &LOGIN_SESSION_NOT_STARTED, Priority::Error),
+        [about("alice", "greeter", 0, &[])]
+    );
 }
 
 #[test]
@@ -451,6 +594,11 @@ fn a_guess_that_cannot_be_counted_is_not_made() {
         "de.ts13.atomos.Login.Unavailable"
     );
     assert!(bed.started.accounts.lock().expect("held").is_empty());
+    assert_eq!(bed.said().said(), [LOGIN_ATTEMPT_NOT_COUNTED.name]);
+    assert_eq!(
+        said_of(&bed, &LOGIN_ATTEMPT_NOT_COUNTED, Priority::Error),
+        [about("alice", "greeter", 0, &[])]
+    );
 }
 
 #[test]
@@ -567,6 +715,11 @@ fn no_more_transactions_run_than_the_most() {
     }
     // The last was not begun: as many run as the most, no more.
     assert_eq!(running(), atomos_login::authentication::MOST_RUNNING);
+    assert_eq!(bed.said().said(), [LOGIN_TRANSACTIONS_FULL.name]);
+    assert_eq!(
+        said_of(&bed, &LOGIN_TRANSACTIONS_FULL, Priority::Warning),
+        [about("alice", "greeter", 0, &[])]
+    );
     // Their modules return, their places are given back.
     let deadline = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
     while running() > 0 {
@@ -618,6 +771,10 @@ fn no_more_connections_are_served_than_the_most() {
     );
     assert_eq!(refused.reply(), None);
     drop(held);
+    assert_eq!(
+        said_of(&bed, &LOGIN_CONNECTIONS_FULL, Priority::Warning),
+        [fields(&[(CALLER, "greeter")])]
+    );
 }
 
 #[test]
@@ -643,6 +800,10 @@ fn the_greeter_keeps_a_place_that_lock_screens_cannot_take() {
     let mut greeter = bed.connect(Caller::Greeter);
     greeter.call("ListPeople", &json!({})).expect("people");
     drop(held);
+    assert_eq!(
+        said_of(&bed, &LOGIN_CONNECTIONS_FULL, Priority::Warning),
+        [fields(&[(CALLER, "lock-screen")])]
+    );
 }
 
 #[test]
@@ -705,6 +866,15 @@ fn a_success_that_cannot_be_written_still_lets_the_person_in() {
     let done = step(greeter.call("Answer", &json!({"answer": "right"})));
     assert_eq!(done.get("prompt"), None);
     assert!(bed.directory.path().join("attempts").is_dir());
+    // Said, before the person: the run is ended while the daemon runs.
+    assert_eq!(
+        bed.said().said(),
+        [LOGIN_ATTEMPT_NOT_SETTLED.name, LOGIN_AUTHENTICATED.name]
+    );
+    assert_eq!(
+        said_of(&bed, &LOGIN_ATTEMPT_NOT_SETTLED, Priority::Error),
+        [about("alice", "greeter", 0, &[])]
+    );
 }
 
 #[test]
