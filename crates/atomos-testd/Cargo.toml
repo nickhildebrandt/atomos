@@ -226,6 +226,10 @@ atomos-test-world = { workspace = true }
 # its one definition, a leaf, as a program's library is no other
 # program's dependency (§5d rule 4).
 atomos-time-record = { workspace = true }
+# The machine's resolver told a breaker's zone of a view over its control
+# socket (`view-local-zone`): atomos's own client, as no image carries
+# Debian's unbound-control (decision 0313).
+atomos-unbound-control = { workspace = true }
 # A page's URL, a request's target and `Host`, a provider's query and a TLS
 # server's `host:port`, read by the one reader of URI references and of an
 # authority (RFC 3986).
