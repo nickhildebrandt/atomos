@@ -155,6 +155,9 @@ enable atomos-keyring.service
 
 # The units the setup module runs:
 enable atomos-setup.service
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
 
 # The units the storage module runs:
 enable atomos-device-errors-data.timer

@@ -945,6 +945,9 @@ enable keyboard-setup.service
 
 # The units the setup module runs:
 enable atomos-setup.service
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
 
 # The units the systemd-unit module runs:
 enable getty@.service tty1

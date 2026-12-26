@@ -176,8 +176,9 @@ mod backed_up;
 // Realtime scheduling, the sound server's alone (decision 0253).
 #[path = "qemu/realtime.rs"]
 mod realtime;
-// The power service on systemd's socket, started at boot and by a call
-// (decision 0202, roadmap M12.50).
+// The power service on systemd's socket, started at boot and by a call, on a
+// desktop session's machine and on a kiosk (decision 0202, roadmap M12.50,
+// M12.104).
 #[path = "qemu/power.rs"]
 mod power;
 // The login screen a unit of the system manager beside its compositor,
