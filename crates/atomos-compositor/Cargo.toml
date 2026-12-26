@@ -90,11 +90,16 @@ adw = { workspace = true }
 # A bus whose policy refuses the compositor's name, as a system bus's does:
 # atomos's own broker, on a thread of the test's own (decision 0319).
 atomos-bus = { workspace = true }
+# The compositor itself with `handed-connection`, so that its tests open
+# the interfaces on a connection they keep a copy of the socket of.
+atomos-compositor = { features = ["handed-connection"], workspace = true }
 # A screen held to its golden picture, blessed only by ATOMOS_BLESS=1 (§5d
 # rule 32).
 atomos-desktop-testkit = { workspace = true }
-# The categories a test waits by (§7, §5d rule 35).
-atomos-testkit = { workspace = true }
+# The categories a test waits by (§7, §5d rule 35); and a connection to the
+# test's bus with a copy of its socket (`handed-socket`, for the tests
+# alone).
+atomos-testkit = { features = ["handed-socket"], workspace = true }
 # The client sides of the protocols the compositor serves, for the tests'
 # clients; text-input-v3's, the input method's and the virtual keyboard's
 # among them, for the tests' fields and input methods.
@@ -105,6 +110,14 @@ gtk = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 wayland-client = { workspace = true }
+
+[features]
+# `Interfaces::on`, the interfaces on a connection made already: the tests'
+# one way to keep a copy of the interfaces' socket, to see what waits on it
+# unread. No program is built with it -- the compositor opens its own
+# connection (`Interfaces::open`); `atomos-epoch`'s tests hold that no
+# program's build turns it on.
+handed-connection = []
 
 [lints]
 workspace = true

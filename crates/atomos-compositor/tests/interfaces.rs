@@ -16,7 +16,7 @@ mod common;
 
 use std::cell::{Cell, RefCell};
 use std::num::NonZeroU32;
-use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd};
+use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -36,13 +36,12 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_dbus::waiting::{Source, Wait, Watch, Watched};
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken};
 use atomos_journal::Priority;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::{Roots, UserUnit, group_of};
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
-use atomos_syscall_process::Errno;
+use atomos_syscall::event::PollFlags;
 use atomos_systemd_client::unit::UnitPath;
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
@@ -103,6 +102,12 @@ struct Manager {
     answering: bool,
     /// The questions it was asked, as it read them.
     asked: Vec<Message>,
+}
+
+impl Watched for Manager {
+    fn watch(&self) -> Watch<'_> {
+        self.connection.watch()
+    }
 }
 
 impl Manager {
@@ -188,6 +193,8 @@ fn told(question: &Message, unit: &Unit) -> Message {
 struct Place {
     world: World,
     interfaces: Interfaces,
+    /// A copy of the interfaces' socket, to see what waits on it unread.
+    socket: OwnedFd,
     client: Connection,
     manager: Option<Manager>,
     bus: Bus,
@@ -217,13 +224,15 @@ impl Place {
             sessions: written.sessions,
         };
         let bus = Bus::start("compositor-interfaces");
-        let interfaces = Interfaces::open(bus.address(), Callers::new(uid, roots, ALLOWED))
+        let (connection, socket) = bus.connect_keeping_its_socket();
+        let interfaces = Interfaces::on(connection, Callers::new(uid, roots, ALLOWED))
             .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
         let client = Connection::open(bus.address(), PATIENCE).expect("a client");
         let manager = said.map(|unit| Manager::start(&bus, unit));
         Self {
             world: World::new(60_000),
             interfaces,
+            socket,
             client,
             manager,
             bus,
@@ -270,7 +279,7 @@ impl Place {
             assert!(start.elapsed() < PATIENCE, "the manager was not asked");
             let left = PATIENCE.saturating_sub(start.elapsed());
             let manager = &self.manager.as_ref().expect("a manager").connection;
-            readable(&[self.interfaces.as_fd(), manager.as_fd()], left);
+            readable(&[self.interfaces.watch(), manager.watch()], &[], left);
         }
     }
 
@@ -310,15 +319,11 @@ impl Place {
             let left = PATIENCE.saturating_sub(start.elapsed());
             // A capture's answer waits for its read back, which the
             // session's descriptor says has taken a step.
-            let mut sockets = vec![
-                self.interfaces.as_fd(),
-                self.client.as_fd(),
-                self.world.session.readbacks(),
-            ];
+            let mut watches = vec![self.interfaces.watch(), self.client.watch()];
             if let Some(manager) = &self.manager {
-                sockets.push(manager.connection.as_fd());
+                watches.push(manager.connection.watch());
             }
-            readable(&sockets, left);
+            readable(&watches, &[self.world.session.readbacks()], left);
         }
     }
 
@@ -339,21 +344,20 @@ fn answered(client: &mut Connection, serial: NonZeroU32) -> Option<Message> {
     None
 }
 
-/// Waits until one of `sockets` is readable -- the bus brought one of them
-/// something -- or `left` passed: the wait of a turn of the test's own,
-/// as the compositor's loop waits on its bus. Each socket's connection
-/// reads everything it holds at its turn, so that none waits unread.
-fn readable(sockets: &[BorrowedFd<'_>], left: Duration) {
-    let mut polled: Vec<PollFd<'_>> = sockets
-        .iter()
-        .map(|socket| PollFd::new(socket, PollFlags::IN))
-        .collect();
-    match atomos_syscall::event::poll(&mut polled, Some(&Timespec::from(left))) {
-        // A signal ends the wait early: the turn after it waits again.
-        Ok(_) => {}
-        Err(error) if error == Errno::INTR => {}
-        Err(error) => panic!("polled: {}", atomos_error::said(&error)),
+/// Waits until one of `watches` is ready -- the bus brought one of them
+/// something, or it holds what it read already -- or one of `others` is
+/// readable, or `left` passed: the wait of a turn of the test's own, as
+/// the compositor's loop waits on its bus.
+fn readable(watches: &[Watch<'_>], others: &[BorrowedFd<'_>], left: Duration) {
+    let mut wait = Wait::new();
+    for watch in watches {
+        wait.watch(*watch);
     }
+    for other in others {
+        wait.descriptor(*other, PollFlags::IN);
+    }
+    wait.until(Some(left))
+        .unwrap_or_else(|error| panic!("waited: {}", atomos_error::said(&error)));
 }
 
 /// Waits until the bus has passed on everything `client` sent: it reads a
@@ -643,7 +647,7 @@ fn a_capture_that_fails_is_answered_as_failed() {
         assert!(start.elapsed() < PATIENCE, "the call was not judged");
         let left = PATIENCE.saturating_sub(start.elapsed());
         let manager = &place.manager.as_ref().expect("a manager").connection;
-        readable(&[place.interfaces.as_fd(), manager.as_fd()], left);
+        readable(&[place.interfaces.watch(), manager.watch()], &[], left);
     };
     assert_eq!(served.call.serial(), Some(serial));
     place
@@ -845,6 +849,7 @@ fn the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop() {
         manager: _manager,
         mut bus,
         directory: _directory,
+        socket: _,
     } = place;
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
     let lines = Rc::new(RefCell::new(Vec::new()));
@@ -1005,6 +1010,7 @@ fn in_the_session_s_loop_a_capture_is_answered_at_the_turn_its_read_back_brings(
         manager,
         bus: _bus,
         directory: _directory,
+        socket: _,
     } = Place::in_unit(&ASKING);
     let manager = Rc::new(RefCell::new(manager.expect("a manager")));
     let _window = world.shown(100, 80, 0xff33_6699);
@@ -1020,13 +1026,14 @@ fn in_the_session_s_loop_a_capture_is_answered_at_the_turn_its_read_back_brings(
     let serial = client.send(&screen(true), PATIENCE).expect("sent");
     let answer = Rc::new(RefCell::new(None));
     let taking = Rc::clone(&answer);
-    let socket = client.as_fd().try_clone_to_owned().expect("a copy");
+    let client = Rc::new(RefCell::new(client));
+    let reading = Rc::clone(&client);
     event_loop
         .handle()
         .insert_source(
-            Generic::new(socket),
+            Source::new(client).expect("the client's socket"),
             move |(), _: &mut Session<Headless>| {
-                let taken = answered(&mut client, serial);
+                let taken = answered(&mut reading.borrow_mut(), serial);
                 let done = taken.is_some();
                 *taking.borrow_mut() = taken;
                 Ok(if done {
@@ -1072,7 +1079,7 @@ fn a_picture_s_line_says_how_long_its_read_back_took_from_the_turn_that_started_
     while place.interfaces.judging() > 0 {
         let left = PATIENCE.saturating_sub(start.elapsed());
         assert!(!left.is_zero(), "the call was not judged");
-        readable(&[place.interfaces.as_fd()], left);
+        readable(&[place.interfaces.watch()], &[], left);
         place
             .interfaces
             .serve(&mut place.world.session, started_us)
@@ -1103,6 +1110,7 @@ fn a_bus_that_ends_while_a_capture_is_read_back_leaves_nothing_of_the_interfaces
         manager,
         mut bus,
         directory: _directory,
+        socket: _,
     } = Place::in_unit(&ASKING);
     let manager = Rc::new(RefCell::new(manager.expect("a manager")));
     let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
@@ -1554,25 +1562,14 @@ fn the_bus_s_answer_unread() -> (Place, i64) {
     passed_on(&mut place.client);
     let served = place.interfaces.read(at_us).expect("read");
     assert_eq!((served.len(), place.interfaces.judging()), (0, 1));
-    assert!(!place.interfaces.pending(), "a message read after the call");
-    let waited = atomos_syscall::time::Timespec {
-        tv_sec: i64::try_from(PATIENCE.as_secs()).expect("seconds"),
-        tv_nsec: 0,
-    };
-    let mut polled = [atomos_syscall::event::PollFd::new(
-        &place.interfaces,
-        atomos_syscall::event::PollFlags::IN,
-    )];
-    let _ready = atomos_syscall::io::retry_on_intr(|| {
-        atomos_syscall::event::poll(&mut polled, Some(&waited))
-    })
-    .expect("polled");
     assert!(
-        polled[0]
-            .revents()
-            .contains(atomos_syscall::event::PollFlags::IN),
-        "the bus did not answer"
+        !place.interfaces.watch().held(),
+        "a message read after the call"
     );
+    let mut wait = Wait::new();
+    let interfaces = wait.watch(place.interfaces.watch());
+    let ready = wait.until(Some(PATIENCE)).expect("waited");
+    assert!(ready.is_ready(interfaces), "the bus did not answer");
     (place, at_us)
 }
 
@@ -1606,13 +1603,13 @@ fn a_bus_gone_while_a_call_is_judged_stops_the_interfaces_at_their_next_question
     assert_eq!(place.interfaces.judging(), 0);
     assert_eq!(place.interfaces.take_said(), Vec::new());
     assert!(
-        place.interfaces.pending() || unread(&place.interfaces),
+        place.interfaces.watch().held() || unread(&place.socket),
         "the interfaces read on past the question they could not send"
     );
 }
 
 /// Whether bytes wait unread on `socket`: read, and left to be read again.
-fn unread(socket: &impl std::os::fd::AsFd) -> bool {
+fn unread(socket: &OwnedFd) -> bool {
     let mut byte = [0_u8; 1];
     atomos_syscall::io::retry_on_intr(|| {
         atomos_syscall::net::recv(
@@ -1626,18 +1623,17 @@ fn unread(socket: &impl std::os::fd::AsFd) -> bool {
 
 #[test]
 fn ended_the_interfaces_let_go_of_their_name_whoever_holds_their_socket() {
-    // The loop's source holds a copy of the socket: the end shuts it, so
-    // the bus lets go of the name at once, not when the copy is closed.
-    let place = Place::in_unit(&ASKING);
-    let kept = std::os::fd::AsFd::as_fd(&place.interfaces)
-        .try_clone_to_owned()
-        .expect("a copy");
+    // The loop's source holds a copy of the socket, and the interfaces
+    // their own until they are dropped: the end shuts it, so the bus lets
+    // go of the name at once, not when the copies are closed.
     let Place {
         interfaces,
         mut client,
         bus: _bus,
         ..
-    } = place;
+    } = Place::in_unit(&ASKING);
+    let interfaces = Rc::new(RefCell::new(interfaces));
+    let kept = Source::new(Rc::clone(&interfaces)).expect("a copy");
     // The bus says when the name's owner changes: to none.
     let rule = MatchRule::new()
         .kind(Kind::Signal)
@@ -1646,7 +1642,7 @@ fn ended_the_interfaces_let_go_of_their_name_whoever_holds_their_socket() {
         .and_then(|rule| rule.argument(0, NAME.word()))
         .expect("a rule");
     client.add_match(&rule, PATIENCE).expect("the rule added");
-    interfaces.end();
+    interfaces.borrow().end();
     let start = Instant::now();
     let let_go = std::iter::from_fn(|| {
         client
@@ -1663,7 +1659,7 @@ fn ended_the_interfaces_let_go_of_their_name_whoever_holds_their_socket() {
         client.name_owner(NAME.word(), PATIENCE).expect("asked"),
         None
     );
-    drop(kept);
+    drop((kept, interfaces));
 }
 
 /// Dispatches `event_loop` on `world`'s session until `done` holds.
@@ -1693,16 +1689,10 @@ fn manager_in_the_loop(
     handle: &LoopHandle<Session<Headless>>,
     manager: &Rc<RefCell<Manager>>,
 ) -> RegistrationToken {
-    let socket = manager
-        .borrow()
-        .connection
-        .as_fd()
-        .try_clone_to_owned()
-        .expect("a copy");
     let asked = Rc::clone(manager);
     handle
         .insert_source(
-            Generic::new(socket),
+            Source::new(Rc::clone(manager)).expect("the manager's socket"),
             move |(), _: &mut Session<Headless>| {
                 asked.borrow_mut().serve();
                 Ok(PostAction::Continue)

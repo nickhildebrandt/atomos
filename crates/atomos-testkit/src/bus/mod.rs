@@ -311,6 +311,26 @@ impl Bus {
             .unwrap_or_else(|error| panic!("a connection: {}", atomos_error::said(&error)))
     }
 
+    /// A connection to it, authenticated and greeted, and a copy of its
+    /// socket: for a test that plays a client which writes what no
+    /// connection would, or stops reading, on a connection the bus greeted.
+    /// Behind the `handed-socket` feature, as atomos-dbus's
+    /// `Connection::client` it is made with.
+    ///
+    /// # Panics
+    ///
+    /// Where it cannot be made within [`Timeout::Answer`].
+    #[cfg(feature = "handed-socket")]
+    #[must_use]
+    pub fn connect_keeping_its_socket(&self) -> (Connection, OwnedFd) {
+        let socket = UnixStream::connect(&self.path).expect("connected to the bus");
+        socket.set_nonblocking(true).expect("not blocking");
+        let copy = OwnedFd::from(socket.try_clone().expect("a copy of the socket"));
+        let connection = Connection::client(OwnedFd::from(socket), Timeout::Answer.duration())
+            .expect("a connection the bus greeted");
+        (connection, copy)
+    }
+
     /// The next connection the bus ended, with why, where it ends one
     /// within [`Timeout::Answer`].
     #[must_use]

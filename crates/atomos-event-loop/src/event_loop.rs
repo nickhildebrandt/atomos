@@ -20,8 +20,11 @@ use crate::{Error, EventSource, Poll, PostAction};
 /// `Data` the dispatch is.
 pub struct EventLoop<Data> {
     handle: LoopHandle<Data>,
-    /// The tokens of the last wait, kept for their room.
+    /// The tokens of the last dispatch, kept for their room: those the
+    /// sources held before the wait, then the wait's.
     ready: Vec<Token>,
+    /// The tokens of the last wait, kept for their room.
+    came: Vec<Token>,
 }
 
 /// What sources are inserted into a loop with and taken out of it by; a
@@ -95,6 +98,7 @@ impl<Data> EventLoop<Data> {
                 }),
             },
             ready: Vec::new(),
+            came: Vec::new(),
         })
     }
 
@@ -111,39 +115,72 @@ impl<Data> EventLoop<Data> {
     /// are processed. A signal that interrupts the wait does not end it
     /// early: it waits on for what is left of `timeout`.
     ///
+    /// Before it waits, every source is asked whether it holds events
+    /// already ([`EventSource::before_sleep`]): where one does, the wait
+    /// takes no time, and each such source is handed those events first,
+    /// once, whatever the wait brought besides.
+    ///
     /// # Errors
     ///
     /// The first failure, which ends the dispatch: [`Error::Source`] of a
     /// source's processing, or [`Error::Kernel`] of the wait or of a
-    /// source's registration. The events after it are not processed: a
-    /// descriptor still ready is told again at the next dispatch, but a
-    /// timer that was due never fires again unless it is registered anew --
-    /// an error is meant to end the loop.
+    /// source's registration, or what asking a source before the wait
+    /// failed with. The events after it are not processed: a descriptor
+    /// still ready is told again at the next dispatch, but a timer that was
+    /// due never fires again unless it is registered anew -- an error is
+    /// meant to end the loop.
     pub fn dispatch(&mut self, timeout: Option<Duration>, data: &mut Data) -> Result<(), Error> {
+        let mut ready = std::mem::take(&mut self.ready);
+        let mut came = std::mem::take(&mut self.came);
+        ready.clear();
+        let dispatched = self
+            .handle
+            .held(&mut ready)
+            .and_then(|()| {
+                let timeout = if ready.is_empty() {
+                    timeout
+                } else {
+                    Some(Duration::ZERO)
+                };
+                self.wait(timeout, &mut came)
+            })
+            .and_then(|()| {
+                let held = ready.len();
+                for token in came.drain(..) {
+                    if !ready[..held].contains(&token) {
+                        ready.push(token);
+                    }
+                }
+                ready
+                    .iter()
+                    .try_for_each(|&token| self.handle.process(token, data))
+            });
+        self.ready = ready;
+        self.came = came;
+        dispatched
+    }
+
+    /// The tokens one wait of at most `timeout` brings, put into `came`:
+    /// made again for what is left of it where a signal interrupts it,
+    /// none where nothing is left.
+    fn wait(&self, timeout: Option<Duration>, came: &mut Vec<Token>) -> Result<(), Error> {
         let started = Instant::now();
         let mut left = timeout;
-        let mut ready = std::mem::take(&mut self.ready);
-        let waited = loop {
-            match self.handle.inner.poll.borrow_mut().wait(left, &mut ready) {
+        loop {
+            match self.handle.inner.poll.borrow_mut().wait(left, came) {
                 Err(Error::Kernel {
                     errno: Errno::INTR, ..
                 }) => {
                     if let Some(timeout) = timeout {
                         let Some(rest) = timeout.checked_sub(started.elapsed()) else {
-                            break Ok(());
+                            return Ok(());
                         };
                         left = Some(rest);
                     }
                 }
-                waited => break waited,
+                waited => return waited,
             }
-        };
-        waited?;
-        let dispatched = ready
-            .iter()
-            .try_for_each(|&token| self.handle.process(token, data));
-        self.ready = ready;
-        dispatched
+        }
     }
 }
 
@@ -224,6 +261,26 @@ impl<Data> LoopHandle<Data> {
             .filter(|slot| slot.generation == token.generation())
             .and_then(|slot| slot.source.clone())
             .ok_or(Error::Stale)
+    }
+
+    /// The token of each source that holds events already, asked before
+    /// a wait ([`EventSource::before_sleep`]), added to `held`.
+    /// Each source is asked with the places let go: what it does then
+    /// touches nothing of the loop's.
+    fn held(&self, held: &mut Vec<Token>) -> Result<(), Error> {
+        let places = self.inner.slots.borrow().len();
+        for place in 0..places {
+            let source = self
+                .inner
+                .slots
+                .borrow()
+                .get(place)
+                .and_then(|slot| slot.source.clone());
+            if let Some(source) = source {
+                held.extend(source.before_sleep()?);
+            }
+        }
+        Ok(())
     }
 
     /// The events of `token` handed to its source, and what the source asks

@@ -62,17 +62,18 @@
 //! - A call to logind or to the notification server refused: said, and the
 //!   daemon goes on.
 
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::waiting::{Place, Wait, Watched as _};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
-use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::event::PollFlags;
 use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
 use atomos_syscall_process::Errno;
 use atomos_systemd_client::manager;
@@ -437,7 +438,7 @@ impl Daemon {
             self.beat_at.get_or_insert_with(|| Instant::now() + beat);
         }
         let ready = self.wait()?;
-        if ready[0] || self.system.pending() {
+        if ready[0] {
             self.system_messages(journal)?;
         }
         // The compositor's word before the session's calls: a step asked
@@ -468,7 +469,7 @@ impl Daemon {
                 self.apply(effects, journal)?;
             }
         }
-        if ready[1] || self.session.pending() {
+        if ready[1] {
             self.session_messages(journal)?;
         }
         if ready[2]
@@ -622,67 +623,48 @@ impl Daemon {
         self.apply(effects, journal)
     }
 
-    /// Waits until a connection or a timer is ready: which of the system
-    /// bus, the session bus, the power service, the compositor, the
-    /// showing's timer and the power service's.
-    fn wait(&mut self) -> Result<[bool; 6], Error> {
-        if self.system.pending() || self.session.pending() {
-            return Ok([
-                self.system.pending(),
-                self.session.pending(),
-                false,
-                false,
-                false,
-                false,
-            ]);
-        }
+    /// Waits until a connection or a timer is ready -- not at all where a
+    /// connection holds a message read already ([`atomos_dbus::waiting`]):
+    /// which of the system bus, the session bus, the power service, the
+    /// compositor, the showing's timer and the power service's.
+    fn wait(&self) -> Result<[bool; 6], Error> {
         let now = Instant::now();
         let beat = self.beat_at.map(|at| at.saturating_duration_since(now));
         let bluetooth = self
             .bluetooth
             .as_ref()
             .and_then(|hosted| hosted.longest(now));
-        let longest = [beat, bluetooth]
-            .into_iter()
-            .flatten()
-            .min()
-            .map(|wait| Timespec {
-                tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(wait.subsec_nanos()),
-            });
-        let served = self
-            .bluetooth
+        let longest = [beat, bluetooth].into_iter().flatten().min();
+        let mut wait = Wait::new();
+        let system = wait.watch(self.system.watch());
+        let session = wait.watch(self.session.watch());
+        let showing = wait.descriptor(self.showing.as_fd(), PollFlags::IN);
+        let retrying = wait.descriptor(self.retrying.as_fd(), PollFlags::IN);
+        let power = self
+            .power
             .as_ref()
-            .map_or_else(Vec::new, Hosted::watched);
-        let mut watched = vec![
-            PollFd::new(&self.system, PollFlags::IN),
-            PollFd::new(&self.session, PollFlags::IN),
-            PollFd::new(&self.showing, PollFlags::IN),
-            PollFd::new(&self.retrying, PollFlags::IN),
-        ];
-        if let Some(power) = &self.power {
-            watched.push(PollFd::new(power, PollFlags::IN));
-        }
-        if let Some(idling) = &self.idling {
-            watched.push(PollFd::new(idling, PollFlags::IN));
-        }
+            .map(|power| wait.descriptor(power.as_fd(), PollFlags::IN));
+        let idling = self
+            .idling
+            .as_ref()
+            .map(|idling| wait.descriptor(idling.as_fd(), PollFlags::IN));
         // Bluetooth's last: a round follows whatever woke the wait.
-        watched.extend(
-            served
-                .iter()
-                .map(|(descriptor, flags)| PollFd::new(descriptor, *flags)),
-        );
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut watched, longest.as_ref())
-        })?;
-        let ready: Vec<bool> = watched
-            .iter()
-            .map(|watched| !watched.revents().is_empty())
-            .collect();
-        let mut rest = ready[4..].iter().copied();
-        let power = self.power.is_some() && rest.next() == Some(true);
-        let idling = self.idling.is_some() && rest.next() == Some(true);
-        Ok([ready[0], ready[1], power, idling, ready[2], ready[3]])
+        if let Some((client, served)) = self.bluetooth.as_ref().and_then(Hosted::watched) {
+            wait.watch(client);
+            for (descriptor, events) in served {
+                wait.descriptor(descriptor, events);
+            }
+        }
+        let ready = wait.until(longest)?;
+        let either = |place: Option<Place>| place.is_some_and(|place| ready.is_ready(place));
+        Ok([
+            ready.is_ready(system),
+            ready.is_ready(session),
+            either(power),
+            either(idling),
+            ready.is_ready(showing),
+            ready.is_ready(retrying),
+        ])
     }
 
     /// What came on the system bus: logind's signals.

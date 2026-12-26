@@ -12,8 +12,9 @@
 //! answered later, as [`Event`]s, and the program waits for the next one
 //! with [`Bluetooth::next`]; one with a `poll(2)` loop of its own -- the
 //! settings daemon's, which serves [`crate::service`] -- waits on the
-//! connection's descriptor ([`AsFd`]) until [`Bluetooth::wakes`], and
-//! calls `next` with no wait when it is readable. BlueZ answers every call it is sent --
+//! client's watch ([`Watched`]) until [`Bluetooth::wakes`], which returns
+//! at once while something is held ([`Bluetooth::pending`]), and calls
+//! `next` with no wait when it is ready. BlueZ answers every call it is sent --
 //! its agent's questions and a device's connection time out on its side
 //! -- and where BlueZ leaves the bus, what waited fails at once
 //! ([`Event::Gone`]).
@@ -39,7 +40,6 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::num::NonZeroU32;
-use std::os::fd::{AsFd, BorrowedFd};
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{BUS, Connection};
@@ -48,6 +48,7 @@ use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_dbus::waiting::{Watch, Watched};
 
 use crate::agent::{self, Agent, Answer, Decision, Notice, Question};
 use crate::model::{ADAPTER, BLUEZ, DEVICE, OBJECT_MANAGER, Objects, PROPERTIES};
@@ -328,16 +329,16 @@ impl Bluetooth {
 
     /// When [`Bluetooth::next`] is to be called though nothing came: the
     /// end of the person's invitation, which closes it. A program waiting
-    /// on the descriptor waits no longer than this.
+    /// on the client's watch waits no longer than this.
     #[must_use]
     pub fn wakes(&self) -> Option<Instant> {
         self.window.as_ref().map(|(_, until)| *until)
     }
 
     /// Whether something came already, read while an ask waited, or is
-    /// left to do: a program waiting on the descriptor calls
-    /// [`Bluetooth::next`] with no wait while this holds, since the socket
-    /// has nothing more to say of it.
+    /// left to do: the client's watch holds then, and a program waiting on
+    /// it calls [`Bluetooth::next`] with no wait, since the socket has
+    /// nothing more to say of it.
     #[must_use]
     pub fn pending(&self) -> bool {
         self.stale || !self.ready.is_empty() || self.unneeded() || self.connection.pending()
@@ -1150,9 +1151,11 @@ impl Bluetooth {
     }
 }
 
-impl AsFd for Bluetooth {
-    /// The connection's socket: readable when something happened.
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.connection.as_fd()
+impl Watched for Bluetooth {
+    /// The connection's socket, readable when something happened; held
+    /// while something came already or is left to do
+    /// ([`Bluetooth::pending`]).
+    fn watch(&self) -> Watch<'_> {
+        self.connection.watch().or_held(self.pending())
     }
 }

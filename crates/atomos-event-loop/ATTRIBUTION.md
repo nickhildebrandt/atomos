@@ -58,15 +58,19 @@ says no `unsafe` of its own.
 - `error` -- `src/error.rs` (one error type, its kinds atomos's own; no
   `InsertError`: a refused source is dropped).
 - `event_loop` -- `src/loop_logic.rs`, `src/list.rs` (`EventLoop`,
-  `LoopHandle`, the places of the sources and their generations; no idle
-  callbacks, no `LoopSignal`, no `run`, no futures, no logging).
+  `LoopHandle`, the places of the sources and their generations; the
+  sources asked before each wait, a token they name handed to them first
+  and once, though the wait brings it too; no idle callbacks, no
+  `LoopSignal`, no `run`, no futures, no logging).
 - `poll` -- `src/sys.rs` (the epoll instance and the timers' heap; read
   interest alone, level-triggered; the timer descriptor stays in the epoll
   set and is armed only when the end of a wait changes, so a dispatch of a
   ready descriptor makes two calls where calloop's made five, measurement
   0137).
-- `source` -- `src/sources/mod.rs` (`EventSource` without metadata, an error
-  type or the extra lifecycle events; `PostAction` without `Disable`).
+- `source` -- `src/sources/mod.rs` (`EventSource` without metadata or an
+  error type, and of the extra lifecycle events `before_sleep` alone,
+  asked of every source with no `NEEDS_EXTRA_LIFECYCLE_EVENTS` list and
+  naming a token, not a readiness; `PostAction` without `Disable`).
 - `generic` -- `src/sources/generic.rs` (no interest or mode to choose: a
   descriptor is read, and paused by leaving the epoll set).
 - `timer` -- `src/sources/timer.rs` (`Timer` from a duration;

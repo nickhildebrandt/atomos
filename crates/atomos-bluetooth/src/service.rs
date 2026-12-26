@@ -11,8 +11,9 @@
 //! and so lives in a process that links no GLib: the settings daemon,
 //! which owns rfkill already. The daemon binds the socket in the person's
 //! runtime directory, hands it here ([`Service::listening`]), and waits in
-//! its one `poll(2)` on the client's descriptor, on [`Service::watched`]
-//! and until [`Bluetooth::wakes`]; whatever woke it, it calls
+//! its one wait on the client's connection (atomos-dbus's
+//! `atomos_dbus::waiting`, which does not wait while the client holds a
+//! message), on [`Service::watched`] and until [`Bluetooth::wakes`]; whatever woke it, it calls
 //! [`Service::round`], and polls again at once while [`Service::ready`]
 //! holds. One agent for the session follows: two programs that each
 //! registered one would each be asked about the other's pairing.
@@ -222,10 +223,11 @@ impl Service {
     /// How long the wait before the next round may last at most, from
     /// `now`: nothing at all where a round is ready ([`Service::ready`]),
     /// until the client wakes -- an invitation's time up -- where it will,
-    /// and no bound where nothing is due.
+    /// and no bound where nothing is due. What the client holds already its
+    /// watch says, which the wait takes: the client is `Watched`.
     #[must_use]
     pub fn longest(&self, bluetooth: &Bluetooth, now: Instant) -> Option<Duration> {
-        if self.ready(bluetooth) {
+        if self.ready() {
             return Some(Duration::ZERO);
         }
         bluetooth
@@ -233,15 +235,13 @@ impl Service {
             .map(|wakes| wakes.saturating_duration_since(now))
     }
 
-    /// Whether the next round is to come at once, without waiting: the
-    /// client holds something already, or a connection a call it may make.
+    /// Whether the next round is to come at once, without waiting: a
+    /// connection holds a call it may make, which its socket will not say.
     #[must_use]
-    pub fn ready(&self, bluetooth: &Bluetooth) -> bool {
-        bluetooth.pending()
-            || self
-                .callers
-                .values()
-                .any(|caller| !caller.watching && caller.connection.holds_message())
+    pub fn ready(&self) -> bool {
+        self.callers
+            .values()
+            .any(|caller| !caller.watching && caller.connection.holds_message())
     }
 
     /// The session locked, or unlocked. As it is locked, everything that

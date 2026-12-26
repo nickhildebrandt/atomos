@@ -19,10 +19,10 @@ use atomos_bluetooth::service::{
     Askers, CALLS, CONNECTIONS, DESCRIPTION, INTERFACE, SETTINGS, Service,
 };
 use atomos_dbus::value::Value as DbusValue;
+use atomos_dbus::waiting::{Wait, Watched as _};
 use atomos_journal::Priority;
-use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::event::PollFlags;
 use atomos_syscall::process::{Resource, Rlimit, geteuid, getrlimit, setrlimit};
-use atomos_syscall::time::Timespec;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
@@ -147,28 +147,20 @@ impl Hosted {
         Client::connect(&self.path, LIMIT).expect("a client")
     }
 
-    /// One round as the settings daemon makes it: waited in `poll(2)` on
-    /// the client's descriptor and the service's, no longer than the
-    /// client wakes, or not at all while the service is ready.
+    /// One round as the settings daemon makes it: waited on the client's
+    /// watch and the service's descriptors, no longer than the client
+    /// wakes, or not at all while the service is ready.
     fn turn(&mut self) {
         let longest = self
             .service
             .longest(&self.bluetooth, Instant::now())
             .map_or(ROUND, |longest| longest.min(ROUND));
-        let timeout = Timespec {
-            tv_sec: 0,
-            tv_nsec: i64::from(longest.subsec_nanos()),
-        };
-        let served = self.service.watched();
-        let mut watched = vec![PollFd::new(&self.bluetooth, PollFlags::IN)];
-        watched.extend(
-            served
-                .iter()
-                .map(|(descriptor, flags)| PollFd::new(descriptor, *flags)),
-        );
-        poll(&mut watched, Some(&timeout)).expect("poll");
-        drop(watched);
-        drop(served);
+        let mut wait = Wait::new();
+        wait.watch(self.bluetooth.watch());
+        for (descriptor, events) in self.service.watched() {
+            wait.descriptor(descriptor, events);
+        }
+        wait.until(Some(longest)).expect("waited");
         self.service
             .round(&mut self.bluetooth)
             .unwrap_or_else(|error| panic!("a round: {}", atomos_error::said(&error)));
@@ -1266,9 +1258,9 @@ fn calls_past_a_round_s_share_wait_for_the_next_round_which_comes_at_once() {
     stream.write_all(&sent).expect("written");
     // Taken and read whole, but one call waits.
     hosted.turn();
-    assert!(hosted.service.ready(&hosted.bluetooth));
+    assert!(hosted.service.ready());
     hosted.turn();
-    assert!(!hosted.service.ready(&hosted.bluetooth));
+    assert!(!hosted.service.ready());
 }
 
 #[test]
@@ -1311,12 +1303,9 @@ fn calls_are_answered_in_a_round_whose_client_failed() {
     // The bus's word of it has come; a call comes beside it, and the one
     // round that reads both fails reading what BlueZ holds, and answers
     // the call.
-    let patience = Timespec {
-        tv_sec: i64::try_from(PATIENCE.as_secs()).expect("seconds"),
-        tv_nsec: 0,
-    };
-    let mut came = [PollFd::new(&hosted.bluetooth, PollFlags::IN)];
-    assert_eq!(poll(&mut came, Some(&patience)).expect("poll"), 1);
+    let mut wait = Wait::new();
+    let came = wait.watch(hosted.bluetooth.watch());
+    assert!(wait.until(Some(PATIENCE)).expect("waited").is_ready(came));
     let mut client = hosted.client();
     client
         .send(&call("Watch", json!({})), Vec::new(), PATIENCE)

@@ -627,7 +627,7 @@ fn a_stranger_s_message_that_breaks_the_rules_ends_the_stranger_and_never_the_ke
     // Such a body never reaches the keyring through the bus atomos ships;
     // its client's own refusal of one, on a connection of its own, is
     // atomos-dbus's (`tests/refusals.rs`).
-    let mut stranger = common::connected(bus.address());
+    let (mut stranger, socket) = bus.connect_keeping_its_socket();
     let signal = Message::signal("/a", "de.ts13.atomos.Junk", "Junk")
         .and_then(|signal| signal.with_destination(&agent_name))
         .and_then(|signal| signal.with_body(vec![Value::Uint32(5)]))
@@ -642,7 +642,7 @@ fn a_stranger_s_message_that_breaks_the_rules_ends_the_stranger_and_never_the_ke
         .expect("the signature's field");
     bytes[at + 1] = b'h';
     atomos_syscall::net::sendmsg(
-        &stranger,
+        &socket,
         &bytes,
         &[],
         atomos_syscall::net::SendFlags::NOSIGNAL,

@@ -7,7 +7,6 @@
 
 mod common;
 
-use std::os::fd::AsFd as _;
 use std::time::Duration;
 
 use atomos_bluetooth::agent::{self, Answer, Notice, Question};
@@ -134,7 +133,6 @@ fn what_bluez_holds_is_read_and_followed_as_it_changes() {
     let mock = Mock::start(&bus, Pairing::Compare(1));
     let mut bluetooth = opened(&bus);
     assert!(bluetooth.present());
-    let _ = bluetooth.as_fd();
     let adapter = &bluetooth.objects().adapters[&hci0()];
     assert!(!adapter.powered);
     let device = &bluetooth.objects().devices[&headset()];

@@ -18,7 +18,13 @@
 //! -- and a bound asserted on what the code took. The `contract` stage holds
 //! the line, against `ci/test-durations.tsv`.
 
+use std::os::fd::OwnedFd;
 use std::time::Duration;
+
+use atomos_syscall::time::{
+    Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec, timerfd_create,
+    timerfd_settime,
+};
 
 /// What a test waits for, each with the longest it waits before it fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -74,6 +80,26 @@ impl Timeout {
             Self::Acceptance => Duration::from_hours(3),
         }
     }
+
+    /// A timer readable once this bound has passed from now: the end of a
+    /// wait a test gives no bound of its own, beside what it waits on, so
+    /// that a wait that returned at once is told from one that waited the
+    /// bound out by which of the two is ready -- never by the clock.
+    ///
+    /// # Panics
+    ///
+    /// Where the kernel makes or sets no timer.
+    #[must_use]
+    pub fn timer(self) -> OwnedFd {
+        let timer =
+            timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC).expect("a timer");
+        let setting = Itimerspec {
+            it_interval: Timespec::from(Duration::ZERO),
+            it_value: Timespec::from(self.duration()),
+        };
+        timerfd_settime(&timer, TimerfdTimerFlags::empty(), &setting).expect("the timer set");
+        timer
+    }
 }
 
 impl From<Timeout> for Duration {
@@ -85,6 +111,9 @@ impl From<Timeout> for Duration {
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
+
+    use atomos_syscall::event::{PollFd, PollFlags, poll};
+    use atomos_syscall::time::Timespec;
 
     use super::Timeout;
 
@@ -102,6 +131,15 @@ mod tests {
             assert!(pair[0].duration() < pair[1].duration(), "{pair:?}");
         }
         assert_eq!(Duration::from(Timeout::Boot), Duration::from_mins(5));
+    }
+
+    /// Verifies: REQ-BUS-149. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_bound_s_timer_is_not_readable_before_the_bound() {
+        let timer = Timeout::Answer.timer();
+        let mut polled = [PollFd::new(&timer, PollFlags::IN)];
+        let ready = poll(&mut polled, Some(&Timespec::from(Duration::ZERO))).expect("polled");
+        assert_eq!(ready, 0, "readable at once");
     }
 
     #[test]

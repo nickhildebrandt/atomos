@@ -13,9 +13,8 @@
 
 mod common;
 
-use std::net::Shutdown;
-use std::os::fd::{AsFd as _, OwnedFd};
-use std::os::unix::net::UnixStream;
+use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{Connection, Error};
@@ -25,6 +24,7 @@ use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::{Signature, Type};
 use atomos_dbus::value::{Array, Value};
+use atomos_dbus::waiting::{Source, Watched as _};
 use atomos_namespace::name;
 
 use common::bus::{Bus, PATIENCE, connected};
@@ -163,7 +163,7 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
 /// Verifies: REQ-NAMESPACE-5. Technique: partition, a name of atomos's own
 /// asked for. Oracle: observation, the bus's answer.
 #[test]
-fn a_connection_s_socket_taken_out_ends_the_connection_once_shut_whoever_holds_a_copy() {
+fn a_connection_shut_down_ends_at_once_whoever_holds_a_copy_of_its_socket() {
     let bus = Bus::start("dbus");
     let mut held = connected(&bus);
     assert_eq!(
@@ -172,9 +172,10 @@ fn a_connection_s_socket_taken_out_ends_the_connection_once_shut_whoever_holds_a
         1
     );
     let mut asking = connected(&bus);
-    let socket = OwnedFd::from(held);
-    let copy = socket.try_clone().expect("a copy");
-    // Taken out, the socket is still the connection's: the name held.
+    // A loop's source holds a copy of the socket.
+    let held = Rc::new(RefCell::new(held));
+    let copy = Source::new(Rc::clone(&held)).expect("a copy");
+    // The name held.
     assert!(
         asking
             .name_owner(SERVICE, PATIENCE)
@@ -190,9 +191,7 @@ fn a_connection_s_socket_taken_out_ends_the_connection_once_shut_whoever_holds_a
         .and_then(|rule| rule.argument(0, SERVICE))
         .expect("a rule");
     asking.add_match(&rule, PATIENCE).expect("listened");
-    UnixStream::from(socket)
-        .shutdown(Shutdown::Both)
-        .expect("shut");
+    held.borrow().shut_down();
     let start = Instant::now();
     let let_go = std::iter::from_fn(|| {
         asking
@@ -206,6 +205,15 @@ fn a_connection_s_socket_taken_out_ends_the_connection_once_shut_whoever_holds_a
     });
     assert!(let_go, "the name is still held");
     assert_eq!(asking.name_owner(SERVICE, PATIENCE).expect("asked"), None);
+    // The connection itself reads its end, after what the bus said before
+    // -- that the name was acquired, among them.
+    let ended = loop {
+        match held.borrow_mut().receive(PATIENCE) {
+            Ok(Some(_said)) => {}
+            ended => break ended,
+        }
+    };
+    assert!(matches!(ended, Err(Error::Closed)), "{ended:?}");
     drop(copy);
 }
 
@@ -424,7 +432,7 @@ fn what_arrives_while_a_call_waits_is_kept_in_order_and_said_pending() {
         assert_eq!(kept.body().expect("its body"), [Value::Uint32(number)]);
     }
     assert!(!client.pending());
-    assert!(client.as_fd().try_clone_to_owned().is_ok());
+    assert!(!client.watch().held());
 }
 
 #[test]

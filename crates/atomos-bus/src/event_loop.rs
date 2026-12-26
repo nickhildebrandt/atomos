@@ -59,10 +59,11 @@
 //! [`Local`], which judges each connection by the same function the
 //! launcher does ([`crate::identity::judged`]).
 //!
-//! The thread waits with `poll(2)`, the one wait `atomos-syscall` offers
-//! today; `epoll(7)`, whose cost does not grow with the connections, comes
-//! with the adopted event loop's system calls (decision 0149), and the
-//! loop moves to it then -- named in the roadmap's row.
+//! The thread waits with `poll(2)`, by the one wait of a program that
+//! waits on D-Bus as well ([`atomos_dbus::waiting::Wait`]); `epoll(7)`,
+//! whose cost does not grow with the connections, comes with the adopted
+//! event loop's system calls (decision 0149), and the loop moves to it
+//! then -- named in the roadmap's row.
 
 use std::collections::BTreeMap;
 use std::ops::ControlFlow;
@@ -71,12 +72,12 @@ use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_dbus::waiting::{Wait, Watch};
+use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::sockopt::{socket_peercred, socket_peergroups, socket_peerpidfd};
 use atomos_syscall::net::{
     RecvFlags, SendFlags, accept_not_blocking, recvmsg, sendmsg, shutdown_reading,
 };
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
 use crate::broker::{Broker, Credentials, Ending, PeerId};
@@ -84,10 +85,7 @@ use crate::identity::{self, Unidentified};
 
 /// How long the bus waits, out of descriptors, before it tries to accept
 /// again.
-pub const RETRY: Timespec = Timespec {
-    tv_sec: 0,
-    tv_nsec: 100_000_000,
-};
+pub const RETRY: Duration = Duration::from_millis(100);
 
 /// The most bytes read from one connection in one round.
 pub const READ: usize = 64 * 1024;
@@ -116,13 +114,10 @@ pub enum Error {
 /// Who runs a bus's loop: what the loop waits on beside its sockets, and
 /// whom it tells what concerns the bus's policy and its journal.
 pub trait Supervisor {
-    /// The descriptor the loop waits on beside its sockets: once it is
-    /// readable or hung up, [`Supervisor::readable`] is asked.
-    fn descriptor(&self) -> BorrowedFd<'_>;
-
-    /// Whether the supervisor holds what it read and has not handed over:
-    /// the loop asks [`Supervisor::readable`] then without waiting.
-    fn pending(&self) -> bool;
+    /// What the loop waits on beside its sockets: once it is readable or
+    /// hung up, or holds what it read and has not handed over, the loop
+    /// asks [`Supervisor::readable`] -- in the last case without waiting.
+    fn watch(&self) -> Watch<'_>;
 
     /// The descriptor is readable or hung up: what it says handed to
     /// `broker` -- verdicts on connections, a policy compiled again.
@@ -185,12 +180,8 @@ impl<'a> Local<'a> {
 }
 
 impl Supervisor for Local<'_> {
-    fn descriptor(&self) -> BorrowedFd<'_> {
-        self.stop
-    }
-
-    fn pending(&self) -> bool {
-        false
+    fn watch(&self) -> Watch<'_> {
+        Watch::descriptor(self.stop)
     }
 
     fn readable(&mut self, _: &mut Broker) -> ControlFlow<()> {
@@ -289,9 +280,8 @@ impl EventLoop {
     /// cannot go on then.
     pub fn run(&mut self, supervisor: &mut dyn Supervisor) -> Result<(), Error> {
         loop {
-            let pending = supervisor.pending();
-            let ready = self.wait(supervisor.descriptor(), pending)?;
-            if (ready.supervisor || pending) && supervisor.readable(&mut self.broker).is_break() {
+            let ready = self.wait(supervisor.watch())?;
+            if ready.supervisor && supervisor.readable(&mut self.broker).is_break() {
                 return Ok(());
             }
             self.reap(supervisor);
@@ -350,22 +340,21 @@ impl EventLoop {
     }
 
     /// Waits until a socket is ready, or not at all where the supervisor
-    /// has `pending` what it read: a connection held until who it is is
-    /// settled is waited on only for its end, and for room to write what
-    /// waits for it; the listening socket not while [`AWAITING`]
-    /// connections wait for their verdict.
-    fn wait(&self, supervisor: BorrowedFd<'_>, pending: bool) -> Result<Ready, Error> {
-        let mut descriptors = vec![
-            PollFd::new(&supervisor, PollFlags::IN),
-            PollFd::new(
-                &self.listener,
-                if self.accepting && self.broker.awaiting() < AWAITING {
-                    PollFlags::IN
-                } else {
-                    PollFlags::empty()
-                },
-            ),
-        ];
+    /// holds what it read ([`atomos_dbus::waiting`]): a connection held
+    /// until who it is is settled is waited on only for its end, and for
+    /// room to write what waits for it; the listening socket not while
+    /// [`AWAITING`] connections wait for their verdict.
+    fn wait(&self, supervisor: Watch<'_>) -> Result<Ready, Error> {
+        let mut wait = Wait::new();
+        let supervising = wait.watch(supervisor);
+        let listening = wait.descriptor(
+            self.listener.as_fd(),
+            if self.accepting && self.broker.awaiting() < AWAITING {
+                PollFlags::IN
+            } else {
+                PollFlags::empty()
+            },
+        );
         let mut order = Vec::with_capacity(self.sockets.len());
         for (peer, socket) in &self.sockets {
             let mut wanted = if self.broker.is_held(*peer) {
@@ -380,31 +369,24 @@ impl EventLoop {
             {
                 wanted |= PollFlags::OUT;
             }
-            descriptors.push(PollFd::new(socket, wanted));
-            order.push(*peer);
+            order.push((*peer, wait.descriptor(socket.as_fd(), wanted)));
         }
-        let timeout = [
-            pending.then_some(Timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            }),
+        let longest = [
             (!self.accepting).then_some(RETRY),
-            self.deadline.map(timespec),
-            self.supervised.map(timespec),
+            self.deadline,
+            self.supervised,
         ]
         .into_iter()
         .flatten()
         .min();
-        atomos_syscall::io::retry_on_intr(|| poll(&mut descriptors, timeout.as_ref()))
-            .map_err(Error::Wait)?;
+        let ready = wait.until(longest).map_err(Error::Wait)?;
         Ok(Ready {
-            supervisor: !descriptors[0].revents().is_empty(),
-            listening: descriptors[1].revents().contains(PollFlags::IN),
+            supervisor: ready.is_ready(supervising),
+            listening: ready.events(listening).contains(PollFlags::IN),
             peers: order
                 .into_iter()
-                .zip(&descriptors[2..])
-                .filter(|(_, descriptor)| !descriptor.revents().is_empty())
-                .map(|(peer, descriptor)| (peer, descriptor.revents()))
+                .map(|(peer, place)| (peer, ready.events(place)))
+                .filter(|(_, events)| !events.is_empty())
                 .collect(),
         })
     }
@@ -575,17 +557,6 @@ const fn listener_broken(errno: Errno) -> bool {
     )
 }
 
-/// `duration` as the kernel takes it, its seconds held to what a
-/// `timespec` holds. The kernel ends a wait no earlier than it, and the
-/// deadline was reckoned before the wait began: it is past when the wait
-/// ends.
-fn timespec(duration: Duration) -> Timespec {
-    Timespec {
-        tv_sec: i64::try_from(duration.as_secs()).unwrap_or(i64::MAX),
-        tv_nsec: i64::from(duration.subsec_nanos()),
-    }
-}
-
 /// Who is at the other end of `socket`, as the kernel says: `None` where
 /// it cannot say -- the peer gone already -- or the bus has no descriptor
 /// left for the process's own, which refuses that connection alone.
@@ -723,12 +694,8 @@ mod tests {
     struct Unjudging(UnixStream);
 
     impl super::Supervisor for Unjudging {
-        fn descriptor(&self) -> std::os::fd::BorrowedFd<'_> {
-            self.0.as_fd()
-        }
-
-        fn pending(&self) -> bool {
-            false
+        fn watch(&self) -> atomos_dbus::waiting::Watch<'_> {
+            atomos_dbus::waiting::Watch::descriptor(self.0.as_fd())
         }
 
         fn readable(&mut self, _: &mut Broker) -> std::ops::ControlFlow<()> {

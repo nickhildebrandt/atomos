@@ -793,3 +793,51 @@ fn the_checked_in_resolved_features_were_written_from_this_workspace() {
     assert_eq!(roots[..2], ["workspace", "workspace-tests"]);
     assert!(roots.contains(&"atomos-cli"), "{roots:?}");
 }
+
+/// The features that exist for tests alone, by crate: each opens what no
+/// program may have.
+const FOR_TESTS_ALONE: [(&str, &str); 4] = [
+    // Every choice a project leaves out written as recommended (Q-518,
+    // decision 0100).
+    ("atomos-config", "recommended"),
+    // A connection over a socket its maker may keep a copy of, which,
+    // waited on alone, sleeps over a message read already (decision 0150's
+    // amendment of 2026-12-26).
+    ("atomos-dbus", "handed-socket"),
+    ("atomos-testkit", "handed-socket"),
+    // The compositor's interfaces on such a connection.
+    ("atomos-compositor", "handed-connection"),
+];
+
+#[test]
+fn no_program_s_build_turns_on_a_feature_for_tests_alone() {
+    // Technique: consistency check against the repository; oracle: what
+    // cargo resolves, as the checked-in file holds it byte for byte (the
+    // deps stage). Every root but the tests' is a build programs come
+    // from: the workspace's own, and each program's.
+    let root = atomos_epoch::workspace_directory();
+    let text = std::fs::read_to_string(root.join(resolved::PATH)).expect("checked in");
+    let read = resolved::read(&text).expect("read");
+    let mut seen = BTreeSet::new();
+    for (built, rows) in &read.roots {
+        for (name, features) in rows {
+            for (test_crate, feature) in FOR_TESTS_ALONE {
+                // A row's crate is `name version`.
+                let on = name.starts_with(&format!("{test_crate} "))
+                    && features.split(',').any(|on| on == feature);
+                if built == "workspace-tests" {
+                    if on {
+                        seen.insert((test_crate, feature));
+                    }
+                } else {
+                    assert!(
+                        !on,
+                        "{built} turns on {test_crate}'s {feature}, for tests alone"
+                    );
+                }
+            }
+        }
+    }
+    // Each is a feature the tests do use: the list names no feature gone.
+    assert_eq!(seen, FOR_TESTS_ALONE.into_iter().collect::<BTreeSet<_>>());
+}

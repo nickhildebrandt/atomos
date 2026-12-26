@@ -86,9 +86,17 @@ impl<'a> PollFd<'a> {
     /// `file` waited for until it is ready for `events`.
     #[must_use]
     pub fn new(file: &'a impl AsFd, events: PollFlags) -> Self {
+        Self::from_borrowed_fd(file.as_fd(), events)
+    }
+
+    /// `file`, borrowed already, waited for until it is ready for
+    /// `events`: [`PollFd::new`] for a descriptor handed on by value, as
+    /// one borrowed from inside another value is.
+    #[must_use]
+    pub fn from_borrowed_fd(file: BorrowedFd<'a>, events: PollFlags) -> Self {
         Self {
             raw: libc::pollfd {
-                fd: file.as_fd().as_raw_fd(),
+                fd: file.as_raw_fd(),
                 events: events.bits().cast_signed(),
                 revents: 0,
             },

@@ -17,7 +17,7 @@
 
 use std::fmt::Write as _;
 use std::num::NonZeroU32;
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::time::Duration;
 
 use atomos_syscall::fs::OFlags;
@@ -25,6 +25,7 @@ use atomos_syscall::fs::OFlags;
 use crate::authentication::{GREETING, Guid, Server};
 use crate::connection::{Deadline, Error, Wire, connected};
 use crate::message::Message;
+use crate::waiting::{Watch, Watched};
 
 /// A connection to a peer, authenticated.
 #[derive(Debug)]
@@ -38,8 +39,8 @@ impl PeerConnection {
     /// user the kernel says connected, descriptors passed where it asks.
     ///
     /// The connection may hold the client's first messages already, read
-    /// in the bytes that end its authentication: a program that waits on
-    /// its descriptor asks [`PeerConnection::pending`] first.
+    /// in the bytes that end its authentication: its [`Watch`] says so, and
+    /// a wait on it returns at once ([`crate::waiting`]).
     ///
     /// # Errors
     ///
@@ -187,10 +188,11 @@ impl PeerConnection {
     }
 }
 
-impl AsFd for PeerConnection {
-    /// The socket: readable when the peer sent something.
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.wire.socket().as_fd()
+impl Watched for PeerConnection {
+    /// The socket: readable when the peer sent more; held while a message
+    /// is here already ([`PeerConnection::pending`]).
+    fn watch(&self) -> Watch<'_> {
+        self.wire.watch()
     }
 }
 
@@ -373,11 +375,7 @@ mod tests {
             client.call(&call, WITHIN).expect("answered").kind(),
             Kind::MethodReturn
         );
-        assert!(
-            std::os::fd::AsFd::as_fd(&client)
-                .try_clone_to_owned()
-                .is_ok()
-        );
+        assert!(!crate::waiting::Watched::watch(&client).held());
         serving.join().expect("the server");
         assert!(PeerConnection::open("unix:path=/nonexistent/socket", WITHIN).is_err());
     }

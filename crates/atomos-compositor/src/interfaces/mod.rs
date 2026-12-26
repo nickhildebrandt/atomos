@@ -50,10 +50,7 @@ pub mod screenshot;
 
 use std::cell::RefCell;
 use std::collections::BTreeMap;
-use std::net::Shutdown;
 use std::num::{NonZeroU32, NonZeroUsize};
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -61,7 +58,8 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::{self, BUS, Connection, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::names::BusName;
-use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
+use atomos_dbus::waiting::{Source, Watch, Watched};
+use atomos_event_loop::{LoopHandle, Ping, PostAction, Received, make_ping};
 use atomos_graphics::Ticket;
 use atomos_journal::Priority;
 use atomos_namespace::ReverseDomainName;
@@ -309,9 +307,32 @@ impl Interfaces {
     /// wait without waiting [`OPENING`] out.
     fn opened(address: &str, callers: Callers, within: Duration) -> Result<Self, Error> {
         let start = Instant::now();
-        let mut connection = Connection::open(address, within)?;
-        let answer =
-            connection.request_name(NAME, DO_NOT_QUEUE, within.saturating_sub(start.elapsed()))?;
+        let connection = Connection::open(address, within)?;
+        Self::named(connection, callers, within.saturating_sub(start.elapsed()))
+    }
+
+    /// The interfaces on `connection`, a connection to the bus made
+    /// already -- by a test that keeps a copy of its socket, to see what
+    /// waits on it unread --, their name taken within [`OPENING`]. The
+    /// tests' alone, behind the `handed-connection` feature, which no
+    /// program is built with: the compositor opens its own.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Bus`] where the bus does not answer in time, [`Error::Taken`]
+    /// where another connection holds the name.
+    #[cfg(feature = "handed-connection")]
+    pub fn on(connection: Connection, callers: Callers) -> Result<Self, Error> {
+        Self::named(connection, callers, OPENING)
+    }
+
+    /// The interfaces on `connection`, their name taken within `within`.
+    fn named(
+        mut connection: Connection,
+        callers: Callers,
+        within: Duration,
+    ) -> Result<Self, Error> {
+        let answer = connection.request_name(NAME, DO_NOT_QUEUE, within)?;
         if answer != PRIMARY_OWNER {
             return Err(Error::Taken { answer });
         }
@@ -337,19 +358,12 @@ impl Interfaces {
         self.judging.len()
     }
 
-    /// Whether a message the connection read already waits: the next turn
-    /// reads it without the socket saying so.
-    #[must_use]
-    pub fn pending(&self) -> bool {
-        self.connection.pending()
-    }
-
     /// Ends the interfaces: the bus's socket shut both ways, whoever else
-    /// holds a descriptor of it -- the loop's source among them -- so that
-    /// the bus lets go of the name at once, and the connection closed.
-    pub fn end(self) {
-        // A socket the bus closed already is shut as it is.
-        let _shut = UnixStream::from(OwnedFd::from(self.connection)).shutdown(Shutdown::Both);
+    /// holds a descriptor of it -- the loop's source among them, which
+    /// hears the end and leaves the loop with the interfaces -- so that the
+    /// bus lets go of the name at once.
+    pub fn end(&self) {
+        self.connection.shut_down();
     }
 
     /// Reads what the bus sent at `now_us`, at most [`BATCH`] messages;
@@ -694,10 +708,12 @@ impl Interfaces {
     }
 }
 
-impl AsFd for Interfaces {
-    /// The bus's socket: readable when the bus sent something.
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.connection.as_fd()
+impl Watched for Interfaces {
+    /// The bus's socket, readable when the bus sent something; held while a
+    /// message read already waits, which the next turn reads without the
+    /// socket saying so.
+    fn watch(&self) -> Watch<'_> {
+        self.connection.watch()
     }
 }
 
@@ -762,17 +778,19 @@ fn served_as_opened<S: Screen + 'static>(
 }
 
 /// Serves `interfaces` in the loop of `handle`: what the bus sends is read
-/// when its socket says so, or when a turn left messages read and waiting,
-/// the calls judged run on the session, each capture answered at the turn
-/// its pixels' read back brings -- the session pings the interfaces then
-/// -- and every line said through `say`.
+/// when its socket says so, and before the loop waits while messages read
+/// already wait ([`atomos_dbus::waiting::Source`]); the calls judged run on
+/// the session, each capture answered at the turn its pixels' read back
+/// brings -- the session pings the interfaces then -- and every line said
+/// through `say`.
 /// A bus that fails ends the interfaces, not the compositor: it is said,
-/// the connection closed, and both sources leave the loop -- the socket's
-/// at once, the ping's at the next turn, its last [`Ping`] dropped, or,
-/// where a capture is still read back, once the session dropped the
-/// capture's (its picture dropped as it is delivered, nobody taking it) --
-/// and with them everything of the interfaces, `say` too. No source holds the
-/// loop's handle, so that nothing of the interfaces outlives them.
+/// the connection shut, and both sources leave the loop -- the bus's at its
+/// next turn, which hears the end, and with it the interfaces and their
+/// ping; the ping's at the turn after, its last [`Ping`] dropped, or, where
+/// a capture is still read back, once the session dropped the capture's
+/// (its picture dropped as it is delivered, nobody taking it) -- and with
+/// them everything of the interfaces, `say` too. No source holds the loop's
+/// handle, so that nothing of the interfaces outlives them.
 ///
 /// The interfaces are handed to the turn only once both sources are in the
 /// loop: a source the loop refuses drops them, and their ping, with the
@@ -781,46 +799,42 @@ fn served_as_opened<S: Screen + 'static>(
 ///
 /// # Errors
 ///
-/// When the connection's descriptor cannot be duplicated, or the loop
-/// refuses a source.
+/// When the connection's socket cannot be duplicated for the loop, or the
+/// loop refuses a source.
 pub fn register<S: Screen + 'static>(
     handle: &LoopHandle<Session<S>>,
     interfaces: Interfaces,
     say: impl FnMut(Priority, &str) + 'static,
 ) -> Result<(), session::Error> {
-    let socket = interfaces.as_fd().try_clone_to_owned()?;
+    let interfaces = Rc::new(RefCell::new(interfaces));
+    let bus = Source::new(Rc::clone(&interfaces))?;
     let (again, waiting) = make_ping()?;
     let turn = Rc::new(RefCell::new(Turn { serving: None, say }));
     let by_ping = Rc::clone(&turn);
     handle.insert_source(waiting, move |(), session: &mut Session<S>| {
         // A clock that does not read leaves what waits read to the next
-        // turn the socket brings, which says the clock's failure.
+        // turn the bus brings, which says the clock's failure.
         let _turned = session
             .now_us()
             .map(|now_us| by_ping.borrow_mut().served(session, now_us));
     })?;
-    let by_socket = Rc::clone(&turn);
-    let readable = Generic::new(socket);
-    handle.insert_source(readable, move |(), session: &mut Session<S>| {
+    let by_bus = Rc::clone(&turn);
+    handle.insert_source(bus, move |(), session: &mut Session<S>| {
         let now_us = session.now_us()?;
-        Ok(by_socket.borrow_mut().served(session, now_us))
+        Ok(by_bus.borrow_mut().served(session, now_us))
     })?;
-    // What came while the name was taken may wait read already.
-    again.ping();
-    // A capture's read back wakes the next turn by the same ping, which
-    // the session holds until the GPU is done.
-    let mut interfaces = interfaces;
-    interfaces.woken = Some(again.clone());
-    turn.borrow_mut().serving = Some((interfaces, again));
+    // A capture's read back wakes the next turn by the ping, which the
+    // session holds until the GPU is done.
+    interfaces.borrow_mut().woken = Some(again);
+    turn.borrow_mut().serving = Some(interfaces);
     Ok(())
 }
 
-/// What a turn of the loop serves: while they last, the interfaces and
-/// the ping that brings the next turn where messages wait read -- whose
-/// source removes itself once it is dropped with them -- and where their
-/// lines are said.
+/// What a turn of the loop serves: while they last, the interfaces --
+/// shared with the bus's source, which leaves the loop with them -- and
+/// where their lines are said.
 struct Turn<F> {
-    serving: Option<(Interfaces, Ping)>,
+    serving: Option<Rc<RefCell<Interfaces>>>,
     say: F,
 }
 
@@ -828,26 +842,25 @@ impl<F: FnMut(Priority, &str)> Turn<F> {
     /// Serves the interfaces on `session` at `now_us`: whether their
     /// sources go on.
     fn served<S: Screen>(&mut self, session: &mut Session<S>, now_us: i64) -> PostAction {
-        let Some((mut interfaces, again)) = self.serving.take() else {
+        let Some(shared) = self.serving.take() else {
             return PostAction::Remove;
         };
+        let mut interfaces = shared.borrow_mut();
         let served = interfaces.serve(session, now_us);
         for (priority, line) in interfaces.take_said() {
             (self.say)(priority, &line);
         }
         match served {
             Ok(()) => {
-                if interfaces.pending() {
-                    again.ping();
-                }
-                self.serving = Some((interfaces, again));
+                drop(interfaces);
+                self.serving = Some(shared);
                 PostAction::Continue
             }
             Err(error) => {
                 // Its ping dropped; its socket shut both ways, so that the
-                // bus lets go of the name at once and the socket's source,
+                // bus lets go of the name at once and the bus's source,
                 // which holds a copy, hears the end too.
-                drop(again);
+                interfaces.woken = None;
                 interfaces.end();
                 (self.say)(
                     Priority::Error,

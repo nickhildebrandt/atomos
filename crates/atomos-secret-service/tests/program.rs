@@ -14,7 +14,7 @@ mod common;
 
 use std::io::{Read as _, Write};
 use std::num::NonZeroU32;
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc;
@@ -197,6 +197,17 @@ impl Provider {
     fn direct(&self) -> PeerConnection {
         PeerConnection::open(&format!("unix:path={}", self.socket.display()), PATIENCE)
             .expect("a connection to the socket")
+    }
+
+    /// [`Provider::direct`], and a copy of its socket, to write raw bytes
+    /// into or to stop reading.
+    fn direct_keeping_its_socket(&self) -> (PeerConnection, OwnedFd) {
+        let socket = UnixStream::connect(&self.socket).expect("connected to the socket");
+        socket.set_nonblocking(true).expect("not blocking");
+        let copy = OwnedFd::from(socket.try_clone().expect("a copy"));
+        let connection =
+            PeerConnection::client(OwnedFd::from(socket), PATIENCE).expect("authenticated");
+        (connection, copy)
     }
 
     /// The exit code, once its bus went.
@@ -648,11 +659,10 @@ fn a_caller_that_leaves_takes_its_sessions_and_the_socket_takes_so_many_people()
     silent.write_all(b"\0NOT D-BUS\r\n").expect("written");
     silent.shutdown(std::net::Shutdown::Write).expect("shut");
     hung_up(silent);
-    let mut broken = provider.direct();
+    let (mut broken, copy) = provider.direct_keeping_its_socket();
     let ping = method(SERVICE, "org.freedesktop.DBus.Peer", "Ping", Vec::new());
     on_the_socket(&mut broken, &ping);
-    let mut raw = UnixStream::from(broken.as_fd().try_clone_to_owned().expect("a copy"));
-    raw.set_nonblocking(false).expect("blocking");
+    let mut raw = raw(copy);
     raw.write_all(b"B\x01\0\x01garbage that is no message")
         .expect("written");
     hung_up(raw);
@@ -731,9 +741,11 @@ fn a_caller_s_sessions_close_on_the_bus_s_word_alone() {
     assert_eq!(on_the_bus(&mut caller, &close), Vec::<Value>::new());
 }
 
-/// A blocking copy of `connection`'s socket, to write raw bytes into.
-fn raw(connection: &PeerConnection) -> UnixStream {
-    let stream = UnixStream::from(connection.as_fd().try_clone_to_owned().expect("a copy"));
+/// `copy`, a copy of a connection's socket, made to block, to write raw
+/// bytes into: the connection's socket blocks too, until it is made not to
+/// again.
+fn raw(copy: OwnedFd) -> UnixStream {
+    let stream = UnixStream::from(copy);
     stream.set_nonblocking(false).expect("blocking");
     stream
 }
@@ -793,8 +805,8 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
     };
 
     // A message in two parts, a pause between: answered once whole.
-    let mut parted = provider.direct();
-    let mut stream = raw(&parted);
+    let (mut parted, copy) = provider.direct_keeping_its_socket();
+    let mut stream = raw(copy.try_clone().expect("a copy"));
     let first = ping(1);
     stream.write_all(&first[..10]).expect("written");
     #[expect(
@@ -807,7 +819,7 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
     answered(&mut parted);
 
     // Two messages in one write: both answered.
-    let mut stream = raw(&parted);
+    let mut stream = raw(copy);
     stream
         .write_all(&[ping(2), ping(3)].concat())
         .expect("written");
@@ -816,8 +828,8 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
     answered(&mut parted);
 
     // A peer that hears no more: its answer fails, and it is let go.
-    let deaf = provider.direct();
-    let_go_once_deaf(raw(&deaf), &ping(4));
+    let (_deaf, copy) = provider.direct_keeping_its_socket();
+    let_go_once_deaf(raw(copy), &ping(4));
 
     // A store that cannot be kept: the change is undone and answered
     // Failed, and said as an error -- before the answer is sent.
@@ -949,6 +961,77 @@ fn a_peer_s_first_call_written_with_its_authentication_is_answered() {
     };
     assert_eq!(answer.kind(), Kind::MethodReturn, "{answer:?}");
     assert_eq!(answer.reply_serial(), Some(NonZeroU32::MIN));
+}
+
+/// Verifies: REQ-SECRETS-77. Technique: fault-injection, partition. Oracle:
+/// specification.
+#[test]
+fn a_peer_whose_header_breaks_the_protocol_with_its_authentication_is_let_go_at_once() {
+    // The header goes in the same write as `BEGIN`, so it is read with the
+    // end of the authentication and the peer's socket never says it again:
+    // the provider lets the peer go all the same, without waiting for more
+    // of its bytes, and goes on serving the others. One header for each
+    // way a header's start breaks the protocol: an order no byte names, a
+    // header's fields longer than an array may be, a message longer than
+    // a message may be.
+    let bus = watched_bus();
+    let mut monitor = Monitor::of(&bus);
+    let directory = atomos_testkit::shallow::directory("secrets").expect("a directory");
+    let provider = Provider::start(
+        places(directory.path(), &bus),
+        machine(),
+        &bus,
+        &mut monitor,
+    );
+    let header = |order: u8, body: u32, fields: u32| {
+        let mut header = vec![order, 1, 0, 1];
+        header.extend(body.to_le_bytes());
+        header.extend(1_u32.to_le_bytes());
+        header.extend(fields.to_le_bytes());
+        header
+    };
+    for broken in [
+        header(b'x', 0, 0),
+        header(b'l', 0, (64 << 20) + 1),
+        header(b'l', 128 << 20, 0),
+    ] {
+        let mut stream = UnixStream::connect(&provider.socket).expect("connected");
+        let bytes = [GREETING, &broken].concat();
+        assert_eq!(
+            stream.write(&bytes).expect("written"),
+            bytes.len(),
+            "written in one"
+        );
+        let deadline = Instant::now() + PATIENCE;
+        let mut heard = Vec::new();
+        loop {
+            let mut polled = [PollFd::new(&stream, PollFlags::IN)];
+            let ready = retry_on_intr(|| {
+                let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+                atomos_syscall::event::poll(&mut polled, Some(&left))
+            })
+            .expect("polled");
+            assert_eq!(
+                ready,
+                1,
+                "the provider kept the peer for {PATIENCE:?} after it said {:?}",
+                String::from_utf8_lossy(&heard)
+            );
+            let mut chunk = [0_u8; 4096];
+            let count = stream.read(&mut chunk).expect("read");
+            if count == 0 {
+                break;
+            }
+            heard.extend_from_slice(&chunk[..count]);
+        }
+        let said = String::from_utf8_lossy(&heard);
+        assert!(said.contains("\r\nOK "), "authenticated first: {said:?}");
+    }
+    let mut staying = provider.direct();
+    on_the_socket(
+        &mut staying,
+        &method(SERVICE, "org.freedesktop.DBus.Peer", "Ping", Vec::new()),
+    );
 }
 
 #[test]

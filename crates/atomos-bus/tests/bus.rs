@@ -256,7 +256,7 @@ fn a_client_whose_socket_refuses_what_the_bus_writes_is_let_go() {
     // its name has gone.
     let bus = started();
     let mut watching = bus.connect();
-    let mut deaf = bus.connect();
+    let (mut deaf, socket) = bus.connect_keeping_its_socket();
     let unique = deaf.unique_name().to_string();
     let gone = MatchRule::new()
         .member("NameOwnerChanged")
@@ -264,9 +264,7 @@ fn a_client_whose_socket_refuses_what_the_bus_writes_is_let_go() {
         .argument(0, &unique)
         .expect("a rule");
     watching.add_match(&gone, PATIENCE).expect("watched");
-    UnixStream::from(deaf.as_fd().try_clone_to_owned().expect("its socket"))
-        .shutdown(std::net::Shutdown::Read)
-        .expect("its reading shut down");
+    atomos_syscall::net::shutdown_reading(&socket).expect("its reading shut down");
     // Any call the bus answers: this one with an error, written all the
     // same.
     deaf.send(&call_to("org.freedesktop.DBus", "GetId"), PATIENCE)

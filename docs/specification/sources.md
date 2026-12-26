@@ -158,8 +158,8 @@ entered by the block that adds it.
 | [0144](../decisions/0144-test-programs-side-by-side.md) | amended 2026-12-22 | in force | REQ-CI-8, REQ-CI-66, REQ-CI-346, REQ-CI-358, REQ-CI-391, REQ-CI-399, REQ-CI-400, REQ-CI-402, REQ-CI-403, REQ-CI-404, REQ-CI-405, REQ-CI-406, REQ-CI-407, REQ-CI-408, REQ-CI-409, REQ-CI-410, REQ-CI-416, REQ-CI-562 |
 | [0145](../decisions/0145-the-pppoe-client.md) | amended 2026-12-24 | in force | REQ-PPPOE-1, REQ-PPPOE-5, REQ-PPPOE-6, REQ-PPPOE-7, REQ-SYSCALL-4; owed: NET, TEST |
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | owed: SCAN |
-| [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
-| [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
+| [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-26 | in force | REQ-BUS-150, REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
+| [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-26 | in force | REQ-BUS-149, REQ-BUS-150, REQ-BUS-151, REQ-CI-532, REQ-COMPOSITOR-3, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-SECRETS-77, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
 | [0154](../decisions/0154-one-taxonomy-of-findings.md) | - | in force | REQ-PLANE-13, REQ-SERVICES-14; owed: BUILD, CONFIG |
 | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | amended 2026-12-22 | in force | REQ-BOOT-24, REQ-DEP-4, REQ-VAULT-41, REQ-VAULT-42, REQ-VAULT-43, REQ-VAULT-44, REQ-VAULT-45, REQ-VAULT-46, REQ-VAULT-47, REQ-VAULT-49, REQ-VAULT-50; owed: CLI, INSTALL |
 | [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | - | in force | REQ-BOOT-148, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-542, REQ-CI-571, REQ-CI-587; owed: SYSCALL, DESKTOP |
@@ -198,7 +198,7 @@ entered by the block that adds it.
 | [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md) | amended 2026-12-21 | in force | REQ-PERM-93, REQ-ENV-25; owed: DESKTOP |
 | [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | - | in force | REQ-PERM-110, REQ-PERM-111, REQ-PERM-112, REQ-PERM-113, REQ-PERM-114; owed: BUS |
 | [0241](../decisions/0241-the-settings-speak-the-pulseaudio-protocol-and-read-accountsservice.md) | amended 2026-12-22 | in force | owed: DESKTOP, FORMAT |
-| [0242](../decisions/0242-atomos-s-own-secret-service.md) | - | in force | REQ-SECRETS-1, REQ-SECRETS-76; owed: SECRETS |
+| [0242](../decisions/0242-atomos-s-own-secret-service.md) | - | in force | REQ-SECRETS-1, REQ-SECRETS-76, REQ-SECRETS-77; owed: SECRETS |
 | [0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md) | amended 2026-12-22 | in force | REQ-PERM-65, REQ-TESTIMAGE-6, REQ-TESTIMAGE-9, REQ-WIFI-1, REQ-WIFI-2, REQ-WIFI-3; owed: NET |
 | [0244](../decisions/0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md) | amended 2026-12-22 | in force | REQ-LOGIN-51, REQ-LOGIN-75, REQ-LOGIN-76, REQ-LOGIN-77, REQ-LOGIN-78, REQ-LOGIN-79, REQ-LOGIN-80, REQ-LOGIN-81, REQ-LOGIN-82, REQ-LOGIN-83, REQ-LOGIN-84, REQ-LOGIN-85, REQ-LOGIN-86, REQ-PERM-47, REQ-PERM-117, REQ-PERM-118, REQ-PERM-119 |
 | [0245](../decisions/0245-a-person-s-network-profiles.md) | - | in force | owed: NET |

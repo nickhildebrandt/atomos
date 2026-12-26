@@ -30,6 +30,7 @@
 use std::collections::VecDeque;
 use std::fs::File;
 use std::io::{Read as _, Write as _};
+use std::os::fd::AsFd as _;
 use std::sync::{Arc, Mutex, PoisonError, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -37,8 +38,9 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
+use atomos_dbus::waiting::{Wait, Watched as _};
 use atomos_namespace::ReverseDomainName;
-use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
+use atomos_syscall::event::{EventfdFlags, PollFlags};
 
 use super::Bus;
 use crate::changed::Changed;
@@ -404,12 +406,10 @@ impl Serving<'_> {
         // the socket -- answered, then waited for: the bus or the doorbell.
         let mut going = early.iter().all(|message| self.handle(message));
         while going && self.received() {
-            let mut watched = [
-                PollFd::new(&self.connection, PollFlags::IN),
-                PollFd::new(rung, PollFlags::IN),
-            ];
-            atomos_syscall::event::poll(&mut watched, None).expect("waited");
-            let doorbell = !watched[1].revents().is_empty();
+            let mut wait = Wait::new();
+            wait.watch(self.connection.watch());
+            let ringing = wait.descriptor(rung.as_fd(), PollFlags::IN);
+            let doorbell = wait.until(None).expect("waited").is_ready(ringing);
             going = !doorbell || self.heard(rung, heard);
         }
     }

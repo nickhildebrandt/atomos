@@ -76,7 +76,7 @@
 //! session ends, said, for its unit to start it anew, rather than going on
 //! with a keyboard that is dead or a logind that waits.
 
-use std::os::fd::{AsFd as _, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::Duration;
 
@@ -84,6 +84,7 @@ use atomos_dbus::connection::{self, BUS, BUS_PATH, Connection, PROPERTIES};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
+use atomos_dbus::waiting::{Watch, Watched};
 
 /// logind's name on the bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
@@ -155,9 +156,6 @@ pub enum Error {
         /// The file.
         path: String,
     },
-    /// The connection's socket could not be had for the event loop.
-    #[error("the bus connection's socket could not be had for the event loop")]
-    Watch(#[source] std::io::Error),
     /// The connection failed while what came was read.
     #[error("the bus connection failed while what logind said was read")]
     Read(#[source] connection::Error),
@@ -630,25 +628,6 @@ impl Logind {
         self.gather()
     }
 
-    /// A descriptor of the connection's socket, which is readable when the
-    /// bus said something: what the compositor's event loop waits on before
-    /// it asks for [`Logind::changes`]. What arrives while a call of this
-    /// type waits for its answer is read then, and waits in
-    /// [`Logind::changes`] too, so they are asked for after each call as
-    /// well. The descriptor is a duplicate of the socket the connection
-    /// owns (`F_DUPFD_CLOEXEC`); dropping it leaves the connection as it
-    /// is, and the socket stays open until both are gone.
-    ///
-    /// # Errors
-    ///
-    /// When the kernel does not duplicate it.
-    pub fn watch(&self) -> Result<OwnedFd, Error> {
-        self.connection
-            .as_fd()
-            .try_clone_to_owned()
-            .map_err(Error::Watch)
-    }
-
     /// What changed since the last call: everything the bus brought, read
     /// without waiting.
     ///
@@ -842,6 +821,18 @@ impl<'a> Call<'a> {
             member,
             body,
         }
+    }
+}
+
+impl Watched for Logind {
+    /// The connection's socket, readable when the bus said something: what
+    /// the compositor's event loop waits on before it asks for
+    /// [`Logind::changes`]. Held while a change waits to be taken, or a
+    /// message came while a call of this type waited for its answer --
+    /// during [`Logind::connect_to_session`] among them, before the loop
+    /// first waits --, which the socket never says again.
+    fn watch(&self) -> Watch<'_> {
+        self.connection.watch().or_held(!self.changes.is_empty())
     }
 }
 

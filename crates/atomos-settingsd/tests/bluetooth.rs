@@ -10,7 +10,7 @@
 
 mod common;
 
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use atomos_settingsd::bluetooth::SOCKET;
 use atomos_syscall::process::geteuid;
@@ -250,17 +250,29 @@ fn a_round_whose_client_failed_is_said_and_the_next_rests() {
         &mut journal,
     )
     .expect("served");
-    // What BlueZ holds, read as the client opened, is a round ready; once
-    // made, nothing is due.
+    // What BlueZ holds, read as the client opened, is a round ready, which
+    // the client's watch alone says -- no bound of the wait says it again,
+    // and nothing is due by the clock; once made, the watch holds nothing.
     let now = Instant::now();
-    assert_eq!(hosted.longest(now), Some(Duration::ZERO));
+    assert_eq!(
+        hosted
+            .watched()
+            .map(|(client, served)| (client.held(), served.len())),
+        Some((true, 1))
+    );
+    assert_eq!(hosted.longest(now), None);
     hosted.serve(now, &mut journal);
     assert_eq!(hosted.longest(now), None);
-    assert_eq!(hosted.watched().len(), 2);
+    assert_eq!(
+        hosted
+            .watched()
+            .map(|(client, served)| (client.held(), served.len())),
+        Some((false, 1))
+    );
     bus.stop();
     hosted.serve(now, &mut journal);
     assert!(journal.text().contains("Bluetooth: "), "{}", journal.text());
-    assert!(hosted.watched().is_empty());
+    assert!(hosted.watched().is_none());
     assert_eq!(hosted.longest(now), Some(atomos_settingsd::bluetooth::REST));
     let said = journal.text();
     hosted.serve(now, &mut journal);

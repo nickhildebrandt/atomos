@@ -14,6 +14,7 @@
 
 mod common;
 
+use std::os::fd::AsFd as _;
 use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -21,6 +22,8 @@ use std::time::{Duration, Instant};
 use atomos_compositor::logind::{Change, Error, Logind, Pausing};
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
 use atomos_dbus::message::Message;
+use atomos_dbus::waiting::{Wait, Watched as _};
+use atomos_syscall::event::PollFlags;
 use atomos_testkit::timeout::Timeout;
 
 use common::logind::{
@@ -36,11 +39,10 @@ const ANSWER: Duration = Timeout::Answer.duration();
 const CHILD: &str = "ATOMOS_COMPOSITOR_LOGIND_CHILD";
 
 /// The changes `logind` read, waited for until there are `count`: between
-/// reads the test waits for the connection's socket, readable once the bus
-/// brought something -- as the compositor's loop waits for it.
+/// reads the test waits on its watch, ready once the bus brought something
+/// -- as the compositor's loop waits on it.
 fn changes(logind: &mut Logind, count: usize) -> Vec<Change> {
     let started = Instant::now();
-    let watched = logind.watch().expect("the socket");
     let mut changes = Vec::new();
     loop {
         changes.extend(logind.changes().expect("the changes read"));
@@ -48,17 +50,10 @@ fn changes(logind: &mut Logind, count: usize) -> Vec<Change> {
             return changes;
         }
         assert!(started.elapsed() < ANSWER, "only these came: {changes:?}");
-        let mut polled = [atomos_syscall::event::PollFd::new(
-            &watched,
-            atomos_syscall::event::PollFlags::IN,
-        )];
-        let left = atomos_syscall::time::Timespec::from(ANSWER.saturating_sub(started.elapsed()));
-        match atomos_syscall::event::poll(&mut polled, Some(&left)) {
-            // A signal ends the wait early: the read after it waits again.
-            Ok(_) => {}
-            Err(error) if error == atomos_syscall_process::Errno::INTR => {}
-            Err(error) => panic!("polled: {}", atomos_error::said(&error)),
-        }
+        let mut wait = Wait::new();
+        wait.watch(logind.watch());
+        wait.until(Some(ANSWER.saturating_sub(started.elapsed())))
+            .unwrap_or_else(|error| panic!("waited: {}", atomos_error::said(&error)));
     }
 }
 
@@ -481,8 +476,12 @@ fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
     );
 }
 
+/// Verifies: REQ-COMPOSITOR-3. Technique: partition. Oracle: specification.
+///
+/// The watch's two ways of being ready: logind's word on the socket, and a
+/// change taken in already, by a call's answer, and not yet read.
 #[test]
-fn the_watched_descriptor_is_readable_when_logind_said_something() {
+fn the_watch_is_ready_when_logind_said_something_or_a_change_waits() {
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
@@ -490,25 +489,85 @@ fn the_watched_descriptor_is_readable_when_logind_said_something() {
     let _held = logind
         .take_device(Path::new("/dev/null"))
         .expect("the device");
-    let watched = logind.watch().expect("the socket");
-    let stat = atomos_syscall::fs::fstat(&watched).expect("its file");
-    assert_eq!(
-        atomos_syscall::fs::FileType::from_raw_mode(stat.st_mode),
-        atomos_syscall::fs::FileType::Socket
-    );
+    assert!(!logind.watch().held(), "nothing came yet");
     stand_in.say(Say::Pause("force"));
-    let mut polled = [atomos_syscall::event::PollFd::new(
-        &watched,
-        atomos_syscall::event::PollFlags::IN,
-    )];
-    let timeout = atomos_syscall::time::Timespec::from(ANSWER);
-    let ready = atomos_syscall::event::poll(&mut polled, Some(&timeout)).expect("polled");
-    assert_eq!(ready, 1, "the descriptor became readable");
+    let mut wait = Wait::new();
+    let place = wait.watch(logind.watch());
+    let ready = wait.until(Some(ANSWER)).expect("waited");
+    assert!(ready.is_ready(place), "the watch became ready");
     let read = changes(&mut logind, 1);
     assert!(matches!(read[0], Change::Paused { .. }));
-    drop(watched);
-    // The connection goes on without the duplicate.
+    // Said again, and on the socket before a call is made: the call's
+    // answer comes behind it, so the call reads it on the way, and the
+    // change waits -- the watch holds it, though the socket has nothing.
+    stand_in.say(Say::Pause("force"));
+    let mut wait = Wait::new();
+    let place = wait.watch(logind.watch());
+    let ready = wait.until(Some(ANSWER)).expect("waited");
+    assert!(ready.is_ready(place), "the pause came");
+    logind.set_locked_hint(false).expect("told");
+    assert!(
+        logind.watch().held(),
+        "the pause read with the answer is not held"
+    );
+    let read = logind.changes().expect("the changes read");
+    assert!(matches!(read[0], Change::Paused { .. }), "{read:?}");
+    assert!(!logind.watch().held(), "taken, the change is held no more");
+    // The connection goes on.
     logind.switch_to(3).expect("still connected");
+}
+
+/// Verifies: REQ-COMPOSITOR-3. Technique: fault-injection. Oracle:
+/// specification.
+///
+/// logind asks for a device, says that sleep is near and that the
+/// session's state changed -- it left the front -- before it answers the
+/// call that ends the session's taking (`TakeControl`): all three are read
+/// with that answer, before the compositor's loop has waited once, and the
+/// socket never says them again.
+#[test]
+fn what_logind_says_while_the_session_is_taken_is_ready_before_the_first_wait() {
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(
+        &bus,
+        Keeping {
+            pauses_before_control: Some("pause"),
+            ..Keeping::default()
+        },
+    );
+    let mut logind = session(&bus);
+    assert!(
+        stand_in
+            .calls()
+            .last()
+            .is_some_and(|call| call.starts_with("TakeControl")),
+        "taken last: {:?}",
+        stand_in.calls()
+    );
+    // Ready at once, though the socket has nothing more: a wait without a
+    // bound that returns at the patience's timer says the word is slept
+    // over.
+    let timer = Timeout::Answer.timer();
+    let mut wait = Wait::new();
+    let place = wait.watch(logind.watch());
+    let patience = wait.descriptor(timer.as_fd(), PollFlags::IN);
+    let ready = wait.until(None).expect("waited");
+    assert!(
+        ready.is_ready(place) && !ready.is_ready(patience),
+        "the word read with the answer is slept over"
+    );
+    let read = logind.changes().expect("the changes read");
+    assert!(
+        matches!(
+            read.as_slice(),
+            [
+                Change::Paused { device, kind: Pausing::Asked },
+                Change::Sleep(true),
+                Change::Active(false),
+            ] if *device == NULL
+        ),
+        "{read:?}"
+    );
 }
 
 #[test]
@@ -648,17 +707,25 @@ fn a_bus_gone_is_said_when_the_changes_are_read() {
     let mut bus = system_bus();
     let _stand_in = LogindStandIn::start(&bus, Keeping::default());
     let mut logind = session(&bus);
-    let watched = logind.watch().expect("the socket");
     bus.stop();
     // The bus's end is closed once no process holds it: a child another
     // test of this binary forks holds every descriptor of the test's
     // process until its exec (CONTRIBUTING.md §5d rule 36), so the hang-up
-    // is waited for, an event, before the changes are read.
-    assert!(
-        atomos_testkit::peers::readable(&watched, Timeout::Answer),
-        "the bus's hang-up came"
-    );
-    let refused = logind.changes().expect_err("the bus gone");
+    // is waited for, an event, before the changes are read. What the
+    // connection held already, or the bus sent before it went, is read
+    // first: the watch is ready for it too.
+    let started = Instant::now();
+    let refused = loop {
+        let mut wait = Wait::new();
+        let place = wait.watch(logind.watch());
+        let ready = wait
+            .until(Some(ANSWER.saturating_sub(started.elapsed())))
+            .expect("waited");
+        assert!(ready.is_ready(place), "the bus's hang-up came");
+        if let Err(refused) = logind.changes() {
+            break refused;
+        }
+    };
     assert!(matches!(refused, Error::Read(_)), "{refused:?}");
 }
 

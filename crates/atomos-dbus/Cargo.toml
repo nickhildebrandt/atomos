@@ -12,6 +12,9 @@ description = "The D-Bus protocol as atomos speaks it: types and signatures, mar
 domain = "foundation"
 
 [dependencies]
+# A connection as a source of the one event loop, asked before each of its
+# waits whether it holds a message read already ([`waiting::Source`]).
+atomos-event-loop = { workspace = true }
 # A name a program asks the bus for is atomos's own, built from its
 # namespace, or a standard's, by construction (decision 0319).
 atomos-namespace = { workspace = true }
@@ -35,6 +38,15 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[features]
+# `Connection::client`, a connection over a socket its maker hands over and
+# may keep a copy of: the tests' one way to play a client that breaks the
+# protocol or stops reading. No program is built with it -- a copy of the
+# socket waited on alone would sleep over a message read already
+# (`waiting`); `atomos-epoch`'s tests hold that no program's build turns it
+# on.
+handed-socket = []
 
 [lints]
 workspace = true

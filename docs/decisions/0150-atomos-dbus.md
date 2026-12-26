@@ -182,6 +182,42 @@ speaks no other D-Bus of `atomos-dbus`'s. The Console is the first: its
 caller's unit, asked of the person's service manager by the process's
 pidfd.
 
+**Amended 2026-12-26** (the coordinator's brief dbuswaiting, after
+inhibitorbus): a connection's socket is no program's to wait on. Three
+programs slept while a whole message was read already into their
+connection -- the session manager, the Secret Service's peers, the
+compositor's logind at its start -- since a connection reads in chunks,
+and a chunk may hold more than the read was for: what is read, the
+socket never says again, and each caller had to know to ask `pending()`
+first. So `Connection` and `PeerConnection` hand out their socket no
+more (no `AsFd`, no `OwnedFd` from a connection) and offer one way to
+wait, `atomos_dbus::waiting`: a connection, or a client made of one, is
+`Watched`, and its `Watch` carries the socket with whether a message is
+held; `Wait`, one `poll(2)` over watches and any other descriptors, does
+not wait while a watch holds and still tells the others' readiness;
+`Source`, a watched thing in the event loop of decision 0149, is asked
+before each of the loop's waits (calloop's `before_sleep`, adopted for
+it) and has its callback run at once while anything is held. A client
+that keeps work of its own beside its connection's says so in its watch.
+`atomos-dbus` depends on `atomos-event-loop` for that source, so that the
+socket never leaves the crate: confirmed by the coordinator on
+2026-12-26, since the wait belongs to the one place that owns the socket,
+and `atomos-event-loop` is a foundation crate without unsafe code, as
+`atomos-dbus` is. The programs that use none of the loop link it with
+`atomos-dbus` all the same: the bus broker, which waits by `Wait` alone,
+and the keyring, which waits by its connection's own `receive`. A
+connection ends whoever holds a copy of its socket by `shut_down`;
+`Connection::client` takes a socket its maker connected, as
+`PeerConnection::client` does, for a test that plays a faulty client --
+behind the `handed-socket` feature, which no program is built with (the
+coordinator, 2026-12-26), as `atomos-config`'s `recommended` is, and
+`atomos-epoch`'s tests hold that no program's build turns it on. And a
+header whose start breaks the protocol (an order no
+byte names, fields or a message past their bounds) counts as held: the
+next receive reports it, and a server lets that peer go at once instead
+of keeping its slot until it writes again (REQ-BUS-149 to REQ-BUS-151,
+REQ-SECRETS-77, REQ-COMPOSITOR-3).
+
 ## What checks it
 
 - **Unit and property tests** in every module: the spec's own example

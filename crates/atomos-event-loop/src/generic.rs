@@ -85,6 +85,17 @@ impl<F: AsFd> Generic<F> {
         self.paused = false;
     }
 
+    /// The token its readiness is told by, while it is in the epoll set:
+    /// what a source made of it names as the events it holds before a wait
+    /// ([`EventSource::before_sleep`]).
+    #[must_use]
+    pub fn token(&self) -> Option<Token> {
+        self.registration
+            .as_ref()
+            .filter(|registration| registration.watched)
+            .map(|registration| registration.token)
+    }
+
     /// Whether it is in the epoll set now.
     fn watched(&self) -> bool {
         self.registration

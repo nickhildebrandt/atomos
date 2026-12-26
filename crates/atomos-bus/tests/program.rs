@@ -780,6 +780,9 @@ struct Played {
     helper: Option<Helper>,
     traced: Option<trace::Traced>,
     controller: PeerConnection,
+    /// A copy of the controller's socket, for a launcher that stops
+    /// reading or writes what is no message.
+    controller_socket: OwnedFd,
     directory: tempfile::TempDir,
 }
 
@@ -826,6 +829,7 @@ impl Played {
             (Some(Helper::start(&program).expect("the broker")), None)
         };
         drop(theirs);
+        let controller_socket = OwnedFd::from(ours.try_clone().expect("a copy"));
         let mut controller =
             PeerConnection::accept(OwnedFd::from(ours), Guid::new([3; 16]), PATIENCE)
                 .expect("the broker authenticated");
@@ -842,6 +846,7 @@ impl Played {
             helper,
             traced,
             controller,
+            controller_socket,
             directory,
         }
     }
@@ -870,8 +875,17 @@ impl Played {
 
     /// A client connected and judged as of `unit`: greeted.
     fn joined(&mut self, unit: &str) -> Connection {
-        let address = self.address();
-        let opening = std::thread::spawn(move || Connection::open(&address, PATIENCE));
+        self.joined_keeping_its_socket(unit).0
+    }
+
+    /// [`Played::joined`], and a copy of the client's socket: for a client
+    /// that stops reading.
+    fn joined_keeping_its_socket(&mut self, unit: &str) -> (Connection, OwnedFd) {
+        let socket = UnixStream::connect(self.directory.path().join("bus")).expect("connected");
+        socket.set_nonblocking(true).expect("not blocking");
+        let copy = OwnedFd::from(socket.try_clone().expect("a copy"));
+        let opening =
+            std::thread::spawn(move || Connection::client(OwnedFd::from(socket), PATIENCE));
         let Report::Connected { peer, .. } = self.report() else {
             panic!("no connection reported")
         };
@@ -884,10 +898,11 @@ impl Played {
                 }),
             },
         });
-        opening
+        let connection = opening
             .join()
             .expect("the client's thread")
-            .expect("greeted once judged")
+            .expect("greeted once judged");
+        (connection, copy)
     }
 }
 
@@ -976,9 +991,8 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
     // A client that shut its own reading: the bus's answer to it is
     // refused, and the bus shuts its reading in turn and lets it go -- the
     // call after, of another client, is answered past that round.
-    let shut = played.joined("atomos-example.service");
-    atomos_syscall::net::shutdown_reading(&shut).map_err(|errno| atomos_error::said(&errno))?;
-    let mut shut = shut;
+    let (mut shut, socket) = played.joined_keeping_its_socket("atomos-example.service");
+    atomos_syscall::net::shutdown_reading(&socket).map_err(|errno| atomos_error::said(&errno))?;
     shut.send(&bus_call("GetId", Vec::new()), PATIENCE)
         .map_err(|error| atomos_error::said(&error))?;
     client
@@ -987,13 +1001,16 @@ fn the_broker_s_list_is_the_trace_of_its_work() -> Result<(), Failed> {
     drop(shut);
     drop(client);
     let Played {
-        traced, controller, ..
+        traced,
+        controller,
+        controller_socket,
+        ..
     } = played;
     let mut traced = traced.ok_or("traced")?;
     // The broker ends itself once its launcher's end closes, and is
     // waited for: its last calls -- the journal's line, its exit -- are in
     // the trace.
-    drop(controller);
+    drop((controller, controller_socket));
     let ended = traced
         .helper()
         .wait_within(PATIENCE)
@@ -1160,10 +1177,11 @@ fn journal_text(journal: &Journal, words: &str) -> String {
         atomos_syscall::fs::inotify::WatchFlags::MODIFY,
         PATIENCE,
         || {
-            text.clear();
-            let mut read = journal.file.try_clone().expect("a copy");
-            let _ = std::io::Seek::seek(&mut read, std::io::SeekFrom::Start(0));
-            let _ = read.read_to_string(&mut text);
+            // Opened anew, with an offset of the test's own: the broker
+            // writes through the journal's own description, and a seek of
+            // it would move its next line over the first.
+            text = std::fs::read_to_string(journal.directory.path().join("journal"))
+                .unwrap_or_default();
             text.contains(words)
         },
     );
@@ -1330,9 +1348,12 @@ fn a_broker_not_told_its_bus_ends_and_says_why() -> Result<(), Failed> {
     }
     let journal = kept_journal();
     let Played {
-        helper, controller, ..
+        helper,
+        controller,
+        controller_socket,
+        ..
     } = Played::start(false, session(), Some(&journal.file));
-    drop(controller);
+    drop((controller, controller_socket));
     let released = helper
         .expect("the broker")
         .wait_within(PATIENCE)
@@ -1422,7 +1443,7 @@ fn a_broker_whose_controller_or_socket_fails_ends_and_says_why() -> Result<(), F
     // is refused.
     let journal = kept_journal();
     let mut played = Played::start(false, session(), Some(&journal.file));
-    atomos_syscall::net::shutdown_reading(&played.controller)
+    atomos_syscall::net::shutdown_reading(&played.controller_socket)
         .map_err(|errno| atomos_error::said(&errno))?;
     let address = played.address();
     let client = std::thread::spawn(move || Connection::open(&address, PATIENCE).is_ok());
@@ -1438,13 +1459,7 @@ fn a_broker_whose_controller_or_socket_fails_ends_and_says_why() -> Result<(), F
     // Bytes of no message on the controller.
     let journal = kept_journal();
     let mut played = Played::start(false, session(), Some(&journal.file));
-    let mut raw = std::fs::File::from(
-        played
-            .controller
-            .as_fd()
-            .try_clone_to_owned()
-            .expect("a copy"),
-    );
+    let mut raw = std::fs::File::from(played.controller_socket.try_clone().expect("a copy"));
     raw.write_all(b"no message at all").expect("written");
     ended_saying(
         played.helper.as_mut().ok_or("the broker")?,

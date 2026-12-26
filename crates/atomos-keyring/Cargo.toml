@@ -58,8 +58,10 @@ thiserror = { workspace = true }
 # How long before the root ends the claim `trust:root_lasts` fails, which the
 # watch says too: one number, held to by tests/watch.rs.
 atomos-config = { workspace = true }
-# What the program is linked against (tests/linked.rs, decision 0039).
-atomos-testkit = { workspace = true }
+# What the program is linked against (tests/linked.rs, decision 0039); and
+# a stranger on the bus whose socket the test keeps a copy of, to stop
+# reading (`handed-socket`, for the tests alone).
+atomos-testkit = { features = ["handed-socket"], workspace = true }
 # Its readers held to any input (M0.17).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

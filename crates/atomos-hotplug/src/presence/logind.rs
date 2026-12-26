@@ -16,13 +16,14 @@
 //! ([`Logind::present`]); it never stops for it, as a stopped service would
 //! in the end open every gate (decision 0310, "the service dies").
 
-use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::time::Duration;
 
 use atomos_dbus::connection::{self, BUS, Connection, PROPERTIES};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
+use atomos_dbus::waiting::{Watch, Watched};
 
 use super::{Heard, Latch, Session};
 
@@ -123,13 +124,6 @@ impl Logind {
         self.lost += lost;
         latch.lost(lost);
         Ok(came || lost > 0)
-    }
-
-    /// Whether a message came while a call waited, read already: the
-    /// connection's descriptor says nothing of it.
-    #[must_use]
-    pub fn pending(&self) -> bool {
-        self.connection.pending()
     }
 
     /// How many of logind's signals were lost to a full connection since
@@ -271,9 +265,10 @@ impl Logind {
     }
 }
 
-impl AsFd for Logind {
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.connection.as_fd()
+impl Watched for Logind {
+    /// The bus's socket, held while a message came while a call waited.
+    fn watch(&self) -> Watch<'_> {
+        self.connection.watch()
     }
 }
 

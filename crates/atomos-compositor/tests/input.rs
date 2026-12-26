@@ -10,6 +10,7 @@ mod common;
 #[path = "input/taken.rs"]
 mod taken;
 
+use std::cell::Cell;
 use std::io::Write as _;
 use std::rc::Rc;
 use std::time::Duration;
@@ -17,7 +18,7 @@ use std::time::Duration;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::{Seat, Session, watch_seat};
-use atomos_event_loop::EventLoop;
+use atomos_event_loop::{EventLoop, TimeoutAction, Timer};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::Point;
@@ -2250,6 +2251,60 @@ fn the_devices_are_read_when_their_descriptor_says_so() {
         event_loop
             .dispatch(Some(Timeout::Answer.duration()), &mut world.session)
             .is_err()
+    );
+}
+
+/// Verifies: REQ-COMPOSITOR-3. Technique: fault-injection. Oracle:
+/// specification.
+///
+/// logind asks for a device, and says the session left the front, before
+/// it answers `TakeControl`, so both are read with the answer while the
+/// session is taken, and the socket never says them again: the loop's
+/// first turn handles them all the same, and at once -- a turn without a
+/// bound, which a wait would end only at the patience's timer.
+#[test]
+fn a_device_logind_asks_for_while_the_session_is_taken_is_given_at_the_first_turn() {
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(
+        &bus,
+        Keeping {
+            pauses_before_control: Some("pause"),
+            ..Keeping::default()
+        },
+    );
+    let (mut world, _seated) = seated_on(seat_with(&bus, FakeDevices::none()));
+    let completed = |stand_in: &LogindStandIn| {
+        stand_in
+            .calls()
+            .contains(&"PauseDeviceComplete 1 3".to_owned())
+    };
+    assert!(!completed(&stand_in), "answered before the loop turned");
+    assert!(world.session.is_in_front(), "left before the loop turned");
+    let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
+    watch_seat(&event_loop.handle(), &world.session).expect("the seat watched");
+    let waited = Rc::new(Cell::new(false));
+    let out = Rc::clone(&waited);
+    let _patience = event_loop
+        .handle()
+        .insert_source(
+            Timer::from_duration(Timeout::Answer.duration()),
+            move |_, _| {
+                out.set(true);
+                TimeoutAction::Drop
+            },
+        )
+        .expect("the patience's timer");
+    event_loop
+        .dispatch(None, &mut world.session)
+        .expect("a turn");
+    assert!(
+        completed(&stand_in) && !waited.get(),
+        "the ask read while the session was taken waits: {:?}",
+        stand_in.calls()
+    );
+    assert!(
+        !world.session.is_in_front(),
+        "the session's leaving read while it was taken waits"
     );
 }
 

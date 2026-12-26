@@ -503,3 +503,119 @@ fn what_a_source_asks_after_its_events_fails_with_is_the_dispatch_s_error() {
         );
     }
 }
+
+/// Whether a [`Holding`] holds events now, or fails to be asked: the
+/// test's switch of it.
+type Holds = Rc<RefCell<Result<bool, ()>>>;
+
+/// A descriptor that may hold events of its own, as a reader holds what it
+/// took in with something else: what it holds is said before each wait.
+struct Holding {
+    file: Generic<OwnedFd>,
+    holds: Holds,
+}
+
+impl EventSource for Holding {
+    type Event = ();
+    type Ret = io::Result<PostAction>;
+
+    fn process_events<F>(&mut self, token: Token, callback: F) -> io::Result<PostAction>
+    where
+        F: FnMut(()) -> io::Result<PostAction>,
+    {
+        self.file.process_events(token, callback)
+    }
+
+    fn register(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
+        self.file.register(poll, tokens)
+    }
+
+    fn reregister(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
+        self.file.reregister(poll, tokens)
+    }
+
+    fn unregister(&mut self, poll: &mut Poll) -> Result<(), Error> {
+        self.file.unregister(poll)
+    }
+
+    fn before_sleep(&mut self) -> Result<Option<Token>, Error> {
+        let holds = (*self.holds.borrow()).map_err(|()| Error::Busy)?;
+        Ok(self.file.token().filter(|_| holds))
+    }
+}
+
+/// A [`Holding`] in a loop that counts its callback's calls: the loop, the
+/// switch of what it holds, and its pipe's writing end.
+fn holding() -> (EventLoop<u32>, Holds, File) {
+    let event_loop = EventLoop::new().expect("a loop");
+    let (reader, writer) = pipe();
+    let holds = Rc::new(RefCell::new(Ok(false)));
+    event_loop
+        .handle()
+        .insert_source(
+            Holding {
+                file: Generic::new(reader),
+                holds: Rc::clone(&holds),
+            },
+            |(), told: &mut u32| {
+                *told += 1;
+                Ok(PostAction::Continue)
+            },
+        )
+        .expect("inserted");
+    (event_loop, holds, writer)
+}
+
+/// Verifies: REQ-BUS-150. Technique: state-transition. Oracle:
+/// specification.
+///
+/// Holding nothing and with nothing to read, the source is not told;
+/// held, it is dispatched without a wait though its descriptor has nothing
+/// -- a dispatch without a bound, which a wait would end only at the
+/// patience's timer --; held and readable, it is told once.
+#[test]
+fn a_source_that_holds_events_is_dispatched_once_without_a_wait() {
+    let (mut event_loop, holds, mut writer) = holding();
+    let mut told = 0;
+    event_loop
+        .dispatch(Some(Duration::ZERO), &mut told)
+        .expect("a turn");
+    assert_eq!(told, 0, "told of nothing");
+    *holds.borrow_mut() = Ok(true);
+    // The patience's timer counts apart from the source's turns.
+    let _patience = event_loop
+        .handle()
+        .insert_source(
+            Timer::from_duration(Timeout::Answer.duration()),
+            |_, told: &mut u32| {
+                *told += 1000;
+                TimeoutAction::Drop
+            },
+        )
+        .expect("the patience's timer");
+    event_loop.dispatch(None, &mut told).expect("a turn");
+    assert_eq!(told, 1, "what the source held was slept over");
+    writer.write_all(b"x").expect("written");
+    event_loop
+        .dispatch(Some(Timeout::Answer.duration()), &mut told)
+        .expect("a turn");
+    assert_eq!(told, 2, "held and readable, the source is told once");
+}
+
+/// Verifies: REQ-BUS-150. Technique: fault-injection. Oracle:
+/// specification.
+#[test]
+fn a_source_that_cannot_be_asked_ends_the_dispatch_before_its_wait() {
+    let (mut event_loop, holds, mut writer) = holding();
+    writer.write_all(b"x").expect("written");
+    *holds.borrow_mut() = Err(());
+    let mut told = 0;
+    let asked = event_loop.dispatch(Some(Timeout::Answer.duration()), &mut told);
+    assert!(matches!(asked, Err(Error::Busy)), "{asked:?}");
+    assert_eq!(told, 0, "nothing dispatched");
+    *holds.borrow_mut() = Ok(false);
+    event_loop
+        .dispatch(Some(Timeout::Answer.duration()), &mut told)
+        .expect("a turn");
+    assert_eq!(told, 1);
+}

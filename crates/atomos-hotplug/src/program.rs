@@ -15,13 +15,13 @@ use std::os::fd::{AsFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_dbus::waiting::{Wait, Watched as _};
 use atomos_error::said;
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
 use atomos_init::peripherals::drivers::Families;
 use atomos_journal::Priority;
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
+use atomos_syscall::event::PollFlags;
 
 use crate::kernel;
 use crate::opening;
@@ -210,12 +210,6 @@ pub fn serve(
             told = true;
         }
         run.hold_sleep(journal);
-        // What logind sent while a call waited is read already, and no
-        // wait would wake for it: a round is due at once.
-        if run.logind.as_ref().is_some_and(Logind::pending) {
-            due = true;
-            continue;
-        }
         due = match wait(announcements, run.logind.as_ref(), seat.is_some()) {
             Ok(due) => due,
             Err(error) => {
@@ -403,28 +397,20 @@ fn connected(address: &str, seat: &str, journal: &mut dyn Write) -> Option<Login
 /// Waits for `announcements` or logind to say something; with a seat but
 /// no logind, for [`AGAIN`] at most. Whether a round is due: a USB or
 /// Thunderbolt device announced, logind spoke, or the wait for logind ran
-/// out. logind's connection holds nothing read and unheard here: every ask
-/// of it ends by hearing what came meanwhile ([`Logind::present`]).
+/// out. What logind sent while a call waited is read already, and logind's
+/// watch says so: the wait returns at once then ([`atomos_dbus::waiting`]).
 fn wait(
     announcements: &impl Announcements,
     logind: Option<&Logind>,
     seated: bool,
 ) -> Result<bool, kernel::Error> {
-    let mut watched = vec![PollFd::new(announcements, PollFlags::IN)];
-    if let Some(logind) = logind {
-        watched.push(PollFd::new(logind, PollFlags::IN));
-    }
-    let timeout = (seated && logind.is_none()).then_some(Timespec {
-        tv_sec: i64::try_from(AGAIN.as_secs()).unwrap_or(i64::MAX),
-        tv_nsec: 0,
-    });
-    let ready = atomos_syscall::io::retry_on_intr(|| {
-        atomos_syscall::event::poll(&mut watched, timeout.as_ref())
-    })
-    .map_err(kernel::Error::Read)?;
-    let spoke = watched
-        .get(1)
-        .is_some_and(|logind| !logind.revents().is_empty());
+    let mut wait = Wait::new();
+    let announcing = wait.descriptor(announcements.as_fd(), PollFlags::IN);
+    let speaking = logind.map(|logind| wait.watch(logind.watch()));
+    let longest = (seated && logind.is_none()).then_some(AGAIN);
+    let ready = wait.until(longest).map_err(kernel::Error::Read)?;
+    let spoke = speaking.is_some_and(|speaking| ready.is_ready(speaking));
+    let ran_out = !spoke && !ready.is_ready(announcing);
     let announced = announcements.drained()?;
-    Ok(announced || spoke || ready == 0)
+    Ok(announced || spoke || ran_out)
 }

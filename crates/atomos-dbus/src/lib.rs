@@ -8,7 +8,8 @@
 //! authentication from both ends -- the codec atomos's own broker and its
 //! clients share -- and a synchronous client ([`connection`]) for every
 //! atomos program that links no GLib, with its connection to a peer
-//! without a bus ([`peer_to_peer`]).
+//! without a bus ([`peer_to_peer`]) and the one way a program waits on
+//! either ([`waiting`]).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -22,13 +23,14 @@
 //! libdbus or zbus (decision 0041, amended by decision 0150).
 //!
 //! It depends on nothing of this project but the kernel's interface, the
-//! one crate whose calls reach a socket's descriptors, and the one
+//! one crate whose calls reach a socket's descriptors, the one
 //! namespace, whose typed name is what a program asks the bus for
 //! ([decision
-//! 0319](../../../docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md));
-//! the codec itself
-//! is pure -- no process, no file, no clock -- and only [`connection`]
-//! and [`peer_to_peer`] make a system call.
+//! 0319](../../../docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md)),
+//! and the one event loop, a source of which a connection can be
+//! ([`waiting::Source`]); the codec itself is pure -- no process, no file,
+//! no clock -- and only [`connection`], [`peer_to_peer`] and [`waiting`]
+//! make a system call.
 //!
 //! ## The standard
 //!
@@ -50,3 +52,4 @@ pub mod names;
 pub mod peer_to_peer;
 pub mod signature;
 pub mod value;
+pub mod waiting;

@@ -2784,8 +2784,10 @@ pub fn watch_seat<S: Screen + 'static>(
             .map_err(io::Error::other)?;
         Ok(PostAction::Continue)
     })?;
-    let bus = seat.logind.borrow().watch()?;
-    handle.insert_source(Generic::new(bus), |(), session: &mut Session<S>| {
+    // Asked before every wait too: what logind said while the session was
+    // taken, or while a call waited, is read before the loop sleeps.
+    let bus = atomos_dbus::waiting::Source::new(Rc::clone(&seat.logind))?;
+    handle.insert_source(bus, |(), session: &mut Session<S>| {
         session
             .read_logind(session.now_us()?)
             .map_err(io::Error::other)?;

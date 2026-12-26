@@ -51,8 +51,9 @@ use atomos_confinement::launch::{Helper, Program};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::waiting::{Wait, Watched as _};
 use atomos_journal::Priority;
-use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::event::PollFlags;
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use atomos_syscall::net::{AddressFamily, SocketType, socketpair};
 use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
@@ -438,17 +439,18 @@ impl Supervised<'_> {
         }
     }
 
-    /// Waits for the controller, the broker's end or a signal.
+    /// Waits for the controller, the broker's end or a signal: not at all
+    /// where the controller holds a report read already
+    /// ([`atomos_dbus::waiting`]).
     fn wait(&self, pidfd: BorrowedFd<'_>, signals: BorrowedFd<'_>) -> Result<Woken, Errno> {
-        let mut descriptors = [
-            PollFd::new(&pidfd, PollFlags::IN),
-            PollFd::new(&signals, PollFlags::IN),
-            PollFd::new(&self.connection, PollFlags::IN),
-        ];
-        atomos_syscall::io::retry_on_intr(|| poll(&mut descriptors, None))?;
-        Ok(if !descriptors[0].revents().is_empty() {
+        let mut wait = Wait::new();
+        let ended = wait.descriptor(pidfd, PollFlags::IN);
+        let signalled = wait.descriptor(signals, PollFlags::IN);
+        wait.watch(self.connection.watch());
+        let ready = wait.until(None)?;
+        Ok(if ready.is_ready(ended) {
             Woken::Ended
-        } else if !descriptors[1].revents().is_empty() {
+        } else if ready.is_ready(signalled) {
             Woken::Signal
         } else {
             Woken::Controller
@@ -544,7 +546,7 @@ impl Supervised<'_> {
 #[cfg(test)]
 mod tests {
     use std::ffi::OsString;
-    use std::io::Write as _;
+    use std::io::{Read as _, Write as _};
     use std::os::fd::{AsFd as _, OwnedFd};
     use std::os::unix::net::UnixStream;
     use std::rc::Rc;
@@ -552,7 +554,7 @@ mod tests {
     use atomos_dbus::authentication::Guid;
     use atomos_dbus::peer_to_peer::PeerConnection;
 
-    use super::{Launch, Supervised, machine_id};
+    use super::{Launch, Supervised, Woken, machine_id};
     use crate::broker::{Instance, Monitoring, PeerId, Scope};
     use crate::controller::{Command, Policy, Report};
     use crate::program::PATIENCE;
@@ -560,9 +562,17 @@ mod tests {
     /// A launcher supervising the broker at the other end of a controller:
     /// the launcher, and the broker's end, which the test plays.
     fn supervised(journal: &mut Vec<u8>) -> (Supervised<'_>, PeerConnection) {
+        let (supervised, broker, _copy) = supervised_keeping(journal);
+        (supervised, broker)
+    }
+
+    /// [`supervised`], and a copy of the broker's end of the controller:
+    /// for a broker that writes what is no message.
+    fn supervised_keeping(journal: &mut Vec<u8>) -> (Supervised<'_>, PeerConnection, OwnedFd) {
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         // Not blocking, as the launcher makes the broker's end.
         theirs.set_nonblocking(true).expect("not blocking");
+        let copy = OwnedFd::from(theirs.try_clone().expect("a copy"));
         let broker = std::thread::spawn(move || {
             PeerConnection::client(OwnedFd::from(theirs), PATIENCE).expect("authenticated")
         });
@@ -584,7 +594,46 @@ mod tests {
             processes: std::path::Path::new(super::PROCESSES),
             journal,
         };
-        (supervised, broker.join().expect("the broker's thread"))
+        (
+            supervised,
+            broker.join().expect("the broker's thread"),
+            copy,
+        )
+    }
+
+    /// Requirement: where more than one thing is ready at once, the
+    /// launcher's wait tells the broker's end first, then a signal, then
+    /// the controller -- a broker gone is not asked for its reports, and a
+    /// stop asked for waits behind none (roadmap M22.37, one life).
+    /// Technique: decision table, the three ready together, then two, then
+    /// one. Oracle: what the wait tells.
+    #[test]
+    fn a_wait_tells_the_broker_s_end_first_and_a_signal_before_the_controller() {
+        let mut journal = Vec::new();
+        let (launcher, mut broker) = supervised(&mut journal);
+        // The controller ready: the broker reported something.
+        broker
+            .send(&Report::ReloadAsked.message().expect("a report"), PATIENCE)
+            .expect("sent");
+        let (ended, mut ending) = std::io::pipe().expect("a pipe");
+        let (mut signals, mut signalling) = std::io::pipe().expect("a pipe");
+        ending.write_all(b"x").expect("written");
+        signalling.write_all(b"x").expect("written");
+        let woken = launcher.wait(ended.as_fd(), signals.as_fd());
+        assert!(matches!(woken, Ok(Woken::Ended)), "the end first");
+        let (quiet, _quiet_writer) = std::io::pipe().expect("a pipe");
+        let woken = launcher.wait(quiet.as_fd(), signals.as_fd());
+        assert!(
+            matches!(woken, Ok(Woken::Signal)),
+            "a signal before the controller"
+        );
+        let mut signal = [0; 1];
+        signals.read_exact(&mut signal).expect("the signal read");
+        let woken = launcher.wait(quiet.as_fd(), signals.as_fd());
+        assert!(
+            matches!(woken, Ok(Woken::Controller)),
+            "the controller alone"
+        );
     }
 
     /// Requirement: a broker that says what is none of its reports, or
@@ -596,8 +645,8 @@ mod tests {
     fn a_broker_that_breaks_its_controller_is_taken_for_ended() {
         // Bytes of no message.
         let mut journal = Vec::new();
-        let (mut launcher, broker) = supervised(&mut journal);
-        let mut raw = std::fs::File::from(broker.as_fd().try_clone_to_owned().expect("a copy"));
+        let (mut launcher, _broker, copy) = supervised_keeping(&mut journal);
+        let mut raw = std::fs::File::from(copy);
         raw.write_all(b"no message at all").expect("written");
         assert!(!launcher.reports());
         drop(launcher);

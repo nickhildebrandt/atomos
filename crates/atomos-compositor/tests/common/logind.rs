@@ -97,6 +97,14 @@ pub(crate) struct Keeping {
     /// Whether a sleep runs: an inhibitor of it is refused, as logind
     /// refuses one then.
     pub(crate) sleeping: bool,
+    /// How logind asks for `/dev/null` (`PauseDevice`, `pause` say) before
+    /// it answers `TakeControl`, saying then also that sleep is near and
+    /// that the session left the front (`PropertiesChanged` of `Active`,
+    /// with its value): words the compositor reads with that answer, while
+    /// it takes its session.
+    /// The device counts as the session's taken one, so that logind takes
+    /// the answer to its ask.
+    pub(crate) pauses_before_control: Option<&'static str>,
 }
 
 /// Who floods the compositor ([`Keeping::floods_before`]).
@@ -128,6 +136,7 @@ impl Default for Keeping {
             misanswers: None,
             denied: &[],
             sleeping: false,
+            pauses_before_control: None,
         }
     }
 }
@@ -142,6 +151,9 @@ impl Keeping {
         // Another program's connection, which no connection of the test's
         // is.
         session.controller = self.refuses_control.then(|| ":1.4242".to_owned());
+        if self.pauses_before_control.is_some() {
+            session.taken.push(stand_in::NULL);
+        }
         let mut state = State::of(session);
         state.sleeping = self.sleeping;
         state.denied = self.denied.iter().map(|&name| name.to_owned()).collect();
@@ -399,6 +411,20 @@ fn departed(
             &[],
         ));
         return Some(Departure::Before(before));
+    }
+    if let Some(kind) = keeping.pauses_before_control
+        && member == "TakeControl"
+    {
+        return Some(Departure::Before(vec![
+            stand_in::pause_device(SESSION, stand_in::NULL, kind),
+            stand_in::prepare_for_sleep(true),
+            stand_in::properties_changed(
+                SESSION,
+                SESSION_INTERFACE,
+                vec![("Active", false.into())],
+                &[],
+            ),
+        ]));
     }
     let asked = match call.body().ok().and_then(|body| body.get(1)?.string()) {
         Some(property) if member == "Get" => format!("Get {property}"),

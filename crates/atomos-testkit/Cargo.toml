@@ -184,6 +184,12 @@ liblzma = { workspace = true }
 serde_json = { workspace = true }
 
 [features]
+# `Bus::connect_keeping_its_socket`: a connection the bus greeted and a
+# copy of its socket, made by atomos-dbus's test-only `Connection::client`
+# (its `handed-socket` feature, which no program is built with). Off by
+# default, so that the workspace's own build, which builds this crate as a
+# member, does not turn it on in atomos-dbus for every program.
+handed-socket = ["atomos-dbus/handed-socket"]
 # The parts the acceptance tests boot come from Debian's archive the first
 # time, and are kept under the target directory after it (§5d rule 33). Off
 # by default so that an ordinary test run needs no network.

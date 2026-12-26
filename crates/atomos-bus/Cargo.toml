@@ -63,8 +63,10 @@ atomos-cryptography = { workspace = true }
 # The name a test's service asks the bus for, atomos's own (decision
 # 0319).
 atomos-namespace = { workspace = true }
-# The timeouts a test waits by (§5d rule 35).
-atomos-testkit = { workspace = true }
+# The timeouts a test waits by (§5d rule 35); and a client whose socket a
+# test keeps a copy of, to write what no client would (`handed-socket`,
+# which turns on atomos-dbus's `Connection::client` for the tests alone).
+atomos-testkit = { features = ["handed-socket"], workspace = true }
 # A transcript's bytes, kept as hexadecimal text.
 hex = { workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's

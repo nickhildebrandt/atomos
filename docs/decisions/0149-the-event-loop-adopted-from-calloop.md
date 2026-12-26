@@ -187,6 +187,22 @@ where that graph cannot be read, its failure is the one finding.
 `log` feature (`[[bans.features]]`), and `cargo deny` holds both locks to
 it.
 
+## Amendment of 2026-12-26: a source asked before the wait
+
+A reader that took in more than it handed on holds events its descriptor
+never tells again: atomos-dbus's connection, which may read a whole message
+with another's bytes (decision 0150 as amended 2026-12-26). The loop takes
+calloop's `EventSource::before_sleep` hook back for it, trimmed to what that
+needs: before each wait, every source is asked whether it holds events
+already, and answers with its token or none (by default none). Where one
+does, the wait takes no time, and each such source is handed those events
+first, once, whatever the wait brought besides; a source that cannot be
+asked -- its reader borrowed -- ends the dispatch with its error before the
+wait. `Generic` tells its token for it. `atomos-dbus` depends on the loop
+from now on: it makes a connection's source itself
+(`atomos_dbus::waiting::Source`), so that the connection's socket is handed
+to no one. `ATTRIBUTION.md` names the hook.
+
 ## Amendment (2026-12-23, block tonightrecords): Kanidm is not adopted
 
 The consequences named Kanidm as atomos Identity among the adopted code. The

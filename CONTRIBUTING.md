@@ -1614,8 +1614,11 @@ inherited from the workspace, each by the crate it is:
   generation alike (decision 0127).
 - `atomos-dbus` depends on `atomos-syscall`, whose sockets carry its
   messages and their descriptors, on `atomos-syscall-process`, whose
-  error number they fail with, and on `atomos-namespace`, whose typed
-  name is what a program asks the bus for (decision 0319). It holds no `unsafe`, starts no process
+  error number they fail with, on `atomos-namespace`, whose typed
+  name is what a program asks the bus for (decision 0319), and on
+  `atomos-event-loop`, whose loop a connection is a source of, asked
+  before each wait whether it holds a message read already, so that its
+  socket never leaves the crate (decision 0150, amended 2026-12-26). It holds no `unsafe`, starts no process
   and runs no executor, so that every program that links no GLib -- the
   keyring now, the bus broker with it -- speaks D-Bus through the one codec
   and the one client (decision 0150).
@@ -2479,8 +2482,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-varlink`, over which its `ask-scanner` asks the scan service as
   an app does and takes each page's descriptor.
 - `atomos-event-loop` depends on `atomos-syscall` and
-  `atomos-syscall-process` alone, and `atomos-wayland`
-  and `atomos-compositor` on it: the loop waits on the kernel through
+  `atomos-syscall-process` alone, and `atomos-wayland`,
+  `atomos-dbus` and `atomos-compositor` on it: the loop waits on the kernel through
   `atomos-syscall`'s epoll, timerfd and signalfd, and knows nothing of
   Wayland ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
 - `atomos-cargo-configuration` depends on nothing of this project: the

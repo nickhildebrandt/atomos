@@ -29,16 +29,18 @@
 
 #![forbid(unsafe_code)]
 
+use std::cell::RefCell;
 use std::convert::Infallible;
 use std::io;
-use std::os::fd::AsFd as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::rc::Rc;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{Kind, Message};
-use atomos_event_loop::{EventLoop, Generic, PostAction, Signals};
+use atomos_dbus::waiting::Source;
+use atomos_event_loop::{EventLoop, PostAction, Signals};
 use atomos_journal::Priority;
 use atomos_notifications::pacing::{self, Pacer};
 use atomos_notifications::record;
@@ -190,10 +192,12 @@ fn run() -> Result<Infallible, Error> {
     let shell = bus.name_owner(SHELL, CALL)?.map(|owner| owner.to_string());
     let mut event_loop = EventLoop::new()?;
     let handle = event_loop.handle();
-    // The bus's descriptor wakes the loop alone: the messages are read
-    // after each turn, those read already with an answer among them.
-    let readable = Generic::new(bus.as_fd().try_clone_to_owned()?);
-    handle.insert_source(readable, |(), _| Ok(PostAction::Continue))?;
+    // The bus wakes the loop alone, its socket or a message read already
+    // with an answer: the messages are read after each turn.
+    let bus = Rc::new(RefCell::new(bus));
+    handle.insert_source(Source::new(Rc::clone(&bus))?, |(), _| {
+        Ok(PostAction::Continue)
+    })?;
     handle.insert_source(signals, |signal, stop: &mut Option<Signal>| {
         *stop = Some(signal);
     })?;
@@ -212,7 +216,7 @@ fn run() -> Result<Infallible, Error> {
         pacer: Pacer::default(),
         failing: false,
     };
-    let served = serve(&mut bus, &mut event_loop, &mut daemon);
+    let served = serve(&bus, &mut event_loop, &mut daemon);
     // However the loop ended, what a caller was told is kept: the last
     // try, said whatever was said before, as what it does not write is
     // lost.
@@ -232,7 +236,7 @@ fn run() -> Result<Infallible, Error> {
 /// Answers what comes on `bus` and writes the record as its pacer asks,
 /// turning `event_loop` between, until a stop signal comes: which one.
 fn serve(
-    bus: &mut Connection,
+    bus: &RefCell<Connection>,
     event_loop: &mut EventLoop<Option<Signal>>,
     daemon: &mut Daemon,
 ) -> Result<Signal, Error> {
@@ -241,6 +245,7 @@ fn serve(
         // What came, without waiting -- what an answer read with it as well
         // as what the socket holds -- a turn's worth at the most.
         let more = pacing::turn(|| {
+            let mut bus = bus.borrow_mut();
             let Some(message) = bus.receive(Duration::ZERO)? else {
                 return Ok(false);
             };

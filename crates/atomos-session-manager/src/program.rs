@@ -32,8 +32,9 @@
 //! know of. Nor is anything left unread that a connection read already:
 //! a call's answer -- the name's request at the start among them -- may
 //! come in the same bytes as the message behind it, which the socket never
-//! says again, so the loop does not wait while a connection has one
-//! (`Connection::pending`, as atomos-dbus asks of every loop of its own).
+//! says again, so the loop does not wait while a connection has one: it
+//! waits by atomos-dbus's one way, which returns at once then
+//! (`atomos_dbus::waiting`).
 //!
 //! **What fails, and what it does then.** The session bus, the system bus
 //! or the name on the session bus: the service ends, failed -- without them
@@ -52,11 +53,10 @@ use atomos_dbus::connection::{self, BUS, Connection};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::value::{Array, Value};
+use atomos_dbus::waiting::{Wait, Watched as _};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
 
 use crate::ending::{self, Answer, Course, End, Mode};
 use crate::inhibition::{Flags, Held, Inhibition, Limits};
@@ -284,13 +284,9 @@ impl Service {
     }
 
     /// Waits until a bus has something, the watchdog's beat is due or the
-    /// question to the person ends -- not at all where a connection has a
-    /// message read already ([`Connection::pending`]), which its socket
-    /// will never say again.
+    /// question to the person ends: not at all where a connection holds a
+    /// message read already ([`atomos_dbus::waiting`]).
     fn wait(&self) -> Result<(), Error> {
-        if self.session.pending() || self.system.pending() {
-            return Ok(());
-        }
         let longest = [
             self.beat_at,
             self.asking.as_ref().map(|asking| asking.until),
@@ -298,20 +294,11 @@ impl Service {
         .into_iter()
         .flatten()
         .min()
-        .map(|at| {
-            let wait = at.saturating_duration_since(Instant::now());
-            Timespec {
-                tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
-                tv_nsec: i64::from(wait.subsec_nanos()),
-            }
-        });
-        let mut watched = [
-            PollFd::new(&self.system, PollFlags::IN),
-            PollFd::new(&self.session, PollFlags::IN),
-        ];
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut watched, longest.as_ref())
-        })?;
+        .map(|at| at.saturating_duration_since(Instant::now()));
+        let mut wait = Wait::new();
+        wait.watch(self.system.watch());
+        wait.watch(self.session.watch());
+        wait.until(longest)?;
         Ok(())
     }
 

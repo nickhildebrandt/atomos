@@ -74,7 +74,7 @@ source that owes them named in the inventory.
 | RELEASE | atomos's own releases and versions | `REQ-RELEASE-<n>` | -- | `atomos-version`, `atomos-manual-build` |
 | DOCS | Documentation, the manual, the website | `REQ-DOCS-<n>` | -- | `atomos-manual-build` |
 | SCAN | The vulnerability scan and its feeds | `REQ-SCAN-<n>` | -- | `atomos-scan`, `atomos-feeds` |
-| BUS | D-Bus and Varlink | `REQ-BUS-<n>` | -- | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
+| BUS | D-Bus and Varlink | `REQ-BUS-<n>` | [bus.md](bus.md) | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
 | NAMESPACE | The one namespace every name atomos coins is built from, and the names a program asks a bus for | `REQ-NAMESPACE-<n>` | [namespace.md](namespace.md) | `atomos-namespace` |
 | FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | -- | `atomos-archive`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader` |
 | NUM | The numbers the Calculator counts with: GMP, MPFR and MPC behind a safe interface, and the Calculator's numerical operations on them | `REQ-NUM-<n>` | [numbers.md](numbers.md) | `atomos-multiprecision`, `crates/atomos-calculator-model/src/number/`, `crates/atomos-calculator-model/src/budget.rs` |
@@ -842,6 +842,7 @@ at the rates that measurement assumes.
 | crates/atomos-dbus/src/peer_to_peer.rs | major | [0150](../decisions/0150-atomos-dbus.md) | a connection without a bus between, each end authenticated by authentication.rs |
 | crates/atomos-dbus/src/signature.rs | major | [0150](../decisions/0150-atomos-dbus.md) | the type system's signatures; a fault refuses a message, visibly |
 | crates/atomos-dbus/src/value.rs | major | [0150](../decisions/0150-atomos-dbus.md) | a value of each type; data only |
+| crates/atomos-dbus/src/waiting.rs | major | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md); [0150](../decisions/0150-atomos-dbus.md) | the one way to wait on a connection, and its source of an event loop; a fault sleeps over a message read already, and a call goes unanswered |
 | crates/atomos-debian/ | major | [0273](../decisions/0273-debian-s-formats-read-once.md) | Debian's own formats, read once; the signatures over them are checked elsewhere |
 | crates/atomos-debian/src/version.rs | major | Q-094 | Debian policy's version order to take the newest of a package's suites; a fault takes an older version, found by the scan |
 | crates/atomos-desktop-kit/ | major | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md); [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md); [0238](../decisions/0238-apps-are-launched-by-d-bus-activation.md) | what every app is built on: skeleton, menus, operations, launcher, settings; a fault is visible in every app |

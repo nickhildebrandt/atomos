@@ -24,7 +24,7 @@
 //! the next waits [`REST`], since a failure that repeats would come again
 //! at once.
 
-use std::os::fd::{AsFd as _, BorrowedFd};
+use std::os::fd::BorrowedFd;
 use std::os::unix::fs::{DirBuilderExt as _, FileTypeExt as _};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
@@ -32,6 +32,7 @@ use std::time::{Duration, Instant};
 
 use atomos_bluetooth::client::Bluetooth;
 use atomos_bluetooth::service::{Askers, SETTINGS, Service};
+use atomos_dbus::waiting::{Watch, Watched as _};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_syscall::event::PollFlags;
@@ -122,16 +123,15 @@ impl Hosted {
         }
     }
 
-    /// The descriptors to wait on, and for what: none while the rounds
+    /// What to wait on: the client's watch, and the service's
+    /// descriptors with what each is waited for; nothing while the rounds
     /// rest.
     #[must_use]
-    pub fn watched(&self) -> Vec<(BorrowedFd<'_>, PollFlags)> {
+    pub fn watched(&self) -> Option<(Watch<'_>, Vec<(BorrowedFd<'_>, PollFlags)>)> {
         if self.resting.is_some() {
-            return Vec::new();
+            return None;
         }
-        let mut watched = vec![(self.bluetooth.as_fd(), PollFlags::IN)];
-        watched.extend(self.service.watched());
-        watched
+        Some((self.bluetooth.watch(), self.service.watched()))
     }
 
     /// How long the wait may last at most, from `now`: none where nothing

@@ -703,6 +703,7 @@ name = "atomos-compositor"
 version = "0.1.0"
 dependencies = [
  "atomos-bus",
+ "atomos-compositor",
  "atomos-dbus",
  "atomos-desktop-testkit",
  "atomos-error",
@@ -935,6 +936,7 @@ name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-event-loop",
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",

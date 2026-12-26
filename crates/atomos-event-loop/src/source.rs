@@ -2,7 +2,8 @@
 //
 // From calloop 0.14.5's `sources` by Elinor Berger and the calloop
 // contributors, under the MIT licence (ATTRIBUTION.md); cut down to what
-// atomos's sources use.
+// atomos's sources use. Of its extra lifecycle events `before_sleep` alone,
+// asked of every source.
 
 //! What a source is, and what the loop does with one after its events.
 
@@ -69,6 +70,23 @@ pub trait EventSource {
     ///
     /// What the kernel refused.
     fn unregister(&mut self, poll: &mut Poll) -> Result<(), Error>;
+
+    /// Asked before every wait of the loop: the token of events the source
+    /// holds already, which none of its descriptors will tell -- what a
+    /// reader took in with something else, a whole message read while a
+    /// call waited -- or `None`, the source's default, where it holds
+    /// none. Where a source names one, the loop does not wait, and hands
+    /// the source that token's events in the same dispatch, before what
+    /// the wait brought (calloop's `before_sleep`).
+    ///
+    /// # Errors
+    ///
+    /// What the source could not be asked for -- [`Error::Busy`] for one
+    /// whose state is borrowed elsewhere --, which the loop's dispatch
+    /// returns before it waits.
+    fn before_sleep(&mut self) -> Result<Option<Token>, Error> {
+        Ok(None)
+    }
 }
 
 /// A source in the loop with its callback, the data the loop's dispatch is
@@ -91,6 +109,9 @@ pub(crate) trait Dispatch<Data> {
 
     /// [`EventSource::unregister`].
     fn unregister(&self, poll: &mut Poll) -> Result<(), Error>;
+
+    /// [`EventSource::before_sleep`].
+    fn before_sleep(&self) -> Result<Option<Token>, Error>;
 }
 
 impl<Data, S, F> Dispatch<Data> for RefCell<Inserted<S, F>>
@@ -119,5 +140,10 @@ where
     fn unregister(&self, poll: &mut Poll) -> Result<(), Error> {
         let mut inserted = self.try_borrow_mut().map_err(|_| Error::Busy)?;
         inserted.source.unregister(poll)
+    }
+
+    fn before_sleep(&self) -> Result<Option<Token>, Error> {
+        let mut inserted = self.try_borrow_mut().map_err(|_| Error::Busy)?;
+        inserted.source.before_sleep()
     }
 }

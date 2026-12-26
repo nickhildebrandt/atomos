@@ -31,10 +31,12 @@
 //! tells the person which program read what.
 //!
 //! **Nothing read is left unanswered.** The loop waits on the bus, the
-//! socket and its peers only once no connection holds a message read
-//! already -- one that came while a call waited, in the bytes last read,
-//! or a peer's first call in the bytes that end its authentication --
-//! which its descriptor would never say again.
+//! socket and its peers by atomos-dbus's one way (`atomos_dbus::waiting`),
+//! which does not wait while a connection holds a message read already --
+//! one that came while a call waited, in the bytes last read, or a peer's
+//! first call in the bytes that end its authentication -- which its
+//! descriptor would never say again; nor while a peer's header breaks the
+//! protocol, which lets that peer go at once.
 //!
 //! **What it leaves.** The provider makes itself undumpable at its start:
 //! no core of its memory is written, and no other process of the person's
@@ -42,7 +44,7 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -54,12 +56,12 @@ use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_dbus::value::Value;
+use atomos_dbus::waiting::{Place, Wait, Watched as _};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::unit::Placement;
-use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::time::Timespec;
+use atomos_syscall::event::PollFlags;
 
 use crate::service::{Caller, Outcome, Program, Service};
 use crate::store::{self, Store};
@@ -428,19 +430,11 @@ impl Serving<'_> {
     ) -> Result<Infallible, Error> {
         loop {
             // What came while a call waited, or in the bytes last read,
-            // first: the socket shows nothing of it. A peer's first call
-            // among them, read with the end of its authentication -- a
-            // client may send it in the same write as `BEGIN`, or before
-            // the provider reads -- which its socket never says again.
-            loop {
-                if self.bus.pending() {
-                    self.heard_on_the_bus(journal)?;
-                } else if let Some(peer) = self.pending_peer() {
-                    self.heard_from_a_peer(peer, journal)?;
-                } else {
-                    break;
-                }
-            }
+            // makes its connection ready at once: the socket shows nothing
+            // of it. A peer's first call among them, read with the end of
+            // its authentication -- a client may send it in the same write
+            // as `BEGIN`, or before the provider reads -- which its socket
+            // never says again.
             let (bus_ready, listener_ready, ready_peers) = self.wait(listener)?;
             if bus_ready {
                 self.heard_on_the_bus(journal)?;
@@ -454,45 +448,28 @@ impl Serving<'_> {
         }
     }
 
-    /// The first peer that holds a whole message read already, which its
-    /// socket will not say: none where no peer does.
-    fn pending_peer(&self) -> Option<u64> {
-        self.peers
-            .iter()
-            .find(|(_, peer, _)| peer.pending())
-            .map(|(number, ..)| *number)
-    }
-
-    /// Waits for the bus, the socket or a peer: which are ready.
+    /// Waits for the bus, the socket or a peer, at most [`IDLE`], and not
+    /// at all where a connection holds a message read already
+    /// ([`atomos_dbus::waiting`]): which are ready.
     fn wait(&self, listener: &UnixListener) -> Result<(bool, bool, Vec<u64>), Error> {
-        let wanted = PollFlags::IN | PollFlags::HUP | PollFlags::ERROR;
-        let mut watched = vec![
-            PollFd::new(&self.bus, wanted),
-            PollFd::new(listener, wanted),
-        ];
-        watched.extend(
-            self.peers
-                .iter()
-                .map(|(_, peer, _)| PollFd::new(peer, wanted)),
-        );
-        let idle = Timespec {
-            tv_sec: i64::try_from(IDLE.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: 0,
-        };
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut watched, Some(&idle))
-        })
-        .map_err(std::io::Error::from)
-        .map_err(Error::Unwaited)?;
-        let ready: Vec<bool> = watched.iter().map(|fd| !fd.revents().is_empty()).collect();
-        let peers = self
+        let mut wait = Wait::new();
+        let bus = wait.watch(self.bus.watch());
+        let listening = wait.descriptor(listener.as_fd(), PollFlags::IN);
+        let peers: Vec<(u64, Place)> = self
             .peers
             .iter()
-            .zip(ready.iter().skip(2))
-            .filter(|(_, ready)| **ready)
-            .map(|((number, _, _), _)| *number)
+            .map(|(number, peer, _)| (*number, wait.watch(peer.watch())))
             .collect();
-        Ok((ready[0], ready[1], peers))
+        let ready = wait
+            .until(Some(IDLE))
+            .map_err(std::io::Error::from)
+            .map_err(Error::Unwaited)?;
+        let peers = peers
+            .into_iter()
+            .filter(|(_, place)| ready.is_ready(*place))
+            .map(|(number, _)| number)
+            .collect();
+        Ok((ready.is_ready(bus), ready.is_ready(listening), peers))
     }
 
     /// The next message on the bus, handled: the end where the bus went.

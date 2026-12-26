@@ -31,8 +31,8 @@ use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::{self, Flags, Kind, Message};
-use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
+use atomos_dbus::waiting::{Place, Wait, Watched as _};
+use atomos_syscall::event::{EventfdFlags, PollFlags};
 use atomos_syscall_process::Errno;
 
 use crate::follower::CatchingUp;
@@ -182,22 +182,19 @@ impl Served<'_> {
             while let Some(message) = self.connection.receive(Duration::ZERO)? {
                 self.called(message)?;
             }
-            let mut ready: Vec<PollFd<'_>> = vec![
-                PollFd::new(&*self.connection, PollFlags::IN),
-                PollFd::new(wake, PollFlags::IN),
-                PollFd::new(self.catching_up, PollFlags::IN),
-            ];
-            ready.extend(stops.iter().map(|stop| PollFd::new(stop, PollFlags::IN)));
-            retry_on_intr(|| atomos_syscall::event::poll(&mut ready, None))
-                .map_err(Error::Kernel)?;
-            if ready[3..].iter().any(|stop| !stop.revents().is_empty()) {
+            let mut wait = Wait::new();
+            wait.watch(self.connection.watch());
+            let woken = wait.descriptor(wake.as_fd(), PollFlags::IN);
+            let caught_up = wait.descriptor(self.catching_up.as_fd(), PollFlags::IN);
+            let stopped: Vec<Place> = stops
+                .iter()
+                .map(|stop| wait.descriptor(*stop, PollFlags::IN))
+                .collect();
+            let ready = wait.until(None).map_err(Error::Kernel)?;
+            if stopped.into_iter().any(|stop| ready.is_ready(stop)) {
                 return Ok(());
             }
-            let (answered, met) = (
-                !ready[1].revents().is_empty(),
-                !ready[2].revents().is_empty(),
-            );
-            drop(ready);
+            let (answered, met) = (ready.is_ready(woken), ready.is_ready(caught_up));
             if met {
                 self.caught_up()?;
             }

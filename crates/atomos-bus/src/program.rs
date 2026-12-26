@@ -40,13 +40,14 @@
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::ops::ControlFlow;
-use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
 use atomos_confinement::layers::{self, Confinement, Limits};
 use atomos_confinement::system_calls::{AllowList, Restriction};
 use atomos_dbus::connection::Error as ConnectionError;
 use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::waiting::{Watch, Watched as _};
 use atomos_journal::Priority;
 use atomos_syscall::process::{Resource, getrlimit};
 
@@ -343,12 +344,8 @@ impl<'a> Controlled<'a> {
 }
 
 impl Supervisor for Controlled<'_> {
-    fn descriptor(&self) -> BorrowedFd<'_> {
-        self.connection.as_fd()
-    }
-
-    fn pending(&self) -> bool {
-        self.connection.pending()
+    fn watch(&self) -> Watch<'_> {
+        self.connection.watch()
     }
 
     fn readable(&mut self, broker: &mut Broker) -> ControlFlow<()> {

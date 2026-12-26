@@ -25,13 +25,14 @@
 //! signals asks again where some were let go -- or, where it listens to
 //! only a few senders, keeps only what they send
 //! ([`Connection::keep_only_from`]), and a stranger's flood costs it
-//! nothing that it heeds. A program with an event loop
-//! of its own waits on the connection's descriptor ([`AsFd`]) only while
-//! [`Connection::pending`] is false: before its first wait as well as
-//! after each call, since the bytes a connection reads may hold more than
-//! it was waiting for -- the bus's answer to the name's request with an
-//! app's first call behind it -- and its descriptor never says again what
-//! is read already.
+//! nothing that it heeds.
+//!
+//! **Nothing read is slept over.** The bytes a connection reads may hold
+//! more than it was waiting for -- the bus's answer to the name's request
+//! with an app's first call behind it -- and its socket never says again
+//! what is read already. So the socket is no program's to wait on: a
+//! program waits on the connection's [`Watch`] ([`crate::waiting`]), which
+//! returns at once while [`Connection::pending`] holds.
 //!
 //! **Descriptors.** The connection asks to pass them (`NEGOTIATE_UNIX_FD`)
 //! and says whether the bus agreed ([`Connection::unix_fds`]). Those that
@@ -50,7 +51,9 @@ use atomos_namespace::ReverseDomainName;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::fs::OFlags;
 use atomos_syscall::io::retry_on_intr;
-use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
+use atomos_syscall::net::{
+    AddressFamily, RecvFlags, SendFlags, Shutdown, SocketAddrUnix, SocketType,
+};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -60,6 +63,7 @@ use crate::matching::{self, MatchRule};
 use crate::message::{self, Kind, Message};
 use crate::names::BusName;
 use crate::value::Value;
+use crate::waiting::{Watch, Watched};
 
 /// The bus's own name, the destination of its methods.
 pub const BUS: &str = "org.freedesktop.DBus";
@@ -210,7 +214,30 @@ impl Connection {
     /// [`Error`] for what failed first.
     pub fn open(address: &str, within: Duration) -> Result<Self, Error> {
         let deadline = Deadline::after(within);
-        let mut wire = Wire::of(connected(address, deadline)?);
+        Self::greeted(Wire::of(connected(address, deadline)?), deadline)
+    }
+
+    /// The client's side of `socket`, connected to a bus already and not
+    /// blocking, authenticated and greeted within `within`: as
+    /// [`Connection::open`], for a socket its maker hands over, as
+    /// [`crate::peer_to_peer::PeerConnection::client`] takes one -- a test
+    /// keeps a copy of it to play a client that breaks the protocol or
+    /// stops reading. What a copy of the socket is waited on for is its
+    /// maker's to make right: what the connection reads, the socket never
+    /// says again ([`crate::waiting`]). So it is the tests' alone, behind
+    /// the `handed-socket` feature, which no program is built with.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::open`], but for the address.
+    #[cfg(any(test, feature = "handed-socket"))]
+    pub fn client(socket: OwnedFd, within: Duration) -> Result<Self, Error> {
+        Self::greeted(Wire::of(socket), Deadline::after(within))
+    }
+
+    /// The connection on `wire`, authenticated and greeted before
+    /// `deadline`.
+    fn greeted(mut wire: Wire, deadline: Deadline) -> Result<Self, Error> {
         // The whole of the authentication and the greeting in one write,
         // as sd-bus sends them: one round trip.
         let serial = wire.next_serial();
@@ -250,11 +277,22 @@ impl Connection {
     }
 
     /// Whether a message is here already, read while a call waited or in
-    /// the bytes last read: [`Connection::receive`] answers without
+    /// the bytes last read -- or what ends the stream, a header that breaks
+    /// the protocol among it: [`Connection::receive`] answers without
     /// waiting for the socket.
     #[must_use]
     pub fn pending(&self) -> bool {
         self.wire.pending()
+    }
+
+    /// Ends the connection: its socket shut both ways, whoever else holds
+    /// a copy of it -- a loop's source among them, which hears the end --,
+    /// so that the bus lets go of its names at once. What is still held is
+    /// handed on; then each use says [`Error::Closed`], and the socket is
+    /// closed as the connection is dropped.
+    pub fn shut_down(&self) {
+        // A socket the bus closed already is shut as it is.
+        let _shut = atomos_syscall::net::shutdown(&self.wire.socket, Shutdown::Both);
     }
 
     /// How many messages that came while a call waited were let go since
@@ -443,9 +481,10 @@ impl Wire {
         }
     }
 
-    /// The socket.
-    pub(crate) const fn socket(&self) -> &OwnedFd {
-        &self.socket
+    /// The socket, as a wait sees it: held where a message is here
+    /// already.
+    pub(crate) fn watch(&self) -> Watch<'_> {
+        Watch::of(self.socket.as_fd(), self.pending())
     }
 
     /// The server's replies to [`GREETING`], sent already, read before
@@ -484,13 +523,15 @@ impl Wire {
         std::mem::take(&mut self.incoming)
     }
 
-    /// Whether a message is here already: [`Connection::pending`].
+    /// Whether a message is here already, or what ends the stream -- its
+    /// framing lost, or a header read that breaks the protocol, which the
+    /// next receive reports: [`Connection::pending`].
     pub(crate) fn pending(&self) -> bool {
         !self.queued.is_empty()
-            || Message::length(&self.incoming)
-                .ok()
-                .flatten()
-                .is_some_and(|length| self.incoming.len() >= length)
+            || self.broken
+            || Message::length(&self.incoming).map_or(true, |length| {
+                length.is_some_and(|length| self.incoming.len() >= length)
+            })
     }
 
     /// [`Connection::let_go`].
@@ -736,19 +777,11 @@ fn peer_closed(error: Errno) -> bool {
     )
 }
 
-impl AsFd for Connection {
-    /// The socket: readable when the bus sent something.
-    fn as_fd(&self) -> BorrowedFd<'_> {
-        self.wire.socket.as_fd()
-    }
-}
-
-impl From<Connection> for OwnedFd {
-    /// The connection's socket, what came on it and was not yet taken let
-    /// go: for a program that ends the connection at once, its socket shut
-    /// both ways whoever else holds a copy of it.
-    fn from(connection: Connection) -> Self {
-        connection.wire.socket
+impl Watched for Connection {
+    /// The socket: readable when the bus sent more; held while a message
+    /// is here already ([`Connection::pending`]).
+    fn watch(&self) -> Watch<'_> {
+        self.wire.watch()
     }
 }
 
